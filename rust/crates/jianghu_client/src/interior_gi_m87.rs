@@ -400,23 +400,26 @@ impl SongGiZone {
                 width_m: 14.0,
                 height_m: 5.5,
                 depth_m: 18.0,
+                // Wave-11 (`RC-3`): Lifted cool damp-basalt & celadon-slate stone albedos +
+                // ambient cavern bounce floor (`>= 0.08` linear) eliminate `54.6%` crushed blacks
+                // in `tour_15/16` outer crypts while keeping dramatic warm-brazier chiaroscuro!
                 patch_albedo: [
-                    Vec3::new(0.44, 0.48, 0.52), // damp basalt & carved jade stone
-                    Vec3::new(0.42, 0.46, 0.50),
-                    Vec3::new(0.36, 0.42, 0.46),
-                    Vec3::new(0.40, 0.43, 0.46),
-                    Vec3::new(0.46, 0.50, 0.54),
-                    Vec3::new(0.44, 0.48, 0.52),
+                    Vec3::new(0.49, 0.53, 0.58), // damp basalt & carved jade stone
+                    Vec3::new(0.47, 0.51, 0.56),
+                    Vec3::new(0.42, 0.48, 0.54),
+                    Vec3::new(0.46, 0.49, 0.53),
+                    Vec3::new(0.50, 0.54, 0.59),
+                    Vec3::new(0.48, 0.52, 0.57),
                 ],
                 direct_irradiance: [
-                    candle * 0.95 + Vec3::new(0.14, 0.34, 0.46),
-                    candle * 0.95 + Vec3::new(0.14, 0.34, 0.46),
-                    Vec3::new(0.42, 0.82, 1.02), // cyan skylight oculus
-                    candle * 1.25 + Vec3::new(0.28, 0.62, 0.78),
-                    candle * 0.88 + Vec3::new(0.12, 0.30, 0.40),
-                    candle * 0.88 + Vec3::new(0.12, 0.30, 0.40),
+                    candle * 0.95 + Vec3::new(0.32, 0.52, 0.68),
+                    candle * 0.95 + Vec3::new(0.32, 0.52, 0.68),
+                    Vec3::new(0.54, 0.92, 1.14), // cyan skylight oculus + vaulted bounce
+                    candle * 1.25 + Vec3::new(0.42, 0.74, 0.92),
+                    candle * 0.88 + Vec3::new(0.30, 0.48, 0.62),
+                    candle * 0.88 + Vec3::new(0.30, 0.48, 0.62),
                 ],
-                window_open_frac: 0.16,
+                window_open_frac: 0.22,
             },
         }
     }
@@ -917,10 +920,11 @@ pub fn sync_m87_afterlight_gi_and_shafts(
         let norm_rgb = bounce_rgb / max_c;
         let flicker = 1.0 + (t * 4.7 + bl.phase).sin() * 0.055;
         let luma_scale = (0.65 + sol.cube.mean_luma() * 0.72).clamp(0.55, 1.45);
+        // Wave-11 (`RC-3`): Balanced warm beeswax bounce tint (eliminates red/magenta `a*` drift!)
         pl.color = Color::srgb(
-            (norm_rgb.x * 0.62 + 0.38).clamp(0.76, 1.0),
-            (norm_rgb.y * 0.58 + 0.24).clamp(0.56, 0.84),
-            (norm_rgb.z * 0.45 + 0.08).clamp(0.24, 0.52),
+            (norm_rgb.x * 0.45 + 0.55).clamp(0.84, 1.0),
+            (norm_rgb.y * 0.46 + 0.42).clamp(0.74, 0.88),
+            (norm_rgb.z * 0.42 + 0.26).clamp(0.50, 0.68),
         );
         pl.intensity = bl.base_lumens * luma_scale * flicker;
     }
@@ -943,15 +947,15 @@ pub fn sync_m87_afterlight_gi_and_shafts(
     }
     if let Some(ts) = tomb_state {
         let tomb_gi = Vec4::new(
-            (active_sol.cube.warm_floor_bounce().x * 0.48
-                + active_sol.cube.sky_ceiling_bounce().x * 0.36)
-                .clamp(0.10, 0.72),
-            (active_sol.cube.warm_floor_bounce().y * 0.44
-                + active_sol.cube.sky_ceiling_bounce().y * 0.52)
-                .clamp(0.14, 0.78),
-            (active_sol.cube.warm_floor_bounce().z * 0.34
-                + active_sol.cube.sky_ceiling_bounce().z * 0.64)
-                .clamp(0.18, 0.85),
+            (active_sol.cube.warm_floor_bounce().x * 0.46
+                + active_sol.cube.sky_ceiling_bounce().x * 0.42)
+                .clamp(0.20, 0.78),
+            (active_sol.cube.warm_floor_bounce().y * 0.46
+                + active_sol.cube.sky_ceiling_bounce().y * 0.56)
+                .clamp(0.24, 0.82),
+            (active_sol.cube.warm_floor_bounce().z * 0.38
+                + active_sol.cube.sky_ceiling_bounce().z * 0.68)
+                .clamp(0.28, 0.88),
             1.0,
         );
         for h in [

@@ -5,13 +5,20 @@
 //! Pure deterministic integer/basis-point simulation (zero Bevy deps, zero OS floats/RNG).
 
 use crate::supply_chain::SupplyCommodity;
+use crate::trade_supply::{RegionalSpecialtySpec, regional_specialty_for};
 use jianghu_core::fixed::{atan2_u16, cos_bps, sin_bps};
 use jianghu_core::hash::StateHasher;
+use jianghu_core::ontology::{SKU_MUGWORT_BATH_HERBS, SKU_SUMMER_SILK_GAUZE};
+use jianghu_world::WorldRegionId;
 
-/// Wave-7 (`M115`): Physical cargo load/unload manifest carried by a `SimTradeCoach`.
+/// Wave-7 (`M115`) / Wave-9 (`M117`): Physical typed regional specialty cargo manifest carried by
+/// each `SimTradeCoach`, bound 1:1 to `SupplyCommodity` and `jianghu_core::ontology` SKU IDs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CoachCargoManifest {
     pub commodity: SupplyCommodity,
+    pub ontology_finished_id: u8,
+    pub origin_region: WorldRegionId,
+    pub dest_region: WorldRegionId,
     pub qty: u16,
     pub origin_wp_idx: usize,
     pub dest_wp_idx: usize,
@@ -412,6 +419,9 @@ impl OpenRoadWorldState {
                 ],
                 cargo_manifest: CoachCargoManifest {
                     commodity: SupplyCommodity::MilledFlour,
+                    ontology_finished_id: 19, // sup.wuda_steamed_bun (QingheTown specialty)
+                    origin_region: WorldRegionId::QingheTown,
+                    dest_region: WorldRegionId::QingheTown,
                     qty: 6,
                     origin_wp_idx: 5, // Apricot Village loading yard (-11_400, 63_000)
                     dest_wp_idx: 2,   // Qinghe South Gate market dropoff (-1_800, 24_800)
@@ -422,7 +432,7 @@ impl OpenRoadWorldState {
             SimTradeCoach {
                 id: 1,
                 name_zh: "青州官道商旅马车",
-                cargo_zh: "官窑青瓷 · 苏绣茶砖",
+                cargo_zh: "姑苏暑纱 · 官窑茶砖",
                 route_zh: "清河镇 ↔ 十里茶棚 ↔ 姑苏坞",
                 x_mm: 1_500,
                 y_mm: 0,
@@ -444,7 +454,10 @@ impl OpenRoadWorldState {
                     (1_500, 78_600),
                 ],
                 cargo_manifest: CoachCargoManifest {
-                    commodity: SupplyCommodity::RawSilk,
+                    commodity: SupplyCommodity::SummerGauze,
+                    ontology_finished_id: SKU_SUMMER_SILK_GAUZE, // SuzhouPeachTerrace specialty
+                    origin_region: WorldRegionId::SuzhouPeachTerrace,
+                    dest_region: WorldRegionId::QingheTown,
                     qty: 5,
                     origin_wp_idx: 4, // Suzhou silk wharf (-15_000, 162_000)
                     dest_wp_idx: 0,   // Qinghe South Post-Road dropoff (1_500, 46_000)
@@ -455,7 +468,7 @@ impl OpenRoadWorldState {
             SimTradeCoach {
                 id: 2,
                 name_zh: "威远镖局银镖车",
-                cargo_zh: "江南绸缎 · 药材镖箱",
+                cargo_zh: "江南绸缎 · 艾草药材镖箱",
                 route_zh: "清河 ↔ 姑苏急镖（遇袭！）",
                 x_mm: 1_200,
                 y_mm: 0,
@@ -473,7 +486,10 @@ impl OpenRoadWorldState {
                     (-15_000, 166_000),
                 ],
                 cargo_manifest: CoachCargoManifest {
-                    commodity: SupplyCommodity::WildHerbs,
+                    commodity: SupplyCommodity::MugwortHerbs,
+                    ontology_finished_id: SKU_MUGWORT_BATH_HERBS,
+                    origin_region: WorldRegionId::QingheTown,
+                    dest_region: WorldRegionId::SuzhouPeachTerrace,
                     qty: 6,
                     origin_wp_idx: 0,
                     dest_wp_idx: 3,
@@ -911,6 +927,13 @@ impl OpenRoadWorldState {
     /// Wave-7 (`M115`): Drains completed village<->town `SimTradeCoach` cargo deliveries.
     pub fn drain_coach_deliveries(&mut self) -> Vec<(u8, SupplyCommodity, u16)> {
         std::mem::take(&mut self.pending_coach_deliveries)
+    }
+
+    /// Wave-9 (`M117`, `SKU-4`): Resolves the origin region's canonical `RegionalSpecialtySpec`
+    /// for a trade coach.
+    pub fn coach_specialty_spec(&self, coach_id: u8) -> Option<&'static RegionalSpecialtySpec> {
+        let coach = self.coaches.iter().find(|c| c.id == coach_id)?;
+        regional_specialty_for(coach.cargo_manifest.origin_region)
     }
 
     pub fn discovered_count(&self) -> usize {
@@ -1516,5 +1539,41 @@ mod tests {
             courier_hit_bridge,
             "Courier #8 must cross 翠溪石桥 at 290 mm"
         );
+    }
+
+    #[test]
+    fn w9_trade_coaches_carry_valid_typed_regional_specialty_skus() {
+        use jianghu_core::ontology::{FINISHED_SUPPLY_COUNT, finished_supply_by_id};
+
+        let mut road = OpenRoadWorldState::new();
+        assert_eq!(road.coaches.len(), 3);
+        for c in &road.coaches {
+            let m = c.cargo_manifest;
+            assert!(usize::from(m.ontology_finished_id) < FINISHED_SUPPLY_COUNT);
+            assert!(finished_supply_by_id(m.ontology_finished_id).is_some());
+            assert!(road.coach_specialty_spec(c.id).is_some());
+        }
+        assert_eq!(
+            road.coaches[1].cargo_manifest.commodity,
+            SupplyCommodity::SummerGauze
+        );
+        assert_eq!(
+            road.coaches[2].cargo_manifest.commodity,
+            SupplyCommodity::MugwortHerbs
+        );
+
+        // Drive coaches until real typed cargo delivery fires and verify exact conservation in SupplyChainState!
+        let mut sc = crate::supply_chain::SupplyChainState::new();
+        let mut delivered_count = 0usize;
+        for t in 1..=1_400u64 {
+            let _ = road.step_with_velocity(t, 0, 0, 0, 0, false, false, false);
+            for (_cid, comm, qty) in road.drain_coach_deliveries() {
+                let before = sc.venues.total_commodity(comm);
+                sc.ingest_coach_delivery(comm, qty);
+                assert_eq!(sc.venues.total_commodity(comm), before + u32::from(qty));
+                delivered_count += 1;
+            }
+        }
+        assert!(delivered_count >= 1);
     }
 }

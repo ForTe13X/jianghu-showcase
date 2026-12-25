@@ -98,7 +98,7 @@ const QINGHE_HERO_LOTUS_REEDS: &[(f32, f32, f32, f32, f32)] = &[
     (22.8, 0.02, 30.8, 0.80, 1.4),
 ];
 
-const QINGHE_HERO_WILLOWS: &[(f32, f32, f32, f32)] = &[
+pub const QINGHE_HERO_WILLOWS: &[(f32, f32, f32, f32)] = &[
     (-36.0, 10.2, 1.12, 0.5),
     (36.0, 10.2, 1.14, 2.1),
     (-46.0, 21.8, 1.18, 1.3),
@@ -107,13 +107,32 @@ const QINGHE_HERO_WILLOWS: &[(f32, f32, f32, f32)] = &[
     (52.0, -12.0, 1.22, 1.9),
 ];
 
-const QINGHE_HERO_BAMBOO_GROVES: &[(f32, f32, f32, f32)] = &[
+pub const QINGHE_HERO_BAMBOO_GROVES: &[(f32, f32, f32, f32)] = &[
     (32.5, 34.0, 1.14, 0.6),
     (32.5, 42.5, 1.18, 1.9),
     (-42.0, -26.0, 1.20, 2.5),
     (-48.0, -16.0, 1.18, 0.9),
     (48.0, 32.0, 1.22, 1.4),
 ];
+
+/// Returns surviving Qinghe Botaniq hero weeping willows and bamboo groves `(x_m, z_m, scale, is_bamboo)`
+/// after dynamic building-footprint pruning for Horizon Chase spring-arm camera occlusion (`ODY-V11`).
+pub fn qinghe_botaniq_camera_occluders(
+    buildings: &[jianghu_world::BuildingDef],
+) -> Vec<(f32, f32, f32, bool)> {
+    let mut out = Vec::with_capacity(QINGHE_HERO_WILLOWS.len() + QINGHE_HERO_BAMBOO_GROVES.len());
+    for &(x, z, sc, _) in QINGHE_HERO_WILLOWS {
+        if !point_inside_qinghe_building(buildings, x, z, QINGHE_BUILDING_TREE_MARGIN_M) {
+            out.push((x, z, sc, false));
+        }
+    }
+    for &(x, z, sc, _) in QINGHE_HERO_BAMBOO_GROVES {
+        if !point_inside_qinghe_building(buildings, x, z, QINGHE_BUILDING_TREE_MARGIN_M) {
+            out.push((x, z, sc, true));
+        }
+    }
+    out
+}
 
 const QINGHE_HERO_PEONY_SHRUBS: &[(f32, f32, f32, f32)] = &[
     (13.5, 28.5, 0.88, 0.4),

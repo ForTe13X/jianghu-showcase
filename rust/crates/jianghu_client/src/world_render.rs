@@ -20,6 +20,7 @@ use crate::{
 use bevy::{
     asset::RenderAssetUsages,
     camera::Exposure,
+    image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
     light::{AtmosphereEnvironmentMapLight, FogVolume},
     mesh::{Indices, PrimitiveTopology},
     pbr::{DistanceFog, ExtendedMaterial},
@@ -29,6 +30,7 @@ use bevy::{
         effect_stack::Vignette,
     },
     prelude::*,
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use jianghu_world::qinghe::layout;
 use jianghu_world::{
@@ -53,6 +55,293 @@ pub const EMEI_CLOUD_PUFF_ALPHAS: [f32; 3] = [0.26, 0.24, 0.22];
 pub const EMEI_CLOUD_PUFF_Y_LIFT_M: f32 = 4.0;
 /// Vertical squash factor flattening spherical cloud puffs into layered Song mountain mist strata (`V6c`).
 pub const EMEI_CLOUD_PUFF_Y_FLATTEN: f32 = 0.45;
+
+/// Delicate translucent 3D rain streak scale (`ODY-V12`) replacing thick unlit poles.
+pub(crate) const RAIN_STREAK_SCALE: Vec3 = Vec3::new(0.0045, 0.62, 0.0045);
+/// Subtle rain streak opacity (`ODY-V12`).
+pub(crate) const RAIN_STREAK_ALPHA: f32 = 0.24;
+/// Camera near-cull radius (meters) preventing foreground rain streaks from flashing across lens (`ODY-V12`).
+pub(crate) const RAIN_NEAR_CULL_M: f32 = 2.4;
+
+/// Returns `true` when a 3D rain particle falls inside the camera near-cull envelope (`< 2.4 m`).
+#[inline]
+pub(crate) fn rain_particle_culled_near_camera(drop_pos: Vec3, cam_pos: Vec3) -> bool {
+    drop_pos.distance_squared(cam_pos) < RAIN_NEAR_CULL_M * RAIN_NEAR_CULL_M
+}
+
+/// Returns `true` when `(building_id, floor_level)` already owns at least one sculpted
+/// `PropKind::HangingLantern`, so `ArchVizCeiling` skips spawning fallback yellow ceiling spheres (`ODY-V1`).
+#[inline]
+pub(crate) fn floor_has_sculpted_hanging_lantern(
+    scene: &SettlementScene,
+    building_id: BuildingId,
+    floor_level: u8,
+) -> bool {
+    scene.props.iter().any(|p| {
+        p.kind == PropKind::HangingLantern
+            && p.building_id == Some(building_id)
+            && p.floor_level == floor_level
+    })
+}
+
+/// Builds a smooth `16^3 R8Unorm` radial/ellipsoidal 3D falloff density texture for localized
+/// `FogVolume` AABBs (`ODY-V4` + Wave-11 `V5`): zeroes the entire outer voxel shell (`x/y/z in {0, 15}`)
+/// and applies a steeper `smooth^3` falloff strictly inside `r <= 0.76` so perspective views NEVER
+/// exhibit a hard translucent glass wall against open sky!
+pub(crate) fn build_radial_fog_density_texture() -> Image {
+    const DIM: usize = 16;
+    let mut data = Vec::with_capacity(DIM * DIM * DIM);
+    for z in 0..DIM {
+        let nz = ((z as f32 + 0.5) / DIM as f32) * 2.0 - 1.0;
+        for y in 0..DIM {
+            let ny = ((y as f32 + 0.5) / DIM as f32) * 2.0 - 1.0;
+            for x in 0..DIM {
+                if x == 0 || x == DIM - 1 || y == 0 || y == DIM - 1 || z == 0 || z == DIM - 1 {
+                    data.push(0);
+                    continue;
+                }
+                let nx = ((x as f32 + 0.5) / DIM as f32) * 2.0 - 1.0;
+                let r = (nx * nx + ny * ny + nz * nz).sqrt();
+                let t = ((0.76 - r) / 0.76).clamp(0.0, 1.0);
+                let smooth = t * t * (3.0 - 2.0 * t);
+                let val = (smooth * smooth * smooth * 255.0).round().clamp(0.0, 255.0) as u8;
+                data.push(val);
+            }
+        }
+    }
+    let mut img = Image::new(
+        Extent3d {
+            width: DIM as u32,
+            height: DIM as u32,
+            depth_or_array_layers: DIM as u32,
+        },
+        TextureDimension::D3,
+        data,
+        TextureFormat::R8Unorm,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::ClampToEdge,
+        address_mode_v: ImageAddressMode::ClampToEdge,
+        address_mode_w: ImageAddressMode::ClampToEdge,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        ..default()
+    });
+    img
+}
+
+/// Tuple `(fx, fy, fz, sx, sy, sz, fog_color, base_density)` for localized ground/water mist.
+pub(crate) type FogVolumeSpec = (f32, f32, f32, f32, f32, f32, Color, f32);
+
+/// Wave-11 (`V5`): Canonical ground/water-hugging localized `FogVolume` placements across Northern
+/// Song landmarks — strictly clamped to `sy <= 6.5 m` and `fy <= 2.2 m` so no fog AABB ever
+/// protrudes above rooflines into open sky as a vertical translucent glass curtain!
+pub(crate) fn localized_fog_volume_specs() -> [FogVolumeSpec; 8] {
+    [
+        // 1. Qinghe Rainbow Bridge & canal mist (`清河虹桥晨岚`)
+        (
+            0.0,
+            1.8,
+            4.0,
+            52.0,
+            5.8,
+            42.0,
+            Color::srgb(0.90, 0.88, 0.84),
+            0.0085,
+        ),
+        // 2. Suzhou Peach-Blossom Terrace river haze (`姑苏水榭烟岚`)
+        (
+            0.0,
+            2.0,
+            160.0,
+            54.0,
+            6.0,
+            46.0,
+            Color::srgb(0.88, 0.90, 0.92),
+            0.0090,
+        ),
+        // 3. Bianjing Imperial Boulevard & Fanlou lantern mist (`汴京樊楼灯岚`)
+        (
+            111.0,
+            2.1,
+            102.0,
+            50.0,
+            6.2,
+            52.0,
+            Color::srgb(0.95, 0.86, 0.76),
+            0.0080,
+        ),
+        // 4. Quanzhou Maritime Harbor bay sea-spray haze (`刺桐碧湾海雾`)
+        (
+            54.0,
+            2.2,
+            -184.0,
+            68.0,
+            6.4,
+            56.0,
+            Color::srgb(0.80, 0.90, 0.96),
+            0.0110,
+        ),
+        // 5. Mt. Huashan foot-valley stream mist (`华山谷溪云岚`)
+        (
+            -202.0,
+            2.1,
+            134.0,
+            54.0,
+            6.4,
+            50.0,
+            Color::srgb(0.84, 0.90, 0.98),
+            0.0110,
+        ),
+        // 6. Mt. Emei foothill valley mist (`峨眉麓谷云岚`)
+        (
+            201.0,
+            2.0,
+            106.0,
+            58.0,
+            6.2,
+            58.0,
+            Color::srgb(0.96, 0.90, 0.80),
+            0.0075,
+        ),
+        // 7. Songshan Shaolin valley incense mist (`少林禅烟谷岚`)
+        (
+            -208.0,
+            2.1,
+            -186.0,
+            56.0,
+            6.4,
+            64.0,
+            Color::srgb(0.94, 0.88, 0.78),
+            0.0090,
+        ),
+        // 8. Windcliff Fortress gorge stream mist (`听风悬城峡雾`)
+        (
+            -124.0,
+            2.0,
+            -152.0,
+            54.0,
+            6.2,
+            54.0,
+            Color::srgb(0.82, 0.86, 0.92),
+            0.0100,
+        ),
+    ]
+}
+
+/// Wave-11 (`V4`): Fireflies are strictly nocturnal/dusk creatures (`solar_phase >= 0.68`) —
+/// never spawning opaque yellow dots during bright `晴朗` daylight!
+#[inline]
+#[must_use]
+pub(crate) fn is_firefly_night_window(solar_phase_01: f32) -> bool {
+    solar_phase_01 >= 0.68
+}
+
+/// Builds a tangent-bearing crossed-quad vertical sprite mesh (`width` × `height`, `y in [0..height]`)
+/// for alpha-feathered fire plumes (`vfx_flame_plume`) & rising bathhouse steam cards (`vfx_smoke_wisp`),
+/// replacing literal solid orange cones & translucent snowman spheres (`V4` / `P4.2`).
+pub(crate) fn build_crossed_flame_quad_mesh(width: f32, height: f32) -> Mesh {
+    use bevy::{
+        asset::RenderAssetUsages,
+        mesh::{Indices, PrimitiveTopology},
+    };
+    let hw = width * 0.5;
+    let mut positions = Vec::with_capacity(8);
+    let mut normals = Vec::with_capacity(8);
+    let mut uvs = Vec::with_capacity(8);
+    let mut indices = Vec::with_capacity(12);
+    for &(dx, dz, nx, nz) in &[(hw, 0.0f32, 0.0f32, 1.0f32), (0.0, hw, 1.0, 0.0)] {
+        let base = positions.len() as u32;
+        // v = 1.0 at bottom root (y=0), v = 0.0 at flickering tip (y=height)
+        positions.push([-dx, 0.0, -dz]);
+        positions.push([dx, 0.0, dz]);
+        positions.push([dx, height, dz]);
+        positions.push([-dx, height, -dz]);
+        for _ in 0..4 {
+            normals.push([nx, 0.0, nz]);
+        }
+        uvs.push([0.0, 1.0]);
+        uvs.push([1.0, 1.0]);
+        uvs.push([1.0, 0.0]);
+        uvs.push([0.0, 0.0]);
+        indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
+    mesh.insert_indices(Indices::U32(indices));
+    with_tangents(mesh)
+}
+
+/// Wave-11 (`P1.1`): Pure 3D camera-to-hero sightline & near-lens cutaway predicate shared across
+/// Qinghe `CutawayGroup` and all 18 outer M102 `MacroCutawayWallVis` interiors!
+/// Returns `true` when an interior wall/partition AABB either intersects the camera-to-hero sightline
+/// (`t in [-0.15, 0.94]`) or crowds within `0.72 m` of the camera lens on the hero-camera side, while
+/// preserving back & side architectural walls strictly beyond the hero (`t > 0.96`).
+#[inline]
+#[must_use]
+pub(crate) fn should_hide_archviz_cutaway_box(
+    cam_pos: Vec3,
+    hero_pos: Vec3,
+    box_center: Vec3,
+    box_half: Vec3,
+) -> bool {
+    let seg = hero_pos - cam_pos;
+    let seg_len = seg.length();
+    if seg_len < 1e-3 {
+        return false;
+    }
+    let dir = seg / seg_len;
+    let pad = Vec3::new(0.28, 0.22, 0.28);
+    let bmin = box_center - (box_half + pad);
+    let bmax = box_center + (box_half + pad);
+
+    // 1. Exact 3D slab ray-AABB test along `cam_pos -> hero_pos` (`t in [-0.15, 0.94]`)
+    let mut tmin = -0.15f32;
+    let mut tmax = 0.94f32;
+    for axis in 0..3 {
+        let o = cam_pos[axis];
+        let d = seg[axis];
+        if d.abs() < 1e-6 {
+            if o < bmin[axis] || o > bmax[axis] {
+                tmin = 2.0;
+                break;
+            }
+        } else {
+            let inv = 1.0 / d;
+            let mut t0 = (bmin[axis] - o) * inv;
+            let mut t1 = (bmax[axis] - o) * inv;
+            if t0 > t1 {
+                std::mem::swap(&mut t0, &mut t1);
+            }
+            tmin = tmin.max(t0);
+            tmax = tmax.min(t1);
+            if tmin > tmax {
+                break;
+            }
+        }
+    }
+    if tmin <= tmax {
+        return true;
+    }
+
+    // 2. Near-lens camera-plane occlusion guard: hide walls crowding the camera lens (`<= 0.72 m`)
+    //    unless they sit cleanly behind the hero as the room's architectural backdrop!
+    let near_pad = box_half + Vec3::new(0.72, 0.35, 0.72);
+    let rel_cam = (cam_pos - box_center).abs();
+    if rel_cam.x <= near_pad.x && rel_cam.y <= near_pad.y && rel_cam.z <= near_pad.z {
+        let along_hero = (box_center - hero_pos).dot(dir);
+        if along_hero <= 0.35 {
+            return true;
+        }
+    }
+    false
+}
 
 /// Maximum rendered thickness (meters) of a `PropKind::DoorLeaf` timber panel so a mis-sized
 /// prop can never turn into a 1.6 m solid cube or extrude its brass knob into a horizontal spear.
@@ -104,6 +393,9 @@ pub enum CutawayRule {
     /// Front cutaway wall/partition on `floor_level`: hidden while inside on floor `<= floor_level`,
     /// shown when outside or when standing on a higher storey above it.
     FrontWall { floor_level: u8 },
+    /// Side/back/partition wall inside a walkable building: stays visible in `IsometricOrtho`, and
+    /// dynamically cuts away ONLY when blocking the camera-to-hero sightline in `ArchVizPerspective`!
+    InteriorWall { floor_level: u8 },
     /// Upper-storey floor slab, back walls, pillars, and upper staircases (`floor_level >= 1`):
     /// hidden while inside on a lower storey (`player_floor < floor_level`), shown outside or once reached.
     UpperStorey { floor_level: u8 },
@@ -113,6 +405,9 @@ pub enum CutawayRule {
 pub struct CutawayGroup {
     pub building_id: BuildingId,
     pub rule: CutawayRule,
+    /// Optional world-space AABB `(center, half_extents)` enabling live camera-to-hero sightline
+    /// cutaway in `CameraMode::ArchVizPerspective` (Horizon Chase) (`P1.1`).
+    pub cutaway_box: Option<(Vec3, Vec3)>,
 }
 
 impl CutawayGroup {
@@ -120,6 +415,7 @@ impl CutawayGroup {
         Self {
             building_id,
             rule: CutawayRule::Roof,
+            cutaway_box: None,
         }
     }
 
@@ -127,6 +423,15 @@ impl CutawayGroup {
         Self {
             building_id,
             rule: CutawayRule::FrontWall { floor_level },
+            cutaway_box: None,
+        }
+    }
+
+    pub const fn interior_wall(building_id: BuildingId, floor_level: u8) -> Self {
+        Self {
+            building_id,
+            rule: CutawayRule::InteriorWall { floor_level },
+            cutaway_box: None,
         }
     }
 
@@ -134,7 +439,14 @@ impl CutawayGroup {
         Self {
             building_id,
             rule: CutawayRule::UpperStorey { floor_level },
+            cutaway_box: None,
         }
+    }
+
+    #[inline]
+    pub const fn with_box(mut self, center: Vec3, half_extents: Vec3) -> Self {
+        self.cutaway_box = Some((center, half_extents));
+        self
     }
 
     #[inline]
@@ -145,7 +457,47 @@ impl CutawayGroup {
         match self.rule {
             CutawayRule::Roof => true,
             CutawayRule::FrontWall { floor_level } => player_floor <= floor_level,
+            CutawayRule::InteriorWall { .. } => false,
             CutawayRule::UpperStorey { floor_level } => player_floor < floor_level,
+        }
+    }
+
+    /// Wave-11 (`P1.1`): Live camera-to-hero sightline cutaway in `CameraMode::ArchVizPerspective`
+    /// (Horizon Chase). Hides walls/partitions blocking the camera-to-hero ray or crowding the lens
+    /// while preserving far architectural walls, wainscoting, scroll shelves, and timber roofs!
+    #[inline]
+    pub fn is_hidden_archviz(
+        &self,
+        active_building: Option<BuildingId>,
+        player_floor: u8,
+        cam_pos: Option<Vec3>,
+        hero_pos: Vec3,
+    ) -> bool {
+        if active_building != Some(self.building_id) {
+            return false;
+        }
+        let Some(cp) = cam_pos else {
+            return false;
+        };
+        let Some((bc, bh)) = self.cutaway_box else {
+            return false;
+        };
+        match self.rule {
+            CutawayRule::FrontWall { floor_level } | CutawayRule::InteriorWall { floor_level } => {
+                player_floor <= floor_level && should_hide_archviz_cutaway_box(cp, hero_pos, bc, bh)
+            }
+            CutawayRule::UpperStorey { floor_level } => {
+                player_floor < floor_level
+                    && (should_hide_archviz_cutaway_box(cp, hero_pos, bc, bh)
+                        || (cp.y >= bc.y - bh.y - 0.35
+                            && (cp.x - bc.x).abs() <= bh.x + 0.55
+                            && (cp.z - bc.z).abs() <= bh.z + 0.55))
+            }
+            CutawayRule::Roof => {
+                cp.y >= bc.y - bh.y - 0.35
+                    && (cp.x - bc.x).abs() <= bh.x + 0.90
+                    && (cp.z - bc.z).abs() <= bh.z + 0.90
+            }
         }
     }
 }
@@ -708,113 +1060,39 @@ pub fn spawn_settlement(
     ]));
     commands.insert_resource(GeoTerrainHandles(vec![geo_terrain_mat]));
 
-    // M62 Report-48 Localized Volumetric Mist `FogVolume` AABBs (zero infinite-world sky extinction!):
-    // Anchored at 8 iconic Northern Song landmarks for gentle sunlight god-rays & evening atmospheric depth.
-    for (fx, fy, fz, sx, sy, sz, col, density) in [
-        // 1. Qinghe Rainbow Bridge & canal mist (`清河虹桥晨岚`)
-        (
-            0.0f32,
-            4.5f32,
-            4.0f32,
-            54.0f32,
-            12.0f32,
-            44.0f32,
-            Color::srgb(0.90, 0.88, 0.84),
-            0.0085f32,
-        ),
-        // 2. Suzhou Peach-Blossom Terrace river haze (`姑苏水榭烟岚`)
-        (
-            0.0,
-            4.8,
-            160.0,
-            56.0,
-            12.0,
-            48.0,
-            Color::srgb(0.88, 0.90, 0.92),
-            0.0090,
-        ),
-        // 3. Bianjing Imperial Boulevard & Fanlou lantern mist (`汴京樊楼灯岚`)
-        (
-            111.0,
-            6.0,
-            102.0,
-            52.0,
-            15.0,
-            54.0,
-            Color::srgb(0.95, 0.84, 0.72),
-            0.0080,
-        ),
-        // 4. Quanzhou Maritime Harbor bay sea-spray haze (`刺桐碧湾海雾`)
-        (
-            54.0,
-            6.5,
-            -184.0,
-            72.0,
-            16.0,
-            58.0,
-            Color::srgb(0.80, 0.90, 0.96),
-            0.0110,
-        ),
-        // 5. Mt. Huashan alpine ridge & cloud mist (`华山绝壁云岚`)
-        (
-            -202.0,
-            26.0,
-            134.0,
-            58.0,
-            26.0,
-            54.0,
-            Color::srgb(0.84, 0.90, 0.98),
-            0.0125,
-        ),
-        // 6. Mt. Emei Golden Summit sea-of-clouds (`峨眉金顶云海` — sits BELOW the 36m summit cliff!)
-        (
-            201.0,
-            21.0,
-            106.0,
-            64.0,
-            18.0,
-            64.0,
-            Color::srgb(0.98, 0.90, 0.78),
-            0.0075,
-        ),
-        // 7. Songshan Shaolin Pagoda Forest & Mahavira Hall incense mist (`少林禅烟山岚`)
-        (
-            -208.0,
-            18.0,
-            -186.0,
-            62.0,
-            32.0,
-            74.0,
-            Color::srgb(0.94, 0.88, 0.78),
-            0.0095,
-        ),
-        // 8. Windcliff Fortress gorge mist (`听风悬城峡雾`)
-        (
-            -124.0,
-            14.0,
-            -152.0,
-            58.0,
-            24.0,
-            58.0,
-            Color::srgb(0.82, 0.86, 0.92),
-            0.0105,
-        ),
-    ] {
-        commands.spawn((
-            OverworldGroundSlab,
-            FogVolume {
-                fog_color: col,
-                density_factor: density,
-                absorption: 0.14,
-                scattering: 0.44,
-                scattering_asymmetry: 0.66,
-                light_tint: Color::WHITE,
-                light_intensity: 0.95,
-                ..default()
-            },
-            Transform::from_xyz(fx, fy, fz).with_scale(Vec3::new(sx, sy, sz)),
-        ));
+    // M62/Wave-11 (`V5`): Ground/water-hugging Localized Volumetric Mist `FogVolume` AABBs
+    // (`sy <= 6.5 m`, `fy <= 2.2 m`, outer voxel shell strictly 0 with `smooth^3` falloff inside
+    // `r <= 0.76`, perspective density reduced 41%) — zero translucent glass curtains against sky!
+    let mut fog_volume_entities = Vec::with_capacity(8);
+    for (fx, fy, fz, sx, sy, sz, col, density) in localized_fog_volume_specs() {
+        let fog_ent = commands
+            .spawn((
+                OverworldGroundSlab,
+                FogVolume {
+                    fog_color: col,
+                    density_factor: density * 0.85,
+                    absorption: 0.12,
+                    scattering: 0.40,
+                    scattering_asymmetry: 0.62,
+                    light_tint: Color::WHITE,
+                    light_intensity: 0.88,
+                    ..default()
+                },
+                Transform::from_xyz(fx, fy, fz).with_scale(Vec3::new(sx, sy, sz)),
+            ))
+            .id();
+        fog_volume_entities.push(fog_ent);
     }
+    commands.queue(move |world: &mut World| {
+        let density_tex = world
+            .resource_mut::<Assets<Image>>()
+            .add(build_radial_fog_density_texture());
+        for ent in fog_volume_entities {
+            if let Some(mut fv) = world.get_mut::<FogVolume>(ent) {
+                fv.density_texture = Some(density_tex.clone());
+            }
+        }
+    });
 
     // --- 3. Floor & Biome Paving Zones (tangent-mapped 1024×1024 KTX2 normal + ARM PBR triples) ---
     // M63: Upgraded Song hero outdoor paving to 1024px Isotropic-FFT Retinex + 3-Octave Scharr PBR triples
@@ -1159,6 +1437,7 @@ pub fn spawn_settlement(
         perceptual_roughness: 0.76,
         ..default()
     });
+    let song_factory = crate::textures::SongMaterialFactory::from_textures(tex, materials);
     let garden_wall_mat = tex.cinema_ashlar_wall.to_weathered_facade_material(
         facade_materials,
         Color::srgb(0.94, 0.92, 0.88),
@@ -1173,23 +1452,27 @@ pub fn spawn_settlement(
         0.55,
     );
     tracked_facades.push(garden_wall_mat.clone());
+    // Wave-11 (`V8`): Clamp garden wall cap roughness (`>= 0.72`, `metallic: 0.0`) so wet rain
+    // conditions never turn courtyard wall caps into mirror-chrome strips (`living_11`).
     let garden_cap_mat = tex.cinema_glazed_tile.to_weathered_facade_material(
         facade_materials,
-        Color::srgb(0.86, 0.90, 0.94),
-        0.56,
-        0.05,
+        Color::srgb(0.84, 0.88, 0.91),
+        0.72,
+        0.0,
         0.85,
-        1.10,
-        0.70,
+        1.05,
+        0.65,
         1.10,
         0.55,
         0.8,
-        1.25,
+        1.15,
     );
     tracked_facades.push(garden_cap_mat.clone());
     let fire_core_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(1.0, 0.66, 0.22),
-        emissive: LinearRgba::new(18.0, 7.2, 1.2, 1.0),
+        base_color: Color::srgb(1.0, 0.66, 0.24),
+        base_color_texture: Some(tex.red_brick.diffuse.clone()),
+        emissive: LinearRgba::new(11.0, 4.8, 0.95, 1.0),
+        perceptual_roughness: 0.82,
         ..default()
     });
 
@@ -1307,10 +1590,27 @@ pub fn spawn_settlement(
                 Transform::from_xyz(cx, base_y + plinth_h * 0.5, cz),
             ))
         };
-        if w.floor_level > 0
-            && let Some(bid) = w.building_id
-        {
-            plinth.insert(CutawayGroup::upper_storey(bid, w.floor_level));
+        let wall_box_center = Vec3::new(cx, base_y + full_h * 0.5, cz);
+        let wall_box_half = Vec3::new(sx * 0.5, full_h * 0.5, sz * 0.5);
+        let wall_cutaway_tag = |bid: BuildingId| -> CutawayGroup {
+            let g = if w.cutaway_front {
+                CutawayGroup::front_wall(bid, w.floor_level)
+            } else if w.floor_level > 0 {
+                CutawayGroup::upper_storey(bid, w.floor_level)
+            } else {
+                CutawayGroup::interior_wall(bid, w.floor_level)
+            };
+            g.with_box(wall_box_center, wall_box_half)
+        };
+        if let Some(bid) = w.building_id {
+            if w.floor_level > 0 {
+                plinth.insert(
+                    CutawayGroup::upper_storey(bid, w.floor_level)
+                        .with_box(wall_box_center, wall_box_half),
+                );
+            } else if !is_shell {
+                plinth.insert(wall_cutaway_tag(bid));
+            }
         }
         let upper_h = (full_h - plinth_h).max(0.2);
         let upper_mesh = meshes.add(tiled_box_mesh(
@@ -1319,24 +1619,88 @@ pub fn spawn_settlement(
             sz,
             if is_fortress_bldg { 1.75 } else { 2.8 },
         ));
-        let mut upper = if w.is_partition {
-            commands.spawn((
-                Mesh3d(upper_mesh),
-                MeshMaterial3d(dark_timber_mat.clone()),
-                Transform::from_xyz(cx, base_y + plinth_h + upper_h * 0.5, cz),
-            ))
+        if w.is_partition {
+            // Wave-11 (`P4.1`): Two-tier Song interior partition (dark cypress wainscoting `h=1.05 m`
+            // + clean warm Song limewash plaster upper face, zero flat dark solid slabs!)
+            let dado_h = (1.05 - plinth_h).clamp(0.25, upper_h * 0.55);
+            let top_h = (upper_h - dado_h).max(0.20);
+            let dado_m = meshes.add(tiled_box_mesh(sx, dado_h, sz, 1.8));
+            let mut dado = commands.spawn((
+                Mesh3d(dado_m),
+                MeshMaterial3d(song_factory.dark_wainscoting.clone()),
+                Transform::from_xyz(cx, base_y + plinth_h + dado_h * 0.5, cz),
+            ));
+            if let Some(bid) = w.building_id {
+                dado.insert(wall_cutaway_tag(bid));
+            }
+            let top_m = meshes.add(tiled_box_mesh(sx, top_h, sz, 2.2));
+            let mut top = commands.spawn((
+                Mesh3d(top_m),
+                MeshMaterial3d(song_factory.warm_interior_plaster.clone()),
+                Transform::from_xyz(cx, base_y + plinth_h + dado_h + top_h * 0.5, cz),
+            ));
+            if let Some(bid) = w.building_id {
+                top.insert(wall_cutaway_tag(bid));
+            }
         } else {
-            commands.spawn((
+            let mut upper = commands.spawn((
                 Mesh3d(upper_mesh),
                 MeshMaterial3d(wall_mat),
                 Transform::from_xyz(cx, base_y + plinth_h + upper_h * 0.5, cz),
-            ))
-        };
-        if let Some(bid) = w.building_id {
-            if w.cutaway_front {
-                upper.insert(CutawayGroup::front_wall(bid, w.floor_level));
-            } else if w.floor_level > 0 {
-                upper.insert(CutawayGroup::upper_storey(bid, w.floor_level));
+            ));
+            if let Some(bid) = w.building_id
+                && (!is_shell || w.cutaway_front || w.floor_level > 0)
+            {
+                upper.insert(wall_cutaway_tag(bid));
+            }
+            // Wave-11 (`P4.1`): Separate clean interior room lining (dark Song cypress wainscoting
+            // `h=1.05 m` + warm Song limewash plaster) from exterior weathered brick facades on
+            // every walkable Qinghe interior wall!
+            if !is_shell && let Some(b) = building {
+                let b_cx = m(b.min_x + b.max_x) * 0.5;
+                let b_cz = m(b.min_z + b.max_z) * 0.5;
+                let horiz = sx >= sz;
+                let liner_t = 0.045f32;
+                let (lx, lz, lsx, lsz) = if horiz {
+                    let inward = if b_cz >= cz { 1.0 } else { -1.0 };
+                    (
+                        cx,
+                        cz + inward * (sz * 0.5 + liner_t * 0.5),
+                        (sx - 0.14).max(0.4),
+                        liner_t,
+                    )
+                } else {
+                    let inward = if b_cx >= cx { 1.0 } else { -1.0 };
+                    (
+                        cx + inward * (sx * 0.5 + liner_t * 0.5),
+                        cz,
+                        liner_t,
+                        (sz - 0.14).max(0.4),
+                    )
+                };
+                let dado_h = 1.05f32.min(full_h * 0.45);
+                let plaster_h = (full_h - dado_h - 0.12).max(0.25);
+                let dado_mesh = meshes.add(tiled_box_mesh(lsx, dado_h, lsz, 1.8));
+                let plaster_mesh = meshes.add(tiled_box_mesh(lsx, plaster_h, lsz, 2.2));
+                let tag = wall_cutaway_tag(b.id);
+                commands.spawn((
+                    CutawayGroup {
+                        building_id: tag.building_id,
+                        rule: tag.rule,
+                        cutaway_box: tag.cutaway_box,
+                    },
+                    Mesh3d(dado_mesh),
+                    MeshMaterial3d(song_factory.dark_wainscoting.clone()),
+                    bevy::light::NotShadowCaster,
+                    Transform::from_xyz(lx, base_y + dado_h * 0.5, lz),
+                ));
+                commands.spawn((
+                    tag,
+                    Mesh3d(plaster_mesh),
+                    MeshMaterial3d(song_factory.warm_interior_plaster.clone()),
+                    bevy::light::NotShadowCaster,
+                    Transform::from_xyz(lx, base_y + dado_h + plaster_h * 0.5, lz),
+                ));
             }
         }
         let mut beam = commands.spawn((
@@ -1348,12 +1712,10 @@ pub fn spawn_settlement(
                 sz + 0.14,
             )),
         ));
-        if let Some(bid) = w.building_id {
-            if w.cutaway_front {
-                beam.insert(CutawayGroup::front_wall(bid, w.floor_level));
-            } else if w.floor_level > 0 {
-                beam.insert(CutawayGroup::upper_storey(bid, w.floor_level));
-            }
+        if let Some(bid) = w.building_id
+            && (!is_shell || w.cutaway_front || w.floor_level > 0)
+        {
+            beam.insert(wall_cutaway_tag(bid));
         }
         // Subtle glowing warm ground-floor windows on background district shells for lively depth!
         if is_shell && sx > 7.0 && sz > 4.0 {
@@ -1396,9 +1758,20 @@ pub fn spawn_settlement(
                     ));
                     if let Some(bid) = w.building_id {
                         if w.cutaway_front {
-                            win.insert(CutawayGroup::front_wall(bid, w.floor_level));
+                            win.insert(
+                                CutawayGroup::front_wall(bid, w.floor_level)
+                                    .with_box(wall_box_center, wall_box_half),
+                            );
                         } else if w.floor_level > 0 {
-                            win.insert(CutawayGroup::upper_storey(bid, w.floor_level));
+                            win.insert(
+                                CutawayGroup::upper_storey(bid, w.floor_level)
+                                    .with_box(wall_box_center, wall_box_half),
+                            );
+                        } else if !is_shell {
+                            win.insert(
+                                CutawayGroup::interior_wall(bid, w.floor_level)
+                                    .with_box(wall_box_center, wall_box_half),
+                            );
                         }
                     }
                 }
@@ -1578,11 +1951,12 @@ pub fn spawn_settlement(
             },
         });
         tracked_facades.push(roof_mat.clone());
-        let trim_mat = materials.add(StandardMaterial {
-            base_color: Color::srgb(b.trim_tint[0], b.trim_tint[1], b.trim_tint[2]),
-            perceptual_roughness: 0.50,
-            ..default()
-        });
+        let trim_mat = tex.door_timber.to_material(
+            materials,
+            Color::srgb(b.trim_tint[0], b.trim_tint[1], b.trim_tint[2]),
+            0.52,
+            0.04,
+        );
         let upper_plaster = tex.cinema_ashlar_wall.to_weathered_facade_material(
             facade_materials,
             Color::srgb(
@@ -1630,7 +2004,10 @@ pub fn spawn_settlement(
             Visibility::Visible,
         ));
         if !b.is_background_shell {
-            root_cmd.insert(CutawayGroup::roof(b.id));
+            root_cmd.insert(CutawayGroup::roof(b.id).with_box(
+                Vec3::new(cx, roof_base_y + 1.15, cz),
+                Vec3::new(w * 0.5 + 1.45, 1.35, d * 0.5 + 1.45),
+            ));
         }
         root_cmd.with_children(|p| {
             if floors_count >= 2 {
@@ -1758,21 +2135,10 @@ pub fn spawn_settlement(
             }
         });
 
-        // M37 ArchViz Enclosed Song Interior Ceilings (limewash plaster slab + carved dark-cypress rafters
-        // + glowing overhead amber lantern globes), revealed strictly in `CameraMode::ArchVizPerspective`!
+        // M37/Wave-11 ArchViz Enclosed Song Interior Ceilings (clean limewash plaster slab +
+        // carved dark-cypress rafters — zero `weathered_plaster` green mold bands!)
         if !b.is_background_shell {
-            let ceiling_plaster_mat = tex.weathered_plaster.to_material(
-                materials,
-                Color::srgb(0.90, 0.87, 0.80),
-                0.86,
-                0.0,
-            );
-            let ceiling_lamp_mat = materials.add(StandardMaterial {
-                base_color: Color::srgb(1.0, 0.86, 0.56),
-                emissive: LinearRgba::new(5.5, 3.2, 1.05, 1.0),
-                unlit: true,
-                ..default()
-            });
+            let ceiling_plaster_mat = song_factory.warm_interior_plaster.clone();
             for fl in 0..floors_count {
                 let inset = if fl >= 2 { 1.2 } else { 0.0 };
                 let cw = (w - inset * 2.0).max(2.6);
@@ -1782,6 +2148,7 @@ pub fn spawn_settlement(
                 } else {
                     b_elev_y + m(b.wall_height_mm) + 3.12 * f32::from(fl) - 0.10
                 };
+                let has_sculpted_lantern = floor_has_sculpted_hanging_lantern(scene, b.id, fl);
                 commands
                     .spawn((
                         ArchVizCeiling,
@@ -1819,13 +2186,16 @@ pub fn spawn_settlement(
                                 )),
                             ));
                         }
-                        for lx in [-cw * 0.22, cw * 0.22] {
-                            cp.spawn((
-                                Mesh3d(sphere_m.clone()),
-                                MeshMaterial3d(ceiling_lamp_mat.clone()),
-                                Transform::from_xyz(lx, -0.52, 0.0)
-                                    .with_scale(Vec3::new(0.24, 0.30, 0.24)),
-                            ));
+                        // ODY-V1: Never spawn unlit yellow ceiling egg spheres where sculpted
+                        // `PropKind::HangingLantern`s exist; fall back to sculpted Song lanterns only.
+                        if !has_sculpted_lantern {
+                            for lx in [-cw * 0.22, cw * 0.22] {
+                                cp.spawn((
+                                    WorldAssetRoot(tex.glb_song_lantern.clone()),
+                                    Transform::from_xyz(lx, -0.58, 0.0)
+                                        .with_scale(Vec3::splat(0.76)),
+                                ));
+                            }
                         }
                         // Spawn warm architectural interior bounce lamps only on flagship showcase halls
                         // (keeping real-time ArchViz fast and richly lit like real-estate photography!).
@@ -1837,13 +2207,13 @@ pub fn spawn_settlement(
                             for lx in [-cw * 0.24, cw * 0.24] {
                                 cp.spawn((
                                     PointLight {
-                                        color: Color::srgb(1.0, 0.86, 0.62),
-                                        intensity: 78_000.0,
+                                        color: Color::srgb(1.0, 0.84, 0.62),
+                                        intensity: 24_000.0,
                                         range: (cw.max(cd) * 1.55).clamp(14.0, 26.0),
                                         shadow_maps_enabled: false,
                                         ..default()
                                     },
-                                    Transform::from_xyz(lx, -0.82, 0.0),
+                                    Transform::from_xyz(lx, -0.72, 0.0),
                                 ));
                             }
                         }
@@ -1876,8 +2246,11 @@ pub fn spawn_settlement(
         // Tall bamboo-pole tavern crimson wine pennant (酒旗)
         if b.id == 0 {
             let flag_mat = materials.add(StandardMaterial {
-                base_color: Color::srgb(0.86, 0.19, 0.14),
-                emissive: LinearRgba::new(0.28, 0.05, 0.02, 1.0),
+                base_color: Color::srgb(0.84, 0.22, 0.16),
+                base_color_texture: Some(tex.linen_fabric.diffuse.clone()),
+                normal_map_texture: Some(tex.linen_fabric.normal.clone()),
+                metallic_roughness_texture: Some(tex.linen_fabric.arm.clone()),
+                emissive: LinearRgba::new(0.18, 0.04, 0.02, 1.0),
                 perceptual_roughness: 0.72,
                 ..default()
             });
@@ -3198,11 +3571,11 @@ pub fn spawn_settlement(
         ));
     }
 
-    // 8. M56 Zero-Allocation 3D GPU Weather Particle Pool (96 wind-slanted rain streaks / alpine snowflakes)
+    // 8. M56 Zero-Allocation 3D GPU Weather Particle Pool (96 delicate rain streaks / alpine snowflakes, `ODY-V12`)
     let weather_drop_mesh = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
     let weather_drop_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.86, 0.93, 1.00, 0.72),
-        emissive: LinearRgba::new(0.45, 0.56, 0.68, 1.0),
+        base_color: Color::srgba(0.84, 0.90, 0.98, RAIN_STREAK_ALPHA),
+        emissive: LinearRgba::BLACK,
         unlit: true,
         alpha_mode: AlphaMode::Blend,
         ..default()
@@ -3692,57 +4065,76 @@ pub fn spawn_settlement(
         ));
     }
 
-    // --- 12. Golden Wheat Terraces, Contoured Tea-Bush Rows & Medicinal Herb Beds ---
-    let wheat_mat = materials.add(StandardMaterial {
-        base_color_texture: Some(tex.foliage_leaf.clone()),
-        base_color: Color::srgb(0.72, 0.57, 0.20),
-        perceptual_roughness: 0.90,
+    // --- 12. Golden Wheat Terraces, Contoured Tea-Bush Rows & Medicinal Herb Beds (`ODY-V14`) ---
+    // Low dark tilled soil ridges topped with alpha-masked multi-blade botanical tufts (zero raw neon cubes!).
+    let understory_mesh = meshes.add(build_understory_tuft_mesh());
+    let crop_soil_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.26, 0.20, 0.14),
+        perceptual_roughness: 0.95,
         ..default()
     });
-    let tea_mat = materials.add(StandardMaterial {
-        base_color_texture: Some(tex.foliage_leaf.clone()),
-        base_color: Color::srgb(0.24, 0.52, 0.24),
-        perceptual_roughness: 0.86,
-        ..default()
-    });
-    let herb_a = materials.add(StandardMaterial {
-        base_color_texture: Some(tex.foliage_leaf.clone()),
-        base_color: Color::srgb(0.28, 0.58, 0.40),
-        perceptual_roughness: 0.86,
-        ..default()
-    });
-    let herb_b = materials.add(StandardMaterial {
-        base_color_texture: Some(tex.foliage_leaf.clone()),
-        base_color: Color::srgb(0.58, 0.44, 0.76),
-        perceptual_roughness: 0.82,
-        ..default()
-    });
-    for cp in &scene.crops {
+    let make_crop_tuft_mat = |mats: &mut Assets<StandardMaterial>, tint: [f32; 3]| {
+        mats.add(StandardMaterial {
+            base_color: Color::srgb(tint[0], tint[1], tint[2]),
+            base_color_texture: Some(tex.prairie_understory.diffuse.clone()),
+            occlusion_texture: Some(tex.prairie_understory.arm.clone()),
+            perceptual_roughness: 0.88,
+            alpha_mode: AlphaMode::Mask(0.38),
+            cull_mode: None,
+            double_sided: true,
+            ..default()
+        })
+    };
+    let wheat_mat = make_crop_tuft_mat(materials, [0.76, 0.62, 0.24]);
+    let tea_mat = make_crop_tuft_mat(materials, [0.24, 0.46, 0.22]);
+    let herb_a = make_crop_tuft_mat(materials, [0.30, 0.50, 0.34]);
+    let herb_b = make_crop_tuft_mat(materials, [0.46, 0.40, 0.54]);
+    for (cp_idx, cp) in scene.crops.iter().enumerate() {
         let w = m(cp.max_x - cp.min_x);
         let d = m(cp.max_z - cp.min_z);
         let cx = m(cp.min_x + cp.max_x) * 0.5;
+        let x0 = m(cp.min_x);
         let rows = usize::from(cp.rows.max(1));
         let pitch = d / rows as f32;
+        let tufts_per_row = ((w / 0.92).round() as usize).clamp(2, 16);
+        let step_x = w / tufts_per_row as f32;
         for r in 0..rows {
             let rz = m(cp.min_z) + (r as f32 + 0.5) * pitch;
             let (mat, h, thick) = match cp.style {
-                CropStyle::GoldenWheat => (wheat_mat.clone(), 0.78, pitch * 0.68),
-                CropStyle::TeaHedge => (tea_mat.clone(), 0.68, pitch * 0.62),
+                CropStyle::GoldenWheat => (wheat_mat.clone(), 0.78, pitch * 0.62),
+                CropStyle::TeaHedge => (tea_mat.clone(), 0.66, pitch * 0.58),
                 CropStyle::MedicinalHerb => (
                     if r % 2 == 0 {
                         herb_a.clone()
                     } else {
                         herb_b.clone()
                     },
-                    0.42,
-                    pitch * 0.58,
+                    0.44,
+                    pitch * 0.52,
                 ),
             };
+            // Grounded dark tilled soil bed ridge
             commands.spawn((
                 Mesh3d(cube_m.clone()),
-                MeshMaterial3d(mat),
-                Transform::from_xyz(cx, h * 0.5, rz).with_scale(Vec3::new(w, h, thick)),
+                MeshMaterial3d(crop_soil_mat.clone()),
+                Transform::from_xyz(cx, 0.06, rz).with_scale(Vec3::new(w, 0.12, thick)),
             ));
+            // Multi-blade botanical crop tufts arrayed along the soil ridge
+            for k in 0..tufts_per_row {
+                let tx = x0 + (k as f32 + 0.5) * step_x;
+                let hash = ((cp_idx * 31 + r * 17 + k * 13) as f32 * 0.618_034).fract();
+                let tuft_w = (step_x * 1.15).clamp(0.58, 1.18);
+                let tuft_h = h * (0.88 + hash * 0.24);
+                let tuft_d = (thick * 1.12).clamp(0.42, 1.05);
+                commands.spawn((
+                    Mesh3d(understory_mesh.clone()),
+                    MeshMaterial3d(mat.clone()),
+                    bevy::light::NotShadowCaster,
+                    Transform::from_xyz(tx, 0.10, rz)
+                        .with_rotation(Quat::from_rotation_y(hash * TAU))
+                        .with_scale(Vec3::new(tuft_w, tuft_h, tuft_d)),
+                ));
+            }
         }
     }
 
@@ -3911,7 +4303,6 @@ pub fn spawn_settlement(
     commands.insert_resource(bank);
 
     // --- 16. Groundcover: Alpha-Masked Botanical Understory Cards, Lotus Pads/Blooms & Wildflowers ---
-    let understory_mesh = meshes.add(build_understory_tuft_mesh());
     let understory_mat = |mats: &mut Assets<StandardMaterial>, tint: [f32; 3]| {
         mats.add(StandardMaterial {
             base_color: Color::srgb(tint[0], tint[1], tint[2]),
@@ -3928,26 +4319,18 @@ pub fn spawn_settlement(
     let reed_mat = understory_mat(materials, [0.46, 0.58, 0.34]);
     let fern_mat = understory_mat(materials, [0.34, 0.52, 0.30]);
     let tuft_mat = understory_mat(materials, [0.48, 0.62, 0.34]);
-    let lotus_pad_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.20, 0.44, 0.23),
-        perceptual_roughness: 0.56,
-        ..default()
-    });
-    let fl_gold = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.94, 0.80, 0.28),
-        perceptual_roughness: 0.78,
-        ..default()
-    });
-    let fl_white = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.94, 0.92, 0.86),
-        perceptual_roughness: 0.78,
-        ..default()
-    });
-    let fl_indigo = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.42, 0.52, 0.86),
-        perceptual_roughness: 0.78,
-        ..default()
-    });
+    let lotus_pad_mat =
+        tex.oak_spray
+            .to_material(materials, Color::srgb(0.22, 0.46, 0.25), 0.56, 0.0);
+    let fl_gold = tex
+        .linen_fabric
+        .to_material(materials, Color::srgb(0.92, 0.78, 0.30), 0.78, 0.0);
+    let fl_white =
+        tex.linen_fabric
+            .to_material(materials, Color::srgb(0.92, 0.90, 0.84), 0.78, 0.0);
+    let fl_indigo =
+        tex.linen_fabric
+            .to_material(materials, Color::srgb(0.42, 0.52, 0.84), 0.78, 0.0);
 
     for gc in &scene.ground_cover {
         let sc = gc.scale_bps as f32 / 10_000.0;
@@ -4042,77 +4425,69 @@ pub fn spawn_settlement(
     }
 
     // --- 17. Destructible Props (Blender GLB models paired with persistent ruined remnants!) ---
-    let mat_lacquer = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.45, 0.21, 0.12),
-        perceptual_roughness: 0.46,
-        ..default()
-    });
+    let mat_lacquer = song_factory.lacquer_wood.clone();
     let mat_crate = tex
         .aged_wood
         .to_material(materials, Color::srgb(0.92, 0.78, 0.56), 0.84, 0.0);
     let mat_bale =
         tex.linen_fabric
             .to_material(materials, Color::srgb(0.66, 0.56, 0.40), 0.92, 0.0);
-    let mat_screen = materials.add(StandardMaterial {
-        base_color_texture: Some(tex.ink_screen.clone()),
-        perceptual_roughness: 0.72,
-        ..default()
-    });
-    let mat_steel = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.80, 0.84, 0.90),
-        metallic: 0.88,
-        perceptual_roughness: 0.24,
-        ..default()
-    });
-    let mat_iron = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.20, 0.22, 0.24),
-        metallic: 0.84,
-        perceptual_roughness: 0.36,
-        ..default()
-    });
-    let mat_target_red = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.82, 0.18, 0.14),
-        perceptual_roughness: 0.82,
-        ..default()
-    });
-    let mat_remnant_wood = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.36, 0.22, 0.13),
+    let mat_screen = song_factory.shanshui_ink_silk.clone();
+    let mat_steel = song_factory.brushed_steel.clone();
+    let mat_iron = tex
+        .bare_steel
+        .to_material(materials, Color::srgb(0.24, 0.26, 0.28), 0.38, 0.84);
+    let mat_target_red =
+        tex.linen_fabric
+            .to_material(materials, Color::srgb(0.76, 0.22, 0.18), 0.82, 0.0);
+    let mat_remnant_wood = song_factory.dark_wainscoting.clone();
+    let mat_remnant_clay =
+        tex.red_brick
+            .to_material(materials, Color::srgb(0.52, 0.32, 0.20), 0.85, 0.0);
+
+    // Wave-11 (`V4` / `P4.2`): Crossed-quad alpha-feathered `vfx_flame_plume` + ember charcoal bed
+    // replacing literal solid orange `Cone` pyramids across ALL braziers & alchemy furnaces!
+    let flame_quad_m = meshes.add(build_crossed_flame_quad_mesh(1.0, 1.0));
+    let mat_brazier_embers = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.42, 0.16, 0.08),
+        base_color_texture: Some(tex.red_brick.diffuse.clone()),
+        emissive: LinearRgba::new(2.2, 0.65, 0.12, 1.0),
         perceptual_roughness: 0.90,
         ..default()
     });
-    let mat_remnant_clay = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.50, 0.29, 0.16),
-        perceptual_roughness: 0.85,
-        ..default()
-    });
-
     let mat_brazier_outer = materials.add(StandardMaterial {
-        base_color: Color::srgba(1.0, 0.36, 0.06, 0.88),
-        emissive: LinearRgba::new(5.8, 1.65, 0.16, 1.0),
+        base_color: Color::srgba(1.0, 0.78, 0.36, 0.92),
+        base_color_texture: Some(tex.vfx_flame_plume.clone()),
+        emissive: LinearRgba::new(3.4, 1.45, 0.28, 1.0),
         alpha_mode: AlphaMode::Blend,
+        double_sided: true,
+        cull_mode: None,
         unlit: true,
         ..default()
     });
     let mat_brazier_inner = materials.add(StandardMaterial {
-        base_color: Color::srgba(1.0, 0.86, 0.36, 0.94),
-        emissive: LinearRgba::new(8.2, 4.8, 0.95, 1.0),
+        base_color: Color::srgba(1.0, 0.90, 0.54, 0.86),
+        base_color_texture: Some(tex.vfx_flame_plume.clone()),
+        emissive: LinearRgba::new(4.2, 2.4, 0.62, 1.0),
         alpha_mode: AlphaMode::Add,
+        double_sided: true,
+        cull_mode: None,
         unlit: true,
         ..default()
     });
     let mat_orchard_leaf = spray_mat(materials, &tex.oak_spray, [0.34, 0.56, 0.24], 0.34, 0.30);
-    let mat_orchard_peach = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.92, 0.42, 0.28),
-        perceptual_roughness: 0.36,
-        ..default()
-    });
-    let mat_orchard_citrus = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.94, 0.56, 0.14),
-        perceptual_roughness: 0.34,
-        ..default()
-    });
+    let mat_orchard_peach =
+        tex.plaster_wall
+            .to_material(materials, Color::srgb(0.88, 0.44, 0.30), 0.42, 0.0);
+    let mat_orchard_citrus =
+        tex.plaster_wall
+            .to_material(materials, Color::srgb(0.90, 0.58, 0.18), 0.40, 0.0);
+    let mat_stage_brocade =
+        tex.char_song_brocade
+            .to_material(materials, Color::srgb(0.56, 0.42, 0.36), 0.64, 0.03);
     let street_props = world_street_props::StreetPropAssets::build(meshes, materials, tex);
     let civic_fixtures = CivicFixtureAssets::build(meshes, materials, tex);
+    let stall_wares = StallWareAssets::build(meshes, materials, tex);
     for (idx, prop) in scene.props.iter().enumerate() {
         let base_pos = Vec3::new(m(prop.x_mm), m(prop.y_mm), m(prop.z_mm));
         let rot = yaw_to_quat(prop.yaw_u16);
@@ -4137,27 +4512,36 @@ pub fn spawn_settlement(
                 }
                 PropKind::BronzeBrazier => {
                     p.spawn(WorldAssetRoot(tex.glb_bronze_ding.clone()));
+                    // Glowing charcoal ember bed nestled inside the bronze cauldron bowl
                     p.spawn((
-                        BrazierFlame {
-                            base_y: 0.98,
-                            phase: idx as f32 * 1.73,
-                            base_scale: Vec3::new(0.20, 0.44, 0.20),
-                        },
-                        Mesh3d(cone_m.clone()),
-                        MeshMaterial3d(mat_brazier_outer.clone()),
+                        Mesh3d(cyl_m.clone()),
+                        MeshMaterial3d(mat_brazier_embers.clone()),
                         bevy::light::NotShadowCaster,
-                        Transform::from_xyz(0.0, 0.98, 0.0).with_scale(Vec3::new(0.20, 0.44, 0.20)),
+                        Transform::from_xyz(0.0, 0.78, 0.0).with_scale(Vec3::new(0.42, 0.08, 0.42)),
                     ));
                     p.spawn((
                         BrazierFlame {
-                            base_y: 0.94,
-                            phase: idx as f32 * 2.41 + 0.8,
-                            base_scale: Vec3::new(0.11, 0.30, 0.11),
+                            base_y: 0.80,
+                            phase: idx as f32 * 1.73,
+                            base_scale: Vec3::new(0.36, 0.46, 0.36),
                         },
-                        Mesh3d(cone_m.clone()),
+                        Mesh3d(flame_quad_m.clone()),
+                        MeshMaterial3d(mat_brazier_outer.clone()),
+                        bevy::light::NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.80, 0.0).with_scale(Vec3::new(0.36, 0.46, 0.36)),
+                    ));
+                    p.spawn((
+                        BrazierFlame {
+                            base_y: 0.80,
+                            phase: idx as f32 * 2.41 + 0.8,
+                            base_scale: Vec3::new(0.22, 0.32, 0.22),
+                        },
+                        Mesh3d(flame_quad_m.clone()),
                         MeshMaterial3d(mat_brazier_inner.clone()),
                         bevy::light::NotShadowCaster,
-                        Transform::from_xyz(0.0, 0.94, 0.0).with_scale(Vec3::new(0.11, 0.30, 0.11)),
+                        Transform::from_xyz(0.0, 0.80, 0.0)
+                            .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_4))
+                            .with_scale(Vec3::new(0.22, 0.32, 0.22)),
                     ));
                 }
                 PropKind::HangingLantern => {
@@ -4205,6 +4589,8 @@ pub fn spawn_settlement(
                     }
                 }
                 PropKind::ServingCounter => {
+                    let top_w = w + 0.14;
+                    let top_d = d + 0.16;
                     p.spawn((
                         Mesh3d(cube_m.clone()),
                         MeshMaterial3d(mat_lacquer.clone()),
@@ -4213,12 +4599,20 @@ pub fn spawn_settlement(
                     p.spawn((
                         Mesh3d(cube_m.clone()),
                         MeshMaterial3d(dark_timber_mat.clone()),
-                        Transform::from_xyz(0.0, 1.07, 0.0).with_scale(Vec3::new(
-                            w + 0.14,
-                            0.10,
-                            d + 0.16,
-                        )),
+                        Transform::from_xyz(0.0, 1.07, 0.0)
+                            .with_scale(Vec3::new(top_w, 0.10, top_d)),
                     ));
+                    let theme =
+                        classify_stall_ware_theme(scene, prop.building_id, prop.x_mm, prop.z_mm);
+                    let _ = spawn_stall_tabletop_wares(
+                        p,
+                        theme,
+                        &stall_wares,
+                        1.12,
+                        top_w,
+                        top_d,
+                        idx as u32,
+                    );
                 }
                 PropKind::StallTable => {
                     p.spawn((
@@ -4231,19 +4625,53 @@ pub fn spawn_settlement(
                         MeshMaterial3d(mat_lacquer.clone()),
                         Transform::from_xyz(0.0, 0.88, 0.0).with_scale(Vec3::new(2.35, 0.09, 1.05)),
                     ));
+                    let theme =
+                        classify_stall_ware_theme(scene, prop.building_id, prop.x_mm, prop.z_mm);
+                    let _ = spawn_stall_tabletop_wares(
+                        p,
+                        theme,
+                        &stall_wares,
+                        0.925,
+                        2.35,
+                        1.05,
+                        idx as u32,
+                    );
                 }
                 PropKind::InkScreen => {
-                    p.spawn((
-                        Mesh3d(cube_m.clone()),
-                        MeshMaterial3d(mat_screen.clone()),
-                        Transform::from_xyz(0.0, 1.08, 0.0).with_scale(Vec3::new(w, 1.98, 0.10)),
-                    ));
+                    // Wave-11 (`P4.2`): Sculpted 4-panel hinged folding wood-framed *shanshui* screen
+                    // (`四扇围屏`) angled in a graceful zigzag with rosewood stiles & feet!
+                    let leaf_w = (w * 0.255).clamp(0.42, 0.68);
+                    for (li, &(ang, z_off)) in [
+                        (-0.18f32, 0.055f32),
+                        (0.10, -0.025),
+                        (-0.10, -0.025),
+                        (0.18, 0.055),
+                    ]
+                    .iter()
+                    .enumerate()
+                    {
+                        let lx = ((li as f32) - 1.5) * (leaf_w * 0.96);
+                        p.spawn((
+                            Mesh3d(cube_m.clone()),
+                            MeshMaterial3d(mat_screen.clone()),
+                            Transform::from_xyz(lx, 1.08, z_off)
+                                .with_rotation(Quat::from_rotation_y(ang))
+                                .with_scale(Vec3::new(leaf_w, 1.94, 0.065)),
+                        ));
+                        p.spawn((
+                            Mesh3d(cube_m.clone()),
+                            MeshMaterial3d(mat_lacquer.clone()),
+                            Transform::from_xyz(lx, 0.12, z_off)
+                                .with_rotation(Quat::from_rotation_y(ang))
+                                .with_scale(Vec3::new(leaf_w + 0.02, 0.18, 0.10)),
+                        ));
+                    }
                     for fx in [-w * 0.42, w * 0.42] {
                         p.spawn((
                             Mesh3d(cube_m.clone()),
                             MeshMaterial3d(dark_timber_mat.clone()),
-                            Transform::from_xyz(fx, 0.10, 0.0)
-                                .with_scale(Vec3::new(0.14, 0.18, 0.52)),
+                            Transform::from_xyz(fx, 0.08, 0.04)
+                                .with_scale(Vec3::new(0.12, 0.16, 0.48)),
                         ));
                     }
                 }
@@ -4479,26 +4907,34 @@ pub fn spawn_settlement(
                 PropKind::StoneStupaBrazier => {
                     p.spawn(WorldAssetRoot(tex.glb_stone_stupa_brazier.clone()));
                     p.spawn((
-                        BrazierFlame {
-                            base_y: 1.46,
-                            phase: idx as f32 * 1.91,
-                            base_scale: Vec3::new(0.28, 0.62, 0.28),
-                        },
-                        Mesh3d(cone_m.clone()),
-                        MeshMaterial3d(mat_brazier_outer.clone()),
+                        Mesh3d(cyl_m.clone()),
+                        MeshMaterial3d(mat_brazier_embers.clone()),
                         bevy::light::NotShadowCaster,
-                        Transform::from_xyz(0.0, 1.46, 0.0).with_scale(Vec3::new(0.28, 0.62, 0.28)),
+                        Transform::from_xyz(0.0, 1.18, 0.0).with_scale(Vec3::new(0.52, 0.09, 0.52)),
                     ));
                     p.spawn((
                         BrazierFlame {
-                            base_y: 1.40,
-                            phase: idx as f32 * 2.71 + 0.5,
-                            base_scale: Vec3::new(0.15, 0.40, 0.15),
+                            base_y: 1.20,
+                            phase: idx as f32 * 1.91,
+                            base_scale: Vec3::new(0.46, 0.60, 0.46),
                         },
-                        Mesh3d(cone_m.clone()),
+                        Mesh3d(flame_quad_m.clone()),
+                        MeshMaterial3d(mat_brazier_outer.clone()),
+                        bevy::light::NotShadowCaster,
+                        Transform::from_xyz(0.0, 1.20, 0.0).with_scale(Vec3::new(0.46, 0.60, 0.46)),
+                    ));
+                    p.spawn((
+                        BrazierFlame {
+                            base_y: 1.20,
+                            phase: idx as f32 * 2.71 + 0.5,
+                            base_scale: Vec3::new(0.28, 0.42, 0.28),
+                        },
+                        Mesh3d(flame_quad_m.clone()),
                         MeshMaterial3d(mat_brazier_inner.clone()),
                         bevy::light::NotShadowCaster,
-                        Transform::from_xyz(0.0, 1.40, 0.0).with_scale(Vec3::new(0.15, 0.40, 0.15)),
+                        Transform::from_xyz(0.0, 1.20, 0.0)
+                            .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_4))
+                            .with_scale(Vec3::new(0.28, 0.42, 0.28)),
                     ));
                 }
                 PropKind::SiegeBallista => {
@@ -4511,14 +4947,14 @@ pub fn spawn_settlement(
                     p.spawn(WorldAssetRoot(tex.glb_alchemy_furnace.clone()));
                     p.spawn((
                         BrazierFlame {
-                            base_y: 1.56,
+                            base_y: 1.38,
                             phase: idx as f32 * 1.37,
-                            base_scale: Vec3::new(0.14, 0.34, 0.14),
+                            base_scale: Vec3::new(0.24, 0.34, 0.24),
                         },
-                        Mesh3d(cone_m.clone()),
+                        Mesh3d(flame_quad_m.clone()),
                         MeshMaterial3d(mat_brazier_inner.clone()),
                         bevy::light::NotShadowCaster,
-                        Transform::from_xyz(0.0, 1.56, 0.0).with_scale(Vec3::new(0.14, 0.34, 0.14)),
+                        Transform::from_xyz(0.0, 1.38, 0.0).with_scale(Vec3::new(0.24, 0.34, 0.24)),
                     ));
                 }
                 PropKind::BanquetTable => {
@@ -4547,6 +4983,43 @@ pub fn spawn_settlement(
                         WorldAssetRoot(tex.glb_storyteller_stage.clone()),
                         Transform::from_scale(Vec3::splat(1.06)),
                     ));
+                    // Wave-11 (`P4.2` / `living_12`): Aligned strictly to measured `storyteller_stage.glb`
+                    // bounds at scale 1.06 (`-Z` audience front, `+Z` rear `SilkPanel` at `z = 1.287..1.341`,
+                    // `Deck` top at `y = 0.731`, existing `GoldPlaque` at `y = 3.625, z = -1.463`,
+                    // side `Rail_±1.86` at `x = ±1.972, y = 1.134..1.240`):
+                    // 1. Rear *shanshui* silk backdrop cleanly proud of `+Z` red `SilkPanel` (`z = 1.22..1.26`)
+                    p.spawn((
+                        Mesh3d(cube_m.clone()),
+                        MeshMaterial3d(mat_screen.clone()),
+                        bevy::light::NotShadowCaster,
+                        Transform::from_xyz(0.0, 2.20, 1.24)
+                            .with_scale(Vec3::new(3.26, 2.08, 0.04)),
+                    ));
+                    // 2. Front `-Z` Song brocade canopy valance seated cleanly below GLB's `GoldPlaque`
+                    p.spawn((
+                        Mesh3d(cube_m.clone()),
+                        MeshMaterial3d(mat_stage_brocade.clone()),
+                        bevy::light::NotShadowCaster,
+                        Transform::from_xyz(0.0, 3.22, -1.44)
+                            .with_scale(Vec3::new(3.74, 0.34, 0.08)),
+                    ));
+                    // 3. Patterned Song brocade stage carpet flush atop `Deck` (`y = 0.731..0.761`)
+                    p.spawn((
+                        Mesh3d(cube_m.clone()),
+                        MeshMaterial3d(mat_stage_brocade.clone()),
+                        bevy::light::NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.746, 0.0)
+                            .with_scale(Vec3::new(3.20, 0.03, 2.40)),
+                    ));
+                    // 4. Carved lacquer balustrade infill panels seated cleanly under GLB rails (`y = 0.74..1.12`)
+                    for &side in &[-1.97f32, 1.97] {
+                        p.spawn((
+                            Mesh3d(cube_m.clone()),
+                            MeshMaterial3d(mat_lacquer.clone()),
+                            Transform::from_xyz(side, 0.93, 0.0)
+                                .with_scale(Vec3::new(0.07, 0.38, 2.68)),
+                        ));
+                    }
                 }
                 PropKind::FruitOrchardTree => {
                     // Botanical gnarled trunk + alpha-cutout orchard foliage cards (zero cartoon spheres!)
@@ -4604,8 +5077,8 @@ pub fn spawn_settlement(
                     ));
                     p.spawn((
                         PointLight {
-                            color: Color::srgb(1.0, 0.56, 0.22),
-                            intensity: 4_800.0,
+                            color: Color::srgb(1.0, 0.78, 0.54),
+                            intensity: 4_200.0,
                             range: 5.5,
                             shadow_maps_enabled: false,
                             ..default()
@@ -4621,8 +5094,8 @@ pub fn spawn_settlement(
                 }
                 PropKind::SilkLoom => {
                     p.spawn((
-                        WorldAssetRoot(tex.glb_silk_loom.clone()),
-                        Transform::from_scale(Vec3::splat(1.12)),
+                        WorldAssetRoot(tex.glb_m48_silk_loom.clone()),
+                        Transform::from_scale(Vec3::splat(1.04)),
                     ));
                 }
                 PropKind::TeaKettleStove => {
@@ -4632,8 +5105,8 @@ pub fn spawn_settlement(
                     ));
                     p.spawn((
                         PointLight {
-                            color: Color::srgb(1.0, 0.44, 0.14),
-                            intensity: 4_200.0,
+                            color: Color::srgb(1.0, 0.76, 0.48),
+                            intensity: 3_800.0,
                             range: 4.5,
                             shadow_maps_enabled: false,
                             ..default()
@@ -4739,14 +5212,36 @@ pub fn spawn_settlement(
     spawn_curated_interior_dressing(commands, tex);
 
     // --- 17a. M32 Overhead Catenary Paper-Lantern Ropes (`彩灯长索` — Fab Megapack Inspired) ---
-    let rope_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.14, 0.11, 0.08),
-        perceptual_roughness: 0.90,
-        ..default()
-    });
+    let rope_mat = song_factory.dark_wainscoting.clone();
     for span in &scene.catenary_lanterns {
         let p0 = Vec3::new(m(span.x0_mm), m(span.y0_mm), m(span.z0_mm));
         let p1 = Vec3::new(m(span.x1_mm), m(span.y1_mm), m(span.z1_mm));
+        // Wave-11 (`V8` / `living_01`): Anchor any catenary endpoint not anchored to a building
+        // eave onto a grounded dark-timber lantern support post so zero cables stab into empty sky!
+        for endpoint in [p0, p1] {
+            let near_eave = scene.buildings.iter().any(|b| {
+                let x0 = m(b.min_x) - 1.35;
+                let x1 = m(b.max_x) + 1.35;
+                let z0 = m(b.min_z) - 1.35;
+                let z1 = m(b.max_z) + 1.35;
+                endpoint.x >= x0 && endpoint.x <= x1 && endpoint.z >= z0 && endpoint.z <= z1
+            });
+            if !near_eave && endpoint.y > 0.5 {
+                let post_h = endpoint.y + 0.18;
+                commands.spawn((
+                    Mesh3d(cyl_m.clone()),
+                    MeshMaterial3d(dark_timber_mat.clone()),
+                    Transform::from_xyz(endpoint.x, post_h * 0.5, endpoint.z)
+                        .with_scale(Vec3::new(0.11, post_h, 0.11)),
+                ));
+                commands.spawn((
+                    Mesh3d(cube_m.clone()),
+                    MeshMaterial3d(song_factory.granite_stone.clone()),
+                    Transform::from_xyz(endpoint.x, 0.14, endpoint.z)
+                        .with_scale(Vec3::new(0.32, 0.28, 0.32)),
+                ));
+            }
+        }
         let sag = m(span.sag_mm);
         let segs = 12usize;
         for s in 0..segs {
@@ -4864,19 +5359,23 @@ pub fn spawn_settlement(
         .iter()
         .map(|mk| {
             let c = mk.color_rgb();
+            let is_ore = matches!(
+                mk,
+                jianghu_core::MaterialKind::ColdIronOre | jianghu_core::MaterialKind::CinnabarOre
+            );
+            let src = if is_ore {
+                &tex.limestone
+            } else {
+                &tex.oak_spray
+            };
             materials.add(StandardMaterial {
                 base_color: Color::srgb(c[0], c[1], c[2]),
-                emissive: LinearRgba::new(c[0] * 0.75, c[1] * 0.75, c[2] * 0.75, 1.0),
-                perceptual_roughness: 0.42,
-                metallic: if matches!(
-                    mk,
-                    jianghu_core::MaterialKind::ColdIronOre
-                        | jianghu_core::MaterialKind::CinnabarOre
-                ) {
-                    0.55
-                } else {
-                    0.05
-                },
+                base_color_texture: Some(src.diffuse.clone()),
+                normal_map_texture: Some(src.normal.clone()),
+                metallic_roughness_texture: Some(src.arm.clone()),
+                emissive: LinearRgba::new(c[0] * 0.45, c[1] * 0.45, c[2] * 0.45, 1.0),
+                perceptual_roughness: 0.46,
+                metallic: if is_ore { 0.55 } else { 0.05 },
                 ..default()
             })
         })
@@ -5739,12 +6238,13 @@ pub fn spawn_settlement(
         ));
     }
 
-    // --- 18. Warm lantern & forge point lights (calibrated for physical EV100 exposure) ---
+    // --- 18. Warm lantern & forge point lights (calibrated beeswax candle for physical EV100) ---
     for light in &scene.lights {
-        let base_i = light.intensity * 3.6;
+        let base_i = (light.intensity * 2.2).min(24_000.0);
+        let c = crate::guoman_style::calibrate_beeswax_lantern_rgb(Vec3::from_array(light.rgb));
         commands.spawn((
             PointLight {
-                color: Color::srgb(light.rgb[0], light.rgb[1], light.rgb[2]),
+                color: Color::srgb(c.x, c.y, c.z),
                 intensity: base_i,
                 range: light.range_m,
                 ..default()
@@ -5838,9 +6338,15 @@ pub fn spawn_settlement(
         materials,
         &street_props,
     );
+    // Wave-11 (`V4`): Delicate `0.018 m` soft alpha-feathered nocturnal fireflies (strictly gated
+    // to dusk/night `tod.phase >= 0.68`, replacing giant opaque `0.068 m` yellow ping-pong spheres!)
     let firefly_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(1.0, 0.92, 0.42),
-        emissive: LinearRgba::new(16.0, 12.2, 2.8, 1.0),
+        base_color: Color::srgba(1.0, 0.94, 0.56, 0.85),
+        base_color_texture: Some(tex.vfx_aura_flare.clone()),
+        emissive: LinearRgba::new(3.2, 2.7, 0.70, 1.0),
+        alpha_mode: AlphaMode::Blend,
+        double_sided: true,
+        cull_mode: None,
         unlit: true,
         ..default()
     });
@@ -5875,14 +6381,18 @@ pub fn spawn_settlement(
             },
             Mesh3d(sphere_m.clone()),
             MeshMaterial3d(firefly_mat.clone()),
-            Transform::from_translation(base).with_scale(Vec3::splat(0.068)),
+            bevy::light::NotShadowCaster,
+            Transform::from_translation(base).with_scale(Vec3::ZERO),
         ));
     }
 
     // --- 20. M18 Rising Hearth/Smithy Chimney Smoke Wisps & Drifting Autumn Maple/Blossom Petals ---
     let smoke_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.84, 0.80, 0.74, 0.24),
+        base_color: Color::srgba(0.84, 0.80, 0.74, 0.22),
+        base_color_texture: Some(tex.vfx_smoke_wisp.clone()),
         alpha_mode: AlphaMode::Blend,
+        double_sided: true,
+        cull_mode: None,
         unlit: true,
         ..default()
     });
@@ -6073,9 +6583,16 @@ pub fn sync_settlement_state(
             Without<FireflyMote>,
         ),
     >,
+    tod_and_cam: (
+        Option<Res<TimeOfDay>>,
+        Query<&GlobalTransform, With<Camera3d>>,
+    ),
 ) {
+    let (tod_opt, cam_tf_q) = tod_and_cam;
     let sim = &sim_res.0;
     let t = sim.tick as f32 / 60.0;
+    let tod_phase = tod_opt.as_deref().map_or(0.0, |td| td.phase);
+    let cam_pos = cam_tf_q.iter().next().map(|gt| gt.translation());
     for h in &water_handles.0 {
         if let Some(mut wm) = water_mats.get_mut(h) {
             wm.extension.water.bounds_z.w = t;
@@ -6089,10 +6606,16 @@ pub fn sync_settlement_state(
     let p_floor = sim.player.floor_level;
     let px_mm = sim.player.x_mm;
     let pz_mm = sim.player.z_mm;
+    let hero_pos = Vec3::new(m(px_mm), m(sim.player.elevation_mm) + 1.15, m(pz_mm));
     let is_archviz = *cam_mode == CameraMode::ArchVizPerspective;
     let in_tomb = crate::tomb_render::is_subterranean_active(sim);
     for (group, mut vis) in &mut cutaways {
-        *vis = if !is_archviz && group.is_hidden(active_b, p_floor) {
+        let hide = if is_archviz {
+            group.is_hidden_archviz(active_b, p_floor, cam_pos, hero_pos)
+        } else {
+            group.is_hidden(active_b, p_floor)
+        };
+        *vis = if hide {
             Visibility::Hidden
         } else {
             Visibility::Visible
@@ -6203,14 +6726,19 @@ pub fn sync_settlement_state(
         };
         tf.rotation = Quat::from_rotation_x(flap);
     }
+    let firefly_night = is_firefly_night_window(tod_phase);
     for (ff, mut tf) in &mut flies_q {
+        if !firefly_night {
+            tf.scale = Vec3::ZERO;
+            continue;
+        }
         tf.translation = ff.base
             + Vec3::new(
                 (t * 1.7 + ff.phase).sin() * 0.65,
                 (t * 2.6 + ff.phase * 1.3).cos() * 0.36,
                 (t * 1.3 + ff.phase * 0.7).cos() * 0.65,
             );
-        let pulse = 0.045 + ((t * 5.2 + ff.phase).sin() * 0.5 + 0.5) * 0.055;
+        let pulse = 0.012 + ((t * 5.2 + ff.phase).sin() * 0.5 + 0.5) * 0.010;
         tf.scale = Vec3::splat(pulse);
     }
     for (fl, mut tf) in &mut flames_q {
@@ -6383,33 +6911,36 @@ pub fn sync_m3_atmosphere_and_traffic(
         };
         let gi_sky = gi_state.active_cube.sky_ceiling_bounce();
         let gi_warm = gi_state.active_cube.warm_floor_bounce();
-        clear.0 = Color::srgb(0.022, 0.036, 0.052);
+        // Wave-11 (`RC-3`): Lifted subterranean cool-stone cavern bounce eliminates `54.6%` crushed
+        // blacks in M106 outer secret crypts (`tour_15/16`) while keeping vaulted chiaroscuro depth!
+        clear.0 = Color::srgb(0.058, 0.076, 0.098);
         ambient.color = Color::srgb(
-            (theme_rgb[0] * 0.85 + gi_warm.x * 0.24 + 0.10).clamp(0.18, 0.44),
-            (theme_rgb[1] * 1.05 + gi_sky.y * 0.28 + 0.14).clamp(0.24, 0.54),
-            (theme_rgb[2] * 1.32 + gi_sky.z * 0.34 + 0.18).clamp(0.30, 0.66),
+            (theme_rgb[0] * 0.95 + gi_warm.x * 0.32 + 0.22).clamp(0.36, 0.62),
+            (theme_rgb[1] * 1.12 + gi_sky.y * 0.36 + 0.26).clamp(0.42, 0.70),
+            (theme_rgb[2] * 1.32 + gi_sky.z * 0.40 + 0.30).clamp(0.48, 0.80),
         );
-        ambient.brightness = 340.0;
+        ambient.brightness = 960.0;
         if let Ok((mut sun, mut stf)) = sun_q.single_mut() {
-            sun.color = Color::srgb(0.56, 0.78, 0.94);
-            sun.illuminance = 6_200.0;
+            sun.color = Color::srgb(0.66, 0.84, 0.98);
+            sun.illuminance = 13_500.0;
             *stf = Transform::from_xyz(26.0, 38.0, 20.0).looking_at(Vec3::ZERO, Vec3::Y);
         }
         if let Ok((_, mut bloom, mut exposure, mut env_ibl, mut fog, mut vig, mut dof)) =
             cam_fx_q.single_mut()
         {
-            exposure.ev100 = crate::interior_gi_m87::calibrated_chiaroscuro_ev100(
+            exposure.ev100 = (crate::interior_gi_m87::calibrated_chiaroscuro_ev100(
                 p,
                 0.0,
                 true,
                 true,
                 gi_state.active_cube.sky_occlusion,
-            );
-            env_ibl.intensity = 0.64;
+            ) - 0.65)
+                .max(8.20);
+            env_ibl.intensity = 1.35;
             bloom.intensity = 0.16;
-            fog.color = Color::srgba(0.024, 0.040, 0.058, 1.0);
-            fog.directional_light_color = Color::srgba(0.30, 0.66, 0.84, 0.34);
-            vig.intensity = if cinema.active { 0.26 } else { 0.18 };
+            fog.color = Color::srgba(0.040, 0.058, 0.078, 1.0);
+            fog.directional_light_color = Color::srgba(0.36, 0.70, 0.88, 0.34);
+            vig.intensity = if cinema.active { 0.22 } else { 0.14 };
             dof.aperture_f_stops = 64.0;
         }
         for (_, _, mut wvis) in &mut weather_q {
@@ -6480,9 +7011,11 @@ pub fn sync_m3_atmosphere_and_traffic(
         let pos = Quat::from_rotation_y(yaw) * Vec3::new(42.0, elev, 26.0);
         *stf = Transform::from_translation(pos).looking_at(Vec3::ZERO, Vec3::Y);
     }
+    let mut cam_pos_world: Option<Vec3> = None;
     if let Ok((cam_tf, mut bloom, mut exposure, mut env_ibl, mut fog, mut vig, mut dof)) =
         cam_fx_q.single_mut()
     {
+        cam_pos_world = Some(cam_tf.translation);
         let weather_ev_comp = match weather_regime {
             jianghu_sim::WeatherRegime::MonsoonSquall => 0.18,
             jianghu_sim::WeatherRegime::JiangnanRain => 0.14,
@@ -6705,9 +7238,14 @@ pub fn sync_m3_atmosphere_and_traffic(
             let h_mod = (wp.seed_y - t * fall_spd).rem_euclid(16.0);
             let drift_x = (wp.seed_x + t * wx * 5.2).rem_euclid(32.0) - 16.0;
             let drift_z = (wp.seed_z + t * wz * 5.2).rem_euclid(32.0) - 16.0;
-            tf.translation = Vec3::new(px + drift_x, py + h_mod + 0.4, pz + drift_z);
+            let drop_pos = Vec3::new(px + drift_x, py + h_mod + 0.4, pz + drift_z);
+            if cam_pos_world.is_some_and(|cpos| rain_particle_culled_near_camera(drop_pos, cpos)) {
+                *vis = Visibility::Hidden;
+                continue;
+            }
+            tf.translation = drop_pos;
             tf.rotation = Quat::from_euler(EulerRot::XYZ, wz * 0.34, 0.0, -wx * 0.34);
-            tf.scale = Vec3::new(0.028, 0.92, 0.028);
+            tf.scale = RAIN_STREAK_SCALE;
         } else {
             // Soft drifting alpine snowflakes spiraling gently in mountain wind
             let h_mod = (wp.seed_y - t * 2.15).rem_euclid(16.0);
@@ -7220,6 +7758,7 @@ pub(crate) struct CivicFixtureAssets {
     pub cyl: Handle<Mesh>,
     pub sphere: Handle<Mesh>,
     pub ring: Handle<Mesh>,
+    pub steam_card: Handle<Mesh>,
     pub cedar_wood: Handle<StandardMaterial>,
     pub lacquer_wood: Handle<StandardMaterial>,
     pub aged_timber: Handle<StandardMaterial>,
@@ -7258,6 +7797,7 @@ impl CivicFixtureAssets {
             cyl: meshes.add(with_tangents(Cylinder::new(0.5, 1.0).into())),
             sphere: meshes.add(with_tangents(Sphere::new(0.5).mesh().ico(2).unwrap())),
             ring: meshes.add(build_unit_height_ring_mesh()),
+            steam_card: meshes.add(build_crossed_flame_quad_mesh(1.0, 1.0)),
             cedar_wood: tex.oak_plank.to_material(
                 materials,
                 Color::srgb(0.74, 0.56, 0.36),
@@ -7349,19 +7889,25 @@ impl CivicFixtureAssets {
                 alpha_mode: AlphaMode::Blend,
                 ..default()
             }),
+            // Wave-11 (`V4` / `P4.2`): Soft alpha-feathered rising steam mist cards using
+            // `tex.vfx_smoke_wisp` (replacing 5 stacked solid translucent snowman spheres!)
             steam_wisp: materials.add(StandardMaterial {
-                base_color: Color::srgba(0.92, 0.95, 0.97, 0.24),
-                emissive: LinearRgba::new(0.12, 0.13, 0.14, 1.0),
-                perceptual_roughness: 0.96,
+                base_color: Color::srgba(0.94, 0.96, 0.98, 0.14),
+                base_color_texture: Some(tex.vfx_smoke_wisp.clone()),
+                emissive: LinearRgba::new(0.02, 0.025, 0.03, 1.0),
+                perceptual_roughness: 0.98,
                 alpha_mode: AlphaMode::Blend,
+                double_sided: true,
+                cull_mode: None,
                 unlit: true,
                 ..default()
             }),
-            flour_dust: materials.add(StandardMaterial {
-                base_color: Color::srgb(0.90, 0.86, 0.76),
-                perceptual_roughness: 0.95,
-                ..default()
-            }),
+            flour_dust: tex.plaster_wall.to_material(
+                materials,
+                Color::srgb(0.90, 0.87, 0.78),
+                0.95,
+                0.0,
+            ),
         }
     }
 
@@ -7383,6 +7929,7 @@ impl CivicFixtureAssets {
             cyl: meshes.add(with_tangents(Cylinder::new(0.5, 1.0).into())),
             sphere: meshes.add(with_tangents(Sphere::new(0.5).mesh().ico(2).unwrap())),
             ring: meshes.add(build_unit_height_ring_mesh()),
+            steam_card: meshes.add(build_crossed_flame_quad_mesh(1.0, 1.0)),
             cedar_wood: solid(0.74, 0.56, 0.36, 0.70, 0.02),
             lacquer_wood: solid(0.44, 0.24, 0.15, 0.56, 0.05),
             aged_timber: solid(0.38, 0.27, 0.18, 0.78, 0.02),
@@ -7405,8 +7952,10 @@ impl CivicFixtureAssets {
                 ..default()
             }),
             steam_wisp: materials.add(StandardMaterial {
-                base_color: Color::srgba(0.92, 0.95, 0.97, 0.24),
+                base_color: Color::srgba(0.94, 0.96, 0.98, 0.09),
                 alpha_mode: AlphaMode::Blend,
+                double_sided: true,
+                cull_mode: None,
                 unlit: true,
                 ..default()
             }),
@@ -7539,17 +8088,29 @@ pub(crate) fn spawn_civic_fixture_prop(
                     Transform::from_xyz(0.0, hy, 0.0).with_scale(Vec3::new(1.45, 0.09, 1.45)),
                 );
             }
-            // Stepped two-tier cedar entry footstool on +Z front
+            // Mortised two-tier cedar entry footstool with side cheek stringers on +Z front
             part(
                 &a.cube,
-                &a.aged_timber,
-                Transform::from_xyz(0.0, 0.12, 0.82).with_scale(Vec3::new(0.54, 0.24, 0.30)),
+                &a.cedar_wood,
+                Transform::from_xyz(0.0, 0.21, 0.86).with_scale(Vec3::new(0.56, 0.055, 0.24)),
             );
             part(
                 &a.cube,
                 &a.cedar_wood,
-                Transform::from_xyz(0.0, 0.24, 0.72).with_scale(Vec3::new(0.50, 0.44, 0.20)),
+                Transform::from_xyz(0.0, 0.42, 0.70).with_scale(Vec3::new(0.54, 0.055, 0.22)),
             );
+            for &sx in &[-0.24f32, 0.24] {
+                part(
+                    &a.cube,
+                    &a.lacquer_wood,
+                    Transform::from_xyz(sx, 0.11, 0.86).with_scale(Vec3::new(0.055, 0.22, 0.22)),
+                );
+                part(
+                    &a.cube,
+                    &a.lacquer_wood,
+                    Transform::from_xyz(sx, 0.21, 0.70).with_scale(Vec3::new(0.055, 0.42, 0.20)),
+                );
+            }
             // Warm emerald-jade soaking bathwater surface
             p.spawn((
                 Mesh3d(a.cyl.clone()),
@@ -7558,18 +8119,21 @@ pub(crate) fn spawn_civic_fixture_prop(
                 Transform::from_xyz(0.0, 0.74, 0.0).with_scale(Vec3::new(1.26, 0.04, 1.26)),
             ));
             parts += 1;
-            // Gossamer rising steam wisps above the hot soaking tub
-            for &(ox, oy, oz, sx, sy, sz) in &[
-                (-0.14f32, 0.96f32, 0.06f32, 0.86f32, 0.18f32, 0.78f32),
-                (0.16, 1.18, -0.08, 0.74, 0.20, 0.68),
-                (-0.04, 1.42, 0.02, 0.58, 0.22, 0.54),
+            // Wave-11 (`V4` / `P4.2`): Soft alpha-feathered rising mist cards (`tex.vfx_smoke_wisp`)
+            // replacing stacked snowman sphere balls over every soaking tub!
+            for &(ox, oy, oz, sw, sh, yaw) in &[
+                (-0.16f32, 0.76f32, 0.08f32, 0.62f32, 0.56f32, 0.35f32),
+                (0.18, 0.82, -0.10, 0.56, 0.62, 1.45),
+                (-0.02, 0.90, 0.02, 0.68, 0.68, 2.55),
             ] {
                 p.spawn((
-                    Mesh3d(a.sphere.clone()),
+                    Mesh3d(a.steam_card.clone()),
                     MeshMaterial3d(a.steam_wisp.clone()),
                     bevy::light::NotShadowCaster,
                     bevy::light::NotShadowReceiver,
-                    Transform::from_xyz(ox, oy, oz).with_scale(Vec3::new(sx, sy, sz)),
+                    Transform::from_xyz(ox, oy, oz)
+                        .with_rotation(Quat::from_rotation_y(yaw))
+                        .with_scale(Vec3::new(sw, sh, sw)),
                 ));
                 parts += 1;
             }
@@ -7652,7 +8216,7 @@ pub(crate) fn spawn_civic_fixture_prop(
                 &a.flour_dust,
                 Transform::from_xyz(0.0, 0.38, 0.0).with_scale(Vec3::new(1.50, 0.04, 1.50)),
             );
-            // Grooved lower bedstone + dark seam groove + upper runner stone
+            // Grooved lower bedstone + dark seam groove + radial-dressed upper runner stone
             part(
                 &a.cyl,
                 &a.mill_granite,
@@ -7668,25 +8232,67 @@ pub(crate) fn spawn_civic_fixture_prop(
                 &a.mill_granite,
                 Transform::from_xyz(0.0, 0.79, 0.0).with_scale(Vec3::new(1.26, 0.28, 1.26)),
             );
+            // Wave-11 (`P4.2` / `living_08`): Carved radial granite dressing ribs & forged-iron hoop
+            // around runner stone + tapered iron-banded timber grain hopper (zero flat orange cube!)
+            part(
+                &a.ring,
+                &a.iron_hoop,
+                Transform::from_xyz(0.0, 0.80, 0.0).with_scale(Vec3::new(1.29, 0.07, 1.29)),
+            );
+            for ri in 0..6 {
+                let ang = ri as f32 * (std::f32::consts::PI / 6.0);
+                part(
+                    &a.cube,
+                    &a.mill_groove_stone,
+                    Transform::from_xyz(0.0, 0.935, 0.0)
+                        .with_rotation(Quat::from_rotation_y(ang))
+                        .with_scale(Vec3::new(1.18, 0.025, 0.045)),
+                );
+            }
             // Cast-bronze central spindle & iron rynd hub
             part(
                 &a.cyl,
                 &a.hammered_bronze,
                 Transform::from_xyz(0.0, 0.98, 0.0).with_scale(Vec3::new(0.24, 0.20, 0.24)),
             );
-            // Timber grain-feed hopper + side support yokes
+            // Flared 4-plank tapered wooden grain-feed hopper + iron corner bands + grain bed
+            for &(ox, oz, rx, rz, sx, sz) in &[
+                (0.0f32, 0.23f32, 0.28f32, 0.0f32, 0.56f32, 0.045f32),
+                (0.0, -0.23, -0.28, 0.0, 0.56, 0.045),
+                (0.23, 0.0, 0.0, -0.28, 0.045, 0.56),
+                (-0.23, 0.0, 0.0, 0.28, 0.045, 0.56),
+            ] {
+                part(
+                    &a.cube,
+                    &a.aged_timber,
+                    Transform::from_xyz(ox, 1.24, oz)
+                        .with_rotation(Quat::from_euler(EulerRot::XYZ, rx, 0.0, rz))
+                        .with_scale(Vec3::new(sx, 0.38, sz)),
+                );
+            }
             part(
                 &a.cube,
-                &a.cedar_wood,
-                Transform::from_xyz(0.0, 1.20, 0.0).with_scale(Vec3::new(0.46, 0.32, 0.46)),
+                &a.flour_dust,
+                Transform::from_xyz(0.0, 1.32, 0.0).with_scale(Vec3::new(0.42, 0.06, 0.42)),
+            );
+            part(
+                &a.ring,
+                &a.iron_hoop,
+                Transform::from_xyz(0.0, 1.36, 0.0).with_scale(Vec3::new(0.62, 0.045, 0.62)),
             );
             for sx in [-0.42f32, 0.42] {
                 part(
                     &a.cube,
                     &a.lacquer_wood,
-                    Transform::from_xyz(sx, 1.06, 0.0).with_scale(Vec3::new(0.06, 0.42, 0.08)),
+                    Transform::from_xyz(sx, 1.06, 0.0).with_scale(Vec3::new(0.06, 0.46, 0.08)),
                 );
             }
+            // Flanking plump burlap grain sack beside the millstone trough
+            part(
+                &a.sphere,
+                &a.burlap_sack,
+                Transform::from_xyz(-0.92, 0.26, 0.46).with_scale(Vec3::new(0.46, 0.52, 0.38)),
+            );
             // Radial hardwood sweep arm + turned grip handle
             part(
                 &a.cube,
@@ -7907,6 +8513,1320 @@ pub(crate) fn spawn_civic_fixture_prop(
         }
         _ => {}
     }
+    parts
+}
+
+/// Venue/district-themed Northern Song tabletop ware display archetype (`VAR-5`) populating
+/// `PropKind::StallTable` and `PropKind::ServingCounter` tops with sculpted multi-part PBR wares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum StallWareTheme {
+    SilkTextile,
+    Apothecary,
+    TavernTeaFood,
+    GranaryWatermill,
+    BathhouseSanitationTemple,
+    CraftsPorcelain,
+    CraftsCalligraphy,
+    CraftsIronware,
+}
+
+#[cfg(test)]
+pub(crate) const ALL_STALL_WARE_THEMES: [StallWareTheme; 8] = [
+    StallWareTheme::SilkTextile,
+    StallWareTheme::Apothecary,
+    StallWareTheme::TavernTeaFood,
+    StallWareTheme::GranaryWatermill,
+    StallWareTheme::BathhouseSanitationTemple,
+    StallWareTheme::CraftsPorcelain,
+    StallWareTheme::CraftsCalligraphy,
+    StallWareTheme::CraftsIronware,
+];
+
+/// Shared unit-bounded (`[-0.5, +0.5]^3`) tangent-bearing meshes and calibrated Northern Song PBR
+/// materials for tabletop wares displayed on `PropKind::StallTable` and `PropKind::ServingCounter`.
+pub(crate) struct StallWareAssets {
+    pub cube: Handle<Mesh>,
+    pub cyl: Handle<Mesh>,
+    pub sphere: Handle<Mesh>,
+    pub cone: Handle<Mesh>,
+    pub ring: Handle<Mesh>,
+    pub silk_indigo: Handle<StandardMaterial>,
+    pub silk_cinnabar: Handle<StandardMaterial>,
+    pub silk_celadon: Handle<StandardMaterial>,
+    pub silk_ochre: Handle<StandardMaterial>,
+    pub bamboo_weave: Handle<StandardMaterial>,
+    pub cedar_wood: Handle<StandardMaterial>,
+    pub dark_lacquer: Handle<StandardMaterial>,
+    pub vermilion_lacquer: Handle<StandardMaterial>,
+    pub celadon_glaze: Handle<StandardMaterial>,
+    pub cobalt_porcelain: Handle<StandardMaterial>,
+    pub brass_burnished: Handle<StandardMaterial>,
+    pub forged_steel: Handle<StandardMaterial>,
+    pub cast_iron: Handle<StandardMaterial>,
+    pub inkstone_slate: Handle<StandardMaterial>,
+    pub herb_mugwort: Handle<StandardMaterial>,
+    pub paper_cream: Handle<StandardMaterial>,
+    pub bamboo_paper: Handle<StandardMaterial>,
+    pub rice_ivory: Handle<StandardMaterial>,
+    pub millet_gold: Handle<StandardMaterial>,
+    pub pastry_gold: Handle<StandardMaterial>,
+    pub soapberry_amber: Handle<StandardMaterial>,
+    pub incense_brown: Handle<StandardMaterial>,
+    pub burlap_sachet: Handle<StandardMaterial>,
+    pub lamp_wick: Handle<StandardMaterial>,
+}
+
+impl StallWareAssets {
+    pub(crate) fn build(
+        meshes: &mut Assets<Mesh>,
+        materials: &mut Assets<StandardMaterial>,
+        tex: &ProceduralTextures,
+    ) -> Self {
+        fn flat(
+            materials: &mut Assets<StandardMaterial>,
+            r: f32,
+            g: f32,
+            b: f32,
+            rough: f32,
+            metal: f32,
+        ) -> Handle<StandardMaterial> {
+            materials.add(StandardMaterial {
+                base_color: Color::srgb(r, g, b),
+                perceptual_roughness: rough,
+                metallic: metal,
+                ..default()
+            })
+        }
+        Self {
+            cube: meshes.add(with_tangents(Cuboid::from_length(1.0).into())),
+            cyl: meshes.add(with_tangents(Cylinder::new(0.5, 1.0).into())),
+            sphere: meshes.add(with_tangents(Sphere::new(0.5).mesh().ico(2).unwrap())),
+            cone: meshes.add(with_tangents(Cone::new(0.5, 1.0).into())),
+            ring: meshes.add(build_unit_height_ring_mesh()),
+            silk_indigo: tex.linen_fabric.to_material(
+                materials,
+                Color::srgb(0.18, 0.30, 0.48),
+                0.62,
+                0.02,
+            ),
+            silk_cinnabar: tex.linen_fabric.to_material(
+                materials,
+                Color::srgb(0.68, 0.22, 0.18),
+                0.60,
+                0.02,
+            ),
+            silk_celadon: tex.linen_fabric.to_material(
+                materials,
+                Color::srgb(0.42, 0.62, 0.54),
+                0.58,
+                0.02,
+            ),
+            silk_ochre: tex.linen_fabric.to_material(
+                materials,
+                Color::srgb(0.80, 0.66, 0.38),
+                0.62,
+                0.02,
+            ),
+            bamboo_weave: tex.oak_plank.to_material(
+                materials,
+                Color::srgb(0.76, 0.64, 0.38),
+                0.70,
+                0.02,
+            ),
+            cedar_wood: tex.oak_plank.to_material(
+                materials,
+                Color::srgb(0.66, 0.48, 0.30),
+                0.68,
+                0.02,
+            ),
+            dark_lacquer: tex.door_timber.to_material(
+                materials,
+                Color::srgb(0.28, 0.16, 0.11),
+                0.42,
+                0.05,
+            ),
+            vermilion_lacquer: tex.door_timber.to_material(
+                materials,
+                Color::srgb(0.64, 0.18, 0.13),
+                0.38,
+                0.04,
+            ),
+            celadon_glaze: tex.celadon_glaze.to_material(
+                materials,
+                Color::srgb(0.64, 0.78, 0.72),
+                0.22,
+                0.04,
+            ),
+            cobalt_porcelain: tex.celadon_glaze.to_material(
+                materials,
+                Color::srgb(0.86, 0.89, 0.92),
+                0.20,
+                0.04,
+            ),
+            brass_burnished: tex.brass.to_material(
+                materials,
+                Color::srgb(0.76, 0.58, 0.26),
+                0.30,
+                0.80,
+            ),
+            forged_steel: flat(materials, 0.76, 0.80, 0.84, 0.26, 0.88),
+            cast_iron: flat(materials, 0.22, 0.24, 0.26, 0.48, 0.78),
+            inkstone_slate: tex.roof_slate.to_material(
+                materials,
+                Color::srgb(0.18, 0.20, 0.23),
+                0.44,
+                0.06,
+            ),
+            herb_mugwort: flat(materials, 0.32, 0.46, 0.28, 0.88, 0.0),
+            paper_cream: tex.linen_fabric.to_material(
+                materials,
+                Color::srgb(0.90, 0.86, 0.76),
+                0.86,
+                0.0,
+            ),
+            bamboo_paper: flat(materials, 0.82, 0.75, 0.58, 0.90, 0.0),
+            rice_ivory: flat(materials, 0.92, 0.90, 0.84, 0.92, 0.0),
+            millet_gold: flat(materials, 0.86, 0.72, 0.34, 0.90, 0.0),
+            pastry_gold: flat(materials, 0.78, 0.56, 0.28, 0.78, 0.0),
+            soapberry_amber: flat(materials, 0.56, 0.38, 0.20, 0.62, 0.02),
+            incense_brown: flat(materials, 0.46, 0.30, 0.18, 0.86, 0.0),
+            burlap_sachet: tex.linen_fabric.to_material(
+                materials,
+                Color::srgb(0.72, 0.63, 0.47),
+                0.90,
+                0.0,
+            ),
+            lamp_wick: materials.add(StandardMaterial {
+                base_color: Color::srgb(1.0, 0.82, 0.42),
+                emissive: LinearRgba::new(2.8, 1.45, 0.32, 1.0),
+                unlit: true,
+                ..default()
+            }),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn headless_default(
+        meshes: &mut Assets<Mesh>,
+        materials: &mut Assets<StandardMaterial>,
+    ) -> Self {
+        let mut solid = |r: f32, g: f32, b: f32, rough: f32, metal: f32| {
+            materials.add(StandardMaterial {
+                base_color: Color::srgb(r, g, b),
+                perceptual_roughness: rough,
+                metallic: metal,
+                ..default()
+            })
+        };
+        Self {
+            cube: meshes.add(with_tangents(Cuboid::from_length(1.0).into())),
+            cyl: meshes.add(with_tangents(Cylinder::new(0.5, 1.0).into())),
+            sphere: meshes.add(with_tangents(Sphere::new(0.5).mesh().ico(2).unwrap())),
+            cone: meshes.add(with_tangents(Cone::new(0.5, 1.0).into())),
+            ring: meshes.add(build_unit_height_ring_mesh()),
+            silk_indigo: solid(0.18, 0.30, 0.48, 0.62, 0.02),
+            silk_cinnabar: solid(0.68, 0.22, 0.18, 0.60, 0.02),
+            silk_celadon: solid(0.42, 0.62, 0.54, 0.58, 0.02),
+            silk_ochre: solid(0.80, 0.66, 0.38, 0.62, 0.02),
+            bamboo_weave: solid(0.76, 0.64, 0.38, 0.70, 0.02),
+            cedar_wood: solid(0.66, 0.48, 0.30, 0.68, 0.02),
+            dark_lacquer: solid(0.28, 0.16, 0.11, 0.42, 0.05),
+            vermilion_lacquer: solid(0.64, 0.18, 0.13, 0.38, 0.04),
+            celadon_glaze: solid(0.64, 0.78, 0.72, 0.22, 0.04),
+            cobalt_porcelain: solid(0.86, 0.89, 0.92, 0.20, 0.04),
+            brass_burnished: solid(0.76, 0.58, 0.26, 0.30, 0.80),
+            forged_steel: solid(0.76, 0.80, 0.84, 0.26, 0.88),
+            cast_iron: solid(0.22, 0.24, 0.26, 0.48, 0.78),
+            inkstone_slate: solid(0.18, 0.20, 0.23, 0.44, 0.06),
+            herb_mugwort: solid(0.32, 0.46, 0.28, 0.88, 0.0),
+            paper_cream: solid(0.90, 0.86, 0.76, 0.86, 0.0),
+            bamboo_paper: solid(0.82, 0.75, 0.58, 0.90, 0.0),
+            rice_ivory: solid(0.92, 0.90, 0.84, 0.92, 0.0),
+            millet_gold: solid(0.86, 0.72, 0.34, 0.90, 0.0),
+            pastry_gold: solid(0.78, 0.56, 0.28, 0.78, 0.0),
+            soapberry_amber: solid(0.56, 0.38, 0.20, 0.62, 0.02),
+            incense_brown: solid(0.46, 0.30, 0.18, 0.86, 0.0),
+            burlap_sachet: solid(0.72, 0.63, 0.47, 0.90, 0.0),
+            lamp_wick: solid(1.0, 0.82, 0.42, 0.50, 0.0),
+        }
+    }
+}
+
+/// Maps a Chinese venue or stall label (`BuildingDef::name_zh` or `StallDef::label`) to its
+/// authentic Northern Song tabletop ware display archetype (`VAR-5`).
+pub(crate) fn classify_label_to_stall_ware_theme(label: &str) -> Option<StallWareTheme> {
+    if label.contains("丝")
+        || label.contains("绸")
+        || label.contains("缎")
+        || label.contains("布")
+        || label.contains("织")
+        || label.contains("染")
+        || label.contains("帛")
+        || label.contains("锦")
+    {
+        return Some(StallWareTheme::SilkTextile);
+    }
+    if label.contains("药") || label.contains("医") || label.contains("春堂") {
+        return Some(StallWareTheme::Apothecary);
+    }
+    if label.contains("粮")
+        || label.contains("仓")
+        || label.contains("磨")
+        || label.contains("米")
+        || label.contains("盐")
+        || label.contains("麦")
+    {
+        return Some(StallWareTheme::GranaryWatermill);
+    }
+    if label.contains("混堂")
+        || label.contains("浴")
+        || label.contains("净房")
+        || label.contains("寺")
+        || label.contains("庙")
+        || label.contains("刹")
+        || label.contains("观")
+        || label.contains("禅")
+        || label.contains("祠")
+    {
+        return Some(StallWareTheme::BathhouseSanitationTemple);
+    }
+    if label.contains("书") || label.contains("画") || label.contains("院") || label.contains("墨")
+    {
+        return Some(StallWareTheme::CraftsCalligraphy);
+    }
+    if label.contains("铁")
+        || label.contains("兵")
+        || label.contains("锻")
+        || label.contains("铸")
+        || label.contains("巡")
+    {
+        return Some(StallWareTheme::CraftsIronware);
+    }
+    if label.contains("瓷") || label.contains("窑") || label.contains("陶") {
+        return Some(StallWareTheme::CraftsPorcelain);
+    }
+    if label.contains("酒")
+        || label.contains("茶")
+        || label.contains("食")
+        || label.contains("樊楼")
+        || label.contains("瓦舍")
+        || label.contains("戏")
+        || label.contains("鲜")
+        || label.contains("藕")
+        || label.contains("鱼")
+        || label.contains("早市")
+        || label.contains("夜市")
+        || label.contains("茗")
+        || label.contains("楼")
+        || label.contains("轩")
+        || label.contains("客栈")
+    {
+        return Some(StallWareTheme::TavernTeaFood);
+    }
+    None
+}
+
+/// Deterministically resolves the tabletop ware theme for any `PropKind::StallTable` or
+/// `PropKind::ServingCounter` from its owning `BuildingDef`, nearest `StallDef`, or world coords.
+pub(crate) fn classify_stall_ware_theme(
+    scene: &SettlementScene,
+    building_id: Option<BuildingId>,
+    x_mm: i32,
+    z_mm: i32,
+) -> StallWareTheme {
+    if let Some(bid) = building_id
+        && let Some(b) = scene.buildings.iter().find(|b| b.id == bid)
+        && let Some(theme) = classify_label_to_stall_ware_theme(b.name_zh)
+    {
+        return theme;
+    }
+    let mut best_stall: Option<(i64, &str)> = None;
+    for st in &scene.stalls {
+        let dx = i64::from(st.x_mm - x_mm);
+        let dz = i64::from(st.z_mm - z_mm);
+        if dx.abs() <= 3_500 && dz.abs() <= 3_500 {
+            let d2 = dx * dx + dz * dz;
+            if best_stall.is_none_or(|(best_d2, _)| d2 < best_d2) {
+                best_stall = Some((d2, st.label));
+            }
+        }
+    }
+    if let Some((_, lbl)) = best_stall
+        && let Some(theme) = classify_label_to_stall_ware_theme(lbl)
+    {
+        return theme;
+    }
+    let h = ((x_mm.wrapping_mul(31) ^ z_mm.wrapping_mul(17)).unsigned_abs()) % 6;
+    match h {
+        0 => StallWareTheme::TavernTeaFood,
+        1 => StallWareTheme::SilkTextile,
+        2 => StallWareTheme::Apothecary,
+        3 => StallWareTheme::CraftsPorcelain,
+        4 => StallWareTheme::CraftsCalligraphy,
+        _ => StallWareTheme::GranaryWatermill,
+    }
+}
+
+/// Spawns deterministic, venue-themed sculpted multi-part Song PBR wares seated strictly flush
+/// atop a `PropKind::StallTable` or `PropKind::ServingCounter` (`VAR-5`), keeping every mesh inside
+/// `[-top_w * 0.5, +top_w * 0.5] × [-top_d * 0.5, +top_d * 0.5]` with zero collision changes.
+pub(crate) fn spawn_stall_tabletop_wares(
+    p: &mut ChildSpawnerCommands,
+    theme: StallWareTheme,
+    a: &StallWareAssets,
+    table_y: f32,
+    top_w: f32,
+    top_d: f32,
+    seed: u32,
+) -> usize {
+    let sx = (top_w * 0.5 - 0.22).clamp(0.24, 0.90);
+    let sz = (top_d * 0.5 - 0.18).clamp(0.14, 0.32);
+    let flip = if seed.is_multiple_of(2) {
+        1.0f32
+    } else {
+        -1.0f32
+    };
+    let lx = -sx * 0.62 * flip;
+    let mx = sx * 0.02 * flip;
+    let rx = sx * 0.62 * flip;
+    let mut parts = 0usize;
+
+    // Places a unit-bounded (`[-0.5, +0.5]^3`) mesh so its exact rotated bottom sits at
+    // `table_y + y_off`, guaranteeing 0.000 m floating and 0.000 m slab penetration!
+    let mut put = |mesh: &Handle<Mesh>,
+                   mat: &Handle<StandardMaterial>,
+                   x: f32,
+                   y_off: f32,
+                   z: f32,
+                   rot: Quat,
+                   scale: Vec3| {
+        let half_y = ((rot * Vec3::X).y.abs() * scale.x
+            + (rot * Vec3::Y).y.abs() * scale.y
+            + (rot * Vec3::Z).y.abs() * scale.z)
+            * 0.5;
+        p.spawn((
+            Mesh3d(mesh.clone()),
+            MeshMaterial3d(mat.clone()),
+            bevy::light::NotShadowCaster,
+            Transform::from_xyz(x, table_y + y_off + half_y, z)
+                .with_rotation(rot)
+                .with_scale(scale),
+        ));
+        parts += 1;
+    };
+
+    match theme {
+        StallWareTheme::SilkTextile => {
+            // Left bay: pyramid of 3 rolled dyed Song silk bolts (indigo, cinnabar, celadon) + brass ties
+            let bolt_rot = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+            put(
+                &a.cyl,
+                &a.silk_indigo,
+                lx - 0.065,
+                0.0,
+                -sz * 0.10,
+                bolt_rot,
+                Vec3::new(0.115, 0.32, 0.115),
+            );
+            put(
+                &a.cyl,
+                &a.silk_cinnabar,
+                lx + 0.065,
+                0.0,
+                -sz * 0.08,
+                bolt_rot,
+                Vec3::new(0.115, 0.32, 0.115),
+            );
+            put(
+                &a.cyl,
+                &a.silk_celadon,
+                lx,
+                0.095,
+                -sz * 0.09,
+                bolt_rot,
+                Vec3::new(0.11, 0.31, 0.11),
+            );
+            for bx in [lx - 0.065, lx + 0.065] {
+                put(
+                    &a.ring,
+                    &a.brass_burnished,
+                    bx,
+                    0.0,
+                    -sz * 0.09,
+                    bolt_rot,
+                    Vec3::new(0.122, 0.024, 0.122),
+                );
+            }
+            // Center bay: folded dyed brocade stack + carved tailor's wooden yardstick (`尺`)
+            put(
+                &a.cube,
+                &a.silk_ochre,
+                mx,
+                0.0,
+                -sz * 0.14,
+                Quat::from_rotation_y(0.06),
+                Vec3::new(0.28, 0.048, 0.22),
+            );
+            put(
+                &a.cube,
+                &a.silk_indigo,
+                mx,
+                0.048,
+                -sz * 0.14,
+                Quat::from_rotation_y(-0.05),
+                Vec3::new(0.26, 0.044, 0.20),
+            );
+            put(
+                &a.cube,
+                &a.silk_cinnabar,
+                mx,
+                0.092,
+                -sz * 0.14,
+                Quat::from_rotation_y(0.08),
+                Vec3::new(0.24, 0.038, 0.18),
+            );
+            put(
+                &a.cube,
+                &a.cedar_wood,
+                mx,
+                0.0,
+                sz * 0.44,
+                Quat::from_rotation_y(-0.08),
+                Vec3::new(0.42, 0.016, 0.036),
+            );
+            put(
+                &a.cube,
+                &a.brass_burnished,
+                mx - 0.19,
+                0.002,
+                sz * 0.45,
+                Quat::from_rotation_y(-0.08),
+                Vec3::new(0.032, 0.018, 0.038),
+            );
+            // Right bay: standing bamboo embroidery hoop (`绣绷`) with stretched cream silk & crimson motif
+            put(
+                &a.cube,
+                &a.cedar_wood,
+                rx,
+                0.0,
+                0.0,
+                Quat::IDENTITY,
+                Vec3::new(0.14, 0.028, 0.10),
+            );
+            let hoop_rot = Quat::from_euler(EulerRot::XYZ, 1.38, 0.18 * flip, 0.0);
+            put(
+                &a.ring,
+                &a.bamboo_weave,
+                rx,
+                0.022,
+                -0.01,
+                hoop_rot,
+                Vec3::new(0.22, 0.024, 0.22),
+            );
+            put(
+                &a.cyl,
+                &a.paper_cream,
+                rx,
+                0.032,
+                -0.01,
+                hoop_rot,
+                Vec3::new(0.195, 0.008, 0.195),
+            );
+            put(
+                &a.cyl,
+                &a.silk_cinnabar,
+                rx,
+                0.098,
+                0.006,
+                hoop_rot,
+                Vec3::new(0.065, 0.010, 0.065),
+            );
+        }
+        StallWareTheme::Apothecary => {
+            // Left bay: twin glazed celadon & cobalt apothecary medicine jars with dark-wood lids
+            for &(ox, oz, h, dia, is_cobalt) in &[
+                (-0.085f32, -sz * 0.12, 0.22f32, 0.14f32, false),
+                (0.085, sz * 0.14, 0.18, 0.125, true),
+            ] {
+                let jar_mat = if is_cobalt {
+                    &a.cobalt_porcelain
+                } else {
+                    &a.celadon_glaze
+                };
+                put(
+                    &a.cyl,
+                    jar_mat,
+                    lx + ox,
+                    0.0,
+                    oz,
+                    Quat::IDENTITY,
+                    Vec3::new(dia, h, dia),
+                );
+                put(
+                    &a.cyl,
+                    &a.dark_lacquer,
+                    lx + ox,
+                    h,
+                    oz,
+                    Quat::IDENTITY,
+                    Vec3::new(dia * 0.78, 0.036, dia * 0.78),
+                );
+                put(
+                    &a.cube,
+                    &a.vermilion_lacquer,
+                    lx + ox,
+                    h * 0.34,
+                    oz + dia * 0.48,
+                    Quat::IDENTITY,
+                    Vec3::new(0.048, 0.068, 0.012),
+                );
+            }
+            // Center bay: Northern Song brass balance herb scale (`戥秤`)
+            put(
+                &a.cube,
+                &a.dark_lacquer,
+                mx,
+                0.0,
+                -sz * 0.08,
+                Quat::IDENTITY,
+                Vec3::new(0.14, 0.026, 0.10),
+            );
+            put(
+                &a.cyl,
+                &a.brass_burnished,
+                mx,
+                0.026,
+                -sz * 0.08,
+                Quat::IDENTITY,
+                Vec3::new(0.022, 0.24, 0.022),
+            );
+            put(
+                &a.cube,
+                &a.brass_burnished,
+                mx,
+                0.245,
+                -sz * 0.08,
+                Quat::from_rotation_z(0.05),
+                Vec3::new(0.28, 0.014, 0.014),
+            );
+            for &(side, dy) in &[(-0.125f32, 0.12f32), (0.125, 0.132)] {
+                put(
+                    &a.cyl,
+                    &a.brass_burnished,
+                    mx + side,
+                    dy,
+                    -sz * 0.08,
+                    Quat::IDENTITY,
+                    Vec3::new(0.082, 0.016, 0.082),
+                );
+            }
+            // Right bay: dried mugwort herb bundles + paper-wrapped remedy packets tied with red cord
+            let bundle_rot =
+                Quat::from_euler(EulerRot::XYZ, 0.0, 0.25, std::f32::consts::FRAC_PI_2);
+            put(
+                &a.cyl,
+                &a.herb_mugwort,
+                rx - 0.04,
+                0.0,
+                -sz * 0.20,
+                bundle_rot,
+                Vec3::new(0.082, 0.24, 0.082),
+            );
+            put(
+                &a.cyl,
+                &a.herb_mugwort,
+                rx + 0.03,
+                0.068,
+                -sz * 0.14,
+                Quat::from_euler(EulerRot::XYZ, 0.0, -0.18, std::f32::consts::FRAC_PI_2),
+                Vec3::new(0.076, 0.23, 0.076),
+            );
+            for &(px, pz, py) in &[
+                (rx - 0.06, sz * 0.30, 0.0f32),
+                (rx + 0.06, sz * 0.28, 0.0),
+                (rx, sz * 0.29, 0.040),
+            ] {
+                put(
+                    &a.cube,
+                    &a.paper_cream,
+                    px,
+                    py,
+                    pz,
+                    Quat::from_rotation_y(0.14),
+                    Vec3::new(0.105, 0.038, 0.095),
+                );
+            }
+            put(
+                &a.cube,
+                &a.silk_cinnabar,
+                rx,
+                0.078,
+                sz * 0.29,
+                Quat::from_rotation_y(0.14),
+                Vec3::new(0.108, 0.008, 0.014),
+            );
+        }
+        StallWareTheme::TavernTeaFood => {
+            // Left bay: 2-tier woven bamboo steamer basket (`竹蒸笼`) with domed lid & handle
+            put(
+                &a.cyl,
+                &a.bamboo_weave,
+                lx,
+                0.0,
+                -sz * 0.06,
+                Quat::IDENTITY,
+                Vec3::new(0.26, 0.11, 0.26),
+            );
+            put(
+                &a.ring,
+                &a.cedar_wood,
+                lx,
+                0.095,
+                -sz * 0.06,
+                Quat::IDENTITY,
+                Vec3::new(0.27, 0.022, 0.27),
+            );
+            put(
+                &a.cyl,
+                &a.bamboo_weave,
+                lx,
+                0.11,
+                -sz * 0.06,
+                Quat::IDENTITY,
+                Vec3::new(0.25, 0.105, 0.25),
+            );
+            put(
+                &a.cone,
+                &a.bamboo_weave,
+                lx,
+                0.212,
+                -sz * 0.06,
+                Quat::IDENTITY,
+                Vec3::new(0.26, 0.072, 0.26),
+            );
+            // Center bay: lacquered vermilion dim-sum tray holding golden pastries + spice bowl
+            put(
+                &a.cube,
+                &a.vermilion_lacquer,
+                mx,
+                0.0,
+                sz * 0.08,
+                Quat::from_rotation_y(0.05),
+                Vec3::new(0.32, 0.024, 0.24),
+            );
+            for &(bx, bz) in &[
+                (-0.075f32, -0.045f32),
+                (0.055, -0.048),
+                (-0.065, 0.052),
+                (0.068, 0.046),
+            ] {
+                put(
+                    &a.sphere,
+                    &a.pastry_gold,
+                    mx + bx,
+                    0.022,
+                    sz * 0.08 + bz,
+                    Quat::IDENTITY,
+                    Vec3::new(0.085, 0.048, 0.085),
+                );
+            }
+            put(
+                &a.cyl,
+                &a.cobalt_porcelain,
+                mx,
+                0.0,
+                -sz * 0.54,
+                Quat::IDENTITY,
+                Vec3::new(0.095, 0.052, 0.095),
+            );
+            // Right bay: glazed wine flagon (`执壶`), celadon tea caddy & twin tea cups
+            put(
+                &a.cyl,
+                &a.celadon_glaze,
+                rx - 0.07,
+                0.0,
+                -sz * 0.14,
+                Quat::IDENTITY,
+                Vec3::new(0.11, 0.16, 0.11),
+            );
+            put(
+                &a.cyl,
+                &a.brass_burnished,
+                rx - 0.07,
+                0.16,
+                -sz * 0.14,
+                Quat::IDENTITY,
+                Vec3::new(0.078, 0.028, 0.078),
+            );
+            put(
+                &a.sphere,
+                &a.cobalt_porcelain,
+                rx + 0.08,
+                0.0,
+                -sz * 0.04,
+                Quat::IDENTITY,
+                Vec3::new(0.115, 0.15, 0.115),
+            );
+            put(
+                &a.cyl,
+                &a.cobalt_porcelain,
+                rx + 0.08,
+                0.13,
+                -sz * 0.04,
+                Quat::IDENTITY,
+                Vec3::new(0.042, 0.095, 0.042),
+            );
+            for cx in [rx - 0.04, rx + 0.05] {
+                put(
+                    &a.cyl,
+                    &a.celadon_glaze,
+                    cx,
+                    0.0,
+                    sz * 0.42,
+                    Quat::IDENTITY,
+                    Vec3::new(0.058, 0.046, 0.058),
+                );
+            }
+        }
+        StallWareTheme::GranaryWatermill => {
+            // Left bay: wooden grain-measure `斗` filled with heaped ivory rice + iron rim
+            put(
+                &a.cube,
+                &a.cedar_wood,
+                lx,
+                0.0,
+                -sz * 0.05,
+                Quat::from_rotation_y(0.08),
+                Vec3::new(0.24, 0.19, 0.24),
+            );
+            put(
+                &a.cube,
+                &a.cast_iron,
+                lx,
+                0.172,
+                -sz * 0.05,
+                Quat::from_rotation_y(0.08),
+                Vec3::new(0.252, 0.022, 0.252),
+            );
+            put(
+                &a.cone,
+                &a.rice_ivory,
+                lx,
+                0.185,
+                -sz * 0.05,
+                Quat::IDENTITY,
+                Vec3::new(0.21, 0.088, 0.21),
+            );
+            // Center bay: carved wooden flour scoop (`面瓢`) + millet & well-salt sample dishes
+            put(
+                &a.cyl,
+                &a.cedar_wood,
+                mx - 0.03,
+                0.0,
+                sz * 0.24,
+                Quat::from_rotation_y(0.35),
+                Vec3::new(0.11, 0.055, 0.14),
+            );
+            put(
+                &a.cube,
+                &a.cedar_wood,
+                mx + 0.07,
+                0.024,
+                sz * 0.30,
+                Quat::from_rotation_y(0.35),
+                Vec3::new(0.15, 0.024, 0.028),
+            );
+            put(
+                &a.cyl,
+                &a.dark_lacquer,
+                mx - 0.08,
+                0.0,
+                -sz * 0.34,
+                Quat::IDENTITY,
+                Vec3::new(0.125, 0.038, 0.125),
+            );
+            put(
+                &a.cone,
+                &a.millet_gold,
+                mx - 0.08,
+                0.034,
+                -sz * 0.34,
+                Quat::IDENTITY,
+                Vec3::new(0.105, 0.042, 0.105),
+            );
+            put(
+                &a.cyl,
+                &a.dark_lacquer,
+                mx + 0.08,
+                0.0,
+                -sz * 0.32,
+                Quat::IDENTITY,
+                Vec3::new(0.12, 0.038, 0.12),
+            );
+            put(
+                &a.cone,
+                &a.rice_ivory,
+                mx + 0.08,
+                0.034,
+                -sz * 0.32,
+                Quat::IDENTITY,
+                Vec3::new(0.10, 0.040, 0.10),
+            );
+            // Right bay: trio of knotted spice/salt/grain sachets with red inspection seals
+            for &(ox, oz, sc, mat_burlap) in &[
+                (-0.075f32, -sz * 0.12, 1.0f32, true),
+                (0.075, -sz * 0.08, 0.92, false),
+                (0.0, sz * 0.26, 0.88, true),
+            ] {
+                let sm = if mat_burlap {
+                    &a.burlap_sachet
+                } else {
+                    &a.paper_cream
+                };
+                put(
+                    &a.sphere,
+                    sm,
+                    rx + ox,
+                    0.0,
+                    oz,
+                    Quat::IDENTITY,
+                    Vec3::new(0.13 * sc, 0.145 * sc, 0.13 * sc),
+                );
+                put(
+                    &a.cyl,
+                    &a.silk_cinnabar,
+                    rx + ox,
+                    0.135 * sc,
+                    oz,
+                    Quat::IDENTITY,
+                    Vec3::new(0.044 * sc, 0.022 * sc, 0.044 * sc),
+                );
+            }
+        }
+        StallWareTheme::BathhouseSanitationTemple => {
+            // Left bay: woven bamboo basket of soapberry cakes & mugwort bath-herb sachets
+            put(
+                &a.cyl,
+                &a.bamboo_weave,
+                lx,
+                0.0,
+                0.0,
+                Quat::IDENTITY,
+                Vec3::new(0.24, 0.10, 0.24),
+            );
+            put(
+                &a.ring,
+                &a.cedar_wood,
+                lx,
+                0.088,
+                0.0,
+                Quat::IDENTITY,
+                Vec3::new(0.25, 0.020, 0.25),
+            );
+            for &(ox, oz, is_herb) in &[
+                (-0.055f32, -0.035f32, false),
+                (0.052, -0.025, true),
+                (-0.01, 0.050, false),
+                (0.045, 0.040, true),
+            ] {
+                put(
+                    &a.sphere,
+                    if is_herb {
+                        &a.herb_mugwort
+                    } else {
+                        &a.soapberry_amber
+                    },
+                    lx + ox,
+                    0.076,
+                    oz,
+                    Quat::IDENTITY,
+                    Vec3::new(0.085, 0.058, 0.078),
+                );
+            }
+            // Center bay: neatly stacked bamboo paper (`竹筹草纸`) + folded ivory & celadon linen towels
+            put(
+                &a.cube,
+                &a.bamboo_paper,
+                mx - 0.09,
+                0.0,
+                -sz * 0.05,
+                Quat::from_rotation_y(0.04),
+                Vec3::new(0.16, 0.075, 0.20),
+            );
+            put(
+                &a.cube,
+                &a.paper_cream,
+                mx + 0.09,
+                0.0,
+                -sz * 0.05,
+                Quat::from_rotation_y(-0.05),
+                Vec3::new(0.17, 0.045, 0.21),
+            );
+            put(
+                &a.cube,
+                &a.silk_celadon,
+                mx + 0.09,
+                0.045,
+                -sz * 0.05,
+                Quat::from_rotation_y(0.03),
+                Vec3::new(0.16, 0.042, 0.20),
+            );
+            // Right bay: agarwood temple incense bundles + hammered-bronze saucer oil lamp (`油灯`)
+            let inc_rot = Quat::from_euler(EulerRot::XYZ, 0.0, 0.22, std::f32::consts::FRAC_PI_2);
+            put(
+                &a.cyl,
+                &a.incense_brown,
+                rx - 0.06,
+                0.0,
+                -sz * 0.16,
+                inc_rot,
+                Vec3::new(0.058, 0.24, 0.058),
+            );
+            put(
+                &a.cyl,
+                &a.vermilion_lacquer,
+                rx - 0.06,
+                0.0,
+                -sz * 0.16,
+                inc_rot,
+                Vec3::new(0.064, 0.052, 0.064),
+            );
+            put(
+                &a.cyl,
+                &a.brass_burnished,
+                rx + 0.08,
+                0.0,
+                sz * 0.18,
+                Quat::IDENTITY,
+                Vec3::new(0.125, 0.024, 0.125),
+            );
+            put(
+                &a.cyl,
+                &a.brass_burnished,
+                rx + 0.08,
+                0.024,
+                sz * 0.18,
+                Quat::IDENTITY,
+                Vec3::new(0.036, 0.092, 0.036),
+            );
+            put(
+                &a.cyl,
+                &a.brass_burnished,
+                rx + 0.08,
+                0.114,
+                sz * 0.18,
+                Quat::IDENTITY,
+                Vec3::new(0.095, 0.026, 0.095),
+            );
+            put(
+                &a.sphere,
+                &a.lamp_wick,
+                rx + 0.08,
+                0.138,
+                sz * 0.18,
+                Quat::IDENTITY,
+                Vec3::new(0.028, 0.038, 0.028),
+            );
+        }
+        StallWareTheme::CraftsPorcelain => {
+            // Left bay: Song celadon double-gourd vase on carved dark-timber plinth
+            put(
+                &a.cyl,
+                &a.dark_lacquer,
+                lx,
+                0.0,
+                -sz * 0.08,
+                Quat::IDENTITY,
+                Vec3::new(0.15, 0.032, 0.15),
+            );
+            put(
+                &a.sphere,
+                &a.celadon_glaze,
+                lx,
+                0.028,
+                -sz * 0.08,
+                Quat::IDENTITY,
+                Vec3::new(0.145, 0.145, 0.145),
+            );
+            put(
+                &a.sphere,
+                &a.celadon_glaze,
+                lx,
+                0.148,
+                -sz * 0.08,
+                Quat::IDENTITY,
+                Vec3::new(0.105, 0.11, 0.105),
+            );
+            put(
+                &a.cyl,
+                &a.celadon_glaze,
+                lx,
+                0.245,
+                -sz * 0.08,
+                Quat::IDENTITY,
+                Vec3::new(0.044, 0.075, 0.044),
+            );
+            // Center bay: nested celadon porcelain bowls + cobalt ceramic ewer
+            for (bi, &dia) in [0.16f32, 0.145, 0.13].iter().enumerate() {
+                put(
+                    &a.cyl,
+                    &a.celadon_glaze,
+                    mx - 0.07,
+                    bi as f32 * 0.048,
+                    sz * 0.10,
+                    Quat::IDENTITY,
+                    Vec3::new(dia, 0.056, dia),
+                );
+            }
+            put(
+                &a.cyl,
+                &a.cobalt_porcelain,
+                mx + 0.10,
+                0.0,
+                -sz * 0.12,
+                Quat::IDENTITY,
+                Vec3::new(0.12, 0.18, 0.12),
+            );
+            put(
+                &a.cyl,
+                &a.cobalt_porcelain,
+                mx + 0.10,
+                0.175,
+                -sz * 0.12,
+                Quat::IDENTITY,
+                Vec3::new(0.055, 0.068, 0.055),
+            );
+            // Right bay: woven bamboo conical `douli` hat (`斗笠`) atop lacquered trinket box
+            put(
+                &a.cube,
+                &a.vermilion_lacquer,
+                rx,
+                0.0,
+                0.0,
+                Quat::from_rotation_y(0.12),
+                Vec3::new(0.20, 0.085, 0.18),
+            );
+            put(
+                &a.cone,
+                &a.bamboo_weave,
+                rx,
+                0.082,
+                0.0,
+                Quat::IDENTITY,
+                Vec3::new(0.32, 0.13, 0.32),
+            );
+            put(
+                &a.ring,
+                &a.dark_lacquer,
+                rx,
+                0.082,
+                0.0,
+                Quat::IDENTITY,
+                Vec3::new(0.325, 0.016, 0.325),
+            );
+        }
+        StallWareTheme::CraftsCalligraphy => {
+            // Left bay: trio of rolled calligraphy scrolls (`卷轴`) with dark-timber roller knobs
+            let scroll_rot =
+                Quat::from_euler(EulerRot::XYZ, 0.0, 0.12, std::f32::consts::FRAC_PI_2);
+            for &(oy, oz) in &[(0.0f32, -sz * 0.24), (0.0, sz * 0.06), (0.052, -sz * 0.09)] {
+                put(
+                    &a.cyl,
+                    &a.paper_cream,
+                    lx,
+                    oy,
+                    oz,
+                    scroll_rot,
+                    Vec3::new(0.054, 0.28, 0.054),
+                );
+                put(
+                    &a.cyl,
+                    &a.dark_lacquer,
+                    lx,
+                    oy,
+                    oz,
+                    scroll_rot,
+                    Vec3::new(0.024, 0.33, 0.024),
+                );
+            }
+            // Center bay: carved Duan slate inkstone (`砚台`), pine-soot inkstick, Xuan paper & brass paperweight
+            put(
+                &a.cube,
+                &a.inkstone_slate,
+                mx - 0.06,
+                0.0,
+                -sz * 0.16,
+                Quat::from_rotation_y(-0.08),
+                Vec3::new(0.16, 0.028, 0.22),
+            );
+            put(
+                &a.cube,
+                &a.cast_iron,
+                mx - 0.04,
+                0.028,
+                -sz * 0.04,
+                Quat::from_rotation_y(0.32),
+                Vec3::new(0.026, 0.018, 0.105),
+            );
+            put(
+                &a.cube,
+                &a.paper_cream,
+                mx + 0.10,
+                0.0,
+                sz * 0.14,
+                Quat::from_rotation_y(0.04),
+                Vec3::new(0.18, 0.032, 0.24),
+            );
+            put(
+                &a.cube,
+                &a.brass_burnished,
+                mx + 0.10,
+                0.032,
+                sz * 0.14,
+                Quat::from_rotation_y(0.04),
+                Vec3::new(0.14, 0.016, 0.024),
+            );
+            // Right bay: upright carved bamboo brush pot (`笔筒`) holding 3 brushes
+            put(
+                &a.cyl,
+                &a.bamboo_weave,
+                rx,
+                0.0,
+                -sz * 0.06,
+                Quat::IDENTITY,
+                Vec3::new(0.125, 0.17, 0.125),
+            );
+            for &(ox, oz, tilt) in &[
+                (-0.022f32, -0.012f32, 0.16f32),
+                (0.024, 0.010, -0.14),
+                (0.0, -0.020, 0.06),
+            ] {
+                put(
+                    &a.cyl,
+                    &a.cedar_wood,
+                    rx + ox,
+                    0.06,
+                    -sz * 0.06 + oz,
+                    Quat::from_rotation_z(tilt),
+                    Vec3::new(0.014, 0.23, 0.014),
+                );
+            }
+        }
+        StallWareTheme::CraftsIronware => {
+            // Left bay: forged steel cleaver (`菜刀`) & short blade on timber rack + oilstone whetstone
+            put(
+                &a.cube,
+                &a.cedar_wood,
+                lx,
+                0.0,
+                -sz * 0.12,
+                Quat::IDENTITY,
+                Vec3::new(0.28, 0.045, 0.12),
+            );
+            put(
+                &a.cube,
+                &a.forged_steel,
+                lx - 0.04,
+                0.045,
+                -sz * 0.12,
+                Quat::from_rotation_y(0.06),
+                Vec3::new(0.17, 0.014, 0.088),
+            );
+            put(
+                &a.cyl,
+                &a.dark_lacquer,
+                lx + 0.095,
+                0.045,
+                -sz * 0.12,
+                Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+                Vec3::new(0.028, 0.11, 0.028),
+            );
+            put(
+                &a.cube,
+                &a.inkstone_slate,
+                lx,
+                0.0,
+                sz * 0.34,
+                Quat::from_rotation_y(-0.08),
+                Vec3::new(0.20, 0.042, 0.072),
+            );
+            // Center bay: hand-forged cast-iron hearth pot & brass door-knocker rings on linen cloth
+            put(
+                &a.cube,
+                &a.burlap_sachet,
+                mx,
+                0.0,
+                0.0,
+                Quat::IDENTITY,
+                Vec3::new(0.28, 0.010, 0.26),
+            );
+            put(
+                &a.cyl,
+                &a.cast_iron,
+                mx - 0.04,
+                0.010,
+                -sz * 0.08,
+                Quat::IDENTITY,
+                Vec3::new(0.175, 0.11, 0.175),
+            );
+            put(
+                &a.ring,
+                &a.brass_burnished,
+                mx + 0.075,
+                0.010,
+                sz * 0.18,
+                Quat::IDENTITY,
+                Vec3::new(0.095, 0.020, 0.095),
+            );
+            put(
+                &a.ring,
+                &a.cast_iron,
+                mx + 0.065,
+                0.030,
+                sz * 0.16,
+                Quat::IDENTITY,
+                Vec3::new(0.090, 0.020, 0.090),
+            );
+            // Right bay: forged steel travel blade & stacked ironware vessels + woven bamboo hat
+            put(
+                &a.cyl,
+                &a.cast_iron,
+                rx - 0.04,
+                0.0,
+                -sz * 0.10,
+                Quat::IDENTITY,
+                Vec3::new(0.13, 0.16, 0.13),
+            );
+            put(
+                &a.ring,
+                &a.brass_burnished,
+                rx - 0.04,
+                0.145,
+                -sz * 0.10,
+                Quat::IDENTITY,
+                Vec3::new(0.138, 0.020, 0.138),
+            );
+            put(
+                &a.cube,
+                &a.forged_steel,
+                rx + 0.06,
+                0.0,
+                sz * 0.22,
+                Quat::from_rotation_y(-0.24),
+                Vec3::new(0.22, 0.014, 0.042),
+            );
+            put(
+                &a.cube,
+                &a.brass_burnished,
+                rx - 0.03,
+                0.0,
+                sz * 0.20,
+                Quat::from_rotation_y(-0.24),
+                Vec3::new(0.024, 0.028, 0.062),
+            );
+        }
+    }
+
     parts
 }
 
@@ -8156,5 +10076,418 @@ mod tests {
             41_600,
             40_800,
         ));
+    }
+
+    #[test]
+    fn w8_ody_v1_v4_v12_fog_density_lantern_guard_and_delicate_rain_streaks() {
+        // ODY-V4: `16^3 R8Unorm` radial 3D fog texture fades strictly to 0 on every AABB boundary
+        // while staying richly populated in the core.
+        let img = build_radial_fog_density_texture();
+        assert_eq!(img.texture_descriptor.dimension, TextureDimension::D3);
+        assert_eq!(img.texture_descriptor.format, TextureFormat::R8Unorm);
+        assert_eq!(img.texture_descriptor.size.width, 16);
+        assert_eq!(img.texture_descriptor.size.height, 16);
+        assert_eq!(img.texture_descriptor.size.depth_or_array_layers, 16);
+        let bytes = img.data.as_ref().expect("3D fog density bytes");
+        assert_eq!(bytes.len(), 16 * 16 * 16);
+        // Core voxel (8, 8, 8) is bright; every corner & face-edge voxel is 0 (zero hard glass box!).
+        let center_idx = 8 * 256 + 8 * 16 + 8;
+        assert!(
+            bytes[center_idx] >= 200,
+            "fog core must be bright, got {}",
+            bytes[center_idx]
+        );
+        for z in 0..16usize {
+            for y in 0..16usize {
+                for x in 0..16usize {
+                    if x == 0 || x == 15 || y == 0 || y == 15 || z == 0 || z == 15 {
+                        assert_eq!(
+                            bytes[z * 256 + y * 16 + x],
+                            0,
+                            "outer AABB boundary voxel ({x},{y},{z}) must be 0 to prevent hard fog cube edges"
+                        );
+                    }
+                }
+            }
+        }
+
+        // ODY-V1: Every Qinghe cutaway building floor with a sculpted `HangingLantern` is detected
+        // so `ArchVizCeiling` skips fallback ceiling spheres.
+        let mut rng = jianghu_core::RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+        let cutaway_with_lanterns = scene
+            .buildings
+            .iter()
+            .filter(|b| {
+                !b.is_background_shell && floor_has_sculpted_hanging_lantern(&scene, b.id, 0)
+            })
+            .count();
+        assert!(
+            cutaway_with_lanterns >= 10,
+            "expected >= 10 Qinghe cutaway buildings to have sculpted floor-0 HangingLanterns, got {cutaway_with_lanterns}"
+        );
+
+        // ODY-V12: Delicate rain streaks and < 2.4 m camera near-cull guard.
+        const {
+            assert!(RAIN_STREAK_SCALE.x <= 0.006 && RAIN_STREAK_SCALE.z <= 0.006);
+            assert!(RAIN_STREAK_SCALE.y >= 0.50 && RAIN_STREAK_SCALE.y <= 0.70);
+            assert!(RAIN_STREAK_ALPHA <= 0.28);
+        }
+        assert!(rain_particle_culled_near_camera(
+            Vec3::new(1.0, 2.0, 1.0),
+            Vec3::new(0.0, 2.0, 0.0),
+        ));
+        assert!(!rain_particle_culled_near_camera(
+            Vec3::new(3.0, 2.0, 0.0),
+            Vec3::new(0.0, 2.0, 0.0),
+        ));
+    }
+
+    #[test]
+    fn w9_stall_tables_and_serving_counters_display_diverse_grounded_song_wares() {
+        let mut world = World::new();
+        world.insert_resource(Assets::<Mesh>::default());
+        world.insert_resource(Assets::<StandardMaterial>::default());
+        let assets = world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+            let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
+            StallWareAssets::headless_default(&mut meshes, &mut materials)
+        });
+
+        // 1. Verify ALL 8 `StallWareTheme` archetypes spawn grounded, tabletop-bounded Song PBR
+        //    wares across both `StallTable` (2.35×1.05, y=0.925) and narrow/wide `ServingCounter`s.
+        let surface_cases = [
+            ("StallTable", 0.925f32, 2.35f32, 1.05f32),
+            ("NarrowServingCounter", 1.12, 1.40, 0.80),
+            ("WideServingCounter", 1.12, 3.20, 0.96),
+        ];
+        for (ti, &theme) in ALL_STALL_WARE_THEMES.iter().enumerate() {
+            for &(surf_name, table_y, top_w, top_d) in &surface_cases {
+                let mut spawned = 0usize;
+                let root = {
+                    let mut q = bevy::ecs::world::CommandQueue::default();
+                    let id = {
+                        let mut commands = Commands::new(&mut q, &world);
+                        commands
+                            .spawn((Transform::IDENTITY, Visibility::Visible))
+                            .with_children(|p| {
+                                spawned = spawn_stall_tabletop_wares(
+                                    p, theme, &assets, table_y, top_w, top_d, ti as u32,
+                                );
+                            })
+                            .id()
+                    };
+                    q.apply(&mut world);
+                    id
+                };
+                assert!(
+                    spawned >= 10,
+                    "{theme:?} on {surf_name} must spawn >= 10 sculpted ware parts (got {spawned})"
+                );
+                let kids: Vec<Entity> = world
+                    .get::<Children>(root)
+                    .expect("ware children")
+                    .iter()
+                    .collect();
+                assert_eq!(kids.len(), spawned);
+
+                let mut min_bottom = f32::INFINITY;
+                let mut max_top = f32::NEG_INFINITY;
+                for child in kids {
+                    let tf = world.get::<Transform>(child).expect("ware transform");
+                    assert!(
+                        tf.translation.is_finite()
+                            && tf.rotation.is_finite()
+                            && tf.scale.is_finite(),
+                        "{theme:?} on {surf_name} produced non-finite transform"
+                    );
+                    let hx = ((tf.rotation * Vec3::X).x.abs() * tf.scale.x
+                        + (tf.rotation * Vec3::Y).x.abs() * tf.scale.y
+                        + (tf.rotation * Vec3::Z).x.abs() * tf.scale.z)
+                        * 0.5;
+                    let hy = ((tf.rotation * Vec3::X).y.abs() * tf.scale.x
+                        + (tf.rotation * Vec3::Y).y.abs() * tf.scale.y
+                        + (tf.rotation * Vec3::Z).y.abs() * tf.scale.z)
+                        * 0.5;
+                    let hz = ((tf.rotation * Vec3::X).z.abs() * tf.scale.x
+                        + (tf.rotation * Vec3::Y).z.abs() * tf.scale.y
+                        + (tf.rotation * Vec3::Z).z.abs() * tf.scale.z)
+                        * 0.5;
+                    let bottom = tf.translation.y - hy;
+                    let top = tf.translation.y + hy;
+                    assert!(
+                        bottom >= table_y - 0.015,
+                        "{theme:?} on {surf_name} sank below tabletop ({bottom:.4} < {table_y:.4})"
+                    );
+                    assert!(
+                        tf.translation.x.abs() + hx <= top_w * 0.5 + 0.02,
+                        "{theme:?} on {surf_name} overhung X edge ({:.3} + {:.3} > {:.3})",
+                        tf.translation.x.abs(),
+                        hx,
+                        top_w * 0.5
+                    );
+                    assert!(
+                        tf.translation.z.abs() + hz <= top_d * 0.5 + 0.02,
+                        "{theme:?} on {surf_name} overhung Z edge ({:.3} + {:.3} > {:.3})",
+                        tf.translation.z.abs(),
+                        hz,
+                        top_d * 0.5
+                    );
+                    min_bottom = min_bottom.min(bottom);
+                    max_top = max_top.max(top);
+                }
+                assert!(
+                    (min_bottom - table_y).abs() <= 0.015,
+                    "{theme:?} on {surf_name} must rest flush on tabletop y={table_y:.3} (min_bottom={min_bottom:.4})"
+                );
+                let ware_h = max_top - table_y;
+                assert!(
+                    (0.14..=0.55).contains(&ware_h),
+                    "{theme:?} on {surf_name} tabletop silhouette height must be 0.14..=0.55 m (got {ware_h:.3})"
+                );
+                world.despawn(root);
+            }
+        }
+
+        // 2. Verify live `SettlementScene::build_qinghe` classifies every real `StallTable` and
+        //    `ServingCounter` into authentic diverse venue themes and keeps all wares in-bounds!
+        assert_eq!(
+            classify_label_to_stall_ware_theme("锦绣织染布庄"),
+            Some(StallWareTheme::SilkTextile)
+        );
+        assert_eq!(
+            classify_label_to_stall_ware_theme("回春堂药坊"),
+            Some(StallWareTheme::Apothecary)
+        );
+        assert_eq!(
+            classify_label_to_stall_ware_theme("清河酒楼"),
+            Some(StallWareTheme::TavernTeaFood)
+        );
+        assert_eq!(
+            classify_label_to_stall_ware_theme("清河水磨粮仓"),
+            Some(StallWareTheme::GranaryWatermill)
+        );
+        assert_eq!(
+            classify_label_to_stall_ware_theme("清泉混堂 · 公共浴堂"),
+            Some(StallWareTheme::BathhouseSanitationTemple)
+        );
+        assert_eq!(
+            classify_label_to_stall_ware_theme("少林古刹"),
+            Some(StallWareTheme::BathhouseSanitationTemple)
+        );
+        assert_eq!(
+            classify_label_to_stall_ware_theme("官窑青瓷坊"),
+            Some(StallWareTheme::CraftsPorcelain)
+        );
+        assert_eq!(
+            classify_label_to_stall_ware_theme("书画摊"),
+            Some(StallWareTheme::CraftsCalligraphy)
+        );
+        assert_eq!(
+            classify_label_to_stall_ware_theme("铁器摊"),
+            Some(StallWareTheme::CraftsIronware)
+        );
+
+        let mut rng = jianghu_core::RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+        let mut seen_themes = std::collections::BTreeSet::new();
+        let mut tables_checked = 0usize;
+        for (idx, prop) in scene.props.iter().enumerate() {
+            if !matches!(prop.kind, PropKind::StallTable | PropKind::ServingCounter) {
+                continue;
+            }
+            tables_checked += 1;
+            let theme = classify_stall_ware_theme(&scene, prop.building_id, prop.x_mm, prop.z_mm);
+            seen_themes.insert(theme as u8);
+            let (table_y, top_w, top_d) = match prop.kind {
+                PropKind::StallTable => (0.925f32, 2.35f32, 1.05f32),
+                _ => (1.12f32, m(prop.width_mm) + 0.14, m(prop.depth_mm) + 0.16),
+            };
+            let mut count = 0usize;
+            let root = {
+                let mut q = bevy::ecs::world::CommandQueue::default();
+                let id = {
+                    let mut commands = Commands::new(&mut q, &world);
+                    commands
+                        .spawn((Transform::IDENTITY, Visibility::Visible))
+                        .with_children(|p| {
+                            count = spawn_stall_tabletop_wares(
+                                p, theme, &assets, table_y, top_w, top_d, idx as u32,
+                            );
+                        })
+                        .id()
+                };
+                q.apply(&mut world);
+                id
+            };
+            assert!(count >= 10);
+            for child in world.get::<Children>(root).unwrap().iter() {
+                let tf = world.get::<Transform>(child).unwrap();
+                let hx = ((tf.rotation * Vec3::X).x.abs() * tf.scale.x
+                    + (tf.rotation * Vec3::Y).x.abs() * tf.scale.y
+                    + (tf.rotation * Vec3::Z).x.abs() * tf.scale.z)
+                    * 0.5;
+                let hz = ((tf.rotation * Vec3::X).z.abs() * tf.scale.x
+                    + (tf.rotation * Vec3::Y).z.abs() * tf.scale.y
+                    + (tf.rotation * Vec3::Z).z.abs() * tf.scale.z)
+                    * 0.5;
+                assert!(
+                    tf.translation.x.abs() + hx <= top_w * 0.5 + 0.02,
+                    "real {:?} #{idx} ({theme:?}) overhung X edge",
+                    prop.kind
+                );
+                assert!(
+                    tf.translation.z.abs() + hz <= top_d * 0.5 + 0.02,
+                    "real {:?} #{idx} ({theme:?}) overhung Z edge",
+                    prop.kind
+                );
+            }
+            world.despawn(root);
+        }
+        assert!(
+            tables_checked >= 18,
+            "expected >= 18 real StallTable/ServingCounter props in build_qinghe, got {tables_checked}"
+        );
+        assert!(
+            seen_themes.len() >= 6,
+            "expected >= 6 distinct tabletop ware themes across Qinghe/Bianjing/wharf venues, got {}",
+            seen_themes.len()
+        );
+    }
+
+    #[test]
+    fn w11_cutaway_horizon_chase_and_macro_interior_hide_occluding_walls() {
+        // 1. Qinghe Horizon Chase (`ArchVizPerspective`) camera-to-hero sightline cutaway:
+        //    South wall between camera (z=6.2) and hero (z=2.0) MUST hide; North back wall (z=-2.5)
+        //    strictly beyond the hero MUST stay visible!
+        let cam = Vec3::new(0.0, 2.1, 6.2);
+        let hero = Vec3::new(0.0, 1.15, 2.0);
+        let south_front = CutawayGroup::front_wall(7, 0)
+            .with_box(Vec3::new(0.0, 1.6, 4.2), Vec3::new(4.5, 1.6, 0.20));
+        let mid_partition = CutawayGroup::interior_wall(7, 0)
+            .with_box(Vec3::new(0.0, 1.6, 3.6), Vec3::new(2.0, 1.6, 0.16));
+        let north_back = CutawayGroup::interior_wall(7, 0)
+            .with_box(Vec3::new(0.0, 1.6, -2.5), Vec3::new(4.5, 1.6, 0.20));
+
+        assert!(
+            south_front.is_hidden_archviz(Some(7), 0, Some(cam), hero),
+            "front wall blocking camera-to-hero sightline must hide in Horizon Chase"
+        );
+        assert!(
+            mid_partition.is_hidden_archviz(Some(7), 0, Some(cam), hero),
+            "interior partition blocking camera-to-hero sightline must hide in Horizon Chase"
+        );
+        assert!(
+            !north_back.is_hidden_archviz(Some(7), 0, Some(cam), hero),
+            "far North architectural backdrop wall beyond hero must remain visible"
+        );
+        // Outside building (`active_building = None`): all walls remain visible!
+        assert!(!south_front.is_hidden_archviz(None, 0, Some(cam), hero));
+        // IsometricOrtho rule preserves `InteriorWall` visible while hiding `FrontWall`!
+        assert!(south_front.is_hidden(Some(7), 0));
+        assert!(!mid_partition.is_hidden(Some(7), 0));
+
+        // 2. Outer M102 `sync_macro_interior_cutaway` live ECS schedule check (0 B0001 conflicts):
+        let mut world = World::new();
+        let reg = jianghu_core::ContentRegistry::default();
+        let mut sim = jianghu_sim::SimWorld::new(42, 0, 0, &reg);
+        sim.active_region = WorldRegionId::WuchangYellowCrane;
+        sim.player.x_mm = 0;
+        sim.player.elevation_mm = 0;
+        sim.player.z_mm = 2_000;
+        world.insert_resource(crate::SimRes(sim));
+        world.insert_resource(CameraMode::ArchVizPerspective);
+        world.spawn((Camera3d::default(), GlobalTransform::from_translation(cam)));
+        let occluding_wall = world
+            .spawn((
+                crate::macro_streaming::macro_interior_render::MacroCutawayWallVis {
+                    region: WorldRegionId::WuchangYellowCrane,
+                    room_id: 0,
+                    center: Vec3::new(0.0, 1.6, 4.2),
+                    half_extents: Vec3::new(4.0, 1.6, 0.20),
+                },
+                Visibility::Visible,
+            ))
+            .id();
+        let far_wall = world
+            .spawn((
+                crate::macro_streaming::macro_interior_render::MacroCutawayWallVis {
+                    region: WorldRegionId::WuchangYellowCrane,
+                    room_id: 0,
+                    center: Vec3::new(0.0, 1.6, -2.8),
+                    half_extents: Vec3::new(4.0, 1.6, 0.20),
+                },
+                Visibility::Visible,
+            ))
+            .id();
+        let mut sched = Schedule::default();
+        sched.add_systems(
+            crate::macro_streaming::macro_interior_render::sync_macro_interior_cutaway,
+        );
+        sched.run(&mut world);
+
+        assert_eq!(
+            *world.get::<Visibility>(occluding_wall).unwrap(),
+            Visibility::Hidden,
+            "sync_macro_interior_cutaway must hide occluding M102 hall wall in Horizon Chase"
+        );
+        assert_eq!(
+            *world.get::<Visibility>(far_wall).unwrap(),
+            Visibility::Visible,
+            "sync_macro_interior_cutaway must preserve far architectural M102 hall backdrop wall"
+        );
+    }
+
+    #[test]
+    fn w11_fog_volumes_stay_below_rooflines_and_fireflies_night_only() {
+        // 1. All 8 localized `FogVolume`s stay strictly ground/water-hugging (`sy <= 6.5 m`,
+        //    `fy <= 2.2 m`) so no fog AABB ever cuts across open sky above rooflines (`V5`).
+        let specs = localized_fog_volume_specs();
+        assert_eq!(specs.len(), 8);
+        for (i, &(_fx, fy, _fz, _sx, sy, _sz, _col, density)) in specs.iter().enumerate() {
+            assert!(
+                fy <= 2.2 + 1e-4,
+                "FogVolume #{i} center y={fy} must stay <= 2.2 m below rooflines"
+            );
+            assert!(
+                sy <= 6.5 + 1e-4,
+                "FogVolume #{i} height sy={sy} must stay <= 6.5 m below rooflines"
+            );
+            assert!(density > 0.0 && density <= 0.015);
+        }
+
+        // 2. Verify `16^3` fog density texture zeroes outer shell AND fades smoothly to 0 beyond r=0.76.
+        let img = build_radial_fog_density_texture();
+        let bytes = img.data.as_ref().expect("3D fog bytes");
+        for z in 0..16usize {
+            let nz = ((z as f32 + 0.5) / 16.0) * 2.0 - 1.0;
+            for y in 0..16usize {
+                let ny = ((y as f32 + 0.5) / 16.0) * 2.0 - 1.0;
+                for x in 0..16usize {
+                    let nx = ((x as f32 + 0.5) / 16.0) * 2.0 - 1.0;
+                    let r = (nx * nx + ny * ny + nz * nz).sqrt();
+                    let val = bytes[z * 256 + y * 16 + x];
+                    if x == 0 || x == 15 || y == 0 || y == 15 || z == 0 || z == 15 || r >= 0.76 {
+                        assert_eq!(
+                            val, 0,
+                            "outer/r>=0.76 voxel ({x},{y},{z}) r={r:.3} must be 0, got {val}"
+                        );
+                    }
+                }
+            }
+        }
+
+        // 3. Fireflies are strictly disabled in daylight (`< 0.68`) and active only at dusk/night!
+        for day_phase in [0.0f32, 0.15, 0.35, 0.50, 0.67] {
+            assert!(
+                !is_firefly_night_window(day_phase),
+                "fireflies must be hidden during daylight phase={day_phase}"
+            );
+        }
+        for night_phase in [0.68f32, 0.78, 0.90, 1.0] {
+            assert!(
+                is_firefly_night_window(night_phase),
+                "fireflies should activate during dusk/night phase={night_phase}"
+            );
+        }
     }
 }

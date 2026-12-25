@@ -81,17 +81,21 @@ fn resolve_instance_tint(inst: CrowdInstance, region_weights: vec4<f32>) -> vec4
 }
 
 fn sample_vat_pos(u: f32, frame: f32) -> vec3<f32> {
-    let inv_h = vat_params.tex_info.w;
-    let v = clamp((frame + 0.5) * inv_h, 0.5 * inv_h, 1.0 - 0.5 * inv_h);
-    let raw = textureSampleLevel(vat_pos_tex, vat_sampler, vec2<f32>(u, v), 0.0).xyz;
+    let max_vx = max(i32(vat_params.tex_info.x) - 1, 0);
+    let max_fy = max(i32(vat_params.tex_info.y) - 1, 0);
+    let vx = clamp(i32(floor(u * vat_params.tex_info.x)), 0, max_vx);
+    let fy = clamp(i32(round(frame)), 0, max_fy);
+    let raw = textureLoad(vat_pos_tex, vec2<i32>(vx, fy), 0).xyz;
     let encoded = clamp(raw, vec3<f32>(0.0), vec3<f32>(1.0));
     return mix(vat_params.bbox_min.xyz, vat_params.bbox_max.xyz, encoded);
 }
 
 fn sample_vat_normal(u: f32, frame: f32) -> vec3<f32> {
-    let inv_h = vat_params.tex_info.w;
-    let v = clamp((frame + 0.5) * inv_h, 0.5 * inv_h, 1.0 - 0.5 * inv_h);
-    let encoded = textureSampleLevel(vat_nrm_tex, vat_sampler, vec2<f32>(u, v), 0.0).xy;
+    let max_vx = max(i32(vat_params.tex_info.x) - 1, 0);
+    let max_fy = max(i32(vat_params.tex_info.y) - 1, 0);
+    let vx = clamp(i32(floor(u * vat_params.tex_info.x)), 0, max_vx);
+    let fy = clamp(i32(round(frame)), 0, max_fy);
+    let encoded = textureLoad(vat_nrm_tex, vec2<i32>(vx, fy), 0).xy;
     return decode_octa_normal(encoded);
 }
 
@@ -136,7 +140,9 @@ fn vertex(vertex_no_morph: Vertex) -> VertexOutput {
 @if(NORMAL_PREPASS_OR_DEFERRED_PREPASS) {
     let nrm_a = sample_vat_normal(vat_u, inst.clip_frame_a);
     let nrm_b = sample_vat_normal(vat_u, inst.clip_frame_b);
-    out.world_normal = normalize(rotate_y(normalize(mix(nrm_a, nrm_b, blend)), inst.yaw));
+    let blended_n = mix(nrm_a, nrm_b, blend);
+    let safe_n = select(nrm_a, normalize(blended_n), dot(blended_n, blended_n) > 1e-6);
+    out.world_normal = normalize(rotate_y(safe_n, inst.yaw));
 }
 @if(MOTION_VECTOR_PREPASS) {
     out.previous_world_position = out.world_position;
@@ -145,7 +151,9 @@ fn vertex(vertex_no_morph: Vertex) -> VertexOutput {
 @else {
     let nrm_a = sample_vat_normal(vat_u, inst.clip_frame_a);
     let nrm_b = sample_vat_normal(vat_u, inst.clip_frame_b);
-    out.world_normal = normalize(rotate_y(normalize(mix(nrm_a, nrm_b, blend)), inst.yaw));
+    let blended_n = mix(nrm_a, nrm_b, blend);
+    let safe_n = select(nrm_a, normalize(blended_n), dot(blended_n, blended_n) > 1e-6);
+    out.world_normal = normalize(rotate_y(safe_n, inst.yaw));
 }
 
 @if(VERTEX_UVS_A)
@@ -179,18 +187,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 @else
     let raw_col = vec4<f32>(0.55, 0.58, 0.62, 1.0);
 
-    // Subtle Song linen/silk grazing sheen & vertical height AO matching Tier-0 articulated citizens.
+    // Wave-11 (`V2`): Matte Song mineral-dyed linen shading with albedo-tinted soft sheen
+    // (eliminates bright white grazing outlines & cyborg banding on dark indigo/pine robes).
     let luma = dot(raw_col.rgb, vec3<f32>(0.299, 0.587, 0.114));
     let ndotv = clamp(dot(pbr.N, pbr.V), 0.0, 1.0);
-    let cloth_sheen = pow(1.0 - ndotv, 3.2) * 0.085;
-    let height_ao = clamp(0.86 + 0.18 * clamp(pbr.N.y * 0.5 + 0.5, 0.0, 1.0), 0.84, 1.05);
+    let cloth_sheen = pow(1.0 - ndotv, 4.0) * 0.045;
+    let height_ao = clamp(0.88 + 0.14 * clamp(pbr.N.y * 0.5 + 0.5, 0.0, 1.0), 0.86, 1.02);
     pbr.material.base_color = vec4<f32>(
-        clamp(raw_col.rgb * height_ao + vec3<f32>(cloth_sheen), vec3<f32>(0.0), vec3<f32>(1.0)),
+        clamp(raw_col.rgb * (height_ao + cloth_sheen), vec3<f32>(0.0), vec3<f32>(1.0)),
         raw_col.a,
     );
-    pbr.material.perceptual_roughness = mix(0.68, 0.86, clamp(luma * 1.15, 0.0, 1.0));
+    pbr.material.perceptual_roughness = mix(0.76, 0.90, clamp(luma * 1.10, 0.0, 1.0));
     pbr.material.metallic = 0.0;
-    pbr.material.reflectance = vec3<f32>(mix(0.32, 0.24, clamp(luma, 0.0, 1.0)));
+    pbr.material.reflectance = vec3<f32>(0.18);
 
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(pbr, apply_pbr_lighting(pbr));

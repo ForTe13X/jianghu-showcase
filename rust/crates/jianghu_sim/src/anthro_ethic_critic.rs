@@ -155,6 +155,7 @@ fn goal_to_time_bucket(goal: LiveActivityGoal, is_moving: bool) -> usize {
                 | LiveActivityGoal::StreetPatrol
                 | LiveActivityGoal::NightsoilSanitation
                 | LiveActivityGoal::HaulingLogistics
+                | LiveActivityGoal::PeddlingWares
         )
     {
         return 3; // Commuting / physical transit between venues
@@ -170,7 +171,8 @@ fn goal_to_time_bucket(goal: LiveActivityGoal, is_moving: bool) -> usize {
         | LiveActivityGoal::ForeignMerchantTrade
         | LiveActivityGoal::NightsoilSanitation
         | LiveActivityGoal::PerformingStage
-        | LiveActivityGoal::HaulingLogistics => 1,
+        | LiveActivityGoal::HaulingLogistics
+        | LiveActivityGoal::PeddlingWares => 1,
         LiveActivityGoal::DawnBreakfast
         | LiveActivityGoal::MiddayDining
         | LiveActivityGoal::ClinicTreatment
@@ -178,7 +180,10 @@ fn goal_to_time_bucket(goal: LiveActivityGoal, is_moving: bool) -> usize {
         | LiveActivityGoal::VegetarianRefectory
         | LiveActivityGoal::ToiletryRelief
         | LiveActivityGoal::BathingWashing
-        | LiveActivityGoal::FetchingWater => 2,
+        | LiveActivityGoal::FetchingWater
+        | LiveActivityGoal::LaundryAtWell
+        | LiveActivityGoal::SummerCoolDrink
+        | LiveActivityGoal::WinterHearthWarm => 2,
         LiveActivityGoal::Commuting
         | LiveActivityGoal::MarketShopping
         | LiveActivityGoal::ApparelPurchase => 3,
@@ -186,11 +191,15 @@ fn goal_to_time_bucket(goal: LiveActivityGoal, is_moving: bool) -> usize {
         | LiveActivityGoal::KinSickCare
         | LiveActivityGoal::GreetingNeighbor
         | LiveActivityGoal::MonasticSutra
-        | LiveActivityGoal::TempleWorship => 4,
+        | LiveActivityGoal::TempleWorship
+        | LiveActivityGoal::PlayingGoChess => 4,
         LiveActivityGoal::TeaContestSocial
         | LiveActivityGoal::NightMarketDining
         | LiveActivityGoal::RainSheltering
-        | LiveActivityGoal::WatchingTheater => 5,
+        | LiveActivityGoal::WatchingTheater
+        | LiveActivityGoal::CalligraphyPainting
+        | LiveActivityGoal::PlayingMusic
+        | LiveActivityGoal::BrowsingNightMarket => 5,
     }
 }
 
@@ -1117,7 +1126,13 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
     let hot_dish_eaters = life
         .residents
         .iter()
-        .filter(|r| matches!(r.last_dish_served, Some(5) | Some(8)))
+        .filter(|r| {
+            r.last_dish_served.is_some_and(|d| {
+                crate::gastronomy::SONG_MENU
+                    .get(usize::from(d))
+                    .is_some_and(|s| s.thermal == crate::gastronomy::DishThermalProfile::Hot)
+            })
+        })
         .count();
 
     let mut p3_fail = Vec::new();

@@ -154,7 +154,7 @@ impl SongHandPropKind {
 }
 
 /// Action-grounded deterministic resolver mapping any live Song citizen's routine, archetype,
-/// weather wetness, and festival phase onto an authentic bone-socketed hand prop (`v41–v44`).
+/// weather wetness, indoor status, and festival phase onto an authentic bone-socketed hand prop (`v41–v44`).
 #[inline]
 pub fn resolve_npc_hand_prop(
     goal: Option<LiveActivityGoal>,
@@ -163,11 +163,20 @@ pub fn resolve_npc_hand_prop(
     is_night_or_festival: bool,
     rain_wetness: f32,
     attacking: bool,
+    is_indoors: bool,
 ) -> Option<SongHandPropKind> {
     if attacking {
         return None; // Combat weapon / martial stance takes priority
     }
-    if rain_wetness >= 0.42 && (sim_idx.is_multiple_of(3) || archetype == 0 || archetype == 1) {
+    let rain_wetness_bps = (rain_wetness.clamp(0.0, 1.0) * 10_000.0).round() as u16;
+    if jianghu_sim::CharacterWeatherGear::should_hold_umbrella(
+        is_indoors,
+        false,
+        false,
+        rain_wetness_bps,
+        goal,
+    ) && (sim_idx.is_multiple_of(3) || archetype == 0 || archetype == 1)
+    {
         return Some(SongHandPropKind::OiledPaperUmbrella);
     }
     if let Some(g) = goal {
@@ -181,8 +190,20 @@ pub fn resolve_npc_hand_prop(
             LiveActivityGoal::DawnBreakfast
             | LiveActivityGoal::MiddayDining
             | LiveActivityGoal::NightMarketDining
-            | LiveActivityGoal::HouseholdSupper => {
+            | LiveActivityGoal::HouseholdSupper
+            | LiveActivityGoal::WinterHearthWarm => {
                 return Some(SongHandPropKind::LacquerWineGourd);
+            }
+            LiveActivityGoal::PlayingMusic => {
+                return Some(SongHandPropKind::SongPipaLute);
+            }
+            LiveActivityGoal::CalligraphyPainting => {
+                return Some(SongHandPropKind::CalligraphyScroll);
+            }
+            LiveActivityGoal::PlayingGoChess
+            | LiveActivityGoal::SummerCoolDrink
+            | LiveActivityGoal::BrowsingNightMarket => {
+                return Some(SongHandPropKind::FoldingSilkFan);
             }
             LiveActivityGoal::MonasticSutra | LiveActivityGoal::GreetingNeighbor => {
                 return Some(if archetype == 1 {
@@ -198,10 +219,11 @@ pub fn resolve_npc_hand_prop(
         return Some(SongHandPropKind::SilkLotusLantern);
     }
     match archetype {
+        // ODY-V6: Sunny-day `archetype == 0` holds a pipa or silk folding fan — never a rain umbrella!
         0 => Some(if sim_idx.is_multiple_of(3) {
             SongHandPropKind::SongPipaLute
         } else {
-            SongHandPropKind::OiledPaperUmbrella
+            SongHandPropKind::FoldingSilkFan
         }),
         1 => Some(if sim_idx.is_multiple_of(2) {
             SongHandPropKind::FoldingSilkFan
@@ -216,6 +238,17 @@ pub fn resolve_npc_hand_prop(
         3 => Some(SongHandPropKind::SilkLotusLantern),
         _ => None,
     }
+}
+
+/// Temporarily yields an actor's idle bone-socketed hand prop while an active transient
+/// `SkuCgiPropClass` is playing so hands never double-clip (`M118` / `W10-3`).
+#[inline]
+#[must_use]
+pub const fn yield_idle_hand_prop_during_sku_cgi(
+    idle_prop: Option<SongHandPropKind>,
+    has_active_sku_cgi: bool,
+) -> Option<SongHandPropKind> {
+    if has_active_sku_cgi { None } else { idle_prop }
 }
 
 /// 1-DOF critically-damped gravity pendulum for hanging lanterns, wine gourds & tassels (`v11`).
@@ -761,7 +794,7 @@ mod tests {
             (None, 0, 0, false, 0.0),
         ];
         for (goal, arch, idx, fest, rain) in probes {
-            if let Some(k) = resolve_npc_hand_prop(goal, arch, idx, fest, rain, false) {
+            if let Some(k) = resolve_npc_hand_prop(goal, arch, idx, fest, rain, false, false) {
                 seen[k as usize] = true;
             }
         }
@@ -771,9 +804,57 @@ mod tests {
             seen
         );
         assert!(
-            resolve_npc_hand_prop(Some(LiveActivityGoal::CookingWok), 2, 0, false, 0.0, true)
-                .is_none()
+            resolve_npc_hand_prop(
+                Some(LiveActivityGoal::CookingWok),
+                2,
+                0,
+                false,
+                0.0,
+                true,
+                false,
+            )
+            .is_none()
         );
+    }
+
+    #[test]
+    fn w8_ody_v6_npc_umbrella_never_opens_indoors_or_on_sunny_days() {
+        for arch in 0..=4u8 {
+            for idx in 0..6usize {
+                assert_ne!(
+                    resolve_npc_hand_prop(None, arch, idx, false, 0.85, false, true),
+                    Some(SongHandPropKind::OiledPaperUmbrella),
+                    "indoor NPC (arch={arch}, idx={idx}) must never open a rain umbrella"
+                );
+                assert_ne!(
+                    resolve_npc_hand_prop(None, arch, idx, false, 0.0, false, false),
+                    Some(SongHandPropKind::OiledPaperUmbrella),
+                    "sunny-day NPC (arch={arch}, idx={idx}) must never carry an open rain umbrella"
+                );
+            }
+        }
+        assert_eq!(
+            resolve_npc_hand_prop(None, 0, 1, false, 0.0, false, false),
+            Some(SongHandPropKind::FoldingSilkFan)
+        );
+        assert_eq!(
+            resolve_npc_hand_prop(None, 0, 1, false, 0.65, false, false),
+            Some(SongHandPropKind::OiledPaperUmbrella)
+        );
+        // PARITY-4: Sleeping, inn rest, bathing, and toiletry goals suppress rain umbrellas
+        // identically via `CharacterWeatherGear::should_hold_umbrella` even outdoors in rain!
+        for suppressed in [
+            LiveActivityGoal::SleepingIndoors,
+            LiveActivityGoal::InnLodging,
+            LiveActivityGoal::BathingWashing,
+            LiveActivityGoal::ToiletryRelief,
+        ] {
+            assert_ne!(
+                resolve_npc_hand_prop(Some(suppressed), 0, 0, false, 0.85, false, false),
+                Some(SongHandPropKind::OiledPaperUmbrella),
+                "outdoor NPC with goal {suppressed:?} must never open a rain umbrella"
+            );
+        }
     }
 
     #[test]
@@ -788,5 +869,22 @@ mod tests {
         }
         assert!(worst_sole >= 0.499, "worst_sole={worst_sole}");
         assert!(worst_pen <= 0.001, "worst_pen={worst_pen}");
+    }
+
+    #[test]
+    fn w10_idle_hand_prop_yields_during_active_sku_cgi_prop() {
+        for &kind in &SongHandPropKind::ALL {
+            assert_eq!(
+                yield_idle_hand_prop_during_sku_cgi(Some(kind), false),
+                Some(kind),
+                "idle hand prop {kind:?} must remain visible when no transient SKU CGI prop is active"
+            );
+            assert_eq!(
+                yield_idle_hand_prop_during_sku_cgi(Some(kind), true),
+                None,
+                "idle hand prop {kind:?} must yield while an active transient SKU CGI prop plays"
+            );
+        }
+        assert_eq!(yield_idle_hand_prop_during_sku_cgi(None, true), None);
     }
 }

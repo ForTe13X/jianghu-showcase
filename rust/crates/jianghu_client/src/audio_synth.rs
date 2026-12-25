@@ -598,6 +598,7 @@ pub struct LiveAudioBank {
     pub active_soundscape: Option<M78BiomeSoundscape>,
     pub bgm_ducking: BgmDuckingState,
     clips: HashMap<u8, Handle<AudioSource>>,
+    sku_clips: [Handle<AudioSource>; jianghu_core::sku_fx::SkuSfxClass::COUNT],
     biome_loops: HashMap<M78BiomeSoundscape, Handle<AudioSource>>,
     boat_water_lap_clip: Handle<AudioSource>,
     active_indoor_mul: f32,
@@ -607,6 +608,7 @@ pub struct LiveAudioBank {
     deferred_rx: Option<DeferredAudioReceiver>,
     pending_deferred: usize,
     sfx_trigger_seq: AtomicU64,
+    sku_trigger_seq: AtomicU64,
     wildlife_trigger_seq: AtomicU64,
     pending_perilous_cue: AtomicBool,
 }
@@ -681,7 +683,7 @@ fn audio_kind_key(kind: SimAudioKind) -> u8 {
     }
 }
 
-fn decimate_2x_stereo(buf_l: &[f32], buf_r: &[f32]) -> (Vec<f32>, Vec<f32>) {
+pub(crate) fn decimate_2x_stereo(buf_l: &[f32], buf_r: &[f32]) -> (Vec<f32>, Vec<f32>) {
     let pairs = buf_l.len().min(buf_r.len()) / 2;
     let mut out_l = Vec::with_capacity(pairs);
     let mut out_r = Vec::with_capacity(pairs);
@@ -910,6 +912,13 @@ impl LiveAudioBank {
             clips.insert(audio_kind_key(kind), h.clone());
             sfx_jobs.push((h, kind, dur));
         }
+        let sku_clips: [Handle<AudioSource>; jianghu_core::sku_fx::SkuSfxClass::COUNT] =
+            std::array::from_fn(|_| sources.reserve_handle());
+        let sku_jobs: Vec<(Handle<AudioSource>, jianghu_core::sku_fx::SkuSfxClass)> =
+            jianghu_core::sku_fx::SkuSfxClass::ALL
+                .iter()
+                .map(|&sfx| (sku_clips[sfx as usize].clone(), sfx))
+                .collect();
 
         let crane_call_clip = sources.reserve_handle();
         let koi_splash_clip = sources.reserve_handle();
@@ -938,7 +947,8 @@ impl LiveAudioBank {
                 0.42f32,
             ),
         ];
-        let pending_deferred = deferred_themes.len() + 2 + wildlife_jobs.len() + sfx_jobs.len();
+        let pending_deferred =
+            deferred_themes.len() + 2 + wildlife_jobs.len() + sfx_jobs.len() + sku_jobs.len();
 
         let boat_lap_job = boat_water_lap_clip.clone();
         let (tx, rx) = mpsc::channel::<(Handle<AudioSource>, Vec<u8>)>();
@@ -982,6 +992,18 @@ impl LiveAudioBank {
                         return;
                     }
                 }
+                // Priority 4: All 16 Northern Song per-SKU procedural foley clips (`M118`)
+                for (handle, sfx) in sku_jobs {
+                    if tx
+                        .send((
+                            handle,
+                            crate::sku_anim_sfx::synthesize_live_sku_sfx_wav(sfx, &mut seed),
+                        ))
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
             });
 
         let deferred_rx = match worker {
@@ -994,6 +1016,7 @@ impl LiveAudioBank {
                     active_soundscape: None,
                     bgm_ducking: BgmDuckingState::default(),
                     clips,
+                    sku_clips,
                     biome_loops,
                     boat_water_lap_clip,
                     active_indoor_mul: 1.0,
@@ -1003,6 +1026,7 @@ impl LiveAudioBank {
                     deferred_rx: None,
                     pending_deferred: 0,
                     sfx_trigger_seq: AtomicU64::new(0),
+                    sku_trigger_seq: AtomicU64::new(0),
                     wildlife_trigger_seq: AtomicU64::new(0),
                     pending_perilous_cue: AtomicBool::new(false),
                 };
@@ -1057,6 +1081,16 @@ impl LiveAudioBank {
                         );
                     }
                 }
+                for &sfx in &jianghu_core::sku_fx::SkuSfxClass::ALL {
+                    let h = &bank.sku_clips[sfx as usize];
+                    let _ = sources.insert(
+                        h.id(),
+                        AudioSource {
+                            bytes: crate::sku_anim_sfx::synthesize_live_sku_sfx_wav(sfx, &mut seed)
+                                .into(),
+                        },
+                    );
+                }
                 return bank;
             }
         };
@@ -1067,6 +1101,7 @@ impl LiveAudioBank {
             active_soundscape: None,
             bgm_ducking: BgmDuckingState::default(),
             clips,
+            sku_clips,
             biome_loops,
             boat_water_lap_clip,
             active_indoor_mul: 1.0,
@@ -1076,6 +1111,7 @@ impl LiveAudioBank {
             deferred_rx,
             pending_deferred,
             sfx_trigger_seq: AtomicU64::new(0),
+            sku_trigger_seq: AtomicU64::new(0),
             wildlife_trigger_seq: AtomicU64::new(0),
             pending_perilous_cue: AtomicBool::new(false),
         }
@@ -1223,6 +1259,54 @@ impl LiveAudioBank {
             GlobalTransform::from_translation(pos),
         ));
     }
+
+    /// Returns the deterministic anti-machine-gun pitch/speed multiplier (`±9%`) for a `SkuSfxClass`.
+    #[inline]
+    #[must_use]
+    pub fn next_sku_sfx_pitch_speed(
+        &self,
+        sfx: jianghu_core::sku_fx::SkuSfxClass,
+        tick: u64,
+    ) -> f32 {
+        let seq = self.sku_trigger_seq.fetch_add(1, Ordering::Relaxed);
+        deterministic_pitch_speed_for_tag(0x200 + sfx as u64, tick, seq)
+    }
+
+    /// Spawns a spatialized live Northern Song per-SKU foley one-shot (`M118`).
+    pub fn spawn_sku_fx_event(
+        &self,
+        commands: &mut Commands,
+        sfx: jianghu_core::sku_fx::SkuSfxClass,
+        tick: u64,
+        pan: f32,
+        gain: f32,
+    ) {
+        let clip = self.sku_clips[sfx as usize].clone();
+        let pos = pan_to_spatial_emitter(pan);
+        let speed = self.next_sku_sfx_pitch_speed(sfx, tick);
+        commands.spawn((
+            AudioPlayer::new(clip),
+            stereo_playback_settings_with_speed(gain, 0.92, speed),
+            Transform::from_translation(pos),
+            GlobalTransform::from_translation(pos),
+        ));
+    }
+
+    /// Strictly read-only dispatch of newly emitted `SimWorld::sku_fx_ring` foley cues (`<= 6` NPC
+    /// voices/tick, Protagonist uncapped, calibrated stereo pan + distance/floor attenuation).
+    pub fn dispatch_live_sku_fx(
+        &self,
+        commands: &mut Commands,
+        sim: &SimWorld,
+        cursor: &mut crate::sku_anim_sfx::LiveSkuAudioCursor,
+    ) -> usize {
+        let cues = cursor.collect_new_capped(sim);
+        let count = cues.len();
+        for (sfx, tick, pan, gain) in cues {
+            self.spawn_sku_fx_event(commands, sfx, tick, pan, gain);
+        }
+        count
+    }
 }
 
 /// Polls deferred startup WAVs and synchronizes the live looping [`M78BiomeSoundscape`] ambient
@@ -1299,6 +1383,7 @@ pub fn sync_live_audio_readonly(
     time: Option<Res<Time>>,
     mut bank: ResMut<LiveAudioBank>,
     mut cursor: ResMut<LiveAudioCursor>,
+    mut sku_cursor: Option<ResMut<crate::sku_anim_sfx::LiveSkuAudioCursor>>,
     mut wildlife_queue: Option<ResMut<LiveWildlifeCueQueue>>,
     mut sources: ResMut<Assets<AudioSource>>,
     mut bgm_q: Query<(
@@ -1365,6 +1450,10 @@ pub fn sync_live_audio_readonly(
         bank.spawn_event(&mut commands, ev);
     }
 
+    if let Some(ref mut sc) = sku_cursor {
+        bank.dispatch_live_sku_fx(&mut commands, sim, sc);
+    }
+
     if let Some(ref mut wq) = wildlife_queue {
         for cue in wq.pending.drain(..) {
             bank.spawn_wildlife_cue(&mut commands, cue);
@@ -1377,6 +1466,8 @@ const SAMPLES_PER_SIM_TICK: usize = (SAMPLE_RATE / 60) as usize; // 800 exact sa
 
 pub struct ShowcaseAudioRecorder {
     events: Vec<(u64, SimAudioEvent)>,
+    sku_events: Vec<(u64, jianghu_core::sku_fx::SkuSfxClass, f32, f32)>,
+    last_sku_seq: u64,
     themes: Vec<(u64, ZoneTheme)>,
     soundscapes: Vec<(u64, M78BiomeSoundscape)>,
     wildlife_cues: Vec<(u64, M78WildlifeCue)>,
@@ -1390,6 +1481,8 @@ impl ShowcaseAudioRecorder {
     pub fn new() -> Self {
         Self {
             events: Vec::with_capacity(512),
+            sku_events: Vec::with_capacity(256),
+            last_sku_seq: 0,
             themes: Vec::with_capacity(64),
             soundscapes: Vec::with_capacity(64),
             wildlife_cues: Vec::with_capacity(128),
@@ -1397,6 +1490,51 @@ impl ShowcaseAudioRecorder {
             festival_bed_gain: 0.0,
             base_tick: None,
             max_rel_tick: 0,
+        }
+    }
+
+    /// Records newly emitted per-SKU interaction foley from `SimWorld::sku_fx_ring` strictly
+    /// read-only for the 48 kHz stereo offscreen MP4 mix (Protagonist uncapped, `<= 6` NPC/tick).
+    pub fn record_sku_fx(&mut self, current_tick: u64, sim: &SimWorld) {
+        let base = *self.base_tick.get_or_insert(current_tick.saturating_sub(2));
+        let rel_now = current_tick.saturating_sub(base);
+        self.max_rel_tick = self.max_rel_tick.max(rel_now);
+        let latest = sim.sku_fx_ring.latest_seq();
+        if latest < self.last_sku_seq {
+            self.last_sku_seq = 0;
+        }
+        let mut npc_batch: Vec<(u64, jianghu_core::sku_fx::SkuSfxClass, f32, f32)> = Vec::new();
+        for ev in sim.sku_fx_ring.events_since(self.last_sku_seq) {
+            self.last_sku_seq = self.last_sku_seq.max(ev.seq);
+            let Some((pan, gain)) = crate::sku_anim_sfx::compute_sku_sfx_spatial(
+                ev,
+                sim.active_region,
+                sim.player.x_mm,
+                sim.player.z_mm,
+                sim.player.floor_level,
+            ) else {
+                continue;
+            };
+            let rel = u64::from(ev.tick).saturating_sub(base);
+            if ev.actor_kind.is_protagonist() {
+                self.sku_events.push((rel, ev.profile.sfx, pan, gain));
+            } else {
+                npc_batch.push((rel, ev.profile.sfx, pan, gain));
+            }
+        }
+        self.last_sku_seq = self.last_sku_seq.max(latest);
+        npc_batch.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.3.total_cmp(&a.3)));
+        let mut cur_rel = u64::MAX;
+        let mut per_tick = 0usize;
+        for entry in npc_batch {
+            if entry.0 != cur_rel {
+                cur_rel = entry.0;
+                per_tick = 0;
+            }
+            if per_tick < crate::sku_anim_sfx::MAX_NPC_SKU_SFX_PER_TICK {
+                self.sku_events.push(entry);
+                per_tick += 1;
+            }
         }
     }
 
@@ -1559,6 +1697,24 @@ impl ShowcaseAudioRecorder {
             mix_m78_wildlife_cue(&mut buf_l, &mut buf_r, start, cue, &mut sfx_seed);
         }
 
+        // 2c. M118 Wave-10 16-Class Northern Song Per-SKU Foley Cues (48 kHz stereo spatial mix)
+        for &(rel_tick, sfx, pan, gain) in &self.sku_events {
+            let start = rel_tick as usize * SAMPLES_PER_SIM_TICK;
+            if start >= total_frames {
+                continue;
+            }
+            let (gl, gr) = pan_gains(pan, gain);
+            crate::sku_anim_sfx::mix_sku_sfx_event(
+                &mut buf_l,
+                &mut buf_r,
+                start,
+                sfx,
+                gl,
+                gr,
+                &mut sfx_seed,
+            );
+        }
+
         // 3. M18/M62 Studio Stereo Velvet-Noise Reverb + Analog tanh Limiter
         apply_stereo_shimmer(&mut buf_l, &mut buf_r);
         let wav = encode_wav_bytes(&buf_l, &buf_r);
@@ -1566,7 +1722,7 @@ impl ShowcaseAudioRecorder {
         let mut w = BufWriter::new(file);
         w.write_all(&wav).map_err(|e| e.to_string())?;
         w.flush().map_err(|e| e.to_string())?;
-        Ok(self.events.len() + self.wildlife_cues.len())
+        Ok(self.events.len() + self.wildlife_cues.len() + self.sku_events.len())
     }
 }
 
@@ -1780,7 +1936,7 @@ fn encode_wav_bytes(buf_l: &[f32], buf_r: &[f32]) -> Vec<u8> {
     encode_wav_bytes_at_rate(buf_l, buf_r, SAMPLE_RATE)
 }
 
-fn encode_wav_bytes_at_rate(buf_l: &[f32], buf_r: &[f32], sample_rate: u32) -> Vec<u8> {
+pub(crate) fn encode_wav_bytes_at_rate(buf_l: &[f32], buf_r: &[f32], sample_rate: u32) -> Vec<u8> {
     let total_frames = buf_l.len().min(buf_r.len());
     let data_bytes = (total_frames * 4) as u32;
     let mut out = Vec::with_capacity(44 + data_bytes as usize);
@@ -2373,7 +2529,7 @@ fn mix_sfx_event(
 }
 
 #[inline]
-fn fast_noise(state: &mut u64) -> f32 {
+pub(crate) fn fast_noise(state: &mut u64) -> f32 {
     *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
     let mut z = *state;
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -3431,6 +3587,124 @@ mod tests {
         assert_eq!(
             boat_players, 1,
             "boarded boat must spawn BoatWaterLapAmbiencePlayer"
+        );
+    }
+
+    #[test]
+    fn w10_live_and_offscreen_sku_sfx_wire_all_16_classes_with_voice_cap_and_pitch_jitter() {
+        use jianghu_core::{
+            ContentRegistry,
+            sku_fx::{SkuSfxClass, sku_fx_profile},
+        };
+        use jianghu_sim::{
+            character_kernel::CivicActionKind,
+            sku_fx::{SkuFxActorKind, SkuInteractionFxEvent},
+        };
+
+        // 1. LiveAudioBank loads all 16 SkuSfxClass WAVs & produces ±9% deterministic pitch jitter
+        let mut sources = Assets::<AudioSource>::default();
+        let mut bank = LiveAudioBank::build(&mut sources);
+        bank.ensure_all_loaded(&mut sources);
+        let mut speeds = Vec::new();
+        for &sfx in &SkuSfxClass::ALL {
+            let src = sources
+                .get(&bank.sku_clips[sfx as usize])
+                .unwrap_or_else(|| panic!("missing live WAV for {sfx:?}"));
+            assert!(src.bytes.starts_with(b"RIFF"));
+            let spd = bank.next_sku_sfx_pitch_speed(sfx, 42);
+            assert!((SFX_PITCH_MIN_SPEED..=SFX_PITCH_MAX_SPEED).contains(&spd));
+            speeds.push(spd);
+        }
+        let min_s = speeds.iter().copied().fold(f32::MAX, f32::min);
+        let max_s = speeds.iter().copied().fold(0.0f32, f32::max);
+        assert!(
+            max_s - min_s >= 0.05,
+            "SKU SFX pitch jitter must spread across ±9%"
+        );
+
+        // 2. Live ECS readonly dispatch & ShowcaseAudioRecorder offscreen 48 kHz WAV both enforce
+        //    <= 6 NPC voices/tick while leaving Protagonist uncapped and never mutating SimWorld!
+        let mut world = World::new();
+        let mut sim = SimWorld::new(42, 128, 16, &ContentRegistry::default());
+        sim.tick = 12;
+        let px = sim.player.x_mm;
+        let pz = sim.player.z_mm;
+        let reg = sim.active_region;
+        let flr = sim.player.floor_level;
+
+        // 1 Protagonist + 10 nearby NPCs on tick 12
+        sim.sku_fx_ring.push(SkuInteractionFxEvent {
+            seq: 0,
+            tick: 12,
+            actor_kind: SkuFxActorKind::Protagonist,
+            actor_agent_idx: None,
+            region: reg,
+            x_mm: px,
+            y_mm: 0,
+            z_mm: pz,
+            yaw_u16: 0,
+            floor_level: flr,
+            action: CivicActionKind::EatMeal,
+            ontology_sku_id: 18,
+            commodity: None,
+            dish_id: Some(0),
+            profile: sku_fx_profile(18),
+        });
+        for i in 0..10u8 {
+            sim.sku_fx_ring.push(SkuInteractionFxEvent {
+                seq: 0,
+                tick: 12,
+                actor_kind: SkuFxActorKind::QingheResident(i),
+                actor_agent_idx: Some(usize::from(i)),
+                region: reg,
+                x_mm: px + i32::from(i) * 1_200,
+                y_mm: 0,
+                z_mm: pz,
+                yaw_u16: 0,
+                floor_level: flr,
+                action: CivicActionKind::BuyHouseholdSku,
+                ontology_sku_id: (i * 4) % 66,
+                commodity: None,
+                dish_id: None,
+                profile: sku_fx_profile((i * 4) % 66),
+            });
+        }
+
+        let mut rec = ShowcaseAudioRecorder::new();
+        rec.record_sku_fx(sim.tick, &sim);
+        assert_eq!(
+            rec.sku_events.len(),
+            1 + crate::sku_anim_sfx::MAX_NPC_SKU_SFX_PER_TICK,
+            "offscreen recorder must keep Protagonist uncapped and cap NPCs at <= 6/tick"
+        );
+        let tmp_wav = std::env::temp_dir().join("jianghu_w10_sku_sfx_test.wav");
+        let mixed_count = rec
+            .write_wav(&tmp_wav, 1.0)
+            .expect("offscreen WAV export with SKU foley must succeed");
+        assert!(mixed_count >= 7);
+        let bytes = std::fs::read(&tmp_wav).expect("read generated WAV");
+        assert!(bytes.starts_with(b"RIFF") && bytes.len() > 10_000);
+        let _ = std::fs::remove_file(&tmp_wav);
+
+        let hash_before = sim.state_hash();
+        world.insert_resource(crate::SimRes(sim));
+        world.insert_resource(crate::world_render::TimeOfDay::default());
+        world.insert_resource(sources);
+        world.insert_resource(bank);
+        world.insert_resource(LiveAudioCursor::default());
+        world.insert_resource(crate::sku_anim_sfx::LiveSkuAudioCursor::default());
+        world
+            .run_system_cached(sync_live_audio_readonly)
+            .expect("sync_live_audio_readonly with SKU cursor");
+        assert_eq!(
+            world.resource::<crate::SimRes>().0.state_hash(),
+            hash_before
+        );
+        assert_eq!(
+            world
+                .resource::<crate::sku_anim_sfx::LiveSkuAudioCursor>()
+                .total_dispatched,
+            1 + crate::sku_anim_sfx::MAX_NPC_SKU_SFX_PER_TICK as u64
         );
     }
 }

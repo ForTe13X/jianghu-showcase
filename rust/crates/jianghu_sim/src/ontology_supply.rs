@@ -13,7 +13,9 @@ use jianghu_core::{
     StateHasher,
     ontology::{
         FINISHED_SUPPLIES, FINISHED_SUPPLY_COUNT, INTERMEDIATE_COUNT, INTERMEDIATES,
-        OriginCorridor, RAW_MATERIAL_COUNT, RAW_MATERIALS,
+        OriginCorridor, RAW_MATERIAL_COUNT, RAW_MATERIALS, SKU_BAMBOO_PAPER, SKU_HUZHOU_BRUSH_INK,
+        SKU_JINGDE_CELADON_CUP, SKU_LAMP_OIL, SKU_LUAN_BRICK_TEA, SKU_MUGWORT_BATH_HERBS,
+        SKU_SUMMER_SILK_GAUZE, SKU_TEMPLE_INCENSE, SKU_WORK_TUNIC, SupplyDomain,
     },
 };
 
@@ -231,22 +233,62 @@ impl OntologySupplyState {
                 }
             }
         }
-        // Mirror active live sector craft outputs into one representative finished supply per sector
-        // using strict mass-conserving `craft_finished` (zero phantom goods!).
-        const SECTOR_REPRESENTATIVE_SUPPLIES: [usize; 4] = [
-            16, // Kitchen -> GastronomyBanquet
-            24, // Apothecary -> MedicineAlchemy
-            42, // Smithy -> MartialTravelGear
-            0,  // Textile -> CoutureGarment
+        // Mirror active live sector craft outputs across ALL 7 Northern Song ontology domains
+        // (`CoutureGarment`, `CosmeticsIncense`, `GastronomyBanquet`, `MedicineAlchemy`,
+        //  `TeaWineBeverage`, `CeramicCurioMusic`, `MartialTravelGear`) using strict
+        // mass-conserving `craft_finished` (zero phantom goods, zero bullwhip!).
+        const SECTOR_DOMAIN_SUPPLIES: [&[usize]; 7] = [
+            // 0: Kitchen -> GastronomyBanquet + TeaWineBeverage
+            &[16, SKU_LUAN_BRICK_TEA as usize],
+            // 1: Apothecary -> MedicineAlchemy + CosmeticsIncense (herbal & incense blends)
+            &[
+                24,
+                SKU_MUGWORT_BATH_HERBS as usize,
+                SKU_TEMPLE_INCENSE as usize,
+            ],
+            // 2: Smithy -> MartialTravelGear + CeramicCurioMusic (kiln/forge)
+            &[42, SKU_JINGDE_CELADON_CUP as usize],
+            // 3: Textile -> CoutureGarment (winter + summer + work apparel)
+            &[0, SKU_SUMMER_SILK_GAUZE as usize, SKU_WORK_TUNIC as usize],
+            // 4: Bathhouse -> MedicineAlchemy (mugwort herbal bath) + CosmeticsIncense
+            &[SKU_MUGWORT_BATH_HERBS as usize, SKU_TEMPLE_INCENSE as usize],
+            // 5: Theater -> CeramicCurioMusic (guzheng lutes + brush/scrolls)
+            &[36, SKU_HUZHOU_BRUSH_INK as usize],
+            // 6: YamenGranary -> CosmeticsIncense (bamboo paper) + MartialTravelGear (lamp oil)
+            &[SKU_BAMBOO_PAPER as usize, SKU_LAMP_OIL as usize],
         ];
-        for (si, &supply_id) in SECTOR_REPRESENTATIVE_SUPPLIES.iter().enumerate() {
-            if sector_outputs[si] > 0
-                && supply_id < FINISHED_SUPPLY_COUNT
-                && self.finished_stock[supply_id] < 8
-            {
-                let _ = self.craft_finished(supply_id);
+        for (si, supplies) in SECTOR_DOMAIN_SUPPLIES.iter().enumerate() {
+            if sector_outputs[si] == 0 {
+                continue;
+            }
+            for &supply_id in *supplies {
+                if supply_id < FINISHED_SUPPLY_COUNT && self.finished_stock[supply_id] < 8 {
+                    let _ = self.craft_finished(supply_id);
+                }
             }
         }
+    }
+
+    /// Total stocked finished units across a given `SupplyDomain`.
+    pub fn domain_finished_stock(&self, domain: SupplyDomain) -> u32 {
+        let mut total = 0u32;
+        for (idx, spec) in FINISHED_SUPPLIES.iter().enumerate() {
+            if spec.domain == domain {
+                total = total.saturating_add(self.finished_stock[idx]);
+            }
+        }
+        total
+    }
+
+    /// Returns a 7-bit mask (`bit d == 1` iff `SupplyDomain` `d` currently has stocked finished SKUs).
+    pub fn covered_domains_mask(&self) -> u8 {
+        let mut mask = 0u8;
+        for (idx, spec) in FINISHED_SUPPLIES.iter().enumerate() {
+            if self.finished_stock[idx] > 0 {
+                mask |= 1u8 << (spec.domain as u8);
+            }
+        }
+        mask
     }
 
     pub fn hash_into(&self, h: &mut StateHasher) {
@@ -311,5 +353,51 @@ mod tests {
         );
         assert!(net.total_crafted_finished >= 200);
         assert!(net.total_shipments_delivered >= 40);
+    }
+
+    #[test]
+    fn w9_mirror_live_sector_throughput_covers_all_7_domains_with_zero_bullwhip() {
+        let mut net = OntologySupplyState::new();
+        // Deplete finished stock across all 7 domains so live mirroring must actually craft via BoM!
+        net.finished_stock.fill(0);
+        assert_eq!(net.covered_domains_mask(), 0);
+
+        let all_sectors_active = [4u32; 7];
+        net.mirror_live_sector_throughput(&all_sectors_active, &[(24, 4), (25, 4), (26, 4)]);
+        assert_eq!(
+            net.covered_domains_mask(),
+            0b0111_1111,
+            "mirror_live_sector_throughput must cover all 7 SupplyDomains via strict BoM crafting"
+        );
+        for d in [
+            SupplyDomain::CoutureGarment,
+            SupplyDomain::CosmeticsIncense,
+            SupplyDomain::GastronomyBanquet,
+            SupplyDomain::MedicineAlchemy,
+            SupplyDomain::TeaWineBeverage,
+            SupplyDomain::CeramicCurioMusic,
+            SupplyDomain::MartialTravelGear,
+        ] {
+            assert!(
+                net.domain_finished_stock(d) > 0,
+                "domain {d:?} must have mirrored stock > 0"
+            );
+        }
+        assert_eq!(
+            net.total_bullwhip_overshoots, 0,
+            "7-domain live mirroring must never induce bullwhip overshoots"
+        );
+
+        // Continue 120-day canal shock alongside periodic live mirroring -> still 0 bullwhip!
+        for day in 1..=120u16 {
+            let shock = (30..=70)
+                .contains(&day)
+                .then_some(OriginCorridor::GrandCanalGrain);
+            net.step_supply_day(day, shock);
+            if day % 5 == 0 {
+                net.mirror_live_sector_throughput(&all_sectors_active, &[(24, 2), (28, 2)]);
+            }
+        }
+        assert_eq!(net.total_bullwhip_overshoots, 0);
     }
 }

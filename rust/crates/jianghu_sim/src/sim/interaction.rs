@@ -2,6 +2,11 @@
 //! Indices live only for the current invocation, never across simulation
 //! steps, save files or changes of region. A refusal also owns the press.
 use super::*;
+use crate::character_kernel::{
+    CIVIC_CLINIC_FEE_WEN, CIVIC_INCENSE_FEE_WEN, CIVIC_INN_BED_FEE_WEN, CIVIC_PROVISION_BUNDLE_WEN,
+    CIVIC_SUMMER_GAUZE_WEN, CIVIC_THEATER_TICKET_WEN, CIVIC_WINTER_CLOAK_WEN, CIVIC_WORK_TUNIC_WEN,
+    CivicActionKind, civic_household_sku_price_wen, civic_household_sku_venue,
+};
 use crate::empire_transit::ConvoyStatus;
 use crate::maritime_voyage::MaritimeRouteId;
 use crate::mountain_trials::MountainBossKind;
@@ -60,7 +65,6 @@ enum Interaction {
     Beacon(usize),
     Clue(usize),
     Harvest(usize),
-    Inn,
     Citadel(CitadelUse),
     Road(RoadStop),
     Trial(MountainBossKind),
@@ -76,7 +80,11 @@ enum Interaction {
     Festival(u8),
     NarrativeExam(u8),
     LockedGate(u8),
+    CivicFixture(CivicActionKind, usize),
 }
+
+const CIVIC_ANNEX_INDEX_BASE: usize = 1 << 20;
+const CIVIC_FIXTURE_REACH: i32 = 2_800;
 
 pub(super) const LODGING: u32 = 60;
 const CHEST_REACH: i32 = 3_600;
@@ -225,9 +233,6 @@ impl SimWorld {
                 return Some(Harvest(i));
             }
         }
-        if self.has_nearby_inn_bed(room) {
-            return Some(Inn);
-        }
         if self.active_region == WorldRegionId::YanyunPass {
             let mut best: Option<(i64, CitadelUse)> = None;
             let mut offer = |x: i32, z: i32, y: i32, r: i32, y_tol: i32, target: CitadelUse| {
@@ -283,7 +288,9 @@ impl SimWorld {
             }
         }
         if !ground {
-            return None;
+            return self
+                .nearby_civic_fixture(room)
+                .map(|(kind, idx)| CivicFixture(kind, idx));
         }
         if room.is_none()
             && let Some(stop) = RoadStop::at(at.0, at.1)
@@ -451,7 +458,7 @@ impl SimWorld {
         // A closed gate explains a blocked path. Never let this replace
         // the preview of a reachable action.
         let unlocked = self.unlocked_gate_mask();
-        self.scene.maze_gates.iter().find_map(|g| {
+        if let Some(gate) = self.scene.maze_gates.iter().find_map(|g| {
             let eligible = if g.building_id == 250 {
                 room.is_none() && p.elevation_mm < 2200
             } else {
@@ -461,7 +468,255 @@ impl SimWorld {
                 && eligible
                 && near((g.min_x + g.max_x) / 2, (g.min_z + g.max_z) / 2, 3200))
             .then_some(LockedGate(g.id))
-        })
+        }) {
+            return Some(gate);
+        }
+        // Wave-8 (`PARITY-3`): Unified Qinghe W1 & outer-city `MacroCivicAnnex` fixtures at the
+        // strict tail of `interaction()` so zero existing interaction precedences change!
+        self.nearby_civic_fixture(room)
+            .map(|(kind, idx)| CivicFixture(kind, idx))
+    }
+
+    fn nearby_civic_fixture(&self, room: Option<BuildingId>) -> Option<(CivicActionKind, usize)> {
+        let p = &self.player;
+        let at = (p.x_mm, p.z_mm);
+        let limit = i64::from(CIVIC_FIXTURE_REACH).pow(2);
+        let mut best: Option<(u8, i64, CivicActionKind, usize)> = None;
+        let needs_handwash = self.player_needs.needs_handwash;
+
+        for (idx, prop) in self.scene.props.iter().enumerate() {
+            if prop.is_destroyed || prop.floor_level != p.floor_level || prop.building_id != room {
+                continue;
+            }
+            let Some(kind) = CivicActionKind::from_prop_kind(prop.kind) else {
+                continue;
+            };
+            let dist = d2(at, (prop.x_mm, prop.z_mm));
+            // Wave-11 (`P3.2`): Inside a room, prioritize primary civic fixtures (`BathSteamTub`,
+            // `TimberLatrineStall`, `InnBed`) over entrance utility basins (`WashBasinStand`,
+            // `WaterCistern`), while honoring post-latrine handwashing when `needs_handwash` is set.
+            let tier: u8 = if room.is_some() {
+                if (prop.kind == PropKind::WashBasinStand && needs_handwash)
+                    || matches!(
+                        prop.kind,
+                        PropKind::BathSteamTub | PropKind::TimberLatrineStall | PropKind::InnBed
+                    )
+                {
+                    0
+                } else if matches!(prop.kind, PropKind::WashBasinStand | PropKind::WaterCistern) {
+                    2
+                } else {
+                    1
+                }
+            } else {
+                1
+            };
+            if dist <= limit
+                && self.clear_reach(prop.x_mm, prop.z_mm)
+                && best.is_none_or(|(bt, bd, _, _)| (tier, dist) < (bt, bd))
+            {
+                best = Some((tier, dist, kind, idx));
+            }
+        }
+
+        if p.floor_level == 0 {
+            for (ai, annex) in self.scene.macro_civic_annexes.iter().enumerate() {
+                if annex.region != self.active_region {
+                    continue;
+                }
+                for (pi, prop) in annex.props.iter().enumerate() {
+                    if pi >= 32 {
+                        break;
+                    }
+                    let Some(kind) = CivicActionKind::from_prop_kind(prop.kind) else {
+                        continue;
+                    };
+                    let dist = d2(at, (prop.x_mm, prop.z_mm));
+                    if dist <= limit && best.is_none_or(|(bt, bd, _, _)| (1u8, dist) < (bt, bd)) {
+                        best = Some((1u8, dist, kind, CIVIC_ANNEX_INDEX_BASE + (ai << 5) + pi));
+                    }
+                }
+            }
+        }
+
+        best.map(|(_, _, kind, idx)| (kind, idx))
+    }
+
+    fn resolve_civic_fixture_meta(
+        &self,
+        kind: CivicActionKind,
+        idx: usize,
+    ) -> (
+        Option<PropKind>,
+        Option<crate::supply_chain::SupplyVenueId>,
+        u8,
+    ) {
+        let prop_kind = if idx >= CIVIC_ANNEX_INDEX_BASE {
+            let rel = idx - CIVIC_ANNEX_INDEX_BASE;
+            let ai = rel >> 5;
+            let pi = rel & 31;
+            self.scene
+                .macro_civic_annexes
+                .get(ai)
+                .and_then(|a| a.props.get(pi))
+                .map(|p| p.kind)
+        } else {
+            self.scene.props.get(idx).map(|p| p.kind)
+        };
+        let is_residential_home = idx < CIVIC_ANNEX_INDEX_BASE
+            && self.scene.props.get(idx).is_some_and(|p| {
+                p.floor_level == 0
+                    && p.building_id.is_some_and(|bid| {
+                        self.scene
+                            .buildings
+                            .iter()
+                            .any(|b| b.id == bid && b.name_zh.contains("民居"))
+                    })
+            });
+        // Wave-11 (`P3.1` / `RC-6.1`): Both beds AND dining tables/stoves inside residential `民居`
+        // dwellings route to `HouseholdQuarter` (`0文` home rest / free pantry-backed family meal),
+        // never to paid street-restaurant `TavernKitchen`!
+        let venue_id = if prop_kind == Some(PropKind::InnBed) {
+            if is_residential_home {
+                Some(crate::supply_chain::SupplyVenueId::HouseholdQuarter)
+            } else {
+                Some(crate::supply_chain::SupplyVenueId::TavernKitchen)
+            }
+        } else if is_residential_home
+            && matches!(
+                prop_kind,
+                Some(PropKind::TeaTable | PropKind::BanquetTable | PropKind::TeaKettleStove)
+            )
+        {
+            Some(crate::supply_chain::SupplyVenueId::HouseholdQuarter)
+        } else {
+            prop_kind.and_then(CivicActionKind::default_venue_for_prop)
+        };
+        let dish_id = match kind {
+            CivicActionKind::EatMeal => self.pick_civic_meal_dish(prop_kind),
+            CivicActionKind::WashAtWell => u8::from(prop_kind == Some(PropKind::WashBasinStand)),
+            CivicActionKind::BuyApparel => self.pick_civic_apparel_mode(),
+            CivicActionKind::BuyHouseholdSku => self.pick_civic_household_sku(),
+            CivicActionKind::UseLatrine
+                if self.player.x_mm > 20_000 && self.player.z_mm > 20_000 =>
+            {
+                // South latrine uses stall group 1 (`3..6`), north/outer uses `0..6`.
+                1
+            }
+            _ => 0,
+        };
+        (prop_kind, venue_id, dish_id)
+    }
+
+    fn pick_civic_meal_dish(&self, prop_kind: Option<PropKind>) -> u8 {
+        let weather_temp_c = match self.life_sim.weather {
+            crate::life_sim::AmbientWeather::ClearMild => 21,
+            crate::life_sim::AmbientWeather::SummerHeat => 31,
+            crate::life_sim::AmbientWeather::LightRain => 16,
+            crate::life_sim::AmbientWeather::CrispColdWind => 6,
+        };
+        let shichen =
+            crate::society::SongSocietyState::shichen_index_from_solar(self.solar_hour_bps);
+        let prop_salt = match prop_kind {
+            Some(PropKind::TeaTable) => 0x5445_4131u64,
+            Some(PropKind::BanquetTable) => 0x4241_4E51u64,
+            Some(PropKind::ServingCounter) => 0x434E_5452u64,
+            _ => 0x4449_5348u64,
+        };
+        let seed = u64::from(self.day_count).wrapping_mul(31)
+            ^ u64::from(shichen)
+            ^ ((self.player.x_mm / 2_000) as i64 as u64).wrapping_mul(0x517C_C1B7)
+            ^ prop_salt;
+        self.gastronomy.pick_available_contextual_dish_id(
+            self.active_region,
+            weather_temp_c,
+            shichen,
+            seed,
+        )
+    }
+
+    fn pick_civic_apparel_mode(&self) -> u8 {
+        use crate::life_sim::AmbientWeather;
+        use crate::supply_chain::{SupplyCommodity, SupplyVenueId};
+        let has_stock = |c: SupplyCommodity| {
+            self.supply_chain
+                .venues
+                .venue_qty(SupplyVenueId::TextileWorkshop, c)
+                > 0
+        };
+        if self.life_sim.weather == AmbientWeather::SummerHeat
+            && !self.player_needs.has_summer_gauze
+            && has_stock(SupplyCommodity::SummerGauze)
+        {
+            return 1;
+        }
+        if self.life_sim.weather == AmbientWeather::CrispColdWind
+            && !self.player_needs.has_winter_cloak
+            && has_stock(SupplyCommodity::WinterCloaks)
+        {
+            return 0;
+        }
+        if self.player_needs.apparel_wear_bps < 5_400 && has_stock(SupplyCommodity::WorkTunics) {
+            return 2;
+        }
+        if self.life_sim.weather == AmbientWeather::SummerHeat
+            && has_stock(SupplyCommodity::SummerGauze)
+        {
+            return 1;
+        }
+        if has_stock(SupplyCommodity::WinterCloaks) {
+            0
+        } else if has_stock(SupplyCommodity::SummerGauze) {
+            1
+        } else if has_stock(SupplyCommodity::WorkTunics) {
+            2
+        } else {
+            0
+        }
+    }
+
+    fn pick_civic_household_sku(&self) -> u8 {
+        use crate::supply_chain::{SupplyCommodity, SupplyVenueId};
+        let stocked = |c: SupplyCommodity| {
+            self.supply_chain
+                .venues
+                .venue_qty(SupplyVenueId::MarketStalls, c)
+                > 0
+                || self
+                    .supply_chain
+                    .venues
+                    .venue_qty(civic_household_sku_venue(c), c)
+                    > 0
+        };
+        if self.active_region != WorldRegionId::QingheTown
+            && let Some(spec) = crate::trade_supply::regional_specialty_for(self.active_region)
+            && stocked(spec.commodity)
+        {
+            return spec.commodity as u8;
+        }
+        const MARKET_SKUS: [SupplyCommodity; 8] = [
+            SupplyCommodity::LampOil,
+            SupplyCommodity::TempleIncense,
+            SupplyCommodity::BambooPaper,
+            SupplyCommodity::CeladonWare,
+            SupplyCommodity::StationeryScrolls,
+            SupplyCommodity::MusicalLutes,
+            SupplyCommodity::TeaCakes,
+            SupplyCommodity::AgedWine,
+        ];
+        let shichen =
+            crate::society::SongSocietyState::shichen_index_from_solar(self.solar_hour_bps);
+        let start = (usize::from(self.day_count)
+            + usize::from(shichen)
+            + ((self.player.x_mm / 3_000).unsigned_abs() as usize))
+            % MARKET_SKUS.len();
+        for off in 0..MARKET_SKUS.len() {
+            let comm = MARKET_SKUS[(start + off) % MARKET_SKUS.len()];
+            if stocked(comm) {
+                return comm as u8;
+            }
+        }
+        SupplyCommodity::LampOil as u8
     }
 
     /// Legacy text used by the track logger and keyboard clients.
@@ -533,7 +788,6 @@ impl SimWorld {
                 let m = MaterialKind::from_u8(self.scene.resource_nodes[i].material_u8);
                 format!("采集 · {}（{}）", m.label_zh(), m.category_zh())
             }
-            Inn => return Some(price("客栈投宿 · 安枕养神", LODGING)),
             Citadel(cu) => match cu {
                 CitadelUse::Shortcut(id) => {
                     let sc = self.citadel_raid.shortcuts[usize::from(id)];
@@ -654,6 +908,185 @@ impl SimWorld {
                     ),
                 }));
             }
+            CivicFixture(kind, idx) => {
+                let (prop_kind, venue_id, dish_id) = self.resolve_civic_fixture_meta(kind, idx);
+                match kind {
+                    CivicActionKind::BatheInTub => {
+                        let bh = &self.supply_chain.bathhouse;
+                        if bh.charcoal_units < 1 || bh.water_units < 2 || bh.soapberry_units < 1 {
+                            return Some(StreetCue::Refused(
+                                "清泉混堂 · 炭水皂角暂罄，无法热水沐浴".into(),
+                            ));
+                        }
+                        let label = if bh.mugwort_herb_units > 0 {
+                            "清泉混堂 · 艾草药泉沐浴"
+                        } else {
+                            "清泉混堂 · 热水沐浴"
+                        };
+                        return Some(price(label, bh.bath_fee_wen));
+                    }
+                    CivicActionKind::UseLatrine => {
+                        let mask = self.supply_chain.sanitation.occupied_stalls_mask;
+                        let full = if dish_id == 1 {
+                            (mask & 0b0011_1000) == 0b0011_1000
+                        } else {
+                            (mask & 0b0011_1111) == 0b0011_1111
+                        };
+                        if full {
+                            return Some(StreetCue::Refused(
+                                "净房隔间 · 隔间暂满，请于影壁外候位".into(),
+                            ));
+                        }
+                        if self.supply_chain.sanitation.bamboo_paper_units > 0 {
+                            "净房隔间 · 竹纸如厕净手".into()
+                        } else {
+                            "净房隔间 · 如厕净手".into()
+                        }
+                    }
+                    CivicActionKind::WashAtWell => crate::character_kernel::wash_fixture_prompt_zh(
+                        prop_kind,
+                        self.player_needs.needs_handwash,
+                    )
+                    .into(),
+                    CivicActionKind::WatchPerformance => {
+                        return Some(price("勾栏戏台 · 购票听戏", CIVIC_THEATER_TICKET_WEN));
+                    }
+                    CivicActionKind::BuyApparel => {
+                        let (comm, fee, empty_msg, buy_label) = match dish_id {
+                            1 => (
+                                crate::supply_chain::SupplyCommodity::SummerGauze,
+                                CIVIC_SUMMER_GAUZE_WEN,
+                                "锦绣布庄 · 蝉翼暑纱衣暂罄，待织造补货",
+                                "锦绣布庄 · 置办蝉翼暑纱衣",
+                            ),
+                            2 => (
+                                crate::supply_chain::SupplyCommodity::WorkTunics,
+                                CIVIC_WORK_TUNIC_WEN,
+                                "锦绣布庄 · 青布工衣暂罄，待缝制补货",
+                                "锦绣布庄 · 置办青布工衣",
+                            ),
+                            _ => (
+                                crate::supply_chain::SupplyCommodity::WinterCloaks,
+                                CIVIC_WINTER_CLOAK_WEN,
+                                "锦绣布庄 · 宋锦寒氅暂罄，待织造补货",
+                                "锦绣布庄 · 置办宋锦寒氅",
+                            ),
+                        };
+                        if self
+                            .supply_chain
+                            .venues
+                            .venue_qty(crate::supply_chain::SupplyVenueId::TextileWorkshop, comm)
+                            == 0
+                        {
+                            return Some(StreetCue::Refused(empty_msg.into()));
+                        }
+                        return Some(price(buy_label, fee));
+                    }
+                    CivicActionKind::ClinicTreatment => {
+                        if self.supply_chain.venues.venue_qty(
+                            crate::supply_chain::SupplyVenueId::ApothecaryHall,
+                            crate::supply_chain::SupplyCommodity::HealingElixirs,
+                        ) == 0
+                        {
+                            return Some(StreetCue::Refused(
+                                "回春堂 · 汤药暂罄，待炮制补货".into(),
+                            ));
+                        }
+                        return Some(price("回春堂 · 诊脉服药", CIVIC_CLINIC_FEE_WEN));
+                    }
+                    CivicActionKind::EatMeal => {
+                        if venue_id == Some(crate::supply_chain::SupplyVenueId::HouseholdQuarter) {
+                            let has_pantry = self
+                                .supply_chain
+                                .pantries
+                                .slots
+                                .iter()
+                                .any(|s| s.grain_units > 0 && s.fuel_units > 0);
+                            if !has_pantry {
+                                return Some(StreetCue::Refused(
+                                    "安居私厨 · 家厨粮薪暂罄，请先赴市集采买".into(),
+                                ));
+                            }
+                            "安居私厨 · 家常便饭".into()
+                        } else {
+                            let di =
+                                usize::from(dish_id).min(crate::gastronomy::SONG_DISH_COUNT - 1);
+                            if self.gastronomy.dish_stock[di] == 0 {
+                                return Some(StreetCue::Refused(
+                                    "坊市食肆 · 菜肴暂罄，待灶台补烹".into(),
+                                ));
+                            }
+                            let spec = &crate::gastronomy::SONG_MENU[di];
+                            return Some(price(
+                                &format!("坊市食肆 · 品尝{}", spec.name_zh),
+                                u32::from(spec.base_price_wen),
+                            ));
+                        }
+                    }
+                    CivicActionKind::SleepOnBed => {
+                        if venue_id == Some(crate::supply_chain::SupplyVenueId::HouseholdQuarter) {
+                            "安居卧榻 · 安枕养神".into()
+                        } else {
+                            return Some(price("客栈卧榻 · 安枕养神", CIVIC_INN_BED_FEE_WEN));
+                        }
+                    }
+                    CivicActionKind::CraftAtStation => match prop_kind {
+                        Some(PropKind::WatermillStone | PropKind::GranarySackStack) => {
+                            "水磨石碾 · 碾麦制面".into()
+                        }
+                        Some(PropKind::SilkLoom) => "锦绣织机 · 织锦裁衣".into(),
+                        Some(PropKind::ForgeAnvil) => "玄铁锻砧 · 炼钢锻刃".into(),
+                        _ => "作坊工台 · 营生劳作".into(),
+                    },
+                    CivicActionKind::TradeAtCounter => {
+                        return Some(price("坊市柜台 · 采买粮面薪炭", CIVIC_PROVISION_BUNDLE_WEN));
+                    }
+                    CivicActionKind::HaulCargo => "漕运脚行 · 搬运实货领工钱".into(),
+                    CivicActionKind::OfferIncense => {
+                        let has_incense = self.supply_chain.venues.venue_qty(
+                            crate::supply_chain::SupplyVenueId::ApothecaryHall,
+                            crate::supply_chain::SupplyCommodity::TempleIncense,
+                        ) > 0
+                            || self.supply_chain.venues.venue_qty(
+                                crate::supply_chain::SupplyVenueId::MarketStalls,
+                                crate::supply_chain::SupplyCommodity::TempleIncense,
+                            ) > 0;
+                        if !has_incense {
+                            return Some(StreetCue::Refused(
+                                "西竹古刹 · 线香檀炷暂罄，待药坊制香补货".into(),
+                            ));
+                        }
+                        return Some(price("西竹古刹 · 焚香祈福", CIVIC_INCENSE_FEE_WEN));
+                    }
+                    CivicActionKind::BuyHouseholdSku => {
+                        use crate::supply_chain::{
+                            SUPPLY_COMMODITY_COUNT, SupplyCommodity, SupplyVenueId,
+                        };
+                        let comm = if dish_id == 0 || usize::from(dish_id) >= SUPPLY_COMMODITY_COUNT
+                        {
+                            SupplyCommodity::LampOil
+                        } else {
+                            SupplyCommodity::ALL[usize::from(dish_id)]
+                        };
+                        let stocked = [
+                            venue_id.unwrap_or(SupplyVenueId::MarketStalls),
+                            civic_household_sku_venue(comm),
+                            SupplyVenueId::MarketStalls,
+                        ]
+                        .into_iter()
+                        .any(|v| self.supply_chain.venues.venue_qty(v, comm) > 0);
+                        if !stocked {
+                            return Some(StreetCue::Refused(
+                                "坊市摊位 · 此货暂罄，待作坊脚行补货".into(),
+                            ));
+                        }
+                        return Some(price(
+                            &format!("坊市百货 · 采买{}", comm.name_zh()),
+                            civic_household_sku_price_wen(comm),
+                        ));
+                    }
+                }
+            }
         };
         Some(StreetCue::Press(action))
     }
@@ -686,14 +1119,6 @@ impl SimWorld {
             Beacon(i) => self.light_beacon(i),
             Clue(i) => self.inspect_clue(i),
             Harvest(i) => self.gather(i),
-            Inn => {
-                if !self.rest_at_inn() {
-                    self.push_log(
-                        format!("【投宿】需{LODGING}文，盘缠不足"),
-                        [0.98, 0.62, 0.34],
-                    );
-                }
-            }
             Citadel(cu) => {
                 let act = match cu {
                     CitadelUse::Shortcut(3) => 4,
@@ -807,6 +1232,10 @@ impl SimWorld {
                 intent.narrative_exam_action.get_or_insert(venue_u8);
             }
             LockedGate(_) => {}
+            CivicFixture(kind, idx) => {
+                let (_prop_kind, venue_id, dish_id) = self.resolve_civic_fixture_meta(kind, idx);
+                let _ = self.execute_player_civic_action(kind, venue_id, dish_id);
+            }
         }
     }
 }

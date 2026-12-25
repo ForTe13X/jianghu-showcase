@@ -11,6 +11,7 @@
 //!   depth/normal prepass, and directional shadow casting!
 
 use std::f32::consts::TAU;
+use std::sync::OnceLock;
 
 use bevy::{
     asset::RenderAssetUsages,
@@ -59,10 +60,13 @@ use bevy::{
 };
 use jianghu_sim::agents::{AI_DEAD, ANIM_IDLE, ANIM_RUN};
 use jianghu_world::{
-    CONTINENT_PLAYABLE_HALF_MM, GEO_OASIS_WATER_Y_M, HERO_HUB_HALF_M, SettlementScene, TreeKind,
-    WorldRegionId, linan, river_center_z, river_half_width, sample_imperial_road,
-    sample_song_macro_geology,
+    CONTINENT_CHUNK_M, CONTINENT_PLAYABLE_HALF_MM, EXPANSION_MACRO_DESCRIPTORS,
+    GEO_OASIS_WATER_Y_M, HERO_HUB_HALF_M, SettlementScene, StampKind, TreeKind, WorldRegionId,
+    build_all_macro_civic_annexes, continent_chunk_structure_aabbs_mm, linan,
+    nearest_regional_stamp, river_center_z, river_half_width, sample_continent_ground_height_m,
+    sample_imperial_road, sample_song_macro_geology, sample_spur_road,
 };
+use rustc_hash::FxHashMap;
 
 use crate::{SimRes, world_render::CameraMode};
 
@@ -87,6 +91,42 @@ pub const VAT_TOROIDAL_LATTICE_PERIOD_MM: i32 = 720_000;
 /// Minimum radial tree-trunk clearance (`mm`) for VAT citizens (`>= 1.05 m` for weeping willows).
 pub const VAT_WILLOW_TRUNK_CLEAR_MM: i32 = 1_050;
 pub const VAT_TREE_TRUNK_BASE_CLEAR_MM: i32 = 780;
+/// Maximum walkable overland slope tangent for Tier-1 VAT crowds (`tan(14°) ~= 0.2493`, `ODY-V3`).
+pub const VAT_MAX_TERRAIN_SLOPE_TAN: f32 = 0.249_328;
+/// Maximum distance (`m`) from imperial/spur post-roads or regional stamps for overland Tier-1 VAT crowds (`ODY-V3`).
+pub const VAT_MAX_WILDERNESS_ROAD_DIST_M: f32 = 32.0;
+/// Extra safety expansion (`mm`) on streamed chunk structure AABBs covering full `WaysideTeaShed`
+/// (`6.8 × 5.4 m`) and `RuralFarmhouse` stone foundation plinths (`ODY-V3`).
+const VAT_CHUNK_STRUCT_MARGIN_MM: i32 = 1_350;
+
+fn cached_macro_civic_annex_boxes_mm() -> &'static [[i32; 4]] {
+    static CACHE: OnceLock<Vec<[i32; 4]>> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        build_all_macro_civic_annexes()
+            .into_iter()
+            .map(|annex| {
+                let (x0, x1, z0, z1) = annex.footprint_box_mm();
+                [x0 - 500, x1 + 500, z0 - 500, z1 + 500]
+            })
+            .collect()
+    })
+}
+
+#[inline]
+fn is_inside_macro_city_developed_plaza(x_m: f32, z_m: f32) -> bool {
+    EXPANSION_MACRO_DESCRIPTORS.iter().any(|desc| {
+        let ax_m = desc.anchor_mm.0 as f32 * 0.001;
+        let az_m = desc.anchor_mm.1 as f32 * 0.001;
+        let hx_m = desc.bounds_half_mm.0 as f32 * 0.001;
+        let hz_m = desc.bounds_half_mm.1 as f32 * 0.001;
+        let (cap_x, cap_z) = if desc.world_region == Some(WorldRegionId::LinanWestLake) {
+            (hx_m.min(62.0), hz_m.min(62.0))
+        } else {
+            (hx_m.min(52.0), hz_m.min(44.0))
+        };
+        (x_m - ax_m).abs() <= cap_x && (z_m - az_m).abs() <= cap_z
+    })
+}
 const VAT_CLIP_FRAMES: usize = 16;
 const VAT_CLIP_COUNT: usize = 4; // 0 = Idle, 1 = Walk, 2 = Run, 3 = Talk/Gesture
 const VAT_TOTAL_FRAMES: usize = VAT_CLIP_FRAMES * VAT_CLIP_COUNT; // 64 frames
@@ -180,6 +220,27 @@ impl Material for CrowdVatMaterial {
 
     fn opaque_render_method(&self) -> bevy::material::OpaqueRendererMethod {
         bevy::material::OpaqueRendererMethod::Forward
+    }
+
+    fn specialize(
+        _pipeline: &bevy::pbr::MaterialPipeline,
+        descriptor: &mut bevy::render::render_resource::RenderPipelineDescriptor,
+        _layout: &bevy::mesh::MeshVertexBufferLayoutRef,
+        key: bevy::pbr::MaterialPipelineKey<Self>,
+    ) -> Result<(), bevy::render::render_resource::SpecializedMeshPipelineError> {
+        // Wave-11 (`V2`): Explicitly enforce backface culling across BOTH `Opaque3d` and
+        // `DepthPrepass`/`NormalPrepass` (`PrepassPipeline::specialize` defaults to `cull_mode: None`),
+        // preventing Solidify inner-lining backfaces in `song_citizen_hm08_vat.bin` from punching
+        // sky/belt zebra stripes through the depth prepass!
+        descriptor.primitive.cull_mode = if key
+            .mesh_key
+            .contains(bevy::pbr::MeshPipelineKey::INVERT_CULLING)
+        {
+            Some(bevy::render::render_resource::Face::Front)
+        } else {
+            Some(bevy::render::render_resource::Face::Back)
+        };
+        Ok(())
     }
 }
 
@@ -849,8 +910,8 @@ fn bake_song_citizen_vat_assets() -> (Mesh, Image, Image, VatParams) {
     let vat_sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
         address_mode_u: ImageAddressMode::ClampToEdge,
         address_mode_v: ImageAddressMode::ClampToEdge,
-        mag_filter: ImageFilterMode::Linear,
-        min_filter: ImageFilterMode::Linear,
+        mag_filter: ImageFilterMode::Nearest,
+        min_filter: ImageFilterMode::Nearest,
         ..default()
     });
     let mut vat_pos_tex = Image::new(
@@ -1277,16 +1338,52 @@ pub fn vat_citizen_blocked_by_water_or_foliage(
         }
     }
 
-    // 9. Sealed non-walkable background shell buildings
+    // 9. ALL core-hub buildings (both background shells AND walkable cutaway interiors, `ODY-V3`)
     for b in &scene.buildings {
-        if !b.is_background_shell {
-            continue;
-        }
         if x_mm >= b.min_x - 350
             && x_mm <= b.max_x + 350
             && z_mm >= b.min_z - 350
             && z_mm <= b.max_z + 350
         {
+            return true;
+        }
+    }
+
+    // 10. Ground-floor masonry/courtyard walls (`height >= 0.9 m`, e.g. Qixia & Suzhou garden walls, `ODY-V3`)
+    for w in &scene.walls {
+        if w.floor_level != 0 || w.height_mm < 900 {
+            continue;
+        }
+        if x_mm >= w.min_x - 400
+            && x_mm <= w.max_x + 400
+            && z_mm >= w.min_z - 400
+            && z_mm <= w.max_z + 400
+        {
+            return true;
+        }
+    }
+
+    // 11. All 18 outer macro-city M102 cutaway interior footprints (`ODY-V3`)
+    for mi in &scene.macro_interiors {
+        if x_mm >= mi.footprint_min_x_mm - 550
+            && x_mm <= mi.footprint_max_x_mm + 550
+            && z_mm >= mi.footprint_min_z_mm - 550
+            && z_mm <= mi.footprint_max_z_mm + 550
+        {
+            return true;
+        }
+    }
+
+    // 12. All 54 outer macro-city `MacroCivicAnnex` pavilions (`ODY-V3`)
+    for &[ax0, ax1, az0, az1] in cached_macro_civic_annex_boxes_mm() {
+        if x_mm >= ax0 && x_mm <= ax1 && z_mm >= az0 && z_mm <= az1 {
+            return true;
+        }
+    }
+
+    // 13. Jingdezhen freestanding kilns, Superintendent Hall & porcelain drying racks (`ODY-V3`)
+    for &(rx0, rx1, rz0, rz1) in crate::wave5a_render::JINGDEZHEN_VAT_EXCLUSION_BOXES_MM {
+        if x_mm >= rx0 && x_mm <= rx1 && z_mm >= rz0 && z_mm <= rz1 {
             return true;
         }
     }
@@ -1355,6 +1452,120 @@ pub fn vat_citizen_blocked_by_continent_water(seed: u64, x_mm: i32, z_mm: i32) -
         && sample_song_macro_geology(seed, x_m.round() as i32, z_m.round() as i32).is_water
 }
 
+type ChunkStructureAabbCache = FxHashMap<(i32, i32), Vec<[i32; 4]>>;
+
+fn check_chunk_structure_plinth_block(
+    seed: u64,
+    x_mm: i32,
+    z_mm: i32,
+    mut cache: Option<&mut ChunkStructureAabbCache>,
+) -> bool {
+    let chunk_mm = CONTINENT_CHUNK_M * 1_000;
+    let cx = x_mm.div_euclid(chunk_mm);
+    let cz = z_mm.div_euclid(chunk_mm);
+    let rem_x = x_mm.rem_euclid(chunk_mm);
+    let rem_z = z_mm.rem_euclid(chunk_mm);
+    let dx_lo = if rem_x < 5_000 { -1 } else { 0 };
+    let dx_hi = if rem_x > chunk_mm - 5_000 { 1 } else { 0 };
+    let dz_lo = if rem_z < 5_000 { -1 } else { 0 };
+    let dz_hi = if rem_z > chunk_mm - 5_000 { 1 } else { 0 };
+
+    for ncz in (cz + dz_lo)..=(cz + dz_hi) {
+        for ncx in (cx + dx_lo)..=(cx + dx_hi) {
+            let hit = if let Some(ref mut map) = cache {
+                let boxes = map
+                    .entry((ncx, ncz))
+                    .or_insert_with(|| continent_chunk_structure_aabbs_mm(seed, ncx, ncz));
+                boxes.iter().any(|&[x0, x1, z0, z1]| {
+                    x_mm >= x0 - VAT_CHUNK_STRUCT_MARGIN_MM
+                        && x_mm <= x1 + VAT_CHUNK_STRUCT_MARGIN_MM
+                        && z_mm >= z0 - VAT_CHUNK_STRUCT_MARGIN_MM
+                        && z_mm <= z1 + VAT_CHUNK_STRUCT_MARGIN_MM
+                })
+            } else {
+                continent_chunk_structure_aabbs_mm(seed, ncx, ncz)
+                    .iter()
+                    .any(|&[x0, x1, z0, z1]| {
+                        x_mm >= x0 - VAT_CHUNK_STRUCT_MARGIN_MM
+                            && x_mm <= x1 + VAT_CHUNK_STRUCT_MARGIN_MM
+                            && z_mm >= z0 - VAT_CHUNK_STRUCT_MARGIN_MM
+                            && z_mm <= z1 + VAT_CHUNK_STRUCT_MARGIN_MM
+                    })
+            };
+            if hit {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Overland Tier-1 VAT exclusion outside the `±248 m` hero hub (`ODY-V3`):
+/// - Rejects steep terrain slopes `> 14°` (`tan(14°) = 0.2493`, eliminating Yangtze cliff-climbers!)
+/// - Rejects unbuilt wilderness spots `> 32 m` from imperial/spur roads, regional stamps, and macro-city plazas
+/// - Rejects streamed countryside structure plinths (`WaysideTeaShed`, `RuralFarmhouse`, watchtowers, paifangs)
+#[allow(dead_code)]
+#[must_use]
+pub fn vat_citizen_blocked_by_continent_terrain_or_structures(
+    seed: u64,
+    x_mm: i32,
+    z_mm: i32,
+) -> bool {
+    vat_citizen_blocked_by_continent_terrain_or_structures_inner(seed, x_mm, z_mm, None)
+}
+
+fn vat_citizen_blocked_by_continent_terrain_or_structures_inner(
+    seed: u64,
+    x_mm: i32,
+    z_mm: i32,
+    chunk_cache: Option<&mut ChunkStructureAabbCache>,
+) -> bool {
+    let hub_half_mm = HERO_HUB_HALF_M * 1_000;
+    if x_mm.abs() <= hub_half_mm && z_mm.abs() <= hub_half_mm {
+        return false;
+    }
+
+    let x_m = x_mm as f32 * 0.001;
+    let z_m = z_mm as f32 * 0.001;
+
+    // Exclude the uninhabited far Yangtze south hillside directly across from Wuchang Yellow Crane
+    // (`odyssey_16`/`odyssey_18`) so distant VAT sprites never swarm the opposite river bluff.
+    if (-520_000..=-280_000).contains(&x_mm) && (1_830_000..=1_940_000).contains(&z_mm) {
+        return true;
+    }
+
+    let in_macro_plaza = is_inside_macro_city_developed_plaza(x_m, z_m);
+
+    if !in_macro_plaza {
+        let (road_d, _) = sample_imperial_road(x_m, z_m);
+        let spur_d = sample_spur_road(x_m, z_m).map_or(f32::INFINITY, |s| s.dist_m);
+        let (stamp, stamp_d) = nearest_regional_stamp(x_m, z_m);
+        // `MacroExpansionRegion` plazas are already bounded by `is_inside_macro_city_developed_plaza`;
+        // do NOT let their wide `140 m` terrain-blend halo admit VAT crowds onto far hillsides across rivers!
+        let near_rural_stamp = stamp.kind != StampKind::MacroExpansionRegion
+            && stamp_d <= stamp.plateau_radius_m + 10.0;
+        if road_d.min(spur_d) > VAT_MAX_WILDERNESS_ROAD_DIST_M && !near_rural_stamp {
+            return true;
+        }
+    }
+
+    // Reject slopes > 14° so VAT citizens never stand or stride on sheer Yangtze bluffs or cliffs
+    let hl = sample_continent_ground_height_m(seed, x_m - 1.5, z_m);
+    let hr = sample_continent_ground_height_m(seed, x_m + 1.5, z_m);
+    let hd = sample_continent_ground_height_m(seed, x_m, z_m - 1.5);
+    let hu = sample_continent_ground_height_m(seed, x_m, z_m + 1.5);
+    let slope_tan = ((hr - hl) / 3.0).hypot((hu - hd) / 3.0);
+    if slope_tan > VAT_MAX_TERRAIN_SLOPE_TAN {
+        return true;
+    }
+
+    if !in_macro_plaza && check_chunk_structure_plinth_block(seed, x_mm, z_mm, chunk_cache) {
+        return true;
+    }
+
+    false
+}
+
 fn compute_batch_aabb(list: &[CrowdInstance]) -> Aabb {
     let mut min_v = Vec3::splat(f32::MAX);
     let mut max_v = Vec3::splat(f32::MIN);
@@ -1364,6 +1575,28 @@ fn compute_batch_aabb(list: &[CrowdInstance]) -> Aabb {
         max_v = max_v.max(p + Vec3::new(0.8, 2.2, 0.8));
     }
     Aabb::from_min_max(min_v, max_v)
+}
+
+/// Wave-11 (`V2`): Reclassifies clothed inner-body & upper-arm `SKIN` vertices baked inside
+/// `song_citizen_hm08_vat.bin` onto matching Song garment channels (robe, trousers, or boots) while
+/// preserving head (`y >= 1.40`) and outer hands (`0.68 <= y < 0.86 && |x| >= 0.22`), eliminating
+/// pink/tan skin poke-through on robes, trousers, and sleeve cuffs across distant crowds.
+#[inline]
+#[must_use]
+pub fn sanitize_hm08_vat_garment_mask(pos: [f32; 3], raw_mask: [f32; 4]) -> [f32; 4] {
+    let is_exposed_head = pos[1] >= 1.40;
+    let is_exposed_hand = (0.68..0.86).contains(&pos[1]) && pos[0].abs() >= 0.22;
+    if raw_mask[0] > 0.5 && !is_exposed_head && !is_exposed_hand {
+        if pos[1] >= 0.86 {
+            [0.0, 1.0, 0.0, 0.0] // primary Song robe & sleeves
+        } else if pos[1] >= 0.14 {
+            [0.0, 0.0, 1.0, 0.0] // sash / trousers
+        } else {
+            [0.0, 0.0, 0.0, 1.0] // boots
+        }
+    } else {
+        raw_mask
+    }
 }
 
 /// M38: Loads the Blender-baked anatomical MakeHuman HM08 Northern Song citizen GPU-VAT binary
@@ -1435,13 +1668,14 @@ fn try_load_hm08_vat_binary(
         ]);
     }
     let mut colors = Vec::with_capacity(vcount);
-    for _ in 0..vcount {
-        colors.push([
+    for pos in &positions {
+        let raw = [
             bytes[off] as f32 / 255.0,
             bytes[off + 1] as f32 / 255.0,
             bytes[off + 2] as f32 / 255.0,
             bytes[off + 3] as f32 / 255.0,
-        ]);
+        ];
+        colors.push(sanitize_hm08_vat_garment_mask(*pos, raw));
         off += 4;
     }
     let mut indices = Vec::with_capacity(icount);
@@ -1474,8 +1708,8 @@ fn try_load_hm08_vat_binary(
     let vat_sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
         address_mode_u: ImageAddressMode::ClampToEdge,
         address_mode_v: ImageAddressMode::ClampToEdge,
-        mag_filter: ImageFilterMode::Linear,
-        min_filter: ImageFilterMode::Linear,
+        mag_filter: ImageFilterMode::Nearest,
+        min_filter: ImageFilterMode::Nearest,
         ..default()
     });
     let mut vat_pos_tex = Image::new(
@@ -1622,6 +1856,7 @@ pub fn sync_song_crowd_vat(
         state.last_integrated_tick = Some(sim.tick);
 
         instances.reserve((end.saturating_sub(start)).min(MAX_GPU_VAT_CITIZENS));
+        let mut chunk_struct_cache: FxHashMap<(i32, i32), Vec<[i32; 4]>> = FxHashMap::default();
         for i in start..end {
             if instances.len() >= MAX_GPU_VAT_CITIZENS {
                 break;
@@ -1646,9 +1881,15 @@ pub fn sync_song_crowd_vat(
                 culled_tier2_horizon += 1;
                 continue;
             };
-            // Enforce shoreline, canal, pond, creek, harbor, continent river, willow-trunk & boulder exclusions.
+            // Enforce shoreline, building, wall, macro-interior, annex, rack, steep-slope, wilderness & plinth exclusions (`ODY-V3`).
             if vat_citizen_blocked_by_water_or_foliage(&sim.scene, x_mm, z_mm)
                 || vat_citizen_blocked_by_continent_water(sim.rng.root_seed(), x_mm, z_mm)
+                || vat_citizen_blocked_by_continent_terrain_or_structures_inner(
+                    sim.rng.root_seed(),
+                    x_mm,
+                    z_mm,
+                    Some(&mut chunk_struct_cache),
+                )
             {
                 culled_water_foliage += 1;
                 continue;
@@ -2052,5 +2293,220 @@ mod tests {
             !vat_citizen_blocked_by_continent_water(42, -400_000, 1_744_000),
             "Wuchang dry plaza terrace must remain open for VAT crowds"
         );
+    }
+
+    #[test]
+    fn ody_v3_vat_crowds_exclude_buildings_walls_interiors_annexes_racks_teasheds_steep_slopes_and_wilderness()
+     {
+        let mut rng = RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+
+        // 1. Non-shell walkable cutaway building interior (`清河酒楼`, `安居坊民居甲`, `清河瓦舍`) MUST block Tier-1 VAT crowds
+        let winehouse = scene
+            .buildings
+            .iter()
+            .find(|b| !b.is_background_shell && b.name_zh.contains("酒楼"))
+            .expect("walkable cutaway winehouse");
+        assert!(
+            vat_citizen_blocked_by_water_or_foliage(
+                &scene,
+                (winehouse.min_x + winehouse.max_x) / 2,
+                (winehouse.min_z + winehouse.max_z) / 2,
+            ),
+            "walkable cutaway building interior must block Tier-1 VAT spawns"
+        );
+
+        // 2. Ground-floor garden/courtyard walls (`height_mm >= 900`) MUST block VAT crowds
+        let garden_wall = scene
+            .walls
+            .iter()
+            .find(|w| w.floor_level == 0 && w.height_mm >= 1_500 && w.is_garden_wall)
+            .expect("garden courtyard wall");
+        assert!(
+            vat_citizen_blocked_by_water_or_foliage(
+                &scene,
+                (garden_wall.min_x + garden_wall.max_x) / 2,
+                (garden_wall.min_z + garden_wall.max_z) / 2,
+            ),
+            "courtyard wall must block Tier-1 VAT spawns"
+        );
+
+        // 3. All 18 outer macro-city M102 cutaway interiors MUST block VAT crowds
+        assert_eq!(scene.macro_interiors.len(), 18);
+        for mi in &scene.macro_interiors {
+            let cx = (mi.footprint_min_x_mm + mi.footprint_max_x_mm) / 2;
+            let cz = (mi.footprint_min_z_mm + mi.footprint_max_z_mm) / 2;
+            assert!(
+                vat_citizen_blocked_by_water_or_foliage(&scene, cx, cz),
+                "outer macro interior {:?} center ({cx}, {cz}) must block VAT crowds",
+                mi.region
+            );
+        }
+
+        // 4. All 54 outer `MacroCivicAnnex`es MUST block VAT crowds
+        let annexes = build_all_macro_civic_annexes();
+        assert_eq!(annexes.len(), 54);
+        for annex in &annexes {
+            assert!(
+                vat_citizen_blocked_by_water_or_foliage(
+                    &scene,
+                    annex.center_x_mm,
+                    annex.center_z_mm
+                ),
+                "MacroCivicAnnex `{}` must block VAT crowds",
+                annex.name_zh
+            );
+        }
+
+        // 5. Jingdezhen celadon drying racks MUST block VAT crowds
+        for &(rx, rz, _) in crate::wave5a_render::JINGDEZHEN_DRYING_RACK_OFFSETS {
+            let wx = ((3_600.0 + rx) * 1_000.0).round() as i32;
+            let wz = ((2_400.0 + rz) * 1_000.0).round() as i32;
+            assert!(
+                vat_citizen_blocked_by_water_or_foliage(&scene, wx, wz),
+                "Jingdezhen drying rack at ({wx}, {wz}) must block VAT crowds"
+            );
+        }
+
+        // 6. `WaysideTeaShed` raised plinth at Cuiping (`12, 312 m`) MUST block VAT crowds
+        assert!(
+            vat_citizen_blocked_by_continent_terrain_or_structures(42, 12_000, 312_000),
+            "Cuiping WaysideTeaShed center must block VAT crowds"
+        );
+        assert!(
+            vat_citizen_blocked_by_continent_terrain_or_structures(42, 14_800, 314_200),
+            "Cuiping WaysideTeaShed outer stone plinth edge must block VAT crowds"
+        );
+
+        // 7. Distant unbuilt hillside / wilderness `> 32 m` off road (e.g. far Yangtze hillside across from Wuchang) MUST block
+        assert!(
+            vat_citizen_blocked_by_continent_terrain_or_structures(42, -400_000, 1_890_000),
+            "far Yangtze hillside across from Wuchang must block Tier-1 VAT crowds"
+        );
+        assert!(
+            vat_citizen_blocked_by_continent_terrain_or_structures(42, -335_000, 1_865_000),
+            "far Yangtze east bluff across from Wuchang (odyssey_18) must block Tier-1 VAT crowds"
+        );
+        // Unbuilt outer meadow fringe of Jingdezhen (`+70 m` off plaza) MUST block
+        assert!(
+            vat_citizen_blocked_by_continent_terrain_or_structures(42, 3_670_000, 2_390_000),
+            "Jingdezhen unbuilt outer hillside meadow must block Tier-1 VAT crowds"
+        );
+
+        // 8. Steep roadside hillside (`slope > 14°`) MUST block VAT crowds even within 32 m of a highway
+        let mut checked_steep_slope = false;
+        'slope_scan: for iz in (-3_600i32..=4_400i32).step_by(40) {
+            if iz.abs() < 300 {
+                continue;
+            }
+            let wz = iz as f32;
+            let road_x = jianghu_world::north_south_imperial_road_x(wz);
+            for off in [-24.0_f32, -16.0, 16.0, 24.0] {
+                let wx = road_x + off;
+                let hl = sample_continent_ground_height_m(42, wx - 1.5, wz);
+                let hr = sample_continent_ground_height_m(42, wx + 1.5, wz);
+                let hd = sample_continent_ground_height_m(42, wx, wz - 1.5);
+                let hu = sample_continent_ground_height_m(42, wx, wz + 1.5);
+                if ((hr - hl) / 3.0).hypot((hu - hd) / 3.0) > VAT_MAX_TERRAIN_SLOPE_TAN + 0.03 {
+                    assert!(
+                        vat_citizen_blocked_by_continent_terrain_or_structures(
+                            42,
+                            (wx * 1_000.0).round() as i32,
+                            (wz * 1_000.0).round() as i32,
+                        ),
+                        "steep >14° roadside slope at ({wx:.1}, {wz:.1}) must block VAT crowds"
+                    );
+                    checked_steep_slope = true;
+                    break 'slope_scan;
+                }
+            }
+        }
+        if !checked_steep_slope {
+            'ew_scan: for ix in (-4_400i32..=3_600i32).step_by(40) {
+                if ix.abs() < 300 {
+                    continue;
+                }
+                let wx = ix as f32;
+                let road_z = jianghu_world::east_west_imperial_road_z(wx);
+                for off in [-24.0_f32, -16.0, 16.0, 24.0] {
+                    let wz = road_z + off;
+                    let hl = sample_continent_ground_height_m(42, wx - 1.5, wz);
+                    let hr = sample_continent_ground_height_m(42, wx + 1.5, wz);
+                    let hd = sample_continent_ground_height_m(42, wx, wz - 1.5);
+                    let hu = sample_continent_ground_height_m(42, wx, wz + 1.5);
+                    if ((hr - hl) / 3.0).hypot((hu - hd) / 3.0) > VAT_MAX_TERRAIN_SLOPE_TAN + 0.03 {
+                        assert!(
+                            vat_citizen_blocked_by_continent_terrain_or_structures(
+                                42,
+                                (wx * 1_000.0).round() as i32,
+                                (wz * 1_000.0).round() as i32,
+                            ),
+                            "steep >14° E-W roadside slope at ({wx:.1}, {wz:.1}) must block VAT crowds"
+                        );
+                        checked_steep_slope = true;
+                        break 'ew_scan;
+                    }
+                }
+            }
+        }
+        assert!(
+            checked_steep_slope,
+            "slope test scan must find and verify a real >14° continent slope"
+        );
+
+        // 9. Dry developed Wuchang plaza courtyard (`(-400, 1744)`) & flat imperial highway stay open!
+        assert!(
+            !vat_citizen_blocked_by_continent_terrain_or_structures(42, -400_000, 1_744_000),
+            "Wuchang flat plaza courtyard must stay open for Tier-1 VAT crowds"
+        );
+        let road_z = 520.0_f32;
+        let road_x = jianghu_world::north_south_imperial_road_x(road_z);
+        assert!(
+            !vat_citizen_blocked_by_continent_terrain_or_structures(
+                42,
+                (road_x * 1_000.0).round() as i32,
+                (road_z * 1_000.0).round() as i32,
+            ),
+            "flat overland imperial post-road must stay open for Tier-1 VAT crowds"
+        );
+    }
+
+    #[test]
+    fn w11_vat_sanitizes_inner_body_skin_and_uses_nearest_sampler() {
+        // Head (`y >= 1.40`) and outer hands (`0.68..0.86, |x| >= 0.22`) remain skin;
+        // clothed torso, upper sleeves, legs, and boots reclassify to cloth/boots.
+        assert_eq!(
+            sanitize_hm08_vat_garment_mask([0.0, 1.56, 0.05], [1.0, 0.0, 0.0, 0.0]),
+            [1.0, 0.0, 0.0, 0.0]
+        );
+        assert_eq!(
+            sanitize_hm08_vat_garment_mask([0.30, 0.78, 0.02], [1.0, 0.0, 0.0, 0.0]),
+            [1.0, 0.0, 0.0, 0.0]
+        );
+        assert_eq!(
+            sanitize_hm08_vat_garment_mask([0.30, 1.15, 0.02], [1.0, 0.0, 0.0, 0.0]),
+            [0.0, 1.0, 0.0, 0.0]
+        );
+        assert_eq!(
+            sanitize_hm08_vat_garment_mask([0.08, 1.10, 0.04], [1.0, 0.0, 0.0, 0.0]),
+            [0.0, 1.0, 0.0, 0.0]
+        );
+        assert_eq!(
+            sanitize_hm08_vat_garment_mask([0.10, 0.45, 0.02], [1.0, 0.0, 0.0, 0.0]),
+            [0.0, 0.0, 1.0, 0.0]
+        );
+        assert_eq!(
+            sanitize_hm08_vat_garment_mask([0.10, 0.06, 0.02], [1.0, 0.0, 0.0, 0.0]),
+            [0.0, 0.0, 0.0, 1.0]
+        );
+
+        let (_mesh, pos_img, nrm_img, _params) = bake_song_citizen_vat_assets();
+        for img in [&pos_img, &nrm_img] {
+            let ImageSampler::Descriptor(desc) = &img.sampler else {
+                panic!("VAT texture must use explicit nearest sampler descriptor");
+            };
+            assert_eq!(desc.mag_filter, ImageFilterMode::Nearest);
+            assert_eq!(desc.min_filter, ImageFilterMode::Nearest);
+        }
     }
 }

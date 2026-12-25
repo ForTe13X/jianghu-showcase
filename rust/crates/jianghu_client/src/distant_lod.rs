@@ -42,7 +42,9 @@ pub const LOD_COMMIT_BUDGET: Duration = Duration::from_micros(600);
 
 const RING2_SUBDIV: usize = 8; // 12 m step
 const RING3_SUBDIV: usize = 8; // 48 m step
-const TERRAIN_Y_BIAS: f32 = -0.18;
+// Wave-11 (`V8`): Lower Ring-2 terrain bias `-0.18 -> -0.55 m` so coarse 12 m chords never poke
+// through concave valley floors as smooth untextured green ovals (`odyssey_05/11/14/15`, `living_15`).
+const TERRAIN_Y_BIAS: f32 = -0.55;
 const RING2_SKIRT_DROP_M: f32 = 14.0;
 /// Hero hub inner exclusion box: skip Ring 2 cells strictly inside the `±248 m` handcrafted hub.
 const HUB_EXCLUDE_HALF_M: i32 = 248;

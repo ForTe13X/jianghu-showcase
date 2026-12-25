@@ -2655,7 +2655,9 @@ impl SettlementScene {
             2_100,
             160,
         );
-        s.prop(Some(post), PropKind::TeaTable, 12_900, -8_200, 56, 0);
+        // Shift TeaTable slightly east (`13_500`) so the `文书审讯室` aisle between `WoodBench`
+        // (`11_550`) and `TeaTable` (`13_500`) stays > 1.9 m clear for full 360 mm actor walkability.
+        s.prop(Some(post), PropKind::TeaTable, 13_500, -8_200, 56, 0);
         s.prop(Some(post), PropKind::WoodBench, 11_550, -8_200, 56, 16_384);
         s.prop(Some(post), PropKind::WeaponRack, 17_400, -9_500, 56, 0);
         s.prop(Some(post), PropKind::WeaponRack, 18_300, -7_800, 56, 16_384);
@@ -2918,8 +2920,8 @@ impl SettlementScene {
         s.prop_with_light(
             Some(apoth),
             PropKind::BronzeBrazier,
-            27_900,
-            -4_600,
+            25_400,
+            -3_400,
             50,
             0,
             [0.95, 0.78, 0.36],
@@ -4462,7 +4464,7 @@ impl SettlementScene {
         if x_mm >= 74_000 && z_mm >= 48_000 {
             return WorldRegionId::BianjingMetro;
         }
-        if z_mm < -22_000 && !(-18_000..=32_000).contains(&x_mm)
+        if z_mm < -22_000 && !(-23_900..=32_000).contains(&x_mm)
             || z_mm < -42_000
             || self
                 .district_at(x_mm, z_mm)
@@ -4471,7 +4473,10 @@ impl SettlementScene {
         {
             return WorldRegionId::NorthernFrontier;
         }
-        if x_mm >= 36_000 && (12_000..=46_000).contains(&z_mm) {
+        if x_mm >= 36_000
+            && (12_000..=46_000).contains(&z_mm)
+            && !((37_000..=60_200).contains(&x_mm) && (30_200..=43_000).contains(&z_mm))
+        {
             return WorldRegionId::SouthFishery;
         }
         if x_mm <= -16_500 && (-23_500..=11_500).contains(&z_mm) {
@@ -4739,6 +4744,16 @@ impl SettlementScene {
         if let Some((_, macro_room)) = self.macro_interior_room_at(x_mm, z_mm) {
             return (macro_room.role.label_zh(), true);
         }
+        // Wave-8 (`ODY-S7`): Report authentic `MacroCivicAnnex` names across all 54/54 outer annexes
+        for annex in &self.macro_civic_annexes {
+            let (x0, x1, z0, z1) = annex.footprint_box_mm();
+            if x_mm >= x0 && x_mm <= x1 && z_mm >= z0 && z_mm <= z1 {
+                return (
+                    crate::macro_interiors::macro_civic_annex_label_zh(annex.region, annex.kind),
+                    false,
+                );
+            }
+        }
         if let Some((_, bio)) = self.geo_field.sample_ecology(x_mm, z_mm) {
             return (bio.name_zh(), false);
         }
@@ -4773,10 +4788,11 @@ impl SettlementScene {
             );
         }
         // M69 Wave 1 Continent Macro-Regions (`临安西湖`, `成都锦官`, `河西敦煌`)
+        // Bounds match `region_at` (`±140..145 m`) strictly so zero outer-city halo falls back to highway labels!
         if let Some(s) = crate::linan::support(x_mm, z_mm) {
             return (s.surface.label(), false);
         }
-        if (1_750_000..=1_950_000).contains(&x_mm) && (2_100_000..=2_300_000).contains(&z_mm) {
+        if (x_mm - 1_850_000).abs() <= 140_000 && (z_mm - 2_200_000).abs() <= 140_000 {
             return (
                 if z_mm < 2_190_000 {
                     "南屏雷峰台 · 雷峰夕照"
@@ -4788,7 +4804,7 @@ impl SettlementScene {
                 false,
             );
         }
-        if (-3_300_000..=-3_100_000).contains(&x_mm) && (1_550_000..=1_750_000).contains(&z_mm) {
+        if (x_mm - (-3_200_000)).abs() <= 140_000 && (z_mm - 1_650_000).abs() <= 140_000 {
             return (
                 if z_mm < 1_652_000 {
                     "成都锦官 · 益州交子务"
@@ -4800,7 +4816,7 @@ impl SettlementScene {
                 false,
             );
         }
-        if (-4_900_000..=-4_700_000).contains(&x_mm) && (-2_200_000..=-2_000_000).contains(&z_mm) {
+        if (x_mm - (-4_800_000)).abs() <= 145_000 && (z_mm - (-2_100_000)).abs() <= 145_000 {
             return (
                 if z_mm < -2_108_000 {
                     "莫高禅窟 · 九层崖阁"
@@ -4813,7 +4829,7 @@ impl SettlementScene {
             );
         }
         // M70 Wave 2 Continent Macro-Regions (`洛阳龙门`, `扬州运河`, `燕云雄关`)
-        if (-1_550_000..=-1_350_000).contains(&x_mm) && (-1_700_000..=-1_500_000).contains(&z_mm) {
+        if (x_mm - (-1_450_000)).abs() <= 140_000 && (z_mm - (-1_600_000)).abs() <= 140_000 {
             return (
                 if z_mm < -1_606_000 {
                     "龙门奉先寺 · 卢舍那大佛龛"
@@ -4825,7 +4841,7 @@ impl SettlementScene {
                 false,
             );
         }
-        if (2_000_000..=2_200_000).contains(&x_mm) && (550_000..=750_000).contains(&z_mm) {
+        if (x_mm - 2_100_000).abs() <= 140_000 && (z_mm - 650_000).abs() <= 140_000 {
             return (
                 if z_mm < 642_000 {
                     "真州复闸 · 大运河漕运船闸"
@@ -4837,7 +4853,7 @@ impl SettlementScene {
                 false,
             );
         }
-        if (-750_000..=-550_000).contains(&x_mm) && (-4_000_000..=-3_800_000).contains(&z_mm) {
+        if (x_mm - (-650_000)).abs() <= 145_000 && (z_mm - (-3_900_000)).abs() <= 145_000 {
             return (
                 if z_mm < -3_906_000 {
                     "燕云居庸雄关 · 铁甲关城"
@@ -4850,7 +4866,7 @@ impl SettlementScene {
             );
         }
         // M71 Wave 3 Capstone Continent Macro-Regions (`广州番坊`, `东岳泰山`)
-        if (1_500_000..=1_700_000).contains(&x_mm) && (4_500_000..=4_700_000).contains(&z_mm) {
+        if (x_mm - 1_600_000).abs() <= 145_000 && (z_mm - 4_600_000).abs() <= 145_000 {
             return (
                 if x_mm < 1_592_000 {
                     "广州怀圣光塔 · 南海航标"
@@ -4862,7 +4878,7 @@ impl SettlementScene {
                 false,
             );
         }
-        if (3_300_000..=3_500_000).contains(&x_mm) && (-1_600_000..=-1_400_000).contains(&z_mm) {
+        if (x_mm - 3_400_000).abs() <= 145_000 && (z_mm - (-1_500_000)).abs() <= 145_000 {
             return (
                 if z_mm < -1_508_000 {
                     "东岳泰山玉皇顶 · 大宋封禅坛"
@@ -4875,36 +4891,36 @@ impl SettlementScene {
             );
         }
         // M91 Wave 4 Frontier Continent Macro-Regions (`南岳衡山`, `剑门雄关`, `白帝孤城`)
-        if (-500_000..=-300_000).contains(&x_mm) && (3_400_000..=3_600_000).contains(&z_mm) {
+        if (x_mm - (-400_000)).abs() <= 145_000 && (z_mm - 3_500_000).abs() <= 145_000 {
             return ("南岳衡山 · 岳麓书院坪", false);
         }
-        if (-3_700_000..=-3_500_000).contains(&x_mm) && (-300_000..=-100_000).contains(&z_mm) {
+        if (x_mm - (-3_600_000)).abs() <= 145_000 && (z_mm - (-200_000)).abs() <= 145_000 {
             return ("剑门雄关 · 蜀道天梯坪", false);
         }
-        if (-1_950_000..=-1_750_000).contains(&x_mm) && (2_550_000..=2_750_000).contains(&z_mm) {
+        if (x_mm - (-1_850_000)).abs() <= 145_000 && (z_mm - 2_650_000).abs() <= 145_000 {
             return ("白帝孤城 · 瞿塘夔门台", false);
         }
         // M94 Wave 5A Continent Macro-Regions (`景德镇御窑`, `武昌黄鹤楼`, `庐山白鹿洞`)
-        if (3_500_000..=3_700_000).contains(&x_mm) && (2_300_000..=2_500_000).contains(&z_mm) {
+        if (x_mm - 3_600_000).abs() <= 145_000 && (z_mm - 2_400_000).abs() <= 145_000 {
             return ("景德镇御窑 · 龙窑青白瓷坪", false);
         }
-        if (-500_000..=-300_000).contains(&x_mm) && (1_650_000..=1_850_000).contains(&z_mm) {
+        if (x_mm - (-400_000)).abs() <= 145_000 && (z_mm - 1_750_000).abs() <= 145_000 {
             return ("武昌黄鹤楼 · 楚钟江汉台", false);
         }
-        if (3_300_000..=3_500_000).contains(&x_mm) && (4_100_000..=4_300_000).contains(&z_mm) {
+        if (x_mm - 3_400_000).abs() <= 145_000 && (z_mm - 4_200_000).abs() <= 145_000 {
             return ("庐山白鹿洞 · 书院溪桥坪", false);
         }
         // M96 Wave 5B Continent Macro-Regions (`汴河运河大闸`, `沧州御河盐仓`, `庐州茶马驿城`, `自贡卓筒盐井`)
-        if (1_350_000..=1_550_000).contains(&x_mm) && (-1_700_000..=-1_500_000).contains(&z_mm) {
+        if (x_mm - 1_450_000).abs() <= 145_000 && (z_mm - (-1_600_000)).abs() <= 145_000 {
             return ("汴河运河大闸 · 漕运水关", false);
         }
-        if (1_450_000..=1_650_000).contains(&x_mm) && (-3_850_000..=-3_650_000).contains(&z_mm) {
+        if (x_mm - 1_550_000).abs() <= 145_000 && (z_mm - (-3_750_000)).abs() <= 145_000 {
             return ("沧州御河盐仓 · 铁狮官署", false);
         }
-        if (4_000_000..=4_200_000).contains(&x_mm) && (400_000..=600_000).contains(&z_mm) {
+        if (x_mm - 4_100_000).abs() <= 145_000 && (z_mm - 500_000).abs() <= 145_000 {
             return ("庐州茶马驿城 · 徽商官道", false);
         }
-        if (-3_500_000..=-3_300_000).contains(&x_mm) && (3_500_000..=3_700_000).contains(&z_mm) {
+        if (x_mm - (-3_400_000)).abs() <= 145_000 && (z_mm - 3_600_000).abs() <= 145_000 {
             return ("自贡卓筒盐井 · 蜀南竹涧", false);
         }
         // V4: Strictly bound all Hero Hub sub-zone predicates within `±248_000 mm`
@@ -15284,12 +15300,13 @@ impl SettlementScene {
     /// preserving all existing buildings, stalls, canal infrastructure, and protected corridors.
     fn clear_civic_footprint(&mut self, min_x: i32, max_x: i32, min_z: i32, max_z: i32) {
         let pad = 650;
+        let tree_pad = 2_800;
         let south_apron = 2_200;
         self.trees.retain(|t| {
-            !(t.x_mm >= min_x - pad
-                && t.x_mm <= max_x + pad
-                && t.z_mm >= min_z - pad
-                && t.z_mm <= max_z + south_apron)
+            !(t.x_mm >= min_x - tree_pad
+                && t.x_mm <= max_x + tree_pad
+                && t.z_mm >= min_z - tree_pad
+                && t.z_mm <= max_z + tree_pad.max(south_apron))
         });
         self.rocks.retain(|r| {
             !(r.x_mm >= min_x - pad
@@ -15611,14 +15628,14 @@ impl SettlementScene {
             -11_200,
             -33_100,
             48,
-            0,
+            32_768,
         );
         self.prop_with_light(
             Some(b_home_w),
             PropKind::HangingLantern,
             -11_200,
             -29_600,
-            2_550,
+            2_900,
             0,
             [1.0, 0.76, 0.42],
             64_000.0,
@@ -15657,7 +15674,7 @@ impl SettlementScene {
             PropKind::HangingLantern,
             -5_200,
             -29_800,
-            2_550,
+            2_900,
             0,
             [1.0, 0.74, 0.40],
             58_000.0,
@@ -15815,14 +15832,14 @@ impl SettlementScene {
             16_000,
             -33_100,
             48,
-            0,
+            32_768,
         );
         self.prop_with_light(
             Some(b_home_e),
             PropKind::HangingLantern,
             16_000,
             -29_600,
-            2_550,
+            2_900,
             0,
             [1.0, 0.76, 0.42],
             64_000.0,
@@ -15861,7 +15878,7 @@ impl SettlementScene {
             PropKind::HangingLantern,
             22_600,
             -29_800,
-            2_550,
+            2_900,
             0,
             [1.0, 0.74, 0.40],
             58_000.0,
@@ -16006,7 +16023,7 @@ impl SettlementScene {
             PropKind::HangingLantern,
             -20_000,
             -29_600,
-            2_500,
+            2_880,
             0,
             [1.0, 0.78, 0.46],
             54_000.0,
@@ -16137,7 +16154,7 @@ impl SettlementScene {
             PropKind::HangingLantern,
             50_200,
             -6_800,
-            2_550,
+            2_900,
             0,
             [1.0, 0.78, 0.44],
             66_000.0,
@@ -16183,7 +16200,7 @@ impl SettlementScene {
             PropKind::HangingLantern,
             55_900,
             -6_600,
-            2_550,
+            2_900,
             0,
             [1.0, 0.76, 0.42],
             64_000.0,
@@ -16358,7 +16375,7 @@ impl SettlementScene {
             PropKind::HangingLantern,
             -26_800,
             27_200,
-            2_550,
+            2_920,
             0,
             [1.0, 0.74, 0.38],
             66_000.0,
@@ -16404,7 +16421,7 @@ impl SettlementScene {
             PropKind::HangingLantern,
             -20_900,
             27_300,
-            2_550,
+            2_920,
             0,
             [1.0, 0.74, 0.38],
             64_000.0,
@@ -16563,7 +16580,7 @@ impl SettlementScene {
             PropKind::HangingLantern,
             41_600,
             35_600,
-            2_700,
+            2_950,
             0,
             [1.0, 0.72, 0.34],
             84_000.0,
@@ -16574,7 +16591,7 @@ impl SettlementScene {
             PropKind::HangingLantern,
             39_600,
             39_000,
-            2_700,
+            2_950,
             0,
         );
         // Room 2 (`瓦舍茗座阁`, 46.0 m², 6 props -> 0.130/m²)
@@ -16602,7 +16619,7 @@ impl SettlementScene {
             PropKind::HangingLantern,
             47_700,
             35_800,
-            2_700,
+            2_950,
             0,
             [1.0, 0.74, 0.38],
             64_000.0,
@@ -16740,7 +16757,7 @@ impl SettlementScene {
             PropKind::HangingLantern,
             -23_600,
             37_800,
-            2_550,
+            2_920,
             0,
         );
         // Room 2 (`浴堂更衣茶室`, 44.08 m², 7 props -> 0.159/m²)
@@ -16782,7 +16799,7 @@ impl SettlementScene {
             PropKind::HangingLantern,
             -17_600,
             37_800,
-            2_550,
+            2_920,
             0,
             [1.0, 0.76, 0.42],
             60_000.0,
@@ -16859,11 +16876,12 @@ impl SettlementScene {
             180,
         );
         // 3× privacy-screened latrine stalls + `影壁` + wash-basin + nightsoil yoke (8 props / 45.6 m² = 0.175/m²)
+        // Spaced with full `> 1.0 m` walkable privacy aisles around `InkScreen` (`r = 820 mm`) into all 3 stalls!
         self.prop(
             Some(b_lat_s),
             PropKind::TimberLatrineStall,
             53_200,
-            36_300,
+            35_900,
             48,
             0,
         );
@@ -16871,7 +16889,7 @@ impl SettlementScene {
             Some(b_lat_s),
             PropKind::TimberLatrineStall,
             55_400,
-            36_300,
+            35_900,
             48,
             0,
         );
@@ -16879,24 +16897,24 @@ impl SettlementScene {
             Some(b_lat_s),
             PropKind::TimberLatrineStall,
             57_600,
-            36_300,
+            35_900,
             48,
             0,
         );
-        self.prop(Some(b_lat_s), PropKind::InkScreen, 55_400, 38_050, 48, 0);
+        self.prop(Some(b_lat_s), PropKind::InkScreen, 55_400, 38_250, 48, 0);
         self.prop(
             Some(b_lat_s),
             PropKind::WashBasinStand,
-            53_200,
-            38_800,
+            52_650,
+            39_600,
             48,
             0,
         );
         self.prop(
             Some(b_lat_s),
             PropKind::NightsoilWaterYoke,
-            57_600,
-            38_800,
+            58_150,
+            39_600,
             48,
             16_384,
         );
@@ -16905,7 +16923,7 @@ impl SettlementScene {
             PropKind::HangingLantern,
             55_400,
             37_600,
-            2_500,
+            2_880,
             0,
             [1.0, 0.78, 0.46],
             54_000.0,
@@ -16913,6 +16931,65 @@ impl SettlementScene {
         );
         // Outdoor public wash-well right on the open south apron of South Latrine (clear of doorway & walls!)
         self.prop(None, PropKind::StoneWell, 52_400, 42_000, 16, 0);
+
+        // Wave-11 (`M119` / `P1.2` + `V8`): Prune any Qinghe core tree whose trunk or 2.8 m canopy
+        // clips a walkable building roof/ceiling (e.g. `南岸净房`) or grows inside a paved street,
+        // courtyard, or Six Doors alley (preserving riparian `RiverApron` willows & garden groves).
+        self.prune_qinghe_clipped_trees();
+    }
+
+    fn prune_qinghe_clipped_trees(&mut self) {
+        const BUILDING_CANOPY_PAD_MM: i32 = 2_800;
+        const ALLEY_PAD_MM: i32 = 250;
+        let qinghe_buildings: Vec<(i32, i32, i32, i32)> = self
+            .buildings
+            .iter()
+            .filter(|b| {
+                !b.is_background_shell
+                    && (-95_000..=95_000).contains(&b.min_x)
+                    && (-60_000..=60_000).contains(&b.min_z)
+            })
+            .map(|b| (b.min_x, b.max_x, b.min_z, b.max_z))
+            .collect();
+        let qinghe_paved_lanes: Vec<(i32, i32, i32, i32)> = self
+            .floors
+            .iter()
+            .filter(|f| {
+                f.building_id.is_none()
+                    && f.floor_level == 0
+                    && matches!(
+                        f.style,
+                        FloorStyle::FlagstoneStreet
+                            | FloorStyle::ClaySettsLane
+                            | FloorStyle::CourtyardStone
+                            | FloorStyle::ConstableSlate
+                            | FloorStyle::BridgeTimber
+                    )
+                    && f.max_x >= -95_000
+                    && f.min_x <= 95_000
+                    && f.max_z >= -60_000
+                    && f.min_z <= 60_000
+            })
+            .map(|f| (f.min_x, f.max_x, f.min_z, f.max_z))
+            .collect();
+        self.trees.retain(|t| {
+            if !(-95_000..=95_000).contains(&t.x_mm) || !(-60_000..=60_000).contains(&t.z_mm) {
+                return true;
+            }
+            let clips_building = qinghe_buildings.iter().any(|&(x0, x1, z0, z1)| {
+                t.x_mm >= x0 - BUILDING_CANOPY_PAD_MM
+                    && t.x_mm <= x1 + BUILDING_CANOPY_PAD_MM
+                    && t.z_mm >= z0 - BUILDING_CANOPY_PAD_MM
+                    && t.z_mm <= z1 + BUILDING_CANOPY_PAD_MM
+            });
+            let on_paved_lane = qinghe_paved_lanes.iter().any(|&(x0, x1, z0, z1)| {
+                t.x_mm >= x0 - ALLEY_PAD_MM
+                    && t.x_mm <= x1 + ALLEY_PAD_MM
+                    && t.z_mm >= z0 - ALLEY_PAD_MM
+                    && t.z_mm <= z1 + ALLEY_PAD_MM
+            });
+            !(clips_building || on_paved_lane)
+        });
     }
 
     /// Deterministically furnishes every walkable cutaway interior room across 1F–3F so all halls
@@ -17127,20 +17204,22 @@ impl SettlementScene {
                         has_explicit_upper_floors,
                         base_y_fallback,
                     ) {
+                        let clear_y = (floor_y + 2_880)
+                            .min(floor_y + bldg.wall_height_mm.saturating_sub(240).max(2_850));
                         let lid = self.prop_on(
                             bid,
                             floor_lvl,
                             PropKind::HangingLantern,
                             lx,
                             lz,
-                            floor_y + 2_450,
+                            clear_y,
                             0,
                         );
                         if !emitted_point_light {
                             self.lights.push(LanternLightDef {
                                 prop_id: lid,
                                 x_mm: lx,
-                                y_mm: floor_y + 2_350,
+                                y_mm: clear_y - 100,
                                 z_mm: lz,
                                 rgb: [1.0, 0.72, 0.36],
                                 intensity: 95_000.0,
@@ -17991,5 +18070,192 @@ mod tests {
                 d.width_mm
             );
         }
+    }
+
+    #[test]
+    fn w8_region_and_room_label_consistency_zero_anchor_or_halo_mismatches() {
+        let mut rng = RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+
+        // 1. 0/86 CivicVenueAnchor region_at mismatches (both anchor & entry coordinates!)
+        assert_eq!(scene.civic_venues.len(), 86);
+        for v in &scene.civic_venues {
+            let reg_anchor = scene.region_at(v.anchor_x_mm, v.anchor_z_mm);
+            assert_eq!(
+                reg_anchor, v.region,
+                "CivicVenueAnchor {} ({:?}) anchor ({},{}) resolved to {:?} instead of {:?}",
+                v.name_zh, v.code, v.anchor_x_mm, v.anchor_z_mm, reg_anchor, v.region
+            );
+            let reg_entry = scene.region_at(v.entry_x_mm, v.entry_z_mm);
+            assert_eq!(
+                reg_entry, v.region,
+                "CivicVenueAnchor {} ({:?}) entry ({},{}) resolved to {:?} instead of {:?}",
+                v.name_zh, v.code, v.entry_x_mm, v.entry_z_mm, reg_entry, v.region
+            );
+        }
+
+        // 2. Specific W1 Qinghe venues resolve strictly to QingheTown, while SouthFishery & NorthernFrontier remain intact
+        assert_eq!(scene.region_at(-20_000, -29_000), WorldRegionId::QingheTown); // 北坊净房井台
+        assert_eq!(scene.region_at(43_900, 35_800), WorldRegionId::QingheTown); // 清河瓦舍 · 勾栏戏台
+        assert_eq!(scene.region_at(55_400, 37_800), WorldRegionId::QingheTown); // 南岸净房井台
+        assert_eq!(scene.region_at(46_000, 24_000), WorldRegionId::SouthFishery); // 南岸渔市
+        assert_eq!(
+            scene.region_at(-38_400, -24_600),
+            WorldRegionId::NorthernFrontier
+        ); // 黑风外哨
+
+        // 3. 54/54 MacroCivicAnnexes report exact annex.name_zh in room_label_at_floor
+        assert_eq!(scene.macro_civic_annexes.len(), 54);
+        for annex in &scene.macro_civic_annexes {
+            let (lbl, indoors) = scene.room_label_at_floor(annex.center_x_mm, annex.center_z_mm, 0);
+            assert_eq!(
+                lbl,
+                annex.name_zh.as_str(),
+                "Annex {} returned wrong room_label {:?}",
+                annex.code,
+                lbl
+            );
+            assert!(
+                !indoors,
+                "Exterior annex {} should not be indoors",
+                annex.code
+            );
+        }
+
+        // 4. 0/18 outer-city halo fallbacks at ±120 m & ±138 m (never generic overland highway labels!)
+        for interior in &scene.macro_interiors {
+            let (ax, az) = (interior.anchor_x_mm, interior.anchor_z_mm);
+            for &(dx, dz) in &[
+                (120_000, 0),
+                (-120_000, 0),
+                (0, 120_000),
+                (0, -120_000),
+                (120_000, -120_000),
+                (-138_000, 138_000),
+            ] {
+                let px = ax + dx;
+                let pz = az + dz;
+                assert_eq!(
+                    scene.region_at(px, pz),
+                    interior.region,
+                    "Outer city {:?} halo ({px},{pz}) expected region_at {:?}",
+                    interior.region,
+                    interior.region
+                );
+                let (lbl, _) = scene.room_label_at_floor(px, pz, 0);
+                let overland = scene.continent_overland_label_zh(px, pz);
+                assert_ne!(
+                    lbl, overland,
+                    "Outer city {:?} halo ({px},{pz}) fell back to overland label {:?}",
+                    interior.region, lbl
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn w11_qinghe_civic_lanterns_raised_bookshelves_facing_room_and_trees_clear_of_buildings_and_alleys()
+     {
+        let mut rng = RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+
+        // 1. P1.3: All M115 Qinghe civic interior HangingLanterns raised to >= 2_880 mm (out of camera eye-line)
+        let civic_names = [
+            "安居坊民居甲",
+            "安居坊民居乙",
+            "北坊净房井台",
+            "锦绣织染布庄",
+            "清河水磨粮仓",
+            "清河瓦舍",
+            "清泉混堂",
+            "南岸净房井台",
+        ];
+        let civic_bids: Vec<BuildingId> = scene
+            .buildings
+            .iter()
+            .filter(|b| civic_names.iter().any(|n| b.name_zh.contains(n)))
+            .map(|b| b.id)
+            .collect();
+        assert_eq!(civic_bids.len(), 8);
+        let mut checked_lanterns = 0usize;
+        for p in &scene.props {
+            if p.kind == PropKind::HangingLantern
+                && p.building_id.is_some_and(|bid| civic_bids.contains(&bid))
+            {
+                assert!(
+                    (2_880..=2_960).contains(&p.y_mm),
+                    "Civic HangingLantern in building {:?} at ({},{}) must hang at 2880..=2960 mm, got {}",
+                    p.building_id,
+                    p.x_mm,
+                    p.z_mm,
+                    p.y_mm
+                );
+                checked_lanterns += 1;
+            }
+        }
+        assert!(
+            checked_lanterns >= 14,
+            "expected >= 14 raised civic lanterns, got {checked_lanterns}"
+        );
+
+        // 2. P4.2: Residential ScrollBookshelves in 安居坊民居甲/乙 face +Z room center (`yaw_u16 == 32_768`)
+        let mut checked_shelves = 0usize;
+        for p in &scene.props {
+            if p.kind == PropKind::ScrollBookshelf
+                && p.z_mm == -33_100
+                && (p.x_mm == -11_200 || p.x_mm == 16_000)
+            {
+                assert_eq!(
+                    p.yaw_u16, 32_768,
+                    "Residential ScrollBookshelf at ({},{}) must face room center (+Z, yaw=32768), got {}",
+                    p.x_mm, p.z_mm, p.yaw_u16
+                );
+                checked_shelves += 1;
+            }
+        }
+        assert_eq!(checked_shelves, 2);
+
+        // 3. P1.2 + V8: Zero Qinghe core trees clip within 2.8 m of walkable buildings (incl. 南岸净房)
+        //    or stand inside paved Six Doors alleys, while riparian canal willows stay intact!
+        let south_latrine = scene
+            .buildings
+            .iter()
+            .find(|b| b.name_zh.contains("南岸净房"))
+            .expect("South Latrine exists");
+        for t in &scene.trees {
+            if !(-95_000..=95_000).contains(&t.x_mm) || !(-60_000..=60_000).contains(&t.z_mm) {
+                continue;
+            }
+            assert!(
+                !(t.x_mm >= south_latrine.min_x - 2_750
+                    && t.x_mm <= south_latrine.max_x + 2_750
+                    && t.z_mm >= south_latrine.min_z - 2_750
+                    && t.z_mm <= south_latrine.max_z + 2_750),
+                "Tree at ({},{}) clips South Latrine roof/ceiling canopy",
+                t.x_mm,
+                t.z_mm
+            );
+            let on_six_doors_alley = ((6_200..=10_300).contains(&t.x_mm)
+                || (20_000..=23_600).contains(&t.x_mm))
+                && (-23_200..=1_400).contains(&t.z_mm);
+            assert!(
+                !on_six_doors_alley,
+                "Tree ({:?}) at ({},{}) grows inside paved Six Doors alley!",
+                t.kind, t.x_mm, t.z_mm
+            );
+        }
+        let canal_willows = scene
+            .trees
+            .iter()
+            .filter(|t| {
+                t.kind == TreeKind::Willow
+                    && (-50_000..=60_000).contains(&t.x_mm)
+                    && ((10_600..=11_600).contains(&t.z_mm) || (20_000..=20_800).contains(&t.z_mm))
+            })
+            .count();
+        assert!(
+            canal_willows >= 10,
+            "riparian canal weeping willows must remain intact (got {canal_willows})"
+        );
     }
 }

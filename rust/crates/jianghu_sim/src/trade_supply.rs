@@ -21,10 +21,22 @@
 //!   - Every `ItemDna` resolves its exact `SupplyChainTrace` (`原料来源 → 干线输运 → 精炼作坊 → 匠坊成器`)
 //!     and real-time market valuation!
 
-use jianghu_core::{ItemDna, MaterialDomain, hash::StateHasher};
+use crate::supply_chain::SupplyCommodity;
+use jianghu_core::{
+    ItemDna, MaterialDomain,
+    hash::StateHasher,
+    ontology::{
+        SKU_BAMBOO_PAPER, SKU_DUNHUANG_LAPIS_PIGMENT, SKU_GINGER_TEA, SKU_HUZHOU_BRUSH_INK,
+        SKU_JINGDE_CELADON_CUP, SKU_LAMP_OIL, SKU_LUAN_BRICK_TEA, SKU_LUOYANG_PEONY_INCENSE,
+        SKU_MARITIME_FRANKINCENSE, SKU_MUGWORT_BATH_HERBS, SKU_SHU_BROCADE_PAPER,
+        SKU_SUMMER_SILK_GAUZE, SKU_WORK_TUNIC, SKU_YANGZHOU_LACQUER_BOX, SKU_ZIGONG_WELL_SALT,
+    },
+};
+use jianghu_world::WorldRegionId;
 
 pub const TRADE_CORRIDOR_COUNT: usize = 4;
 pub const COMMODITY_COUNT: usize = 12;
+pub const REGIONAL_SPECIALTY_SPEC_COUNT: usize = 22;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
@@ -155,6 +167,231 @@ impl MacroCommodity {
             Self::WinterIceTimber => 22,
         }
     }
+}
+
+/// Wave-9 (`M117`, `SKU-4`): Deterministic Northern Song regional specialty export & convoy trade
+/// specification mapping all **18 outer macro-cities (`R14..R31`) + 4 core hubs** (`22` total)
+/// onto canonical `(SupplyCommodity, ontology_finished_id, base_price_wen, TradeCorridor)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RegionalSpecialtySpec {
+    pub region: WorldRegionId,
+    pub commodity: SupplyCommodity,
+    pub macro_commodity: MacroCommodity,
+    pub ontology_finished_id: u8,
+    pub base_price_wen: u32,
+    pub corridor: TradeCorridor,
+    pub specialty_name_zh: &'static str,
+}
+
+pub const REGIONAL_SPECIALTY_SPECS: [RegionalSpecialtySpec; REGIONAL_SPECIALTY_SPEC_COUNT] = [
+    // --- 4 Core Song Hubs ---
+    RegionalSpecialtySpec {
+        region: WorldRegionId::QingheTown,
+        commodity: SupplyCommodity::MilledFlour,
+        macro_commodity: MacroCommodity::HuaiSaltGrain,
+        ontology_finished_id: 19, // sup.wuda_steamed_bun
+        base_price_wen: 32,
+        corridor: TradeCorridor::GrandCanalBarge,
+        specialty_name_zh: "清河水磨雪花面",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::BianjingMetro,
+        commodity: SupplyCommodity::AgedWine,
+        macro_commodity: MacroCommodity::HuaiSaltGrain,
+        ontology_finished_id: 30, // sup.fanlou_amber_wine
+        base_price_wen: 390,
+        corridor: TradeCorridor::GrandCanalBarge,
+        specialty_name_zh: "汴京樊楼眉寿酒",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::SuzhouPeachTerrace,
+        commodity: SupplyCommodity::SummerGauze,
+        macro_commodity: MacroCommodity::SuzhouSongJin,
+        ontology_finished_id: SKU_SUMMER_SILK_GAUZE,
+        base_price_wen: 540,
+        corridor: TradeCorridor::GrandCanalBarge,
+        specialty_name_zh: "姑苏蝉翼暑纱衣",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::QuanzhouPort,
+        commodity: SupplyCommodity::TempleIncense,
+        macro_commodity: MacroCommodity::SilkRoadSpices,
+        ontology_finished_id: SKU_MARITIME_FRANKINCENSE,
+        base_price_wen: 1_120,
+        corridor: TradeCorridor::MaritimeShibosi,
+        specialty_name_zh: "刺桐市舶番乳香",
+    },
+    // --- 18 Outer Macro-Cities (`R14..R31`, discriminants `13..=30`) ---
+    RegionalSpecialtySpec {
+        region: WorldRegionId::LinanWestLake,
+        commodity: SupplyCommodity::TeaCakes,
+        macro_commodity: MacroCommodity::FujianTeaCakes,
+        ontology_finished_id: 29, // sup.dragon_cake_tea
+        base_price_wen: 480,
+        corridor: TradeCorridor::GrandCanalBarge,
+        specialty_name_zh: "临安西湖龙团茶",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::ChengduBrocade,
+        commodity: SupplyCommodity::StationeryScrolls,
+        macro_commodity: MacroCommodity::SuzhouSongJin,
+        ontology_finished_id: SKU_SHU_BROCADE_PAPER,
+        base_price_wen: 490,
+        corridor: TradeCorridor::HexiSilkRoad,
+        specialty_name_zh: "成都蜀锦交子纸",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::DunhuangMogao,
+        commodity: SupplyCommodity::StationeryScrolls,
+        macro_commodity: MacroCommodity::KhotanJade,
+        ontology_finished_id: SKU_DUNHUANG_LAPIS_PIGMENT,
+        base_price_wen: 1_340,
+        corridor: TradeCorridor::HexiSilkRoad,
+        specialty_name_zh: "敦煌西域青金颜料",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::LuoyangLongmen,
+        commodity: SupplyCommodity::TempleIncense,
+        macro_commodity: MacroCommodity::SilkRoadSpices,
+        ontology_finished_id: SKU_LUOYANG_PEONY_INCENSE,
+        base_price_wen: 780,
+        corridor: TradeCorridor::HexiSilkRoad,
+        specialty_name_zh: "洛阳国色牡丹香",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::YangzhouCanal,
+        commodity: SupplyCommodity::CeladonWare,
+        macro_commodity: MacroCommodity::HuaiSaltGrain,
+        ontology_finished_id: SKU_YANGZHOU_LACQUER_BOX,
+        base_price_wen: 690,
+        corridor: TradeCorridor::GrandCanalBarge,
+        specialty_name_zh: "扬州朱漆食匣",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::YanyunPass,
+        commodity: SupplyCommodity::ForgedBlades,
+        macro_commodity: MacroCommodity::RefinedSteel,
+        ontology_finished_id: 42, // sup.qingshuang_sword
+        base_price_wen: 1_850,
+        corridor: TradeCorridor::NorthernFrontier,
+        specialty_name_zh: "燕云百炼青霜剑",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::GuangzhouFanfang,
+        commodity: SupplyCommodity::SpicesSalt,
+        macro_commodity: MacroCommodity::SilkRoadSpices,
+        ontology_finished_id: SKU_MARITIME_FRANKINCENSE,
+        base_price_wen: 1_120,
+        corridor: TradeCorridor::MaritimeShibosi,
+        specialty_name_zh: "广州番坊乳香胡椒",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::TaishanAscent,
+        commodity: SupplyCommodity::MugwortHerbs,
+        macro_commodity: MacroCommodity::WinterIceTimber,
+        ontology_finished_id: SKU_MUGWORT_BATH_HERBS,
+        base_price_wen: 72,
+        corridor: TradeCorridor::NorthernFrontier,
+        specialty_name_zh: "泰山蕲州艾草浴包",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::HengshanYuelu,
+        commodity: SupplyCommodity::StationeryScrolls,
+        macro_commodity: MacroCommodity::SuzhouSongJin,
+        ontology_finished_id: 40, // sup.song_woodblock_book
+        base_price_wen: 680,
+        corridor: TradeCorridor::GrandCanalBarge,
+        specialty_name_zh: "岳麓书院宋版典籍",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::JianmenPass,
+        commodity: SupplyCommodity::WorkTunics,
+        macro_commodity: MacroCommodity::SteppeMuttonHide,
+        ontology_finished_id: SKU_WORK_TUNIC,
+        base_price_wen: 128,
+        corridor: TradeCorridor::HexiSilkRoad,
+        specialty_name_zh: "剑门蜀道青布工衣",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::BaidiThreeGorges,
+        commodity: SupplyCommodity::BambooPaper,
+        macro_commodity: MacroCommodity::WinterIceTimber,
+        ontology_finished_id: SKU_BAMBOO_PAPER,
+        base_price_wen: 28,
+        corridor: TradeCorridor::GrandCanalBarge,
+        specialty_name_zh: "白帝夔门竹筹草纸",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::JingdezhenKiln,
+        commodity: SupplyCommodity::CeladonWare,
+        macro_commodity: MacroCommodity::ImperialPorcelain,
+        ontology_finished_id: SKU_JINGDE_CELADON_CUP,
+        base_price_wen: 580,
+        corridor: TradeCorridor::GrandCanalBarge,
+        specialty_name_zh: "景德镇御窑影青盏",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::WuchangYellowCrane,
+        commodity: SupplyCommodity::MusicalLutes,
+        macro_commodity: MacroCommodity::RiverCrabFish,
+        ontology_finished_id: 36, // sup.rosewood_guzheng
+        base_price_wen: 2_100,
+        corridor: TradeCorridor::GrandCanalBarge,
+        specialty_name_zh: "武昌桐木生漆古筝",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::LushanWhiteDeer,
+        commodity: SupplyCommodity::StationeryScrolls,
+        macro_commodity: MacroCommodity::FujianTeaCakes,
+        ontology_finished_id: SKU_HUZHOU_BRUSH_INK,
+        base_price_wen: 620,
+        corridor: TradeCorridor::GrandCanalBarge,
+        specialty_name_zh: "白鹿洞湖州紫毫笔墨",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::BianheCanalLock,
+        commodity: SupplyCommodity::LampOil,
+        macro_commodity: MacroCommodity::HuaiSaltGrain,
+        ontology_finished_id: SKU_LAMP_OIL,
+        base_price_wen: 64,
+        corridor: TradeCorridor::GrandCanalBarge,
+        specialty_name_zh: "汴河官闸菜籽灯油",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::CangzhouSaltGranary,
+        commodity: SupplyCommodity::SpicesSalt,
+        macro_commodity: MacroCommodity::HuaiSaltGrain,
+        ontology_finished_id: SKU_GINGER_TEA,
+        base_price_wen: 58,
+        corridor: TradeCorridor::NorthernFrontier,
+        specialty_name_zh: "沧州御河盐茶补给",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::LuzhouTeaPost,
+        commodity: SupplyCommodity::TeaCakes,
+        macro_commodity: MacroCommodity::FujianTeaCakes,
+        ontology_finished_id: SKU_LUAN_BRICK_TEA,
+        base_price_wen: 420,
+        corridor: TradeCorridor::GrandCanalBarge,
+        specialty_name_zh: "庐州六安瓜片砖茶",
+    },
+    RegionalSpecialtySpec {
+        region: WorldRegionId::ZigongSaltWell,
+        commodity: SupplyCommodity::SpicesSalt,
+        macro_commodity: MacroCommodity::HuaiSaltGrain,
+        ontology_finished_id: SKU_ZIGONG_WELL_SALT,
+        base_price_wen: 118,
+        corridor: TradeCorridor::HexiSilkRoad,
+        specialty_name_zh: "自贡卓筒井雪盐",
+    },
+];
+
+/// Looks up the canonical regional specialty trade SKU for any of the 18 outer macro-cities
+/// (`R14..R31`) or 4 core hubs (`QingheTown`, `BianjingMetro`, `SuzhouPeachTerrace`, `QuanzhouPort`).
+pub fn regional_specialty_for(region: WorldRegionId) -> Option<&'static RegionalSpecialtySpec> {
+    REGIONAL_SPECIALTY_SPECS
+        .iter()
+        .find(|spec| spec.region == region)
 }
 
 /// Complete traceable supply-chain provenance for ANY of our `67,108,864+` `ItemDna` items!
@@ -474,6 +711,36 @@ impl EmpireTradeSupplyState {
         self.export_value_wen as i64 - self.import_value_wen as i64
     }
 
+    /// Computes dynamic scarcity-adjusted unit price in copper `wen` for `region`'s canonical
+    /// specialty SKU (`base_price_wen * price_bps[macro_commodity] / 10_000`).
+    pub fn regional_specialty_price_wen(&self, region: WorldRegionId) -> Option<u32> {
+        let spec = regional_specialty_for(region)?;
+        let mult_bps = u64::from(self.price_bps[spec.macro_commodity as usize]);
+        let price = ((u64::from(spec.base_price_wen) * mult_bps) / 10_000).max(1) as u32;
+        Some(price)
+    }
+
+    /// Computes deterministic cross-region specialty arbitrage value in copper `wen` when hauling
+    /// `origin`'s canonical specialty SKU to `dest` (`+18%` inter-corridor premium when corridors
+    /// differ, `+8%` intra-corridor haul margin, `0` when `origin == dest`).
+    pub fn regional_arbitrage_quote(
+        &self,
+        origin: WorldRegionId,
+        dest: WorldRegionId,
+    ) -> Option<(u32, &'static RegionalSpecialtySpec)> {
+        if origin == dest {
+            return None;
+        }
+        let spec = regional_specialty_for(origin)?;
+        let origin_price = self.regional_specialty_price_wen(origin)?;
+        let cross_corridor = regional_specialty_for(dest)
+            .map(|d| d.corridor != spec.corridor)
+            .unwrap_or(true);
+        let spread_bps: u64 = if cross_corridor { 1_800 } else { 800 };
+        let margin = ((u64::from(origin_price) * spread_bps) / 10_000).max(4) as u32;
+        Some((margin, spec))
+    }
+
     pub fn write_hash(&self, h: &mut StateHasher) {
         h.u64(self.import_value_wen);
         h.u64(self.export_value_wen);
@@ -529,5 +796,73 @@ mod tests {
         assert!(trade.commercial_tax_treasury_wen > 1_260);
         prev_xixia_price = trade.price_bps[MacroCommodity::XixiaColdIron as usize];
         assert!((6_500..=21_000).contains(&prev_xixia_price));
+    }
+
+    #[test]
+    fn w9_regional_specialty_specs_cover_all_18_outer_cities_and_4_hubs_with_valid_ontology_skus() {
+        use jianghu_core::ontology::{FINISHED_SUPPLY_COUNT, finished_supply_by_id};
+
+        assert_eq!(REGIONAL_SPECIALTY_SPECS.len(), 22);
+        let expected_regions = [
+            // 4 core hubs
+            WorldRegionId::QingheTown,
+            WorldRegionId::BianjingMetro,
+            WorldRegionId::SuzhouPeachTerrace,
+            WorldRegionId::QuanzhouPort,
+            // 18 outer macro-cities (R14..R31)
+            WorldRegionId::LinanWestLake,
+            WorldRegionId::ChengduBrocade,
+            WorldRegionId::DunhuangMogao,
+            WorldRegionId::LuoyangLongmen,
+            WorldRegionId::YangzhouCanal,
+            WorldRegionId::YanyunPass,
+            WorldRegionId::GuangzhouFanfang,
+            WorldRegionId::TaishanAscent,
+            WorldRegionId::HengshanYuelu,
+            WorldRegionId::JianmenPass,
+            WorldRegionId::BaidiThreeGorges,
+            WorldRegionId::JingdezhenKiln,
+            WorldRegionId::WuchangYellowCrane,
+            WorldRegionId::LushanWhiteDeer,
+            WorldRegionId::BianheCanalLock,
+            WorldRegionId::CangzhouSaltGranary,
+            WorldRegionId::LuzhouTeaPost,
+            WorldRegionId::ZigongSaltWell,
+        ];
+        assert_eq!(expected_regions.len(), REGIONAL_SPECIALTY_SPEC_COUNT);
+
+        let trade = EmpireTradeSupplyState::new();
+        for &reg in &expected_regions {
+            let spec = regional_specialty_for(reg)
+                .unwrap_or_else(|| panic!("missing RegionalSpecialtySpec for {reg:?}"));
+            assert_eq!(spec.region, reg);
+            assert!(
+                usize::from(spec.ontology_finished_id) < FINISHED_SUPPLY_COUNT,
+                "invalid ontology SKU {} for {reg:?}",
+                spec.ontology_finished_id
+            );
+            assert!(finished_supply_by_id(spec.ontology_finished_id).is_some());
+            assert!(spec.base_price_wen > 0);
+            assert!(!spec.specialty_name_zh.is_empty());
+            let dyn_price = trade
+                .regional_specialty_price_wen(reg)
+                .expect("dynamic price");
+            assert!(dyn_price > 0);
+        }
+
+        // Cross-corridor arbitrage margin > intra-corridor margin for same origin!
+        let (cross_margin, spec) = trade
+            .regional_arbitrage_quote(WorldRegionId::JingdezhenKiln, WorldRegionId::DunhuangMogao)
+            .expect("cross-corridor quote");
+        let (intra_margin, _) = trade
+            .regional_arbitrage_quote(WorldRegionId::JingdezhenKiln, WorldRegionId::YangzhouCanal)
+            .expect("intra-corridor quote");
+        assert_eq!(spec.commodity, SupplyCommodity::CeladonWare);
+        assert!(cross_margin > intra_margin);
+        assert!(
+            trade
+                .regional_arbitrage_quote(WorldRegionId::QingheTown, WorldRegionId::QingheTown)
+                .is_none()
+        );
     }
 }

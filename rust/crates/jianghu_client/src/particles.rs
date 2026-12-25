@@ -13,6 +13,7 @@
 
 use crate::{FrameSimDelta, SimRes, actors::m, textures::ProceduralTextures};
 use bevy::{light::NotShadowCaster, prelude::*};
+use jianghu_core::sku_fx::SkuVfxClass;
 use jianghu_sim::{SimVfxKind, SkillFieldKind};
 use std::f32::consts::{FRAC_PI_2, TAU};
 
@@ -125,6 +126,418 @@ impl ParticlePool {
             active: true,
             ..slot_data
         };
+    }
+
+    /// Wave-10 (`M118`): Emits restrained, diegetic Northern Song particles into the zero-churn
+    /// `1,440`-slot pool for ALL `14` [`SkuVfxClass`] archetypes (keeping HDR/counts calibrated so
+    /// `blown_rgb245` stays `<= 0.15%` and 40 autonomous residents never starve combat pools).
+    #[allow(clippy::too_many_lines)]
+    pub fn burst_for_sku_vfx(
+        &mut self,
+        kind: SkuVfxClass,
+        pos: Vec3,
+        yaw_rad: f32,
+        intensity_bps: u16,
+    ) {
+        let scale_mul = (f32::from(intensity_bps) / 8_500.0).clamp(0.65, 1.15);
+        let fwd = Vec3::new(yaw_rad.cos(), 0.0, yaw_rad.sin());
+        match kind {
+            SkuVfxClass::HotSteamCurl => {
+                for _ in 0..6 {
+                    let a = self.range(0.0, TAU);
+                    let rad = self.range(0.02, 0.14);
+                    let slot = ParticleSlot {
+                        kind: ParticleKind::DustSmoke,
+                        pos: pos + Vec3::new(a.cos() * rad, self.range(0.02, 0.12), a.sin() * rad),
+                        vel: Vec3::new(
+                            a.cos() * self.range(0.04, 0.14),
+                            self.range(0.32, 0.62) * scale_mul,
+                            a.sin() * self.range(0.04, 0.14),
+                        ),
+                        gravity: 0.25,
+                        drag: 0.94,
+                        curl_amp: 0.55,
+                        lifetime: self.range(0.65, 1.15),
+                        size_start: Vec2::splat(self.range(0.08, 0.14) * scale_mul),
+                        size_end: Vec2::splat(self.range(0.18, 0.28) * scale_mul),
+                        spin: self.range(-1.4, 1.4),
+                        roll: self.range(0.0, TAU),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SkuVfxClass::ChilledFrostVapor => {
+                for _ in 0..5 {
+                    let a = self.range(0.0, TAU);
+                    let rad = self.range(0.03, 0.16);
+                    let slot = ParticleSlot {
+                        kind: ParticleKind::FrostMist,
+                        pos: pos + Vec3::new(a.cos() * rad, self.range(0.02, 0.10), a.sin() * rad),
+                        vel: Vec3::new(
+                            a.cos() * self.range(0.08, 0.22),
+                            self.range(-0.18, 0.08),
+                            a.sin() * self.range(0.08, 0.22),
+                        ),
+                        gravity: -0.35,
+                        drag: 0.92,
+                        curl_amp: 0.45,
+                        lifetime: self.range(0.55, 0.95),
+                        size_start: Vec2::splat(self.range(0.09, 0.15) * scale_mul),
+                        size_end: Vec2::splat(self.range(0.18, 0.26) * scale_mul),
+                        roll: self.range(0.0, TAU),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+                for _ in 0..2 {
+                    let a = self.range(0.0, TAU);
+                    let slot = ParticleSlot {
+                        kind: ParticleKind::FrostCrystal,
+                        pos: pos + Vec3::new(a.cos() * 0.08, 0.06, a.sin() * 0.08),
+                        vel: Vec3::new(a.cos() * 0.35, self.range(0.20, 0.55), a.sin() * 0.35),
+                        gravity: -1.6,
+                        drag: 0.95,
+                        lifetime: self.range(0.35, 0.60),
+                        size_start: Vec2::splat(0.065 * scale_mul),
+                        size_end: Vec2::splat(0.02),
+                        spin: self.range(-3.0, 3.0),
+                        roll: self.range(0.0, TAU),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SkuVfxClass::HerbalJadeMist => {
+                for i in 0..7 {
+                    let a = self.range(0.0, TAU);
+                    let rad = self.range(0.04, 0.20);
+                    let slot = ParticleSlot {
+                        kind: if i % 2 == 0 {
+                            ParticleKind::JadePetal
+                        } else {
+                            ParticleKind::FrostMist
+                        },
+                        pos: pos + Vec3::new(a.cos() * rad, self.range(0.02, 0.16), a.sin() * rad),
+                        vel: Vec3::new(
+                            a.cos() * 0.12,
+                            self.range(0.24, 0.52) * scale_mul,
+                            a.sin() * 0.12,
+                        ),
+                        gravity: 0.18,
+                        drag: 0.94,
+                        swirl_center: Vec2::new(pos.x, pos.z),
+                        swirl_omega: 1.8,
+                        curl_amp: 0.45,
+                        lifetime: self.range(0.65, 1.15),
+                        size_start: Vec2::splat(self.range(0.07, 0.13) * scale_mul),
+                        size_end: Vec2::splat(self.range(0.14, 0.22) * scale_mul),
+                        spin: self.range(-2.2, 2.2),
+                        roll: self.range(0.0, TAU),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SkuVfxClass::BathSteamCloud => {
+                for i in 0..8 {
+                    let a = self.range(0.0, TAU);
+                    let rad = self.range(0.06, 0.28);
+                    let slot = ParticleSlot {
+                        kind: if i < 6 {
+                            ParticleKind::DustSmoke
+                        } else {
+                            ParticleKind::JadePetal
+                        },
+                        pos: pos + Vec3::new(a.cos() * rad, self.range(-0.04, 0.14), a.sin() * rad),
+                        vel: Vec3::new(
+                            a.cos() * self.range(0.05, 0.16),
+                            self.range(0.28, 0.58) * scale_mul,
+                            a.sin() * self.range(0.05, 0.16),
+                        ),
+                        gravity: 0.28,
+                        drag: 0.94,
+                        curl_amp: 0.60,
+                        lifetime: self.range(0.80, 1.35),
+                        size_start: Vec2::splat(self.range(0.11, 0.18) * scale_mul),
+                        size_end: Vec2::splat(self.range(0.24, 0.34) * scale_mul),
+                        spin: self.range(-1.2, 1.2),
+                        roll: self.range(0.0, TAU),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SkuVfxClass::IncenseSmokeRibbon => {
+                for i in 0..7 {
+                    let frac = i as f32 / 7.0;
+                    let a = frac * TAU;
+                    let slot = ParticleSlot {
+                        kind: if i % 3 == 0 {
+                            ParticleKind::InkSmoke
+                        } else {
+                            ParticleKind::DustSmoke
+                        },
+                        pos: pos + Vec3::new(a.cos() * 0.03, frac * 0.22, a.sin() * 0.03),
+                        vel: Vec3::new(
+                            a.cos() * 0.04,
+                            self.range(0.36, 0.58) * scale_mul,
+                            a.sin() * 0.04,
+                        ),
+                        gravity: 0.20,
+                        drag: 0.95,
+                        swirl_center: Vec2::new(pos.x, pos.z),
+                        swirl_omega: 2.4,
+                        curl_amp: 0.38,
+                        lifetime: self.range(0.85, 1.45),
+                        size_start: Vec2::splat(0.055 * scale_mul),
+                        size_end: Vec2::splat(0.16 * scale_mul),
+                        spin: self.range(-1.5, 1.5),
+                        roll: self.range(0.0, TAU),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SkuVfxClass::WarmLampEmber => {
+                for i in 0..5 {
+                    let a = self.range(0.0, TAU);
+                    let slot = ParticleSlot {
+                        kind: if i == 0 {
+                            ParticleKind::FlameTongue
+                        } else {
+                            ParticleKind::EmberSpark
+                        },
+                        pos: pos
+                            + Vec3::new(a.cos() * 0.04, self.range(0.04, 0.14), a.sin() * 0.04),
+                        vel: Vec3::new(a.cos() * 0.09, self.range(0.28, 0.55), a.sin() * 0.09),
+                        gravity: 0.20,
+                        drag: 0.94,
+                        curl_amp: 0.40,
+                        lifetime: self.range(0.45, 0.85),
+                        size_start: Vec2::splat(self.range(0.045, 0.085) * scale_mul),
+                        size_end: Vec2::splat(0.015),
+                        roll: self.range(0.0, TAU),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SkuVfxClass::SilkPetalShimmer => {
+                for i in 0..6 {
+                    let a = self.range(0.0, TAU);
+                    let rad = self.range(0.06, 0.24);
+                    let slot = ParticleSlot {
+                        kind: if i < 4 {
+                            ParticleKind::BlossomPetal
+                        } else {
+                            ParticleKind::GoldFlare
+                        },
+                        pos: pos + Vec3::new(a.cos() * rad, self.range(-0.04, 0.22), a.sin() * rad),
+                        vel: Vec3::new(a.cos() * 0.22, self.range(0.10, 0.34), a.sin() * 0.22),
+                        gravity: -0.45,
+                        drag: 0.92,
+                        curl_amp: 0.55,
+                        lifetime: self.range(0.65, 1.15),
+                        size_start: Vec2::splat(self.range(0.065, 0.11) * scale_mul),
+                        size_end: Vec2::splat(0.025),
+                        spin: self.range(-3.6, 3.6),
+                        roll: self.range(0.0, TAU),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SkuVfxClass::KilnForgeSparks => {
+                for i in 0..9 {
+                    let a = self.range(0.0, TAU);
+                    let spd = self.range(1.1, 2.8) * scale_mul;
+                    let slot = ParticleSlot {
+                        kind: if i < 7 {
+                            ParticleKind::EmberSpark
+                        } else {
+                            ParticleKind::FlameTongue
+                        },
+                        pos: pos + Vec3::new(a.cos() * 0.05, self.range(0.0, 0.10), a.sin() * 0.05),
+                        vel: Vec3::new(a.cos() * spd, self.range(1.2, 2.8), a.sin() * spd)
+                            + fwd * 0.45,
+                        gravity: -9.5,
+                        drag: 0.96,
+                        restitution: 0.48,
+                        lifetime: self.range(0.32, 0.68),
+                        size_start: Vec2::new(self.range(0.09, 0.16), 0.032) * scale_mul,
+                        size_end: Vec2::new(0.02, 0.01),
+                        stretch_vel: true,
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SkuVfxClass::GoldCopperGlint => {
+                for i in 0..6 {
+                    let a = self.range(0.0, TAU);
+                    let slot = ParticleSlot {
+                        kind: if i % 2 == 0 {
+                            ParticleKind::GoldFlare
+                        } else {
+                            ParticleKind::EmberSpark
+                        },
+                        pos: pos
+                            + Vec3::new(a.cos() * 0.08, self.range(0.02, 0.14), a.sin() * 0.08),
+                        vel: Vec3::new(
+                            a.cos() * self.range(0.25, 0.65),
+                            self.range(0.65, 1.35) * scale_mul,
+                            a.sin() * self.range(0.25, 0.65),
+                        ),
+                        gravity: -3.2,
+                        drag: 0.94,
+                        lifetime: self.range(0.38, 0.72),
+                        size_start: Vec2::splat(self.range(0.065, 0.11) * scale_mul),
+                        size_end: Vec2::splat(0.018),
+                        spin: self.range(-4.0, 4.0),
+                        roll: self.range(0.0, TAU),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SkuVfxClass::InkWashMotes => {
+                for i in 0..7 {
+                    let a = self.range(0.0, TAU);
+                    let rad = self.range(0.04, 0.22);
+                    let slot = ParticleSlot {
+                        kind: if i < 5 {
+                            ParticleKind::InkSmoke
+                        } else {
+                            ParticleKind::AzureDragonScale
+                        },
+                        pos: pos + Vec3::new(a.cos() * rad, self.range(0.02, 0.18), a.sin() * rad),
+                        vel: Vec3::new(a.cos() * 0.18, self.range(0.18, 0.45), a.sin() * 0.18),
+                        gravity: 0.08,
+                        drag: 0.93,
+                        swirl_center: Vec2::new(pos.x, pos.z),
+                        swirl_omega: 1.6,
+                        curl_amp: 0.50,
+                        lifetime: self.range(0.65, 1.15),
+                        size_start: Vec2::splat(self.range(0.07, 0.13) * scale_mul),
+                        size_end: Vec2::splat(self.range(0.14, 0.22) * scale_mul),
+                        spin: self.range(-2.0, 2.0),
+                        roll: self.range(0.0, TAU),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SkuVfxClass::AcousticInkRipple => {
+                for i in 0..8 {
+                    let a = (i as f32 / 8.0) * TAU;
+                    let slot = ParticleSlot {
+                        kind: if i % 2 == 0 {
+                            ParticleKind::InkSmoke
+                        } else {
+                            ParticleKind::JadePetal
+                        },
+                        pos: pos + Vec3::new(a.cos() * 0.12, 0.04, a.sin() * 0.12),
+                        vel: Vec3::new(a.cos() * 0.65, 0.12, a.sin() * 0.65) * scale_mul,
+                        gravity: 0.0,
+                        drag: 0.91,
+                        lifetime: self.range(0.55, 0.95),
+                        size_start: Vec2::splat(0.085 * scale_mul),
+                        size_end: Vec2::splat(0.17 * scale_mul),
+                        roll: a,
+                        ground_flat: true,
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SkuVfxClass::WaterSplashDroplets => {
+                for i in 0..8 {
+                    let a = self.range(0.0, TAU);
+                    let spd = self.range(0.55, 1.45) * scale_mul;
+                    let slot = ParticleSlot {
+                        kind: if i < 5 {
+                            ParticleKind::FrostMist
+                        } else {
+                            ParticleKind::FrostCrystal
+                        },
+                        pos: pos + Vec3::new(a.cos() * 0.06, 0.02, a.sin() * 0.06),
+                        vel: Vec3::new(a.cos() * spd, self.range(0.95, 2.1), a.sin() * spd),
+                        gravity: -8.8,
+                        drag: 0.95,
+                        restitution: 0.20,
+                        lifetime: self.range(0.32, 0.62),
+                        size_start: Vec2::splat(self.range(0.055, 0.095) * scale_mul),
+                        size_end: Vec2::splat(0.018),
+                        roll: self.range(0.0, TAU),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SkuVfxClass::PaperLeafFlutter => {
+                for i in 0..6 {
+                    let a = self.range(0.0, TAU);
+                    let rad = self.range(0.05, 0.22);
+                    let slot = ParticleSlot {
+                        kind: if i % 2 == 0 {
+                            ParticleKind::JadePetal
+                        } else {
+                            ParticleKind::BlossomPetal
+                        },
+                        pos: pos + Vec3::new(a.cos() * rad, self.range(0.04, 0.22), a.sin() * rad),
+                        vel: Vec3::new(a.cos() * 0.30, self.range(0.16, 0.42), a.sin() * 0.30),
+                        gravity: -0.75,
+                        drag: 0.90,
+                        curl_amp: 0.70,
+                        lifetime: self.range(0.70, 1.20),
+                        size_start: Vec2::splat(self.range(0.065, 0.105) * scale_mul),
+                        size_end: Vec2::splat(0.035),
+                        spin: self.range(-4.5, 4.5),
+                        roll: self.range(0.0, TAU),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            SkuVfxClass::FlourDustPuff => {
+                for _ in 0..7 {
+                    let a = self.range(0.0, TAU);
+                    let spd = self.range(0.35, 0.85) * scale_mul;
+                    let slot = ParticleSlot {
+                        kind: ParticleKind::DustSmoke,
+                        pos: pos + Vec3::new(a.cos() * 0.06, self.range(0.0, 0.08), a.sin() * 0.06),
+                        vel: Vec3::new(a.cos() * spd, self.range(0.12, 0.36), a.sin() * spd),
+                        gravity: -0.35,
+                        drag: 0.88,
+                        curl_amp: 0.35,
+                        lifetime: self.range(0.55, 1.00),
+                        size_start: Vec2::splat(self.range(0.09, 0.14) * scale_mul),
+                        size_end: Vec2::splat(self.range(0.20, 0.30) * scale_mul),
+                        spin: self.range(-1.8, 1.8),
+                        roll: self.range(0.0, TAU),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+        }
+    }
+
+    /// Number of currently active particle slots (useful for telemetry & unit tests).
+    #[cfg(test)]
+    pub fn active_count(&self) -> usize {
+        self.slots.iter().filter(|s| s.active).count()
+    }
+
+    #[cfg(test)]
+    pub fn headless_default() -> Self {
+        Self {
+            slots: vec![ParticleSlot::default(); MAX_PARTICLES],
+            cursor: 0,
+            seed: 0x243f_6a88_85a3_08d3,
+            materials: std::array::from_fn(|_| Handle::default()),
+        }
     }
 
     /// Dispatches rich multi-layer particle bursts matched to each `SimVfxKind` + M35 hyperbolic
@@ -1999,6 +2412,40 @@ pub fn tick_particle_pool(
         let desired = &pool.materials[s.kind as usize];
         if mat_h.0 != *desired {
             mat_h.0 = desired.clone();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn w10_particle_pool_burst_for_all_14_sku_vfx_classes() {
+        let mut pool = ParticlePool::headless_default();
+        assert_eq!(pool.active_count(), 0);
+        let mut prev_cursor = 0usize;
+        for (idx, &vfx_class) in SkuVfxClass::ALL.iter().enumerate() {
+            let pos = Vec3::new(idx as f32 * 1.5, 1.15, 2.0);
+            pool.burst_for_sku_vfx(vfx_class, pos, idx as f32 * 0.4, 8_200);
+            let emitted = pool.cursor - prev_cursor;
+            assert!(
+                (4..=12).contains(&emitted),
+                "{vfx_class:?} should emit a restrained 4..=12 particle burst (got {emitted})"
+            );
+            prev_cursor = pool.cursor;
+        }
+        assert!(pool.active_count() >= 14 * 4 && pool.active_count() <= MAX_PARTICLES);
+        for slot in pool.slots.iter().filter(|s| s.active) {
+            assert!(
+                slot.pos.is_finite()
+                    && slot.vel.is_finite()
+                    && slot.lifetime > 0.20
+                    && slot.size_start.x > 0.0
+                    && slot.size_start.x <= 0.40,
+                "SKU VFX particle slot must be finite and restrained (size={:?})",
+                slot.size_start
+            );
         }
     }
 }

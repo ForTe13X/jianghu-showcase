@@ -24,7 +24,12 @@ pub struct SolidBox2dMm {
 }
 
 pub const PROVENANCE_LEDGER_CAP: usize = 32;
-pub const MAX_ACTIVE_CBF_CONSTRAINTS: usize = 8;
+pub const MAX_ACTIVE_CBF_CONSTRAINTS: usize = 12;
+/// Reserved active-set slots guaranteed for solid building/stall wall CBF boxes so dense
+/// pedestrian neighbors can never crowd out wall safety barriers (`W10-2`).
+pub const RESERVED_WALL_SLOTS: usize = 4;
+/// Maximum pedestrian/horse neighbor constraints (`8`), leaving `4` guaranteed wall slots.
+const MAX_NEIGHBOR_CBF_SLOTS: usize = MAX_ACTIVE_CBF_CONSTRAINTS - RESERVED_WALL_SLOTS;
 
 /// Integer square root (`floor(sqrt(n))`) for exact millimeter Euclidean norms without floats.
 #[inline]
@@ -101,6 +106,8 @@ pub struct AegisCrowdMetrics {
     pub cbf_interventions_total: u64,
     pub wall_vetoes_total: u64,
     pub ssm_yields_total: u64,
+    /// Wave-10 (`M118`): Predictive pure-integer RVO/TTC (`tau = 1_500 ms`) right-hand lateral yields.
+    pub rvo_yields_total: u64,
     pub min_pair_clearance_mm: i32,
     pub los_verified_sightings: u32,
     pub los_blocked_false_reports: u32,
@@ -119,6 +126,8 @@ impl AegisCrowdShield {
     pub const DOORWAY_PERSONAL_SPACE_MM: i32 = 680;
     /// Reaction/stopping lookahead horizon in milliseconds (`240 ms`).
     pub const SSM_REACT_MS: i64 = 240;
+    /// Wave-10 (`M118`): Predictive RVO / Time-to-Collision lookahead horizon (`1_500 ms`).
+    pub const RVO_TTC_HORIZON_MS: i64 = 1_500;
 
     /// Projects `(desire_vx, desire_vz)` onto the intersection of up to 8 moving-pedestrian SSM
     /// and solid building/stall wall CBF half-spaces over 4 joint active-set passes.
@@ -140,15 +149,16 @@ impl AegisCrowdShield {
             desire_vz_mm,
             max_speed_mm,
             Self::PERSONAL_SPACE_MM,
+            false,
             neighbors,
             solid_walls,
             metrics,
         )
     }
 
-    /// Wave-7 (`L8`) doorway-aware CBF projection relaxing personal space from `820 mm` down to
-    /// `680 mm` (`2 × BODY_RADIUS_MM`) inside doorway thresholds so entering/exiting residents
-    /// smoothly pass each other through `>= 1,400 mm` Song doorways without deadlocking.
+    /// Wave-7 (`L8`) / Wave-10 (`M118`) doorway-aware CBF + predictive RVO/TTC (`tau = 1_500 ms`)
+    /// projection relaxing personal space from `820 mm` down to `680 mm` (`2 × BODY_RADIUS_MM`)
+    /// inside doorway thresholds while applying asymmetric Y-up right-hand passing outside narrow jams.
     #[allow(clippy::too_many_arguments)]
     pub fn project_safe_velocity_doorway_aware(
         ax_mm: i32,
@@ -173,6 +183,7 @@ impl AegisCrowdShield {
             desire_vz_mm,
             max_speed_mm,
             personal_space,
+            !in_doorway,
             neighbors,
             solid_walls,
             metrics,
@@ -187,18 +198,25 @@ impl AegisCrowdShield {
         desire_vz_mm: i32,
         max_speed_mm: i32,
         personal_space_mm: i32,
+        enable_rvo: bool,
         neighbors: &[NeighborPedestrian],
         solid_walls: &[SolidBox2dMm],
         metrics: &mut AegisCrowdMetrics,
     ) -> SafeCrowdVelocity {
         let mut constraints = [HalfSpaceCbf::default(); MAX_ACTIVE_CBF_CONSTRAINTS];
         let mut c_len = 0usize;
+        let mut rvo_delta_vx: i64 = 0;
+        let mut rvo_delta_vz: i64 = 0;
+        let mut rvo_yielded = false;
 
-        // 1. Moving-pedestrian & Warhorse/Hero ISO/TS 15066 Speed & Separation Monitoring (`SSM`) half-spaces
+        let des_spd2 = (i64::from(desire_vx_mm) * i64::from(desire_vx_mm)
+            + i64::from(desire_vz_mm) * i64::from(desire_vz_mm)) as u64;
+        let des_spd = isqrt_u64(des_spd2) as i64;
+
+        // 1. Moving-pedestrian & Warhorse/Hero ISO/TS 15066 SSM half-spaces + predictive RVO/TTC
+        //    (`tau = 1_500 ms`) right-hand passing yield (strictly capped at `MAX_NEIGHBOR_CBF_SLOTS`
+        //    so `RESERVED_WALL_SLOTS = 4` wall barriers can NEVER be crowded out!).
         for nb in neighbors {
-            if c_len >= MAX_ACTIVE_CBF_CONSTRAINTS {
-                break;
-            }
             let rx = i64::from(ax_mm - nb.x_mm);
             let rz = i64::from(az_mm - nb.z_mm);
             let d2 = (rx * rx + rz * rz) as u64;
@@ -208,7 +226,7 @@ impl AegisCrowdShield {
             } else if extra_r > 0 {
                 4_200
             } else {
-                2_400
+                2_800
             };
             if d2 == 0 || d2 > (detect_r * detect_r) as u64 {
                 continue;
@@ -220,6 +238,9 @@ impl AegisCrowdShield {
             }
 
             if extra_r > 0 {
+                if c_len >= MAX_NEIGHBOR_CBF_SLOTS {
+                    continue;
+                }
                 let nb_spd2 = (i64::from(nb.vx_mm) * i64::from(nb.vx_mm)
                     + i64::from(nb.vz_mm) * i64::from(nb.vz_mm))
                     as u64;
@@ -272,12 +293,9 @@ impl AegisCrowdShield {
                             is_wall: false,
                         };
                         c_len += 1;
-                        if c_len >= MAX_ACTIVE_CBF_CONSTRAINTS {
-                            break;
-                        }
                     }
                 }
-                if dist < safe_corridor + 320 {
+                if c_len < MAX_NEIGHBOR_CBF_SLOTS && dist < safe_corridor + 320 {
                     let nx_q14 = ((rx * 16_384) / dist) as i32;
                     let nz_q14 = ((rz * 16_384) / dist) as i32;
                     let nb_vn = (i64::from(nb.vx_mm) * i64::from(nx_q14)
@@ -294,6 +312,74 @@ impl AegisCrowdShield {
                     };
                     c_len += 1;
                 }
+                continue;
+            }
+
+            // Wave-10 (`M118`) Pure-Integer RVO / TTC (`tau = 1_500 ms`) Predictive Lateral Yield:
+            // Detects oncoming, crossing, or stationary closing pairs up to 1.5 s ahead and applies
+            // an asymmetric Y-up right-hand passing deflection (`(-dz, +dx)`) before hard contact.
+            // Same-direction following (e.g. companions trailing the hero or a street queue) stays
+            // smoothly in lane under SSM spacing without swerving sideways off narrow piers!
+            if enable_rvo && des_spd >= 350 && dist > i64::from(personal_space_mm) / 2 {
+                let nb_spd2 = (i64::from(nb.vx_mm) * i64::from(nb.vx_mm)
+                    + i64::from(nb.vz_mm) * i64::from(nb.vz_mm))
+                    as u64;
+                let dir_dot = i64::from(desire_vx_mm) * i64::from(nb.vx_mm)
+                    + i64::from(desire_vz_mm) * i64::from(nb.vz_mm);
+                let same_dir_follow = nb_spd2 >= 300 * 300 && dir_dot > 0;
+                let rvx = i64::from(desire_vx_mm - nb.vx_mm);
+                let rvz = i64::from(desire_vz_mm - nb.vz_mm);
+                let rv_sq = rvx * rvx + rvz * rvz;
+                let dot_p_rv = rx * rvx + rz * rvz;
+                // Negative `p · rv` means `(self - nb)` is shrinking (closing pair).
+                if !same_dir_follow && rv_sq >= 250 * 250 && dot_p_rv < 0 {
+                    let t_ca_ms = ((-dot_p_rv) * 1_000 / rv_sq).clamp(1, Self::RVO_TTC_HORIZON_MS);
+                    let cx = rx + (rvx * t_ca_ms) / 1_000;
+                    let cz = rz + (rvz * t_ca_ms) / 1_000;
+                    let c_dist2 = cx * cx + cz * cz;
+                    let r_comb = i64::from(personal_space_mm) + 100;
+                    if c_dist2 < r_comb * r_comb {
+                        let fx_q14 = (i64::from(desire_vx_mm) * 16_384) / des_spd;
+                        let fz_q14 = (i64::from(desire_vz_mm) * 16_384) / des_spd;
+                        // Y-up right-hand perpendicular: `(-fz, +fx)` (aligned with `site_nav` lanes!)
+                        let right_x_q14 = -fz_q14;
+                        let right_z_q14 = fx_q14;
+                        // Neighbor's lateral signed offset on our right-hand axis (`(nb - self) · right`)
+                        let nb_right_mm = ((-rx) * right_x_q14 + (-rz) * right_z_q14) / 16_384;
+                        let head_on = i64::from(desire_vx_mm) * i64::from(nb.vx_mm)
+                            + i64::from(desire_vz_mm) * i64::from(nb.vz_mm)
+                            < 0;
+                        // Asymmetric right-hand passing rule (`+cross` bias): always pass RIGHT when
+                        // head-on or when neighbor is centered/left; step left only if a perpendicular
+                        // neighbor is already well to our right or a wall blocks our right flank.
+                        let mut side_sign: i64 = if head_on || nb_right_mm <= 220 { 1 } else { -1 };
+                        let flank_blocked = |s: i64| {
+                            let tx = ax_mm + ((right_x_q14 * s * 850) / 16_384) as i32;
+                            let tz = az_mm + ((right_z_q14 * s * 850) / 16_384) as i32;
+                            solid_walls.iter().any(|w| {
+                                tx >= w.min_x_mm - 380
+                                    && tx <= w.max_x_mm + 380
+                                    && tz >= w.min_z_mm - 380
+                                    && tz <= w.max_z_mm + 380
+                            })
+                        };
+                        if flank_blocked(side_sign) && !flank_blocked(-side_sign) {
+                            side_sign = -side_sign;
+                        }
+                        let urgency_bps = ((Self::RVO_TTC_HORIZON_MS - t_ca_ms) * 10_000
+                            / Self::RVO_TTC_HORIZON_MS)
+                            .clamp(2_000, 10_000);
+                        let yield_spd = ((i64::from(max_speed_mm).min(2_600) * 32) / 100
+                            * urgency_bps)
+                            / 10_000;
+                        rvo_delta_vx += (right_x_q14 * side_sign * yield_spd) / 16_384;
+                        rvo_delta_vz += (right_z_q14 * side_sign * yield_spd) / 16_384;
+                        rvo_yielded = true;
+                    }
+                }
+            }
+
+            if c_len >= MAX_NEIGHBOR_CBF_SLOTS {
                 continue;
             }
 
@@ -366,12 +452,27 @@ impl AegisCrowdShield {
             c_len += 1;
         }
 
-        // 3. 4-pass Joint Active-Set Half-Space Projection (with subtle right-hand lane-clearing bias!)
+        // 3. Apply bounded predictive RVO/TTC lateral yield BEFORE 4-pass Joint Active-Set CBF so
+        //    wall barriers and SSM half-spaces strictly govern the final safe velocity!
         let mut vx = desire_vx_mm;
         let mut vz = desire_vz_mm;
         let mut intervened = false;
         let mut wall_vetoed = false;
         let mut ssm_yielded = false;
+
+        if rvo_yielded {
+            let rvo_cap = (max_speed_mm / 3).clamp(320, 920);
+            let rvo_sq = (rvo_delta_vx * rvo_delta_vx + rvo_delta_vz * rvo_delta_vz) as u64;
+            if rvo_sq > (rvo_cap as u64) * (rvo_cap as u64) {
+                let rvo_norm = isqrt_u64(rvo_sq).max(1) as i64;
+                rvo_delta_vx = (rvo_delta_vx * i64::from(rvo_cap)) / rvo_norm;
+                rvo_delta_vz = (rvo_delta_vz * i64::from(rvo_cap)) / rvo_norm;
+            }
+            vx = vx.saturating_add(rvo_delta_vx as i32);
+            vz = vz.saturating_add(rvo_delta_vz as i32);
+            intervened = true;
+            metrics.rvo_yields_total = metrics.rvo_yields_total.saturating_add(1);
+        }
 
         for _pass in 0..4 {
             for c in constraints.iter().take(c_len) {
@@ -383,10 +484,24 @@ impl AegisCrowdShield {
                     vx += ((deficit * i64::from(c.nx_q14)) / 16_384) as i32;
                     vz += ((deficit * i64::from(c.nz_q14)) / 16_384) as i32;
                     if !c.is_wall {
-                        // Gentle right-hand lane-clearing tangent (`(-nz, nx) * 0.22`) eliminates deadlocks!
-                        let lat = (deficit * 22) / 100;
-                        vx += ((lat * i64::from(-c.nz_q14)) / 16_384) as i32;
-                        vz += ((lat * i64::from(c.nx_q14)) / 16_384) as i32;
+                        // Asymmetric lane-clearing tangent eliminates head-on deadlocks!
+                        let (lat_x, lat_z) = if enable_rvo {
+                            // Y-up right-hand tangent aligned with RVO & `site_nav` portal lanes
+                            let lat = (deficit * 24) / 100;
+                            (
+                                ((lat * i64::from(c.nz_q14)) / 16_384) as i32,
+                                ((lat * i64::from(-c.nx_q14)) / 16_384) as i32,
+                            )
+                        } else {
+                            // Preserve exact `companion_squad` causeway/pier escort equilibrium
+                            let lat = (deficit * 22) / 100;
+                            (
+                                ((lat * i64::from(-c.nz_q14)) / 16_384) as i32,
+                                ((lat * i64::from(c.nx_q14)) / 16_384) as i32,
+                            )
+                        };
+                        vx += lat_x;
+                        vz += lat_z;
                         ssm_yielded = true;
                     } else {
                         wall_vetoed = true;
@@ -846,5 +961,80 @@ mod tests {
                 b
             );
         }
+    }
+
+    #[test]
+    fn w10_aegis_reserves_4_wall_slots_and_applies_rvo_ttc_right_hand_yield() {
+        assert_eq!(MAX_ACTIVE_CBF_CONSTRAINTS, 12);
+        assert_eq!(RESERVED_WALL_SLOTS, 4);
+
+        // 1. Even with 10 close pedestrian neighbors (> MAX_NEIGHBOR_CBF_SLOTS = 8), a south wall
+        //    still gets a reserved CBF slot and strictly vetoes plunging into the wall!
+        let mut metrics = AegisCrowdMetrics::default();
+        let crowded: Vec<NeighborPedestrian> = (0..10)
+            .map(|k| NeighborPedestrian {
+                x_mm: -1_000 + k * 220,
+                z_mm: 780 + (k % 2) * 160,
+                vx_mm: 0,
+                vz_mm: -800,
+                extra_radius_mm: 0,
+            })
+            .collect();
+        let wall = [SolidBox2dMm {
+            min_x_mm: -4_000,
+            max_x_mm: 4_000,
+            min_z_mm: -1_500,
+            max_z_mm: -480,
+        }];
+        let safe = AegisCrowdShield::project_safe_velocity(
+            0,
+            0,
+            0,
+            -1_400,
+            2_200,
+            &crowded,
+            &wall,
+            &mut metrics,
+        );
+        assert!(
+            safe.wall_vetoed(),
+            "reserved wall slot must never be crowded out by 10 neighbors"
+        );
+        assert!(
+            safe.vz_mm() >= -150,
+            "wall barrier must prevent south wall intrusion, got vz={}",
+            safe.vz_mm()
+        );
+
+        // 2. Predictive RVO/TTC (`tau = 1_500 ms`) deflects two closing pedestrians BEFORE contact
+        //    to their Y-up right-hand side (`North -> +X East`, `South -> -X West`)!
+        let mut rvo_metrics = AegisCrowdMetrics::default();
+        let oncoming_south = [NeighborPedestrian {
+            x_mm: 0,
+            z_mm: -2_200,
+            vx_mm: 0,
+            vz_mm: 1_500,
+            extra_radius_mm: 0,
+        }];
+        let safe_north = AegisCrowdShield::project_safe_velocity_doorway_aware(
+            0,
+            0,
+            0,
+            -1_500,
+            2_200,
+            false,
+            &oncoming_south,
+            &[],
+            &mut rvo_metrics,
+        );
+        assert!(
+            rvo_metrics.rvo_yields_total >= 1,
+            "closing pair 2.2 m apart (TTC ~0.73 s <= 1.5 s) must trigger predictive RVO yield"
+        );
+        assert!(
+            safe_north.vx_mm() > 150,
+            "heading North (-Z), Y-up right-hand RVO yield must deflect East (+X), got vx={}",
+            safe_north.vx_mm()
+        );
     }
 }

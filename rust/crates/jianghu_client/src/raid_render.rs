@@ -388,16 +388,23 @@ fn spawn_windcliff_song_ramparts(
         tex.flagstone
             .to_material(materials, Color::srgb(0.36, 0.35, 0.34), 0.90, 0.0);
     let ember_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(1.0, 0.52, 0.14),
-        emissive: LinearRgba::new(6.8, 2.35, 0.38, 1.0),
-        unlit: true,
+        base_color: Color::srgb(0.92, 0.46, 0.16),
+        base_color_texture: Some(tex.red_brick.diffuse.clone()),
+        emissive: LinearRgba::new(3.6, 1.35, 0.24, 1.0),
+        perceptual_roughness: 0.85,
         ..default()
     });
-    let flame_cone = meshes.add(Cone::new(0.24, 0.56));
+    // Wave-11 (`V4`): Crossed-quad alpha-feathered flame plumes replacing raw solid orange cones.
+    let flame_cone = meshes.add(crate::world_render::build_crossed_flame_quad_mesh(
+        0.48, 0.64,
+    ));
     let flame_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(1.0, 0.72, 0.24, 0.90),
-        emissive: LinearRgba::new(7.4, 3.4, 0.46, 1.0),
+        base_color: Color::srgba(1.0, 0.78, 0.36, 0.94),
+        base_color_texture: Some(tex.vfx_flame_plume.clone()),
+        emissive: LinearRgba::new(4.2, 1.95, 0.38, 1.0),
         alpha_mode: AlphaMode::Blend,
+        double_sided: true,
+        cull_mode: None,
         unlit: true,
         ..default()
     });
@@ -1613,9 +1620,12 @@ pub fn spawn_raid_zones_and_chests(
         tex.terrazzo_marble
             .to_material(materials, Color::srgb(0.46, 0.54, 0.50), 0.55, 0.08);
     let wolf_smoke_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.24, 0.21, 0.19, 0.44),
-        emissive: LinearRgba::new(0.42, 0.14, 0.05, 1.0),
+        base_color: Color::srgba(0.26, 0.23, 0.21, 0.46),
+        base_color_texture: Some(tex.vfx_smoke_wisp.clone()),
+        emissive: LinearRgba::new(0.32, 0.12, 0.05, 1.0),
         alpha_mode: AlphaMode::Blend,
+        double_sided: true,
+        cull_mode: None,
         unlit: true,
         ..default()
     });

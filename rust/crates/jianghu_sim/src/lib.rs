@@ -8,6 +8,7 @@ pub mod anthro_ethic_critic;
 pub mod banquet_tournament;
 pub mod biopic_legend;
 pub mod bounty_board;
+pub mod character_kernel;
 pub mod citadel_raid;
 pub mod companion_squad;
 pub mod culinary_mastery;
@@ -32,6 +33,7 @@ pub mod ontology_supply;
 pub mod open_road;
 pub mod playtester;
 pub mod sim;
+pub mod sku_fx;
 pub mod society;
 pub mod supply_chain;
 pub mod survey_calibration;
@@ -41,9 +43,10 @@ pub mod weather;
 pub mod wuxia_boss_gauntlet;
 
 pub use aegis_crowd::{
-    AegisCrowdMetrics, AegisCrowdShield, NeighborPedestrian, PROVENANCE_LEDGER_CAP,
-    SafeCrowdVelocity, SightingEventKind, SightingProvenanceLedger, SolidBox2dMm,
-    SongShichenBudget, SongSightingRecord, has_clear_los_mm, segment_hits_aabb_mm,
+    AegisCrowdMetrics, AegisCrowdShield, MAX_ACTIVE_CBF_CONSTRAINTS, NeighborPedestrian,
+    PROVENANCE_LEDGER_CAP, RESERVED_WALL_SLOTS, SafeCrowdVelocity, SightingEventKind,
+    SightingProvenanceLedger, SolidBox2dMm, SongShichenBudget, SongSightingRecord,
+    has_clear_los_mm, segment_hits_aabb_mm,
 };
 pub use agents::{
     AI_ATTACK, AI_CHASE, AI_DEAD, AI_FLEE, AI_GUARD, AI_IDLE, AI_PATROL, AI_STUNNED, ANIM_ATTACK,
@@ -63,6 +66,17 @@ pub use biopic_legend::{CulinaryBiopicState, PowerWebLiveNode};
 pub use bounty_board::{
     BOUNTY_SLOT_COUNT, BountyActionOutcome, BountyBoardState, BountyContract, BountyKind,
     BountyRank, BountyStatus,
+};
+pub use character_kernel::{
+    CIVIC_CLINIC_FEE_WEN, CIVIC_HOUSEHOLD_SKU_DEFAULT_WEN, CIVIC_INCENSE_FEE_WEN,
+    CIVIC_INN_BED_FEE_WEN, CIVIC_PROVISION_BUNDLE_WEN, CIVIC_SUMMER_GAUZE_WEN,
+    CIVIC_THEATER_TICKET_WEN, CIVIC_WINTER_CLOAK_WEN, CIVIC_WORK_TUNIC_WEN, CharacterBody,
+    CharacterMoveIntent, CharacterNeeds, CharacterStepOutcome, CharacterWeatherGear,
+    CivicActionKind, CivicActionOutcome, CivicActionStatus, CivicActorMut,
+    OUTER_WATER_CLEARANCE_MM, UMBRELLA_RAIN_WETNESS_THRESHOLD_BPS, civic_household_sku_price_wen,
+    civic_household_sku_venue, complete_reserved_latrine_stall, execute_civic_action,
+    point_in_outer_water, push_out_of_aabb_2d, reserve_latrine_stall, segment_hits_outer_water,
+    step_character_body, step_character_needs,
 };
 pub use citadel_raid::{
     CITADEL_BALCONY_COUNT, CITADEL_SET_CHEST_COUNT, CITADEL_SHORTCUT_COUNT, CitadelRaidStepEvents,
@@ -106,9 +120,9 @@ pub use festivals::{
 };
 pub use gastronomy::{
     CULINARY_VENUE_COUNT, CULINARY_VENUE_NAMES, CookedCreation, CulinaryCategory, CulinaryGrade,
-    CulinaryMethod, CulinarySocialEvent, GastronomyState, INGREDIENT_SPECS, IngredientSpec,
-    KnifeTechnique, PreservationKind, SONG_DISH_COUNT, SONG_INGREDIENT_COUNT, SONG_MENU,
-    SongDishSpec, SongIngredientId, SongVessel,
+    CulinaryMethod, CulinarySocialEvent, DishThermalProfile, GastronomyState, INGREDIENT_SPECS,
+    IngredientSpec, KnifeTechnique, PreservationKind, SONG_DISH_COUNT, SONG_INGREDIENT_COUNT,
+    SONG_MENU, SongDishSpec, SongIngredientId, SongVessel, pick_contextual_dish_id,
 };
 pub use hyper_scale::{BYTES_PER_EMPIRE_RESIDENT, CompactSongEmpireSoa, HyperTickSummary};
 pub use kernels::{
@@ -118,8 +132,8 @@ pub use kernels::{
 };
 pub use life_sim::{
     AmbientWeather, CarriedPropKind, HOUSEHOLD_NAMES, LIVING_RESIDENT_COUNT, LiveActivityGoal,
-    LivingResident, LivingWorldRoutineState, RegionalCitizenLive, SongHousehold, TownVenue,
-    VenueSlotRing, turn_towards_u16,
+    LivingResident, LivingWorldRoutineState, RegionalCitizenLive, SONG_HOUSEHOLD_COUNT,
+    SongHousehold, TownVenue, VenueSlotRing, turn_towards_u16,
 };
 pub use lisp_rules::{
     CompiledMaskRule, SONG_HARD_AXIOMS, SONG_SOFT_BYTECODE, SONG_SOFT_CLAUSES, SongRuleContext,
@@ -156,7 +170,8 @@ pub use narrative_exam::{
     EXAM_INVARIANT_COUNT, NarrativeExamCheck, NarrativeLifeExamReport, run_m49_narrative_life_exam,
 };
 pub use npc_nav::{
-    LiveCarrierAgent, MAX_NPC_WAYPOINTS, NpcNavSystem, NpcPath3d, NpcWaypoint3d, SiteNodeOccupancy,
+    LiveCarrierAgent, MAX_BLOCKED_NAV_EDGES, MAX_NPC_WAYPOINTS, NpcNavSystem, NpcPath3d,
+    NpcWaypoint3d, SiteNodeOccupancy,
 };
 pub use ontology_supply::{OntologySupplyState, TransitShipment};
 pub use open_road::{
@@ -176,6 +191,11 @@ pub use sim::{
     SimVfxKind, SimWorld, SkillFieldKind, SubstancePoolKind, TOMB_BOSS_CASTER_ID,
     TombBossLiveState, TombGuardLive,
 };
+pub use sku_fx::{
+    SKU_FX_RING_CAP, SkuFxActorKind, SkuFxEventsSince, SkuInteractionFxEvent, SkuInteractionFxRing,
+    commodity_ontology_sku_id, resolve_civic_sku_fx, resolve_commodity_sku_fx, resolve_dish_sku_fx,
+    resolve_finished_sku_fx, resolve_recipe_sku_fx,
+};
 pub use society::{
     CohortAnomalyEvent, CohortAnomalyKind, CohortResidentSummary, CommonsenseAuditReport,
     LifeStage, MultiCohortTrackReport, RoutinePhase, SocialInteractionRecord, SongCitizen,
@@ -183,17 +203,20 @@ pub use society::{
     audit_multi_cohort_lifetime_tracks,
 };
 pub use supply_chain::{
-    BathhouseResourceLedger, CarrierKind, CarrierOrder, CarrierOrderStatus, CarrierPropKind,
-    HOUSEHOLD_PANTRY_COUNT, HouseholdPantryLedger, HouseholdPantrySlot, LogisticsJobBoard,
-    MAX_CARRIER_ORDERS, SECTOR_COUNT, SUPPLY_COMMODITY_COUNT, SUPPLY_VENUE_COUNT,
-    SanitationCycleLedger, SectorBomRecipe, SectorKind, SectorTreasuries, SupplyChainState,
-    SupplyCommodity, SupplyVenueId, VenueStockLedger,
+    BAMBOO_PAPER_CLEANLINESS_BONUS_BPS, BathhouseResourceLedger, CarrierKind, CarrierOrder,
+    CarrierOrderStatus, CarrierPropKind, HERBAL_BATH_FATIGUE_BONUS_BPS,
+    HERBAL_BATH_HYGIENE_BONUS_BPS, HOUSEHOLD_PANTRY_COUNT, HouseholdPantryLedger,
+    HouseholdPantrySlot, LogisticsJobBoard, MAX_CARRIER_ORDERS, SECTOR_BOM_RECIPE_COUNT,
+    SECTOR_COUNT, SUPPLY_COMMODITY_COUNT, SUPPLY_VENUE_COUNT, SanitationCycleLedger,
+    SectorBomRecipe, SectorKind, SectorTreasuries, SupplyChainState, SupplyCommodity,
+    SupplyVenueId, VenueStockLedger,
 };
 pub use survey_calibration::{SurveyCalibrationReport, SurveyPillarCheck, SurveyRuntimeState};
 pub use timing_wheel::{DEFAULT_WHEEL_SLOTS, HashedTimingWheel};
 pub use trade_supply::{
     COMMODITY_COUNT, CorridorShipmentState, EmpireTradeSupplyState, ItemSupplyChainTrace,
-    MacroCommodity, TRADE_CORRIDOR_COUNT, TradeCorridor,
+    MacroCommodity, REGIONAL_SPECIALTY_SPEC_COUNT, REGIONAL_SPECIALTY_SPECS, RegionalSpecialtySpec,
+    TRADE_CORRIDOR_COUNT, TradeCorridor, regional_specialty_for,
 };
 pub use weather::{SongSeason, WeatherRegime, WeatherSeasonState};
 pub use wuxia_boss_gauntlet::{

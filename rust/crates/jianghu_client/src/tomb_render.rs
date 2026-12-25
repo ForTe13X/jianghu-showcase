@@ -650,49 +650,84 @@ impl OuterCryptMaterials {
         tex: &ProceduralTextures,
         materials: &mut Assets<StandardMaterial>,
     ) -> Self {
+        // Wave-11 (`RC-3`): Subtle cool-stone underground bounce floor (`>= 0.08` linear)
+        // prevents `54.6%` crushed black pixels in M106 outer crypts (`tour_15/16`) while
+        // preserving rich vaulted basalt masonry & warm brazier chiaroscuro contrast!
+        let crypt_bounce = LinearRgba::new(0.085, 0.105, 0.128, 1.0);
+        let with_crypt_bounce = |materials: &mut Assets<StandardMaterial>,
+                                 triple: &crate::textures::PbrTriple,
+                                 tint: Color,
+                                 roughness: f32,
+                                 metallic: f32| {
+            materials.add(StandardMaterial {
+                base_color: tint,
+                base_color_texture: Some(triple.diffuse.clone()),
+                normal_map_texture: Some(triple.normal.clone()),
+                occlusion_texture: Some(triple.arm.clone()),
+                metallic_roughness_texture: Some(triple.arm.clone()),
+                emissive: crypt_bounce,
+                perceptual_roughness: roughness,
+                metallic,
+                ..default()
+            })
+        };
         Self {
-            floor_mat: tex.cinema_flagstone.to_material(
+            floor_mat: with_crypt_bounce(
                 materials,
-                Color::srgb(0.36, 0.40, 0.44),
+                &tex.cinema_flagstone,
+                Color::srgb(0.48, 0.52, 0.57),
                 0.76,
                 0.06,
             ),
-            sanctum_floor_mat: tex.cinema_flagstone.to_material(
+            sanctum_floor_mat: with_crypt_bounce(
                 materials,
-                Color::srgb(0.30, 0.35, 0.42),
+                &tex.cinema_flagstone,
+                Color::srgb(0.45, 0.50, 0.58),
                 0.66,
                 0.10,
             ),
-            wall_mat: tex.cinema_ashlar_wall.to_material(
+            wall_mat: with_crypt_bounce(
                 materials,
-                Color::srgb(0.32, 0.35, 0.40),
+                &tex.cinema_ashlar_wall,
+                Color::srgb(0.47, 0.50, 0.56),
                 0.86,
                 0.04,
             ),
-            rib_stone_mat: tex.cinema_cliff_granite.to_material(
+            rib_stone_mat: with_crypt_bounce(
                 materials,
-                Color::srgb(0.28, 0.31, 0.36),
+                &tex.cinema_cliff_granite,
+                Color::srgb(0.44, 0.48, 0.54),
                 0.82,
                 0.06,
             ),
-            pillar_mat: tex.limestone.to_material(
+            pillar_mat: with_crypt_bounce(
                 materials,
-                Color::srgb(0.42, 0.44, 0.46),
+                &tex.limestone,
+                Color::srgb(0.54, 0.56, 0.60),
                 0.74,
                 0.06,
             ),
             bronze_mat: tex
                 .brass
                 .to_material(materials, Color::srgb(0.76, 0.56, 0.24), 0.34, 0.78),
+            // Wave-11 (`P4.2`): Sculpted alpha-feathered `vfx_flame_plume` brazier flame cards
+            // (eliminates blown-out solid orange/white sphere bulbs in crypts!)
             fire_mat: materials.add(StandardMaterial {
-                base_color: Color::srgb(1.0, 0.58, 0.18),
-                emissive: LinearRgba::new(4.4, 1.72, 0.28, 1.0),
+                base_color: Color::srgba(1.0, 0.76, 0.36, 0.94),
+                base_color_texture: Some(tex.vfx_flame_plume.clone()),
+                emissive: LinearRgba::new(3.2, 1.45, 0.32, 1.0),
+                alpha_mode: AlphaMode::Blend,
+                double_sided: true,
+                cull_mode: None,
                 unlit: true,
                 ..default()
             }),
             trigger_jade_mat: materials.add(StandardMaterial {
                 base_color: Color::srgb(0.32, 0.86, 0.76),
-                emissive: LinearRgba::new(0.20, 1.25, 1.05, 1.0),
+                base_color_texture: Some(tex.celadon_glaze.diffuse.clone()),
+                normal_map_texture: Some(tex.celadon_glaze.normal.clone()),
+                metallic_roughness_texture: Some(tex.celadon_glaze.arm.clone()),
+                emissive: LinearRgba::new(0.18, 1.05, 0.88, 1.0),
                 perceptual_roughness: 0.30,
                 ..default()
             }),
@@ -721,8 +756,8 @@ impl OuterCryptMaterials {
             })
         };
         Self {
-            floor_mat: solid(0.36, 0.40, 0.44, 0.76),
-            sanctum_floor_mat: solid(0.30, 0.35, 0.42, 0.66),
+            floor_mat: solid(0.44, 0.48, 0.52, 0.76),
+            sanctum_floor_mat: solid(0.40, 0.45, 0.52, 0.66),
             wall_mat: solid(0.32, 0.35, 0.40, 0.86),
             rib_stone_mat: solid(0.28, 0.31, 0.36, 0.82),
             pillar_mat: solid(0.42, 0.44, 0.46, 0.74),
@@ -796,7 +831,13 @@ fn spawn_outer_crypt_layout_with_props(
     let surf_y = m(layout.surface_elev_mm);
     let cube_m = meshes.add(Cuboid::from_length(1.0));
     let cyl_m = meshes.add(Cylinder::new(0.42, 1.0));
-    let flame_m = meshes.add(Sphere::new(0.24).mesh().ico(2).unwrap());
+    let flame_m = if tex.is_some() {
+        meshes.add(crate::world_render::build_crossed_flame_quad_mesh(
+            0.46, 0.68,
+        ))
+    } else {
+        meshes.add(Sphere::new(0.24).mesh().ico(2).unwrap())
+    };
 
     let mut rooms_spawned = 0usize;
     let mut corridors_spawned = 0usize;
@@ -957,16 +998,16 @@ fn spawn_outer_crypt_layout_with_props(
                     ));
                 }
 
-                // Subtle cool deep-vault keystone accent so vaulted stone ribs read clearly in shadow
+                // Cool deep-vault keystone fill so vaulted stone ribs & corners stay legible above crushed black (`RC-3`)
                 root.spawn((
                     PointLight {
                         color: if room.role == CryptRoomRole::ReliquaryBossSanctum {
-                            Color::srgb(0.40, 0.72, 0.84)
+                            Color::srgb(0.56, 0.78, 0.90)
                         } else {
-                            Color::srgb(0.36, 0.52, 0.68)
+                            Color::srgb(0.54, 0.70, 0.84)
                         },
-                        intensity: 18_000.0,
-                        range: (rw.max(rd) * 1.15).clamp(11.0, 18.0),
+                        intensity: 74_000.0,
+                        range: (rw.max(rd) * 1.75).clamp(18.0, 28.0),
                         shadow_maps_enabled: false,
                         ..default()
                     },
@@ -1053,13 +1094,13 @@ fn spawn_outer_crypt_layout_with_props(
                         Mesh3d(flame_m.clone()),
                         MeshMaterial3d(mats.fire_mat.clone()),
                         NotShadowCaster,
-                        Transform::from_xyz(0.0, 1.18, 0.0).with_scale(Vec3::new(0.9, 1.25, 0.9)),
+                        Transform::from_xyz(0.0, 1.04, 0.0),
                     ));
                     br.spawn((
                         PointLight {
-                            color: Color::srgb(1.0, 0.62, 0.24),
-                            intensity: if spot.is_sanctum { 78_000.0 } else { 58_000.0 },
-                            range: if spot.is_sanctum { 15.5 } else { 13.0 },
+                            color: Color::srgb(1.0, 0.76, 0.44),
+                            intensity: if spot.is_sanctum { 108_000.0 } else { 84_000.0 },
+                            range: if spot.is_sanctum { 19.0 } else { 16.5 },
                             shadow_maps_enabled: false,
                             ..default()
                         },
@@ -1314,7 +1355,7 @@ pub fn spawn_overworld_tomb_entrances(
     );
     let cavern_bedrock_mat = tex.cinema_cliff_granite.to_weathered_facade_material(
         facade_materials,
-        Color::srgb(0.22, 0.26, 0.32),
+        Color::srgb(0.30, 0.34, 0.40),
         0.86,
         0.02,
         1.05,
@@ -1388,8 +1429,12 @@ pub fn spawn_overworld_tomb_entrances(
         ..default()
     });
     let fire_on_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(1.0, 0.56, 0.18),
-        emissive: LinearRgba::new(4.2, 1.65, 0.24, 1.0),
+        base_color: Color::srgba(1.0, 0.74, 0.34, 0.94),
+        base_color_texture: Some(tex.vfx_flame_plume.clone()),
+        emissive: LinearRgba::new(3.2, 1.45, 0.30, 1.0),
+        alpha_mode: AlphaMode::Blend,
+        double_sided: true,
+        cull_mode: None,
         unlit: true,
         ..default()
     });
@@ -1410,6 +1455,9 @@ pub fn spawn_overworld_tomb_entrances(
             .to_material(materials, Color::srgb(0.62, 0.14, 0.12), 0.68, 0.04);
     let boss_frost_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.42, 0.86, 0.98),
+        base_color_texture: Some(tex.celadon_glaze.diffuse.clone()),
+        normal_map_texture: Some(tex.celadon_glaze.normal.clone()),
+        metallic_roughness_texture: Some(tex.celadon_glaze.arm.clone()),
         emissive: LinearRgba::new(0.25, 1.25, 1.85, 1.0),
         perceptual_roughness: 0.22,
         metallic: 0.24,
@@ -1564,9 +1612,9 @@ pub fn sync_tomb_dungeon_scene(
                 ] {
                     root.spawn((
                         PointLight {
-                            color: Color::srgb(0.36, 0.56, 0.72),
-                            intensity: 24_000.0,
-                            range: 20.0,
+                            color: Color::srgb(0.44, 0.64, 0.80),
+                            intensity: 42_000.0,
+                            range: 22.0,
                             shadow_maps_enabled: false,
                             ..default()
                         },

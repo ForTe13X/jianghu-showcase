@@ -1860,6 +1860,7 @@ mod tests {
         assert_eq!(report.narrow_doorways, 0);
         assert_eq!(report.partition_doorway_overlaps, 0);
         assert_eq!(report.mound_or_path_overlaps, 0);
+        assert_eq!(report.macro_annex_boss_crypt_collisions, 0);
         assert_eq!(
             report.outer_cities_with_3_annexes,
             crate::OUTER_MACRO_REGION_COUNT
@@ -1878,6 +1879,7 @@ pub struct CivicInfrastructureAuditReport {
     pub narrow_doorways: usize,
     pub partition_doorway_overlaps: usize,
     pub mound_or_path_overlaps: usize,
+    pub macro_annex_boss_crypt_collisions: usize,
     pub outer_cities_with_3_annexes: usize,
     pub issues: Vec<String>,
 }
@@ -2088,7 +2090,7 @@ pub fn audit_living_civic_infrastructure(
         }
     }
 
-    // 3. Verify all 18/18 outer macro cities carry 3 exterior civic annexes
+    // 3. Verify all 18/18 outer macro cities carry 3 exterior civic annexes AND zero boss/crypt collisions
     let mut outer_cities_with_3_annexes = 0usize;
     for interior in &scene.macro_interiors {
         let cnt = scene
@@ -2105,6 +2107,9 @@ pub fn audit_living_civic_infrastructure(
             ));
         }
     }
+    let annex_clearance_issues = crate::macro_interiors::audit_macro_civic_annex_clearances();
+    let macro_annex_boss_crypt_collisions = annex_clearance_issues.len();
+    issues.extend(annex_clearance_issues);
 
     let all_passed = issues.is_empty()
         && covered_capabilities == total_capabilities
@@ -2113,6 +2118,7 @@ pub fn audit_living_civic_infrastructure(
         && narrow_doorways == 0
         && partition_doorway_overlaps == 0
         && mound_or_path_overlaps == 0
+        && macro_annex_boss_crypt_collisions == 0
         && outer_cities_with_3_annexes == crate::OUTER_MACRO_REGION_COUNT;
 
     CivicInfrastructureAuditReport {
@@ -2124,6 +2130,7 @@ pub fn audit_living_civic_infrastructure(
         narrow_doorways,
         partition_doorway_overlaps,
         mound_or_path_overlaps,
+        macro_annex_boss_crypt_collisions,
         outer_cities_with_3_annexes,
         issues,
     }

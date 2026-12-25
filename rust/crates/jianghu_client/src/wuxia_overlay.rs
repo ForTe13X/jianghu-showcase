@@ -569,6 +569,24 @@ pub(crate) fn spawn_buff_tray(
     });
 }
 
+/// Wave-11 (`P3.5`): Returns whether the buff tray (`套装4` etc.) should stay hidden so peaceful
+/// indoor scenes and auto-hidden HUD decks never leave orphan combat-set chips in the corner.
+#[inline]
+#[must_use]
+pub fn should_hide_buff_tray(ui_deck: bool, sim: &SimWorld) -> bool {
+    if !ui_deck {
+        return true;
+    }
+    sim.player.is_indoors
+        && sim.player.action_ticks == 0
+        && sim.player.combo_timer == 0
+        && sim.squads_lairs.active_lair.is_none()
+        && !matches!(
+            sim.player.active_activity,
+            jianghu_core::ActivityKind::Hostile | jianghu_core::ActivityKind::Robbery
+        )
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_buff_tray(
     sim_res: Res<SimRes>,
@@ -580,10 +598,16 @@ pub fn update_buff_tray(
     mut tag_q: Query<(&HudBuffTag, &mut Text, &mut TextColor)>,
     mut tray_cache: Local<Option<(bool, usize, u16, bool, u8, u32, bool)>>,
 ) {
-    if !ui.deck {
+    let sim = &sim_res.0;
+    if should_hide_buff_tray(ui.deck, sim) {
+        if tray_cache.is_some() {
+            *tray_cache = None;
+        }
+        for (_, mut vis) in &mut slot_q {
+            vis.set_if_neq(Visibility::Hidden);
+        }
         return;
     }
-    let sim = &sim_res.0;
     let en = locale.0 == jianghu_core::UiLocale::En;
     let set_cnt = sim.hero_build.active_set_bonuses().len();
     let meal_secs = sim.hero_build.pantry.meal_buff_ticks / 60;
@@ -915,11 +939,21 @@ pub fn update_world_nameplates_and_popups(
             };
             let nx = m(sim.agents.rel_x_mm[i]);
             let nz = m(sim.agents.rel_z_mm[i]);
-            let ny = m(sim
+            let ground_y = m(sim
                 .scene
                 .terrain_height_at(sim.agents.rel_x_mm[i], sim.agents.rel_z_mm[i], 20_000)
-                .0)
-                + 2.26;
+                .0);
+            if *camera == crate::world_render::CameraMode::ArchVizPerspective
+                && !has_nameplate_los_2d(
+                    &sim.scene,
+                    cam_tf.translation().xz(),
+                    Vec2::new(nx, nz),
+                    ground_y + 1.15,
+                )
+            {
+                continue;
+            }
+            let ny = ground_y + 2.26;
             let Ok(vp_raw) = cam.world_to_viewport(cam_tf, Vec3::new(nx, ny, nz)) else {
                 continue;
             };
@@ -1068,16 +1102,28 @@ fn carrier_tag_label_zh(carrier: &LiveCarrierAgent, supply: &SupplyChainState) -
                 match order.commodity {
                     SupplyCommodity::RawGrain | SupplyCommodity::MilledFlour => "运粮",
                     SupplyCommodity::CookedMeals | SupplyCommodity::FreshCarp => "送膳",
+                    SupplyCommodity::TeaCakes
+                    | SupplyCommodity::AgedWine
+                    | SupplyCommodity::SpicesSalt => "运茶酒",
                     SupplyCommodity::RawSilk
                     | SupplyCommodity::WovenCloth
-                    | SupplyCommodity::WinterCloaks => "运锦",
+                    | SupplyCommodity::WinterCloaks
+                    | SupplyCommodity::SummerGauze
+                    | SupplyCommodity::WorkTunics => "运锦",
                     SupplyCommodity::IronOre
                     | SupplyCommodity::CharcoalFuel
                     | SupplyCommodity::WroughtSteel
                     | SupplyCommodity::ForgedBlades => "运炭铁",
-                    SupplyCommodity::WildHerbs | SupplyCommodity::HealingElixirs => "运药",
+                    SupplyCommodity::WildHerbs
+                    | SupplyCommodity::HealingElixirs
+                    | SupplyCommodity::MugwortHerbs => "运药",
                     SupplyCommodity::CleanWater | SupplyCommodity::Soapberry => "运清水",
+                    SupplyCommodity::BambooPaper => "运草纸",
                     SupplyCommodity::NightsoilCompost => "运夜香",
+                    SupplyCommodity::LampOil | SupplyCommodity::TempleIncense => "运油香",
+                    SupplyCommodity::CeladonWare => "运青瓷",
+                    SupplyCommodity::StationeryScrolls => "运纸墨",
+                    SupplyCommodity::MusicalLutes => "运琴瑟",
                 }
             } else {
                 "赴仓提货"
@@ -1201,6 +1247,107 @@ pub fn place_non_overlapping_living_tags(
     placed
 }
 
+/// 2D slab intersection test (`t in (0.04, 0.96)`) checking whether segment `a -> b` crosses an
+/// axis-aligned rectangle `[min, max]` strictly between its endpoints (`P3.3`).
+#[inline]
+fn segment_intersects_aabb_2d(a: Vec2, b: Vec2, min: Vec2, max: Vec2) -> bool {
+    let d = b - a;
+    let mut t_min = 0.04_f32;
+    let mut t_max = 0.96_f32;
+    for axis in 0..2 {
+        let origin = if axis == 0 { a.x } else { a.y };
+        let dir = if axis == 0 { d.x } else { d.y };
+        let lo = if axis == 0 { min.x } else { min.y };
+        let hi = if axis == 0 { max.x } else { max.y };
+        if dir.abs() < 1e-6 {
+            if origin < lo || origin > hi {
+                return false;
+            }
+        } else {
+            let inv = 1.0 / dir;
+            let mut t0 = (lo - origin) * inv;
+            let mut t1 = (hi - origin) * inv;
+            if t0 > t1 {
+                std::mem::swap(&mut t0, &mut t1);
+            }
+            t_min = t_min.max(t0);
+            t_max = t_max.min(t1);
+            if t_min > t_max {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Wave-11 (`P3.3`): 2D segment-vs-`scene.buildings`/`scene.macro_interiors`/`scene.walls` LOS
+/// occlusion check for floating NPC nameplates & living-activity tags so tags behind masonry walls
+/// or across street buildings never bleed through opaque architecture (`living_02`).
+#[must_use]
+pub fn has_nameplate_los_2d(
+    scene: &jianghu_world::SettlementScene,
+    cam_xz: Vec2,
+    target_xz: Vec2,
+    target_y_m: f32,
+) -> bool {
+    if (target_xz - cam_xz).length_squared() < 1e-4 {
+        return true;
+    }
+    let both_inside = |min: Vec2, max: Vec2| -> bool {
+        let pad = Vec2::splat(0.35);
+        let lo = min - pad;
+        let hi = max + pad;
+        cam_xz.x >= lo.x
+            && cam_xz.x <= hi.x
+            && cam_xz.y >= lo.y
+            && cam_xz.y <= hi.y
+            && target_xz.x >= lo.x
+            && target_xz.x <= hi.x
+            && target_xz.y >= lo.y
+            && target_xz.y <= hi.y
+    };
+
+    for b in &scene.buildings {
+        let min = Vec2::new(m(b.min_x), m(b.min_z));
+        let max = Vec2::new(m(b.max_x), m(b.max_z));
+        if both_inside(min, max) {
+            continue;
+        }
+        let top_y = m(scene.building_base_y_mm(b.id)) + m(b.ridge_height_mm.max(b.wall_height_mm));
+        if target_y_m > top_y + 0.5 {
+            continue;
+        }
+        if segment_intersects_aabb_2d(cam_xz, target_xz, min, max) {
+            return false;
+        }
+    }
+    for mi in &scene.macro_interiors {
+        let min = Vec2::new(m(mi.footprint_min_x_mm), m(mi.footprint_min_z_mm));
+        let max = Vec2::new(m(mi.footprint_max_x_mm), m(mi.footprint_max_z_mm));
+        if both_inside(min, max) {
+            continue;
+        }
+        if segment_intersects_aabb_2d(cam_xz, target_xz, min, max) {
+            return false;
+        }
+    }
+    for w in &scene.walls {
+        if w.height_mm < 1_500 {
+            continue;
+        }
+        let top_y = m(w.base_y_mm) + m(w.height_mm);
+        if target_y_m > top_y + 0.4 {
+            continue;
+        }
+        let min = Vec2::new(m(w.min_x), m(w.min_z));
+        let max = Vec2::new(m(w.max_x), m(w.max_z));
+        if segment_intersects_aabb_2d(cam_xz, target_xz, min, max) {
+            return false;
+        }
+    }
+    true
+}
+
 /// Wave-7 (`W5`): Updates overhead `<name> · <goal_zh>` living activity pills strictly when
 /// `[F12]` inspector is open OR `--living-day-tour` is active; hides all pills during normal play.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -1210,6 +1357,7 @@ pub fn update_living_activity_tags(
     ui_scale: Res<UiScale>,
     anatomy: Option<Res<SongAnatomyHudState>>,
     tags_state: Option<Res<LivingActivityTagsState>>,
+    cam_mode: Option<Res<crate::world_render::CameraMode>>,
     cam_q: Query<(&Camera, &GlobalTransform), (With<Camera3d>, With<IsDefaultUiCamera>)>,
     mut root_q: Query<(&LivingTagRoot, &mut Node, &mut Visibility), Without<LivingTagText>>,
     mut text_q: Query<(&LivingTagText, &mut Text), Without<LivingTagRoot>>,
@@ -1236,10 +1384,24 @@ pub fn update_living_activity_tags(
         .unwrap_or(Vec2::new(1920.0, 1080.0))
         * inv_ui;
     let inset = if ui.cinema { 0.1278 * vp_size.y } else { 0.0 };
+    let is_perspective = cam_mode
+        .as_deref()
+        .is_some_and(|m| *m == crate::world_render::CameraMode::ArchVizPerspective);
+    let cam_xz = cam_tf.translation().xz();
 
     let candidates = collect_living_activity_candidates(&sim_res.0, LIVING_TAG_RANGE_M);
     let mut projected = Vec::with_capacity(candidates.len());
     for c in candidates {
+        if is_perspective
+            && !has_nameplate_los_2d(
+                &sim_res.0.scene,
+                cam_xz,
+                c.world_pos.xz(),
+                c.world_pos.y - 1.15,
+            )
+        {
+            continue;
+        }
         if let Ok(vp_raw) = cam.world_to_viewport(cam_tf, c.world_pos) {
             projected.push((vp_raw * inv_ui, c.label));
         }
@@ -1472,5 +1634,57 @@ mod tests {
             Visibility::Hidden,
             "legacy NPC role nameplates must stay Hidden while living activity tags are active"
         );
+    }
+
+    #[test]
+    fn w11_nameplate_2d_los_occludes_behind_walls_and_buildings_and_buff_tray_hides_indoors() {
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = SimWorld::new(42, 64, 12, &content);
+
+        // 1. Building wall blocks 2D sightline between exterior camera and NPC on far side.
+        let b = &sim.scene.buildings[0];
+        let bx = (m(b.min_x) + m(b.max_x)) * 0.5;
+        let cam_south = Vec2::new(bx, m(b.max_z) + 3.0);
+        let npc_north = Vec2::new(bx, m(b.min_z) - 3.0);
+        assert!(
+            !has_nameplate_los_2d(&sim.scene, cam_south, npc_north, 1.2),
+            "floating nameplate behind a building footprint must fail 2D LOS check"
+        );
+        // Same-room interior LOS remains open when both camera and NPC are inside the building.
+        let inner_a = Vec2::new(bx - 0.8, (m(b.min_z) + m(b.max_z)) * 0.5);
+        let inner_b = Vec2::new(bx + 0.8, (m(b.min_z) + m(b.max_z)) * 0.5);
+        assert!(
+            has_nameplate_los_2d(&sim.scene, inner_a, inner_b, 1.2),
+            "same-room interior NPC must keep nameplate LOS"
+        );
+        // Tall courtyard garden wall blocks 2D sightline (`living_02`).
+        let wall = sim
+            .scene
+            .walls
+            .iter()
+            .find(|w| w.height_mm >= 1_500 && (w.max_z - w.min_z) > 3_000)
+            .expect("Qinghe scene must include a tall garden wall");
+        let wx = (m(wall.min_x) + m(wall.max_x)) * 0.5;
+        let wz = (m(wall.min_z) + m(wall.max_z)) * 0.5;
+        assert!(
+            !has_nameplate_los_2d(
+                &sim.scene,
+                Vec2::new(wx - 2.0, wz),
+                Vec2::new(wx + 2.0, wz),
+                m(wall.base_y_mm) + 1.1,
+            ),
+            "tall garden wall must occlude floating nameplate across it"
+        );
+
+        // 2. Buff tray (`套装4` chip) hides whenever `!ui.deck` OR peaceful indoors, and restores during combat!
+        sim.player.is_indoors = false;
+        assert!(should_hide_buff_tray(false, &sim));
+        assert!(!should_hide_buff_tray(true, &sim));
+        sim.player.is_indoors = true;
+        sim.player.action_ticks = 0;
+        sim.player.combo_timer = 0;
+        assert!(should_hide_buff_tray(true, &sim));
+        sim.player.action_ticks = 12;
+        assert!(!should_hide_buff_tray(true, &sim));
     }
 }

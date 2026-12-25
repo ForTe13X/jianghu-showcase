@@ -600,8 +600,9 @@ pub fn spawn_m76_atmosphere_and_core_wildlife(
         ..default()
     });
     let summer_firefly_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.86, 1.0, 0.44, 0.95),
-        emissive: LinearRgba::new(2.6, 3.4, 0.75, 1.0),
+        base_color: Color::srgba(0.86, 0.98, 0.48, 0.88),
+        base_color_texture: Some(tex.vfx_aura_flare.clone()),
+        emissive: LinearRgba::new(1.8, 2.2, 0.55, 1.0),
         unlit: true,
         cull_mode: None,
         alpha_mode: AlphaMode::Blend,
@@ -1635,6 +1636,7 @@ pub fn sync_m76_atmosphere_and_wildlife(
     mut commands: Commands,
     sim_res: Res<SimRes>,
     dt_step: Res<crate::FrameSimDelta>,
+    tod: Option<Res<crate::world_render::TimeOfDay>>,
     mut atmo: ResMut<M76SeasonAtmosphereState>,
     mut bus: ResMut<M78WildlifeAudioBus>,
     mut cap: Option<ResMut<OffscreenCapture>>,
@@ -1750,6 +1752,11 @@ pub fn sync_m76_atmosphere_and_wildlife(
         _ => player_pos.y,
     };
     let focus = Vec3::new(player_pos.x, base, player_pos.z);
+    // Wave-11 (`V4`): Gate summer fireflies strictly to dusk/night (`tod.phase >= 0.68`) so
+    // daytime scenes never show bright yellow/green floating orbs!
+    let firefly_night = tod
+        .as_deref()
+        .is_some_and(|td| crate::world_render::is_firefly_night_window(td.phase));
     for (p, mut mesh, mut tf, mut mat_h) in &mut particle_q {
         if let Some(ref mh) = new_mat {
             mat_h.0 = mh.clone();
@@ -1759,10 +1766,18 @@ pub fn sync_m76_atmosphere_and_wildlife(
                 _ => atmo.mote.clone(),
             };
         }
+        if season == SongSeason::Summer && !firefly_night {
+            tf.scale = Vec3::ZERO;
+            continue;
+        }
         let (pos, rot, scale) = eval_season_particle_pose(p, season, t, focus, cam_pos);
         tf.translation = pos;
         tf.rotation = rot;
-        tf.scale = scale;
+        tf.scale = if season == SongSeason::Summer {
+            scale * 0.72
+        } else {
+            scale
+        };
     }
 
     let mut emitted_cues: Vec<M78WildlifeCue> = Vec::new();

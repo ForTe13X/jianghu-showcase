@@ -342,15 +342,10 @@ pub fn spawn_open_road_world(
     let cone = meshes.add(Cone::new(0.5, 1.0));
     let scout_ring = meshes.add(build_ring_mesh(0.86, 1.0, 48));
 
-    let plaster_mat =
-        tex.plaster_wall
-            .to_material(materials, Color::srgb(0.86, 0.82, 0.74), 0.86, 0.0);
-    let mud_base_mat =
-        tex.flagstone
-            .to_material(materials, Color::srgb(0.46, 0.44, 0.41), 0.90, 0.0);
-    let timber_mat =
-        tex.oak_timber
-            .to_material(materials, Color::srgb(0.38, 0.25, 0.16), 0.78, 0.02);
+    let factory = crate::textures::SongMaterialFactory::from_textures(tex, materials);
+    let plaster_mat = factory.warm_interior_plaster.clone();
+    let mud_base_mat = factory.compacted_road_earth.clone();
+    let timber_mat = factory.timber.clone();
     let roof_mat = tex
         .roof_slate
         .to_material(materials, Color::srgb(0.27, 0.29, 0.33), 0.68, 0.06);
@@ -363,19 +358,14 @@ pub fn spawn_open_road_world(
     let canopy_crimson =
         tex.linen_fabric
             .to_material(materials, Color::srgb(0.62, 0.18, 0.15), 0.78, 0.0);
-    let stone_stele =
-        tex.limestone
-            .to_material(materials, Color::srgb(0.60, 0.59, 0.56), 0.82, 0.02);
-    let brass_mat = tex
-        .brass
-        .to_material(materials, Color::srgb(0.88, 0.72, 0.34), 0.30, 0.85);
-    let steel_mat =
-        tex.bare_steel
-            .to_material(materials, Color::srgb(0.72, 0.74, 0.78), 0.34, 0.88);
+    let stone_stele = factory.granite_stone.clone();
+    let brass_mat = factory.aged_bronze_iron.clone();
+    let steel_mat = factory.brushed_steel.clone();
     let lamp_glow = materials.add(StandardMaterial {
-        base_color: Color::srgb(1.0, 0.84, 0.42),
-        emissive: LinearRgba::new(4.2, 2.4, 0.62, 1.0),
-        unlit: true,
+        base_color: Color::srgb(1.0, 0.84, 0.56),
+        base_color_texture: Some(tex.lantern_paper.clone()),
+        emissive: LinearRgba::new(2.2, 1.55, 0.62, 1.0),
+        perceptual_roughness: 0.78,
         ..default()
     });
     let creek_water_mat = materials.add(StandardMaterial {
@@ -387,11 +377,9 @@ pub fn spawn_open_road_world(
         alpha_mode: AlphaMode::Blend,
         ..default()
     });
-    let reed_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.24, 0.42, 0.22),
-        perceptual_roughness: 0.84,
-        ..default()
-    });
+    let reed_mat =
+        tex.prairie_understory
+            .to_material(materials, Color::srgb(0.32, 0.48, 0.26), 0.84, 0.0);
 
     // 1. Rural Northern Song Farming & Sericulture Cottages (`杏花桑麻村`)
     for fh in &scene.rural_farmhouses {

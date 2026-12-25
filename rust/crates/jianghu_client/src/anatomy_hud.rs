@@ -19,8 +19,9 @@ use bevy::{
     text::{FontSize, FontSource},
 };
 use jianghu_sim::{
-    CarriedPropKind, CarrierOrderStatus, HOUSEHOLD_PANTRY_COUNT, LIVING_RESIDENT_COUNT, SectorKind,
-    SongShichenBudget, SupplyCommodity, SupplyVenueId,
+    CarriedPropKind, CarrierOrderStatus, HOUSEHOLD_PANTRY_COUNT, LIVING_RESIDENT_COUNT,
+    REGIONAL_SPECIALTY_SPEC_COUNT, SONG_HOUSEHOLD_COUNT, SectorKind, SongShichenBudget,
+    SupplyCommodity, SupplyVenueId, gastronomy::SONG_MENU, regional_specialty_for,
 };
 
 use crate::{
@@ -91,20 +92,9 @@ fn mini_gauge(pct_0_100: u16) -> String {
     s
 }
 
-/// Concise Song-Chinese label for a live resident's carried supply or hand prop.
+/// Concise Song-Chinese label for any of the 17 `CarriedPropKind` variants (`VAR-3`).
 pub const fn carried_prop_label_zh(prop: CarriedPropKind) -> &'static str {
-    match prop {
-        CarriedPropKind::None => "空手",
-        CarriedPropKind::LacquerFoodBox => "朱漆食盒",
-        CarriedPropKind::MarketBasket => "竹编菜篮",
-        CarriedPropKind::TeaTray => "建盏茶盘",
-        CarriedPropKind::WineFlagon => "泥封酒坛",
-        CarriedPropKind::HerbSatchel => "采药竹篓",
-        CarriedPropKind::WaterBucketYoke => "水桶扁担",
-        CarriedPropKind::GrainFlourSack => "粮袋面囊",
-        CarriedPropKind::ClothBoltRoll => "宋锦布卷",
-        CarriedPropKind::WatchmanLanternGong => "更锣提灯",
-    }
+    prop.label_zh()
 }
 
 /// Spawns the translucent Song-ink glass `F12` Editorial Resident Anatomy HUD (hidden by default).
@@ -196,6 +186,144 @@ pub const fn anatomy_hud_footer(locale: jianghu_core::UiLocale) -> &'static str 
     }
 }
 
+/// Wave-8 (`PARITY-4`): Compact Protagonist (`主角`) live `CharacterNeeds` parity strip rendered
+/// right alongside the inspected NPC's identical gauges in `[F12]` Tab 1 (`Zh` / `En` / `Bilingual`).
+#[must_use]
+pub fn format_protagonist_needs_parity_strip(
+    sim: &jianghu_sim::SimWorld,
+    locale: jianghu_core::UiLocale,
+) -> String {
+    let pn = &sim.player_needs;
+    let sat_pct = 100u16.saturating_sub(pn.hunger_bps / 100);
+    let hyd_pct = 100u16.saturating_sub(pn.thirst_bps / 100);
+    let ene_pct = 100u16.saturating_sub(pn.fatigue_bps / 100);
+    let bld_pct = 100u16.saturating_sub(pn.bladder_bps / 100);
+    let hyg_pct = (pn.hygiene_bps / 100).min(100);
+    let lei_pct = 100u16.saturating_sub(pn.leisure_bps / 100);
+    let floor = sim.player.floor_level + 1;
+    let elev_m = sim.player.elevation_mm as f32 * 0.001;
+    let copper = sim.hero_build.copper_wen;
+    let hero_attire = crate::chargen_v2::resolve_seasonal_attire_mode(
+        pn.has_winter_cloak,
+        pn.has_summer_gauze,
+        sim.life_sim.weather,
+        jianghu_sim::LiveActivityGoal::Commuting,
+    );
+    match locale {
+        jianghu_core::UiLocale::Zh => {
+            let loc = if sim.player.is_indoors {
+                "室内"
+            } else {
+                "室外"
+            };
+            let attire_zh = hero_attire.label_zh();
+            format!(
+                "主角同构 ({floor}F {elev_m:.2}m · {loc} · {attire_zh} · {copper}文):\n\
+                 主角 饱腹 {} {:3}%  解渴 {} {:3}%  精力 {} {:3}%\n\
+                 主角 如厕 {} {:3}%  洁净 {} {:3}%  消遣 {} {:3}%",
+                mini_gauge(sat_pct),
+                sat_pct,
+                mini_gauge(hyd_pct),
+                hyd_pct,
+                mini_gauge(ene_pct),
+                ene_pct,
+                mini_gauge(bld_pct),
+                bld_pct,
+                mini_gauge(hyg_pct),
+                hyg_pct,
+                mini_gauge(lei_pct),
+                lei_pct,
+            )
+        }
+        jianghu_core::UiLocale::En => {
+            let loc = if sim.player.is_indoors {
+                "Indoors"
+            } else {
+                "Outdoors"
+            };
+            let attire_en = hero_attire.label_en();
+            format!(
+                "Hero Parity ({floor}F {elev_m:.2}m | {loc} | {attire_en} | {copper}w):\n\
+                 Hero Food {} {:3}%  Water {} {:3}%  Rest {} {:3}%\n\
+                 Hero WC   {} {:3}%  Clean {} {:3}%  Fun  {} {:3}%",
+                mini_gauge(sat_pct),
+                sat_pct,
+                mini_gauge(hyd_pct),
+                hyd_pct,
+                mini_gauge(ene_pct),
+                ene_pct,
+                mini_gauge(bld_pct),
+                bld_pct,
+                mini_gauge(hyg_pct),
+                hyg_pct,
+                mini_gauge(lei_pct),
+                lei_pct,
+            )
+        }
+        jianghu_core::UiLocale::Bilingual => {
+            let loc = if sim.player.is_indoors {
+                "室内/In"
+            } else {
+                "室外/Out"
+            };
+            let attire_zh = hero_attire.label_zh();
+            format!(
+                "主角 Hero ({floor}F {elev_m:.2}m · {loc} · {attire_zh} · {copper}文):\n\
+                 饱腹/Food {} {:3}%  解渴/Water {} {:3}%  精力/Rest {} {:3}%\n\
+                 如厕/WC   {} {:3}%  洁净/Clean {} {:3}%  消遣/Fun  {} {:3}%",
+                mini_gauge(sat_pct),
+                sat_pct,
+                mini_gauge(hyd_pct),
+                hyd_pct,
+                mini_gauge(ene_pct),
+                ene_pct,
+                mini_gauge(bld_pct),
+                bld_pct,
+                mini_gauge(hyg_pct),
+                hyg_pct,
+                mini_gauge(lei_pct),
+                lei_pct,
+            )
+        }
+    }
+}
+
+/// Compact, zero-tofu (`0` `\u{2014}`) Wave-10 telemetry line showing live per-SKU interaction FX
+/// counts and NPC pathfinding/object-avoidance counters on `[F12]` Tab 1 across all 3 locales.
+#[must_use]
+pub fn format_w10_sku_fx_and_nav_line(
+    sim: &jianghu_sim::SimWorld,
+    locale: jianghu_core::UiLocale,
+) -> String {
+    let fx_tot = sim.sku_fx_ring.total_emitted;
+    let fx_hero = sim.sku_fx_ring.protagonist_emitted;
+    let fx_npc = sim.sku_fx_ring.npc_emitted;
+    let ls = &sim.life_sim;
+    match locale {
+        jianghu_core::UiLocale::Zh => format!(
+            "物器交互: 共{fx_tot}次 (主角{fx_hero} 坊民{fx_npc}) | 寻路避障: 须探{} RVO{} 捷径{} 重算{}",
+            ls.nav_whisker_steers,
+            ls.nav_rvo_yields,
+            ls.nav_los_shortcuts,
+            ls.nav_congestion_replans,
+        ),
+        jianghu_core::UiLocale::En => format!(
+            "SKU FX: {fx_tot} (Hero {fx_hero} NPC {fx_npc}) | Nav Avoid: Whisker {} RVO {} LOS {} Replan {}",
+            ls.nav_whisker_steers,
+            ls.nav_rvo_yields,
+            ls.nav_los_shortcuts,
+            ls.nav_congestion_replans,
+        ),
+        jianghu_core::UiLocale::Bilingual => format!(
+            "物器/FX: {fx_tot} (主{fx_hero} 民{fx_npc}) | 寻路避障/Nav: 须探{} RVO{} 捷径{} 重算{}",
+            ls.nav_whisker_steers,
+            ls.nav_rvo_yields,
+            ls.nav_los_shortcuts,
+            ls.nav_congestion_replans,
+        ),
+    }
+}
+
 /// Locale-aware formatter for all 5 `[F12]` editorial telemetry tabs (zero hardcoded completion `%`).
 pub fn format_song_anatomy_tab(
     sim: &jianghu_sim::SimWorld,
@@ -245,8 +373,9 @@ pub fn format_song_anatomy_tab(
             .format_anatomy_tab5_title_localized(locale)
     } else if locale == jianghu_core::UiLocale::Zh {
         format!(
-            "宋民 #{:02}/32  {} ({})  ·  {}  ·  第{}日",
+            "宋民 #{:02}/{}  {} ({})  ·  {}  ·  第{}日",
             idx + 1,
+            LIVING_RESIDENT_COUNT,
             res.name_zh,
             res.role_zh,
             res.status_zh,
@@ -254,8 +383,9 @@ pub fn format_song_anatomy_tab(
         )
     } else {
         format!(
-            "宋民 #{:02}/32  {} ({})  -  {}  -  Day {}",
+            "宋民 #{:02}/{}  {} ({})  -  {}  -  Day {}",
             idx + 1,
+            LIVING_RESIDENT_COUNT,
             res.name_zh,
             res.role_zh,
             res.status_zh,
@@ -300,16 +430,28 @@ pub fn format_song_anatomy_tab(
                 .get(hh_idx)
                 .map_or(0, |h| h.rent_paid_count);
             let pantry = sim.supply_chain.pantries.slots[hh_idx % HOUSEHOLD_PANTRY_COUNT];
-            let cloak_tag = if res.has_winter_cloak { "+寒氅" } else { "" };
+            let attire_mode = crate::chargen_v2::resolve_seasonal_attire_mode(
+                res.has_winter_cloak,
+                res.has_summer_gauze,
+                sim.life_sim.weather,
+                res.goal,
+            );
+            let attire_badge = attire_mode.label_zh();
+            let herbal_baths = sim.supply_chain.bathhouse.herbal_baths_served_total;
+            let bamboo_paper = sim.supply_chain.sanitation.bamboo_paper_units;
+            let hero_strip = format_protagonist_needs_parity_strip(sim, locale);
+            let w10_line = format_w10_sku_fx_and_nav_line(sim, locale);
             format!(
-                "当前活动: {} -> {} | {}F({:.2}m) | 寻路余 {}/{} | 器物: {}\n\
+                "{hero_strip}\n\
+                 当前活动: {} -> {} | {}F({:.2}m) | 寻路余 {}/{} | 器物: {}\n\
                  十三哲驱力: {} -> {} (实选:{}, {})\n\
                  饱腹 {} {:3}%  解渴 {} {:3}%  精力 {} {:3}%\n\
                  如厕 {} {:3}%  洁净 {} {:3}%  消遣 {} {:3}%\n\
-                 衣着 {} {:3}%{}  自存 {} {:3}%  康健 {} {:3}%\n\
+                 衣着 {} {:3}%[{}]  自存 {} {:3}%  康健 {} {:3}%\n\
                  匠艺 {} {:3}%  雅韵 {} {:3}%  私囊 {}文 (日俸{}文)\n\
-                 家户[{}]: 粮{} 薪{} 茶{} · 家宴{}次 · 房租{}期 · 餐{} 厕{} 浴{} 戏{}\n\
-                 手记: {}",
+                 家户[{}, {}/{}户]: 粮{} 薪{} 茶{} 油{} 香{} · 家宴{} · 房租{} · 餐{} 厕{} 浴{} 戏{}\n\
+                 药浴/草纸: 艾草药浴{}次 · 净房草纸{}卷 | 手记: {}\n\
+                 {w10_line}",
                 res.goal.label_zh(),
                 res.target_venue.name_zh(),
                 floor_lvl + 1,
@@ -339,7 +481,7 @@ pub fn format_song_anatomy_tab(
                 lei_pct,
                 mini_gauge(app_pct),
                 app_pct,
-                cloak_tag,
+                attire_badge,
                 mini_gauge(con_pct),
                 con_pct,
                 mini_gauge(vit_pct),
@@ -351,15 +493,21 @@ pub fn format_song_anatomy_tab(
                 res.copper_wen,
                 des.daily_wage_wen,
                 hh_name,
+                (hh_idx % SONG_HOUSEHOLD_COUNT) + 1,
+                SONG_HOUSEHOLD_COUNT,
                 pantry.grain_units,
                 pantry.fuel_units,
                 pantry.tea_units,
+                pantry.lamp_oil_units,
+                pantry.incense_units,
                 pantry.suppers_cooked,
                 hh_rent.max(pantry.rent_paid_count as u16),
                 res.meals_bought,
                 res.toiletry_visits,
                 res.baths_taken,
                 res.theater_visits,
+                herbal_baths,
+                bamboo_paper,
                 if res.latest_diary_zh.is_empty() {
                     "清河坊市安居乐业"
                 } else {
@@ -433,24 +581,61 @@ pub fn format_song_anatomy_tab(
                 .map(|&v| u32::from(v))
                 .sum();
             let stocked_dishes = sim.gastronomy.dish_stock.iter().filter(|&&v| v > 0).count();
+            let menu_count = SONG_MENU.len();
             let flux_pct = (10_000 + i32::from(sim.daily_market_flux_bps)) / 100;
             let cm = &sim.culinary_mastery;
             let bt = &sim.banquet_tournament;
             let bb = &sim.bounty_board;
             let rep_pct = cm.tavern_reputation_bps / 100;
             let (guild_en, guild_zh) = bb.standing_title();
+            // Wave-9 (`VAR-5`): All 28 `SupplyCommodity` stocks & active 22-corridor regional specialty!
+            let total_28_skus: u32 = SupplyCommodity::ALL
+                .iter()
+                .map(|&c| vs.total_commodity(c))
+                .sum();
+            let stocked_28_kinds = SupplyCommodity::ALL
+                .iter()
+                .filter(|&&c| vs.total_commodity(c) > 0)
+                .count();
+            let sku_tea = vs.total_commodity(SupplyCommodity::TeaCakes);
+            let sku_wine = vs.total_commodity(SupplyCommodity::AgedWine);
+            let sku_salt = vs.total_commodity(SupplyCommodity::SpicesSalt);
+            let sku_gauze = vs.total_commodity(SupplyCommodity::SummerGauze);
+            let sku_tunic = vs.total_commodity(SupplyCommodity::WorkTunics);
+            let sku_mugwort = vs.total_commodity(SupplyCommodity::MugwortHerbs);
+            let sku_paper = vs.total_commodity(SupplyCommodity::BambooPaper);
+            let sku_oil = vs.total_commodity(SupplyCommodity::LampOil);
+            let sku_incense = vs.total_commodity(SupplyCommodity::TempleIncense);
+            let sku_celadon = vs.total_commodity(SupplyCommodity::CeladonWare);
+            let sku_scroll = vs.total_commodity(SupplyCommodity::StationeryScrolls);
+            let sku_lute = vs.total_commodity(SupplyCommodity::MusicalLutes);
+            let (spec_name, spec_price, spec_corridor) = regional_specialty_for(sim.active_region)
+                .map_or(
+                    ("清河水磨雪花面", 32u32, "江南大运河·漕船"),
+                    |sp| {
+                        let live_p = sim
+                            .trade_supply
+                            .regional_specialty_price_wen(sim.active_region)
+                            .unwrap_or(sp.base_price_wen);
+                        (sp.specialty_name_zh, live_p, sp.corridor.name_zh())
+                    },
+                );
             if locale == jianghu_core::UiLocale::Zh {
                 format!(
-                    "七行库藏 (守恒总铜 {}文 · 商税 {}文):\n\
+                    "七行库藏 (守恒总铜 {}文 · 商税 {}文 · {}种SKU {}/28在库共{}件):\n\
                      庖{} 药{} 铁{} 织{} 浴{} 戏{} 官仓{}\n\
                      百业库存: 水磨粮仓(粮{}/面{}) -> 酒楼(面{}/膳{}) · 宋宴冷链{}份({}/{})\n\
-                     工坊库存: 锦绣织染布庄(丝{}/布{}/氅{}) · 玄铁打铁铺(矿{}/钢{}/刃{}) · 回春堂药坊(草{}/丹{})\n\
-                     实货转运: 运单活跃{}(在途{}) · 累计送达{}单({}件) · 脚夫在勤{}/{}\n\
-                     净房循环: 净房洁净度 {} {:3}% (存污{}/{}) · 夜香肥田 运{} 肥{} 农肥{}%\n\
-                     清泉混堂: 炭薪{} 清水{} 皂荚{} · 汤温{:3}% · 接待{}人次 · 粮价{}%\n\
-                     日度民生: 餐膳{} 如厕{}(违纪{}) 沐浴{} 听戏{} 寒衣{} 投宿{} 房租{} | 御榜{}({}/4) 声望{} {:3}%",
+                     工坊库存: 锦绣织染布庄(丝{}/布{}/氅{}/纱{}/工衣{}) · 玄铁打铁铺(矿{}/钢{}/刃{}) · 回春堂药坊(草{}/丹{}/艾{})\n\
+                     日用百货: 茶{} 酒{} 盐{} · 草纸{} 灯油{} 檀香{} · 青瓷{} 卷轴{} 琴瑟{}\n\
+                     九州特产 ({}城商路): 本境[{}] {}文 ({}) · 实货转运: 运单活跃{}(在途{}) 累计{}单({}件) 脚夫在勤{}/{}\n\
+                     净房循环: 净房洁净度 {} {:3}% (存污{}/{} · 草纸{}) · 夜香肥田 运{} 肥{} 农肥{}%\n\
+                     清泉混堂: 炭薪{} 清水{} 皂荚{} · 汤温{:3}% · 接待{}人次(艾浴{}) · 粮价{}%\n\
+                     日度民生({}户/{}人): 餐膳{} 如厕{}(违纪{}) 沐浴{} 听戏{} 寒衣{} 投宿{} 房租{} | 御榜{}({}/4) 声望{} {:3}%",
                     tr.total_copper(),
                     tr.total_tax_collected_wen,
+                    SupplyCommodity::ALL.len(),
+                    stocked_28_kinds,
+                    total_28_skus,
                     tr.balance(SectorKind::Kitchen),
                     tr.balance(SectorKind::Apothecary),
                     tr.balance(SectorKind::Smithy),
@@ -464,15 +649,31 @@ pub fn format_song_anatomy_tab(
                     tav_meals,
                     total_stock,
                     stocked_dishes,
-                    sim.gastronomy.dish_stock.len(),
+                    menu_count,
                     tex_silk,
                     tex_cloth,
                     tex_cloaks,
+                    sku_gauze,
+                    sku_tunic,
                     sm_ore,
                     sm_steel,
                     sm_blades,
                     ap_herbs,
                     ap_elixirs,
+                    sku_mugwort,
+                    sku_tea,
+                    sku_wine,
+                    sku_salt,
+                    sku_paper,
+                    sku_oil,
+                    sku_incense,
+                    sku_celadon,
+                    sku_scroll,
+                    sku_lute,
+                    REGIONAL_SPECIALTY_SPEC_COUNT,
+                    spec_name,
+                    spec_price,
+                    spec_corridor,
                     active_orders,
                     in_transit,
                     sc.jobs.total_orders_delivered,
@@ -483,6 +684,7 @@ pub fn format_song_anatomy_tab(
                     lat_clean_pct,
                     san.latrine_waste_units,
                     san.latrine_capacity,
+                    san.bamboo_paper_units,
                     san.nightsoil_hauled_total,
                     san.compost_delivered_total,
                     farm_fert_pct,
@@ -491,7 +693,10 @@ pub fn format_song_anatomy_tab(
                     bath.soapberry_units,
                     boiler_pct,
                     bath.bathers_served_total,
+                    bath.herbal_baths_served_total,
                     flux_pct,
+                    SONG_HOUSEHOLD_COUNT,
+                    LIVING_RESIDENT_COUNT,
                     ls.total_meals_bought_live,
                     ls.total_toiletry_visits_live,
                     ls.total_street_relief_violations,
@@ -507,16 +712,19 @@ pub fn format_song_anatomy_tab(
                 )
             } else {
                 format!(
-                    "7 Sector Treasuries · 七行库藏 ({}w total, {}w tax):\n\
+                    "7 Sector Treasuries · 七行库藏 ({}w total, {}w tax | {}/28 SKUs, {} units):\n\
                      Kit:{} Apo:{} Smi:{} Tex:{} Bat:{} The:{} Yam:{}\n\
                      Supply Chain · 水磨粮仓({}g/{}f) -> 酒楼({}f/{}m) | Cold-Chain {}({}/{})\n\
-                     Workshops: 锦绣织染布庄({}s/{}c/{}k) | 玄铁打铁铺({}/{}/{}) | 回春堂药坊({}/{})\n\
-                     Logistics · 转运: {} active ({} transit) | {} done ({} units) | Porters {}/{}\n\
-                     Sanitation · 净房洁净度 {} {:3}% ({}/{}) | 夜香肥田 haul {} comp {} fert {}%\n\
-                     Bathhouse · 清泉混堂: Coal {} Water {} Soap {} | Boiler {:3}% | Served {}\n\
-                     Daily Life: Meals {} Latrine {}(v:{}) Bath {} Opera {} Cloak {} Inn {} Rent {} | {} ({}) {} {:3}% | {}",
+                     Workshops: 锦绣织染布庄({}s/{}c/{}k/{}g/{}t) | 玄铁打铁铺({}/{}/{}) | 回春堂药坊({}/{}/{})\n\
+                     28-SKU Goods: Tea{} Wine{} Salt{} Paper{} Oil{} Incense{} Celadon{} Scroll{} Lute{}\n\
+                     Specialties ({} regions): {} {}w ({}) | Logistics {} active ({} transit) {} done | Porters {}/{}\n\
+                     Sanitation · 净房洁净度 {} {:3}% ({}/{} · Paper {}) | 夜香肥田 haul {} comp {} fert {}%\n\
+                     Bathhouse · 清泉混堂: Coal {} Water {} Soap {} | Boiler {:3}% | Served {} (Herb {})\n\
+                     Daily Life ({}hh/{}p): Meals {} Latrine {}(v:{}) Bath {} Opera {} Cloak {} Inn {} Rent {} | {} ({}) {} {:3}% | {}",
                     tr.total_copper(),
                     tr.total_tax_collected_wen,
+                    stocked_28_kinds,
+                    total_28_skus,
                     tr.balance(SectorKind::Kitchen),
                     tr.balance(SectorKind::Apothecary),
                     tr.balance(SectorKind::Smithy),
@@ -530,25 +738,41 @@ pub fn format_song_anatomy_tab(
                     tav_meals,
                     total_stock,
                     stocked_dishes,
-                    sim.gastronomy.dish_stock.len(),
+                    menu_count,
                     tex_silk,
                     tex_cloth,
                     tex_cloaks,
+                    sku_gauze,
+                    sku_tunic,
                     sm_ore,
                     sm_steel,
                     sm_blades,
                     ap_herbs,
                     ap_elixirs,
+                    sku_mugwort,
+                    sku_tea,
+                    sku_wine,
+                    sku_salt,
+                    sku_paper,
+                    sku_oil,
+                    sku_incense,
+                    sku_celadon,
+                    sku_scroll,
+                    sku_lute,
+                    REGIONAL_SPECIALTY_SPEC_COUNT,
+                    spec_name,
+                    spec_price,
+                    spec_corridor,
                     active_orders,
                     in_transit,
                     sc.jobs.total_orders_delivered,
-                    sc.jobs.total_units_hauled,
                     busy_porters,
                     sim.porter_carriers.len(),
                     mini_gauge(lat_clean_pct),
                     lat_clean_pct,
                     san.latrine_waste_units,
                     san.latrine_capacity,
+                    san.bamboo_paper_units,
                     san.nightsoil_hauled_total,
                     san.compost_delivered_total,
                     farm_fert_pct,
@@ -557,6 +781,9 @@ pub fn format_song_anatomy_tab(
                     bath.soapberry_units,
                     boiler_pct,
                     bath.bathers_served_total,
+                    bath.herbal_baths_served_total,
+                    SONG_HOUSEHOLD_COUNT,
+                    LIVING_RESIDENT_COUNT,
                     ls.total_meals_bought_live,
                     ls.total_toiletry_visits_live,
                     ls.total_street_relief_violations,
@@ -880,5 +1107,198 @@ mod tests {
         assert!(tab2_en.contains("净房洁净度"));
         assert!(tab2_en.contains("清泉混堂"));
         assert!(!tab1.contains('\u{2014}') && !tab2_zh.contains('\u{2014}'));
+    }
+
+    #[test]
+    fn w8_parity4_anatomy_hud_tab1_renders_protagonist_and_npc_needs_in_all_locales() {
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = jianghu_sim::SimWorld::new(42, 256, 32, &content);
+        sim.player.floor_level = 1;
+        sim.player.elevation_mm = 3_520;
+        sim.player.is_indoors = true;
+        sim.player_needs.hunger_bps = 2_400; // 76% full
+        sim.player_needs.thirst_bps = 1_800; // 82% hydrated
+        sim.player_needs.fatigue_bps = 3_100; // 69% rested
+        sim.player_needs.bladder_bps = 2_200; // 78% relief reserve
+        sim.player_needs.hygiene_bps = 8_700; // 87% clean
+        sim.player_needs.leisure_bps = 2_900; // 71% leisure reserve
+        let bio = SongBiomechV11Telemetry::default();
+
+        // Zh locale: both Protagonist `player_needs` strip and inspected NPC gauges present!
+        let (_, _, tab1_zh) = format_song_anatomy_tab(&sim, &bio, 0, 0, jianghu_core::UiLocale::Zh);
+        for token in [
+            "主角同构",
+            "2F 3.52m",
+            "室内",
+            "主角 饱腹",
+            "76%",
+            "82%",
+            "69%",
+            "主角 如厕",
+            "78%",
+            "87%",
+            "71%",
+            "当前活动:",
+        ] {
+            assert!(
+                tab1_zh.contains(token),
+                "W8 Tab 1 (Zh) missing Protagonist/NPC parity token `{token}`:\n{tab1_zh}"
+            );
+        }
+        assert!(!tab1_zh.contains('\u{2014}'));
+
+        // En locale: crisp ASCII/English Hero Parity strip + zero tofu
+        let (_, _, tab1_en) = format_song_anatomy_tab(&sim, &bio, 0, 0, jianghu_core::UiLocale::En);
+        for token in [
+            "Hero Parity",
+            "2F 3.52m",
+            "Indoors",
+            "Hero Food",
+            "Water",
+            "Rest",
+            "Hero WC",
+            "Clean",
+            "Fun",
+            "76%",
+            "87%",
+        ] {
+            assert!(
+                tab1_en.contains(token),
+                "W8 Tab 1 (En) missing Hero Parity token `{token}`:\n{tab1_en}"
+            );
+        }
+        assert!(!tab1_en.contains('\u{2014}'));
+
+        // Bilingual locale: crisp combined labels + zero overflow
+        let (_, _, tab1_bi) =
+            format_song_anatomy_tab(&sim, &bio, 0, 0, jianghu_core::UiLocale::Bilingual);
+        for token in [
+            "主角 Hero",
+            "饱腹/Food",
+            "解渴/Water",
+            "如厕/WC",
+            "洁净/Clean",
+            "消遣/Fun",
+        ] {
+            assert!(
+                tab1_bi.contains(token),
+                "W8 Tab 1 (Bilingual) missing token `{token}`:\n{tab1_bi}"
+            );
+        }
+        assert!(!tab1_bi.contains('\u{2014}'));
+    }
+
+    #[test]
+    fn w9_anatomy_hud_40_residents_28_skus_22_specialties_48_dishes_all_locales() {
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = jianghu_sim::SimWorld::new(42, 256, 32, &content);
+        assert_eq!(sim.life_sim.residents.len(), 40);
+        sim.player_needs.has_summer_gauze = true;
+        sim.life_sim.weather = jianghu_sim::AmbientWeather::SummerHeat;
+        sim.life_sim.residents[39].has_winter_cloak = true;
+        sim.life_sim.residents[39].goal = jianghu_sim::LiveActivityGoal::WinterHearthWarm;
+        sim.life_sim.residents[39].carried_prop = CarriedPropKind::PeddlerPoleRack;
+        let r39_agent = sim.life_sim.residents[39].agent_idx;
+        sim.agents.carried_prop[r39_agent] = CarriedPropKind::PeddlerPoleRack as u8;
+        let bio = SongBiomechV11Telemetry::default();
+
+        // Tab 1: 40-resident cast, seasonal attire badge, 17-prop label, pantry oil/incense, herbal bath & bamboo paper
+        let (title1, _, tab1) =
+            format_song_anatomy_tab(&sim, &bio, 0, 39, jianghu_core::UiLocale::Zh);
+        assert!(
+            title1.contains("#40/40"),
+            "Tab 1 title must reflect 40-resident cast (got `{title1}`)"
+        );
+        for token in [
+            "暑纱",
+            "寒氅",
+            "货郎担",
+            "油",
+            "香",
+            "/10户",
+            "艾草药浴",
+            "净房草纸",
+            "主角同构",
+        ] {
+            assert!(
+                tab1.contains(token),
+                "W9 Tab 1 missing token `{token}`:\n{tab1}"
+            );
+        }
+
+        // Tab 2: 28 SKUs, 22 regional specialties, 48-dish SONG_MENU across Zh/En/Bilingual with zero tofu!
+        for locale in [
+            jianghu_core::UiLocale::Zh,
+            jianghu_core::UiLocale::En,
+            jianghu_core::UiLocale::Bilingual,
+        ] {
+            let (t2, _, body2) = format_song_anatomy_tab(&sim, &bio, 1, 0, locale);
+            assert!(!t2.contains('\u{2014}') && !body2.contains('\u{2014}'));
+            assert!(
+                body2.contains("/48)"),
+                "Tab 2 ({locale:?}) must show 48-dish SONG_MENU:\n{body2}"
+            );
+            assert!(
+                body2.contains("/28"),
+                "Tab 2 ({locale:?}) must show 28-SKU supply coverage:\n{body2}"
+            );
+            assert!(
+                body2.contains("22"),
+                "Tab 2 ({locale:?}) must show 22 regional specialty corridors:\n{body2}"
+            );
+        }
+        // Check all 17 CarriedPropKind labels are non-empty via `carried_prop_label_zh`
+        for raw in 0..CarriedPropKind::COUNT {
+            assert!(!carried_prop_label_zh(CarriedPropKind::from_u8(raw as u8)).is_empty());
+        }
+    }
+
+    #[test]
+    fn w10_anatomy_hud_tab1_renders_sku_fx_and_nav_avoidance_all_locales() {
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = jianghu_sim::SimWorld::new(42, 64, 8, &content);
+        sim.life_sim.nav_whisker_steers = 17;
+        sim.life_sim.nav_rvo_yields = 9;
+        sim.life_sim.nav_los_shortcuts = 23;
+        sim.life_sim.nav_congestion_replans = 4;
+        let bio = SongBiomechV11Telemetry::default();
+
+        for (locale, expected) in [
+            (
+                jianghu_core::UiLocale::Zh,
+                ["物器交互", "寻路避障", "须探17", "RVO9", "捷径23", "重算4"],
+            ),
+            (
+                jianghu_core::UiLocale::En,
+                [
+                    "SKU FX",
+                    "Nav Avoid",
+                    "Whisker 17",
+                    "RVO 9",
+                    "LOS 23",
+                    "Replan 4",
+                ],
+            ),
+            (
+                jianghu_core::UiLocale::Bilingual,
+                [
+                    "物器/FX",
+                    "寻路避障/Nav",
+                    "须探17",
+                    "RVO9",
+                    "捷径23",
+                    "重算4",
+                ],
+            ),
+        ] {
+            let (title, _, body) = format_song_anatomy_tab(&sim, &bio, 0, 0, locale);
+            assert!(!title.contains('\u{2014}') && !body.contains('\u{2014}'));
+            for tok in expected {
+                assert!(
+                    body.contains(tok),
+                    "W10 Tab 1 ({locale:?}) missing token `{tok}`:\n{body}"
+                );
+            }
+        }
     }
 }

@@ -3550,6 +3550,7 @@ pub fn run_m102_macro_interiors_audit(continent_seed: u64) -> M102MacroInteriors
                     && desc.base_elev_mm == interior.base_elev_mm
             });
 
+    let annex_issues = audit_macro_civic_annex_clearances();
     let all_passed = registry_aligned
         && outer_regions_total == OUTER_MACRO_REGION_COUNT
         && outer_regions_passed == OUTER_MACRO_REGION_COUNT
@@ -3558,7 +3559,8 @@ pub fn run_m102_macro_interiors_audit(continent_seed: u64) -> M102MacroInteriors
         && pad_suppression.post_suppression_intrusions == 0
         && live_chunk_pebble_intrusions == 0
         && live_chunk_tree_intrusions == 0
-        && negative_controls.all_passed;
+        && negative_controls.all_passed
+        && annex_issues.is_empty();
 
     let state_hash = compute_m102_state_hash(
         &interiors,
@@ -3908,8 +3910,26 @@ mod tests {
                         b.code
                     );
                 }
+
+                // 6. Static `&'static str` annex label matches `annex.name_zh` byte-for-byte
+                assert_eq!(
+                    macro_civic_annex_label_zh(a.region, a.kind),
+                    a.name_zh.as_str(),
+                    "macro_civic_annex_label_zh must match annex.name_zh for {}",
+                    a.code
+                );
             }
         }
+
+        // 7. Wave-8 (`ODY-S6`): All 54/54 annexes clear M106 outer boss arenas (`r + 4.0 m`)
+        //    and secret crypt entrances/shortcuts (`>= 8.0 m`).
+        let annex_issues = audit_macro_civic_annex_clearances();
+        assert!(
+            annex_issues.is_empty(),
+            "Outer macro civic annex clearance audit failed ({} issues):\n{}",
+            annex_issues.len(),
+            annex_issues.join("\n")
+        );
     }
 }
 
@@ -3921,6 +3941,10 @@ mod tests {
 /// Minimum AABB separation (`3.0 m`) between any outer macro-city civic annex and M102 halls,
 /// centerpiece pagodas, water planes, or sibling annexes.
 pub const MACRO_CIVIC_ANNEX_CLEARANCE_MM: i32 = 3_000;
+/// Minimum extra margin (`4.0 m`) beyond an M106 outer boss's `arena_clearance_radius_mm`.
+pub const MACRO_ANNEX_BOSS_CLEARANCE_MM: i32 = 4_000;
+/// Minimum clearance (`8.0 m`) from an M106 secret crypt entrance or exit shortcut.
+pub const MACRO_ANNEX_CRYPT_CLEARANCE_MM: i32 = 8_000;
 
 /// Functional archetype of an exterior Northern Song civic annex on an outer macro-city pad.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -4056,10 +4080,10 @@ const fn macro_annex_offsets_mm(region: WorldRegionId) -> [(i32, i32); 3] {
         WorldRegionId::GuangzhouFanfang => [(-38_000, -32_000), (42_000, -32_000), (0, -48_000)],
         // R21 Taishan: Dry summit plaza, M102 SW (-16, +16)
         WorldRegionId::TaishanAscent => [(38_000, -28_000), (-38_000, -28_000), (38_000, 28_000)],
-        // R22 Hengshan: Dry academy terrace, M102 NE (+16, -16)
-        WorldRegionId::HengshanYuelu => [(-38_000, -28_000), (-38_000, 28_000), (38_000, 28_000)],
-        // R23 Jianmen: Dry mountain pass, M102 SW (-16, +16)
-        WorldRegionId::JianmenPass => [(38_000, -28_000), (-38_000, -28_000), (38_000, 28_000)],
+        // R22 Hengshan: Dry academy terrace, M102 NE (+16, -16), Boss SW (-30, +28 r=14m), Crypt SE (+36, +34)
+        WorldRegionId::HengshanYuelu => [(-38_000, -28_000), (-8_000, -48_000), (46_000, -2_000)],
+        // R23 Jianmen: Dry mountain pass, M102 SW (-16, +16), Boss NE (+32, -28 r=14.5m), Crypt NW (-38, -34)
+        WorldRegionId::JianmenPass => [(12_000, 48_000), (-48_000, -2_000), (38_000, 28_000)],
         // R24 Baidi: Yangtze south (+9..+79m), M102 NE (+16, -16) -> North bluff
         WorldRegionId::BaidiThreeGorges => [(-40_000, -32_000), (42_000, -32_000), (0, -48_000)],
         // R25 Jingdezhen: Chang River south (+22..+80m), M102 NE (+18, -14) -> North & NW kiln terrace
@@ -4069,18 +4093,18 @@ const fn macro_annex_offsets_mm(region: WorldRegionId) -> [(i32, i32); 3] {
         WorldRegionId::WuchangYellowCrane => {
             [(34_000, -24_000), (34_000, -4_000), (-46_000, -24_000)]
         }
-        // R27 Lushan: Dry mountain academy, M102 NW (-16, -14)
-        WorldRegionId::LushanWhiteDeer => [(38_000, -28_000), (38_000, 28_000), (-38_000, 28_000)],
+        // R27 Lushan: Dry mountain academy, M102 NW (-16, -14), Boss SE (+30, +30 r=13m), Crypt SW (-34, +38)
+        WorldRegionId::LushanWhiteDeer => [(38_000, -28_000), (10_000, -48_000), (-48_000, 6_000)],
         // R28 Bianhe: Canal north (-69..-9m), M102 SW (-16, +14) -> South bank
         WorldRegionId::BianheCanalLock => [(36_000, 26_000), (-42_000, 26_000), (10_000, 46_000)],
         // R29 Cangzhou: Canal north (-70..-10m), M102 SE (+16, +14) -> South bank
         WorldRegionId::CangzhouSaltGranary => {
             [(-38_000, 26_000), (42_000, 26_000), (-10_000, 46_000)]
         }
-        // R30 Luzhou: Dry tea-horse post, M102 NW (-16, -14)
-        WorldRegionId::LuzhouTeaPost => [(38_000, -28_000), (38_000, 28_000), (-38_000, 28_000)],
-        // R31 Zigong: Dry brine-well terrace, M102 SE (+16, +14)
-        WorldRegionId::ZigongSaltWell => [(-38_000, -28_000), (38_000, -28_000), (-38_000, 28_000)],
+        // R30 Luzhou: Dry tea-horse post, M102 NW (-16, -14), Boss SE (+30, +30 r=12.8m), Crypt SW (-36, +34)
+        WorldRegionId::LuzhouTeaPost => [(38_000, -28_000), (10_000, -48_000), (-48_000, 4_000)],
+        // R31 Zigong: Dry brine-well terrace, M102 SE (+16, +14), Boss SW (-34, +30 r=15.5m), Crypt SE (+36, +36)
+        WorldRegionId::ZigongSaltWell => [(-38_000, -28_000), (38_000, -28_000), (0, -48_000)],
         _ => [(36_000, -28_000), (-36_000, -28_000), (36_000, 28_000)],
     }
 }
@@ -4286,4 +4310,203 @@ pub fn build_all_macro_civic_annexes() -> Vec<MacroCivicAnnex> {
         out.extend(build_macro_civic_annexes_for_region(seed.region));
     }
     out
+}
+
+/// Static zero-allocation label (`&'static str`) matching `MacroCivicAnnex::name_zh` byte-for-byte
+/// across all `54/54` outer macro-city annexes for `SettlementScene::room_label_at_floor`.
+pub const fn macro_civic_annex_label_zh(
+    region: WorldRegionId,
+    kind: MacroAnnexKind,
+) -> &'static str {
+    use MacroAnnexKind as K;
+    use WorldRegionId as R;
+    match (region, kind) {
+        (R::LinanWestLake, K::SanitationWellPavilion) => "临安西湖 · 苏堤烟柳 · 净房井台",
+        (R::LinanWestLake, K::SupplyGranaryDepot) => "临安西湖 · 苏堤烟柳 · 官仓货栈",
+        (R::LinanWestLake, K::LeisureTeaStage) => "临安西湖 · 苏堤烟柳 · 茶歇戏坪",
+        (R::ChengduBrocade, K::SanitationWellPavilion) => "成都锦官 · 望江竹市 · 净房井台",
+        (R::ChengduBrocade, K::SupplyGranaryDepot) => "成都锦官 · 望江竹市 · 官仓货栈",
+        (R::ChengduBrocade, K::LeisureTeaStage) => "成都锦官 · 望江竹市 · 茶歇戏坪",
+        (R::DunhuangMogao, K::SanitationWellPavilion) => "河西敦煌 · 鸣沙石窟 · 净房井台",
+        (R::DunhuangMogao, K::SupplyGranaryDepot) => "河西敦煌 · 鸣沙石窟 · 官仓货栈",
+        (R::DunhuangMogao, K::LeisureTeaStage) => "河西敦煌 · 鸣沙石窟 · 茶歇戏坪",
+        (R::LuoyangLongmen, K::SanitationWellPavilion) => "洛阳龙门 · 伊水石窟 · 净房井台",
+        (R::LuoyangLongmen, K::SupplyGranaryDepot) => "洛阳龙门 · 伊水石窟 · 官仓货栈",
+        (R::LuoyangLongmen, K::LeisureTeaStage) => "洛阳龙门 · 伊水石窟 · 茶歇戏坪",
+        (R::YangzhouCanal, K::SanitationWellPavilion) => "扬州二十四桥 · 漕运盐坊 · 净房井台",
+        (R::YangzhouCanal, K::SupplyGranaryDepot) => "扬州二十四桥 · 漕运盐坊 · 官仓货栈",
+        (R::YangzhouCanal, K::LeisureTeaStage) => "扬州二十四桥 · 漕运盐坊 · 茶歇戏坪",
+        (R::YanyunPass, K::SanitationWellPavilion) => "燕云雄关 · 居庸烽燧 · 净房井台",
+        (R::YanyunPass, K::SupplyGranaryDepot) => "燕云雄关 · 居庸烽燧 · 官仓货栈",
+        (R::YanyunPass, K::LeisureTeaStage) => "燕云雄关 · 居庸烽燧 · 茶歇戏坪",
+        (R::GuangzhouFanfang, K::SanitationWellPavilion) => "广州番坊 · 南海波斯市 · 净房井台",
+        (R::GuangzhouFanfang, K::SupplyGranaryDepot) => "广州番坊 · 南海波斯市 · 官仓货栈",
+        (R::GuangzhouFanfang, K::LeisureTeaStage) => "广州番坊 · 南海波斯市 · 茶歇戏坪",
+        (R::TaishanAscent, K::SanitationWellPavilion) => "东岳泰山 · 十八盘南天门 · 净房井台",
+        (R::TaishanAscent, K::SupplyGranaryDepot) => "东岳泰山 · 十八盘南天门 · 官仓货栈",
+        (R::TaishanAscent, K::LeisureTeaStage) => "东岳泰山 · 十八盘南天门 · 茶歇戏坪",
+        (R::HengshanYuelu, K::SanitationWellPavilion) => "南岳衡山 · 岳麓书院 · 净房井台",
+        (R::HengshanYuelu, K::SupplyGranaryDepot) => "南岳衡山 · 岳麓书院 · 官仓货栈",
+        (R::HengshanYuelu, K::LeisureTeaStage) => "南岳衡山 · 岳麓书院 · 茶歇戏坪",
+        (R::JianmenPass, K::SanitationWellPavilion) => "剑门雄关 · 蜀道天梯 · 净房井台",
+        (R::JianmenPass, K::SupplyGranaryDepot) => "剑门雄关 · 蜀道天梯 · 官仓货栈",
+        (R::JianmenPass, K::LeisureTeaStage) => "剑门雄关 · 蜀道天梯 · 茶歇戏坪",
+        (R::BaidiThreeGorges, K::SanitationWellPavilion) => "白帝孤城 · 瞿塘夔门 · 净房井台",
+        (R::BaidiThreeGorges, K::SupplyGranaryDepot) => "白帝孤城 · 瞿塘夔门 · 官仓货栈",
+        (R::BaidiThreeGorges, K::LeisureTeaStage) => "白帝孤城 · 瞿塘夔门 · 茶歇戏坪",
+        (R::JingdezhenKiln, K::SanitationWellPavilion) => "景德镇御窑 · 青白瓷坊 · 净房井台",
+        (R::JingdezhenKiln, K::SupplyGranaryDepot) => "景德镇御窑 · 青白瓷坊 · 官仓货栈",
+        (R::JingdezhenKiln, K::LeisureTeaStage) => "景德镇御窑 · 青白瓷坊 · 茶歇戏坪",
+        (R::WuchangYellowCrane, K::SanitationWellPavilion) => "武昌黄鹤楼 · 江汉诗渡 · 净房井台",
+        (R::WuchangYellowCrane, K::SupplyGranaryDepot) => "武昌黄鹤楼 · 江汉诗渡 · 官仓货栈",
+        (R::WuchangYellowCrane, K::LeisureTeaStage) => "武昌黄鹤楼 · 江汉诗渡 · 茶歇戏坪",
+        (R::LushanWhiteDeer, K::SanitationWellPavilion) => "庐山白鹿洞 · 书院溪桥 · 净房井台",
+        (R::LushanWhiteDeer, K::SupplyGranaryDepot) => "庐山白鹿洞 · 书院溪桥 · 官仓货栈",
+        (R::LushanWhiteDeer, K::LeisureTeaStage) => "庐山白鹿洞 · 书院溪桥 · 茶歇戏坪",
+        (R::BianheCanalLock, K::SanitationWellPavilion) => "汴河运河大闸 · 漕运水关 · 净房井台",
+        (R::BianheCanalLock, K::SupplyGranaryDepot) => "汴河运河大闸 · 漕运水关 · 官仓货栈",
+        (R::BianheCanalLock, K::LeisureTeaStage) => "汴河运河大闸 · 漕运水关 · 茶歇戏坪",
+        (R::CangzhouSaltGranary, K::SanitationWellPavilion) => "沧州御河盐仓 · 铁狮官署 · 净房井台",
+        (R::CangzhouSaltGranary, K::SupplyGranaryDepot) => "沧州御河盐仓 · 铁狮官署 · 官仓货栈",
+        (R::CangzhouSaltGranary, K::LeisureTeaStage) => "沧州御河盐仓 · 铁狮官署 · 茶歇戏坪",
+        (R::LuzhouTeaPost, K::SanitationWellPavilion) => "庐州茶马驿城 · 徽商官道 · 净房井台",
+        (R::LuzhouTeaPost, K::SupplyGranaryDepot) => "庐州茶马驿城 · 徽商官道 · 官仓货栈",
+        (R::LuzhouTeaPost, K::LeisureTeaStage) => "庐州茶马驿城 · 徽商官道 · 茶歇戏坪",
+        (R::ZigongSaltWell, K::SanitationWellPavilion) => "自贡卓筒盐井 · 蜀南竹涧 · 净房井台",
+        (R::ZigongSaltWell, K::SupplyGranaryDepot) => "自贡卓筒盐井 · 蜀南竹涧 · 官仓货栈",
+        (R::ZigongSaltWell, K::LeisureTeaStage) => "自贡卓筒盐井 · 蜀南竹涧 · 茶歇戏坪",
+        (_, K::SanitationWellPavilion) => "净房井台",
+        (_, K::SupplyGranaryDepot) => "官仓货栈",
+        (_, K::LeisureTeaStage) => "茶歇戏坪",
+    }
+}
+
+/// Wave-8 (`ODY-S6`): Audits all `54/54` outer macro-city civic annexes for strict clearance from
+/// plateau rims, M102 flagship halls, centerpiece monuments/pagodas, water planes, sibling annexes,
+/// M106 outer boss arenas (`arena_clearance_radius_mm + 4.0 m`), and M106 secret crypt entrances
+/// and exit shortcuts (`>= 8.0 m`). Returns empty `Vec` iff every invariant passes.
+pub fn audit_macro_civic_annex_clearances() -> Vec<String> {
+    let interiors = build_all_macro_city_interiors();
+    let annexes = build_all_macro_civic_annexes();
+    let mut issues = Vec::new();
+
+    let aabb_gap = |a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)| -> i32 {
+        let gx = (a.0 - b.1).max(b.0 - a.1).max(0);
+        let gz = (a.2 - b.3).max(b.2 - a.3).max(0);
+        gx.max(gz)
+    };
+
+    for interior in &interiors {
+        let city_annexes: Vec<&MacroCivicAnnex> = annexes
+            .iter()
+            .filter(|a| a.region == interior.region)
+            .collect();
+        if city_annexes.len() != 3 {
+            issues.push(format!(
+                "{:?}: expected 3 civic annexes, got {}",
+                interior.region,
+                city_annexes.len()
+            ));
+        }
+        let hall_box = (
+            interior.footprint_min_x_mm,
+            interior.footprint_max_x_mm,
+            interior.footprint_min_z_mm,
+            interior.footprint_max_z_mm,
+        );
+        let monument_box = (
+            interior.anchor_x_mm - 9_000,
+            interior.anchor_x_mm + 9_000,
+            interior.anchor_z_mm - 9_000,
+            interior.anchor_z_mm + 9_000,
+        );
+        let zone = MACRO_PAD_EXCLUSION_ZONES
+            .iter()
+            .find(|z| z.region == interior.region);
+        let boss = crate::outer_bosses_crypts::outer_boss_spec_for_region(interior.region);
+        let crypt = crate::outer_bosses_crypts::secret_crypt_entrance_for_region(interior.region);
+
+        for (i, a) in city_annexes.iter().enumerate() {
+            let ab = a.footprint_box_mm();
+            if let Some(z) = zone {
+                for &(cx, cz) in &[(ab.0, ab.2), (ab.1, ab.2), (ab.0, ab.3), (ab.1, ab.3)] {
+                    let dx = i64::from(cx - z.pad_center_x_mm);
+                    let dz = i64::from(cz - z.pad_center_z_mm);
+                    let dist = isqrt_u64((dx * dx + dz * dz) as u64) as i32;
+                    if dist > z.plateau_radius_mm - 2_000 {
+                        issues.push(format!(
+                            "{} corner ({cx},{cz}) exceeded plateau rim ({dist} > {})",
+                            a.code,
+                            z.plateau_radius_mm - 2_000
+                        ));
+                    }
+                }
+            }
+            if aabb_gap(ab, hall_box) < MACRO_CIVIC_ANNEX_CLEARANCE_MM {
+                issues.push(format!("{} too close to M102 hall", a.code));
+            }
+            if aabb_gap(ab, monument_box) < MACRO_CIVIC_ANNEX_CLEARANCE_MM {
+                issues.push(format!("{} too close to centerpiece monument", a.code));
+            }
+            for &(wx0, wx1, wz0, wz1) in macro_city_water_boxes_mm() {
+                if aabb_gap(ab, (wx0, wx1, wz0, wz1)) < MACRO_CIVIC_ANNEX_CLEARANCE_MM {
+                    issues.push(format!("{} too close to macro water plane", a.code));
+                }
+            }
+            for b in &city_annexes[(i + 1)..] {
+                if aabb_gap(ab, b.footprint_box_mm()) < MACRO_CIVIC_ANNEX_CLEARANCE_MM {
+                    issues.push(format!("{} overlapped sibling annex {}", a.code, b.code));
+                }
+            }
+            if let Some(ref bs) = boss {
+                let edge_dist = crate::outer_bosses_crypts::point_to_aabb_dist_mm(
+                    bs.arena_center_x_mm,
+                    bs.arena_center_z_mm,
+                    ab.0,
+                    ab.1,
+                    ab.2,
+                    ab.3,
+                );
+                let min_req = bs.arena_clearance_radius_mm + MACRO_ANNEX_BOSS_CLEARANCE_MM;
+                if edge_dist < min_req {
+                    issues.push(format!(
+                        "{} intrudes on {:?} boss arena (edge_dist={edge_dist} mm < {min_req} mm)",
+                        a.code, interior.region
+                    ));
+                }
+            }
+            if let Some(ref cr) = crypt {
+                let ent_dist = crate::outer_bosses_crypts::point_to_aabb_dist_mm(
+                    cr.entrance_x_mm,
+                    cr.entrance_z_mm,
+                    ab.0,
+                    ab.1,
+                    ab.2,
+                    ab.3,
+                );
+                if ent_dist < MACRO_ANNEX_CRYPT_CLEARANCE_MM {
+                    issues.push(format!(
+                        "{} too close to {:?} crypt entrance (edge_dist={ent_dist} mm < {} mm)",
+                        a.code, interior.region, MACRO_ANNEX_CRYPT_CLEARANCE_MM
+                    ));
+                }
+                let exit_dist = crate::outer_bosses_crypts::point_to_aabb_dist_mm(
+                    cr.exit_shortcut_x_mm,
+                    cr.exit_shortcut_z_mm,
+                    ab.0,
+                    ab.1,
+                    ab.2,
+                    ab.3,
+                );
+                if exit_dist < MACRO_ANNEX_CRYPT_CLEARANCE_MM {
+                    issues.push(format!(
+                        "{} too close to {:?} crypt exit shortcut (edge_dist={exit_dist} mm < {} mm)",
+                        a.code, interior.region, MACRO_ANNEX_CRYPT_CLEARANCE_MM
+                    ));
+                }
+            }
+        }
+    }
+
+    issues
 }

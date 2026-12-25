@@ -26,11 +26,36 @@ use crate::{
 };
 
 /// Hero scale for Wuchang's towering Yellow Crane main pagoda (`20.9 m * 1.35 ~= 28.2 m`) so
-/// the `320..190 m` horizon skyline proxy dissolves seamlessly into the real 3D landmark (`V5b`).
+/// the `440..330 m` horizon skyline proxy dissolves seamlessly into the real 3D landmark (`V5b`/`ODY-V10`).
 pub const WUCHANG_YELLOW_CRANE_PAGODA_SCALE: f32 = 1.35;
 /// Local XZ offset `(dx_m, dz_m)` of Wuchang's `1.35×` Yellow Crane Pagoda relative to the city
 /// anchor `(-400, 1750)`, keeping `>= 3.2 m` clean clearance north of the M102 cutaway hall (`V2b`).
 pub const WUCHANG_YELLOW_CRANE_PAGODA_OFFSET_XZ_M: (f32, f32) = (-11.5, -28.5);
+/// Jingdezhen Imperial Kilns (`R25`) city anchor `(cx_m, cy_m, cz_m)`.
+pub const JINGDEZHEN_ANCHOR_M: (f32, f32, f32) = (3_600.0, 4.60, 2_400.0);
+/// Relocated secondary vaulted dragon-kiln local XZ offset `(dx_m, dz_m)` on the open west kiln terrace,
+/// clearing M102 `行会交子厅` (`(+18, -14)`), all 3 Jingdezhen civic annexes, drying racks & trees (`ODY-V7`).
+pub const JINGDEZHEN_SECOND_KILN_OFFSET_XZ_M: (f32, f32) = (-16.5, -12.5);
+/// Local `(dx_m, dz_m, yaw_rad)` placements of the 3 Qingbai porcelain drying racks on Jingdezhen plaza.
+pub const JINGDEZHEN_DRYING_RACK_OFFSETS: &[(f32, f32, f32)] = &[
+    (-11.5f32, 3.5f32, 0.35f32),
+    (9.0, 4.0, -0.35),
+    (-13.5, -6.0, 0.62),
+];
+/// World-space AABBs `(min_x_mm, max_x_mm, min_z_mm, max_z_mm)` of freestanding Jingdezhen kilns,
+/// superintendent hall, and celadon drying racks excluded from Tier-1 VAT crowd spawns (`ODY-V3`/`ODY-V7`).
+pub const JINGDEZHEN_VAT_EXCLUSION_BOXES_MM: &[(i32, i32, i32, i32)] = &[
+    // Primary dragon-kiln at `(3598.5, 2397.5)`
+    (3_593_500, 3_603_500, 2_392_500, 2_402_500),
+    // Relocated secondary dragon-kiln at `(3583.5, 2387.5)`
+    (3_578_800, 3_588_200, 2_382_800, 2_392_200),
+    // Imperial Porcelain Superintendent Hall at `(3599.0, 2381.0)`
+    (3_592_500, 3_605_500, 2_375_000, 2_387_000),
+    // 3 freestanding celadon drying racks (`(-11.5, 3.5)`, `(9.0, 4.0)`, `(-13.5, -6.0)`)
+    (3_586_000, 3_591_000, 2_401_500, 2_405_500),
+    (3_606_500, 3_611_500, 2_402_000, 2_406_000),
+    (3_584_000, 3_589_000, 2_392_000, 2_396_000),
+];
 
 const JINGDEZHEN_TREES: &[(f32, f32, u8, f32, f32)] = &[
     (-22.0f32, 11.0f32, 3u8, 1.50f32, 0.4f32),
@@ -229,7 +254,8 @@ pub fn spawn_wave5a_single_region(
     // =========================================================================
     if target == WorldRegionId::JingdezhenKiln {
         let reg = WorldRegionId::JingdezhenKiln;
-        let (cx, cy, cz) = (3_600.0f32, 4.60f32, 2_400.0f32);
+        let (cx, cy, cz) = JINGDEZHEN_ANCHOR_M;
+        let (kiln2_dx, kiln2_dz) = JINGDEZHEN_SECOND_KILN_OFFSET_XZ_M;
 
         // Woodland apron & stepped Imperial Kiln Courtyard terrace
         commands.spawn((
@@ -291,13 +317,13 @@ pub fn spawn_wave5a_single_region(
             Transform::from_xyz(cx - 1.5, cy + 0.04, cz - 2.5)
                 .with_rotation(Quat::from_rotation_y(std::f32::consts::PI + 0.18)),
         ));
-        // Secondary dragon-kiln workshop battery on the east terrace
+        // Secondary dragon-kiln workshop battery on the clear west terrace (`ODY-V7`, zero overlap with M102 hall!)
         commands.spawn((
             OverworldGroundSlab,
             RegionEntityScope(reg),
             WorldAssetRoot(tex.glb_m94_jingdezhen_dragon_kiln_chimney.clone()),
-            Transform::from_xyz(cx + 12.5, cy + 0.04, cz - 7.5)
-                .with_rotation(Quat::from_rotation_y(std::f32::consts::PI - 0.28))
+            Transform::from_xyz(cx + kiln2_dx, cy + 0.04, cz + kiln2_dz)
+                .with_rotation(Quat::from_rotation_y(std::f32::consts::PI + 0.28))
                 .with_scale(Vec3::splat(0.92)),
         ));
         // Imperial Porcelain Superintendent Hall & Celadon Drying Racks
@@ -307,11 +333,7 @@ pub fn spawn_wave5a_single_region(
             WorldAssetRoot(tex.glb_m54_emei_golden_hall.clone()),
             Transform::from_xyz(cx - 1.0, cy + 0.04, cz - 19.0).with_scale(Vec3::splat(0.76)),
         ));
-        for &(kx, kz, yaw) in &[
-            (-11.5f32, 3.5f32, 0.35f32),
-            (9.0, 4.0, -0.35),
-            (-13.5, -6.0, 0.62),
-        ] {
+        for &(kx, kz, yaw) in JINGDEZHEN_DRYING_RACK_OFFSETS {
             commands.spawn((
                 OverworldGroundSlab,
                 RegionEntityScope(reg),
@@ -351,12 +373,39 @@ pub fn spawn_wave5a_single_region(
                 Transform::from_xyz(cx + lx, cy + 0.04, cz + lz),
             ));
         }
+        let planter_curb_mesh = meshes.add(tiled_box_mesh(2.20, 0.34, 2.20, 1.4));
+        let planter_soil_mesh = meshes.add(tiled_box_mesh(1.82, 0.26, 1.82, 1.2));
         for &(tx, tz, kind, sc, yaw) in JINGDEZHEN_TREES {
-            spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
+            let wx = cx + tx;
+            let wz = cz + tz;
+            if crate::botaniq_flora::flora_blocked_by_macro_interior(
+                reg,
+                wx,
+                wz,
+                crate::botaniq_flora::MACRO_INTERIOR_FLORA_MARGIN_M,
+            ) {
+                continue;
+            }
+            // Grounded carved ashlar tree planter curb & soil mulch bed (`ODY-V7`, zero bare-cobble trunks!)
+            commands.spawn((
+                OverworldGroundSlab,
+                RegionEntityScope(reg),
+                Mesh3d(planter_curb_mesh.clone()),
+                MeshMaterial3d(ashlar_wall_mat.clone()),
+                Transform::from_xyz(wx, cy + 0.14, wz),
+            ));
+            commands.spawn((
+                OverworldGroundSlab,
+                RegionEntityScope(reg),
+                Mesh3d(planter_soil_mesh.clone()),
+                MeshMaterial3d(woodland_mat.clone()),
+                Transform::from_xyz(wx, cy + 0.20, wz),
+            ));
+            spawn_tree(commands, reg, wx, cy + 0.10, wz, kind, sc, yaw);
         }
         for &(lx, ly, lz, inten) in &[
             (cx - 1.5, cy + 3.8, cz - 0.5, 34_000.0),
-            (cx + 12.5, cy + 3.6, cz - 5.5, 28_000.0),
+            (cx + kiln2_dx, cy + 3.6, cz + kiln2_dz + 2.0, 28_000.0),
         ] {
             commands.spawn((
                 OverworldGroundSlab,
@@ -714,5 +763,66 @@ mod tests {
             clearance_m >= 2.5,
             "Wuchang 1.35x Yellow Crane Pagoda plinth ({p_min_x:.2}..{p_max_x:.2}, {p_min_z:.2}..{p_max_z:.2}) must maintain >= 2.5m clearance from M102 interior ({b_min_x:.2}..{b_max_x:.2}, {b_min_z:.2}..{b_max_z:.2}), got {clearance_m:.2}m"
         );
+    }
+
+    #[test]
+    fn ody_v7_jingdezhen_second_kiln_clears_m102_interior_and_all_annexes() {
+        let reg = WorldRegionId::JingdezhenKiln;
+        let (cx, _, cz) = JINGDEZHEN_ANCHOR_M;
+        let (dx, dz) = JINGDEZHEN_SECOND_KILN_OFFSET_XZ_M;
+        let kx = cx + dx;
+        let kz = cz + dz;
+        // Generous 4.6 m half-extent covering the 0.92x vaulted dragon-kiln brickwork & chimney base
+        let kh = 4.6_f32;
+        let (k_min_x, k_max_x, k_min_z, k_max_z) = (kx - kh, kx + kh, kz - kh, kz + kh);
+
+        let aabb_clearance = |a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)| -> f32 {
+            let sx = (a.0 - b.1).max(b.0 - a.1).max(0.0);
+            let sz = (a.2 - b.3).max(b.2 - a.3).max(0.0);
+            sx.hypot(sz)
+        };
+
+        // 1. Must maintain >= 4.0 m clearance from M102 `行会交子厅` cutaway interior footprint
+        let interior = jianghu_world::build_macro_city_interior(reg)
+            .expect("Jingdezhen M102 cutaway interior");
+        let hall_box = (
+            interior.footprint_min_x_mm as f32 * 0.001,
+            interior.footprint_max_x_mm as f32 * 0.001,
+            interior.footprint_min_z_mm as f32 * 0.001,
+            interior.footprint_max_z_mm as f32 * 0.001,
+        );
+        let hall_clear = aabb_clearance((k_min_x, k_max_x, k_min_z, k_max_z), hall_box);
+        assert!(
+            hall_clear >= 4.0,
+            "relocated Jingdezhen 2nd kiln must clear M102 hall by >= 4.0 m, got {hall_clear:.2} m"
+        );
+
+        // 2. Must maintain >= 4.0 m clearance from ALL 3 Jingdezhen `MacroCivicAnnex`es
+        let annexes = jianghu_world::build_macro_civic_annexes_for_region(reg);
+        assert_eq!(annexes.len(), 3);
+        for annex in &annexes {
+            let (ax0, ax1, az0, az1) = annex.footprint_box_mm();
+            let annex_box = (
+                ax0 as f32 * 0.001,
+                ax1 as f32 * 0.001,
+                az0 as f32 * 0.001,
+                az1 as f32 * 0.001,
+            );
+            let clear = aabb_clearance((k_min_x, k_max_x, k_min_z, k_max_z), annex_box);
+            assert!(
+                clear >= 4.0,
+                "relocated Jingdezhen 2nd kiln must clear annex `{}` by >= 4.0 m, got {clear:.2} m",
+                annex.name_zh
+            );
+        }
+
+        // 3. Must stay clear of primary kiln (`(-1.5, -2.5)`) and all 3 celadon drying racks
+        assert!((dx - (-1.5)).hypot(dz - (-2.5)) >= 12.0);
+        for &(rx, rz, _) in JINGDEZHEN_DRYING_RACK_OFFSETS {
+            assert!(
+                (dx - rx).hypot(dz - rz) >= 5.5,
+                "relocated 2nd kiln too close to drying rack ({rx}, {rz})"
+            );
+        }
     }
 }

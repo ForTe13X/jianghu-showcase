@@ -98,9 +98,31 @@ pub struct RegionalCarriedPropVisual {
     pub kind: jianghu_sim::CarriedPropKind,
 }
 
-/// Spawns all 9 sculpted Northern Song `CarriedPropKind` visual assemblies onto an outer-city
-/// `Wave1RegionalCitizenVis` root inside a `PreservedActorPropChild` pivot rotated `-FRAC_PI_2`
-/// so every prop aligns identically with the `+Z` forward citizen rig while surviving 72J swaps!
+/// Wave-8 (`PARITY-4`): Sculpted Song oiled-paper rain umbrella attached to an outer-city
+/// `RegionalCitizenLive` (`R15–R31`, never `LinanWestLake`), toggled strictly via
+/// `SimWorld::outer_citizen_should_hold_umbrella(citizen_idx)`.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RegionalRainUmbrellaVisual {
+    pub citizen_idx: usize,
+}
+
+/// Wave-8 (`PARITY-4`): Unified rain-umbrella predicate for outer-city citizens (`R15–R31`),
+/// delegating directly to `SimWorld::outer_citizen_should_hold_umbrella(citizen_idx)` while
+/// keeping `LinanWestLake` exact swept-clearance untouched and avoiding cargo-prop overlap.
+#[inline]
+#[must_use]
+pub fn outer_citizen_umbrella_visible(sim: &SimWorld, citizen_idx: usize) -> bool {
+    let Some(rc) = sim.life_sim.regional_citizens.get(citizen_idx) else {
+        return false;
+    };
+    rc.region != WorldRegionId::LinanWestLake
+        && rc.carried_prop == jianghu_sim::CarriedPropKind::None
+        && sim.outer_citizen_should_hold_umbrella(citizen_idx)
+}
+
+/// Spawns all 9 sculpted Northern Song `CarriedPropKind` visual assemblies plus a rain-umbrella
+/// visual onto an outer-city `Wave1RegionalCitizenVis` root inside a `PreservedActorPropChild`
+/// pivot rotated `-FRAC_PI_2` so every prop aligns identically with the `+Z` forward citizen rig!
 pub fn spawn_regional_carried_props(
     commands: &mut Commands,
     root_e: Entity,
@@ -124,6 +146,37 @@ pub fn spawn_regional_carried_props(
                 ));
                 spawn_carried_prop_geometry(&mut prop_root, kind, pal, None);
             }
+            // Sculpted Song oiled-paper rain umbrella (`油纸伞`) held aloft by right hand (`+Z`)
+            pivot
+                .spawn((
+                    RegionalRainUmbrellaVisual { citizen_idx },
+                    PreservedActorPropChild,
+                    Transform::from_xyz(0.22, 1.18, 0.25),
+                    Visibility::Hidden,
+                ))
+                .with_children(|umb| {
+                    // Slender bamboo handle shaft
+                    umb.spawn((
+                        Mesh3d(pal.cyl.clone()),
+                        MeshMaterial3d(pal.dark_wood_mat.clone()),
+                        Transform::from_xyz(0.0, 0.34, 0.0)
+                            .with_scale(Vec3::new(0.022, 0.96, 0.022)),
+                    ));
+                    // Flared oiled-paper parasol canopy (`NotShadowCaster` prevents dark blob)
+                    umb.spawn((
+                        Mesh3d(pal.sphere.clone()),
+                        MeshMaterial3d(pal.bamboo_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.80, 0.0).with_scale(Vec3::new(0.92, 0.22, 0.92)),
+                    ));
+                    // Lacquered top finial cap
+                    umb.spawn((
+                        Mesh3d(pal.cyl.clone()),
+                        MeshMaterial3d(pal.lacquer_mat.clone()),
+                        Transform::from_xyz(0.0, 0.91, 0.0)
+                            .with_scale(Vec3::new(0.065, 0.045, 0.065)),
+                    ));
+                });
         });
     });
 }
@@ -1422,11 +1475,20 @@ pub fn spawn_wave1_single_region(
 }
 
 pub(crate) fn regional_height(region: WorldRegionId, y: i32) -> f32 {
-    m(y) + if region == WorldRegionId::LinanWestLake {
-        0.
-    } else {
-        0.02
-    }
+    regional_citizen_render_y(region, y, false)
+}
+
+/// Wave-8 (`PARITY-4`): Resolves an outer-city `RegionalCitizenLive`'s 3D vertical render height
+/// from `rc.y_mm` and `rc.is_indoors` (flush on M102 indoor floors & Lin'an causeway/pier support).
+#[inline]
+#[must_use]
+pub(crate) fn regional_citizen_render_y(region: WorldRegionId, y_mm: i32, is_indoors: bool) -> f32 {
+    m(y_mm)
+        + if region == WorldRegionId::LinanWestLake || is_indoors {
+            0.0
+        } else {
+            0.02
+        }
 }
 
 pub(crate) fn regional_rotation(_region: WorldRegionId, yaw: f32) -> Quat {
@@ -1469,7 +1531,17 @@ pub fn sync_wave1_regional_citizens(
     )>,
     mut prop_q: Query<
         (&RegionalCarriedPropVisual, &mut Transform, &mut Visibility),
-        Without<Wave1RegionalCitizenVis>,
+        (
+            Without<Wave1RegionalCitizenVis>,
+            Without<RegionalRainUmbrellaVisual>,
+        ),
+    >,
+    mut umbrella_q: Query<
+        (&RegionalRainUmbrellaVisual, &mut Transform, &mut Visibility),
+        (
+            Without<Wave1RegionalCitizenVis>,
+            Without<RegionalCarriedPropVisual>,
+        ),
     >,
 ) {
     // No new simulation sample during readback or between real-time ticks.
@@ -1498,7 +1570,7 @@ pub fn sync_wave1_regional_citizens(
         vis.last_x = x;
         vis.last_z = z;
         let yaw = (f32::from(rc.yaw_u16) / 65_536.0) * std::f32::consts::TAU;
-        vis.base_y = regional_height(rc.region, rc.y_mm);
+        vis.base_y = regional_citizen_render_y(rc.region, rc.y_mm, rc.is_indoors);
         tf.translation = Vec3::new(x, vis.base_y, z);
         tf.rotation = regional_rotation(rc.region, yaw);
 
@@ -1637,6 +1709,32 @@ pub fn sync_wave1_regional_citizens(
         if show {
             let moving = rc.speed_mm_s > 60;
             *ptf = compute_carried_prop_transform(prop_vis.kind, rc.gait_phase_u16, moving);
+        }
+    }
+
+    // Wave-8 (`PARITY-4`): Toggle & gently sway outer-city oiled-paper umbrellas strictly via
+    // `SimWorld::outer_citizen_should_hold_umbrella(citizen_idx)` (`0` umbrellas indoors or in Lin'an!).
+    for (umb, mut utf, mut uvis) in &mut umbrella_q {
+        let show = outer_citizen_umbrella_visible(&sim.0, umb.citizen_idx);
+        *uvis = if show {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+        if show && let Some(rc) = citizens.get(umb.citizen_idx) {
+            let phase = (f32::from(rc.gait_phase_u16) / 65_536.0) * std::f32::consts::TAU;
+            let bob = if rc.speed_mm_s > 60 {
+                (phase * 2.0).cos().abs() * 0.018
+            } else {
+                0.0
+            };
+            let sway = if rc.speed_mm_s > 60 {
+                phase.sin() * 0.05
+            } else {
+                0.0
+            };
+            *utf = Transform::from_xyz(0.22, 1.18 + bob, 0.25)
+                .with_rotation(Quat::from_rotation_z(-sway));
         }
     }
 }
@@ -1854,5 +1952,73 @@ mod tests {
             .normalize_or_zero();
         assert!(wuchang_fwd.dot(Vec2::new(0.0, 1.0)) >= 0.99);
         assert!(chengdu_fwd.dot(Vec2::new(1.0, 0.0)) >= 0.99);
+
+        // Wave-8 (`PARITY-4`): Outer-city rain umbrella & indoor `y_mm` parity!
+        {
+            let sim_mut = &mut world.resource_mut::<SimRes>().0;
+            sim_mut.weather.wetness_bps = 7_500;
+            sim_mut.weather.precip_bps = 4_000;
+            // Citizen 0 (Wuchang): empty-handed outdoors commuting -> umbrella opens!
+            sim_mut.life_sim.regional_citizens[0].goal = G::Commuting;
+            sim_mut.life_sim.regional_citizens[0].carried_prop = K::None;
+            sim_mut.life_sim.regional_citizens[0].is_indoors = false;
+            sim_mut.life_sim.regional_citizens[0].y_mm = 8_400;
+            // Citizen 1 (Chengdu): indoors inside M102 hall -> umbrella MUST stay hidden & Y flush!
+            sim_mut.life_sim.regional_citizens[1].goal = G::WorkingCraft;
+            sim_mut.life_sim.regional_citizens[1].carried_prop = K::None;
+            sim_mut.life_sim.regional_citizens[1].is_indoors = true;
+            sim_mut.life_sim.regional_citizens[1].y_mm = 3_200;
+        }
+        sched.run(&mut world);
+
+        let visible_umbrellas: Vec<usize> = world
+            .query::<(&RegionalRainUmbrellaVisual, &Visibility)>()
+            .iter(&world)
+            .filter(|(_, vis)| **vis == Visibility::Visible)
+            .map(|(u, _)| u.citizen_idx)
+            .collect();
+        assert_eq!(
+            visible_umbrellas,
+            vec![0],
+            "Only outdoor empty-handed Wuchang citizen opens rain umbrella; indoor Chengdu citizen stays dry"
+        );
+        let chengdu_y = world
+            .entity(e_chengdu)
+            .get::<Transform>()
+            .unwrap()
+            .translation
+            .y;
+        assert!(
+            (chengdu_y - 3.20).abs() < 1e-4,
+            "Indoor outer-city citizen must render flush at exact rc.y_mm (3.20 m, got {chengdu_y:.4} m)"
+        );
+
+        // Wave-9 (`VAR-3`): Outer macro-city citizens inherit all 7 new carried props (e.g.
+        // `PeddlerPoleRack` & `ScholarFoldingFan`) automatically with zero crab-walk & Lake untouched!
+        {
+            let sim_mut = &mut world.resource_mut::<SimRes>().0;
+            sim_mut.weather.wetness_bps = 0;
+            sim_mut.weather.precip_bps = 0;
+            sim_mut.life_sim.regional_citizens[0].goal = G::PeddlingWares;
+            sim_mut.life_sim.regional_citizens[0].carried_prop = K::PeddlerPoleRack;
+            sim_mut.life_sim.regional_citizens[0].is_indoors = false;
+            sim_mut.life_sim.regional_citizens[1].goal = G::PlayingGoChess;
+            sim_mut.life_sim.regional_citizens[1].carried_prop = K::ScholarFoldingFan;
+            sim_mut.life_sim.regional_citizens[1].is_indoors = false;
+        }
+        sched.run(&mut world);
+        let visible_w9_props: Vec<(usize, K)> = world
+            .query::<(&RegionalCarriedPropVisual, &Visibility)>()
+            .iter(&world)
+            .filter(|(_, vis)| **vis == Visibility::Visible)
+            .map(|(p, _)| (p.citizen_idx, p.kind))
+            .collect();
+        assert_eq!(visible_w9_props.len(), 2);
+        assert!(visible_w9_props.contains(&(0, K::PeddlerPoleRack)));
+        assert!(visible_w9_props.contains(&(1, K::ScholarFoldingFan)));
+        assert!(
+            !world.entity(e_lake).contains::<RegionalCarriedPropsBound>(),
+            "LinanWestLake LakeResident must stay untouched after Wave-9 prop expansion"
+        );
     }
 }

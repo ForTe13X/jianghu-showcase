@@ -589,10 +589,14 @@ pub fn sync_live_crowd_zeroclip(
                 0.0
             };
             let goal = s.life_sim.resident_for_agent(root.idx).map(|r| r.goal);
-            let gy = s.scene.ground_height_mm(
-                (tf.translation.x * 1_000.0) as i32,
-                (tf.translation.z * 1_000.0) as i32,
-            ) as f32
+            let gy = s
+                .scene
+                .terrain_height_at(
+                    (tf.translation.x * 1_000.0) as i32,
+                    (tf.translation.z * 1_000.0) as i32,
+                    (tf.translation.y * 1_000.0) as i32,
+                )
+                .0 as f32
                 * 0.001;
             // Preserve upper-floor elevation for indoor 2nd-storey diners
             let floor_y = if tf.translation.y > gy + 1.5 {
@@ -659,10 +663,14 @@ pub fn sync_live_crowd_zeroclip(
         let ground_y_m = hint.map_or_else(
             || {
                 sim_ref.map_or(0.0, |s| {
-                    let gy = s.scene.ground_height_mm(
-                        (tf.translation.x * 1_000.0) as i32,
-                        (tf.translation.z * 1_000.0) as i32,
-                    ) as f32
+                    let gy = s
+                        .scene
+                        .terrain_height_at(
+                            (tf.translation.x * 1_000.0) as i32,
+                            (tf.translation.z * 1_000.0) as i32,
+                            (tf.translation.y * 1_000.0) as i32,
+                        )
+                        .0 as f32
                         * 0.001;
                     if tf.translation.y > gy + 1.5 {
                         tf.translation.y
@@ -711,7 +719,13 @@ pub fn sync_live_crowd_zeroclip(
         &mut state.resolutions_scratch,
     );
 
-    // 6. Apply bounded finite visual Transform corrections & preserve SongBiomechV11State sole clearance
+    // 6. Apply bounded finite visual Transform corrections & preserve SongBiomechV11State sole clearance.
+    //    Wave-11 (`RC-2.3`): Apply visual displacement ONLY on genuine penetrations (`>= 2.5 mm`),
+    //    swept CCD catches, significant horizontal pushes (`>= 12 mm`), or true floor sinks (`> 0.5 mm`
+    //    below floor / sole `< 0.50 mm`), so `zeroclip_runtime` stops fighting 90% of clear crowd actors
+    //    every frame with sub-millimeter flat-ground sole nudges!
+    const ZEROCLIP_GENUINE_PEN_THRESHOLD_MM: f32 = 2.5;
+    const ZEROCLIP_HORIZ_DEADZONE_MM: f32 = 12.0;
     let max_step = state.solver.config.max_root_step_m + 0.05;
     let mut rejected = 0_u32;
     let mut adjusted = 0_u32;
@@ -730,20 +744,54 @@ pub fn sync_live_crowd_zeroclip(
         .zip(&state.inputs_scratch)
         .zip(&state.resolutions_scratch)
     {
-        let target_pos = Vec3::new(
+        let raw_target_pos = Vec3::new(
             res.resolved_position.x,
             res.resolved_position.y.max(target.base_y),
             res.resolved_position.z,
         );
         let observed = Vec3::new(input.position.x, input.position.y, input.position.z);
-        let offset = target_pos.distance(observed);
+        let raw_offset = raw_target_pos.distance(observed);
         // Check the final transform, including the base-height adjustment.
         let invalid = input.actor_id != res.actor_id
             || !res.resolved_position.is_finite()
             || !res.root_delta.is_finite()
             || res.root_delta.len() > max_step
-            || !offset.is_finite()
-            || offset > max_step;
+            || !raw_offset.is_finite()
+            || raw_offset > max_step;
+        let horiz_delta_mm =
+            (raw_target_pos.x - observed.x).hypot(raw_target_pos.z - observed.z) * 1_000.0;
+        let vert_sink_mm = (target.base_y - observed.y) * 1_000.0;
+        let sole_needs_lift =
+            input.sole_clearance_hint_mm < CROWD_SOLE_MIN_CLEARANCE_MM || vert_sink_mm > 0.5;
+        let has_genuine_penetration = res.before_penetration_mm
+            >= ZEROCLIP_GENUINE_PEN_THRESHOLD_MM
+            || res.ccd_tunnels_caught > 0
+            || res.clamped_step
+            || horiz_delta_mm >= ZEROCLIP_HORIZ_DEADZONE_MM;
+        let target_pos = if invalid {
+            raw_target_pos
+        } else if has_genuine_penetration || sole_needs_lift {
+            Vec3::new(
+                if has_genuine_penetration {
+                    raw_target_pos.x
+                } else {
+                    observed.x
+                },
+                if sole_needs_lift {
+                    raw_target_pos.y
+                } else {
+                    observed.y
+                },
+                if has_genuine_penetration {
+                    raw_target_pos.z
+                } else {
+                    observed.z
+                },
+            )
+        } else {
+            observed
+        };
+        let offset = target_pos.distance(observed);
         contacts.note(
             target,
             observed,
@@ -1595,5 +1643,45 @@ mod tests {
             tel.last_frame_us,
             cap_us
         );
+    }
+
+    #[test]
+    fn w11_zeroclip_does_not_displace_clear_open_street_crowd_actors() {
+        let mut app = App::new();
+        app.add_plugins(ZeroClipRuntimePlugin);
+        app.insert_resource(ZeroClipSceneCache::from_custom_scene(
+            CrowdZeroClipScene::empty(),
+        ));
+        let mut ents = Vec::new();
+        for i in 0..24usize {
+            let p = Vec3::new(i as f32 * 2.0, 0.0, 4.0);
+            let e = app
+                .world_mut()
+                .spawn((
+                    Wave1RegionalCitizenVis {
+                        citizen_idx: i,
+                        archetype: i % 4,
+                        base_y: 0.0,
+                        last_x: p.x,
+                        last_z: p.z,
+                        anim_bound: true,
+                        last_walking: true,
+                    },
+                    Transform::from_translation(p),
+                    SongBiomechV11State::for_archetype(0, 0.0),
+                ))
+                .id();
+            ents.push((e, p));
+        }
+        app.update();
+        let tel = app.world().resource::<ZeroClipRuntimeTelemetry>();
+        assert_eq!(tel.total_crowd_actors, 24);
+        assert_eq!(
+            tel.adjusted_roots, 0,
+            "clear open-street actors on valid ground must receive 0 spurious ZeroClip adjustments"
+        );
+        for (e, p) in ents {
+            assert_eq!(app.world().get::<Transform>(e).unwrap().translation, p);
+        }
     }
 }

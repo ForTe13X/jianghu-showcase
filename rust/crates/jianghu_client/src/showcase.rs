@@ -16958,11 +16958,19 @@ impl ShowcaseDirector {
                     if cur.g > g_score[usize::from(cur.id)] {
                         continue;
                     }
+                    let cur_n = &graph.nodes[usize::from(cur.id)];
                     for e in &graph.adj[usize::from(cur.id)] {
                         let nb = &graph.nodes[usize::from(e.to)];
+                        // Sample 25%/50%/75% along `(cur_n -> nb)` plus endpoint `nb` so long
+                        // direct street edges never slice through excluded ambush/lair boxes.
+                        let seg_peaceful = [1_i64, 2, 3, 4].into_iter().all(|q| {
+                            let sx = (i64::from(cur_n.x_mm) * (4 - q) + i64::from(nb.x_mm) * q) / 4;
+                            let sz = (i64::from(cur_n.z_mm) * (4 - q) + i64::from(nb.z_mm) * q) / 4;
+                            is_peaceful_outdoor(sx as i32, sz as i32)
+                        });
                         let allowed = nb.floor_level == 0
                             && nb.building_id.is_none()
-                            && is_peaceful_outdoor(nb.x_mm, nb.z_mm)
+                            && seg_peaceful
                             && (nb.kind == SiteNodeKind::StreetJunction
                                 || (nb.kind == SiteNodeKind::BridgePortal
                                     && (nb.x_mm + 4_400).abs() <= 3_500)
@@ -17069,6 +17077,11 @@ impl ShowcaseDirector {
             let (ax, az) = aim_at(w, stage.look_target_mm.0, stage.look_target_mm.1);
             intent.aim_x = ax;
             intent.aim_z = az;
+            // W10-4: Trigger live Protagonist `[V]` civic interaction once per indoor venue dwell
+            // so Per-SKU Anim+SFX+VFX+CGI fire organically on camera alongside all 40 residents!
+            if self.living_day_dwell_frames == 8 && w.player.is_indoors {
+                intent.interact_pressed = true;
+            }
             let dwell_t =
                 (self.living_day_dwell_frames as f32 / stage.dwell_frames.max(1) as f32).min(1.0);
             orbit = (dwell_t - 0.5) * 0.20;
@@ -18191,6 +18204,65 @@ mod tests {
         assert!(
             stuck_events.is_empty(),
             "LivingDayEcosystem must have 0 STUCK_MOTION (>=24f) events under 512 agents, got {stuck_events:?}"
+        );
+        // W10-4: Verify live Protagonist + NPC Per-SKU FX events and upgraded nav-avoidance counters!
+        assert!(
+            sim.sku_fx_ring.protagonist_emitted >= 1,
+            "LivingDayEcosystem must emit >= 1 Protagonist SkuInteractionFxEvent via dwell [V] interact (got {})",
+            sim.sku_fx_ring.protagonist_emitted
+        );
+        assert!(
+            sim.sku_fx_ring.npc_emitted >= 1,
+            "LivingDayEcosystem must emit >= 1 autonomous NPC SkuInteractionFxEvent (got {})",
+            sim.sku_fx_ring.npc_emitted
+        );
+        let nav_avoid_total = sim.life_sim.nav_whisker_steers
+            + sim.life_sim.nav_rvo_yields
+            + sim.life_sim.nav_los_shortcuts;
+        assert!(
+            nav_avoid_total > 0,
+            "LivingDayEcosystem must exercise upgraded W10 NPC nav avoidance (whisker={}, rvo={}, los={})",
+            sim.life_sim.nav_whisker_steers,
+            sim.life_sim.nav_rvo_yields,
+            sim.life_sim.nav_los_shortcuts
+        );
+    }
+
+    #[test]
+    fn w10_living_day_tour_triggers_protagonist_and_npc_sku_fx_and_nav_avoidance() {
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = SimWorld::new(42, 256, 32, &content);
+        let initial_hp = sim.player.hp;
+        let mut director = ShowcaseDirector::new(ShowcaseKind::LivingDayEcosystem);
+
+        for frame in 0..720u32 {
+            let step = director.evaluate(frame, &sim);
+            assert!(step.teleport_mm.is_none());
+            for sub in 0..2u32 {
+                let sub_intent = if sub == 0 {
+                    step.intent
+                } else {
+                    step.intent.held_only()
+                };
+                sim.step(sub_intent);
+            }
+            sim.set_solar_clock(step.day_number, step.time_of_day);
+        }
+        assert_eq!(sim.player.hp, initial_hp);
+        assert!(
+            sim.sku_fx_ring.protagonist_emitted >= 1,
+            "expected Protagonist SKU FX events in first 720 frames of LivingDayEcosystem"
+        );
+        assert!(
+            sim.sku_fx_ring.npc_emitted >= 1,
+            "expected autonomous NPC SKU FX events in first 720 frames of LivingDayEcosystem"
+        );
+        assert!(
+            sim.life_sim.nav_whisker_steers
+                + sim.life_sim.nav_rvo_yields
+                + sim.life_sim.nav_los_shortcuts
+                > 0,
+            "expected W10 NPC nav avoidance telemetry > 0"
         );
     }
 }

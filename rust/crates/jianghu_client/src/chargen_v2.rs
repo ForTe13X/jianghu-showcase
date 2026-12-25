@@ -66,8 +66,10 @@ pub const MAX_HEADGEAR_CROWN_Y_M: f32 = 0.175;
 pub const MAX_HEADGEAR_PITCH_RAD: f32 = 0.15;
 
 /// Near-camera `VisibilityRange` fade start (meters) in `[F10]` ArchViz perspective mode (`VIS-10`).
+#[allow(dead_code)] // Retained for legacy unit test guard; skinned actors use CPU occlusion instead of Bayer dithering.
 pub const NEAR_CAMERA_ACTOR_FADE_START_M: f32 = 0.68;
 /// Near-camera `VisibilityRange` fade end (meters) — full opacity beyond `0.96 m` (preserves portraits).
+#[allow(dead_code)]
 pub const NEAR_CAMERA_ACTOR_FADE_END_M: f32 = 0.96;
 /// Perspective-mode head-capsule distance below which an actor is culled so it never blocks `>52%` of lens.
 pub const NEAR_CAMERA_ACTOR_HIDE_DIST_M: f32 = 0.90;
@@ -76,6 +78,7 @@ pub const NEAR_CAMERA_ACTOR_RESTORE_DIST_M: f32 = 0.98;
 
 /// Shared GPU `VisibilityRange` applied to spawned actor meshes so close-up back-of-head geometry
 /// fades out smoothly near the `[F10]` perspective lens while remaining 100% visible in isometric play.
+#[allow(dead_code)]
 #[inline]
 pub const fn near_camera_actor_visibility_range() -> VisibilityRange {
     VisibilityRange {
@@ -253,7 +256,7 @@ impl Live72JBoneRig {
 #[derive(Resource, Clone)]
 pub struct Song72JRigSceneHandle(pub Handle<WorldAsset>);
 
-/// Twelve distinct stationary/working Northern Song `LiveActivityGoal` gesture loops (`MOT-06` + Wave-7 `W4`)
+/// Seventeen distinct stationary/working Northern Song `LiveActivityGoal` gesture loops (`MOT-06` + Wave-7 `W4` + Wave-9 `VAR-3`)
 /// plus calm neutral idle (`Commuting`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Song72JGestureClass {
@@ -282,6 +285,16 @@ pub enum Song72JGestureClass {
     TheaterCheerWatch,
     /// `肩挑扁担 · 推车运货` — Asymmetric high-shoulder carrying-pole / yoke & haul brace (persists walking).
     CartPushHaul,
+    /// `手谈对弈 · 落子沉思` — Seated Go/Xiangqi contemplation & forward stone-placement reach (`VAR-3`).
+    ChessStudyPlay,
+    /// `挥毫泼墨 · 悬腕书画` — Standing *xuanwan* calligraphy desk posture with sweeping ink brush (`VAR-3`).
+    CalligraphyBrush,
+    /// `抚琴拨琵 · 丝竹清音` — Asymmetric high-left fret & waist-right plucking *pipa/guqin* stance (`VAR-3`).
+    InstrumentStrum,
+    /// `井畔浣衣 · 捣杵漂洗` — Low kneeling laundry-slab scrub & rhythmic wooden beater swing (`VAR-3`).
+    LaundryScrubWell,
+    /// `挑担摇鼓 · 沿街叫卖` — Shoulder peddler rack brace + raised left-hand *bolanggu* rattle shake (`VAR-3`).
+    PeddlerRattleCall,
 }
 
 impl Song72JGestureClass {
@@ -311,13 +324,34 @@ impl Song72JGestureClass {
         Self::CartPushHaul,
     ];
 
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub const ACTIVE_SEVENTEEN: [Self; 17] = [
+        Self::PairedBowConverse,
+        Self::ArtisanStallCraft,
+        Self::StevedoreLoadCarry,
+        Self::TeaWhiskSip,
+        Self::MonasticPrayerClasp,
+        Self::GuardPatrolScan,
+        Self::SleepRestRecline,
+        Self::SeatedDiningEat,
+        Self::WashBatheFreshen,
+        Self::LatrinePrivacyUse,
+        Self::TheaterCheerWatch,
+        Self::CartPushHaul,
+        Self::ChessStudyPlay,
+        Self::CalligraphyBrush,
+        Self::InstrumentStrum,
+        Self::LaundryScrubWell,
+        Self::PeddlerRattleCall,
+    ];
+
     #[inline]
     #[must_use]
     pub const fn from_activity_goal(goal: LiveActivityGoal) -> Self {
         match goal {
-            LiveActivityGoal::GreetingNeighbor | LiveActivityGoal::TeaContestSocial => {
-                Self::PairedBowConverse
-            }
+            LiveActivityGoal::GreetingNeighbor
+            | LiveActivityGoal::TeaContestSocial
+            | LiveActivityGoal::BrowsingNightMarket => Self::PairedBowConverse,
             LiveActivityGoal::WorkingCraft
             | LiveActivityGoal::CookingWok
             | LiveActivityGoal::MarketShopping
@@ -326,11 +360,12 @@ impl Song72JGestureClass {
             LiveActivityGoal::DocksideStevedore
             | LiveActivityGoal::DeliveringTakeout
             | LiveActivityGoal::GranaryRelief => Self::StevedoreLoadCarry,
-            LiveActivityGoal::WhiskingTea => Self::TeaWhiskSip,
+            LiveActivityGoal::WhiskingTea | LiveActivityGoal::SummerCoolDrink => Self::TeaWhiskSip,
             LiveActivityGoal::MonasticSutra
             | LiveActivityGoal::ClinicTreatment
             | LiveActivityGoal::KinSickCare
-            | LiveActivityGoal::TempleWorship => Self::MonasticPrayerClasp,
+            | LiveActivityGoal::TempleWorship
+            | LiveActivityGoal::WinterHearthWarm => Self::MonasticPrayerClasp,
             LiveActivityGoal::StreetPatrol | LiveActivityGoal::RainSheltering => {
                 Self::GuardPatrolScan
             }
@@ -350,6 +385,11 @@ impl Song72JGestureClass {
             LiveActivityGoal::FetchingWater
             | LiveActivityGoal::NightsoilSanitation
             | LiveActivityGoal::HaulingLogistics => Self::CartPushHaul,
+            LiveActivityGoal::PlayingGoChess => Self::ChessStudyPlay,
+            LiveActivityGoal::CalligraphyPainting => Self::CalligraphyBrush,
+            LiveActivityGoal::PlayingMusic => Self::InstrumentStrum,
+            LiveActivityGoal::LaundryAtWell => Self::LaundryScrubWell,
+            LiveActivityGoal::PeddlingWares => Self::PeddlerRattleCall,
             LiveActivityGoal::Commuting => Self::NeutralIdle,
         }
     }
@@ -364,7 +404,7 @@ pub const fn activity_goal_for_road_role(role: RoadRole) -> LiveActivityGoal {
         RoadRole::VillageElder | RoadRole::TouristScholar => LiveActivityGoal::GreetingNeighbor,
         RoadRole::TeaShedHost => LiveActivityGoal::WhiskingTea,
         RoadRole::Pilgrim => LiveActivityGoal::MonasticSutra,
-        RoadRole::Peddler => LiveActivityGoal::DocksideStevedore,
+        RoadRole::Peddler => LiveActivityGoal::PeddlingWares,
         RoadRole::CaravanEscort | RoadRole::Courier | RoadRole::Highwayman => {
             LiveActivityGoal::StreetPatrol
         }
@@ -873,6 +913,117 @@ pub fn eval_full_72j_biomech_pose(
             gest_fore_r_x = -1.44;
             gest_hand_r = Quat::from_rotation_x(-0.26);
         }
+        Song72JGestureClass::ChessStudyPlay => {
+            // Seated Song *weiqi* / *xiangqi* play (`手谈对弈`): seated over board, left hand
+            // resting near chin in thought while right arm reaches forward to place a stone!
+            let place = ((wt * 1.1).sin() * 0.5 + 0.5).powi(2);
+            let think = (wt * 0.85).cos();
+            gest_pelvis_y_offset = -0.24;
+            gest_thigh_l_x = -1.24;
+            gest_thigh_r_x = -1.24;
+            gest_shin_l_x = 1.20;
+            gest_shin_r_x = 1.20;
+            gest_spine_x = 0.24 + 0.05 * place;
+            gest_head_pitch = 0.34;
+            gest_head_yaw = 0.08 * think;
+            gest_arm_l = Quat::from_euler(EulerRot::YXZ, 0.42, -0.34, -arm_adduct_z * 0.60);
+            gest_arm_r = Quat::from_euler(
+                EulerRot::YXZ,
+                -0.16,
+                -0.92 - 0.14 * place,
+                arm_adduct_z * 0.52,
+            );
+            gest_fore_l_x = -1.52;
+            gest_fore_r_x = -0.46 - 0.18 * place;
+            gest_hand_r = Quat::from_rotation_x(0.24 * place);
+        }
+        Song72JGestureClass::CalligraphyBrush => {
+            // Standing *xuanwan* (`悬腕书画`) desk calligraphy: left hand steadies Xuan paper,
+            // right arm floats smoothly in sweeping brush strokes across the scroll!
+            let sweep = (wt * 2.2).sin();
+            let lift = (wt * 2.2).cos() * 0.5 + 0.5;
+            gest_pelvis_y_offset = -0.02;
+            gest_spine_x = 0.18;
+            gest_spine_y = -0.06 + 0.06 * sweep;
+            gest_head_pitch = 0.28;
+            gest_head_yaw = -0.14 + 0.10 * sweep;
+            gest_arm_l = Quat::from_euler(EulerRot::YXZ, 0.34, -0.62, -arm_adduct_z * 0.65);
+            gest_arm_r = Quat::from_euler(
+                EulerRot::YXZ,
+                -0.34 + 0.18 * sweep,
+                -0.82 + 0.08 * lift,
+                arm_adduct_z * 0.54,
+            );
+            gest_fore_l_x = -0.64;
+            gest_fore_r_x = -0.72 + 0.14 * lift;
+            gest_hand_r = Quat::from_euler(EulerRot::YXZ, 0.22 * sweep, -0.18 * lift, 0.0);
+        }
+        Song72JGestureClass::InstrumentStrum => {
+            // Song *pipa* / *guqin* music performance (`抚琴拨琵`): left arm elevated high on neck
+            // frets while right arm curves across the soundbox in lyrical plucking rhythms!
+            let strum = (wt * 5.2).sin();
+            let sway = (wt * 1.15).sin();
+            gest_pelvis_y_offset = -0.05;
+            gest_thigh_l_x = -0.14;
+            gest_thigh_r_x = -0.08;
+            gest_shin_l_x = 0.14;
+            gest_shin_r_x = 0.08;
+            gest_spine_x = -0.02;
+            gest_spine_y = 0.14 * sway;
+            gest_head_pitch = 0.08;
+            gest_head_yaw = -0.26 + 0.10 * sway;
+            gest_arm_l = Quat::from_euler(EulerRot::YXZ, 0.58, -1.04, -arm_adduct_z * 0.45);
+            gest_arm_r = Quat::from_euler(EulerRot::YXZ, -0.42, -0.52, arm_adduct_z * 0.55);
+            gest_fore_l_x = -1.48;
+            gest_fore_r_x = -1.12 - 0.16 * strum;
+            gest_hand_l = Quat::from_rotation_z(-0.22);
+            gest_hand_r = Quat::from_rotation_x(0.32 * strum);
+        }
+        Song72JGestureClass::LaundryScrubWell => {
+            // Low kneeling laundry slab work (`井畔浣衣`): asymmetric crouch beside stone basin,
+            // left hand anchors linen while right arm beats rhythmically with wooden washing paddle!
+            let beat = (wt * 3.8).sin() * 0.5 + 0.5;
+            gest_pelvis_y_offset = -0.32;
+            gest_thigh_l_x = -1.12;
+            gest_thigh_r_x = -1.36;
+            gest_shin_l_x = 1.38;
+            gest_shin_r_x = 1.52;
+            gest_spine_x = 0.36 + 0.06 * beat;
+            gest_head_pitch = 0.34;
+            gest_head_yaw = 0.12 * (beat - 0.5);
+            gest_arm_l = Quat::from_euler(EulerRot::YXZ, 0.24, -0.88, -arm_adduct_z * 0.55);
+            gest_arm_r = Quat::from_euler(
+                EulerRot::YXZ,
+                -0.18,
+                -0.62 - 0.36 * beat,
+                arm_adduct_z * 0.62,
+            );
+            gest_fore_l_x = -0.52;
+            gest_fore_r_x = -0.78 - 0.42 * beat;
+            gest_hand_r = Quat::from_rotation_x(-0.28 * beat);
+        }
+        Song72JGestureClass::PeddlerRattleCall => {
+            // Itinerant *huolang* peddler (`挑担摇鼓`, persists while walking!): right hand grips
+            // shoulder pole rack high while left arm lifts outward shaking the rattle-drum (`拨浪鼓`)!
+            carry_while_walking = true;
+            let rattle = (wt * 7.5).sin();
+            let call_sway = (wt * 1.4).sin();
+            gest_spine_x = 0.04;
+            gest_spine_y = 0.10;
+            gest_head_pitch = -0.14;
+            gest_head_yaw = 0.22 * call_sway;
+            gest_arm_l = Quat::from_euler(
+                EulerRot::YXZ,
+                -0.48,
+                -0.96 + 0.12 * rattle,
+                -arm_adduct_z * 0.25,
+            );
+            gest_arm_r = Quat::from_euler(EulerRot::YXZ, -0.16, -1.24, arm_adduct_z * 0.34);
+            gest_fore_l_x = -0.86;
+            gest_fore_r_x = -1.48;
+            gest_hand_l = Quat::from_rotation_y(0.65 * rattle);
+            gest_hand_r = Quat::from_rotation_x(-0.24);
+        }
     }
 
     let pelvis_offset = Vec3::new(
@@ -1059,6 +1210,94 @@ pub fn eval_apose45_72j_pose(
     }
 }
 
+/// Active Northern Song seasonal / utilitarian attire mode (`VAR-4` / `M117`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum SeasonalAttireMode {
+    #[default]
+    Standard = 0,
+    WinterCloak = 1,
+    SummerGauze = 2,
+    WorkTunic = 3,
+}
+
+impl SeasonalAttireMode {
+    #[inline]
+    #[must_use]
+    pub const fn label_zh(self) -> &'static str {
+        match self {
+            Self::Standard => "常服",
+            Self::WinterCloak => "寒氅",
+            Self::SummerGauze => "暑纱",
+            Self::WorkTunic => "工衣",
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn label_en(self) -> &'static str {
+        match self {
+            Self::Standard => "Everyday",
+            Self::WinterCloak => "Winter Cloak",
+            Self::SummerGauze => "Summer Gauze",
+            Self::WorkTunic => "Work Tunic",
+        }
+    }
+}
+
+/// Deterministically resolves a citizen's or hero's visible seasonal/utilitarian attire mode (`VAR-4`)
+/// from winter-cloak / summer-gauze ownership flags, live `AmbientWeather`, and active `LiveActivityGoal`.
+#[inline]
+#[must_use]
+pub const fn resolve_seasonal_attire_mode(
+    has_winter_cloak: bool,
+    has_summer_gauze: bool,
+    weather: jianghu_sim::life_sim::AmbientWeather,
+    goal: LiveActivityGoal,
+) -> SeasonalAttireMode {
+    use jianghu_sim::life_sim::AmbientWeather as W;
+    if has_winter_cloak
+        && (matches!(weather, W::CrispColdWind)
+            || matches!(goal, LiveActivityGoal::WinterHearthWarm))
+    {
+        return SeasonalAttireMode::WinterCloak;
+    }
+    if has_summer_gauze
+        && (matches!(weather, W::SummerHeat) || matches!(goal, LiveActivityGoal::SummerCoolDrink))
+    {
+        return SeasonalAttireMode::SummerGauze;
+    }
+    if matches!(
+        goal,
+        LiveActivityGoal::DocksideStevedore
+            | LiveActivityGoal::HaulingLogistics
+            | LiveActivityGoal::FetchingWater
+            | LiveActivityGoal::NightsoilSanitation
+            | LiveActivityGoal::LaundryAtWell
+            | LiveActivityGoal::WorkingCraft
+            | LiveActivityGoal::CookingWok
+            | LiveActivityGoal::PeddlingWares
+    ) {
+        return SeasonalAttireMode::WorkTunic;
+    }
+    if has_winter_cloak && !has_summer_gauze && matches!(weather, W::LightRain) {
+        return SeasonalAttireMode::WinterCloak;
+    }
+    if has_summer_gauze && !has_winter_cloak && matches!(weather, W::ClearMild) {
+        return SeasonalAttireMode::SummerGauze;
+    }
+    SeasonalAttireMode::Standard
+}
+
+/// Stores the original untinted material handle & slot parity on a dyed garment mesh so seasonal
+/// attire shifts (`Standard <-> WinterCloak <-> SummerGauze <-> WorkTunic`) re-tint cleanly in place
+/// with zero cumulative color drift or material allocation leaks.
+#[derive(Component, Clone, Debug)]
+pub struct CharGenGarmentSlot {
+    pub base_mat: Handle<StandardMaterial>,
+    pub is_trim: bool,
+}
+
 /// Live ECS component carrying a citizen's exact 64-byte `ResidentDNA`, 72-joint Song skeletal
 /// descriptor, `45°` A-pose calibration, modular Song wardrobe specification, and live 24-channel FACS state.
 #[derive(Component, Clone, Copy, Debug)]
@@ -1073,6 +1312,7 @@ pub struct ResidentDnaComponent {
     pub applied_scale: Vec3,
     pub sole_clearance_mm: f32,
     pub applied_visuals: bool,
+    pub seasonal_attire: SeasonalAttireMode,
     last_window: Option<u64>,
 }
 
@@ -1098,6 +1338,7 @@ impl ResidentDnaComponent {
             applied_scale,
             sole_clearance_mm: biomech.min_sole_y_mm,
             applied_visuals: false,
+            seasonal_attire: SeasonalAttireMode::Standard,
             last_window: None,
         }
     }
@@ -1830,6 +2071,21 @@ pub fn headgear_local_crown_y(comp: &ResidentDnaComponent) -> f32 {
     (f32::from(comp.rig_72.height_mm) * 0.001 / comp.applied_scale.y.max(0.5)).clamp(1.25, 2.15)
 }
 
+/// Builds the hollow silk headband `Torus(0.068, 0.082)` mesh (`ODY-V15`) translated `-0.031 m`
+/// below the crown anchor so `ArtisanKerchief` (`0.146 m`) encircles the temples/brow at `y = 0.115 m`
+/// with a completely open center (zero flat pink solid cylinder disc covering the scalp!).
+pub(crate) fn build_headband_ring_mesh() -> Mesh {
+    let mut mesh: Mesh = Torus::new(0.068, 0.082).into();
+    if let Some(bevy::mesh::VertexAttributeValues::Float32x3(positions)) =
+        mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
+    {
+        for p in positions.iter_mut() {
+            p[1] -= 0.031;
+        }
+    }
+    mesh
+}
+
 /// Computes snug `Head`-bone-local transform for modular Song headgear so hats lock onto the
 /// animated skull (tracking walk bob, turns, and bows squarely centered atop the crown).
 #[inline]
@@ -1894,6 +2150,64 @@ pub fn blend_garment_material(
     mat
 }
 
+/// Modulates a cloned garment `StandardMaterial` with a citizen's active `SeasonalAttireMode`
+/// (`WinterCloak`, `SummerGauze`, `WorkTunic`, or `Standard`) using historically calibrated
+/// `SeasonalAttirePalette` natural Song dyes & regional mineral/botanical accents (`VAR-4`).
+pub fn blend_seasonal_garment_material(
+    base: &StandardMaterial,
+    dna: &ResidentDNA,
+    wardrobe: &SongWardrobeDescriptor,
+    attire: SeasonalAttireMode,
+    is_trim_slot: bool,
+) -> StandardMaterial {
+    if attire == SeasonalAttireMode::Standard {
+        return blend_garment_material(base, wardrobe, is_trim_slot);
+    }
+    let pal = match attire {
+        SeasonalAttireMode::WinterCloak => jianghu_core::resident_dna::winter_cloak_palette(dna),
+        SeasonalAttireMode::SummerGauze => jianghu_core::resident_dna::summer_gauze_palette(dna),
+        SeasonalAttireMode::WorkTunic => jianghu_core::resident_dna::work_tunic_palette(dna),
+        SeasonalAttireMode::Standard => unreachable!(),
+    };
+    let mut mat = base.clone();
+    let (pr, pg, pb) = if is_trim_slot {
+        let t = pal.trim_pigment.srgb;
+        let a = pal.regional_accent.srgb;
+        (
+            (f32::from(t[0]) * 0.78 + f32::from(a[0]) * 0.22) / 255.0,
+            (f32::from(t[1]) * 0.78 + f32::from(a[1]) * 0.22) / 255.0,
+            (f32::from(t[2]) * 0.78 + f32::from(a[2]) * 0.22) / 255.0,
+        )
+    } else {
+        let p = pal.primary_pigment.srgb;
+        (
+            f32::from(p[0]) / 255.0,
+            f32::from(p[1]) / 255.0,
+            f32::from(p[2]) / 255.0,
+        )
+    };
+    let src = base.base_color.to_srgba();
+    let raw_blend = (f32::from(pal.mantle_tint_bps) / 10_000.0).clamp(0.45, 0.85);
+    let blend = if is_trim_slot {
+        raw_blend
+    } else {
+        (raw_blend * 0.90).clamp(0.42, 0.82)
+    };
+    let r = (src.red * (1.0 - blend) + pr * blend).clamp(0.04, 0.94);
+    let g = (src.green * (1.0 - blend) + pg * blend).clamp(0.04, 0.94);
+    let b = (src.blue * (1.0 - blend) + pb * blend).clamp(0.04, 0.94);
+    mat.base_color = Color::srgba(r, g, b, src.alpha);
+
+    let target_rough = f32::from(pal.roughness_bps) / 10_000.0;
+    let target_metal = f32::from(pal.fabric_weave.metallic_bps()) / 10_000.0;
+    let sheen = (f32::from(pal.sheen_bps) / 10_000.0).clamp(0.0, 1.0);
+    mat.perceptual_roughness =
+        (base.perceptual_roughness * 0.40 + target_rough * 0.60).clamp(0.14, 0.98);
+    mat.metallic = (base.metallic * 0.50 + target_metal * 0.50).clamp(0.0, 0.88);
+    mat.reflectance = (0.28 + 0.34 * sheen).clamp(0.25, 0.68);
+    mat
+}
+
 /// Applies pure-integer 24-channel FACS targets onto a Bevy `MorphWeights` slice, supporting
 /// full 24-channel `CharGen-ECS v2.0` meshes and graceful 10-channel HM08 projection.
 pub fn apply_facs_24_to_morph_weights(facs: &Facs24Targets, weights: &mut [f32]) {
@@ -1927,12 +2241,20 @@ pub const fn infer_social_class_for_regional(
         LiveActivityGoal::StreetPatrol => SongSocialClass::Constable,
         LiveActivityGoal::ForeignMerchantTrade
         | LiveActivityGoal::MarketShopping
-        | LiveActivityGoal::ApparelPurchase => SongSocialClass::Merchant,
+        | LiveActivityGoal::ApparelPurchase
+        | LiveActivityGoal::PeddlingWares
+        | LiveActivityGoal::BrowsingNightMarket => SongSocialClass::Merchant,
         LiveActivityGoal::DocksideStevedore
         | LiveActivityGoal::HaulingLogistics
         | LiveActivityGoal::NightsoilSanitation
-        | LiveActivityGoal::FetchingWater => SongSocialClass::Peasant,
-        LiveActivityGoal::PerformingStage => SongSocialClass::Performer,
+        | LiveActivityGoal::FetchingWater
+        | LiveActivityGoal::LaundryAtWell => SongSocialClass::Peasant,
+        LiveActivityGoal::PerformingStage | LiveActivityGoal::PlayingMusic => {
+            SongSocialClass::Performer
+        }
+        LiveActivityGoal::PlayingGoChess | LiveActivityGoal::CalligraphyPainting => {
+            SongSocialClass::Scholar
+        }
         LiveActivityGoal::TeaContestSocial => {
             if citizen_idx.is_multiple_of(2) {
                 SongSocialClass::Scholar
@@ -2089,6 +2411,30 @@ pub fn derive_dna_for_road_traveler(seed: u64, traveler_id: u8, role: RoadRole) 
     )
 }
 
+/// Wave-11 (`P2.1`): Idempotently clamps `SleepRestRecline` Pelvis local Y offset so total pelvis
+/// height above the local room floor lands strictly inside `0.57..=0.64 m` (target `0.60 m`)
+/// whether `root_y` sits at floor level (`0.0 m`) or was already elevated onto a mattress (`+0.57 m`).
+#[inline]
+#[must_use]
+pub fn clamp_recline_pelvis_offset_y(
+    pelvis_bind_y: f32,
+    root_above_floor_m: f32,
+    raw_offset_y: f32,
+) -> f32 {
+    let lifted = root_above_floor_m.max(0.0);
+    let current = lifted + pelvis_bind_y + raw_offset_y;
+    if (0.57..=0.64).contains(&current) {
+        raw_offset_y
+    } else {
+        0.60_f32 - lifted - pelvis_bind_y
+    }
+}
+
+pub type StyledMaterialCache = rustc_hash::FxHashMap<
+    (AssetId<StandardMaterial>, u8, u8, u8, u8, u8, u8),
+    Handle<StandardMaterial>,
+>;
+
 /// Per-system cached resources for `sync_chargen_v2_residents` (keeps system params <= 16).
 #[derive(Default)]
 pub struct CharGenSyncCache {
@@ -2096,6 +2442,32 @@ pub struct CharGenSyncCache {
     pub regional_132_unique: Option<u32>,
     pub rig_glb_verified: Option<bool>,
     pub rig_72j_scene: Option<Handle<WorldAsset>>,
+    /// Wave-11 (`RC-2.4`): Deduplicates dyed Song garment `StandardMaterial` handles across all
+    /// citizens sharing identical `(base_material, sRGB, roughness, metallic, reflectance)` values,
+    /// slashing duplicate material assets & HM08 weave refreshes by ~15×!
+    pub styled_materials: StyledMaterialCache,
+}
+
+fn cache_or_insert_styled_material(
+    styled_materials: &mut StyledMaterialCache,
+    materials: &mut Assets<StandardMaterial>,
+    orig_id: AssetId<StandardMaterial>,
+    styled: StandardMaterial,
+) -> Handle<StandardMaterial> {
+    let c = styled.base_color.to_srgba();
+    let key = (
+        orig_id,
+        (c.red.clamp(0.0, 1.0) * 255.0).round() as u8,
+        (c.green.clamp(0.0, 1.0) * 255.0).round() as u8,
+        (c.blue.clamp(0.0, 1.0) * 255.0).round() as u8,
+        (styled.perceptual_roughness.clamp(0.0, 1.0) * 100.0).round() as u8,
+        (styled.metallic.clamp(0.0, 1.0) * 100.0).round() as u8,
+        (styled.reflectance.clamp(0.0, 1.0) * 100.0).round() as u8,
+    );
+    styled_materials
+        .entry(key)
+        .or_insert_with(|| materials.add(styled))
+        .clone()
 }
 
 /// Live Bevy `0.20.1` system running `CharGen-ECS v2.1` across all spawned regional citizens,
@@ -2117,6 +2489,7 @@ pub fn sync_chargen_v2_residents(
         Option<Res<AssetServer>>,
         Option<Res<Song72JRigSceneHandle>>,
         Query<(&GlobalTransform, &Projection), With<Camera3d>>,
+        Option<Res<crate::sku_anim_sfx::SkuAnimStateCache>>,
     ),
     mut regional_unbound_q: Query<
         (
@@ -2173,9 +2546,14 @@ pub fn sync_chargen_v2_residents(
         Option<&Live72JBoneRig>,
         Option<&mut Live72JGaitState>,
     )>,
-    hierarchy: (Query<&Children>, Query<&Name>, Query<&ChildOf>),
+    hierarchy: (
+        Query<&Children>,
+        Query<&Name>,
+        Query<&ChildOf>,
+        Query<(), With<WorldAssetRoot>>,
+    ),
     tinted_q: (
-        Query<Has<CharGenWardrobeTinted>>,
+        Query<(Has<CharGenWardrobeTinted>, Option<&CharGenGarmentSlot>)>,
         Query<Has<PreservedActorPropChild>>,
     ),
     mut mat_q: Query<&mut MeshMaterial3d<StandardMaterial>>,
@@ -2195,8 +2573,8 @@ pub fn sync_chargen_v2_residents(
     >,
 ) {
     let (mut meshes, mut materials, mut images) = assets;
-    let (asset_server, override_72j_handle, cam_q) = runtime_env;
-    let (children_q, name_q, parents) = hierarchy;
+    let (asset_server, override_72j_handle, cam_q, sku_anim) = runtime_env;
+    let (children_q, name_q, parents, world_asset_q) = hierarchy;
     let (tinted_q, preserved_prop_q) = tinted_q;
     let sim = &sim_res.0;
     let seed = sim.rng.root_seed();
@@ -2226,6 +2604,7 @@ pub fn sync_chargen_v2_residents(
         matches!(proj, Projection::Perspective(_)).then(|| gtf.translation())
     });
 
+    let sync_cache = &mut *sync_cache;
     let cache = sync_cache
         .headgear_meshes
         .get_or_insert_with(|| CharGenHeadgearMeshCache {
@@ -2233,8 +2612,9 @@ pub fn sync_chargen_v2_residents(
             weave: images.add(crate::actors::wicker::weave()),
             scholar_cap: meshes.add(Cylinder::new(0.082, 0.072)),
             jade_pin: meshes.add(Cuboid::new(0.145, 0.018, 0.018)),
-            headband_ring: meshes.add(Cylinder::new(0.088, 0.026)),
+            headband_ring: meshes.add(build_headband_ring_mesh()),
         });
+    let styled_materials = &mut sync_cache.styled_materials;
 
     let confectioner = sim.confectioner().map(|r| r.agent_idx);
     // 1. Bind all newly spawned regional citizens (`Wave1RegionalCitizenVis`, up to 132 across 31 regions)
@@ -2292,6 +2672,7 @@ pub fn sync_chargen_v2_residents(
                             | LiveActivityGoal::HaulingLogistics
                             | LiveActivityGoal::FetchingWater
                             | LiveActivityGoal::NightsoilSanitation
+                            | LiveActivityGoal::PeddlingWares
                     ) {
                         0.65
                     } else {
@@ -2423,10 +2804,22 @@ pub fn sync_chargen_v2_residents(
     {
         if is_live_72j {
             live_72j_spawned_count += 1;
-            if !has_world_asset_root && let Some(ref rig_h) = rig_72j_handle {
+            let child_has_world_asset = children_q
+                .get(root_ent)
+                .is_ok_and(|kids| kids.iter().any(|kid| world_asset_q.contains(kid)));
+            if !has_world_asset_root
+                && !child_has_world_asset
+                && let Some(ref rig_h) = rig_72j_handle
+            {
                 commands
                     .entity(root_ent)
                     .insert(WorldAssetRoot(rig_h.clone()));
+            }
+            // Wave-11 (`V1`): If a Tier-0 NPC was promoted to 72J after its old primitive fallback
+            // meshes were already tinted, reset `applied_visuals` until the 72J skeleton binds so
+            // every streamed 72J garment mesh receives Song mineral-dyed PBR material (zero white A-poses).
+            if comp.applied_visuals && maybe_72j_bones.is_none() {
+                comp.applied_visuals = false;
             }
         }
         if comp.a_pose_45.is_valid_45deg_calibration() {
@@ -2458,13 +2851,62 @@ pub fn sync_chargen_v2_residents(
             active_dnas.push(comp.dna);
         }
 
+        // Resolve live seasonal / utilitarian Song attire mode (`VAR-4`) for this citizen.
+        let desired_attire = if let Some(reg) = maybe_regional {
+            sim.life_sim.regional_citizens.get(reg.citizen_idx).map_or(
+                SeasonalAttireMode::Standard,
+                |rc| {
+                    resolve_seasonal_attire_mode(
+                        rc.has_winter_cloak,
+                        rc.has_summer_gauze,
+                        sim.life_sim.weather,
+                        rc.goal,
+                    )
+                },
+            )
+        } else if let Some(agent_idx) = maybe_rig
+            .map(|r| r.sim_idx)
+            .or_else(|| maybe_npc_root.map(|n| n.idx))
+        {
+            if let Some(res) = sim.life_sim.resident_for_agent(agent_idx) {
+                resolve_seasonal_attire_mode(
+                    res.has_winter_cloak,
+                    res.has_summer_gauze,
+                    sim.life_sim.weather,
+                    res.goal,
+                )
+            } else {
+                resolve_seasonal_attire_mode(
+                    false,
+                    false,
+                    sim.life_sim.weather,
+                    sim.agents.agent_activity_goal(agent_idx),
+                )
+            }
+        } else if let Some(tr_vis) = maybe_traveler {
+            resolve_seasonal_attire_mode(
+                matches!(
+                    sim.life_sim.weather,
+                    jianghu_sim::life_sim::AmbientWeather::CrispColdWind
+                ),
+                matches!(
+                    sim.life_sim.weather,
+                    jianghu_sim::life_sim::AmbientWeather::SummerHeat
+                ),
+                sim.life_sim.weather,
+                activity_goal_for_road_role(tr_vis.role),
+            )
+        } else {
+            SeasonalAttireMode::Standard
+        };
+
+        let seller = maybe_rig.is_some_and(|r| Some(r.sim_idx) == confectioner);
         // One-time modular garment pigment + micro-PBR weave tinting + GPU VisibilityRange + calibrated headgear accent
         if !comp.applied_visuals {
             let mut tinted_any = false;
             let mut has_builtin_hat = false;
             let mut slot_idx = 0usize;
             let mut head_bone: Option<Entity> = None;
-            let seller = maybe_rig.is_some_and(|r| Some(r.sim_idx) == confectioner);
             let mut stack = vec![(root_ent, false, None)];
             while let Some((desc, parent_organic, parent_cloth)) = stack.pop() {
                 if desc != root_ent && preserved_prop_q.get(desc).unwrap_or(false) {
@@ -2485,22 +2927,40 @@ pub fn sync_chargen_v2_residents(
                 let is_organic =
                     parent_organic || desc_name.is_some_and(is_organic_non_garment_mesh_name);
                 if let Ok(mut mesh_mat) = mat_q.get_mut(desc) {
-                    // Attach smooth near-camera GPU VisibilityRange guard to every actor mesh sub-entity
-                    commands
-                        .entity(desc)
-                        .insert(near_camera_actor_visibility_range());
+                    // Wave-11 (`V1`): Do NOT attach GPU `VisibilityRange` Bayer-dithering to skinned
+                    // actor meshes (caused ghostly stippled silhouettes at 3–12 m); deterministic CPU
+                    // `should_hide_near_perspective_actor` handles close lens occlusion cleanly.
+                    let already_tinted = tinted_q.get(desc).is_ok_and(|(t, _)| t);
                     if !is_organic
-                        && !tinted_q.get(desc).unwrap_or(false)
+                        && !already_tinted
                         && let Some(base_mat) = materials.get(&mesh_mat.0).cloned()
                     {
+                        let orig_handle = mesh_mat.0.clone();
                         let is_trim = slot_idx % 2 == 1;
                         let styled = if let Some(surface) = cloth {
                             surface.dye(base_mat)
                         } else {
-                            blend_garment_material(&base_mat, &comp.wardrobe, is_trim)
+                            blend_seasonal_garment_material(
+                                &base_mat,
+                                &comp.dna,
+                                &comp.wardrobe,
+                                desired_attire,
+                                is_trim,
+                            )
                         };
-                        mesh_mat.0 = materials.add(styled);
-                        commands.entity(desc).insert(CharGenWardrobeTinted);
+                        mesh_mat.0 = cache_or_insert_styled_material(
+                            styled_materials,
+                            &mut materials,
+                            orig_handle.id(),
+                            styled,
+                        );
+                        commands.entity(desc).insert((
+                            CharGenWardrobeTinted,
+                            CharGenGarmentSlot {
+                                base_mat: orig_handle,
+                                is_trim,
+                            },
+                        ));
                         tinted_any = true;
                         slot_idx += 1;
                     }
@@ -2511,6 +2971,7 @@ pub fn sync_chargen_v2_residents(
             }
             if tinted_any {
                 comp.applied_visuals = true;
+                comp.seasonal_attire = desired_attire;
                 // Spawn calibrated modular Song headgear locked squarely onto the live `Head` bone
                 // ONLY when the base HM08 rig does not already carry a sculpted woven Song hat
                 // (prevents double-hat clipping through `RuanjiaoFutou` / `DongpoJin` / `FutouCrown`).
@@ -2564,7 +3025,6 @@ pub fn sync_chargen_v2_residents(
                         parent.spawn((
                             CharGenHeadgearAccent { headgear_id: hg },
                             CharGenWardrobeTinted,
-                            near_camera_actor_visibility_range(),
                             Mesh3d(mesh_h),
                             MeshMaterial3d(hg_mat),
                             local_tf,
@@ -2573,6 +3033,37 @@ pub fn sync_chargen_v2_residents(
                     });
                 }
             }
+        } else if !seller && comp.seasonal_attire != desired_attire {
+            // Live seasonal attire re-tint (`VAR-4` + Wave-11 deduplicated handle swap): preserves
+            // `PreservedActorPropChild` & `seller` garments while reusing cached handles.
+            let mut stack = vec![root_ent];
+            while let Some(desc) = stack.pop() {
+                if desc != root_ent && preserved_prop_q.get(desc).unwrap_or(false) {
+                    continue;
+                }
+                if let Ok((_, Some(slot))) = tinted_q.get(desc)
+                    && let Ok(mut mesh_mat) = mat_q.get_mut(desc)
+                    && let Some(base_mat) = materials.get(&slot.base_mat).cloned()
+                {
+                    let styled = blend_seasonal_garment_material(
+                        &base_mat,
+                        &comp.dna,
+                        &comp.wardrobe,
+                        desired_attire,
+                        slot.is_trim,
+                    );
+                    mesh_mat.0 = cache_or_insert_styled_material(
+                        styled_materials,
+                        &mut materials,
+                        slot.base_mat.id(),
+                        styled,
+                    );
+                }
+                if let Ok(kids) = children_q.get(desc) {
+                    stack.extend(kids.iter());
+                }
+            }
+            comp.seasonal_attire = desired_attire;
         }
 
         // Bind & drive live `APoseCalibration45` + full-body displacement-integrated biomechanics
@@ -2630,6 +3121,8 @@ pub fn sync_chargen_v2_residents(
                         commands.entity(b).insert(Live72JBonePart);
                     }
                     commands.entity(root_ent).insert(found);
+                    // Ensure newly-streamed 72J garment meshes receive Song mineral-dyed PBR tinting.
+                    comp.applied_visuals = false;
                     Some(found)
                 } else {
                     None
@@ -2647,6 +3140,7 @@ pub fn sync_chargen_v2_residents(
                                         | LiveActivityGoal::HaulingLogistics
                                         | LiveActivityGoal::FetchingWater
                                         | LiveActivityGoal::NightsoilSanitation
+                                        | LiveActivityGoal::PeddlingWares
                                 ) {
                                 0.65
                             } else {
@@ -2673,6 +3167,7 @@ pub fn sync_chargen_v2_residents(
                                 | LiveActivityGoal::HaulingLogistics
                                 | LiveActivityGoal::FetchingWater
                                 | LiveActivityGoal::NightsoilSanitation
+                                | LiveActivityGoal::PeddlingWares
                         ) {
                         0.65
                     } else {
@@ -2710,13 +3205,108 @@ pub fn sync_chargen_v2_residents(
                     }
                 };
 
-                let pose =
+                let active_sku = sku_anim.as_deref().and_then(|cache| {
+                    if let Some(reg) = maybe_regional {
+                        cache.active_for_outer_citizen(reg.citizen_idx, sim.tick)
+                    } else if let Some(agent_idx) = maybe_npc_root
+                        .map(|n| n.idx)
+                        .or_else(|| maybe_rig.map(|r| r.sim_idx))
+                    {
+                        cache.active_for_agent(agent_idx, sim.tick)
+                    } else {
+                        None
+                    }
+                });
+
+                let mut pose =
                     eval_full_72j_biomech_pose(&comp.a_pose_45, &comp.dna, &gait_snapshot, goal, t);
+                if let Some((sku_act, sku_prog, sku_env)) = active_sku {
+                    // Wave-10 (`M118`) Per-SKU 72J upper-body kinematic blend (pelvis & legs untouched!).
+                    let sp =
+                        crate::sku_anim_sfx::eval_sku_72j_upper_body_pose(sku_act.anim, sku_prog);
+                    let w = sku_env.clamp(0.0, 1.0);
+                    pose.spine01_rot = pose
+                        .spine01_rot
+                        .slerp(Quat::from_rotation_x(sp.spine_x * 0.45), w);
+                    pose.spine02_rot = pose.spine02_rot.slerp(
+                        Quat::from_euler(EulerRot::YXZ, sp.spine_y * 0.55, sp.spine_x * 0.55, 0.0),
+                        w,
+                    );
+                    pose.head_rot = pose.head_rot.slerp(
+                        Quat::from_euler(EulerRot::YXZ, sp.head_yaw, sp.head_pitch, 0.0),
+                        w,
+                    );
+                    pose.arm_l_rot = pose.arm_l_rot.slerp(
+                        Quat::from_euler(
+                            EulerRot::YXZ,
+                            sp.arm_l_yxz.x,
+                            sp.arm_l_yxz.y,
+                            sp.arm_l_yxz.z,
+                        ),
+                        w,
+                    );
+                    pose.arm_r_rot = pose.arm_r_rot.slerp(
+                        Quat::from_euler(
+                            EulerRot::YXZ,
+                            sp.arm_r_yxz.x,
+                            sp.arm_r_yxz.y,
+                            sp.arm_r_yxz.z,
+                        ),
+                        w,
+                    );
+                    pose.fore_l_rot = pose.fore_l_rot.slerp(Quat::from_rotation_x(sp.fore_l_x), w);
+                    pose.fore_r_rot = pose.fore_r_rot.slerp(Quat::from_rotation_x(sp.fore_r_x), w);
+                    pose.hand_l_rot = pose.hand_l_rot.slerp(
+                        Quat::from_euler(
+                            EulerRot::YXZ,
+                            sp.hand_l_yxz.x,
+                            sp.hand_l_yxz.y,
+                            sp.hand_l_yxz.z,
+                        ),
+                        w,
+                    );
+                    pose.hand_r_rot = pose.hand_r_rot.slerp(
+                        Quat::from_euler(
+                            EulerRot::YXZ,
+                            sp.hand_r_yxz.x,
+                            sp.hand_r_yxz.y,
+                            sp.hand_r_yxz.z,
+                        ),
+                        w,
+                    );
+                }
 
                 if let Some(e) = b.pelvis
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
                 {
-                    btf.translation = b.pelvis_bind_pos + pose.pelvis_offset;
+                    let mut pelvis_off = pose.pelvis_offset;
+                    if Song72JGestureClass::from_activity_goal(goal)
+                        == Song72JGestureClass::SleepRestRecline
+                        && let Some(tf) = maybe_tf
+                    {
+                        let local_floor_y = if let Some(reg) = maybe_regional {
+                            reg.base_y
+                        } else {
+                            let gx = (tf.translation.x * 1_000.0) as i32;
+                            let gz = (tf.translation.z * 1_000.0) as i32;
+                            let gy = sim.scene.ground_height_mm(gx, gz) as f32 * 0.001;
+                            if tf.translation.y >= gy + 2.8 {
+                                // 2F storey floor (`~3.45..3.60 m`)
+                                (tf.translation.y - 0.58)
+                                    .max(gy + 3.40)
+                                    .min(tf.translation.y)
+                            } else {
+                                gy
+                            }
+                        };
+                        let root_above_floor = (tf.translation.y - local_floor_y).clamp(0.0, 1.2);
+                        pelvis_off.y = clamp_recline_pelvis_offset_y(
+                            b.pelvis_bind_pos.y,
+                            root_above_floor,
+                            pelvis_off.y,
+                        );
+                    }
+                    btf.translation = b.pelvis_bind_pos + pelvis_off;
                     btf.rotation = pose.pelvis_rot;
                 }
                 if let Some(e) = b.spine
@@ -2854,8 +3444,21 @@ pub fn sync_chargen_v2_residents(
             }
         }
 
+        let active_sku_for_facs = sku_anim.as_deref().and_then(|cache| {
+            if let Some(reg) = maybe_regional {
+                cache.active_for_outer_citizen(reg.citizen_idx, sim.tick)
+            } else if let Some(agent_idx) = maybe_npc_root
+                .map(|n| n.idx)
+                .or_else(|| maybe_rig.map(|r| r.sim_idx))
+            {
+                cache.active_for_agent(agent_idx, sim.tick)
+            } else {
+                None
+            }
+        });
         let id = comp.dna.citizen_id;
-        let facs_updated = sample_window(&mut comp.last_window, sim.tick, id);
+        let facs_updated =
+            sample_window(&mut comp.last_window, sim.tick, id) || active_sku_for_facs.is_some();
         if facs_updated {
             let phase = ((comp.dna.dna_hash & 0xFF) as f32) * 0.05;
             let blink_c = ((t + phase) * 0.27).fract();
@@ -2873,6 +3476,14 @@ pub fn sync_chargen_v2_residents(
                 };
             let mood = maybe_rig.map_or(FacsMood::Serene, |r| FacsMood::from_u8(r.mood));
             comp.facs_24 = comp.dna.evaluate_facs_24(mood, blink_bps, speech_bps);
+            if let Some((sku_act, sku_prog, sku_env)) = active_sku_for_facs {
+                crate::sku_anim_sfx::apply_sku_facs24_overlay(
+                    &mut comp.facs_24,
+                    sku_act.anim,
+                    sku_prog,
+                    sku_env,
+                );
+            }
         }
 
         // A new 8- or 24-channel face needs a first sample, even while
@@ -4162,5 +4773,308 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn w8_ody_v15_headband_ring_is_hollow_torus_seated_at_brow_height() {
+        let mesh = build_headband_ring_mesh();
+        let pos = mesh
+            .attribute(Mesh::ATTRIBUTE_POSITION)
+            .and_then(|a| a.as_float3())
+            .expect("headband torus positions");
+        assert!(!pos.is_empty());
+        let mut min_r = f32::INFINITY;
+        let mut max_r = 0.0f32;
+        let mut sum_y = 0.0f32;
+        for p in pos {
+            let r = p[0].hypot(p[2]);
+            min_r = min_r.min(r);
+            max_r = max_r.max(r);
+            sum_y += p[1];
+        }
+        let mean_y = sum_y / pos.len() as f32;
+        assert!(
+            min_r >= 0.060,
+            "headband_ring must be a hollow torus with open scalp center (min_r={min_r:.4})"
+        );
+        assert!(
+            max_r <= 0.085,
+            "headband_ring outer radius must hug temples snugly (max_r={max_r:.4})"
+        );
+        let effective_brow_y = headgear_head_bone_offset(HeadgearKind::ArtisanKerchief).y + mean_y;
+        assert!(
+            (0.110..=0.122).contains(&effective_brow_y),
+            "ArtisanKerchief headband must seat around brow at ~0.115 m (got {effective_brow_y:.4})"
+        );
+    }
+
+    #[test]
+    fn w9_all_17_gestures_40_goals_and_seasonal_attire_palettes_distinct_and_calibrated() {
+        use jianghu_sim::life_sim::AmbientWeather as W;
+        // 1. Exhaustive 40/40 `LiveActivityGoal` coverage -> hits all 17/17 `ACTIVE_SEVENTEEN` classes
+        assert_eq!(LiveActivityGoal::COUNT, 40);
+        let mut seen = std::collections::HashSet::new();
+        for i in 0..LiveActivityGoal::COUNT {
+            let goal = LiveActivityGoal::from_u8(i as u8);
+            seen.insert(Song72JGestureClass::from_activity_goal(goal));
+        }
+        for expected in Song72JGestureClass::ACTIVE_SEVENTEEN {
+            assert!(
+                seen.contains(&expected),
+                "Missing Wave-9 Song72JGestureClass {expected:?} in 40-goal mapping"
+            );
+        }
+
+        // 2. All 17/17 `ACTIVE_SEVENTEEN` gesture classes produce strictly finite, pairwise-distinct poses!
+        let representative_17 = [
+            LiveActivityGoal::GreetingNeighbor,    // PairedBowConverse
+            LiveActivityGoal::WorkingCraft,        // ArtisanStallCraft
+            LiveActivityGoal::DocksideStevedore,   // StevedoreLoadCarry
+            LiveActivityGoal::WhiskingTea,         // TeaWhiskSip
+            LiveActivityGoal::MonasticSutra,       // MonasticPrayerClasp
+            LiveActivityGoal::StreetPatrol,        // GuardPatrolScan
+            LiveActivityGoal::SleepingIndoors,     // SleepRestRecline
+            LiveActivityGoal::MiddayDining,        // SeatedDiningEat
+            LiveActivityGoal::BathingWashing,      // WashBatheFreshen
+            LiveActivityGoal::ToiletryRelief,      // LatrinePrivacyUse
+            LiveActivityGoal::WatchingTheater,     // TheaterCheerWatch
+            LiveActivityGoal::FetchingWater,       // CartPushHaul
+            LiveActivityGoal::PlayingGoChess,      // ChessStudyPlay
+            LiveActivityGoal::CalligraphyPainting, // CalligraphyBrush
+            LiveActivityGoal::PlayingMusic,        // InstrumentStrum
+            LiveActivityGoal::LaundryAtWell,       // LaundryScrubWell
+            LiveActivityGoal::PeddlingWares,       // PeddlerRattleCall
+        ];
+        let dna = ResidentDNA::from_seed_with_options(
+            117,
+            7,
+            5,
+            SongSocialClass::Scholar,
+            GenderPresentation::Masculine,
+            34,
+            jianghu_core::resident_dna::SynthesisOptions::historical_song_strict(),
+        );
+        let a_pose = APoseCalibration45::for_dna(&dna);
+        let idle_gait = Live72JGaitState::default();
+        let mut features: Vec<[f32; 14]> = Vec::with_capacity(representative_17.len());
+        for &goal in &representative_17 {
+            let p = eval_full_72j_biomech_pose(&a_pose, &dna, &idle_gait, goal, 0.85);
+            let pel = p.pelvis_rot.to_euler(EulerRot::YXZ);
+            let sp = p.spine01_rot.to_euler(EulerRot::YXZ);
+            let al = p.arm_l_rot.to_euler(EulerRot::YXZ);
+            let ar = p.arm_r_rot.to_euler(EulerRot::YXZ);
+            let fl = p.fore_l_rot.to_euler(EulerRot::YXZ).1;
+            let fr = p.fore_r_rot.to_euler(EulerRot::YXZ).1;
+            let hd = p.head_rot.to_euler(EulerRot::YXZ);
+            let v = [
+                p.pelvis_offset.y * 2.0,
+                pel.1,
+                sp.1,
+                p.thigh_l_pitch_x,
+                p.shin_l_bend_x,
+                al.0,
+                al.1,
+                ar.0,
+                ar.1,
+                fl,
+                fr,
+                hd.0,
+                hd.1,
+                p.thigh_r_pitch_x,
+            ];
+            assert!(
+                v.iter().all(|x| x.is_finite())
+                    && p.pelvis_offset.is_finite()
+                    && p.pelvis_rot.is_finite()
+                    && p.arm_l_rot.is_finite()
+                    && p.arm_r_rot.is_finite(),
+                "Pose for {goal:?} must be strictly finite"
+            );
+            features.push(v);
+        }
+        for i in 0..features.len() {
+            for j in (i + 1)..features.len() {
+                let dist_sq: f32 = features[i]
+                    .iter()
+                    .zip(&features[j])
+                    .map(|(a, b)| (a - b) * (a - b))
+                    .sum();
+                assert!(
+                    dist_sq.sqrt() >= 0.22,
+                    "Wave-9 gesture classes {:?} and {:?} are not visually distinct (dist={:.3})",
+                    representative_17[i],
+                    representative_17[j],
+                    dist_sq.sqrt()
+                );
+            }
+        }
+
+        // 3. VAR-4 Seasonal attire resolution & natural calibrated PBR dye blending
+        assert_eq!(
+            resolve_seasonal_attire_mode(
+                true,
+                false,
+                W::CrispColdWind,
+                LiveActivityGoal::Commuting
+            ),
+            SeasonalAttireMode::WinterCloak
+        );
+        assert_eq!(
+            resolve_seasonal_attire_mode(false, true, W::SummerHeat, LiveActivityGoal::Commuting),
+            SeasonalAttireMode::SummerGauze
+        );
+        assert_eq!(
+            resolve_seasonal_attire_mode(
+                false,
+                false,
+                W::ClearMild,
+                LiveActivityGoal::LaundryAtWell
+            ),
+            SeasonalAttireMode::WorkTunic
+        );
+        assert_eq!(
+            resolve_seasonal_attire_mode(false, false, W::ClearMild, LiveActivityGoal::Commuting),
+            SeasonalAttireMode::Standard
+        );
+
+        let base = StandardMaterial {
+            base_color: Color::srgb(0.62, 0.58, 0.54),
+            perceptual_roughness: 0.72,
+            ..default()
+        };
+        let wardrobe = dna.wardrobe_descriptor();
+        let mat_winter = blend_seasonal_garment_material(
+            &base,
+            &dna,
+            &wardrobe,
+            SeasonalAttireMode::WinterCloak,
+            false,
+        );
+        let mat_summer = blend_seasonal_garment_material(
+            &base,
+            &dna,
+            &wardrobe,
+            SeasonalAttireMode::SummerGauze,
+            false,
+        );
+        let mat_work = blend_seasonal_garment_material(
+            &base,
+            &dna,
+            &wardrobe,
+            SeasonalAttireMode::WorkTunic,
+            true,
+        );
+        assert_ne!(
+            mat_winter.base_color.to_srgba(),
+            mat_summer.base_color.to_srgba(),
+            "WinterCloak & SummerGauze must yield visibly distinct natural Song dyes"
+        );
+        for mat in [&mat_winter, &mat_summer, &mat_work] {
+            let c = mat.base_color.to_srgba();
+            assert!((0.04..=0.94).contains(&c.red));
+            assert!((0.04..=0.94).contains(&c.green));
+            assert!((0.04..=0.94).contains(&c.blue));
+            assert!((0.14..=0.98).contains(&mat.perceptual_roughness));
+        }
+    }
+
+    #[test]
+    fn w11_chargen_no_visibility_range_no_double_72j_spawn_and_idempotent_sleep_height() {
+        // 1. Idempotent `SleepRestRecline` bed mattress clamp (`0.57..=0.64 m` above local floor)
+        for root_above_floor in [0.0_f32, 0.25, 0.57, 0.62] {
+            let off = clamp_recline_pelvis_offset_y(0.90, root_above_floor, -0.36);
+            let total_pelvis_y = root_above_floor + 0.90 + off;
+            assert!(
+                (0.57..=0.64).contains(&total_pelvis_y),
+                "reclined pelvis height must stay in 0.57..=0.64 m for root_above_floor={root_above_floor:.2} (got {total_pelvis_y:.3})"
+            );
+        }
+
+        // 2. Promoted 72J `NpcRoot` with a child `WorldAssetRoot` must NEVER spawn a duplicate
+        //    parent `WorldAssetRoot`, must NEVER attach GPU `VisibilityRange` dithering, and must
+        //    tint its 72J garment mesh cleanly even if `applied_visuals` was already true from fallback!
+        let mut world = World::new();
+        let content = jianghu_core::ContentRegistry::default();
+        let sim = jianghu_sim::SimWorld::new(42, 64, 8, &content);
+        world.insert_resource(SimRes(sim));
+        world.insert_resource(Assets::<Mesh>::default());
+        let white_mat = {
+            let mut mats = Assets::<StandardMaterial>::default();
+            let h = mats.add(StandardMaterial {
+                base_color: Color::WHITE,
+                perceptual_roughness: 0.72,
+                ..default()
+            });
+            world.insert_resource(mats);
+            h
+        };
+        world.insert_resource(Assets::<Image>::default());
+        world.insert_resource(CharGenV2Telemetry::default());
+        let dummy_scene = Handle::<WorldAsset>::default();
+        world.insert_resource(Song72JRigSceneHandle(dummy_scene.clone()));
+
+        let dna = derive_dna_for_regional_citizen(42, 3, 0, 1, LiveActivityGoal::WorkingCraft);
+        let mut stale_comp = ResidentDnaComponent::from_dna(dna, Vec3::ONE);
+        stale_comp.applied_visuals = true; // simulates fallback already tinted before 72J swap
+
+        let root = world
+            .spawn((
+                NpcRoot {
+                    idx: 1,
+                    is_wildling: false,
+                    base_scale: 1.0,
+                },
+                LiveSong72JRigSpawned,
+                stale_comp,
+                Transform::IDENTITY,
+                Visibility::Visible,
+            ))
+            .id();
+        let child_scene = world
+            .spawn((
+                ChildOf(root),
+                WorldAssetRoot(dummy_scene),
+                Transform::from_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)),
+            ))
+            .id();
+        let robe_mesh = world
+            .spawn((
+                ChildOf(child_scene),
+                Name::new("SongRobeOuter"),
+                MeshMaterial3d(white_mat.clone()),
+            ))
+            .id();
+        world.spawn((
+            ChildOf(child_scene),
+            Name::new("Pelvis"),
+            Transform::IDENTITY,
+        ));
+
+        let mut sched = Schedule::default();
+        sched.add_systems(sync_chargen_v2_residents);
+        sched.run(&mut world);
+        sched.run(&mut world);
+
+        assert!(
+            !world.entity(root).contains::<WorldAssetRoot>(),
+            "promoted 72J NpcRoot with child WorldAssetRoot must not get a duplicate parent WorldAssetRoot"
+        );
+        assert!(
+            !world.entity(robe_mesh).contains::<VisibilityRange>(),
+            "skinned 72J garment mesh must NOT carry GPU VisibilityRange Bayer dithering"
+        );
+        assert!(
+            world.entity(robe_mesh).contains::<CharGenWardrobeTinted>(),
+            "newly arrived 72J garment mesh must be tinted even when fallback had set applied_visuals"
+        );
+        assert_ne!(
+            world
+                .entity(robe_mesh)
+                .get::<MeshMaterial3d<StandardMaterial>>()
+                .unwrap()
+                .0,
+            white_mat,
+            "72J garment mesh must receive dyed Song PBR material instead of untinted white"
+        );
     }
 }

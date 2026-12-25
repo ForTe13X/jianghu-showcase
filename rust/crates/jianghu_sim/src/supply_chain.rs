@@ -18,7 +18,15 @@
 //!   Real charcoal + water + soapberry bath consumption, market-bought household pantry meals
 //!   (zero ex-nihilo `HouseholdSupper`), and live weekly household rent.
 
-use jianghu_core::hash::StateHasher;
+use jianghu_core::{
+    hash::StateHasher,
+    ontology::{
+        RAW_LAPIS_MINERAL, RAW_MUGWORT_HERB, RAW_RAPESEED_KERNEL, RAW_SANDALWOOD_BARK,
+        RAW_ZIGONG_BRINE_SALT, SKU_BAMBOO_PAPER, SKU_HUZHOU_BRUSH_INK, SKU_JINGDE_CELADON_CUP,
+        SKU_LAMP_OIL, SKU_LUAN_BRICK_TEA, SKU_MUGWORT_BATH_HERBS, SKU_SUMMER_SILK_GAUZE,
+        SKU_TEMPLE_INCENSE, SKU_WORK_TUNIC, SKU_ZIGONG_WELL_SALT,
+    },
+};
 
 use crate::{
     gastronomy::{GastronomyState, SongIngredientId},
@@ -28,10 +36,18 @@ use crate::{
 };
 
 pub const SECTOR_COUNT: usize = 7;
-pub const SUPPLY_COMMODITY_COUNT: usize = 16;
+pub const SUPPLY_COMMODITY_COUNT: usize = 28;
+pub const SECTOR_BOM_RECIPE_COUNT: usize = 16;
 pub const SUPPLY_VENUE_COUNT: usize = 12;
-pub const HOUSEHOLD_PANTRY_COUNT: usize = 8;
+pub const HOUSEHOLD_PANTRY_COUNT: usize = 10;
 pub const MAX_CARRIER_ORDERS: usize = 32;
+
+/// Optional mugwort herbal-bath recovery bonuses applied when `BathhouseResourceLedger` infuses
+/// `SupplyCommodity::MugwortHerbs` (`艾草药浴包`).
+pub const HERBAL_BATH_FATIGUE_BONUS_BPS: u16 = 900;
+pub const HERBAL_BATH_HYGIENE_BONUS_BPS: u16 = 800;
+/// Cleanliness bonus (`+450` bps) applied while `SanitationCycleLedger` stocks `BambooPaper`.
+pub const BAMBOO_PAPER_CLEANLINESS_BONUS_BPS: u16 = 450;
 
 /// Seven conserved Northern Song economic sector treasuries (`七行库藏`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -187,7 +203,7 @@ impl SectorTreasuries {
     }
 }
 
-/// Physical commodity tracked across Northern Song venues, carriers, and BoM recipes.
+/// Physical commodity tracked across Northern Song venues, carriers, and BoM recipes (`28` SKUs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum SupplyCommodity {
@@ -207,6 +223,19 @@ pub enum SupplyCommodity {
     CleanWater = 13,
     Soapberry = 14,
     NightsoilCompost = 15,
+    // --- Wave-9 (`M117`) Expanded Daily Civic, Household & Regional Specialty SKUs (`16..=27`) ---
+    TeaCakes = 16,
+    AgedWine = 17,
+    SpicesSalt = 18,
+    SummerGauze = 19,
+    WorkTunics = 20,
+    MugwortHerbs = 21,
+    BambooPaper = 22,
+    LampOil = 23,
+    TempleIncense = 24,
+    CeladonWare = 25,
+    StationeryScrolls = 26,
+    MusicalLutes = 27,
 }
 
 impl SupplyCommodity {
@@ -227,6 +256,18 @@ impl SupplyCommodity {
         Self::CleanWater,
         Self::Soapberry,
         Self::NightsoilCompost,
+        Self::TeaCakes,
+        Self::AgedWine,
+        Self::SpicesSalt,
+        Self::SummerGauze,
+        Self::WorkTunics,
+        Self::MugwortHerbs,
+        Self::BambooPaper,
+        Self::LampOil,
+        Self::TempleIncense,
+        Self::CeladonWare,
+        Self::StationeryScrolls,
+        Self::MusicalLutes,
     ];
 
     pub const fn name_zh(self) -> &'static str {
@@ -247,37 +288,72 @@ impl SupplyCommodity {
             Self::CleanWater => "井台清泉",
             Self::Soapberry => "澡豆皂角",
             Self::NightsoilCompost => "夜香农肥",
+            Self::TeaCakes => "龙团砖茶",
+            Self::AgedWine => "北山陈酿",
+            Self::SpicesSalt => "井盐香料",
+            Self::SummerGauze => "蝉翼暑纱",
+            Self::WorkTunics => "青布工衣",
+            Self::MugwortHerbs => "艾草浴药",
+            Self::BambooPaper => "竹筹草纸",
+            Self::LampOil => "菜籽灯油",
+            Self::TempleIncense => "线香檀炷",
+            Self::CeladonWare => "景德青瓷",
+            Self::StationeryScrolls => "湖笔卷轴",
+            Self::MusicalLutes => "雅乐琴瑟",
         }
     }
 
     pub const fn default_prop(self) -> CarrierPropKind {
         match self {
             Self::RawGrain | Self::MilledFlour => CarrierPropKind::GrainSack,
-            Self::CookedMeals | Self::FreshCarp => CarrierPropKind::FoodBox,
+            Self::CookedMeals | Self::FreshCarp | Self::AgedWine => CarrierPropKind::FoodBox,
+            Self::TeaCakes | Self::CeladonWare => CarrierPropKind::TeaTray,
             Self::IronOre | Self::CharcoalFuel | Self::WroughtSteel | Self::ForgedBlades => {
                 CarrierPropKind::TimberCharcoal
             }
-            Self::WildHerbs | Self::HealingElixirs | Self::Soapberry => {
-                CarrierPropKind::HerbSatchel
-            }
-            Self::RawSilk | Self::WovenCloth | Self::WinterCloaks => CarrierPropKind::SilkBolt,
+            Self::WildHerbs
+            | Self::HealingElixirs
+            | Self::Soapberry
+            | Self::SpicesSalt
+            | Self::MugwortHerbs
+            | Self::TempleIncense
+            | Self::BambooPaper => CarrierPropKind::HerbSatchel,
+            Self::RawSilk
+            | Self::WovenCloth
+            | Self::WinterCloaks
+            | Self::SummerGauze
+            | Self::WorkTunics
+            | Self::StationeryScrolls
+            | Self::MusicalLutes => CarrierPropKind::SilkBolt,
             Self::CleanWater => CarrierPropKind::WaterBucket,
             Self::NightsoilCompost => CarrierPropKind::NightsoilBucket,
+            Self::LampOil => CarrierPropKind::BroomLantern,
         }
     }
 
     pub const fn owning_sector(self) -> SectorKind {
         match self {
-            Self::RawGrain | Self::MilledFlour | Self::CookedMeals | Self::FreshCarp => {
-                SectorKind::Kitchen
-            }
-            Self::IronOre | Self::CharcoalFuel | Self::WroughtSteel | Self::ForgedBlades => {
-                SectorKind::Smithy
-            }
-            Self::WildHerbs | Self::HealingElixirs => SectorKind::Apothecary,
-            Self::RawSilk | Self::WovenCloth | Self::WinterCloaks => SectorKind::Textile,
-            Self::CleanWater | Self::Soapberry => SectorKind::Bathhouse,
-            Self::NightsoilCompost => SectorKind::YamenGranary,
+            Self::RawGrain
+            | Self::MilledFlour
+            | Self::CookedMeals
+            | Self::FreshCarp
+            | Self::TeaCakes
+            | Self::AgedWine
+            | Self::SpicesSalt => SectorKind::Kitchen,
+            Self::IronOre
+            | Self::CharcoalFuel
+            | Self::WroughtSteel
+            | Self::ForgedBlades
+            | Self::CeladonWare => SectorKind::Smithy,
+            Self::WildHerbs | Self::HealingElixirs | Self::TempleIncense => SectorKind::Apothecary,
+            Self::RawSilk
+            | Self::WovenCloth
+            | Self::WinterCloaks
+            | Self::SummerGauze
+            | Self::WorkTunics => SectorKind::Textile,
+            Self::CleanWater | Self::Soapberry | Self::MugwortHerbs => SectorKind::Bathhouse,
+            Self::StationeryScrolls | Self::MusicalLutes => SectorKind::Theater,
+            Self::NightsoilCompost | Self::BambooPaper | Self::LampOil => SectorKind::YamenGranary,
         }
     }
 
@@ -289,23 +365,98 @@ impl SupplyCommodity {
             Self::MilledFlour => Some(SongIngredientId::GuanzhongFlour),
             Self::FreshCarp => Some(SongIngredientId::BianCarp),
             Self::WildHerbs => Some(SongIngredientId::PerillaLeaf),
+            Self::TeaCakes => Some(SongIngredientId::JianxiTeaCake),
+            Self::AgedWine => Some(SongIngredientId::BeishanQuMalt),
+            Self::SpicesSalt => Some(SongIngredientId::HuainanSalt),
             _ => None,
         }
     }
 
     /// Maps a local supply-chain commodity onto its corresponding Layer-1 `jianghu_core::ontology`
-    /// raw material id when applicable.
+    /// raw material id (`0..30`) when applicable.
     pub const fn to_ontology_raw_id(self) -> Option<u8> {
         match self {
-            Self::RawSilk => Some(0),       // 湖州辑里蚕茧
-            Self::RawGrain => Some(9),      // 太湖糯稻米
-            Self::MilledFlour => Some(8),   // 关中上等麦粒
-            Self::IronOre => Some(12),      // 燕云赤铁矿砂
-            Self::CharcoalFuel => Some(13), // 石炭焦煤
-            Self::WildHerbs => Some(16),    // 西山野山参
-            Self::FreshCarp => Some(22),    // 太湖鲜青鲤
-            Self::Soapberry => Some(19),    // 温州明矾晶 / 洗涤料
+            Self::RawSilk | Self::SummerGauze => Some(0), // 湖州辑里蚕茧
+            Self::WorkTunics => Some(1),                  // 江南青苎麻
+            Self::CeladonWare => Some(2),                 // 龙泉高岭瓷土
+            Self::TeaCakes => Some(4),                    // 西湖明前茶青
+            Self::BambooPaper => Some(5),                 // 天目青毛竹
+            Self::MilledFlour => Some(8),                 // 关中上等麦粒
+            Self::RawGrain | Self::AgedWine => Some(9),   // 太湖糯稻米
+            Self::IronOre => Some(12),                    // 燕云赤铁矿砂
+            Self::CharcoalFuel => Some(13),               // 石炭焦煤
+            Self::MusicalLutes => Some(14),               // 巴蜀割树生漆
+            Self::WildHerbs => Some(16),                  // 西山野山参
+            Self::Soapberry => Some(19),                  // 温州明矾晶 / 洗涤料
+            Self::FreshCarp => Some(22),                  // 太湖鲜青鲤
+            Self::MugwortHerbs => Some(RAW_MUGWORT_HERB), // 蕲州端午艾草
+            Self::LampOil => Some(RAW_RAPESEED_KERNEL),   // 江南冬油菜籽
+            Self::TempleIncense => Some(RAW_SANDALWOOD_BARK), // 番舶檀香乳香
+            Self::StationeryScrolls => Some(RAW_LAPIS_MINERAL), // 西域青金矿石
+            Self::SpicesSalt => Some(RAW_ZIGONG_BRINE_SALT), // 巴蜀自贡卤盐
             _ => None,
+        }
+    }
+
+    /// Maps a supply-chain commodity 1:1 onto its canonical Layer-4 `jianghu_core::ontology`
+    /// `FINISHED_SUPPLIES` SKU index (`0..66`). Every crafted/retail SKU returns `Some(sku_id)`.
+    pub const fn to_ontology_finished_id(self) -> Option<u8> {
+        match self {
+            Self::MilledFlour => Some(19),                  // sup.wuda_steamed_bun
+            Self::CookedMeals => Some(16),                  // sup.mutton_soup_noodle
+            Self::FreshCarp => Some(15),                    // sup.steamed_taihu_carp
+            Self::WroughtSteel => Some(43),                 // sup.shanwenjia_cuirass
+            Self::ForgedBlades => Some(42),                 // sup.qingshuang_sword
+            Self::HealingElixirs => Some(24),               // sup.jinchuang_balm
+            Self::WovenCloth => Some(0),                    // sup.beizi_celadon
+            Self::WinterCloaks => Some(46),                 // sup.silk_rain_cloak
+            Self::TeaCakes => Some(SKU_LUAN_BRICK_TEA),     // sup.luan_brick_tea (62)
+            Self::AgedWine => Some(30),                     // sup.fanlou_amber_wine
+            Self::SpicesSalt => Some(SKU_ZIGONG_WELL_SALT), // sup.zigong_well_salt (57)
+            Self::SummerGauze => Some(SKU_SUMMER_SILK_GAUZE), // sup.summer_silk_gauze (52)
+            Self::WorkTunics => Some(SKU_WORK_TUNIC),       // sup.work_tunic (53)
+            Self::MugwortHerbs => Some(SKU_MUGWORT_BATH_HERBS), // sup.mugwort_bath_herbs (49)
+            Self::BambooPaper => Some(SKU_BAMBOO_PAPER),    // sup.bamboo_paper (48)
+            Self::LampOil => Some(SKU_LAMP_OIL),            // sup.lamp_oil (50)
+            Self::TempleIncense => Some(SKU_TEMPLE_INCENSE), // sup.temple_incense (51)
+            Self::CeladonWare => Some(SKU_JINGDE_CELADON_CUP), // sup.jingde_celadon_cup (55)
+            Self::StationeryScrolls => Some(SKU_HUZHOU_BRUSH_INK), // sup.huzhou_brush_ink (63)
+            Self::MusicalLutes => Some(36),                 // sup.rosewood_guzheng
+            _ => None,
+        }
+    }
+
+    /// Canonical Northern Song Yuanfeng base retail unit price in copper `wen`.
+    pub const fn base_unit_price_wen(self) -> u32 {
+        match self {
+            Self::RawGrain => 8,
+            Self::MilledFlour => 12,
+            Self::CookedMeals => 24,
+            Self::FreshCarp => 18,
+            Self::IronOre => 20,
+            Self::CharcoalFuel => 10,
+            Self::WroughtSteel => 42,
+            Self::ForgedBlades => 96,
+            Self::WildHerbs => 16,
+            Self::HealingElixirs => 45,
+            Self::RawSilk => 28,
+            Self::WovenCloth => 44,
+            Self::WinterCloaks => 75,
+            Self::CleanWater => 4,
+            Self::Soapberry => 10,
+            Self::NightsoilCompost => 6,
+            Self::TeaCakes => 38,
+            Self::AgedWine => 48,
+            Self::SpicesSalt => 22,
+            Self::SummerGauze => 64,
+            Self::WorkTunics => 36,
+            Self::MugwortHerbs => 18,
+            Self::BambooPaper => 10,
+            Self::LampOil => 14,
+            Self::TempleIncense => 16,
+            Self::CeladonWare => 68,
+            Self::StationeryScrolls => 52,
+            Self::MusicalLutes => 120,
         }
     }
 }
@@ -447,7 +598,7 @@ pub struct CarrierOrder {
     pub created_tick: u64,
 }
 
-/// Bill-of-Materials craft recipe executed at a real Northern Song workshop.
+/// Bill-of-Materials craft recipe executed at a real Northern Song workshop (`16` recipes across all `7` sectors).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum SectorBomRecipe {
@@ -467,27 +618,100 @@ pub enum SectorBomRecipe {
     WeaveSongCloth = 6,
     /// `TextileWorkshop`: 2 WovenCloth -> 1 WinterCloaks
     TailorWinterCloak = 7,
+    // --- Wave-9 (`M117`) Expanded Multi-Sector BoM Recipes (`8..=15`) ---
+    /// `TavernKitchen`: 1 WildHerbs + 1 CharcoalFuel -> 2 TeaCakes
+    RoastTeaCakes = 8,
+    /// `TavernKitchen`: 2 RawGrain + 1 CleanWater -> 2 AgedWine
+    BrewAgedWine = 9,
+    /// `TextileWorkshop`: 1 RawSilk + 1 WovenCloth -> 2 SummerGauze
+    WeaveSummerGauze = 10,
+    /// `TextileWorkshop`: 1 WovenCloth -> 2 WorkTunics
+    TailorWorkTunic = 11,
+    /// `PublicBathhouse`: 1 WildHerbs + 1 Soapberry -> 2 MugwortHerbs
+    BlendMugwortBathHerbs = 12,
+    /// `WatermillGranary`: 1 CleanWater + 1 CharcoalFuel -> 3 BambooPaper
+    PressBambooPaper = 13,
+    /// `ApothecaryHall`: 1 WildHerbs + 1 CharcoalFuel -> 2 TempleIncense
+    RollTempleIncense = 14,
+    /// `WaziTheater`: 1 RawSilk + 1 CharcoalFuel -> 1 MusicalLutes
+    CraftMusicalLute = 15,
 }
 
 impl SectorBomRecipe {
+    pub const ALL: [Self; SECTOR_BOM_RECIPE_COUNT] = [
+        Self::MillGrainToFlour,
+        Self::CookFlourMeals,
+        Self::SteamCarpMeals,
+        Self::SmeltWroughtSteel,
+        Self::ForgeMartialBlade,
+        Self::BrewHealingElixir,
+        Self::WeaveSongCloth,
+        Self::TailorWinterCloak,
+        Self::RoastTeaCakes,
+        Self::BrewAgedWine,
+        Self::WeaveSummerGauze,
+        Self::TailorWorkTunic,
+        Self::BlendMugwortBathHerbs,
+        Self::PressBambooPaper,
+        Self::RollTempleIncense,
+        Self::CraftMusicalLute,
+    ];
+
+    pub const fn name_zh(self) -> &'static str {
+        match self {
+            Self::MillGrainToFlour => "水磨碾面",
+            Self::CookFlourMeals => "灶房炊膳",
+            Self::SteamCarpMeals => "竹笼蒸鲤",
+            Self::SmeltWroughtSteel => "百炼熟钢",
+            Self::ForgeMartialBlade => "锻造兵刃",
+            Self::BrewHealingElixir => "煎炼回春丹",
+            Self::WeaveSongCloth => "宋锦织布",
+            Self::TailorWinterCloak => "裁制寒衣氅",
+            Self::RoastTeaCakes => "炭焙龙团茶",
+            Self::BrewAgedWine => "北山曲酿酒",
+            Self::WeaveSummerGauze => "织造蝉翼暑纱",
+            Self::TailorWorkTunic => "缝制青布工衣",
+            Self::BlendMugwortBathHerbs => "配伍艾草浴药",
+            Self::PressBambooPaper => "水碓抄竹纸",
+            Self::RollTempleIncense => "搓制檀炷线香",
+            Self::CraftMusicalLute => "髹漆制琴瑟",
+        }
+    }
+
     pub const fn venue(self) -> SupplyVenueId {
         match self {
-            Self::MillGrainToFlour => SupplyVenueId::WatermillGranary,
-            Self::CookFlourMeals | Self::SteamCarpMeals => SupplyVenueId::TavernKitchen,
+            Self::MillGrainToFlour | Self::PressBambooPaper => SupplyVenueId::WatermillGranary,
+            Self::CookFlourMeals
+            | Self::SteamCarpMeals
+            | Self::RoastTeaCakes
+            | Self::BrewAgedWine => SupplyVenueId::TavernKitchen,
             Self::SmeltWroughtSteel | Self::ForgeMartialBlade => SupplyVenueId::IronSmithy,
-            Self::BrewHealingElixir => SupplyVenueId::ApothecaryHall,
-            Self::WeaveSongCloth | Self::TailorWinterCloak => SupplyVenueId::TextileWorkshop,
+            Self::BrewHealingElixir | Self::RollTempleIncense => SupplyVenueId::ApothecaryHall,
+            Self::WeaveSongCloth
+            | Self::TailorWinterCloak
+            | Self::WeaveSummerGauze
+            | Self::TailorWorkTunic => SupplyVenueId::TextileWorkshop,
+            Self::BlendMugwortBathHerbs => SupplyVenueId::PublicBathhouse,
+            Self::CraftMusicalLute => SupplyVenueId::WaziTheater,
         }
     }
 
     pub const fn sector(self) -> SectorKind {
         match self {
-            Self::MillGrainToFlour | Self::CookFlourMeals | Self::SteamCarpMeals => {
-                SectorKind::Kitchen
-            }
+            Self::MillGrainToFlour
+            | Self::CookFlourMeals
+            | Self::SteamCarpMeals
+            | Self::RoastTeaCakes
+            | Self::BrewAgedWine => SectorKind::Kitchen,
             Self::SmeltWroughtSteel | Self::ForgeMartialBlade => SectorKind::Smithy,
-            Self::BrewHealingElixir => SectorKind::Apothecary,
-            Self::WeaveSongCloth | Self::TailorWinterCloak => SectorKind::Textile,
+            Self::BrewHealingElixir | Self::RollTempleIncense => SectorKind::Apothecary,
+            Self::WeaveSongCloth
+            | Self::TailorWinterCloak
+            | Self::WeaveSummerGauze
+            | Self::TailorWorkTunic => SectorKind::Textile,
+            Self::BlendMugwortBathHerbs => SectorKind::Bathhouse,
+            Self::PressBambooPaper => SectorKind::YamenGranary,
+            Self::CraftMusicalLute => SectorKind::Theater,
         }
     }
 
@@ -501,6 +725,14 @@ impl SectorBomRecipe {
             Self::BrewHealingElixir => (SupplyCommodity::HealingElixirs, 2),
             Self::WeaveSongCloth => (SupplyCommodity::WovenCloth, 2),
             Self::TailorWinterCloak => (SupplyCommodity::WinterCloaks, 1),
+            Self::RoastTeaCakes => (SupplyCommodity::TeaCakes, 2),
+            Self::BrewAgedWine => (SupplyCommodity::AgedWine, 2),
+            Self::WeaveSummerGauze => (SupplyCommodity::SummerGauze, 2),
+            Self::TailorWorkTunic => (SupplyCommodity::WorkTunics, 2),
+            Self::BlendMugwortBathHerbs => (SupplyCommodity::MugwortHerbs, 2),
+            Self::PressBambooPaper => (SupplyCommodity::BambooPaper, 3),
+            Self::RollTempleIncense => (SupplyCommodity::TempleIncense, 2),
+            Self::CraftMusicalLute => (SupplyCommodity::MusicalLutes, 1),
         }
     }
 
@@ -526,6 +758,35 @@ impl SectorBomRecipe {
             ],
             Self::WeaveSongCloth => &[(SupplyCommodity::RawSilk, 2)],
             Self::TailorWinterCloak => &[(SupplyCommodity::WovenCloth, 2)],
+            Self::RoastTeaCakes => &[
+                (SupplyCommodity::WildHerbs, 1),
+                (SupplyCommodity::CharcoalFuel, 1),
+            ],
+            Self::BrewAgedWine => &[
+                (SupplyCommodity::RawGrain, 2),
+                (SupplyCommodity::CleanWater, 1),
+            ],
+            Self::WeaveSummerGauze => &[
+                (SupplyCommodity::RawSilk, 1),
+                (SupplyCommodity::WovenCloth, 1),
+            ],
+            Self::TailorWorkTunic => &[(SupplyCommodity::WovenCloth, 1)],
+            Self::BlendMugwortBathHerbs => &[
+                (SupplyCommodity::WildHerbs, 1),
+                (SupplyCommodity::Soapberry, 1),
+            ],
+            Self::PressBambooPaper => &[
+                (SupplyCommodity::CleanWater, 1),
+                (SupplyCommodity::CharcoalFuel, 1),
+            ],
+            Self::RollTempleIncense => &[
+                (SupplyCommodity::WildHerbs, 1),
+                (SupplyCommodity::CharcoalFuel, 1),
+            ],
+            Self::CraftMusicalLute => &[
+                (SupplyCommodity::RawSilk, 1),
+                (SupplyCommodity::CharcoalFuel, 1),
+            ],
         }
     }
 
@@ -538,6 +799,14 @@ impl SectorBomRecipe {
             Self::BrewHealingElixir => 26,
             Self::WeaveSongCloth => 24,
             Self::TailorWinterCloak => 28,
+            Self::RoastTeaCakes => 22,
+            Self::BrewAgedWine => 24,
+            Self::WeaveSummerGauze => 26,
+            Self::TailorWorkTunic => 20,
+            Self::BlendMugwortBathHerbs => 22,
+            Self::PressBambooPaper => 18,
+            Self::RollTempleIncense => 22,
+            Self::CraftMusicalLute => 30,
         }
     }
 }
@@ -602,10 +871,60 @@ impl VenueStockLedger {
         stock[SupplyVenueId::PublicBathhouse as usize][SupplyCommodity::CharcoalFuel as usize] = 14;
         stock[SupplyVenueId::PublicBathhouse as usize][SupplyCommodity::CleanWater as usize] = 26;
         stock[SupplyVenueId::PublicBathhouse as usize][SupplyCommodity::Soapberry as usize] = 14;
+        stock[SupplyVenueId::PublicBathhouse as usize][SupplyCommodity::WildHerbs as usize] = 8;
+        stock[SupplyVenueId::PublicBathhouse as usize][SupplyCommodity::MugwortHerbs as usize] = 10;
 
         stock[SupplyVenueId::LatrineSanitation as usize][SupplyCommodity::CleanWater as usize] = 32;
         stock[SupplyVenueId::LatrineSanitation as usize]
             [SupplyCommodity::NightsoilCompost as usize] = 2;
+        stock[SupplyVenueId::LatrineSanitation as usize][SupplyCommodity::BambooPaper as usize] =
+            16;
+
+        // Wave-9 (`M117`) opening-day realistic stocks for the 12 new daily & regional SKUs
+        stock[SupplyVenueId::CanalWharf as usize][SupplyCommodity::TeaCakes as usize] = 14;
+        stock[SupplyVenueId::CanalWharf as usize][SupplyCommodity::SpicesSalt as usize] = 18;
+        stock[SupplyVenueId::CanalWharf as usize][SupplyCommodity::LampOil as usize] = 16;
+        stock[SupplyVenueId::CanalWharf as usize][SupplyCommodity::CeladonWare as usize] = 10;
+        stock[SupplyVenueId::CanalWharf as usize][SupplyCommodity::StationeryScrolls as usize] = 10;
+
+        stock[SupplyVenueId::WatermillGranary as usize][SupplyCommodity::CleanWater as usize] = 12;
+        stock[SupplyVenueId::WatermillGranary as usize][SupplyCommodity::CharcoalFuel as usize] =
+            10;
+        stock[SupplyVenueId::WatermillGranary as usize][SupplyCommodity::BambooPaper as usize] = 18;
+
+        stock[SupplyVenueId::TavernKitchen as usize][SupplyCommodity::RawGrain as usize] = 12;
+        stock[SupplyVenueId::TavernKitchen as usize][SupplyCommodity::CleanWater as usize] = 12;
+        stock[SupplyVenueId::TavernKitchen as usize][SupplyCommodity::WildHerbs as usize] = 8;
+        stock[SupplyVenueId::TavernKitchen as usize][SupplyCommodity::TeaCakes as usize] = 12;
+        stock[SupplyVenueId::TavernKitchen as usize][SupplyCommodity::AgedWine as usize] = 14;
+        stock[SupplyVenueId::TavernKitchen as usize][SupplyCommodity::SpicesSalt as usize] = 14;
+
+        stock[SupplyVenueId::MarketStalls as usize][SupplyCommodity::TeaCakes as usize] = 10;
+        stock[SupplyVenueId::MarketStalls as usize][SupplyCommodity::SpicesSalt as usize] = 12;
+        stock[SupplyVenueId::MarketStalls as usize][SupplyCommodity::BambooPaper as usize] = 14;
+        stock[SupplyVenueId::MarketStalls as usize][SupplyCommodity::LampOil as usize] = 16;
+        stock[SupplyVenueId::MarketStalls as usize][SupplyCommodity::TempleIncense as usize] = 14;
+        stock[SupplyVenueId::MarketStalls as usize][SupplyCommodity::CeladonWare as usize] = 8;
+        stock[SupplyVenueId::MarketStalls as usize][SupplyCommodity::StationeryScrolls as usize] =
+            10;
+
+        stock[SupplyVenueId::IronSmithy as usize][SupplyCommodity::CeladonWare as usize] = 6;
+
+        stock[SupplyVenueId::ApothecaryHall as usize][SupplyCommodity::CharcoalFuel as usize] = 10;
+        stock[SupplyVenueId::ApothecaryHall as usize][SupplyCommodity::MugwortHerbs as usize] = 12;
+        stock[SupplyVenueId::ApothecaryHall as usize][SupplyCommodity::TempleIncense as usize] = 14;
+
+        stock[SupplyVenueId::TextileWorkshop as usize][SupplyCommodity::SummerGauze as usize] = 10;
+        stock[SupplyVenueId::TextileWorkshop as usize][SupplyCommodity::WorkTunics as usize] = 12;
+
+        stock[SupplyVenueId::WaziTheater as usize][SupplyCommodity::RawSilk as usize] = 6;
+        stock[SupplyVenueId::WaziTheater as usize][SupplyCommodity::CharcoalFuel as usize] = 6;
+        stock[SupplyVenueId::WaziTheater as usize][SupplyCommodity::StationeryScrolls as usize] = 8;
+        stock[SupplyVenueId::WaziTheater as usize][SupplyCommodity::MusicalLutes as usize] = 6;
+
+        stock[SupplyVenueId::HouseholdQuarter as usize][SupplyCommodity::LampOil as usize] = 8;
+        stock[SupplyVenueId::HouseholdQuarter as usize][SupplyCommodity::TempleIncense as usize] =
+            6;
 
         Self {
             stock,
@@ -709,7 +1028,8 @@ impl VenueStockLedger {
     }
 }
 
-/// Circular Northern Song toiletry & sanitation loop (`净房 -> 倾脚夫 -> 杏花农田肥效`).
+/// Circular Northern Song toiletry & sanitation loop (`净房 -> 倾脚夫 -> 杏花农田肥效`)
+/// upgraded in Wave-9 (`M117`) with optional `BambooPaper` (`竹筹草纸`) cleanliness replenishment.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SanitationCycleLedger {
     pub latrine_waste_units: u32,
@@ -722,6 +1042,9 @@ pub struct SanitationCycleLedger {
     pub nightsoil_hauled_total: u64,
     pub compost_delivered_total: u64,
     pub occupied_stalls_mask: u16,
+    /// Optional `BambooPaper` (`竹筹草纸`) stall stock granting `+450` bps cleanliness bonus while > 0.
+    pub bamboo_paper_units: u32,
+    pub paper_assisted_uses_total: u64,
 }
 
 impl Default for SanitationCycleLedger {
@@ -735,12 +1058,37 @@ impl SanitationCycleLedger {
         Self {
             latrine_waste_units: 2,
             latrine_capacity: 24,
-            latrine_cleanliness_bps: 9_375,
+            latrine_cleanliness_bps: 9_825,
             farm_fertility_bps: 10_000,
             total_latrine_uses: 0,
             nightsoil_hauled_total: 0,
             compost_delivered_total: 0,
             occupied_stalls_mask: 0,
+            bamboo_paper_units: 12,
+            paper_assisted_uses_total: 0,
+        }
+    }
+
+    /// Pulls delivered `BambooPaper` from `VenueStockLedger[LatrineSanitation]` into active stalls.
+    pub fn restock_bamboo_paper_from_venue(&mut self, ledger: &mut VenueStockLedger) -> u32 {
+        let need = 24u32.saturating_sub(self.bamboo_paper_units);
+        let avail = ledger.venue_qty(
+            SupplyVenueId::LatrineSanitation,
+            SupplyCommodity::BambooPaper,
+        );
+        let take = need.min(avail);
+        if take > 0
+            && ledger.consume(
+                SupplyVenueId::LatrineSanitation,
+                SupplyCommodity::BambooPaper,
+                take,
+            )
+        {
+            self.bamboo_paper_units += take;
+            self.recompute_cleanliness();
+            take
+        } else {
+            0
         }
     }
 
@@ -754,11 +1102,19 @@ impl SanitationCycleLedger {
         true
     }
 
-    /// Releases a stall and records real physiological waste entering the circular sanitation loop.
+    /// Releases a stall and records real physiological waste entering the circular sanitation loop,
+    /// consuming 1 optional `BambooPaper` unit when stocked for boosted hygiene/cleanliness.
     pub fn complete_latrine_use(&mut self, stall_idx: u8, ledger: &mut VenueStockLedger) {
         let bit = 1u16 << (stall_idx.min(15));
         self.occupied_stalls_mask &= !bit;
         self.total_latrine_uses = self.total_latrine_uses.saturating_add(1);
+        if self.bamboo_paper_units == 0 {
+            let _ = self.restock_bamboo_paper_from_venue(ledger);
+        }
+        if self.bamboo_paper_units > 0 {
+            self.bamboo_paper_units -= 1;
+            self.paper_assisted_uses_total = self.paper_assisted_uses_total.saturating_add(1);
+        }
         if self.latrine_waste_units < self.latrine_capacity {
             self.latrine_waste_units += 1;
             ledger.deposit(
@@ -816,7 +1172,13 @@ impl SanitationCycleLedger {
         let cap = self.latrine_capacity.max(1);
         let fill_bps =
             ((u64::from(self.latrine_waste_units.min(cap)) * 7_500) / u64::from(cap)) as u16;
-        self.latrine_cleanliness_bps = 10_000u16.saturating_sub(fill_bps).max(2_500);
+        let base = 10_000u16.saturating_sub(fill_bps).max(2_500);
+        let paper_bonus = if self.bamboo_paper_units > 0 {
+            BAMBOO_PAPER_CLEANLINESS_BONUS_BPS
+        } else {
+            0
+        };
+        self.latrine_cleanliness_bps = base.saturating_add(paper_bonus).min(10_000);
     }
 
     pub fn hash_into(&self, h: &mut StateHasher) {
@@ -826,19 +1188,25 @@ impl SanitationCycleLedger {
             .u64(self.total_latrine_uses)
             .u64(self.nightsoil_hauled_total)
             .u64(self.compost_delivered_total)
-            .u32(u32::from(self.occupied_stalls_mask));
+            .u32(u32::from(self.occupied_stalls_mask))
+            .u32(self.bamboo_paper_units)
+            .u64(self.paper_assisted_uses_total);
     }
 }
 
-/// Public Song bathhouse (`清泉混堂`) resource & boiler ledger consuming charcoal, water & soapberry.
+/// Public Song bathhouse (`清泉混堂`) resource & boiler ledger consuming charcoal, water & soapberry,
+/// plus optional Wave-9 (`M117`) `MugwortHerbs` (`艾草药浴包`) herbal-soak infusion.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BathhouseResourceLedger {
     pub charcoal_units: u32,
     pub water_units: u32,
     pub soapberry_units: u32,
+    /// Optional herbal bath sachet units (`艾草药浴包`); when > 0, each bath infuses 1 sachet.
+    pub mugwort_herb_units: u32,
     pub boiler_heat_bps: u16,
     pub bath_fee_wen: u32,
     pub bathers_served_total: u64,
+    pub herbal_baths_served_total: u64,
     pub stockout_refusals: u64,
 }
 
@@ -854,14 +1222,17 @@ impl BathhouseResourceLedger {
             charcoal_units: 10,
             water_units: 20,
             soapberry_units: 10,
+            mugwort_herb_units: 6,
             boiler_heat_bps: 8_800,
             bath_fee_wen: 12,
             bathers_served_total: 0,
+            herbal_baths_served_total: 0,
             stockout_refusals: 0,
         }
     }
 
-    /// Pulls delivered charcoal, clean water, and soapberry from `VenueStockLedger[PublicBathhouse]`.
+    /// Pulls delivered charcoal, clean water, soapberry, and optional mugwort herbs from
+    /// `VenueStockLedger[PublicBathhouse]`.
     pub fn restock_from_venue_ledger(&mut self, ledger: &mut VenueStockLedger) -> u32 {
         let mut pulled = 0u32;
         let c_need = 16u32.saturating_sub(self.charcoal_units);
@@ -906,32 +1277,67 @@ impl BathhouseResourceLedger {
             self.soapberry_units += s_take;
             pulled += s_take;
         }
+        let m_need = 12u32.saturating_sub(self.mugwort_herb_units);
+        let m_avail = ledger.venue_qty(
+            SupplyVenueId::PublicBathhouse,
+            SupplyCommodity::MugwortHerbs,
+        );
+        let m_take = m_need.min(m_avail);
+        if m_take > 0
+            && ledger.consume(
+                SupplyVenueId::PublicBathhouse,
+                SupplyCommodity::MugwortHerbs,
+                m_take,
+            )
+        {
+            self.mugwort_herb_units += m_take;
+            pulled += m_take;
+        }
         self.recompute_boiler_heat();
         pulled
     }
 
-    /// Serves one bather strictly consuming `1 charcoal + 2 water + 1 soapberry` and collecting
-    /// `bath_fee_wen` with 2% `商税` into `SectorTreasuries` (bit-exact copper conservation).
+    /// Serves one bather strictly consuming `1 charcoal + 2 water + 1 soapberry` (plus 1 optional
+    /// `mugwort_herb_units` herbal-soak sachet when stocked) and collecting `bath_fee_wen` with
+    /// 2% `商税` into `SectorTreasuries` (bit-exact copper conservation).
+    /// Returns `(served, used_mugwort_herbs)`.
+    pub fn serve_bather_with_herbs(
+        &mut self,
+        bather_purse: &mut u32,
+        treasuries: &mut SectorTreasuries,
+    ) -> (bool, bool) {
+        if self.charcoal_units < 1 || self.water_units < 2 || self.soapberry_units < 1 {
+            self.stockout_refusals = self.stockout_refusals.saturating_add(1);
+            self.recompute_boiler_heat();
+            return (false, false);
+        }
+        if !treasuries.collect_revenue(bather_purse, SectorKind::Bathhouse, self.bath_fee_wen, 200)
+        {
+            return (false, false);
+        }
+        self.charcoal_units -= 1;
+        self.water_units -= 2;
+        self.soapberry_units -= 1;
+        let used_herbs = if self.mugwort_herb_units > 0 {
+            self.mugwort_herb_units -= 1;
+            self.herbal_baths_served_total = self.herbal_baths_served_total.saturating_add(1);
+            true
+        } else {
+            false
+        };
+        self.bathers_served_total = self.bathers_served_total.saturating_add(1);
+        self.recompute_boiler_heat();
+        (true, used_herbs)
+    }
+
+    /// Serves one bather strictly consuming `1 charcoal + 2 water + 1 soapberry` (and optional
+    /// mugwort herbs when stocked), collecting `bath_fee_wen` with 2% `商税`.
     pub fn serve_bather(
         &mut self,
         bather_purse: &mut u32,
         treasuries: &mut SectorTreasuries,
     ) -> bool {
-        if self.charcoal_units < 1 || self.water_units < 2 || self.soapberry_units < 1 {
-            self.stockout_refusals = self.stockout_refusals.saturating_add(1);
-            self.recompute_boiler_heat();
-            return false;
-        }
-        if !treasuries.collect_revenue(bather_purse, SectorKind::Bathhouse, self.bath_fee_wen, 200)
-        {
-            return false;
-        }
-        self.charcoal_units -= 1;
-        self.water_units -= 2;
-        self.soapberry_units -= 1;
-        self.bathers_served_total = self.bathers_served_total.saturating_add(1);
-        self.recompute_boiler_heat();
-        true
+        self.serve_bather_with_herbs(bather_purse, treasuries).0
     }
 
     fn recompute_boiler_heat(&mut self) {
@@ -946,18 +1352,23 @@ impl BathhouseResourceLedger {
         h.u32(self.charcoal_units)
             .u32(self.water_units)
             .u32(self.soapberry_units)
+            .u32(self.mugwort_herb_units)
             .u32(u32::from(self.boiler_heat_bps))
             .u64(self.bathers_served_total)
+            .u64(self.herbal_baths_served_total)
             .u64(self.stockout_refusals);
     }
 }
 
-/// Real household larder slot for one of Qinghe's 8 `SongHousehold` families (zero ex-nihilo meals).
+/// Real household larder slot for one of Qinghe's `10` `SongHousehold` families (zero ex-nihilo meals),
+/// tracking grain, tea, charcoal fuel, evening lamp oil (`菜籽灯油`), and ancestral incense (`线香檀炷`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HouseholdPantrySlot {
     pub grain_units: u16,
     pub tea_units: u16,
     pub fuel_units: u16,
+    pub lamp_oil_units: u16,
+    pub incense_units: u16,
     pub suppers_cooked: u32,
     pub rent_paid_count: u32,
 }
@@ -968,6 +1379,8 @@ pub struct HouseholdPantryLedger {
     pub total_suppers_consumed: u64,
     pub total_pantry_stockouts: u64,
     pub total_rent_payments: u64,
+    pub total_lamp_oil_consumed: u64,
+    pub total_incense_burned: u64,
 }
 
 impl Default for HouseholdPantryLedger {
@@ -983,12 +1396,16 @@ impl HouseholdPantryLedger {
                 grain_units: 6,
                 tea_units: 3,
                 fuel_units: 4,
+                lamp_oil_units: 4,
+                incense_units: 3,
                 suppers_cooked: 0,
                 rent_paid_count: 0,
             }; HOUSEHOLD_PANTRY_COUNT],
             total_suppers_consumed: 0,
             total_pantry_stockouts: 0,
             total_rent_payments: 0,
+            total_lamp_oil_consumed: 0,
+            total_incense_burned: 0,
         }
     }
 
@@ -1043,6 +1460,71 @@ impl HouseholdPantryLedger {
         true
     }
 
+    /// Buys real market `LampOil` & `TempleIncense` into household `hh_idx`'s larder, conserving
+    /// physical stock & copper bit-for-bit (`22`文 with 2% `商税` to `YamenGranary`).
+    pub fn buy_household_essentials(
+        &mut self,
+        hh_idx: usize,
+        buyer_purse: &mut u32,
+        ledger: &mut VenueStockLedger,
+        treasuries: &mut SectorTreasuries,
+    ) -> bool {
+        let idx = hh_idx % HOUSEHOLD_PANTRY_COUNT;
+        const ESSENTIALS_BUNDLE_WEN: u32 = 22;
+        if *buyer_purse < ESSENTIALS_BUNDLE_WEN {
+            return false;
+        }
+        let has_oil = ledger.venue_qty(SupplyVenueId::MarketStalls, SupplyCommodity::LampOil) >= 1;
+        let has_incense =
+            ledger.venue_qty(SupplyVenueId::MarketStalls, SupplyCommodity::TempleIncense) >= 1;
+        if !has_oil || !has_incense {
+            return false;
+        }
+        if !treasuries.collect_revenue(
+            buyer_purse,
+            SectorKind::Apothecary,
+            ESSENTIALS_BUNDLE_WEN,
+            200,
+        ) {
+            return false;
+        }
+        let _ = ledger.consume(SupplyVenueId::MarketStalls, SupplyCommodity::LampOil, 1);
+        let _ = ledger.consume(
+            SupplyVenueId::MarketStalls,
+            SupplyCommodity::TempleIncense,
+            1,
+        );
+        self.slots[idx].lamp_oil_units = self.slots[idx].lamp_oil_units.saturating_add(3);
+        self.slots[idx].incense_units = self.slots[idx].incense_units.saturating_add(2);
+        true
+    }
+
+    /// Burns 1 real household evening lamp-oil unit (`菜籽灯油`) — strictly refuses ex-nihilo lighting!
+    pub fn consume_lamp_oil(&mut self, hh_idx: usize) -> bool {
+        let idx = hh_idx % HOUSEHOLD_PANTRY_COUNT;
+        let slot = &mut self.slots[idx];
+        if slot.lamp_oil_units == 0 {
+            self.total_pantry_stockouts = self.total_pantry_stockouts.saturating_add(1);
+            return false;
+        }
+        slot.lamp_oil_units -= 1;
+        self.total_lamp_oil_consumed = self.total_lamp_oil_consumed.saturating_add(1);
+        true
+    }
+
+    /// Burns 1 real household ancestral/shrine incense stick (`线香檀炷`) — strictly refuses ex-nihilo!
+    pub fn consume_incense(&mut self, hh_idx: usize) -> bool {
+        let idx = hh_idx % HOUSEHOLD_PANTRY_COUNT;
+        let slot = &mut self.slots[idx];
+        if slot.incense_units == 0 {
+            self.total_pantry_stockouts = self.total_pantry_stockouts.saturating_add(1);
+            return false;
+        }
+        slot.incense_units -= 1;
+        self.total_incense_burned = self.total_incense_burned.saturating_add(1);
+        true
+    }
+
     /// Settles weekly household rent into `SectorKind::YamenGranary`, conserving copper bit-for-bit.
     pub fn pay_weekly_rent(
         &mut self,
@@ -1065,12 +1547,16 @@ impl HouseholdPantryLedger {
             h.u32(u32::from(s.grain_units))
                 .u32(u32::from(s.tea_units))
                 .u32(u32::from(s.fuel_units))
+                .u32(u32::from(s.lamp_oil_units))
+                .u32(u32::from(s.incense_units))
                 .u32(s.suppers_cooked)
                 .u32(s.rent_paid_count);
         }
         h.u64(self.total_suppers_consumed)
             .u64(self.total_pantry_stockouts)
-            .u64(self.total_rent_payments);
+            .u64(self.total_rent_payments)
+            .u64(self.total_lamp_oil_consumed)
+            .u64(self.total_incense_burned);
     }
 }
 
@@ -1263,6 +1749,10 @@ impl LogisticsJobBoard {
         {
             sanitation.on_compost_delivered_to_farm(u32::from(qty));
         }
+        if o.dest == SupplyVenueId::LatrineSanitation && o.commodity == SupplyCommodity::BambooPaper
+        {
+            let _ = sanitation.restock_bamboo_paper_from_venue(ledger);
+        }
         if o.dest == SupplyVenueId::PublicBathhouse {
             let _ = bathhouse.restock_from_venue_ledger(ledger);
         }
@@ -1449,6 +1939,41 @@ impl LogisticsJobBoard {
         {
             created += 1;
         }
+        if bathhouse.mugwort_herb_units < 4
+            && ledger.venue_qty(SupplyVenueId::ApothecaryHall, SupplyCommodity::MugwortHerbs) >= 4
+            && self
+                .create_order(
+                    SupplyVenueId::ApothecaryHall,
+                    SupplyVenueId::PublicBathhouse,
+                    SupplyCommodity::MugwortHerbs,
+                    4,
+                    CarrierKind::FootPorter,
+                    12,
+                    tick,
+                )
+                .is_some()
+        {
+            created += 1;
+        }
+        if sanitation.bamboo_paper_units < 4
+            && ledger.venue_qty(
+                SupplyVenueId::WatermillGranary,
+                SupplyCommodity::BambooPaper,
+            ) >= 6
+            && self
+                .create_order(
+                    SupplyVenueId::WatermillGranary,
+                    SupplyVenueId::LatrineSanitation,
+                    SupplyCommodity::BambooPaper,
+                    6,
+                    CarrierKind::FootPorter,
+                    10,
+                    tick,
+                )
+                .is_some()
+        {
+            created += 1;
+        }
         // 4. Industry inputs: ore/charcoal -> IronSmithy, herbs -> ApothecaryHall, silk -> TextileWorkshop
         if ledger.venue_qty(SupplyVenueId::IronSmithy, SupplyCommodity::IronOre) < 8
             && ledger.venue_qty(SupplyVenueId::CanalWharf, SupplyCommodity::IronOre) >= 6
@@ -1498,6 +2023,113 @@ impl LogisticsJobBoard {
         {
             created += 1;
         }
+        // 5. Wave-8 (`ODY-S5`): Auto-dispatch `CanalWharf` surplus (`> 24`) to town workshops,
+        //    mill, kitchen, bathhouse, apothecary & stalls so maritime/convoy cargo never piles up
+        //    at the wharf while urban venues starve!
+        let wharf_dispatches: &[(SupplyCommodity, SupplyVenueId, u32, u16, u32)] = &[
+            (
+                SupplyCommodity::RawGrain,
+                SupplyVenueId::WatermillGranary,
+                48,
+                10,
+                16,
+            ),
+            (
+                SupplyCommodity::CharcoalFuel,
+                SupplyVenueId::PublicBathhouse,
+                32,
+                8,
+                14,
+            ),
+            (
+                SupplyCommodity::CharcoalFuel,
+                SupplyVenueId::TavernKitchen,
+                32,
+                8,
+                14,
+            ),
+            (
+                SupplyCommodity::WildHerbs,
+                SupplyVenueId::ApothecaryHall,
+                32,
+                8,
+                14,
+            ),
+            (
+                SupplyCommodity::RawSilk,
+                SupplyVenueId::TextileWorkshop,
+                32,
+                8,
+                14,
+            ),
+            (
+                SupplyCommodity::WovenCloth,
+                SupplyVenueId::MarketStalls,
+                32,
+                8,
+                12,
+            ),
+            (
+                SupplyCommodity::TeaCakes,
+                SupplyVenueId::TavernKitchen,
+                28,
+                6,
+                12,
+            ),
+            (
+                SupplyCommodity::SpicesSalt,
+                SupplyVenueId::TavernKitchen,
+                28,
+                6,
+                12,
+            ),
+            (
+                SupplyCommodity::LampOil,
+                SupplyVenueId::MarketStalls,
+                28,
+                6,
+                12,
+            ),
+            (
+                SupplyCommodity::TempleIncense,
+                SupplyVenueId::ApothecaryHall,
+                28,
+                6,
+                12,
+            ),
+            (
+                SupplyCommodity::CeladonWare,
+                SupplyVenueId::MarketStalls,
+                24,
+                4,
+                14,
+            ),
+            (
+                SupplyCommodity::StationeryScrolls,
+                SupplyVenueId::WaziTheater,
+                24,
+                4,
+                14,
+            ),
+        ];
+        for &(commodity, dest, dest_cap, batch_qty, wage_wen) in wharf_dispatches {
+            if ledger.venue_qty(SupplyVenueId::CanalWharf, commodity) > 24
+                && ledger.venue_qty(dest, commodity) < dest_cap
+                && self
+                    .create_order(
+                        SupplyVenueId::CanalWharf,
+                        dest,
+                        commodity,
+                        batch_qty,
+                        CarrierKind::FootPorter,
+                        wage_wen,
+                        tick,
+                    )
+                    .is_some()
+            {
+                created += 1;
+            }
+        }
         created
     }
 
@@ -1532,6 +2164,10 @@ pub struct SupplyChainState {
     pub theater_tickets_sold: u64,
     pub clinic_elixirs_dispensed: u64,
     pub winter_cloaks_sold: u64,
+    pub summer_gauze_sold: u64,
+    pub work_tunics_sold: u64,
+    pub shrine_incense_offered: u64,
+    pub household_skus_sold: u64,
     pub granary_relief_grain_issued: u64,
     pub convoy_cargo_units_received: u64,
     pub coach_cargo_units_received: u64,
@@ -1555,6 +2191,10 @@ impl SupplyChainState {
             theater_tickets_sold: 0,
             clinic_elixirs_dispensed: 0,
             winter_cloaks_sold: 0,
+            summer_gauze_sold: 0,
+            work_tunics_sold: 0,
+            shrine_incense_offered: 0,
+            household_skus_sold: 0,
             granary_relief_grain_issued: 0,
             convoy_cargo_units_received: 0,
             coach_cargo_units_received: 0,
@@ -1621,6 +2261,108 @@ impl SupplyChainState {
         true
     }
 
+    /// Sells one real woven `SummerGauze` (`蝉翼暑纱衣`) garment from `TextileWorkshop` to a resident.
+    pub fn sell_summer_gauze(&mut self, buyer_purse: &mut u32, price_wen: u32) -> bool {
+        if self
+            .venues
+            .venue_qty(SupplyVenueId::TextileWorkshop, SupplyCommodity::SummerGauze)
+            == 0
+        {
+            return false;
+        }
+        if !self
+            .treasuries
+            .collect_revenue(buyer_purse, SectorKind::Textile, price_wen, 200)
+        {
+            return false;
+        }
+        let _ = self.venues.consume(
+            SupplyVenueId::TextileWorkshop,
+            SupplyCommodity::SummerGauze,
+            1,
+        );
+        self.summer_gauze_sold = self.summer_gauze_sold.saturating_add(1);
+        true
+    }
+
+    /// Sells one real tailored `WorkTunics` (`青布工衣`) garment from `TextileWorkshop` to a resident.
+    pub fn sell_work_tunic(&mut self, buyer_purse: &mut u32, price_wen: u32) -> bool {
+        if self
+            .venues
+            .venue_qty(SupplyVenueId::TextileWorkshop, SupplyCommodity::WorkTunics)
+            == 0
+        {
+            return false;
+        }
+        if !self
+            .treasuries
+            .collect_revenue(buyer_purse, SectorKind::Textile, price_wen, 200)
+        {
+            return false;
+        }
+        let _ = self.venues.consume(
+            SupplyVenueId::TextileWorkshop,
+            SupplyCommodity::WorkTunics,
+            1,
+        );
+        self.work_tunics_sold = self.work_tunics_sold.saturating_add(1);
+        true
+    }
+
+    /// Offers 1 real `TempleIncense` (`线香檀炷`) at the town shrine, sourcing strictly from
+    /// `ApothecaryHall` or `MarketStalls` and conserving copper bit-for-bit with 2% `商税`.
+    pub fn offer_shrine_incense(&mut self, offerer_purse: &mut u32, fee_wen: u32) -> bool {
+        let source = if self.venues.venue_qty(
+            SupplyVenueId::ApothecaryHall,
+            SupplyCommodity::TempleIncense,
+        ) > 0
+        {
+            SupplyVenueId::ApothecaryHall
+        } else if self
+            .venues
+            .venue_qty(SupplyVenueId::MarketStalls, SupplyCommodity::TempleIncense)
+            > 0
+        {
+            SupplyVenueId::MarketStalls
+        } else {
+            return false;
+        };
+        if !self
+            .treasuries
+            .collect_revenue(offerer_purse, SectorKind::Apothecary, fee_wen, 200)
+        {
+            return false;
+        }
+        let _ = self
+            .venues
+            .consume(source, SupplyCommodity::TempleIncense, 1);
+        self.shrine_incense_offered = self.shrine_incense_offered.saturating_add(1);
+        true
+    }
+
+    /// Generic conserved retail purchase of 1 real unit of ANY of the 28 `SupplyCommodity` SKUs
+    /// from `venue`, routing revenue to `commodity.owning_sector()` with 2% `商税`.
+    pub fn sell_venue_commodity(
+        &mut self,
+        venue: SupplyVenueId,
+        commodity: SupplyCommodity,
+        buyer_purse: &mut u32,
+        price_wen: u32,
+    ) -> bool {
+        if self.venues.venue_qty(venue, commodity) == 0 {
+            return false;
+        }
+        if !self
+            .treasuries
+            .collect_revenue(buyer_purse, commodity.owning_sector(), price_wen, 200)
+        {
+            return false;
+        }
+        let _ = self.venues.consume(venue, commodity, 1);
+        self.household_skus_sold = self.household_skus_sold.saturating_add(1);
+        true
+    }
+
     /// Issues real grain relief from `WatermillGranary` (`常平仓`) — strictly zero ex-nihilo relief!
     pub fn issue_granary_relief(&mut self, units: u32) -> bool {
         if !self.venues.consume(
@@ -1644,15 +2386,36 @@ impl SupplyChainState {
             return;
         }
         let dest = match commodity {
-            SupplyCommodity::RawGrain | SupplyCommodity::MilledFlour => {
-                SupplyVenueId::WatermillGranary
+            SupplyCommodity::RawGrain
+            | SupplyCommodity::MilledFlour
+            | SupplyCommodity::BambooPaper => SupplyVenueId::WatermillGranary,
+            SupplyCommodity::RawSilk
+            | SupplyCommodity::WovenCloth
+            | SupplyCommodity::WinterCloaks
+            | SupplyCommodity::SummerGauze
+            | SupplyCommodity::WorkTunics => SupplyVenueId::TextileWorkshop,
+            SupplyCommodity::WildHerbs
+            | SupplyCommodity::HealingElixirs
+            | SupplyCommodity::TempleIncense => SupplyVenueId::ApothecaryHall,
+            SupplyCommodity::FreshCarp
+            | SupplyCommodity::CookedMeals
+            | SupplyCommodity::TeaCakes
+            | SupplyCommodity::AgedWine
+            | SupplyCommodity::SpicesSalt => SupplyVenueId::TavernKitchen,
+            SupplyCommodity::MugwortHerbs
+            | SupplyCommodity::Soapberry
+            | SupplyCommodity::CleanWater => SupplyVenueId::PublicBathhouse,
+            SupplyCommodity::IronOre
+            | SupplyCommodity::WroughtSteel
+            | SupplyCommodity::ForgedBlades
+            | SupplyCommodity::CeladonWare => SupplyVenueId::IronSmithy,
+            SupplyCommodity::StationeryScrolls | SupplyCommodity::MusicalLutes => {
+                SupplyVenueId::WaziTheater
             }
-            SupplyCommodity::RawSilk | SupplyCommodity::WovenCloth => {
-                SupplyVenueId::TextileWorkshop
+            SupplyCommodity::LampOil => SupplyVenueId::MarketStalls,
+            SupplyCommodity::CharcoalFuel | SupplyCommodity::NightsoilCompost => {
+                SupplyVenueId::CanalWharf
             }
-            SupplyCommodity::WildHerbs => SupplyVenueId::ApothecaryHall,
-            SupplyCommodity::FreshCarp => SupplyVenueId::TavernKitchen,
-            _ => SupplyVenueId::CanalWharf,
         };
         self.venues.deposit(dest, commodity, u32::from(qty));
         self.venues.closed_loop_transfers = self.venues.closed_loop_transfers.saturating_add(1);
@@ -1776,6 +2539,10 @@ impl SupplyChainState {
         h.u64(self.theater_tickets_sold)
             .u64(self.clinic_elixirs_dispensed)
             .u64(self.winter_cloaks_sold)
+            .u64(self.summer_gauze_sold)
+            .u64(self.work_tunics_sold)
+            .u64(self.shrine_incense_offered)
+            .u64(self.household_skus_sold)
             .u64(self.granary_relief_grain_issued)
             .u64(self.convoy_cargo_units_received)
             .u64(self.coach_cargo_units_received);
@@ -2366,5 +3133,233 @@ mod tests {
             run(),
             "unified Wave-7 supply chain must be 100% bit-exact deterministic"
         );
+    }
+
+    #[test]
+    fn w9_all_28_commodities_and_16_bom_recipes_conserve_mass_copper_and_map_ontology() {
+        use jianghu_core::ontology::{
+            FINISHED_SUPPLY_COUNT, RAW_MATERIAL_COUNT, finished_supply_by_id,
+        };
+
+        assert_eq!(SUPPLY_COMMODITY_COUNT, 28);
+        assert_eq!(SECTOR_BOM_RECIPE_COUNT, 16);
+        assert_eq!(HOUSEHOLD_PANTRY_COUNT, 10);
+
+        // Verify all 28 commodities have valid indices, prices, names, and 1:1 ontology mappings.
+        for (idx, &comm) in SupplyCommodity::ALL.iter().enumerate() {
+            assert_eq!(comm as usize, idx);
+            assert!(!comm.name_zh().is_empty());
+            assert!(comm.base_unit_price_wen() > 0);
+            if let Some(raw_id) = comm.to_ontology_raw_id() {
+                assert!(
+                    usize::from(raw_id) < RAW_MATERIAL_COUNT,
+                    "commodity {comm:?} raw_id {raw_id} out of bounds"
+                );
+            }
+            if idx >= 16 {
+                let fin_id = comm
+                    .to_ontology_finished_id()
+                    .expect("all 12 Wave-9 commodities must map 1:1 to a finished ontology SKU");
+                assert!(usize::from(fin_id) < FINISHED_SUPPLY_COUNT);
+                assert!(finished_supply_by_id(fin_id).is_some());
+            } else if let Some(fin_id) = comm.to_ontology_finished_id() {
+                assert!(usize::from(fin_id) < FINISHED_SUPPLY_COUNT);
+            }
+        }
+
+        // Verify all 16 BoM recipes cover ALL 7 sectors, block phantom crafting at 0 inputs,
+        // and strictly conserve mass + copper when exact inputs are seeded!
+        let mut sc = SupplyChainState::new();
+        let mut worker_purse = 0u32;
+        let copper_before = sc.treasuries.total_copper() + u64::from(worker_purse);
+        sc.venues.stock = [[0; SUPPLY_COMMODITY_COUNT]; SUPPLY_VENUE_COUNT];
+
+        let mut sectors_mask = 0u8;
+        for (idx, &recipe) in SectorBomRecipe::ALL.iter().enumerate() {
+            assert_eq!(recipe as usize, idx);
+            assert!(!recipe.name_zh().is_empty());
+            sectors_mask |= 1u8 << (recipe.sector() as u8);
+            assert!(
+                !sc.venues
+                    .execute_bom_step(recipe, &mut sc.treasuries, &mut worker_purse),
+                "recipe {recipe:?} must strictly refuse phantom goods at 0 stock"
+            );
+        }
+        assert_eq!(
+            sectors_mask, 0b0111_1111,
+            "all 7 SectorKinds must have at least one active BoM recipe"
+        );
+        assert_eq!(
+            sc.venues.bom_stockout_refusals,
+            SECTOR_BOM_RECIPE_COUNT as u64
+        );
+        assert_eq!(worker_purse, 0);
+
+        for &recipe in &SectorBomRecipe::ALL {
+            let venue = recipe.venue();
+            let mut before_inputs = [0u32; 4];
+            for (slot, &(inp, need)) in recipe.inputs().iter().enumerate() {
+                before_inputs[slot] = sc.venues.venue_qty(venue, inp);
+                sc.venues.deposit(venue, inp, need);
+            }
+            let (out_comm, out_qty) = recipe.output();
+            let out_before = sc.venues.venue_qty(venue, out_comm);
+            assert!(
+                sc.venues
+                    .execute_bom_step(recipe, &mut sc.treasuries, &mut worker_purse),
+                "recipe {recipe:?} must succeed with exact seeded inputs"
+            );
+            for (slot, &(inp, _)) in recipe.inputs().iter().enumerate() {
+                assert_eq!(
+                    sc.venues.venue_qty(venue, inp),
+                    before_inputs[slot],
+                    "recipe {recipe:?} must deduct exact input {inp:?}"
+                );
+            }
+            assert_eq!(
+                sc.venues.venue_qty(venue, out_comm),
+                out_before + out_qty,
+                "recipe {recipe:?} must emit exact output {out_comm:?}"
+            );
+        }
+        assert_eq!(
+            sc.venues.bom_crafts_completed,
+            SECTOR_BOM_RECIPE_COUNT as u64
+        );
+        assert_eq!(
+            sc.treasuries.total_copper() + u64::from(worker_purse),
+            copper_before,
+            "all 16 BoM wages must conserve copper bit-for-bit"
+        );
+    }
+
+    #[test]
+    fn w9_herbal_bath_bamboo_paper_household_essentials_and_retail_skus_conserve_copper() {
+        let mut sc = SupplyChainState::new();
+        let mut purse = 2_000u32;
+        let copper_start = sc.treasuries.total_copper() + u64::from(purse);
+
+        // 1. Mugwort herbal bath upgrade + fallback when herbs run out + restock from venue
+        assert_eq!(sc.bathhouse.mugwort_herb_units, 6);
+        let (served, used_herbs) = sc
+            .bathhouse
+            .serve_bather_with_herbs(&mut purse, &mut sc.treasuries);
+        assert!(served && used_herbs);
+        assert_eq!(sc.bathhouse.mugwort_herb_units, 5);
+        assert_eq!(sc.bathhouse.herbal_baths_served_total, 1);
+
+        // Deplete herbs to 0 -> regular bath still succeeds without herbs!
+        sc.bathhouse.mugwort_herb_units = 0;
+        let (served2, used_herbs2) = sc
+            .bathhouse
+            .serve_bather_with_herbs(&mut purse, &mut sc.treasuries);
+        assert!(served2 && !used_herbs2);
+        let pulled = sc.bathhouse.restock_from_venue_ledger(&mut sc.venues);
+        assert!(pulled > 0);
+        assert!(
+            sc.bathhouse.mugwort_herb_units > 0,
+            "restock_from_venue_ledger must replenish MugwortHerbs from PublicBathhouse"
+        );
+
+        // 2. BambooPaper optional cleanliness bonus in SanitationCycleLedger
+        let mut san_with_paper = SanitationCycleLedger::new();
+        let mut san_no_paper = SanitationCycleLedger::new();
+        let mut venues_a = VenueStockLedger::new();
+        let mut venues_b = VenueStockLedger::new();
+        san_no_paper.bamboo_paper_units = 0;
+        venues_b.stock[SupplyVenueId::LatrineSanitation as usize]
+            [SupplyCommodity::BambooPaper as usize] = 0;
+        san_with_paper.complete_latrine_use(0, &mut venues_a);
+        san_no_paper.complete_latrine_use(0, &mut venues_b);
+        assert_eq!(san_with_paper.paper_assisted_uses_total, 1);
+        assert_eq!(san_no_paper.paper_assisted_uses_total, 0);
+        assert_eq!(
+            san_with_paper.latrine_cleanliness_bps,
+            san_no_paper.latrine_cleanliness_bps + BAMBOO_PAPER_CLEANLINESS_BONUS_BPS,
+            "BambooPaper must grant exact +450 bps cleanliness bonus at equal latrine waste"
+        );
+
+        // 3. HouseholdPantryLedger (10 slots incl. slots 8 & 9): lamp oil & incense consumption + market buy
+        for hh in [0usize, 8, 9] {
+            sc.pantries.slots[hh].lamp_oil_units = 0;
+            sc.pantries.slots[hh].incense_units = 0;
+            assert!(!sc.pantries.consume_lamp_oil(hh));
+            assert!(!sc.pantries.consume_incense(hh));
+            let oil_before = sc
+                .venues
+                .venue_qty(SupplyVenueId::MarketStalls, SupplyCommodity::LampOil);
+            let inc_before = sc
+                .venues
+                .venue_qty(SupplyVenueId::MarketStalls, SupplyCommodity::TempleIncense);
+            assert!(sc.pantries.buy_household_essentials(
+                hh,
+                &mut purse,
+                &mut sc.venues,
+                &mut sc.treasuries,
+            ));
+            assert_eq!(
+                sc.venues
+                    .venue_qty(SupplyVenueId::MarketStalls, SupplyCommodity::LampOil),
+                oil_before - 1
+            );
+            assert_eq!(
+                sc.venues
+                    .venue_qty(SupplyVenueId::MarketStalls, SupplyCommodity::TempleIncense),
+                inc_before - 1
+            );
+            assert!(sc.pantries.consume_lamp_oil(hh));
+            assert!(sc.pantries.consume_incense(hh));
+        }
+        assert_eq!(sc.pantries.total_lamp_oil_consumed, 3);
+        assert_eq!(sc.pantries.total_incense_burned, 3);
+
+        // 4. Conserved retail sales for SummerGauze, WorkTunics, ShrineIncense & generic SKU sale
+        assert!(sc.sell_summer_gauze(&mut purse, 64));
+        assert!(sc.sell_work_tunic(&mut purse, 36));
+        assert!(sc.offer_shrine_incense(&mut purse, 16));
+        assert!(sc.sell_venue_commodity(
+            SupplyVenueId::MarketStalls,
+            SupplyCommodity::CeladonWare,
+            &mut purse,
+            68,
+        ));
+        assert_eq!(sc.summer_gauze_sold, 1);
+        assert_eq!(sc.work_tunics_sold, 1);
+        assert_eq!(sc.shrine_incense_offered, 1);
+        assert_eq!(sc.household_skus_sold, 1);
+
+        assert_eq!(
+            sc.treasuries.total_copper() + u64::from(purse),
+            copper_start,
+            "all Wave-9 bath/household/retail purchases must conserve copper bit-for-bit"
+        );
+    }
+
+    #[test]
+    fn w9_sim_sku_modules_have_zero_float_sqrt_and_zero_prod_hashmap() {
+        let files: &[(&str, &str)] = &[
+            ("supply_chain.rs", include_str!("supply_chain.rs")),
+            ("gastronomy.rs", include_str!("gastronomy.rs")),
+            ("ontology_supply.rs", include_str!("ontology_supply.rs")),
+            ("trade_supply.rs", include_str!("trade_supply.rs")),
+            ("open_road.rs", include_str!("open_road.rs")),
+            ("empire_transit.rs", include_str!("empire_transit.rs")),
+        ];
+        for &(name, src) in files {
+            let prod = src.split("#[cfg(test)]").next().unwrap_or(src);
+            for (idx, line) in prod.lines().enumerate() {
+                let code = line.split("//").next().unwrap_or("");
+                assert!(
+                    !code.contains(".sqrt(") && !code.contains("::sqrt("),
+                    "{name}:{} must not call float sqrt",
+                    idx + 1
+                );
+                assert!(
+                    !code.contains("HashMap") && !code.contains("HashSet"),
+                    "{name}:{} must not use non-deterministic HashMap/HashSet in production code",
+                    idx + 1
+                );
+            }
+        }
     }
 }

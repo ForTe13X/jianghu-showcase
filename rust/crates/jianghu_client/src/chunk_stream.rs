@@ -19,11 +19,12 @@ use bevy::{
     prelude::*,
 };
 use jianghu_world::{
-    CONTINENT_CHUNK_GRID, CONTINENT_CHUNK_M, CONTINENT_CHUNK_SUBDIV, ChunkStructureKind,
-    ContinentBridgeSpan, ContinentChunkSpec, EXPANSION_MACRO_DESCRIPTORS, GEO_RIVER_WATER_Y_M,
-    TreeKind, continent_highway_bridges, continent_highway_bridges_for_seed,
-    generate_song_continent_chunk, is_chunk_inside_hero_hub, nearest_regional_stamp,
-    sample_continent_ground_height_m, sample_imperial_road, sample_song_macro_geology,
+    CONTINENT_CHUNK_GRID, CONTINENT_CHUNK_M, CONTINENT_CHUNK_SUBDIV, ChunkRoadSlab,
+    ChunkStructureKind, ChunkStructurePlacement, ChunkTravelerPlacement, ContinentBridgeSpan,
+    ContinentChunkSpec, EXPANSION_MACRO_DESCRIPTORS, GEO_RIVER_WATER_Y_M, TreeKind,
+    continent_highway_bridges, continent_highway_bridges_for_seed, generate_song_continent_chunk,
+    is_chunk_inside_hero_hub, nearest_regional_stamp, sample_continent_ground_height_m,
+    sample_imperial_road, sample_song_macro_geology,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -33,7 +34,7 @@ use crate::{
         build_botanical_tree_meshes, build_curved_song_roof_mesh, build_song_hip_ridges_mesh,
         build_understory_tuft_mesh, with_tangents,
     },
-    textures::{PbrTriple, ProceduralTextures},
+    textures::{PbrTriple, ProceduralTextures, SongMaterialFactory},
     world_render::OverworldGroundSlab,
 };
 
@@ -84,6 +85,7 @@ pub struct ContinentChunkStreamer {
     watchtower_roof_mesh: Handle<Mesh>,
     watchtower_ridge_mesh: Handle<Mesh>,
     cube_mesh: Handle<Mesh>,
+    highway_slab_mesh: Handle<Mesh>,
     cyl_mesh: Handle<Mesh>,
     rock_mesh: Handle<Mesh>,
     glb_tea_table: Handle<WorldAsset>,
@@ -130,6 +132,37 @@ fn tree_kind_index(kind: TreeKind) -> usize {
     }
 }
 
+/// Wave-11 (`V8`): Builds a tangent-bearing unit cuboid (`1 × 1 × 1 m`) whose top/bottom roadway
+/// face UVs repeat `(repeat_u × repeat_v)` (default `6.0 × 2.0` across a `24 m × 6 m` highway slab)
+/// so imperial post-roads (`官道`) and bridge decks show crisp, properly tiled compacted earth &
+/// stonework instead of `24×` stretched unit-cube textures.
+#[must_use]
+pub fn build_tiled_highway_slab_mesh(repeat_u: f32, repeat_v: f32) -> Mesh {
+    let mut mesh: Mesh = Cuboid::new(1.0, 1.0, 1.0).into();
+    let normals: Vec<[f32; 3]> = mesh
+        .attribute(Mesh::ATTRIBUTE_NORMAL)
+        .and_then(bevy::mesh::VertexAttributeValues::as_float3)
+        .map(<[[f32; 3]]>::to_vec)
+        .unwrap_or_default();
+    if let Some(bevy::mesh::VertexAttributeValues::Float32x2(uvs)) =
+        mesh.attribute_mut(Mesh::ATTRIBUTE_UV_0)
+    {
+        for (uv, nrm) in uvs.iter_mut().zip(normals.iter()) {
+            if nrm[1].abs() > 0.5 {
+                uv[0] *= repeat_u;
+                uv[1] *= repeat_v;
+            } else if nrm[2].abs() > 0.5 {
+                uv[0] *= repeat_u;
+                uv[1] *= 0.35;
+            } else {
+                uv[0] *= repeat_v;
+                uv[1] *= 0.35;
+            }
+        }
+    }
+    with_tangents(mesh)
+}
+
 pub fn init_continent_chunk_streamer(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -149,9 +182,8 @@ pub fn init_continent_chunk_streamer(
         metallic: 0.0,
         ..default()
     });
-    let road_mat = tex
-        .flagstone
-        .to_material(materials, Color::srgb(0.84, 0.80, 0.72), 0.84, 0.0);
+    let song_mats = SongMaterialFactory::from_textures(tex, materials);
+    let road_mat = song_mats.compacted_road_earth;
     let plaster_mat =
         tex.plaster_wall
             .to_material(materials, Color::srgb(0.90, 0.87, 0.81), 0.86, 0.0);
@@ -185,12 +217,13 @@ pub fn init_continent_chunk_streamer(
     let rock_mat =
         tex.cliff_strata
             .to_material(materials, Color::srgb(0.54, 0.52, 0.48), 0.88, 0.0);
+    // Softened muted olive-loam understory tuft material (`ODY-V17`, avoids flat neon-green tree decals)
     let grass_tuft_mat = make_spray_mat(
         materials,
         &tex.prairie_understory,
-        [0.44, 0.54, 0.30],
-        0.38,
-        0.40,
+        [0.38, 0.44, 0.29],
+        0.42,
+        0.22,
     );
 
     let tree_foliage_mats = [
@@ -270,6 +303,7 @@ pub fn init_continent_chunk_streamer(
         watchtower_roof_mesh,
         watchtower_ridge_mesh,
         cube_mesh: meshes.add(with_tangents(Cuboid::new(1.0, 1.0, 1.0).into())),
+        highway_slab_mesh: meshes.add(build_tiled_highway_slab_mesh(6.0, 2.0)),
         cyl_mesh: meshes.add(with_tangents(Cylinder::new(0.5, 1.0).into())),
         rock_mesh: meshes.add(with_tangents(Sphere::new(0.5).mesh().ico(2).unwrap())),
         glb_tea_table: tex.glb_tea_table.clone(),
@@ -606,6 +640,102 @@ fn build_chunk_terrain_mesh(spec: &ContinentChunkSpec, seed: u64) -> Mesh {
     with_tangents(mesh)
 }
 
+/// Longitudinal overlap (`+0.85 m`) added to each pitched continent highway slab so consecutive
+/// sloped slabs knit together seamlessly without dark grass slits (`ODY-V9`).
+pub const ROAD_SLAB_OVERLAP_M: f32 = 0.85;
+/// Buried stone curb skirt depth (`0.62 m >= 0.55 m`) beneath every sloped highway slab so downhill
+/// and cross-slope road lips never float above terrain (`ODY-V9`).
+pub const ROAD_SLAB_CURB_SKIRT_DEPTH_M: f32 = 0.62;
+
+/// Computes conforming sloped flagstone deck & buried stone curb skirt transforms for one continent
+/// highway `ChunkRoadSlab` (`ODY-V9`), sampling endpoint terrain heights along the slab axis so
+/// `2°–6°` hillsides render as a continuous stone-curbed post-road rather than flat stair steps.
+pub fn compute_pitched_road_slab_transforms(
+    seed: u64,
+    slab: &ChunkRoadSlab,
+    bridge_opt: Option<ChunkHighwayBridgeSpan>,
+    origin_x_m: f32,
+    origin_z_m: f32,
+) -> (Transform, Transform) {
+    let on_bridge = bridge_opt.filter(|br| {
+        (slab.x_m - br.center_x_m).hypot(slab.z_m - br.center_z_m) <= br.span_length_m * 0.50
+    });
+    let ext_len = slab.length_m + ROAD_SLAB_OVERLAP_M;
+    let half_len = ext_len * 0.5;
+    let (y_mid, pitch_z, sloped_len) = if let Some(br) = on_bridge {
+        (slab.y_m.max(br.deck_y_m), 0.0_f32, ext_len)
+    } else {
+        // Local `+X` rotated by `Quat::from_rotation_y(-yaw)` maps to world `(cos(yaw), 0, sin(yaw))`.
+        let fwd_x = slab.yaw_rad.cos();
+        let fwd_z = slab.yaw_rad.sin();
+        let y0 = sample_continent_ground_height_m(
+            seed,
+            slab.x_m - fwd_x * half_len,
+            slab.z_m - fwd_z * half_len,
+        );
+        let y1 = sample_continent_ground_height_m(
+            seed,
+            slab.x_m + fwd_x * half_len,
+            slab.z_m + fwd_z * half_len,
+        );
+        let y_c = sample_continent_ground_height_m(seed, slab.x_m, slab.z_m);
+        let dy = y1 - y0;
+        let pitch = dy.atan2(ext_len).clamp(-0.32, 0.32);
+        let avg_y = ((y0 + y1) * 0.5).max(y_c) + 0.03;
+        (avg_y, pitch, ext_len.hypot(dy))
+    };
+
+    let rot = Quat::from_rotation_y(-slab.yaw_rad) * Quat::from_rotation_z(pitch_z);
+    let deck_pos = Vec3::new(slab.x_m - origin_x_m, y_mid - 0.05, slab.z_m - origin_z_m);
+    let deck_tf = Transform::from_translation(deck_pos)
+        .with_rotation(rot)
+        .with_scale(Vec3::new(sloped_len, 0.18, slab.width_m));
+
+    // Buried stone curb skirt (`0.62 m` deep, `+0.42 m` wider than carriageway) grounds downhill &
+    // cross-slope lips solidly into hillsides with crisp Song stone curbing along both road edges.
+    let skirt_offset = rot * Vec3::new(0.0, -(ROAD_SLAB_CURB_SKIRT_DEPTH_M * 0.5 + 0.03), 0.0);
+    let skirt_tf = Transform::from_translation(deck_pos + skirt_offset)
+        .with_rotation(rot)
+        .with_scale(Vec3::new(
+            sloped_len,
+            ROAD_SLAB_CURB_SKIRT_DEPTH_M,
+            slab.width_m + 0.42,
+        ));
+    (deck_tf, skirt_tf)
+}
+
+/// Resolves exact visual floor elevation for a streamed roadside HM08 traveler so NPCs standing on
+/// raised `WaysideTeaShed` stone plinths (`+0.25 * scale m`) or `TimberDock` decks (`+0.405 m`)
+/// never sink knee-deep into the plinth (`ODY-V3`).
+pub fn resolve_chunk_traveler_ground_y(
+    tv: &ChunkTravelerPlacement,
+    structures: &[ChunkStructurePlacement],
+) -> f32 {
+    let mut y = tv.y_m;
+    for s in structures {
+        let dx = tv.x_m - s.x_m;
+        let dz = tv.z_m - s.z_m;
+        let cos_y = s.yaw_rad.cos();
+        let sin_y = s.yaw_rad.sin();
+        let lx = dx * cos_y + dz * sin_y;
+        let lz = -dx * sin_y + dz * cos_y;
+        match s.kind {
+            // Stone plinth is `6.8 × 5.4 m` scaled by `s.scale`, top at `s.y_m + 0.25 * s.scale`.
+            ChunkStructureKind::WaysideTeaShed
+                if lx.abs() <= 3.55 * s.scale && lz.abs() <= 2.85 * s.scale =>
+            {
+                y = y.max(s.y_m + 0.25 * s.scale);
+            }
+            // Timber pier deck is `9.5 × 4.2 m`, top at `s.y_m + 0.18 + 0.225 = s.y_m + 0.405`.
+            ChunkStructureKind::TimberDock if lx.abs() <= 4.85 && lz.abs() <= 2.20 => {
+                y = y.max(s.y_m + 0.405);
+            }
+            _ => {}
+        }
+    }
+    y
+}
+
 fn spawn_chunk_entity(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -634,23 +764,21 @@ fn spawn_chunk_entity(
                 NotShadowCaster,
             ));
 
-            // 2. Imperial Post-Road (`官道`) flagstone paving slabs + Stone-Arch River Bridges (`官道石拱桥`)
+            // 2. Imperial Post-Road (`官道`) sloped flagstone slabs + buried stone curb skirts + River Bridges (`ODY-V9`)
             let bridge_opt = detect_chunk_highway_bridge(st.seed, spec);
             for slab in &spec.road_slabs {
-                let slab_y = if let Some(br) = bridge_opt
-                    && (slab.x_m - br.center_x_m).hypot(slab.z_m - br.center_z_m)
-                        <= br.span_length_m * 0.50
-                {
-                    slab.y_m.max(br.deck_y_m)
-                } else {
-                    slab.y_m
-                };
+                let (deck_tf, skirt_tf) =
+                    compute_pitched_road_slab_transforms(st.seed, slab, bridge_opt, ox, oz);
+                root.spawn((
+                    Mesh3d(st.highway_slab_mesh.clone()),
+                    MeshMaterial3d(st.road_mat.clone()),
+                    deck_tf,
+                    NotShadowCaster,
+                ));
                 root.spawn((
                     Mesh3d(st.cube_mesh.clone()),
-                    MeshMaterial3d(st.road_mat.clone()),
-                    Transform::from_xyz(slab.x_m - ox, slab_y - 0.02, slab.z_m - oz)
-                        .with_rotation(Quat::from_rotation_y(-slab.yaw_rad))
-                        .with_scale(Vec3::new(slab.length_m, 0.10, slab.width_m)),
+                    MeshMaterial3d(st.stone_mat.clone()),
+                    skirt_tf,
                     NotShadowCaster,
                 ));
             }
@@ -666,7 +794,7 @@ fn spawn_chunk_entity(
                 .with_children(|b| {
                     // Main flagstone bridge roadway deck & cambered stone arch voussoir girder
                     b.spawn((
-                        Mesh3d(st.cube_mesh.clone()),
+                        Mesh3d(st.highway_slab_mesh.clone()),
                         MeshMaterial3d(st.road_mat.clone()),
                         Transform::from_xyz(0.0, -0.14, 0.0).with_scale(Vec3::new(
                             br.span_length_m,
@@ -964,13 +1092,14 @@ fn spawn_chunk_entity(
                     MeshMaterial3d(st.tree_foliage_mats[ki].clone()),
                     tf,
                 ));
-                // Pair botanical understory grass tufts around tree bases for grounded naturalism!
+                // Pair subtle muted understory grass tufts near tree bases (`ODY-V17`)
+                let tuft_sc = 0.78 + ((tr.yaw_rad.sin() * 0.5 + 0.5) * 0.22);
                 root.spawn((
                     Mesh3d(st.grass_tuft_mesh.clone()),
                     MeshMaterial3d(st.grass_tuft_mat.clone()),
-                    Transform::from_xyz(lx + 0.85, ly - 0.02, lz - 0.55)
+                    Transform::from_xyz(lx + 0.68, ly - 0.04, lz - 0.48)
                         .with_rotation(Quat::from_rotation_y(tr.yaw_rad + 1.1))
-                        .with_scale(Vec3::splat(1.15)),
+                        .with_scale(Vec3::new(tuft_sc, tuft_sc * 0.85, tuft_sc)),
                     NotShadowCaster,
                 ));
             }
@@ -997,6 +1126,7 @@ fn spawn_chunk_entity(
                     4 => 3, // Fierce guard/scout
                     _ => 0, // Serene maiden/scholar
                 };
+                let tv_y = resolve_chunk_traveler_ground_y(tv, &spec.structures);
                 root.spawn((
                     crate::actors::Hm08NpcRig {
                         sim_idx: usize::MAX,
@@ -1007,7 +1137,7 @@ fn spawn_chunk_entity(
                         seed_phase: (tv.seed & 0xFF) as f32 * 0.13,
                     },
                     WorldAssetRoot(glb),
-                    Transform::from_xyz(tv.x_m - ox, tv.y_m, tv.z_m - oz)
+                    Transform::from_xyz(tv.x_m - ox, tv_y, tv.z_m - oz)
                         .with_rotation(Quat::from_rotation_y(-tv.yaw_rad)),
                 ));
             }
@@ -1353,6 +1483,130 @@ mod tests {
         assert!(
             matched > 0,
             "at least one non-hub canonical W6-1 bridge must stream via chunk_stream"
+        );
+    }
+
+    #[test]
+    fn ody_v9_pitched_road_slabs_conform_to_slope_with_buried_curb_skirt() {
+        let seed = 42_u64;
+        let mut saw_sloped_slab = false;
+
+        // Scan real sloped continent highway chunks along Qinghe -> Wuchang (`z = 300..1600 m`)
+        for cz in 14..68 {
+            let wz = cz as f32 * CONTINENT_CHUNK_M as f32 + 12.0;
+            let ns_x = jianghu_world::north_south_imperial_road_x(wz);
+            let cx = (ns_x.floor() as i32).div_euclid(CONTINENT_CHUNK_M);
+            if is_chunk_inside_hero_hub(cx, cz) || is_chunk_inside_macro_region(cx, cz) {
+                continue;
+            }
+            let spec = generate_song_continent_chunk(seed, cx, cz);
+            let br = detect_chunk_highway_bridge(seed, &spec);
+            for slab in &spec.road_slabs {
+                let (deck_tf, skirt_tf) = compute_pitched_road_slab_transforms(
+                    seed,
+                    slab,
+                    br,
+                    spec.origin_x_m,
+                    spec.origin_z_m,
+                );
+                assert!(
+                    deck_tf.scale.x >= slab.length_m + 0.80,
+                    "road slab must include >= 0.8 m overlap (got {:.2} vs {:.2})",
+                    deck_tf.scale.x,
+                    slab.length_m
+                );
+                assert!(
+                    skirt_tf.scale.y >= 0.55 && skirt_tf.scale.z >= slab.width_m + 0.30,
+                    "curb skirt must plunge >= 0.55 m deep and frame road edges (got {:?})",
+                    skirt_tf.scale
+                );
+                assert!(
+                    skirt_tf.translation.y < deck_tf.translation.y - 0.25,
+                    "curb skirt must sit below road deck (deck_y={:.2}, skirt_y={:.2})",
+                    deck_tf.translation.y,
+                    skirt_tf.translation.y
+                );
+                let end_pos = deck_tf.translation
+                    + deck_tf.rotation * Vec3::new(deck_tf.scale.x * 0.5, 0.0, 0.0);
+                let start_pos = deck_tf.translation
+                    - deck_tf.rotation * Vec3::new(deck_tf.scale.x * 0.5, 0.0, 0.0);
+                let dy_slab = (end_pos.y - start_pos.y).abs();
+                if dy_slab > 0.12 {
+                    saw_sloped_slab = true;
+                    // Verify sloped endpoints closely conform to sampled endpoint terrain heights
+                    let y0_ref = sample_continent_ground_height_m(
+                        seed,
+                        spec.origin_x_m + start_pos.x,
+                        spec.origin_z_m + start_pos.z,
+                    );
+                    let y1_ref = sample_continent_ground_height_m(
+                        seed,
+                        spec.origin_x_m + end_pos.x,
+                        spec.origin_z_m + end_pos.z,
+                    );
+                    assert!(
+                        (start_pos.y - y0_ref).abs() <= 0.45 && (end_pos.y - y1_ref).abs() <= 0.45,
+                        "sloped road slab endpoints must conform to hillside terrain (start={:.2} vs {:.2}, end={:.2} vs {:.2})",
+                        start_pos.y,
+                        y0_ref,
+                        end_pos.y,
+                        y1_ref
+                    );
+                }
+            }
+        }
+        assert!(
+            saw_sloped_slab,
+            "continent highway scan must exercise pitched non-zero-slope road slabs"
+        );
+    }
+
+    #[test]
+    fn ody_v3_chunk_travelers_at_wayside_teashed_stand_atop_stone_plinth() {
+        // Cuiping Wayside Tea-Shed stamp at `(12, 312)` -> chunk `(0, 13)`
+        let spec = generate_song_continent_chunk(42, 0, 13);
+        let teashed = spec
+            .structures
+            .iter()
+            .find(|s| s.kind == ChunkStructureKind::WaysideTeaShed)
+            .expect("Cuiping chunk must contain WaysideTeaShed");
+        let plinth_top_y = teashed.y_m + 0.25 * teashed.scale;
+        let mut lifted_count = 0usize;
+        for tv in &spec.travelers {
+            let y = resolve_chunk_traveler_ground_y(tv, &spec.structures);
+            let on_plinth = (tv.x_m - teashed.x_m).abs() <= 3.55 * teashed.scale
+                && (tv.z_m - teashed.z_m).abs() <= 2.85 * teashed.scale;
+            if on_plinth {
+                assert!(
+                    (y - plinth_top_y).abs() < 1e-3,
+                    "traveler atop WaysideTeaShed plinth must stand at y={plinth_top_y:.3}, got {y:.3}"
+                );
+                lifted_count += 1;
+            }
+        }
+        assert!(
+            lifted_count >= 1,
+            "at least one WaysideTeaShed traveler must be lifted onto the raised stone plinth"
+        );
+    }
+
+    #[test]
+    fn w11_highway_slab_mesh_has_tiled_uvs_and_tangents() {
+        let mesh = build_tiled_highway_slab_mesh(6.0, 2.0);
+        assert!(
+            mesh.attribute(Mesh::ATTRIBUTE_TANGENT).is_some(),
+            "highway slab mesh must carry tangent attribute for PBR normal mapping"
+        );
+        let Some(bevy::mesh::VertexAttributeValues::Float32x2(uvs)) =
+            mesh.attribute(Mesh::ATTRIBUTE_UV_0)
+        else {
+            panic!("highway slab must have Float32x2 UV_0");
+        };
+        let max_u = uvs.iter().map(|uv| uv[0]).fold(0.0_f32, f32::max);
+        let max_v = uvs.iter().map(|uv| uv[1]).fold(0.0_f32, f32::max);
+        assert!(
+            (max_u - 6.0).abs() < 1e-4 && (max_v - 2.0).abs() < 1e-4,
+            "highway top-face UVs must tile 6.0x2.0 instead of stretched 1x1 (got {max_u:.2}x{max_v:.2})"
         );
     }
 }

@@ -46,11 +46,15 @@ pub struct MacroCutawayRoomVis {
     pub role: CutawayRoomRole,
 }
 
-/// Marker on each spawned cutaway wall segment.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+/// Marker on each spawned cutaway wall segment (carries world-space AABB for live Horizon Chase
+/// camera-to-hero sightline cutaway in `sync_macro_interior_cutaway`).
+#[derive(Component, Clone, Copy, Debug)]
+#[allow(dead_code)]
 pub struct MacroCutawayWallVis {
     pub region: WorldRegionId,
     pub room_id: u8,
+    pub center: Vec3,
+    pub half_extents: Vec3,
 }
 
 /// Marker on each spawned doorway frame assembly (`门框 / 门楣 / 门槛`).
@@ -73,6 +77,35 @@ pub struct MacroCutawayPropVis {
 pub struct MacroCutawayLampVis {
     pub region: WorldRegionId,
     pub room_id: u8,
+}
+
+/// Marker on each outer macro-city cutaway room's enclosed `ArchVizCeiling` soffit (`ODY-V13`).
+#[derive(Component, Clone, Copy, Debug)]
+#[allow(dead_code)]
+pub struct MacroCutawayCeilingVis {
+    pub region: WorldRegionId,
+    pub room_id: u8,
+    pub center: Vec3,
+    pub half_extents: Vec3,
+}
+
+/// Marker on Wave-11 architectural interior dressing (woven brocade rugs, *shanshui* wall scrolls,
+/// corner tea-tables, celadon planters, folding screens) spawned cleanly inside M102 rooms without
+/// disturbing `MacroCutawayPropVis` / `spec.props.len()` parity.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)]
+pub struct MacroCutawayDecorVis {
+    pub region: WorldRegionId,
+    pub room_id: u8,
+}
+
+/// Returns `true` when `room_id` inside `spec` already owns a sculpted `PropKind::HangingLantern`
+/// (`ODY-V1` guard preventing yellow fallback spheres from clipping sculpted hanging lanterns).
+#[inline]
+pub(crate) fn macro_room_has_hanging_lantern(spec: &MacroCityInterior, room_id: u8) -> bool {
+    spec.props
+        .iter()
+        .any(|p| p.room_id == room_id && p.kind == PropKind::HangingLantern)
 }
 
 /// Marker on each streamed Wave-7 exterior civic annex pavilion (`净房井台`, `官仓货栈`, `茶歇戏坪`).
@@ -132,14 +165,18 @@ pub struct MacroInteriorMaterials {
     pub prop_bronze: Handle<StandardMaterial>,
     pub prop_ceramic: Handle<StandardMaterial>,
     pub prop_stone: Handle<StandardMaterial>,
+    pub decor_rug: Handle<StandardMaterial>,
+    pub decor_foliage: Handle<StandardMaterial>,
 }
 
 impl MacroInteriorMaterials {
-    /// Builds full KTX2/fallback PBR materials from live `ProceduralTextures`.
+    /// Builds full KTX2/fallback PBR materials from live `ProceduralTextures` via `SongMaterialFactory`
+    /// (clean warm limewash plaster with zero exterior green mold bands + authentic *shanshui* silk).
     pub fn from_textures(
         tex: &ProceduralTextures,
         materials: &mut Assets<StandardMaterial>,
     ) -> Self {
+        let factory = crate::textures::SongMaterialFactory::from_textures(tex, materials);
         Self {
             plinth_stone: tex.cinema_flagstone.to_material(
                 materials,
@@ -159,11 +196,13 @@ impl MacroInteriorMaterials {
                 0.56,
                 0.04,
             ),
+            // Wave-11 (`P4.1`): Calm refined celadon-slate stone tile so Wuchang `品茗诗堂`
+            // (`odyssey_17`) reads as warm Song stone architecture rather than a neon teal box!
             floor_celadon: tex.celadon_glaze.to_material(
                 materials,
-                Color::srgb(0.62, 0.72, 0.68),
-                0.48,
-                0.06,
+                Color::srgb(0.58, 0.64, 0.61),
+                0.54,
+                0.04,
             ),
             floor_stone: tex.quarry_tile.to_material(
                 materials,
@@ -171,24 +210,9 @@ impl MacroInteriorMaterials {
                 0.76,
                 0.04,
             ),
-            wall_plaster: tex.weathered_plaster.to_material(
-                materials,
-                Color::srgb(0.84, 0.80, 0.72),
-                0.88,
-                0.02,
-            ),
-            wall_wainscot: tex.aged_wood.to_material(
-                materials,
-                Color::srgb(0.38, 0.25, 0.17),
-                0.64,
-                0.04,
-            ),
-            timber_column: tex.oak_timber.to_material(
-                materials,
-                Color::srgb(0.46, 0.17, 0.12),
-                0.52,
-                0.05,
-            ),
+            wall_plaster: factory.warm_interior_plaster.clone(),
+            wall_wainscot: factory.dark_wainscoting.clone(),
+            timber_column: factory.lacquer_wood.clone(),
             door_frame: tex.door_timber.to_material(
                 materials,
                 Color::srgb(0.36, 0.16, 0.11),
@@ -207,48 +231,25 @@ impl MacroInteriorMaterials {
                 0.60,
                 0.10,
             ),
-            roof_finial: tex.brass.to_material(
-                materials,
-                Color::srgb(0.76, 0.58, 0.28),
-                0.36,
-                0.68,
-            ),
+            roof_finial: factory.aged_bronze_iron.clone(),
             lamp_glow: materials.add(StandardMaterial {
-                base_color: Color::srgb(1.0, 0.82, 0.50),
+                base_color: Color::srgb(1.0, 0.84, 0.58),
                 base_color_texture: Some(tex.lantern_paper.clone()),
-                emissive: LinearRgba::new(2.2, 1.35, 0.48, 1.0),
+                emissive: LinearRgba::new(1.85, 1.32, 0.58, 1.0),
                 perceptual_roughness: 0.78,
                 ..default()
             }),
-            screen_panel: materials.add(StandardMaterial {
-                base_color: Color::srgb(0.90, 0.86, 0.76),
-                base_color_texture: Some(tex.ink_screen.clone()),
-                perceptual_roughness: 0.82,
-                ..default()
-            }),
-            prop_wood: tex.oak_timber.to_material(
+            screen_panel: factory.shanshui_ink_silk.clone(),
+            prop_wood: factory.timber.clone(),
+            prop_bronze: factory.aged_bronze_iron.clone(),
+            prop_ceramic: factory.celadon_ceramic.clone(),
+            prop_stone: factory.granite_stone.clone(),
+            decor_rug: factory.silk_brocade.clone(),
+            decor_foliage: tex.oak_spray.to_material(
                 materials,
-                Color::srgb(0.46, 0.30, 0.19),
-                0.58,
-                0.04,
-            ),
-            prop_bronze: tex.brass.to_material(
-                materials,
-                Color::srgb(0.58, 0.48, 0.30),
-                0.38,
-                0.72,
-            ),
-            prop_ceramic: tex.celadon_glaze.to_material(
-                materials,
-                Color::srgb(0.64, 0.74, 0.70),
-                0.34,
-                0.06,
-            ),
-            prop_stone: tex.limestone.to_material(
-                materials,
-                Color::srgb(0.64, 0.63, 0.60),
-                0.80,
-                0.04,
+                Color::srgb(0.34, 0.52, 0.30),
+                0.78,
+                0.0,
             ),
         }
     }
@@ -287,6 +288,8 @@ impl MacroInteriorMaterials {
             prop_bronze: solid(0.58, 0.48, 0.30, 0.38),
             prop_ceramic: solid(0.64, 0.74, 0.70, 0.34),
             prop_stone: solid(0.64, 0.63, 0.60, 0.80),
+            decor_rug: solid(0.58, 0.48, 0.38, 0.72),
+            decor_foliage: solid(0.32, 0.50, 0.28, 0.80),
         }
     }
 
@@ -352,7 +355,7 @@ pub(crate) fn room_lamp_positions(room: &CutawayRoomSpec) -> Vec<Vec3> {
     let max_z = m(room.max_z_mm);
     let span_x = (max_x - min_x).max(1.0);
     let span_z = (max_z - min_z).max(1.0);
-    let lamp_y = m(room.floor_y_mm + room.ceiling_mm) - 0.58;
+    let lamp_y = m(room.floor_y_mm + room.ceiling_mm) - 0.34;
     let cx = (min_x + max_x) * 0.5;
     let cz = (min_z + max_z) * 0.5;
     let area_m2 = span_x * span_z;
@@ -659,14 +662,22 @@ pub(crate) fn spawn_macro_city_interior_spec_with_props(
                             let tw = m(o1 - o0);
                             let tcx = m(o0 + o1) * 0.5;
                             let tm = meshes.add(tiled_box_mesh(tw, transom_h, wall_t, 1.8));
+                            let t_center =
+                                Vec3::new(tcx, floor_y + m(oh) + transom_h * 0.5, wall_z);
                             root.spawn((
                                 MacroCutawayWallVis {
                                     region,
                                     room_id: room.room_id,
+                                    center: t_center,
+                                    half_extents: Vec3::new(
+                                        tw * 0.5,
+                                        transom_h * 0.5,
+                                        wall_t * 0.5,
+                                    ),
                                 },
                                 Mesh3d(tm),
                                 MeshMaterial3d(mats.wall_plaster.clone()),
-                                Transform::from_xyz(tcx, floor_y + m(oh) + transom_h * 0.5, wall_z),
+                                Transform::from_translation(t_center),
                             ));
                             walls_spawned += 1;
                         }
@@ -710,18 +721,22 @@ pub(crate) fn spawn_macro_city_interior_spec_with_props(
                                 let tw = m(o1 - o0);
                                 let tcx = m(o0 + o1) * 0.5;
                                 let tm = meshes.add(tiled_box_mesh(tw, transom_h, wall_t, 1.8));
+                                let t_center =
+                                    Vec3::new(tcx, floor_y + m(oh) + transom_h * 0.5, wall_z);
                                 root.spawn((
                                     MacroCutawayWallVis {
                                         region,
                                         room_id: room.room_id,
+                                        center: t_center,
+                                        half_extents: Vec3::new(
+                                            tw * 0.5,
+                                            transom_h * 0.5,
+                                            wall_t * 0.5,
+                                        ),
                                     },
                                     Mesh3d(tm),
                                     MeshMaterial3d(mats.wall_plaster.clone()),
-                                    Transform::from_xyz(
-                                        tcx,
-                                        floor_y + m(oh) + transom_h * 0.5,
-                                        wall_z,
-                                    ),
+                                    Transform::from_translation(t_center),
                                 ));
                                 walls_spawned += 1;
                             }
@@ -759,14 +774,22 @@ pub(crate) fn spawn_macro_city_interior_spec_with_props(
                             let td = m(o1 - o0);
                             let tcz = m(o0 + o1) * 0.5;
                             let tm = meshes.add(tiled_box_mesh(wall_t, transom_h, td, 1.8));
+                            let t_center =
+                                Vec3::new(wall_x, floor_y + m(oh) + transom_h * 0.5, tcz);
                             root.spawn((
                                 MacroCutawayWallVis {
                                     region,
                                     room_id: room.room_id,
+                                    center: t_center,
+                                    half_extents: Vec3::new(
+                                        wall_t * 0.5,
+                                        transom_h * 0.5,
+                                        td * 0.5,
+                                    ),
                                 },
                                 Mesh3d(tm),
                                 MeshMaterial3d(mats.wall_plaster.clone()),
-                                Transform::from_xyz(wall_x, floor_y + m(oh) + transom_h * 0.5, tcz),
+                                Transform::from_translation(t_center),
                             ));
                             walls_spawned += 1;
                         }
@@ -803,14 +826,22 @@ pub(crate) fn spawn_macro_city_interior_spec_with_props(
                             let td = m(o1 - o0);
                             let tcz = m(o0 + o1) * 0.5;
                             let tm = meshes.add(tiled_box_mesh(wall_t, transom_h, td, 1.8));
+                            let t_center =
+                                Vec3::new(wall_x, floor_y + m(oh) + transom_h * 0.5, tcz);
                             root.spawn((
                                 MacroCutawayWallVis {
                                     region,
                                     room_id: room.room_id,
+                                    center: t_center,
+                                    half_extents: Vec3::new(
+                                        wall_t * 0.5,
+                                        transom_h * 0.5,
+                                        td * 0.5,
+                                    ),
                                 },
                                 Mesh3d(tm),
                                 MeshMaterial3d(mats.wall_plaster.clone()),
-                                Transform::from_xyz(wall_x, floor_y + m(oh) + transom_h * 0.5, tcz),
+                                Transform::from_translation(t_center),
                             ));
                             walls_spawned += 1;
                         }
@@ -844,7 +875,10 @@ pub(crate) fn spawn_macro_city_interior_spec_with_props(
                         .with_scale(Vec3::new(rw + wall_t * 2.0, 0.24, wall_t + 0.08)),
                 ));
 
-                // Warm interior hanging silk lanterns + warm PointLight pools (`>= 2` per room)
+                // Warm interior hanging silk lanterns + warm PointLight pools (`>= 2` per room).
+                // ODY-V1: Skip yellow fallback sphere bulbs whenever the room already owns sculpted
+                // `PropKind::HangingLantern`s, and prefer sculpted `glb_song_lantern` when `tex` is live!
+                let room_has_lantern_prop = macro_room_has_hanging_lantern(spec, room.room_id);
                 for lamp_pos in room_lamp_positions(room) {
                     lamps_spawned += 1;
                     root.spawn((
@@ -856,26 +890,36 @@ pub(crate) fn spawn_macro_city_interior_spec_with_props(
                         Visibility::Visible,
                     ))
                     .with_children(|lamp| {
-                        // Suspension cord to roof tie-beam
-                        lamp.spawn((
-                            Mesh3d(cyl_m.clone()),
-                            MeshMaterial3d(mats.door_frame.clone()),
-                            Transform::from_xyz(0.0, 0.30, 0.0)
-                                .with_scale(Vec3::new(0.025, 0.56, 0.025)),
-                        ));
-                        // Warm paper lantern globe
-                        lamp.spawn((
-                            Mesh3d(lantern_m.clone()),
-                            MeshMaterial3d(mats.lamp_glow.clone()),
-                            NotShadowCaster,
-                            Transform::from_scale(Vec3::new(1.0, 1.24, 1.0)),
-                        ));
-                        // Warm amber interior pool lighting walls & props richly
+                        if !room_has_lantern_prop {
+                            // Suspension cord to roof tie-beam
+                            lamp.spawn((
+                                Mesh3d(cyl_m.clone()),
+                                MeshMaterial3d(mats.door_frame.clone()),
+                                Transform::from_xyz(0.0, 0.30, 0.0)
+                                    .with_scale(Vec3::new(0.025, 0.56, 0.025)),
+                            ));
+                            if let Some(t) = tex {
+                                lamp.spawn((
+                                    WorldAssetRoot(t.glb_song_lantern.clone()),
+                                    Transform::from_xyz(0.0, -0.06, 0.0)
+                                        .with_scale(Vec3::splat(0.76)),
+                                ));
+                            } else {
+                                // Headless-only fallback lantern globe when GLB textures are absent
+                                lamp.spawn((
+                                    Mesh3d(lantern_m.clone()),
+                                    MeshMaterial3d(mats.lamp_glow.clone()),
+                                    NotShadowCaster,
+                                    Transform::from_scale(Vec3::new(1.0, 1.24, 1.0)),
+                                ));
+                            }
+                        }
+                        // Wave-11 (`RC-3`): Balanced warm beeswax candle pool (zero magenta/orange cast)
                         lamp.spawn((
                             PointLight {
-                                color: Color::srgb(1.0, 0.74, 0.40),
-                                intensity: 32_000.0,
-                                range: 13.5,
+                                color: Color::srgb(1.0, 0.82, 0.58),
+                                intensity: 24_000.0,
+                                range: 14.5,
                                 shadow_maps_enabled: false,
                                 ..default()
                             },
@@ -883,6 +927,77 @@ pub(crate) fn spawn_macro_city_interior_spec_with_props(
                         ));
                     });
                 }
+
+                // Wave-11 (`P4.1`): Rich architectural Song interior dressing per M102 room
+                // (woven Song brocade floor rug, North-wall framed *shanshui* hanging scroll,
+                // corner scholar tea-table + celadon vase, celadon bamboo planter & flank screen)
+                // so rooms like Wuchang `品茗诗堂` (`odyssey_17`) read as richly furnished Song halls!
+                spawn_macro_room_dressing(
+                    root,
+                    &cube_m,
+                    &cyl_m,
+                    mats,
+                    region,
+                    room.room_id,
+                    rx0,
+                    rx1,
+                    rz0,
+                    rz1,
+                    floor_y,
+                    ceil_h,
+                );
+
+                // ODY-V13: Enclosed limewash plaster & dark-timber soffit ceiling slab over each
+                // outer macro-city room, tagged `ArchVizCeiling` so Horizon Chase (`ArchVizPerspective`)
+                // shows an authentic Song timber ceiling instead of a bright sky slit overhead
+                // while `IsometricOrtho` keeps cutaway visibility hidden!
+                let ceil_y = floor_y + ceil_h - 0.08;
+                let ceil_w = rw + wall_t * 1.4;
+                let ceil_d = rd + wall_t * 1.4;
+                let ceil_slab = meshes.add(tiled_box_mesh(ceil_w, 0.14, ceil_d, 2.4));
+                root.spawn((
+                    crate::world_render::ArchVizCeiling,
+                    MacroCutawayCeilingVis {
+                        region,
+                        room_id: room.room_id,
+                        center: Vec3::new(rcx, ceil_y, rcz),
+                        half_extents: Vec3::new(ceil_w * 0.5, 0.22, ceil_d * 0.5),
+                    },
+                    Transform::from_xyz(rcx, ceil_y, rcz),
+                    Visibility::Hidden,
+                ))
+                .with_children(|cp| {
+                    cp.spawn((
+                        Mesh3d(ceil_slab),
+                        MeshMaterial3d(mats.wall_plaster.clone()),
+                        Transform::IDENTITY,
+                    ));
+                    let beam_count = ((rw / 2.6).floor() as i32).clamp(2, 5);
+                    for bi in 0..beam_count {
+                        let frac = (bi as f32 + 0.5) / beam_count as f32 - 0.5;
+                        let bx = frac * (rw - 0.6).max(1.2);
+                        cp.spawn((
+                            Mesh3d(cube_m.clone()),
+                            MeshMaterial3d(mats.timber_column.clone()),
+                            Transform::from_xyz(bx, -0.14, 0.0).with_scale(Vec3::new(
+                                0.16,
+                                0.20,
+                                rd + 0.10,
+                            )),
+                        ));
+                    }
+                    for pz_s in [-rd * 0.26, rd * 0.26] {
+                        cp.spawn((
+                            Mesh3d(cube_m.clone()),
+                            MeshMaterial3d(mats.door_frame.clone()),
+                            Transform::from_xyz(0.0, -0.22, pz_s).with_scale(Vec3::new(
+                                rw + 0.10,
+                                0.12,
+                                0.14,
+                            )),
+                        ));
+                    }
+                });
             }
 
             // 3. Framed cutaway doorways (`门框 / 门楣 / 门槛`) honoring exact `width_mm` & `height_mm`.
@@ -962,37 +1077,298 @@ fn spawn_wall_segment(
     with_wainscot: bool,
 ) {
     if with_wainscot && sy > 1.1 {
-        let wainscot_h = 0.88f32;
+        let wainscot_h = 1.05f32;
         let upper_h = sy - wainscot_h;
+        let w_center = Vec3::new(
+            base_center.x,
+            base_center.y + wainscot_h * 0.5,
+            base_center.z,
+        );
         let wm = meshes.add(tiled_box_mesh(sx, wainscot_h, sz, 1.6));
         root.spawn((
-            MacroCutawayWallVis { region, room_id },
+            MacroCutawayWallVis {
+                region,
+                room_id,
+                center: w_center,
+                half_extents: Vec3::new(sx * 0.5, wainscot_h * 0.5, sz * 0.5),
+            },
             Mesh3d(wm),
             MeshMaterial3d(mats.wall_wainscot.clone()),
-            Transform::from_xyz(
-                base_center.x,
-                base_center.y + wainscot_h * 0.5,
-                base_center.z,
-            ),
+            Transform::from_translation(w_center),
         ));
+        let u_center = Vec3::new(
+            base_center.x,
+            base_center.y + wainscot_h + upper_h * 0.5,
+            base_center.z,
+        );
         let um = meshes.add(tiled_box_mesh(sx, upper_h, sz, 2.0));
         root.spawn((
+            MacroCutawayWallVis {
+                region,
+                room_id,
+                center: u_center,
+                half_extents: Vec3::new(sx * 0.5, upper_h * 0.5, sz * 0.5),
+            },
             Mesh3d(um),
             MeshMaterial3d(mats.wall_plaster.clone()),
-            Transform::from_xyz(
-                base_center.x,
-                base_center.y + wainscot_h + upper_h * 0.5,
-                base_center.z,
-            ),
+            Transform::from_translation(u_center),
         ));
     } else {
+        let w_center = Vec3::new(base_center.x, base_center.y + sy * 0.5, base_center.z);
         let wm = meshes.add(tiled_box_mesh(sx, sy, sz, 1.6));
         root.spawn((
-            MacroCutawayWallVis { region, room_id },
+            MacroCutawayWallVis {
+                region,
+                room_id,
+                center: w_center,
+                half_extents: Vec3::new(sx * 0.5, sy * 0.5, sz * 0.5),
+            },
             Mesh3d(wm),
             MeshMaterial3d(mats.wall_wainscot.clone()),
-            Transform::from_xyz(base_center.x, base_center.y + sy * 0.5, base_center.z),
+            Transform::from_translation(w_center),
         ));
+    }
+}
+
+/// Wave-11 (`P4.1`): Spawns rich Song interior architectural dressing inside an M102 cutaway room
+/// (brocade floor rug, North-wall framed *shanshui* hanging scroll, corner scholar table + celadon
+/// vase, glazed ceramic bamboo planter, and quiet-flank folding screen — strictly clear of doorway
+/// centerlines so walkways remain 100% unobstructed!).
+#[allow(clippy::too_many_arguments)]
+fn spawn_macro_room_dressing(
+    root: &mut ChildSpawnerCommands,
+    cube_m: &Handle<Mesh>,
+    cyl_m: &Handle<Mesh>,
+    mats: &MacroInteriorMaterials,
+    region: WorldRegionId,
+    room_id: u8,
+    rx0: f32,
+    rx1: f32,
+    rz0: f32,
+    rz1: f32,
+    floor_y: f32,
+    ceil_h: f32,
+) {
+    let rw = rx1 - rx0;
+    let rd = rz1 - rz0;
+    if rw < 3.6 || rd < 3.0 {
+        return;
+    }
+    let rcx = (rx0 + rx1) * 0.5;
+    let rcz = (rz0 + rz1) * 0.5;
+    let decor = MacroCutawayDecorVis { region, room_id };
+
+    // 1. Woven Song brocade carpet runner grounded flush on the room floor (breaks flat floor slabs)
+    let rug_w = (rw * 0.56).clamp(2.2, 5.4);
+    let rug_d = (rd * 0.52).clamp(1.8, 4.2);
+    root.spawn((
+        decor,
+        Mesh3d(cube_m.clone()),
+        MeshMaterial3d(mats.decor_rug.clone()),
+        NotShadowCaster,
+        Transform::from_xyz(rcx, floor_y + 0.010, rcz).with_scale(Vec3::new(rug_w, 0.016, rug_d)),
+    ));
+    root.spawn((
+        decor,
+        Mesh3d(cube_m.clone()),
+        MeshMaterial3d(mats.wall_wainscot.clone()),
+        NotShadowCaster,
+        Transform::from_xyz(rcx, floor_y + 0.006, rcz).with_scale(Vec3::new(
+            rug_w + 0.16,
+            0.012,
+            rug_d + 0.16,
+        )),
+    ));
+
+    // 2. Framed *shanshui* landscape wall scroll (`山水挂轴`) mounted high on North backdrop wall
+    if ceil_h >= 2.8 {
+        let scroll_w = (rw * 0.28).clamp(1.35, 2.30);
+        let scroll_y = floor_y + (ceil_h * 0.56).clamp(1.75, 2.25);
+        let scroll_z = rz0 + 0.055;
+        root.spawn((
+            decor,
+            Mesh3d(cube_m.clone()),
+            MeshMaterial3d(mats.screen_panel.clone()),
+            NotShadowCaster,
+            Transform::from_xyz(rcx, scroll_y, scroll_z)
+                .with_scale(Vec3::new(scroll_w, 1.18, 0.045)),
+        ));
+        for &ry in &[-0.61f32, 0.61] {
+            root.spawn((
+                decor,
+                Mesh3d(cyl_m.clone()),
+                MeshMaterial3d(mats.door_frame.clone()),
+                NotShadowCaster,
+                Transform::from_xyz(rcx, scroll_y + ry, scroll_z + 0.02)
+                    .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2))
+                    .with_scale(Vec3::new(0.045, scroll_w + 0.14, 0.045)),
+            ));
+        }
+    }
+
+    // 3. NW corner glazed celadon ceramic planter with sculpted bamboo stalks & foliage canopy
+    let px = rx0 + 0.72;
+    let pz = rz0 + 0.72;
+    root.spawn((
+        decor,
+        Mesh3d(cyl_m.clone()),
+        MeshMaterial3d(mats.prop_ceramic.clone()),
+        NotShadowCaster,
+        Transform::from_xyz(px, floor_y + 0.26, pz).with_scale(Vec3::new(0.46, 0.52, 0.46)),
+    ));
+    for &(ox, oz, h) in &[(-0.06f32, -0.04f32, 1.32f32), (0.07, 0.05, 1.54)] {
+        root.spawn((
+            decor,
+            Mesh3d(cyl_m.clone()),
+            MeshMaterial3d(mats.decor_foliage.clone()),
+            NotShadowCaster,
+            Transform::from_xyz(px + ox, floor_y + 0.45 + h * 0.5, pz + oz)
+                .with_scale(Vec3::new(0.045, h, 0.045)),
+        ));
+        root.spawn((
+            decor,
+            Mesh3d(cube_m.clone()),
+            MeshMaterial3d(mats.decor_foliage.clone()),
+            NotShadowCaster,
+            Transform::from_xyz(px + ox * 1.4, floor_y + 0.45 + h * 0.88, pz + oz * 1.4)
+                .with_rotation(Quat::from_euler(EulerRot::XYZ, 0.25, ox * 9.0, 0.18))
+                .with_scale(Vec3::new(0.46, 0.28, 0.42)),
+        ));
+    }
+
+    // 4. NE corner scholar side-table (`几案`) with celadon tea vase & bronze incense burner
+    let tx = rx1 - 0.82;
+    let tz = rz0 + 0.76;
+    root.spawn((
+        decor,
+        Mesh3d(cube_m.clone()),
+        MeshMaterial3d(mats.prop_wood.clone()),
+        NotShadowCaster,
+        Transform::from_xyz(tx, floor_y + 0.74, tz).with_scale(Vec3::new(0.92, 0.07, 0.52)),
+    ));
+    for &(lx, lz) in &[
+        (-0.38f32, -0.18f32),
+        (0.38, -0.18),
+        (-0.38, 0.18),
+        (0.38, 0.18),
+    ] {
+        root.spawn((
+            decor,
+            Mesh3d(cube_m.clone()),
+            MeshMaterial3d(mats.door_frame.clone()),
+            NotShadowCaster,
+            Transform::from_xyz(tx + lx, floor_y + 0.37, tz + lz)
+                .with_scale(Vec3::new(0.06, 0.74, 0.06)),
+        ));
+    }
+    root.spawn((
+        decor,
+        Mesh3d(cyl_m.clone()),
+        MeshMaterial3d(mats.prop_ceramic.clone()),
+        NotShadowCaster,
+        Transform::from_xyz(tx - 0.20, floor_y + 0.94, tz).with_scale(Vec3::new(0.18, 0.34, 0.18)),
+    ));
+    root.spawn((
+        decor,
+        Mesh3d(cyl_m.clone()),
+        MeshMaterial3d(mats.prop_bronze.clone()),
+        NotShadowCaster,
+        Transform::from_xyz(tx + 0.22, floor_y + 0.87, tz).with_scale(Vec3::new(0.20, 0.18, 0.20)),
+    ));
+
+    // 5. Quiet-flank folded *shanshui* standing screen (`围屏`) for larger rooms (`rw >= 5.6 m`)
+    if rw >= 5.6 {
+        let sx = rx0 + 1.55;
+        let sz = rz0 + 0.54;
+        for (i, &ang) in [-0.20f32, 0.0, 0.20].iter().enumerate() {
+            let ox = (i as f32 - 1.0) * 0.54;
+            root.spawn((
+                decor,
+                Mesh3d(cube_m.clone()),
+                MeshMaterial3d(mats.screen_panel.clone()),
+                NotShadowCaster,
+                Transform::from_xyz(sx + ox, floor_y + 0.94, sz + ang.abs() * 0.18)
+                    .with_rotation(Quat::from_rotation_y(ang))
+                    .with_scale(Vec3::new(0.52, 1.72, 0.065)),
+            ));
+        }
+    }
+}
+
+/// Pure camera-to-hero sightline & near-lens cutaway predicate for outer M102 cutaway rooms.
+#[inline]
+#[must_use]
+pub(crate) fn should_hide_macro_cutaway_wall(
+    cam_pos: Vec3,
+    hero_pos: Vec3,
+    wall_center: Vec3,
+    wall_half: Vec3,
+) -> bool {
+    crate::world_render::should_hide_archviz_cutaway_box(cam_pos, hero_pos, wall_center, wall_half)
+}
+
+/// Wave-11 (`P1.1`): Live Horizon Chase camera-to-hero sightline cutaway across ALL 18 outer M102
+/// cutaway interiors (`MacroCutawayWallVis` & `MacroCutawayCeilingVis`). Hides only walls/ceilings
+/// blocking the camera-to-hero sightline or crowding the camera lens while preserving back & side
+/// architectural walls!
+#[allow(dead_code)] // Wired into main.rs in W11-5
+#[allow(clippy::type_complexity)]
+pub(crate) fn sync_macro_interior_cutaway(
+    sim_res: Res<crate::SimRes>,
+    cam_mode: Res<crate::world_render::CameraMode>,
+    cam_q: Query<
+        &GlobalTransform,
+        (
+            With<Camera3d>,
+            Without<MacroCutawayWallVis>,
+            Without<MacroCutawayCeilingVis>,
+        ),
+    >,
+    mut wall_q: Query<(&MacroCutawayWallVis, &mut Visibility), Without<MacroCutawayCeilingVis>>,
+    mut ceil_q: Query<(&MacroCutawayCeilingVis, &mut Visibility), Without<MacroCutawayWallVis>>,
+) {
+    let sim = &sim_res.0;
+    let active_region = sim.active_region;
+    let is_archviz = *cam_mode == crate::world_render::CameraMode::ArchVizPerspective;
+    let cam_pos = cam_q.iter().next().map(|gt| gt.translation());
+    let hero_pos = Vec3::new(
+        m(sim.player.x_mm),
+        m(sim.player.elevation_mm) + 1.15,
+        m(sim.player.z_mm),
+    );
+
+    for (wall, mut vis) in &mut wall_q {
+        if !is_archviz || wall.region != active_region {
+            *vis = Visibility::Visible;
+            continue;
+        }
+        let hide = cam_pos.is_some_and(|cp| {
+            should_hide_macro_cutaway_wall(cp, hero_pos, wall.center, wall.half_extents)
+        });
+        *vis = if hide {
+            Visibility::Hidden
+        } else {
+            Visibility::Visible
+        };
+    }
+
+    let in_tomb = crate::tomb_render::is_subterranean_active(sim);
+    for (ceil, mut vis) in &mut ceil_q {
+        if !is_archviz || in_tomb || ceil.region != active_region {
+            *vis = Visibility::Hidden;
+            continue;
+        }
+        let cam_clips_ceiling = cam_pos.is_some_and(|cp| {
+            let dx = (cp.x - ceil.center.x).abs();
+            let dz = (cp.z - ceil.center.z).abs();
+            let inside_xz = dx <= ceil.half_extents.x + 0.65 && dz <= ceil.half_extents.z + 0.65;
+            inside_xz && cp.y >= ceil.center.y - 0.55
+        });
+        *vis = if cam_clips_ceiling {
+            Visibility::Hidden
+        } else {
+            Visibility::Visible
+        };
     }
 }
 
@@ -1272,13 +1648,21 @@ pub(crate) fn spawn_macro_civic_annexes_spec(
                     Transform::from_xyz(cx, floor_y + eave_h - 0.19, lantern_z)
                         .with_scale(Vec3::new(0.024, 0.38, 0.024)),
                 ));
-                root.spawn((
-                    Mesh3d(lantern_m.clone()),
-                    MeshMaterial3d(mats.lamp_glow.clone()),
-                    NotShadowCaster,
-                    Transform::from_xyz(cx, floor_y + eave_h - 0.38, lantern_z)
-                        .with_scale(Vec3::new(1.0, 1.22, 1.0)),
-                ));
+                if let Some(t) = tex {
+                    root.spawn((
+                        WorldAssetRoot(t.glb_song_lantern.clone()),
+                        Transform::from_xyz(cx, floor_y + eave_h - 0.42, lantern_z)
+                            .with_scale(Vec3::splat(0.72)),
+                    ));
+                } else {
+                    root.spawn((
+                        Mesh3d(lantern_m.clone()),
+                        MeshMaterial3d(mats.lamp_glow.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(cx, floor_y + eave_h - 0.38, lantern_z)
+                            .with_scale(Vec3::new(1.0, 1.22, 1.0)),
+                    ));
+                }
 
                 // 4. All curated exterior civic annex fixtures (`MacroAnnexProp`)
                 for prop in &annex.props {
@@ -1775,5 +2159,114 @@ mod tests {
                 .count(),
             0
         );
+    }
+
+    #[test]
+    fn w8_ody_v1_v13_macro_interiors_spawn_archviz_ceilings_and_skip_duplicate_lantern_spheres() {
+        let mut world = World::new();
+        world.insert_resource(Assets::<Mesh>::default());
+        world.insert_resource(Assets::<StandardMaterial>::default());
+        let mats = {
+            let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
+            MacroInteriorMaterials::headless_default(&mut materials)
+        };
+
+        // 1. All 18 outer macro cities spawn one `ArchVizCeiling` soffit per cutaway room (`ODY-V13`)
+        //    starting `Visibility::Hidden` so IsometricOrtho stays open while Horizon Chase seals sky slits.
+        let interiors = jianghu_world::build_all_macro_city_interiors();
+        assert_eq!(interiors.len(), 18);
+        for spec in &interiors {
+            let summary = world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+                let mut q = bevy::ecs::world::CommandQueue::default();
+                let s = {
+                    let mut commands = Commands::new(&mut q, world);
+                    spawn_macro_city_interior_spec(spec, &mut commands, &mut meshes, &mats, None)
+                };
+                q.apply(world);
+                s
+            });
+            let ceil_vis: Vec<(u8, Visibility)> = world
+                .query::<(
+                    &crate::world_render::ArchVizCeiling,
+                    &MacroCutawayCeilingVis,
+                    &Visibility,
+                )>()
+                .iter(&world)
+                .filter(|(_, c, _)| c.region == spec.region)
+                .map(|(_, c, &v)| (c.room_id, v))
+                .collect();
+            assert_eq!(
+                ceil_vis.len(),
+                spec.rooms.len(),
+                "{:?} must spawn an ArchVizCeiling slab for every cutaway room",
+                spec.region
+            );
+            assert!(
+                ceil_vis.iter().all(|(_, v)| *v == Visibility::Hidden),
+                "{:?} ArchVizCeiling slabs must start Hidden for IsometricOrtho cutaway",
+                spec.region
+            );
+            world.despawn(summary.root_entity);
+        }
+
+        // 2. ODY-V1: When a macro room already has a sculpted `PropKind::HangingLantern` prop,
+        //    `MacroCutawayLampVis` keeps its warm `PointLight` but skips the fallback yellow sphere mesh!
+        let mut spec = interiors[0].clone();
+        let target_room = spec.rooms[0].room_id;
+        spec.props.push(InteriorPropPlacement {
+            prop_id: 999,
+            room_id: target_room,
+            kind: PropKind::HangingLantern,
+            x_mm: (spec.rooms[0].min_x_mm + spec.rooms[0].max_x_mm) / 2,
+            y_mm: spec.rooms[0].floor_y_mm + 2_600,
+            z_mm: (spec.rooms[0].min_z_mm + spec.rooms[0].max_z_mm) / 2,
+            half_w_mm: 240,
+            half_d_mm: 240,
+            yaw_u16: 0,
+            is_solid: false,
+            label_zh: "悬丝灯笼".to_string(),
+            label_en: "Sculpted Hanging Lantern".to_string(),
+        });
+        assert!(macro_room_has_hanging_lantern(&spec, target_room));
+        let summary = world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+            let mut q = bevy::ecs::world::CommandQueue::default();
+            let s = {
+                let mut commands = Commands::new(&mut q, world);
+                spawn_macro_city_interior_spec(&spec, &mut commands, &mut meshes, &mats, None)
+            };
+            q.apply(world);
+            s
+        });
+        let lamp_entities: Vec<Entity> = world
+            .query::<(Entity, &MacroCutawayLampVis)>()
+            .iter(&world)
+            .filter(|(_, l)| l.room_id == target_room)
+            .map(|(e, _)| e)
+            .collect();
+        assert!(!lamp_entities.is_empty());
+        for lamp_ent in lamp_entities {
+            let kids: Vec<Entity> = world
+                .get::<Children>(lamp_ent)
+                .expect("lamp children")
+                .iter()
+                .collect();
+            let mesh_children = kids
+                .iter()
+                .filter(|&&c| world.get::<Mesh3d>(c).is_some())
+                .count();
+            let light_children = kids
+                .iter()
+                .filter(|&&c| world.get::<PointLight>(c).is_some())
+                .count();
+            assert_eq!(
+                mesh_children, 0,
+                "room with HangingLantern prop must spawn 0 fallback yellow sphere meshes"
+            );
+            assert_eq!(
+                light_children, 1,
+                "room with HangingLantern prop must retain its warm interior PointLight pool"
+            );
+        }
+        world.despawn(summary.root_entity);
     }
 }

@@ -533,6 +533,150 @@ impl PbrTriple {
     }
 }
 
+/// Wave-11 (`M119` RC-1) shared Northern Song PBR material factory (`pub(crate)` so world,
+/// interior, road, landmark, crypt, and character renderers share calibrated KTX2/disk albedo +
+/// normal + ARM maps with zero flat untextured `StandardMaterial`s and zero exterior mold bands).
+#[derive(Clone, Debug)]
+#[allow(dead_code)]
+pub(crate) struct SongMaterialFactory {
+    pub timber: Handle<StandardMaterial>,
+    pub warm_interior_plaster: Handle<StandardMaterial>,
+    pub dark_wainscoting: Handle<StandardMaterial>,
+    pub granite_stone: Handle<StandardMaterial>,
+    pub celadon_ceramic: Handle<StandardMaterial>,
+    pub silk_brocade: Handle<StandardMaterial>,
+    pub lacquer_wood: Handle<StandardMaterial>,
+    pub aged_bronze_iron: Handle<StandardMaterial>,
+    pub compacted_road_earth: Handle<StandardMaterial>,
+    pub shanshui_ink_silk: Handle<StandardMaterial>,
+    pub brushed_steel: Handle<StandardMaterial>,
+}
+
+#[allow(dead_code)]
+impl SongMaterialFactory {
+    /// Builds all 11 canonical Northern Song PBR surface materials bound directly to scanned
+    /// KTX2 / clean-clone procedural PBR triples (albedo + tangent normal + ARM).
+    pub(crate) fn from_textures(
+        tex: &ProceduralTextures,
+        materials: &mut Assets<StandardMaterial>,
+    ) -> Self {
+        Self {
+            timber: Self::tinted(
+                &tex.oak_timber,
+                materials,
+                Color::srgb(0.54, 0.37, 0.24),
+                0.68,
+                0.02,
+            ),
+            // Clean Song warm limewash interior plaster (`plaster_wall` / `auditorium-plaster` —
+            // strictly free of exterior `song_weathered_plaster` green mold bands & barcode streaks!)
+            warm_interior_plaster: Self::tinted(
+                &tex.plaster_wall,
+                materials,
+                Color::srgb(0.87, 0.84, 0.77),
+                0.86,
+                0.0,
+            ),
+            dark_wainscoting: Self::tinted(
+                &tex.aged_wood,
+                materials,
+                Color::srgb(0.36, 0.25, 0.17),
+                0.62,
+                0.03,
+            ),
+            granite_stone: Self::tinted(
+                &tex.limestone,
+                materials,
+                Color::srgb(0.62, 0.61, 0.58),
+                0.82,
+                0.03,
+            ),
+            celadon_ceramic: Self::tinted(
+                &tex.celadon_glaze,
+                materials,
+                Color::srgb(0.68, 0.78, 0.74),
+                0.34,
+                0.06,
+            ),
+            silk_brocade: Self::tinted(
+                &tex.char_song_brocade,
+                materials,
+                Color::srgb(0.76, 0.72, 0.66),
+                0.64,
+                0.02,
+            ),
+            lacquer_wood: Self::tinted(
+                &tex.door_timber,
+                materials,
+                Color::srgb(0.42, 0.21, 0.13),
+                0.48,
+                0.05,
+            ),
+            aged_bronze_iron: Self::tinted(
+                &tex.brass,
+                materials,
+                Color::srgb(0.62, 0.49, 0.28),
+                0.38,
+                0.76,
+            ),
+            compacted_road_earth: Self::tinted(
+                &tex.dirt,
+                materials,
+                Color::srgb(0.68, 0.61, 0.51),
+                0.90,
+                0.0,
+            ),
+            shanshui_ink_silk: materials.add(StandardMaterial {
+                base_color: Color::srgb(0.92, 0.89, 0.82),
+                base_color_texture: Some(tex.ink_screen.clone()),
+                normal_map_texture: Some(tex.linen_fabric.normal.clone()),
+                occlusion_texture: Some(tex.linen_fabric.arm.clone()),
+                metallic_roughness_texture: Some(tex.linen_fabric.arm.clone()),
+                perceptual_roughness: 0.78,
+                metallic: 0.0,
+                ..default()
+            }),
+            brushed_steel: Self::tinted(
+                &tex.bare_steel,
+                materials,
+                Color::srgb(0.76, 0.79, 0.84),
+                0.28,
+                0.86,
+            ),
+        }
+    }
+
+    /// Mints a full PBR `StandardMaterial` (albedo + tangent normal + AO/roughness/metallic)
+    /// from any `PbrTriple` with calibrated tint, roughness, and metallic response.
+    #[inline]
+    pub(crate) fn tinted(
+        triple: &PbrTriple,
+        materials: &mut Assets<StandardMaterial>,
+        tint: Color,
+        roughness: f32,
+        metallic: f32,
+    ) -> Handle<StandardMaterial> {
+        triple.to_material(materials, tint, roughness, metallic)
+    }
+
+    /// Returns all 11 canonical factory material handles for automated PBR-binding audits.
+    pub(crate) fn all_handles(&self) -> [(&'static str, &Handle<StandardMaterial>); 11] {
+        [
+            ("timber", &self.timber),
+            ("warm_interior_plaster", &self.warm_interior_plaster),
+            ("dark_wainscoting", &self.dark_wainscoting),
+            ("granite_stone", &self.granite_stone),
+            ("celadon_ceramic", &self.celadon_ceramic),
+            ("silk_brocade", &self.silk_brocade),
+            ("lacquer_wood", &self.lacquer_wood),
+            ("aged_bronze_iron", &self.aged_bronze_iron),
+            ("compacted_road_earth", &self.compacted_road_earth),
+            ("shanshui_ink_silk", &self.shanshui_ink_silk),
+            ("brushed_steel", &self.brushed_steel),
+        ]
+    }
+}
+
 fn load_ktx2(
     asset_server: &AssetServer,
     path: String,
@@ -2439,31 +2583,117 @@ fn lattice_px(x: u32, y: u32, s: u32) -> [u8; 4] {
     rgba(0.96 * glow, 0.80 * glow, 0.52 * glow, 1.0)
 }
 
+/// Wave-11 (`M119` P4.2) authentic Northern Song 4-panel *shanshui* silk ink-wash folding screen
+/// (`青绿水墨四扇围屏`): carved rosewood borders, organic Xuan-silk fiber grain, soft atmospheric
+/// misty karst peaks (`fbm_tile` ridges + valley mist + pine accents + calm river reflection), and
+/// a small carved vermilion chop seal with delicate ink calligraphy — replacing the crude 3-sine-wave
+/// + giant red circle clipart.
 fn ink_screen_px(x: u32, y: u32, s: u32) -> [u8; 4] {
     let u = x as f32 / s as f32;
     let v = y as f32 / s as f32;
-    if !(0.04..=0.96).contains(&u) || !(0.05..=0.95).contains(&v) || ((u * 4.0).fract() < 0.045) {
-        return rgba(0.28, 0.14, 0.08, 1.0);
+
+    // 1. Carved dark-rosewood outer stile/rail frame, 4 vertical folding-panel seams & inner silk border
+    let panel_u = (u * 4.0).fract();
+    let outer_frame = !(0.025..=0.975).contains(&u) || !(0.035..=0.965).contains(&v);
+    let fold_seam = !(0.028..=0.972).contains(&panel_u);
+    let inner_trim = !(0.045..=0.955).contains(&u)
+        || !(0.060..=0.940).contains(&v)
+        || !(0.042..=0.958).contains(&panel_u);
+    if outer_frame || fold_seam {
+        let grain = (fbm_tile(u * 2.0, v * 10.0, 6) - 0.5) * 0.06;
+        // Subtle aged-bronze folding hinge knuckles near top & bottom of panel seams
+        let is_hinge = fold_seam && ((v - 0.16).abs() < 0.028 || (v - 0.84).abs() < 0.028);
+        if is_hinge {
+            return rgba(0.62 + grain, 0.50 + grain, 0.28, 1.0);
+        }
+        return rgba(0.24 + grain, 0.13 + grain * 0.6, 0.08 + grain * 0.4, 1.0);
     }
-    let far_h = 0.42 + (u * 6.8).sin() * 0.09 + (u * 14.0 + 1.1).cos() * 0.04;
-    let mid_h = 0.58 + (u * 9.5 + 2.2).sin() * 0.08 + (u * 19.0).cos() * 0.03;
-    let near_h = 0.74 + (u * 5.2 + 0.5).cos() * 0.06;
-    if ((u - 0.73).powi(2) + (v - 0.25).powi(2)).sqrt() < 0.055 {
-        return rgba(0.76, 0.22, 0.16, 1.0);
+    if inner_trim {
+        // Warm woven brocade silk mounting mat (`绫边装裱`)
+        let weave = (tile_noise(u * 2.0, v * 2.0, 48) - 0.5) * 0.05;
+        return rgba(0.72 + weave, 0.67 + weave, 0.56 + weave, 1.0);
     }
-    let paper = 0.87 + (hash2(x as i32, y as i32) - 0.5) * 0.04;
-    if v > near_h {
-        let c = 0.15 + ((v - near_h) / 0.16).clamp(0.0, 1.0) * 0.14;
-        rgba(c, c * 1.04, c * 1.02, 1.0)
-    } else if v > mid_h {
-        let c = 0.34 + ((v - mid_h) / 0.18).clamp(0.0, 1.0) * 0.24;
-        rgba(c * 0.96, c * 1.02, c, 1.0)
-    } else if v > far_h {
-        let c = 0.56 + ((v - far_h) / 0.18).clamp(0.0, 1.0) * 0.22;
-        rgba(c * 0.95, c, c * 0.98, 1.0)
-    } else {
-        rgba(paper, paper * 0.95, paper * 0.85, 1.0)
+
+    // 2. Aged warm Xuan-paper / raw Song silk canvas with subtle vertical mulberry fiber grain
+    let fiber = fbm_tile(u * 1.5, v * 5.0, 12) * 0.65 + tile_noise(u, v, 44) * 0.35;
+    let paper_luma = 0.84 + (fiber - 0.5) * 0.08 - (v - 0.35).abs() * 0.04;
+    let mut col = Vec3::new(paper_luma, paper_luma * 0.955, paper_luma * 0.865);
+
+    // 3. Three atmospheric *fbm*-sculpted misty karst mountain ranges (soft fog gradients, zero hard steps)
+    let ridge_far =
+        0.34 + (fbm_tile(u * 1.15, 0.17, 4) - 0.5) * 0.24 + (u * 5.4 + 0.4).sin() * 0.055;
+    let ridge_mid =
+        0.49 + (fbm_tile(u * 1.65 + 0.31, 0.53, 6) - 0.5) * 0.22 + (u * 7.8 + 1.9).cos() * 0.052;
+    let ridge_near =
+        0.66 + (fbm_tile(u * 2.25 + 0.67, 0.81, 8) - 0.5) * 0.16 + (u * 4.6 + 0.8).sin() * 0.045;
+    let crag_tex = fbm_tile(u * 2.8, v * 6.5, 10);
+    let mist_band = fbm_tile(u * 1.8, v * 2.4, 6);
+
+    // Far celadon-indigo misty peaks (fade softly into valley mist near base)
+    if v > ridge_far {
+        let depth = ((v - ridge_far) / 0.20).clamp(0.0, 1.0);
+        let crest_edge = ((v - ridge_far) / 0.018).clamp(0.0, 1.0);
+        let valley_mist =
+            ((v - (ridge_far + 0.10)) / 0.14).clamp(0.0, 1.0) * (0.55 + 0.45 * mist_band);
+        let wash = (0.48 + depth * 0.26 + (crag_tex - 0.5) * 0.12).clamp(0.32, 0.82);
+        let far_col = Vec3::new(wash * 0.86, wash * 0.94, wash * 0.96);
+        let alpha = crest_edge * (1.0 - valley_mist * 0.72) * 0.78;
+        col = col.lerp(far_col, alpha);
     }
+
+    // Mid-ground mineral azurite-ink crags with dark ridge brushstrokes & pine tufts
+    if v > ridge_mid {
+        let depth = ((v - ridge_mid) / 0.22).clamp(0.0, 1.0);
+        let crest_edge = ((v - ridge_mid) / 0.014).clamp(0.0, 1.0);
+        let valley_mist =
+            ((v - (ridge_mid + 0.11)) / 0.15).clamp(0.0, 1.0) * (0.60 + 0.40 * mist_band);
+        let ink = (0.28 + depth * 0.24 + (crag_tex - 0.5) * 0.18).clamp(0.16, 0.70);
+        let mid_col = Vec3::new(ink * 0.84, ink * 0.95, ink * 0.90);
+        let alpha = crest_edge * (1.0 - valley_mist * 0.68) * 0.88;
+        col = col.lerp(mid_col, alpha);
+    }
+
+    // Calm reflective river valley band across lower quarter (`v in 0.74..0.88`)
+    let river_y = 0.79 + (u * 3.2).sin() * 0.025;
+    let river_dist = (v - river_y).abs();
+    if river_dist < 0.075 {
+        let river_w = (1.0 - river_dist / 0.075).powf(1.4) * 0.58;
+        let ripple = (tile_noise(u * 3.5, v * 14.0, 16) - 0.5) * 0.05;
+        let water_col = Vec3::new(0.76 + ripple, 0.79 + ripple, 0.74 + ripple);
+        col = col.lerp(water_col, river_w);
+    }
+
+    // Near foreground sumi-ink rocky bank & windswept pine clusters (left & right corners)
+    let bank_mask = ((u - 0.5).abs() * 1.45).clamp(0.0, 1.0);
+    let near_y = ridge_near + (1.0 - bank_mask) * 0.16;
+    if v > near_y {
+        let depth = ((v - near_y) / 0.16).clamp(0.0, 1.0);
+        let crest_edge = ((v - near_y) / 0.012).clamp(0.0, 1.0);
+        let ink = (0.14 + depth * 0.14 + (crag_tex - 0.5) * 0.14).clamp(0.08, 0.36);
+        let near_col = Vec3::new(ink * 0.92, ink * 1.02, ink * 0.94);
+        col = col.lerp(near_col, crest_edge * 0.92);
+    }
+
+    // 4. Delicate vertical ink calligraphy inscription + small square cinnabar chop seal (`朱文印`)
+    if (0.835..=0.895).contains(&u) && (0.125..=0.285).contains(&v) {
+        let col_idx = ((u - 0.835) / 0.024).floor();
+        let lx = ((u - 0.835) / 0.024).fract();
+        let stroke = fbm_tile(u * 14.0 + col_idx * 0.37, v * 28.0, 8);
+        if (0.28..=0.72).contains(&lx) && stroke > 0.58 {
+            col = col.lerp(Vec3::new(0.16, 0.15, 0.14), 0.72);
+        }
+    }
+    if (0.855..=0.888).contains(&u) && (0.300..=0.336).contains(&v) {
+        let su = (u - 0.855) / 0.033;
+        let sv = (v - 0.300) / 0.036;
+        let border = !(0.14..=0.86).contains(&su) || !(0.14..=0.86).contains(&sv);
+        let glyph = tile_noise(su, sv, 5) > 0.52;
+        if border || glyph {
+            col = col.lerp(Vec3::new(0.68, 0.19, 0.15), 0.86);
+        }
+    }
+
+    rgba(col.x, col.y, col.z, 1.0)
 }
 
 fn polar(x: u32, y: u32, s: u32) -> (f32, f32) {
@@ -3058,5 +3288,168 @@ mod tests {
         let water_n = pbr_fallback::synthesize_water_normal_image();
         let wext = water_n.texture_descriptor.size;
         assert!(wext.width.is_power_of_two() && wext.height.is_power_of_two());
+    }
+
+    #[test]
+    fn w11_song_material_factory_binds_pbr_maps_and_no_mold_bands() {
+        let mut images = Assets::<Image>::default();
+        let mut materials = Assets::<StandardMaterial>::default();
+        let mut make_triple = |name: &str| {
+            let synth = pbr_fallback::synthesize_pbr_triple(name, ImageAddressMode::Repeat);
+            PbrTriple {
+                diffuse: images.add(synth.diffuse),
+                normal: images.add(synth.normal),
+                arm: images.add(synth.arm),
+                diffuse_from_server: false,
+                normal_from_server: false,
+                arm_from_server: false,
+            }
+        };
+        let plaster_wall = make_triple("auditorium-plaster");
+        let oak_timber = make_triple("oak-timber");
+        let aged_wood = make_triple("aged-wood");
+        let limestone = make_triple("limestone");
+        let celadon_glaze = make_triple("celadon-glaze");
+        let char_song_brocade = make_triple("char_song_brocade");
+        let door_timber = make_triple("door-timber");
+        let brass = make_triple("song_verdigris_bronze");
+        let dirt = make_triple("dirt");
+        let linen_fabric = make_triple("linen-fabric");
+        let bare_steel = make_triple("song_forged_steel");
+        let ink_screen = images.add(make_clamped(PROC_TEX_INK_SCREEN_SIZE, ink_screen_px));
+
+        let factory = SongMaterialFactory {
+            timber: SongMaterialFactory::tinted(
+                &oak_timber,
+                &mut materials,
+                Color::srgb(0.54, 0.37, 0.24),
+                0.68,
+                0.02,
+            ),
+            warm_interior_plaster: SongMaterialFactory::tinted(
+                &plaster_wall,
+                &mut materials,
+                Color::srgb(0.87, 0.84, 0.77),
+                0.86,
+                0.0,
+            ),
+            dark_wainscoting: SongMaterialFactory::tinted(
+                &aged_wood,
+                &mut materials,
+                Color::srgb(0.36, 0.25, 0.17),
+                0.62,
+                0.03,
+            ),
+            granite_stone: SongMaterialFactory::tinted(
+                &limestone,
+                &mut materials,
+                Color::srgb(0.62, 0.61, 0.58),
+                0.82,
+                0.03,
+            ),
+            celadon_ceramic: SongMaterialFactory::tinted(
+                &celadon_glaze,
+                &mut materials,
+                Color::srgb(0.68, 0.78, 0.74),
+                0.34,
+                0.06,
+            ),
+            silk_brocade: SongMaterialFactory::tinted(
+                &char_song_brocade,
+                &mut materials,
+                Color::srgb(0.76, 0.72, 0.66),
+                0.64,
+                0.02,
+            ),
+            lacquer_wood: SongMaterialFactory::tinted(
+                &door_timber,
+                &mut materials,
+                Color::srgb(0.42, 0.21, 0.13),
+                0.48,
+                0.05,
+            ),
+            aged_bronze_iron: SongMaterialFactory::tinted(
+                &brass,
+                &mut materials,
+                Color::srgb(0.62, 0.49, 0.28),
+                0.38,
+                0.76,
+            ),
+            compacted_road_earth: SongMaterialFactory::tinted(
+                &dirt,
+                &mut materials,
+                Color::srgb(0.68, 0.61, 0.51),
+                0.90,
+                0.0,
+            ),
+            shanshui_ink_silk: materials.add(StandardMaterial {
+                base_color: Color::srgb(0.92, 0.89, 0.82),
+                base_color_texture: Some(ink_screen.clone()),
+                normal_map_texture: Some(linen_fabric.normal.clone()),
+                occlusion_texture: Some(linen_fabric.arm.clone()),
+                metallic_roughness_texture: Some(linen_fabric.arm.clone()),
+                perceptual_roughness: 0.78,
+                metallic: 0.0,
+                ..default()
+            }),
+            brushed_steel: SongMaterialFactory::tinted(
+                &bare_steel,
+                &mut materials,
+                Color::srgb(0.76, 0.79, 0.84),
+                0.28,
+                0.86,
+            ),
+        };
+
+        for (slot, handle) in factory.all_handles() {
+            let mat = materials.get(handle).expect("factory material must exist");
+            assert!(
+                mat.base_color_texture.is_some(),
+                "SongMaterialFactory::{slot} must bind base_color_texture"
+            );
+            assert!(
+                mat.normal_map_texture.is_some(),
+                "SongMaterialFactory::{slot} must bind normal_map_texture"
+            );
+            assert!(
+                mat.metallic_roughness_texture.is_some(),
+                "SongMaterialFactory::{slot} must bind metallic_roughness_texture"
+            );
+        }
+
+        // Verify clean warm interior plaster has zero green mold bands (green never dominates red)
+        let plaster_img = images.get(&plaster_wall.diffuse).expect("plaster diffuse");
+        let pdata = plaster_img.data.as_ref().expect("plaster bytes");
+        let mut mold_px = 0usize;
+        for chunk in pdata.chunks_exact(4) {
+            if chunk[1] > chunk[0].saturating_add(14) && chunk[1] > chunk[2].saturating_add(14) {
+                mold_px += 1;
+            }
+        }
+        assert_eq!(
+            mold_px, 0,
+            "warm_interior_plaster must have zero green mold-band pixels"
+        );
+
+        // Verify upgraded shanshui ink_screen_px has no giant red clipart disc at (0.73, 0.25)
+        let old_dot = ink_screen_px(
+            (0.73 * PROC_TEX_INK_SCREEN_SIZE as f32) as u32,
+            (0.25 * PROC_TEX_INK_SCREEN_SIZE as f32) as u32,
+            PROC_TEX_INK_SCREEN_SIZE,
+        );
+        assert!(
+            old_dot[0].saturating_sub(old_dot[2]) < 50,
+            "old red clipart sun dot at (0.73, 0.25) must be replaced by warm Xuan silk sky: {old_dot:?}"
+        );
+        // Verify authentic carved chop seal exists in upper-right inscription block
+        let chop_px = ink_screen_px(
+            (0.858 * PROC_TEX_INK_SCREEN_SIZE as f32) as u32,
+            (0.303 * PROC_TEX_INK_SCREEN_SIZE as f32) as u32,
+            PROC_TEX_INK_SCREEN_SIZE,
+        );
+        assert!(
+            chop_px[0] > chop_px[2].saturating_add(60),
+            "shanshui ink screen must include carved cinnabar chop seal: {chop_px:?}"
+        );
     }
 }

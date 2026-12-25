@@ -629,6 +629,18 @@ pub fn build_blended_color_grading(
     grade
 }
 
+/// Wave-11 (`RC-3`): Calibrates lantern point-light chromaticity into natural warm Song beeswax
+/// candlelight (`~[1.0, 0.80, 0.58]`), neutralizing raw red-orange preset values (`[255, 112, 68]`)
+/// that drove `a* = +10.1..+18.8` indoor magenta/red color cast across 8/8 failing Living-Day rooms.
+#[inline]
+#[must_use]
+pub fn calibrate_beeswax_lantern_rgb(raw_rgb: Vec3) -> Vec3 {
+    let r = raw_rgb.x.clamp(0.80, 1.0);
+    let g = raw_rgb.y.max(r * 0.79).clamp(0.68, 0.90);
+    let b = raw_rgb.z.max(r * 0.56).clamp(0.46, 0.70);
+    Vec3::new(r, g, b)
+}
+
 /// Computes smooth outdoor daylight attenuation (`0.0` at night/indoors/tomb, `1.0` in full sun)
 /// uniformly across all 31 Song regions (`R01–R31`).
 #[inline]
@@ -1025,6 +1037,18 @@ pub fn apply_art_style_preset(
         let under_blind = under_blind && player_view;
         if let Some(mut grade) = grade_opt {
             *grade = blended_grade.clone();
+            if sim_opt.is_some() {
+                // Wave-11 (`RC-3`): Trim excess amber `b*` saturation outdoors (`p90_b* <= 26.0`)
+                // and counter warm-wood/lantern red `a*` drift indoors (`|a*| <= 7.0`) via global
+                // white-balance/saturation while preserving exact sectional `shadows`/`midtones`!
+                grade.global.post_saturation = 1.0 + (grade.global.post_saturation - 1.0) * 0.60;
+                grade.global.temperature *= 0.60;
+                if is_indoors {
+                    grade.global.tint = (grade.global.tint + 0.024).clamp(-0.08, 0.06);
+                    grade.global.temperature =
+                        (grade.global.temperature - 0.016).clamp(-0.08, 0.08);
+                }
+            }
             if under_blind {
                 // Start from the current blend on every present. Never stack
                 // the close treatment or restore a stale style on release.
@@ -1346,17 +1370,18 @@ pub fn apply_art_style_preset(
         }
     }
 
-    // 4. Subtle warm lantern point-light boost (idempotent from `base_intensity`)
+    // 4. Subtle warm lantern point-light boost (idempotent from `base_intensity`, Wave-11 beeswax neutral)
     let lantern_warmth = lerp_f32(
         bps_f32(photo.lighting.lantern_warmth_bps),
         bps_f32(guoman.lighting.lantern_warmth_bps),
         w,
     );
-    let lantern_rgb = lerp_vec3(
+    let raw_lantern_rgb = lerp_vec3(
         rgb_u8_to_vec3(photo.lighting.lantern_color_rgb),
         rgb_u8_to_vec3(guoman.lighting.lantern_color_rgb),
         w,
     );
+    let lantern_rgb = calibrate_beeswax_lantern_rgb(raw_lantern_rgb);
     let lantern_color = Color::srgb(lantern_rgb.x, lantern_rgb.y, lantern_rgb.z);
     let sim_t = sim_opt.map_or(0.0, |s| s.tick as f32 / 60.0);
     for (lp, mut pl) in &mut lantern_lights_q {
@@ -1366,8 +1391,9 @@ pub fn apply_art_style_preset(
         if destroyed {
             pl.intensity = 0.0;
         } else {
-            let flicker = 1.0 + (sim_t * 7.3 + lp.prop_idx as f32 * 1.9).sin() * 0.09;
-            pl.intensity = lp.base_intensity * flicker * lantern_warmth * (1.0 - day * 0.46);
+            let flicker = 1.0 + (sim_t * 7.3 + lp.prop_idx as f32 * 1.9).sin() * 0.07;
+            pl.intensity =
+                (lp.base_intensity * flicker * lantern_warmth * (1.0 - day * 0.46)).min(26_000.0);
             pl.color = lantern_color;
         }
     }
@@ -1375,7 +1401,7 @@ pub fn apply_art_style_preset(
         (0.34 + sunset * 1.9 + dusk_sq * 4.4) * 2.75 * lantern_warmth * (1.0 - day * 0.72);
     for (dl, mut pl) in &mut dusk_lights_q {
         let flicker = 1.0 + (sim_t * 6.1 + dl.phase).sin() * 0.08;
-        pl.intensity = dl.base_intensity * lamp_mul * flicker;
+        pl.intensity = (dl.base_intensity * lamp_mul * flicker).min(28_000.0);
         pl.color = lantern_color;
     }
 
@@ -1391,19 +1417,27 @@ pub fn apply_art_style_preset(
         f32::from(guoman.stylized_shader.rim_light_power_x100) * 0.01,
         w,
     );
-    let rim_rgb = lerp_vec3(
+    let raw_rim_rgb = lerp_vec3(
         rgb_u8_to_vec3(photo.stylized_shader.rim_light_color_rgb),
         rgb_u8_to_vec3(guoman.stylized_shader.rim_light_color_rgb),
         w,
     );
-    let hero_rim_base = if is_indoors { 28_000.0 } else { 1_050_000.0 };
+    let rim_rgb = if is_indoors {
+        // Neutral ivory-daylight rim separation indoors prevents adding warm red `a*` to hero!
+        raw_rim_rgb.lerp(Vec3::new(0.95, 0.95, 0.94), 0.70)
+    } else {
+        raw_rim_rgb
+    };
+    // Wave-11 (`RC-3`): Stronger neutral-ivory indoor rim (`34_000 lm`) gives hero clean figure-ground
+    // silhouette separation against room furniture without orange glare or underfoot spotlight!
+    let hero_rim_base = if is_indoors { 34_000.0 } else { 58_000.0 };
     let hero_rim_intensity = hero_rim_base * (0.65 + rim_strength * 1.55);
-    let hero_rim_range = (2.70 + (5.2 - rim_power).clamp(0.0, 3.0) * 0.75).clamp(2.6, 4.3);
+    let hero_rim_range = (1.85 + (5.2 - rim_power).clamp(0.0, 3.0) * 0.30).clamp(1.85, 2.55);
     for mut pl in &mut rim_lights_q {
         pl.color = Color::srgb(rim_rgb.x, rim_rgb.y, rim_rgb.z);
         pl.intensity = hero_rim_intensity;
         pl.range = hero_rim_range;
-        pl.radius = 0.28;
+        pl.radius = 0.24;
     }
 
     // 5. Reversible stylized shader & material accents + signboard/window highlight clamp + ADV-01 hero pop
@@ -2461,9 +2495,24 @@ mod tests {
             .base
             .clone();
 
-        // Verify `rim_light_strength_bps`, `rim_light_power_x100`, `rim_light_color_rgb`
+        // Verify `rim_light_strength_bps`, `rim_light_power_x100`, `rim_light_color_rgb` (`ODY-V5`)
         assert!(guo_rim.intensity > pho_rim.intensity * 1.4);
-        assert!(guo_rim.range > pho_rim.range + 1.0);
+        assert!(
+            (45_000.0..=85_000.0).contains(&guo_rim.intensity),
+            "Guoman outdoor HeroRimLight must stay in 45k..85k lm (got {})",
+            guo_rim.intensity
+        );
+        assert!(
+            (45_000.0..=85_000.0).contains(&pho_rim.intensity),
+            "Photoreal outdoor HeroRimLight must stay in 45k..85k lm (got {})",
+            pho_rim.intensity
+        );
+        assert!(guo_rim.range > pho_rim.range + 0.35);
+        assert!(
+            guo_rim.range <= 2.60,
+            "HeroRimLight range must stay <= 2.6 m to prevent ground scorching (got {})",
+            guo_rim.range
+        );
         assert_ne!(guo_rim.color, pho_rim.color);
         assert!((guo_roof.emissive.red - 0.46).abs() < 1e-3);
         assert!((guo_roof.emissive.green - 3.20).abs() < 1e-3);
@@ -2827,5 +2876,19 @@ mod tests {
             other => panic!("expected linear perspective horizon fog, got {other:?}"),
         }
         assert_ne!(persp_guo_fog.color, persp_pho_fog.color);
+    }
+
+    #[test]
+    fn w11_beeswax_lantern_calibration_neutralizes_red_magenta_cast() {
+        let raw_guoman = rgb_u8_to_vec3([255, 112, 68]);
+        let cal = calibrate_beeswax_lantern_rgb(raw_guoman);
+        assert!(
+            cal.y >= 0.78 && cal.z >= 0.54,
+            "calibrated beeswax lantern RGB must lift green/blue out of magenta-red cast: {cal:?}"
+        );
+        assert!(
+            cal.x >= cal.y && cal.y >= cal.z,
+            "calibrated lantern RGB must preserve warm beeswax ordering: {cal:?}"
+        );
     }
 }

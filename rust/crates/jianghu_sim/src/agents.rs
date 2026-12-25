@@ -155,6 +155,8 @@ pub struct AgentStore {
     pub floor_level: Vec<u8>,
     /// Wave-7 (`L8`) active walkable cutaway building ID when indoors (`None` outdoors).
     pub active_building: Vec<Option<u16>>,
+    /// Wave-8 (`PARITY-1`) unified indoor flag (`active_building.is_some() || macro_interior_room_at.is_some()`).
+    pub is_indoors: Vec<bool>,
     /// Wave-7 (`L8`) active `CarriedPropKind as u8` held by living residents & physical logistics carriers.
     pub carried_prop: Vec<u8>,
     /// Wave-7 (`L8`) active `LiveActivityGoal as u8` for unified animation & HUD inspection.
@@ -220,6 +222,7 @@ impl AgentStore {
             elevation_mm: Vec::with_capacity(total),
             floor_level: Vec::with_capacity(total),
             active_building: Vec::with_capacity(total),
+            is_indoors: Vec::with_capacity(total),
             carried_prop: Vec::with_capacity(total),
             activity_goal: Vec::with_capacity(total),
             vel_x_mm: vec![0; total],
@@ -276,13 +279,15 @@ impl AgentStore {
             (-16_200, -4_800, false),
             (-18_400, -7_200, false),
             (-19_900, -3_900, false),
-            // Indoor winehouse bandits (inside 酒楼大堂 & 听竹雅间!)
-            (-6_100, -3_600, false),
-            (-3_200, -5_900, true), // Indoor Tavern Enforcer Captain!
-            (-7_400, -5_600, false),
-            (-4_100, -8_600, false),
-            (2_400, -4_400, false),
-            (3_800, -7_600, false),
+            // Wave-8 (`ODY-V8`): Relocated out of peaceful `清河酒楼` dining hall into the West
+            // Outpost bamboo ambush clearing (`>= 16 m` clear of `北坊净房` & `清河酒楼`, preserving
+            // exact actor count, indices, and `黑风铁面头目` captain slot!).
+            (-34_600, -16_200, false),
+            (-36_600, -17_800, true), // West Bamboo Ambush Captain: 黑风铁面头目
+            (-38_400, -16_600, false),
+            (-35_400, -19_400, false),
+            (-38_200, -19_600, false),
+            (-34_800, -14_800, false),
             // Northeast Stone Fortress garrison: 伏牛山寨 · 黑风堡
             (61_400, -54_200, false),
             (66_800, -54_400, false),
@@ -827,14 +832,15 @@ impl AgentStore {
         let z = self.rel_z_mm[idx];
         let prev_b = self.active_building[idx].map(|b| b as u8);
         let prev_floor = self.floor_level[idx];
+        let prev_elev = self.elevation_mm[idx];
         let cur_b = scene.building_containing(x, z).map(|b| b.id);
         self.active_building[idx] = cur_b.map(u16::from);
+        let terr_y = scene.terrain_height_at(x, z, prev_elev).0;
         if let Some(bid) = cur_b {
             let start_floor = if prev_b == Some(bid) { prev_floor } else { 0 };
             let (new_floor, stair_elev_mm, on_stair) =
                 scene.sample_stair_and_elevation(Some(bid), x, z, start_floor);
             self.floor_level[idx] = new_floor;
-            let terr_y = scene.ground_height_mm(x, z);
             self.elevation_mm[idx] = if new_floor > 0 || on_stair {
                 stair_elev_mm
             } else {
@@ -842,8 +848,9 @@ impl AgentStore {
             };
         } else {
             self.floor_level[idx] = 0;
-            self.elevation_mm[idx] = scene.ground_height_mm(x, z);
+            self.elevation_mm[idx] = terr_y;
         }
+        self.is_indoors[idx] = cur_b.is_some() || scene.macro_interior_room_at(x, z).is_some();
     }
 
     /// Client-facing 3D elevation accessor (`mm`).
@@ -862,6 +869,12 @@ impl AgentStore {
     #[inline]
     pub fn agent_active_building(&self, idx: usize) -> Option<u16> {
         self.active_building.get(idx).copied().flatten()
+    }
+
+    /// Wave-8 (`PARITY-1`): Unified indoor accessor (`core cutaway building || M102 macro interior`).
+    #[inline]
+    pub fn agent_is_indoors(&self, idx: usize) -> bool {
+        self.is_indoors.get(idx).copied().unwrap_or(false)
     }
 
     /// Client-facing unified carried-prop accessor for both living residents and physical carriers.
@@ -915,6 +928,7 @@ impl AgentStore {
         self.elevation_mm.push(0);
         self.floor_level.push(0);
         self.active_building.push(None);
+        self.is_indoors.push(false);
         self.carried_prop.push(0);
         self.activity_goal.push(0);
         self.home_x_mm.push(rel_x_mm);

@@ -3,21 +3,57 @@
 //! Ensures every item supply in Xingzhe Jianghu is logically grounded, mass-conserving,
 //! provenance-closed, and mapped cleanly to functional gameplay roles:
 //! - Layer 0: `12` Origin Biomes & Song Trade Corridors (with realistic transport lead days)
-//! - Layer 1: `24` Raw Materials (grams + Yuanfeng copper price)
+//! - Layer 1: `30` Raw Materials (grams + Yuanfeng copper price)
 //! - Layer 2: `10` Artisan Craft Stations
-//! - Layer 3: `24` Intermediate Substrates (strict 1..=2 raw-material BoM, mass-conserving)
-//! - Layer 4: `48` Finished Northern Song Supplies across `7` Domains
+//! - Layer 3: `30` Intermediate Substrates (strict 1..=2 raw-material BoM, mass-conserving)
+//! - Layer 4: `66` Finished Northern Song Supplies across `7` Domains
 //! - Layer 5: `8` Functional Gameplay Roles
 //!
 //! Includes checked non-aliasing `OntologySkuId` packing inspired by `<bevy-survival-lab>`
 //! Report 41 Stride 2 and machine-checked `verify_ontology_invariants()`.
 
 pub const ORIGIN_COUNT: usize = 12;
-pub const RAW_MATERIAL_COUNT: usize = 24;
+pub const RAW_MATERIAL_COUNT: usize = 30;
 pub const CRAFT_STATION_COUNT: usize = 10;
-pub const INTERMEDIATE_COUNT: usize = 24;
-pub const FINISHED_SUPPLY_COUNT: usize = 48;
+pub const INTERMEDIATE_COUNT: usize = 30;
+pub const FINISHED_SUPPLY_COUNT: usize = 66;
 pub const FUNCTIONAL_ROLE_COUNT: usize = 8;
+
+/// Wave-9 (`M117`) canonical Layer-1 Raw Material indices (`24..=29`) appended without renumbering `0..=23`.
+pub const RAW_MUGWORT_HERB: u8 = 24;
+pub const RAW_RAPESEED_KERNEL: u8 = 25;
+pub const RAW_SANDALWOOD_BARK: u8 = 26;
+pub const RAW_LAPIS_MINERAL: u8 = 27;
+pub const RAW_ZIGONG_BRINE_SALT: u8 = 28;
+pub const RAW_GINGER_PERILLA: u8 = 29;
+
+/// Wave-9 (`M117`) canonical Layer-3 Intermediate Substrate indices (`24..=29`) appended without renumbering `0..=23`.
+pub const INT_BAMBOO_PULP_SHEET: u8 = 24;
+pub const INT_MUGWORT_BATH_BLEND: u8 = 25;
+pub const INT_PRESSED_LAMP_OIL: u8 = 26;
+pub const INT_FRANKINCENSE_RESIN: u8 = 27;
+pub const INT_LAPIS_MINERAL_CAKE: u8 = 28;
+pub const INT_WELL_SALT_HERB_INFUSION: u8 = 29;
+
+/// Wave-9 (`M117`) canonical Layer-4 Finished Supply SKU indices (`48..=65`) appended without renumbering `0..=47`.
+pub const SKU_BAMBOO_PAPER: u8 = 48;
+pub const SKU_MUGWORT_BATH_HERBS: u8 = 49;
+pub const SKU_LAMP_OIL: u8 = 50;
+pub const SKU_TEMPLE_INCENSE: u8 = 51;
+pub const SKU_SUMMER_SILK_GAUZE: u8 = 52;
+pub const SKU_WORK_TUNIC: u8 = 53;
+pub const SKU_BAMBOO_HAT: u8 = 54;
+pub const SKU_JINGDE_CELADON_CUP: u8 = 55;
+pub const SKU_SHU_BROCADE_PAPER: u8 = 56;
+pub const SKU_ZIGONG_WELL_SALT: u8 = 57;
+pub const SKU_LUOYANG_PEONY_INCENSE: u8 = 58;
+pub const SKU_YANGZHOU_LACQUER_BOX: u8 = 59;
+pub const SKU_MARITIME_FRANKINCENSE: u8 = 60;
+pub const SKU_DUNHUANG_LAPIS_PIGMENT: u8 = 61;
+pub const SKU_LUAN_BRICK_TEA: u8 = 62;
+pub const SKU_HUZHOU_BRUSH_INK: u8 = 63;
+pub const SKU_GINGER_TEA: u8 = 64;
+pub const SKU_COOL_PERILLA_DRINK: u8 = 65;
 
 /// Layer 0: Northern Song Origin Biomes & Trade Corridors.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -452,6 +488,55 @@ pub const RAW_MATERIALS: [RawMaterialSpec; RAW_MATERIAL_COUNT] = [
         unit_grams: 700,
         base_wen: 18,
     },
+    // --- Wave-9 (`M117`) Daily Civic & Regional Specialty Raw Materials (`24..=29`) ---
+    RawMaterialSpec {
+        id: 24,
+        code: "raw.mugwort_herb",
+        name_zh: "蕲州端午艾草",
+        origin: OriginCorridor::XishanHerbGorge,
+        unit_grams: 400,
+        base_wen: 20,
+    },
+    RawMaterialSpec {
+        id: 25,
+        code: "raw.rapeseed_kernel",
+        name_zh: "江南冬油菜籽",
+        origin: OriginCorridor::GrandCanalGrain,
+        unit_grams: 800,
+        base_wen: 19,
+    },
+    RawMaterialSpec {
+        id: 26,
+        code: "raw.sandalwood_bark",
+        name_zh: "番舶檀香乳香",
+        origin: OriginCorridor::NanhaiIncenseSea,
+        unit_grams: 320,
+        base_wen: 135,
+    },
+    RawMaterialSpec {
+        id: 27,
+        code: "raw.lapis_mineral",
+        name_zh: "西域青金矿石",
+        origin: OriginCorridor::QilianJadeSalt,
+        unit_grams: 420,
+        base_wen: 165,
+    },
+    RawMaterialSpec {
+        id: 28,
+        code: "raw.zigong_brine_salt",
+        name_zh: "巴蜀自贡卤盐",
+        origin: OriginCorridor::BashuLacquerSpice,
+        unit_grams: 900,
+        base_wen: 36,
+    },
+    RawMaterialSpec {
+        id: 29,
+        code: "raw.ginger_perilla",
+        name_zh: "太湖嫩姜紫苏",
+        origin: OriginCorridor::TaihuFisheryMarsh,
+        unit_grams: 600,
+        base_wen: 24,
+    },
 ];
 
 pub const INTERMEDIATES: [IntermediateSpec; INTERMEDIATE_COUNT] = [
@@ -670,6 +755,61 @@ pub const INTERMEDIATES: [IntermediateSpec; INTERMEDIATE_COUNT] = [
         raw_inputs: [(23, 2), (255, 0)],
         output_grams: 860,
         labor_min: 35,
+    },
+    // --- Wave-9 (`M117`) Daily Civic & Regional Specialty Intermediates (`24..=29`) ---
+    IntermediateSpec {
+        id: 24,
+        code: "int.bamboo_pulp_sheet",
+        name_zh: "天目嫩竹草纸浆",
+        station: CraftStation::WoodblockPress,
+        raw_inputs: [(5, 1), (19, 1)],
+        output_grams: 840,
+        labor_min: 35,
+    },
+    IntermediateSpec {
+        id: 25,
+        code: "int.mugwort_bath_blend",
+        name_zh: "艾草皂角浴药料",
+        station: CraftStation::ApothecaryCabinet,
+        raw_inputs: [(24, 2), (18, 1)],
+        output_grams: 960,
+        labor_min: 40,
+    },
+    IntermediateSpec {
+        id: 26,
+        code: "int.pressed_lamp_oil",
+        name_zh: "木榨清亮菜籽油",
+        station: CraftStation::LacquerDyeVats,
+        raw_inputs: [(25, 2), (255, 0)],
+        output_grams: 720,
+        labor_min: 45,
+    },
+    IntermediateSpec {
+        id: 27,
+        code: "int.frankincense_resin",
+        name_zh: "古方檀香乳香粉",
+        station: CraftStation::RougeIncenseLab,
+        raw_inputs: [(26, 1), (20, 1)],
+        output_grams: 460,
+        labor_min: 60,
+    },
+    IntermediateSpec {
+        id: 28,
+        code: "int.lapis_mineral_cake",
+        name_zh: "水飞青金岩彩锭",
+        station: CraftStation::JadeCarvingLathe,
+        raw_inputs: [(27, 1), (14, 1)],
+        output_grams: 580,
+        labor_min: 75,
+    },
+    IntermediateSpec {
+        id: 29,
+        code: "int.well_salt_herb_infusion",
+        name_zh: "井盐姜苏浓缩膏",
+        station: CraftStation::TeaRoastingPan,
+        raw_inputs: [(28, 1), (29, 1)],
+        output_grams: 980,
+        labor_min: 40,
     },
 ];
 
@@ -1305,6 +1445,241 @@ pub const FINISHED_SUPPLIES: [FinishedSupplySpec; FINISHED_SUPPLY_COUNT] = [
         secondary_role: FunctionalRole::TradeArbitrage,
         dignity_bps: 6100,
     },
+    // --- Wave-9 (`M117`) Daily Civic, Household, Seasonal & Regional Specialty SKUs (`48..=65`) ---
+    FinishedSupplySpec {
+        id: 48,
+        code: "sup.bamboo_paper",
+        name_zh: "竹筹草纸",
+        domain: SupplyDomain::CosmeticsIncense,
+        station: CraftStation::WoodblockPress,
+        inter_inputs: [(24, 1), (255, 0)],
+        output_grams: 620,
+        base_value_wen: 28,
+        primary_role: FunctionalRole::FragranceCare,
+        secondary_role: FunctionalRole::TradeArbitrage,
+        dignity_bps: 5200,
+    },
+    FinishedSupplySpec {
+        id: 49,
+        code: "sup.mugwort_bath_herbs",
+        name_zh: "艾草药浴包",
+        domain: SupplyDomain::MedicineAlchemy,
+        station: CraftStation::ApothecaryCabinet,
+        inter_inputs: [(25, 1), (255, 0)],
+        output_grams: 580,
+        base_value_wen: 72,
+        primary_role: FunctionalRole::FragranceCare,
+        secondary_role: FunctionalRole::MedicalRecovery,
+        dignity_bps: 7400,
+    },
+    FinishedSupplySpec {
+        id: 50,
+        code: "sup.lamp_oil",
+        name_zh: "菜籽灯油",
+        domain: SupplyDomain::MartialTravelGear,
+        station: CraftStation::LacquerDyeVats,
+        inter_inputs: [(26, 1), (5, 1)],
+        output_grams: 1240,
+        base_value_wen: 64,
+        primary_role: FunctionalRole::Sustenance,
+        secondary_role: FunctionalRole::TradeArbitrage,
+        dignity_bps: 5600,
+    },
+    FinishedSupplySpec {
+        id: 51,
+        code: "sup.temple_incense",
+        name_zh: "线香檀炷",
+        domain: SupplyDomain::CosmeticsIncense,
+        station: CraftStation::RougeIncenseLab,
+        inter_inputs: [(27, 1), (9, 1)],
+        output_grams: 480,
+        base_value_wen: 145,
+        primary_role: FunctionalRole::FragranceCare,
+        secondary_role: FunctionalRole::CeremonialGift,
+        dignity_bps: 8600,
+    },
+    FinishedSupplySpec {
+        id: 52,
+        code: "sup.summer_silk_gauze",
+        name_zh: "蝉翼暑纱衣",
+        domain: SupplyDomain::CoutureGarment,
+        station: CraftStation::SilkBrocadeLoom,
+        inter_inputs: [(2, 1), (0, 1)],
+        output_grams: 520,
+        base_value_wen: 540,
+        primary_role: FunctionalRole::CoutureDignity,
+        secondary_role: FunctionalRole::FragranceCare,
+        dignity_bps: 9300,
+    },
+    FinishedSupplySpec {
+        id: 53,
+        code: "sup.work_tunic",
+        name_zh: "青布短打工衣",
+        domain: SupplyDomain::CoutureGarment,
+        station: CraftStation::SilkBrocadeLoom,
+        inter_inputs: [(3, 1), (255, 0)],
+        output_grams: 680,
+        base_value_wen: 128,
+        primary_role: FunctionalRole::CoutureDignity,
+        secondary_role: FunctionalRole::TradeArbitrage,
+        dignity_bps: 6400,
+    },
+    FinishedSupplySpec {
+        id: 54,
+        code: "sup.bamboo_hat",
+        name_zh: "斗笠竹笠",
+        domain: SupplyDomain::MartialTravelGear,
+        station: CraftStation::WoodblockPress,
+        inter_inputs: [(9, 1), (24, 1)],
+        output_grams: 560,
+        base_value_wen: 86,
+        primary_role: FunctionalRole::MartialEdge,
+        secondary_role: FunctionalRole::CoutureDignity,
+        dignity_bps: 7200,
+    },
+    FinishedSupplySpec {
+        id: 55,
+        code: "sup.jingde_celadon_cup",
+        name_zh: "景德影青盏",
+        domain: SupplyDomain::CeramicCurioMusic,
+        station: CraftStation::DragonKiln,
+        inter_inputs: [(4, 1), (5, 1)],
+        output_grams: 760,
+        base_value_wen: 580,
+        primary_role: FunctionalRole::TradeArbitrage,
+        secondary_role: FunctionalRole::AcousticCulture,
+        dignity_bps: 9400,
+    },
+    FinishedSupplySpec {
+        id: 56,
+        code: "sup.shu_brocade_paper",
+        name_zh: "蜀锦交子纸",
+        domain: SupplyDomain::CeramicCurioMusic,
+        station: CraftStation::WoodblockPress,
+        inter_inputs: [(24, 1), (1, 1)],
+        output_grams: 640,
+        base_value_wen: 490,
+        primary_role: FunctionalRole::TradeArbitrage,
+        secondary_role: FunctionalRole::AcousticCulture,
+        dignity_bps: 8800,
+    },
+    FinishedSupplySpec {
+        id: 57,
+        code: "sup.zigong_well_salt",
+        name_zh: "自贡井雪盐",
+        domain: SupplyDomain::GastronomyBanquet,
+        station: CraftStation::ImperialWokHearth,
+        inter_inputs: [(29, 1), (255, 0)],
+        output_grams: 820,
+        base_value_wen: 118,
+        primary_role: FunctionalRole::Sustenance,
+        secondary_role: FunctionalRole::TradeArbitrage,
+        dignity_bps: 6100,
+    },
+    FinishedSupplySpec {
+        id: 58,
+        code: "sup.luoyang_peony_incense",
+        name_zh: "洛阳牡丹香",
+        domain: SupplyDomain::CosmeticsIncense,
+        station: CraftStation::RougeIncenseLab,
+        inter_inputs: [(11, 1), (27, 1)],
+        output_grams: 420,
+        base_value_wen: 780,
+        primary_role: FunctionalRole::FragranceCare,
+        secondary_role: FunctionalRole::CeremonialGift,
+        dignity_bps: 9500,
+    },
+    FinishedSupplySpec {
+        id: 59,
+        code: "sup.yangzhou_lacquer_box",
+        name_zh: "扬州漆食匣",
+        domain: SupplyDomain::CeramicCurioMusic,
+        station: CraftStation::LacquerDyeVats,
+        inter_inputs: [(16, 1), (26, 1)],
+        output_grams: 1080,
+        base_value_wen: 690,
+        primary_role: FunctionalRole::CeremonialGift,
+        secondary_role: FunctionalRole::TradeArbitrage,
+        dignity_bps: 9100,
+    },
+    FinishedSupplySpec {
+        id: 60,
+        code: "sup.maritime_frankincense",
+        name_zh: "番舶乳香珠",
+        domain: SupplyDomain::CosmeticsIncense,
+        station: CraftStation::RougeIncenseLab,
+        inter_inputs: [(27, 1), (7, 1)],
+        output_grams: 380,
+        base_value_wen: 1120,
+        primary_role: FunctionalRole::TradeArbitrage,
+        secondary_role: FunctionalRole::FragranceCare,
+        dignity_bps: 9200,
+    },
+    FinishedSupplySpec {
+        id: 61,
+        code: "sup.dunhuang_lapis_pigment",
+        name_zh: "西域青金颜料",
+        domain: SupplyDomain::CeramicCurioMusic,
+        station: CraftStation::JadeCarvingLathe,
+        inter_inputs: [(28, 1), (5, 1)],
+        output_grams: 680,
+        base_value_wen: 1340,
+        primary_role: FunctionalRole::AcousticCulture,
+        secondary_role: FunctionalRole::TradeArbitrage,
+        dignity_bps: 9600,
+    },
+    FinishedSupplySpec {
+        id: 62,
+        code: "sup.luan_brick_tea",
+        name_zh: "六安瓜片砖茶",
+        domain: SupplyDomain::TeaWineBeverage,
+        station: CraftStation::TeaRoastingPan,
+        inter_inputs: [(8, 1), (24, 1)],
+        output_grams: 640,
+        base_value_wen: 420,
+        primary_role: FunctionalRole::Sustenance,
+        secondary_role: FunctionalRole::TradeArbitrage,
+        dignity_bps: 8500,
+    },
+    FinishedSupplySpec {
+        id: 63,
+        code: "sup.huzhou_brush_ink",
+        name_zh: "湖州紫毫笔墨",
+        domain: SupplyDomain::CeramicCurioMusic,
+        station: CraftStation::WoodblockPress,
+        inter_inputs: [(10, 1), (28, 1)],
+        output_grams: 540,
+        base_value_wen: 620,
+        primary_role: FunctionalRole::AcousticCulture,
+        secondary_role: FunctionalRole::CeremonialGift,
+        dignity_bps: 9400,
+    },
+    FinishedSupplySpec {
+        id: 64,
+        code: "sup.ginger_tea",
+        name_zh: "汴河驱寒姜茶",
+        domain: SupplyDomain::TeaWineBeverage,
+        station: CraftStation::TeaRoastingPan,
+        inter_inputs: [(29, 1), (8, 1)],
+        output_grams: 780,
+        base_value_wen: 58,
+        primary_role: FunctionalRole::Sustenance,
+        secondary_role: FunctionalRole::MedicalRecovery,
+        dignity_bps: 7100,
+    },
+    FinishedSupplySpec {
+        id: 65,
+        code: "sup.cool_perilla_drink",
+        name_zh: "紫苏冰饮冷元子",
+        domain: SupplyDomain::TeaWineBeverage,
+        station: CraftStation::ImperialWokHearth,
+        inter_inputs: [(29, 1), (23, 1)],
+        output_grams: 860,
+        base_value_wen: 62,
+        primary_role: FunctionalRole::Sustenance,
+        secondary_role: FunctionalRole::FragranceCare,
+        dignity_bps: 7900,
+    },
 ];
 
 /// Summary returned by `verify_ontology_invariants()`.
@@ -1453,6 +1828,17 @@ pub fn primary_origin_for_supply(supply_id: u8) -> OriginCorridor {
     RAW_MATERIALS[usize::from(raw_id).min(RAW_MATERIAL_COUNT - 1)].origin
 }
 
+/// Looks up a Layer-4 Finished Supply specification by its canonical `0..66` SKU index.
+#[inline]
+pub fn finished_supply_by_id(supply_id: u8) -> Option<&'static FinishedSupplySpec> {
+    FINISHED_SUPPLIES.get(usize::from(supply_id))
+}
+
+/// Looks up a Layer-4 Finished Supply specification by its stable dot-code (e.g. `"sup.bamboo_paper"`).
+pub fn finished_supply_by_code(code: &str) -> Option<&'static FinishedSupplySpec> {
+    FINISHED_SUPPLIES.iter().find(|s| s.code == code)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1462,10 +1848,10 @@ mod tests {
     fn song_item_ontology_dag_is_complete_orphan_free_and_mass_conserving() {
         let audit = verify_ontology_invariants().expect("ontology DAG invariants must hold");
         assert_eq!(audit.origins_used, 12);
-        assert_eq!(audit.raw_materials_used, 24);
+        assert_eq!(audit.raw_materials_used, 30);
         assert_eq!(audit.stations_used, 10);
-        assert_eq!(audit.intermediates_used, 24);
-        assert_eq!(audit.finished_supplies, 48);
+        assert_eq!(audit.intermediates_used, 30);
+        assert_eq!(audit.finished_supplies, 66);
         assert_eq!(audit.roles_used, 8);
         assert_eq!(audit.mass_violations, 0);
         assert_eq!(audit.provenance_gaps, 0);
@@ -1497,6 +1883,17 @@ mod tests {
                 );
             }
         }
+        assert_eq!(seen.len(), FINISHED_SUPPLY_COUNT * 5);
+        assert!(
+            OntologySkuId::try_pack(
+                SupplyDomain::CoutureGarment,
+                FINISHED_SUPPLY_COUNT as u8,
+                1,
+                OriginCorridor::JiangnanMulberry,
+                0
+            )
+            .is_none()
+        );
         assert!(
             OntologySkuId::try_pack(
                 SupplyDomain::CoutureGarment,
@@ -1516,6 +1913,130 @@ mod tests {
                 0
             )
             .is_none()
+        );
+    }
+
+    #[test]
+    fn w9_expanded_daily_civic_and_regional_skus_have_unique_codes_and_full_bom_provenance() {
+        let expected_w9: [(u8, &str, &str); 18] = [
+            (SKU_BAMBOO_PAPER, "sup.bamboo_paper", "竹筹草纸"),
+            (
+                SKU_MUGWORT_BATH_HERBS,
+                "sup.mugwort_bath_herbs",
+                "艾草药浴包",
+            ),
+            (SKU_LAMP_OIL, "sup.lamp_oil", "菜籽灯油"),
+            (SKU_TEMPLE_INCENSE, "sup.temple_incense", "线香檀炷"),
+            (SKU_SUMMER_SILK_GAUZE, "sup.summer_silk_gauze", "蝉翼暑纱衣"),
+            (SKU_WORK_TUNIC, "sup.work_tunic", "青布短打工衣"),
+            (SKU_BAMBOO_HAT, "sup.bamboo_hat", "斗笠竹笠"),
+            (
+                SKU_JINGDE_CELADON_CUP,
+                "sup.jingde_celadon_cup",
+                "景德影青盏",
+            ),
+            (SKU_SHU_BROCADE_PAPER, "sup.shu_brocade_paper", "蜀锦交子纸"),
+            (SKU_ZIGONG_WELL_SALT, "sup.zigong_well_salt", "自贡井雪盐"),
+            (
+                SKU_LUOYANG_PEONY_INCENSE,
+                "sup.luoyang_peony_incense",
+                "洛阳牡丹香",
+            ),
+            (
+                SKU_YANGZHOU_LACQUER_BOX,
+                "sup.yangzhou_lacquer_box",
+                "扬州漆食匣",
+            ),
+            (
+                SKU_MARITIME_FRANKINCENSE,
+                "sup.maritime_frankincense",
+                "番舶乳香珠",
+            ),
+            (
+                SKU_DUNHUANG_LAPIS_PIGMENT,
+                "sup.dunhuang_lapis_pigment",
+                "西域青金颜料",
+            ),
+            (SKU_LUAN_BRICK_TEA, "sup.luan_brick_tea", "六安瓜片砖茶"),
+            (SKU_HUZHOU_BRUSH_INK, "sup.huzhou_brush_ink", "湖州紫毫笔墨"),
+            (SKU_GINGER_TEA, "sup.ginger_tea", "汴河驱寒姜茶"),
+            (
+                SKU_COOL_PERILLA_DRINK,
+                "sup.cool_perilla_drink",
+                "紫苏冰饮冷元子",
+            ),
+        ];
+
+        let mut all_codes = HashSet::new();
+        for sup in &FINISHED_SUPPLIES {
+            assert!(
+                all_codes.insert(sup.code),
+                "duplicate finished supply code {}",
+                sup.code
+            );
+            assert!(sup.base_value_wen > 0);
+            assert!(sup.dignity_bps <= 10_000);
+        }
+        assert_eq!(all_codes.len(), 66);
+
+        let mut raw_codes = HashSet::new();
+        for raw in &RAW_MATERIALS {
+            assert!(
+                raw_codes.insert(raw.code),
+                "duplicate raw code {}",
+                raw.code
+            );
+        }
+        assert_eq!(raw_codes.len(), 30);
+
+        let mut inter_codes = HashSet::new();
+        for inter in &INTERMEDIATES {
+            assert!(
+                inter_codes.insert(inter.code),
+                "duplicate intermediate code {}",
+                inter.code
+            );
+        }
+        assert_eq!(inter_codes.len(), 30);
+
+        for (id, code, name_zh) in expected_w9 {
+            let spec = finished_supply_by_id(id).expect("W9 SKU id must exist");
+            assert_eq!(spec.id, id);
+            assert_eq!(spec.code, code);
+            assert_eq!(spec.name_zh, name_zh);
+            assert_eq!(finished_supply_by_code(code).map(|s| s.id), Some(id));
+            // Verify non-aliasing SKU packing and valid primary origin corridor
+            let origin = primary_origin_for_supply(id);
+            let packed = OntologySkuId::try_pack(spec.domain, id, 3, origin, u16::from(id) * 19)
+                .expect("W9 SKU must pack");
+            assert_eq!(packed.supply_idx(), id);
+            assert_eq!(packed.origin_raw(), origin as u8);
+        }
+
+        // Verify exact regional provenance on signature corridor specialties
+        assert_eq!(
+            primary_origin_for_supply(SKU_ZIGONG_WELL_SALT),
+            OriginCorridor::BashuLacquerSpice
+        );
+        assert_eq!(
+            primary_origin_for_supply(SKU_MARITIME_FRANKINCENSE),
+            OriginCorridor::NanhaiIncenseSea
+        );
+        assert_eq!(
+            primary_origin_for_supply(SKU_DUNHUANG_LAPIS_PIGMENT),
+            OriginCorridor::QilianJadeSalt
+        );
+        assert_eq!(
+            primary_origin_for_supply(SKU_MUGWORT_BATH_HERBS),
+            OriginCorridor::XishanHerbGorge
+        );
+        assert_eq!(
+            primary_origin_for_supply(SKU_LAMP_OIL),
+            OriginCorridor::GrandCanalGrain
+        );
+        assert_eq!(
+            primary_origin_for_supply(SKU_BAMBOO_PAPER),
+            OriginCorridor::WestLakeTeaBamboo
         );
     }
 }

@@ -1021,6 +1021,106 @@ impl CompactSongResident {
         }
     }
 
+    /// Wave-9 (`VAR-2`): Weather-, shichen-, and personality-aware 13-thinker discretionary steering
+    /// across all 40 `LiveActivityGoal`s (adding `PlayingGoChess`, `CalligraphyPainting`,
+    /// `PlayingMusic`, `BrowsingNightMarket`, `SummerCoolDrink`, `WinterHearthWarm`, and seasonal
+    /// `SummerGauze`/`WinterCloaks` apparel purchases!).
+    #[allow(clippy::too_many_arguments)]
+    pub const fn recommend_discretionary_goal_contextual(
+        decision: SongDesiringDecision,
+        leisure_bps: u16,
+        hygiene_bps: u16,
+        apparel_wear_bps: u16,
+        has_winter_cloak: bool,
+        has_summer_gauze: bool,
+        weather: crate::life_sim::AmbientWeather,
+        shichen: u8,
+        resident_id: u8,
+    ) -> crate::life_sim::LiveActivityGoal {
+        use crate::life_sim::{AmbientWeather, LiveActivityGoal};
+        if (matches!(weather, AmbientWeather::CrispColdWind) && !has_winter_cloak)
+            || (matches!(weather, AmbientWeather::SummerHeat) && !has_summer_gauze)
+            || apparel_wear_bps < 5_400
+        {
+            return LiveActivityGoal::ApparelPurchase;
+        }
+        if matches!(weather, AmbientWeather::SummerHeat)
+            && leisure_bps >= 4_600
+            && resident_id.is_multiple_of(3)
+        {
+            return LiveActivityGoal::SummerCoolDrink;
+        }
+        if matches!(weather, AmbientWeather::CrispColdWind)
+            && leisure_bps >= 4_600
+            && resident_id.is_multiple_of(3)
+        {
+            return LiveActivityGoal::WinterHearthWarm;
+        }
+        if shichen >= 7
+            && matches!(
+                decision.chosen,
+                SongAssemblageKind::MutualRecognitionFeast
+                    | SongAssemblageKind::PrestigeTrophyChase
+            )
+            && resident_id % 3 == 1
+        {
+            return LiveActivityGoal::BrowsingNightMarket;
+        }
+        match decision.chosen {
+            SongAssemblageKind::GuofengAestheticImmersion => {
+                if apparel_wear_bps < 6_800 {
+                    LiveActivityGoal::ApparelPurchase
+                } else {
+                    match resident_id % 3 {
+                        0 => LiveActivityGoal::CalligraphyPainting,
+                        1 => LiveActivityGoal::PlayingMusic,
+                        _ => LiveActivityGoal::WatchingTheater,
+                    }
+                }
+            }
+            SongAssemblageKind::CareOfTheSelfRest => {
+                if hygiene_bps < 6_200 {
+                    LiveActivityGoal::BathingWashing
+                } else if leisure_bps >= 5_800 {
+                    LiveActivityGoal::TempleWorship
+                } else if resident_id.is_multiple_of(2) {
+                    LiveActivityGoal::PlayingGoChess
+                } else {
+                    LiveActivityGoal::TeaContestSocial
+                }
+            }
+            SongAssemblageKind::MutualRecognitionFeast => match resident_id % 3 {
+                0 => LiveActivityGoal::PlayingGoChess,
+                1 => LiveActivityGoal::WatchingTheater,
+                _ => LiveActivityGoal::TeaContestSocial,
+            },
+            SongAssemblageKind::AmorFatiSelfOvercoming => {
+                if resident_id.is_multiple_of(2) {
+                    LiveActivityGoal::TempleWorship
+                } else {
+                    LiveActivityGoal::CalligraphyPainting
+                }
+            }
+            SongAssemblageKind::PrestigeTrophyChase => {
+                if apparel_wear_bps < 7_200 {
+                    LiveActivityGoal::ApparelPurchase
+                } else if resident_id.is_multiple_of(2) {
+                    LiveActivityGoal::PlayingMusic
+                } else {
+                    LiveActivityGoal::WatchingTheater
+                }
+            }
+            SongAssemblageKind::MatterShapingCraft => LiveActivityGoal::WorkingCraft,
+            SongAssemblageKind::RessentimentIntrigue => {
+                if resident_id.is_multiple_of(2) {
+                    LiveActivityGoal::PlayingGoChess
+                } else {
+                    LiveActivityGoal::TeaContestSocial
+                }
+            }
+        }
+    }
+
     pub fn hash_into(&self, h: &mut StateHasher) {
         h.u32(self.id)
             .i32(self.copper_wen)

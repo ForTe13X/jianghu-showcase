@@ -2039,6 +2039,8 @@ pub struct SimWorld {
     /// M86 Pure Fixed-Point `AEGIS` 4-Pass Joint Active-Set CBF Crowd Metrics & LOS Provenance.
     pub aegis_metrics: crate::aegis_crowd::AegisCrowdMetrics,
     pub sighting_ledger: crate::aegis_crowd::SightingProvenanceLedger,
+    /// Wave-10 (`M118`): Unified deterministic per-SKU interaction FX ring (`64` slots, Protagonist == NPC).
+    pub sku_fx_ring: crate::sku_fx::SkuInteractionFxRing,
     /// M89 Expanded Wuxia Menpai & Companion Squad Co-op AI (`林晚 / 苏书生 / 展捕头`).
     pub companion_squad: crate::companion_squad::CompanionSquadState,
     /// M90 Song Culinary Mastery (`神级庖厨`) Live Interactive 4-Stage Wok-Cooking & Tasting Loop.
@@ -2055,6 +2057,11 @@ pub struct SimWorld {
     pub story_ledger: StoryLedgerState,
     /// M49 Live Imperial Academy & Narrative Examination Runtime State.
     pub narrative_exam: NarrativeExam,
+    /// Wave-8 (`PARITY-2`): Unified 11-axis homeostatic protagonist needs (`0..=10_000` bps),
+    /// bidirectionally mirrored with `open_road.survival` and mutated via `execute_civic_action`.
+    pub player_needs: crate::character_kernel::CharacterNeeds,
+    /// Wave-8 (`PARITY-3`): Protagonist privacy-screened latrine stall handle (shared with NPCs).
+    pub player_reserved_latrine_stall: Option<u8>,
     /// B8 Long-Horizon Landmark Pinning & Pure-Integer Waypoint Pursuit State.
     pub horizon_nav: HorizonNavState,
     horizon_nav_vault_indices: Vec<usize>,
@@ -2254,6 +2261,9 @@ impl SimWorld {
             desiring_residents[idx].evaluate_desiring_grounded(&init_ctx)
         });
         let bounty_board = crate::bounty_board::BountyBoardState::new(&mut rng);
+        let open_road = crate::open_road::OpenRoadWorldState::new();
+        let player_needs =
+            crate::character_kernel::CharacterNeeds::from_travel_survival(&open_road.survival);
         let mut world = Self {
             tick: 0,
             rng,
@@ -2376,7 +2386,7 @@ impl SimWorld {
             substance_reactions_total: 0,
             active_tomb: ActiveTombState::new(seed, TombSiteId::QingheCrypt, 0, 1),
             society: crate::society::SongSocietyState::new(),
-            open_road: crate::open_road::OpenRoadWorldState::new(),
+            open_road,
             gastronomy,
             life_sim,
             counter: confection::Counter::default(),
@@ -2401,6 +2411,7 @@ impl SimWorld {
             citadel_raid: crate::citadel_raid::StormveilCitadelRaidState::new(),
             aegis_metrics: crate::aegis_crowd::AegisCrowdMetrics::default(),
             sighting_ledger: crate::aegis_crowd::SightingProvenanceLedger::new(),
+            sku_fx_ring: crate::sku_fx::SkuInteractionFxRing::new(),
             companion_squad: crate::companion_squad::CompanionSquadState::new(
                 start_x,
                 start_z,
@@ -2413,6 +2424,8 @@ impl SimWorld {
             outer_bosses_crypts: OuterBossCryptState::new(),
             story_ledger: StoryLedgerState::default(),
             narrative_exam: NarrativeExam::default(),
+            player_needs,
+            player_reserved_latrine_stall: None,
             horizon_nav: HorizonNavState::default(),
             horizon_nav_vault_indices: Vec::new(),
             horizon_nav_bridge_crossings: 0,
@@ -2431,6 +2444,12 @@ impl SimWorld {
         };
         world.open_road.sync_ground_elevations(&world.scene);
         world.place_market_residents();
+        world.companion_squad.constrain_with_scene(
+            &world.scene,
+            world.active_region,
+            world.player.floor_level,
+            world.player.elevation_mm,
+        );
         world.push_journal(MACRO_RUMORS[1].0, MACRO_RUMORS[1].1);
         world.push_journal(MACRO_RUMORS[0].0, MACRO_RUMORS[0].1);
         world
@@ -3631,6 +3650,12 @@ impl SimWorld {
                 &mut visitors,
                 true,
             );
+            self.companion_squad.constrain_with_scene(
+                &self.scene,
+                self.active_region,
+                self.player.floor_level,
+                self.player.elevation_mm,
+            );
         }
         // Keep boarded lantern-boat passenger glued smoothly to the cruising painted skiff deck!
         if let Some(b_idx) = self.festivals.boat_ride.boarded_boat_idx {
@@ -3713,7 +3738,9 @@ impl SimWorld {
             || self.player.active_building.is_some()
             || self.player.floor_level > 0
             || self.player.on_rooftop
-            || self.active_tomb.active_inside)
+            || self.active_tomb.active_inside
+            || self.outer_bosses_crypts.active_crypt_idx.is_some()
+            || self.festivals.boat_ride.boarded_boat_idx.is_some())
             && self.player.mounted_horse_idx.is_some()
         {
             self.player.mounted_horse_idx = None;
@@ -3884,6 +3911,28 @@ impl SimWorld {
         self.open_road.sync_ground_elevations(&self.scene);
         for (_cid, comm, qty) in self.open_road.drain_coach_deliveries() {
             self.supply_chain.ingest_coach_delivery(comm, qty);
+        }
+        // Wave-8 (`PARITY-2`): Bidirectional `player_needs` <-> `open_road.survival` mirror and
+        // shared 11-axis `step_character_needs` homeostatic drift every 30 ticks!
+        self.player_needs
+            .sync_from_travel_survival(&self.open_road.survival);
+        if self.tick > 0 && self.tick.is_multiple_of(30) {
+            let sleeping = self.player.active_activity == ActivityKind::Sleep;
+            let heavy_labor = self.player.action_ticks > 0
+                || self.player.dash_ticks > 0
+                || (moving_now && self.player.mounted_horse_idx.is_none());
+            crate::character_kernel::step_character_needs(
+                &mut self.player_needs,
+                self.life_sim.weather,
+                sleeping,
+                heavy_labor,
+                self.player.is_indoors,
+                self.tick,
+            );
+            // Keep `hunger`/`thirst`/`fatigue` strictly coupled to `open_road.survival` on passive
+            // ticks so existing 24-tick travel survival & confection reserve math never double-drains.
+            self.player_needs
+                .sync_from_travel_survival(&self.open_road.survival);
         }
 
         // --- Soul Sacrifice Offering Deck switching (always responsive, even mid-walk or tail recovery) ---
@@ -4518,6 +4567,7 @@ impl SimWorld {
 
         let prev_b = self.player.active_building;
         let prev_floor = self.player.floor_level;
+        let mut used_character_kernel = false;
         if self.active_tomb.active_inside {
             // M34 Seamless Subterranean PCG Tomb-City walkability, puzzles, traps, guards, boss & loot!
             if !self
@@ -4631,26 +4681,74 @@ impl SimWorld {
                 || airborne_now
                 || (self.player.active_building.is_none()
                     && self.player.elevation_mm >= cur_terrain_y + 1_200);
-            if recovered {
-                // No player stride or impulse along an invalid rescue segment.
-                (prev_x_mm, prev_z_mm) = (self.player.x_mm, self.player.z_mm);
-                approach_velocity = (0, 0);
-            } else if is_elevated_flight {
-                self.scene.resolve_airborne_collision(
-                    &mut self.player.x_mm,
-                    &mut self.player.z_mm,
-                    PLAYER_RADIUS_MM,
-                    self.player.elevation_mm,
+            let mut on_stair = false;
+            let terr_lbl: Option<&'static str>;
+            if !recovered && !is_elevated_flight {
+                // Wave-8 (`PARITY-1`): Grounded protagonist walking routes strictly through the
+                // single shared `step_character_body` kernel (core + M102 macro interiors + water
+                // guard + 3D storey/stairs/terrain + unified `is_indoors` + `MOT-01` post-collision Δs).
+                used_character_kernel = true;
+                let prev_anim_phase = self.player.anim_phase;
+                let update_gait =
+                    self.player.dash_ticks == 0 && self.player.action_ticks == 0 && !guarding;
+                let mut body = crate::character_kernel::CharacterBody {
+                    x_mm: self.player.x_mm,
+                    z_mm: self.player.z_mm,
+                    elevation_mm: self.player.elevation_mm,
+                    vx_mm: self.player.vel_x_mm,
+                    vz_mm: self.player.vel_z_mm,
+                    yaw_u16: self.player.yaw_u16,
+                    floor_level: self.player.floor_level,
+                    active_building: self.player.active_building,
+                    is_indoors: self.player.is_indoors,
+                    anim_state: self.player.anim_state,
+                    anim_phase: prev_anim_phase,
+                    radius_mm: PLAYER_RADIUS_MM,
+                };
+                let move_intent = crate::character_kernel::CharacterMoveIntent {
+                    desire_vx_mm: self.player.vel_x_mm,
+                    desire_vz_mm: self.player.vel_z_mm,
+                    target_yaw_u16: None,
+                    turn_cap_u16: 0,
+                    allow_smooth_door: crashing_door,
+                    enforce_water_guard: !jianghu_world::linan::SITE.contains(prev_x_mm, prev_z_mm),
+                    enforce_building_exclusion: false,
+                    position_pre_integrated: true,
+                    outer_region: Some(self.active_region),
+                    stride_phase_per_mm: 20,
+                    stride_phase_max_inc: 4_200,
+                    update_locomotion_gait: update_gait,
+                    run_speed_threshold_mm_s: 5_000,
+                };
+                let outcome = crate::character_kernel::step_character_body(
+                    &mut body,
+                    move_intent,
+                    &self.scene,
+                    (prev_x_mm, prev_z_mm),
                 );
-            } else {
-                if let Some(door_idx) = self.scene.resolve_circle_collision_at_floor(
-                    &mut self.player.x_mm,
-                    &mut self.player.z_mm,
-                    PLAYER_RADIUS_MM,
-                    crashing_door,
-                    self.player.floor_level,
-                    self.player.active_building,
-                ) && crashing_door
+                on_stair = outcome.on_stair;
+                terr_lbl = outcome.terrain_label;
+                self.player.x_mm = body.x_mm;
+                self.player.z_mm = body.z_mm;
+                self.player.vel_x_mm = body.vx_mm;
+                self.player.vel_z_mm = body.vz_mm;
+                self.player.active_building = body.active_building;
+                self.player.floor_level = body.floor_level;
+                self.player.is_indoors = body.is_indoors;
+                self.player.anim_state = body.anim_state;
+                self.player.anim_phase = body.anim_phase;
+                self.player.on_rooftop = false;
+                if body.active_building.is_some() || prev_elev_mm <= body.elevation_mm + 240 {
+                    self.player.elevation_mm = body.elevation_mm;
+                    self.player.vel_y_mm = 0;
+                    self.player.air_jumps_used = 0;
+                    self.player.jumped_from_ground = false;
+                } else {
+                    // Sheer cliff drop (`> 240 mm`): preserve elevation so airborne fall & coyote grace trigger cleanly!
+                    self.player.elevation_mm = prev_elev_mm;
+                }
+                if let Some(door_idx) = outcome.bumped_door
+                    && crashing_door
                 {
                     let yaw = self.player.yaw_u16;
                     self.damage_prop(door_idx, 120, yaw, false);
@@ -4671,6 +4769,7 @@ impl SimWorld {
                     self.push_log("飞身撞碎木门，直闯室内！", [0.96, 0.78, 0.42]);
                 }
                 if self.player.floor_level == 0 {
+                    let pre_extra = (self.player.x_mm, self.player.z_mm);
                     let mask = self.unlocked_gate_mask();
                     self.scene.resolve_maze_gate_collision_mask(
                         &mut self.player.x_mm,
@@ -4684,93 +4783,144 @@ impl SimWorld {
                         PLAYER_RADIUS_MM,
                         self.player.elevation_mm,
                     );
-                }
-            }
-
-            // --- Vertical Surface & Rooftop Landing Resolution ---
-            self.constrain_lake_motion(prev_x_mm, prev_z_mm);
-            let (terr_y, terr_lbl) = self.scene.terrain_height_at(
-                self.player.x_mm,
-                self.player.z_mm,
-                prev_elev_mm.max(self.player.elevation_mm),
-            );
-            let roof_hit = self.scene.rooftop_surface_at(
-                self.player.x_mm,
-                self.player.z_mm,
-                prev_elev_mm.max(self.player.elevation_mm),
-            );
-            let inside_low_bldg = !self.player.on_rooftop
-                && self.player.vel_y_mm == 0
-                && !airborne_now
-                && self
-                    .scene
-                    .building_containing(self.player.x_mm, self.player.z_mm)
-                    .is_some();
-
-            let mut on_stair = false;
-            if inside_low_bldg {
-                self.player.active_building = self
-                    .scene
-                    .building_containing(self.player.x_mm, self.player.z_mm)
-                    .map(|b| b.id);
-                let (new_floor, stair_elev_mm, st_flag) = self.scene.sample_stair_and_elevation(
-                    self.player.active_building,
-                    self.player.x_mm,
-                    self.player.z_mm,
-                    if prev_b == self.player.active_building {
-                        prev_floor
-                    } else {
-                        0
-                    },
-                );
-                on_stair = st_flag;
-                self.player.floor_level = new_floor;
-                self.player.elevation_mm = if new_floor > 0 || st_flag {
-                    stair_elev_mm
-                } else if let Some(bid) = self.player.active_building {
-                    self.scene.building_base_y_mm(bid).max(terr_y)
-                } else {
-                    terr_y
-                };
-                self.player.on_rooftop = false;
-            } else {
-                // Airborne, rooftop running, or mountain-climbing outdoor traversal
-                let (support_y, landed_roof) = match roof_hit {
-                    Some((_, ry, _)) if ry >= terr_y => (ry, true),
-                    _ => (terr_y, false),
-                };
-                // Snap threshold (`+ 240 mm`) stays strictly above the `airborne_now` threshold (`+ 220 mm`)
-                // so stepping off Hongqiao or sloped bridges never traps the player in a `(160, 220] mm` hover dead zone.
-                if self.player.vel_y_mm <= 0 && self.player.elevation_mm <= support_y + 240 {
-                    if self.player.elevation_mm < support_y || self.player.vel_y_mm < 0 {
-                        self.player.elevation_mm = support_y;
-                        self.player.vel_y_mm = 0;
-                        self.player.air_jumps_used = 0;
-                        self.player.jumped_from_ground = false;
-                    } else if self.player.vel_y_mm == 0 {
-                        // Smoothly walk down sloped roofs, mountain stairs & bridges
-                        self.player.elevation_mm = support_y;
-                    }
-                    self.player.on_rooftop = landed_roof;
-                    if landed_roof {
-                        self.player.active_building = None;
-                        self.player.floor_level = 0;
-                    } else {
-                        let b_opt = self
+                    self.constrain_lake_motion(prev_x_mm, prev_z_mm);
+                    if (self.player.x_mm, self.player.z_mm) != pre_extra {
+                        body.x_mm = self.player.x_mm;
+                        body.z_mm = self.player.z_mm;
+                        body.vx_mm = self.player.vel_x_mm;
+                        body.vz_mm = self.player.vel_z_mm;
+                        body.anim_phase = prev_anim_phase;
+                        let _ = body.apply_post_collision_gait(
+                            (prev_x_mm, prev_z_mm),
+                            (intended_x_mm, intended_z_mm),
+                            20,
+                            4_200,
+                            5_000,
+                            update_gait,
+                        );
+                        self.player.vel_x_mm = body.vx_mm;
+                        self.player.vel_z_mm = body.vz_mm;
+                        self.player.anim_state = body.anim_state;
+                        self.player.anim_phase = body.anim_phase;
+                        let (ty, _) = self.scene.terrain_height_at(
+                            self.player.x_mm,
+                            self.player.z_mm,
+                            prev_elev_mm.max(self.player.elevation_mm),
+                        );
+                        if self.player.active_building.is_none() && prev_elev_mm <= ty + 240 {
+                            self.player.elevation_mm = ty;
+                        }
+                        self.player.active_building = self
                             .scene
                             .building_containing(self.player.x_mm, self.player.z_mm)
                             .map(|b| b.id);
-                        self.player.active_building = b_opt;
-                        if b_opt.is_none() {
+                        self.player.is_indoors = self.player.active_building.is_some()
+                            || self
+                                .scene
+                                .macro_interior_room_at(self.player.x_mm, self.player.z_mm)
+                                .is_some();
+                    }
+                }
+            } else {
+                if recovered {
+                    // No player stride or impulse along an invalid rescue segment.
+                    (prev_x_mm, prev_z_mm) = (self.player.x_mm, self.player.z_mm);
+                    approach_velocity = (0, 0);
+                } else {
+                    self.scene.resolve_airborne_collision(
+                        &mut self.player.x_mm,
+                        &mut self.player.z_mm,
+                        PLAYER_RADIUS_MM,
+                        self.player.elevation_mm,
+                    );
+                }
+
+                // --- Vertical Surface & Rooftop Landing Resolution ---
+                self.constrain_lake_motion(prev_x_mm, prev_z_mm);
+                let (terr_y, tl) = self.scene.terrain_height_at(
+                    self.player.x_mm,
+                    self.player.z_mm,
+                    prev_elev_mm.max(self.player.elevation_mm),
+                );
+                terr_lbl = tl;
+                let roof_hit = self.scene.rooftop_surface_at(
+                    self.player.x_mm,
+                    self.player.z_mm,
+                    prev_elev_mm.max(self.player.elevation_mm),
+                );
+                let inside_low_bldg = !self.player.on_rooftop
+                    && self.player.vel_y_mm == 0
+                    && !airborne_now
+                    && self
+                        .scene
+                        .building_containing(self.player.x_mm, self.player.z_mm)
+                        .is_some();
+
+                if inside_low_bldg {
+                    self.player.active_building = self
+                        .scene
+                        .building_containing(self.player.x_mm, self.player.z_mm)
+                        .map(|b| b.id);
+                    let (new_floor, stair_elev_mm, st_flag) =
+                        self.scene.sample_stair_and_elevation(
+                            self.player.active_building,
+                            self.player.x_mm,
+                            self.player.z_mm,
+                            if prev_b == self.player.active_building {
+                                prev_floor
+                            } else {
+                                0
+                            },
+                        );
+                    on_stair = st_flag;
+                    self.player.floor_level = new_floor;
+                    self.player.elevation_mm = if new_floor > 0 || st_flag {
+                        stair_elev_mm
+                    } else if let Some(bid) = self.player.active_building {
+                        self.scene.building_base_y_mm(bid).max(terr_y)
+                    } else {
+                        terr_y
+                    };
+                    self.player.on_rooftop = false;
+                } else {
+                    // Airborne, rooftop running, or mountain-climbing outdoor traversal
+                    let (support_y, landed_roof) = match roof_hit {
+                        Some((_, ry, _)) if ry >= terr_y => (ry, true),
+                        _ => (terr_y, false),
+                    };
+                    // Snap threshold (`+ 240 mm`) stays strictly above the `airborne_now` threshold (`+ 220 mm`)
+                    // so stepping off Hongqiao or sloped bridges never traps the player in a `(160, 220] mm` hover dead zone.
+                    if self.player.vel_y_mm <= 0 && self.player.elevation_mm <= support_y + 240 {
+                        if self.player.elevation_mm < support_y || self.player.vel_y_mm < 0 {
+                            self.player.elevation_mm = support_y;
+                            self.player.vel_y_mm = 0;
+                            self.player.air_jumps_used = 0;
+                            self.player.jumped_from_ground = false;
+                        } else if self.player.vel_y_mm == 0 {
+                            // Smoothly walk down sloped roofs, mountain stairs & bridges
+                            self.player.elevation_mm = support_y;
+                        }
+                        self.player.on_rooftop = landed_roof;
+                        if landed_roof {
+                            self.player.active_building = None;
+                            self.player.floor_level = 0;
+                        } else {
+                            let b_opt = self
+                                .scene
+                                .building_containing(self.player.x_mm, self.player.z_mm)
+                                .map(|b| b.id);
+                            self.player.active_building = b_opt;
+                            if b_opt.is_none() {
+                                self.player.floor_level = 0;
+                            }
+                        }
+                    } else {
+                        // Actively soaring mid-air above rooftops/streets!
+                        self.player.on_rooftop = false;
+                        if self.player.elevation_mm > terr_y + 1_600 {
+                            self.player.active_building = None;
                             self.player.floor_level = 0;
                         }
-                    }
-                } else {
-                    // Actively soaring mid-air above rooftops/streets!
-                    self.player.on_rooftop = false;
-                    if self.player.elevation_mm > terr_y + 1_600 {
-                        self.player.active_building = None;
-                        self.player.floor_level = 0;
                     }
                 }
             }
@@ -4799,7 +4949,11 @@ impl SimWorld {
                 )
             };
             self.player.room_name_zh = room_zh;
-            self.player.is_indoors = indoors;
+            self.player.is_indoors = if used_character_kernel {
+                self.player.active_building.is_some() || macro_room_opt.is_some()
+            } else {
+                indoors
+            };
 
             // M33 / T1 / T4: Live warhorse mount sync, indoor/crypt dismount & ground_height_mm grounding
             if let Some(hi) = self.player.mounted_horse_idx {
@@ -4897,7 +5051,8 @@ impl SimWorld {
         }
         // M2 / MOT-01: Post-collision actual world displacement `Δs_mm` strictly governs
         // post-collision `vel_x_mm / vel_z_mm` and `player.anim_phase` (`0` stride advance when blocked!).
-        if !breached_window
+        if !used_character_kernel
+            && !breached_window
             && !self.festivals.west_pier.engaged()
             && self.festivals.boat_ride.boarded_boat_idx.is_none()
         {
@@ -5585,23 +5740,6 @@ impl SimWorld {
                     && linan::BOARDING.contains(p.x_mm, p.z_mm)))
     }
 
-    fn has_nearby_inn_bed(&self, room: Option<BuildingId>) -> bool {
-        let px = self.player.x_mm;
-        let pz = self.player.z_mm;
-        let r2 = 3_400i64 * 3_400i64;
-        self.scene.props.iter().any(|p| {
-            !p.is_destroyed
-                && p.kind == PropKind::InnBed
-                && p.building_id == room
-                && p.floor_level == self.player.floor_level
-                && {
-                    let dx = i64::from(p.x_mm - px);
-                    let dz = i64::from(p.z_mm - pz);
-                    dx * dx + dz * dz <= r2 && self.clear_reach(p.x_mm, p.z_mm)
-                }
-        })
-    }
-
     fn pull_lever(&mut self, i: usize) {
         let lv = self.scene.maze_levers[i];
         self.maze_levers_pulled |= 1u8 << lv.id;
@@ -5964,13 +6102,24 @@ impl SimWorld {
         true
     }
 
-    /// M15 Inn Lodging: pays `60 文`, advances solar calendar to dawn, restores full vitals,
+    /// M15 Inn Lodging: pays `60 文` (conserved into `SectorTreasuries` `Kitchen` + 2% `商税`),
+    /// advances solar calendar to dawn, restores vitals & `player_needs` (without magic hygiene!),
     /// grants `安枕养神` buff, respawns wild gather nodes & refreshes regional market prices.
     pub fn rest_at_inn(&mut self) -> bool {
-        if self.hero_build.copper_wen < interaction::LODGING {
+        if !self.supply_chain.treasuries.collect_revenue(
+            &mut self.hero_build.copper_wen,
+            crate::supply_chain::SectorKind::Kitchen,
+            interaction::LODGING,
+            200,
+        ) {
             return false;
         }
-        self.hero_build.copper_wen -= interaction::LODGING;
+        self.player_needs
+            .sync_from_travel_survival(&self.open_road.survival);
+        self.player_needs.fatigue_bps = self.player_needs.fatigue_bps.saturating_sub(2_600);
+        self.player_needs.stress_bps = self.player_needs.stress_bps.saturating_sub(800);
+        self.player_needs
+            .mirror_to_travel_survival(&mut self.open_road.survival);
         self.hero_build.pantry.lodging_nights =
             self.hero_build.pantry.lodging_nights.saturating_add(1);
         self.hero_build.pantry.rest_buff_ticks = 4_800;
@@ -6006,6 +6155,211 @@ impl SimWorld {
             [0.96, 0.86, 0.56],
         );
         true
+    }
+
+    /// Wave-8 (`PARITY-3`): Executes any unified [`crate::character_kernel::CivicActionKind`]
+    /// for the Protagonist through the EXACT same `execute_civic_action` transaction executor,
+    /// stock ledgers, privacy-stall occupancy, and conserved `SectorTreasuries` as NPCs.
+    pub fn execute_player_civic_action(
+        &mut self,
+        action: crate::character_kernel::CivicActionKind,
+        venue_id: Option<crate::supply_chain::SupplyVenueId>,
+        dish_id: u8,
+    ) -> crate::character_kernel::CivicActionOutcome {
+        use crate::character_kernel::{
+            CivicActionKind, CivicActionStatus, CivicActorMut, execute_civic_action,
+        };
+        // Pull any recent travel-survival changes into `player_needs` before mutating.
+        self.player_needs
+            .sync_from_travel_survival(&self.open_road.survival);
+        let outcome = execute_civic_action(
+            action,
+            CivicActorMut {
+                needs: &mut self.player_needs,
+                purse_wen: &mut self.hero_build.copper_wen,
+                reserved_latrine_stall: &mut self.player_reserved_latrine_stall,
+                is_protagonist: true,
+            },
+            venue_id,
+            &mut self.supply_chain,
+            &mut self.gastronomy,
+            dish_id,
+        );
+        if outcome.succeeded() {
+            // Remit Song 2% commercial tax on `EatMeal` identically to `life_sim.rs`.
+            if action == CivicActionKind::EatMeal && outcome.copper_paid_wen > 0 {
+                let tax = crate::life_sim::food_tax(outcome.copper_paid_wen)
+                    .min(self.gastronomy.guild_kitchen_copper);
+                self.gastronomy.guild_kitchen_copper -= tax;
+                self.life_sim.yamen_tax_treasury_wen =
+                    self.life_sim.yamen_tax_treasury_wen.saturating_add(tax);
+                self.life_sim.total_meals_bought_live =
+                    self.life_sim.total_meals_bought_live.saturating_add(1);
+                self.life_sim.total_copper_spent_on_food = self
+                    .life_sim
+                    .total_copper_spent_on_food
+                    .saturating_add(u64::from(outcome.copper_paid_wen));
+            }
+            // Mirror `player_needs` relief back into `open_road.survival` bidirectionally.
+            self.player_needs
+                .mirror_to_travel_survival(&mut self.open_road.survival);
+            // Wave-10 (`M118`): Emit unified per-SKU interaction FX event for Protagonist (`PARITY-3`)!
+            let (sku_id, commodity, dish_out, profile) = crate::sku_fx::resolve_civic_sku_fx(
+                action,
+                Some(&outcome),
+                outcome.commodity_used,
+                outcome
+                    .dish_served
+                    .or(if action == CivicActionKind::EatMeal {
+                        Some(dish_id)
+                    } else {
+                        None
+                    }),
+            );
+            self.sku_fx_ring.push(crate::sku_fx::SkuInteractionFxEvent {
+                seq: 0,
+                tick: self.tick as u32,
+                actor_kind: crate::sku_fx::SkuFxActorKind::Protagonist,
+                actor_agent_idx: None,
+                region: self.active_region,
+                x_mm: self.player.x_mm,
+                y_mm: self.player.elevation_mm,
+                z_mm: self.player.z_mm,
+                yaw_u16: self.player.yaw_u16,
+                floor_level: self.player.floor_level,
+                action,
+                ontology_sku_id: sku_id,
+                commodity,
+                dish_id: dish_out,
+                profile,
+            });
+            self.player.interact_anim_ticks = profile.duration_ticks.clamp(22, 60) as u8;
+            match action {
+                CivicActionKind::BatheInTub
+                | CivicActionKind::WatchPerformance
+                | CivicActionKind::BuyApparel
+                | CivicActionKind::ClinicTreatment
+                | CivicActionKind::EatMeal
+                | CivicActionKind::TradeAtCounter
+                | CivicActionKind::OfferIncense
+                | CivicActionKind::BuyHouseholdSku => {
+                    self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.78);
+                }
+                CivicActionKind::SleepOnBed => {
+                    self.hero_build.pantry.lodging_nights =
+                        self.hero_build.pantry.lodging_nights.saturating_add(1);
+                    self.hero_build.pantry.rest_buff_ticks =
+                        self.hero_build.pantry.rest_buff_ticks.max(3_600);
+                    self.recompute_hero_stats();
+                    self.player.hp = self.player.max_hp;
+                    self.player.qi_x10 = self.player.max_qi_x10;
+                    self.emit_audio(SimAudioKind::InnRestChime, 0.0, 0.78);
+                }
+                _ => {
+                    self.emit_audio(SimAudioKind::SocialChime, 0.0, 0.72);
+                }
+            }
+            let detail = if outcome.copper_paid_wen > 0 {
+                format!(
+                    "【{}】{}（-{}文 · 囊余 {}文）",
+                    action.label_zh(),
+                    outcome.summary_zh,
+                    outcome.copper_paid_wen,
+                    self.hero_build.copper_wen
+                )
+            } else if outcome.copper_earned_wen > 0 {
+                format!(
+                    "【{}】{}（+{}文 · 囊余 {}文）",
+                    action.label_zh(),
+                    outcome.summary_zh,
+                    outcome.copper_earned_wen,
+                    self.hero_build.copper_wen
+                )
+            } else {
+                format!("【{}】{}", action.label_zh(), outcome.summary_zh)
+            };
+            self.push_log(detail, [0.84, 0.92, 0.72]);
+        } else {
+            let reason = match outcome.status {
+                CivicActionStatus::InsufficientCopper { required_wen } => format!(
+                    "【{}】{}（需{}文，还差{}文）",
+                    action.label_zh(),
+                    outcome.summary_zh,
+                    required_wen,
+                    required_wen.saturating_sub(self.hero_build.copper_wen)
+                ),
+                _ => format!("【{}】{}", action.label_zh(), outcome.summary_zh),
+            };
+            self.push_log(reason, [0.98, 0.64, 0.36]);
+        }
+        outcome
+    }
+
+    /// Wave-8 (`PARITY-2`) / Wave-11 (`V6`): Unified oiled-paper umbrella gate for the Protagonist
+    /// driven strictly by active precipitation (`precip_bps >= 1_500`, NEVER slow-drying wetness!).
+    #[inline]
+    pub fn player_should_hold_umbrella(&self) -> bool {
+        let active_goal = match self.player.active_activity {
+            ActivityKind::Sleep => Some(crate::life_sim::LiveActivityGoal::SleepingIndoors),
+            _ => None,
+        };
+        crate::character_kernel::CharacterWeatherGear::should_hold_umbrella(
+            self.player.is_indoors,
+            self.active_tomb.active_inside || self.outer_bosses_crypts.active_crypt_idx.is_some(),
+            self.player.mounted_horse_idx.is_some(),
+            self.weather.precip_bps,
+            active_goal,
+        )
+    }
+
+    /// Wave-8 (`PARITY-2`) / Wave-11 (`V6`): Unified oiled-paper umbrella gate for any Tier-0 NPC.
+    #[inline]
+    pub fn agent_should_hold_umbrella(&self, idx: usize) -> bool {
+        if idx >= self.agents.tier0_count {
+            return false;
+        }
+        let goal = self
+            .life_sim
+            .resident_for_agent(idx)
+            .map(|r| r.goal)
+            .or_else(|| Some(self.agents.agent_activity_goal(idx)));
+        crate::character_kernel::CharacterWeatherGear::should_hold_umbrella(
+            self.agents.agent_is_indoors(idx),
+            false,
+            false,
+            self.weather.precip_bps,
+            goal,
+        )
+    }
+
+    /// Wave-8 (`PARITY-2`) / Wave-11 (`V6`): Unified oiled-paper umbrella gate for Companions (`0..3`).
+    #[inline]
+    pub fn companion_should_hold_umbrella(&self, idx: usize) -> bool {
+        let Some(m) = self.companion_squad.members.get(idx) else {
+            return false;
+        };
+        crate::character_kernel::CharacterWeatherGear::should_hold_umbrella(
+            m.is_indoors,
+            self.active_tomb.active_inside || self.outer_bosses_crypts.active_crypt_idx.is_some(),
+            false,
+            self.weather.precip_bps,
+            None,
+        )
+    }
+
+    /// Wave-8 (`PARITY-2`) / Wave-11 (`V6`): Unified oiled-paper umbrella gate for 132 Outer Citizens.
+    #[inline]
+    pub fn outer_citizen_should_hold_umbrella(&self, idx: usize) -> bool {
+        let Some(c) = self.life_sim.regional_citizens.get(idx) else {
+            return false;
+        };
+        crate::character_kernel::CharacterWeatherGear::should_hold_umbrella(
+            c.is_indoors,
+            false,
+            false,
+            self.weather.precip_bps,
+            Some(c.goal),
+        )
     }
 
     /// M15 Regional Market Economy: sells 1 unit of `kind` at the local region's arbitrage rate.
@@ -6142,6 +6496,12 @@ impl SimWorld {
         if let Some(party) = arrival {
             self.place_arrivals(party);
         }
+        self.companion_squad.constrain_with_scene(
+            &self.scene,
+            self.active_region,
+            self.player.floor_level,
+            self.player.elevation_mm,
+        );
         // Scenic travel consumes ~1 shichen of solar time
         let next_solar = u32::from(self.solar_hour_bps) + 750;
         if next_solar >= 10_000 {
@@ -7431,8 +7791,9 @@ impl SimWorld {
             || self.player.on_rooftop
             || self.active_tomb.active_inside
             || self.outer_bosses_crypts.active_crypt_idx.is_some()
+            || self.festivals.boat_ride.boarded_boat_idx.is_some()
         {
-            self.push_log("室内、楼阁、地宫或屋脊无法纵马！", [0.90, 0.62, 0.44]);
+            self.push_log("室内、楼阁、地宫、画舫或屋脊无法纵马！", [0.90, 0.62, 0.44]);
             return false;
         }
         let px = self.player.x_mm;
@@ -10201,8 +10562,12 @@ impl SimWorld {
             }
             ActivityKind::Purchased => {
                 let cost = 120u32;
-                if self.hero_build.copper_wen >= cost {
-                    self.hero_build.copper_wen -= cost;
+                if self.supply_chain.treasuries.collect_revenue(
+                    &mut self.hero_build.copper_wen,
+                    crate::supply_chain::SectorKind::Kitchen,
+                    cost,
+                    200,
+                ) {
                     self.hero_build.pantry.add(MaterialKind::HoneyPeach, 2);
                     self.hero_build.pantry.add(MaterialKind::LongjingTea, 1);
                     let loot_rng = self.rng.stream(RngStreamId::Loot);
@@ -12503,12 +12868,14 @@ impl SimWorld {
                     self.agents.ai_state[i] = AI_PATROL;
                 }
             } else if let Some(c_pos) = self.porter_carriers.iter().position(|c| c.agent_idx == i) {
-                // Wave-7 (`L5`/`L8`): Real physical `LogisticsJobBoard` door-to-door carrier!
-                let (cvx, cvz) = self.npc_nav.step_single_carrier(
+                // Wave-7 (`L5`/`L8`) / Wave-10 (`M118`): Real physical `LogisticsJobBoard` door-to-door
+                // carrier with weighted A*, 5-ray whiskers, non-oscillating detour & SKU FX ring!
+                let (cvx, cvz) = self.npc_nav.step_single_carrier_with_fx(
                     &mut self.porter_carriers[c_pos],
                     &mut self.agents,
                     &mut self.supply_chain,
                     &self.scene,
+                    Some((&mut self.sku_fx_ring, self.tick as u32)),
                 );
                 if let Some(sp) = self.supply_porters.get_mut(c_pos) {
                     sp.1 = self.porter_carriers[c_pos].carried_prop as u8;
@@ -12598,7 +12965,8 @@ impl SimWorld {
 
             // M86 / MOT-05 Pure Fixed-Point `AEGIS` 4-Pass Joint Active-Set CBF + Warhorse/Hero Crowd Parting!
             let hero_is_mounted = self.player.mounted_horse_idx.is_some();
-            let hero_on_street = !self.active_tomb.active_inside
+            let hero_on_street = self.active_region == WorldRegionId::QingheTown
+                && !self.active_tomb.active_inside
                 && self.outer_bosses_crypts.active_crypt_idx.is_none()
                 && self.player.floor_level == 0
                 && !self.player.on_rooftop;
@@ -12645,7 +13013,7 @@ impl SimWorld {
                 max_x_mm: 0,
                 min_z_mm: 0,
                 max_z_mm: 0,
-            }; 2];
+            }; crate::aegis_crowd::RESERVED_WALL_SLOTS];
             let mut wall_len = 0usize;
             for w in &self.aegis_wall_boxes {
                 if wall_len >= near_walls.len() {
@@ -12671,17 +13039,38 @@ impl SimWorld {
                 .porter_carriers
                 .iter()
                 .find(|c| c.agent_idx == i)
-                .is_some_and(|c| c.path.near_doorway());
-            let safe_v = crate::aegis_crowd::AegisCrowdShield::project_safe_velocity_doorway_aware(
-                ax,
-                az,
-                desire_vx,
-                desire_vz,
-                max_spd,
-                in_doorway,
-                &nbs[..nb_len],
-                &near_walls[..wall_len],
-                &mut self.aegis_metrics,
+                .is_some_and(|c| c.path.near_doorway())
+                || (11_200..=20_200).contains(&az);
+            let on_market_lane = my_floor == 0 && jianghu_world::qinghe::on_market(ax, az);
+            let rvo_before = self.aegis_metrics.rvo_yields_total;
+            let safe_v = if on_market_lane && !in_doorway {
+                crate::aegis_crowd::AegisCrowdShield::project_safe_velocity(
+                    ax,
+                    az,
+                    desire_vx,
+                    desire_vz,
+                    max_spd,
+                    &nbs[..nb_len],
+                    &near_walls[..wall_len],
+                    &mut self.aegis_metrics,
+                )
+            } else {
+                crate::aegis_crowd::AegisCrowdShield::project_safe_velocity_doorway_aware(
+                    ax,
+                    az,
+                    desire_vx,
+                    desire_vz,
+                    max_spd,
+                    in_doorway,
+                    &nbs[..nb_len],
+                    &near_walls[..wall_len],
+                    &mut self.aegis_metrics,
+                )
+            };
+            self.life_sim.nav_rvo_yields = self.life_sim.nav_rvo_yields.saturating_add(
+                self.aegis_metrics
+                    .rvo_yields_total
+                    .saturating_sub(rvo_before),
             );
             if cavalry_near && safe_v.intervened() {
                 self.agents.vel_x_mm[i] =
@@ -12702,7 +13091,15 @@ impl SimWorld {
             }
         }
 
-        // M39 Step all 32 live real-world Northern Song living residents right before batch integration!
+        // Wave-10 (`M118`): Decay/refresh per-node transit congestion & temporary blocked edges
+        // so weighted A* routes residents & carriers cleanly around crowded hubs/bottlenecks!
+        self.npc_nav.decay_and_tick_congestion(self.tick);
+        if self.tick.is_multiple_of(15) {
+            self.npc_nav
+                .update_transit_congestion(&self.life_sim.residents, &self.porter_carriers);
+        }
+
+        // M39 / Wave-10: Step all 40 live real-world Northern Song living residents + SKU FX ring!
         let cur_shichen =
             crate::society::SongSocietyState::shichen_index_from_solar(self.solar_hour_bps);
         let party = if self.active_region == WorldRegionId::LinanWestLake {
@@ -12715,10 +13112,11 @@ impl SimWorld {
             Default::default()
         };
         let customer = self.approaching_shop();
-        self.life_sim.step_with_world(
+        self.life_sim.step_with_world_and_fx(
             self.tick,
             self.day_count,
             cur_shichen,
+            self.active_region,
             &mut self.agents,
             &mut self.gastronomy,
             &mut self.rng,
@@ -12727,6 +13125,7 @@ impl SimWorld {
             Some(&mut self.supply_chain),
             Some(&mut self.npc_nav),
             Some(&self.scene),
+            Some(&mut self.sku_fx_ring),
         );
         self.life_sim.constrain_outer_citizens_with_scene(
             &self.scene,
@@ -12737,21 +13136,22 @@ impl SimWorld {
             approach_velocity.1,
             self.player.mounted_horse_idx.is_some(),
         );
-        // MOT-05: Apply predictive `AEGIS` warhorse crowd-parting to Qinghe's 32 bound `life_sim`
-        // street residents whenever a mounted warhorse approaches on the street!
-        if self.player.mounted_horse_idx.is_some()
-            && !self.active_tomb.active_inside
-            && self.outer_bosses_crypts.active_crypt_idx.is_none()
-            && self.player.floor_level == 0
-            && !self.player.on_rooftop
+        // Wave-10 (`M118`) + `MOT-05`: Route ALL 40 Qinghe bound `life_sim` residents through
+        // doorway-aware `AegisCrowdShield` (RVO/TTC `tau=1_500ms` + right-hand passing + 4 reserved
+        // wall slots + warhorse/hero crowd parting) every tick!
         {
-            let horse_nb = [crate::aegis_crowd::NeighborPedestrian {
-                x_mm: px,
-                z_mm: pz,
-                vx_mm: approach_velocity.0,
-                vz_mm: approach_velocity.1,
-                extra_radius_mm: 1_080,
-            }];
+            let hero_is_mounted = self.player.mounted_horse_idx.is_some();
+            let hero_on_street = self.active_region == WorldRegionId::QingheTown
+                && !self.active_tomb.active_inside
+                && self.outer_bosses_crypts.active_crypt_idx.is_none()
+                && self.player.floor_level == 0
+                && !self.player.on_rooftop;
+            let hero_detect_r2: i64 = if hero_is_mounted {
+                9_000 * 9_000
+            } else {
+                4_200 * 4_200
+            };
+            let rvo_before = self.aegis_metrics.rvo_yields_total;
             for r in &self.life_sim.residents {
                 if r.is_confectioner()
                     || matches!(
@@ -12759,66 +13159,150 @@ impl SimWorld {
                         crate::life_sim::LiveActivityGoal::SleepingIndoors
                             | crate::life_sim::LiveActivityGoal::InnLodging
                     )
-                    || self.agents.agent_floor_level(r.agent_idx) > 0
                 {
                     continue;
                 }
                 let ai = r.agent_idx;
-                if ai >= t0 || self.agents.ai_state[ai] == AI_DEAD {
+                if ai >= t0
+                    || self.agents.ai_state[ai] == AI_DEAD
+                    || self.agents.ai_state[ai] == AI_FLEE
+                {
                     continue;
                 }
+                let on_stair = r.nav_path.current().is_some_and(|w| w.is_stair);
+                if on_stair {
+                    continue;
+                }
+                let my_floor = self.agents.floor_level[ai];
                 let ax = self.agents.rel_x_mm[ai];
                 let az = self.agents.rel_z_mm[ai];
-                let d2 = i64::from(px - ax).pow(2) + i64::from(pz - az).pow(2);
-                if d2 > 9_000i64 * 9_000 {
+                let cur_vx = self.agents.vel_x_mm[ai];
+                let cur_vz = self.agents.vel_z_mm[ai];
+                let is_moving = r.wp_idx < r.wp_len || cur_vx != 0 || cur_vz != 0;
+                let d2p = i64::from(px - ax).pow(2) + i64::from(pz - az).pow(2);
+                let cavalry_near =
+                    hero_on_street && hero_is_mounted && my_floor == 0 && d2p <= hero_detect_r2;
+                // Keep seated dwelling residents planted unless mounted cavalry approaches, and let
+                // `sim::market::finish_market_steps` own exact swept commercial-street lanes!
+                if !is_moving && !cavalry_near {
                     continue;
                 }
-                // Never push residents into the Bian Canal water band (`11_400..=20_000`) unless on Hongqiao!
+                if !cavalry_near && my_floor == 0 && jianghu_world::qinghe::on_market(ax, az) {
+                    continue;
+                }
+                let mut nbs = [crate::aegis_crowd::NeighborPedestrian::default(); 7];
+                let mut nb_len = 0usize;
+                if hero_on_street && my_floor == 0 && d2p <= hero_detect_r2 {
+                    nbs[0] = crate::aegis_crowd::NeighborPedestrian {
+                        x_mm: px,
+                        z_mm: pz,
+                        vx_mm: approach_velocity.0,
+                        vz_mm: approach_velocity.1,
+                        extra_radius_mm: if hero_is_mounted { 1_080 } else { 0 },
+                    };
+                    nb_len = 1;
+                }
+                self.agents.spatial.query_rect(ax, az, 1_900, |other_u32| {
+                    let o = other_u32 as usize;
+                    if o == ai
+                        || nb_len >= nbs.len()
+                        || self.agents.ai_state[o] == AI_DEAD
+                        || self.agents.floor_level[o] != my_floor
+                    {
+                        return;
+                    }
+                    nbs[nb_len] = crate::aegis_crowd::NeighborPedestrian {
+                        x_mm: self.agents.rel_x_mm[o],
+                        z_mm: self.agents.rel_z_mm[o],
+                        vx_mm: self.agents.vel_x_mm[o],
+                        vz_mm: self.agents.vel_z_mm[o],
+                        extra_radius_mm: 0,
+                    };
+                    nb_len += 1;
+                });
+                if nb_len == 0 {
+                    continue;
+                }
                 let mut near_walls = [crate::aegis_crowd::SolidBox2dMm {
                     min_x_mm: 0,
                     max_x_mm: 0,
                     min_z_mm: 0,
                     max_z_mm: 0,
-                }; 2];
+                }; crate::aegis_crowd::RESERVED_WALL_SLOTS];
                 let mut wall_len = 0usize;
-                for w in &self.aegis_wall_boxes {
-                    if wall_len >= near_walls.len() {
-                        break;
-                    }
-                    if ax >= w.min_x_mm - 1_500
-                        && ax <= w.max_x_mm + 1_500
-                        && az >= w.min_z_mm - 1_500
-                        && az <= w.max_z_mm + 1_500
-                    {
-                        near_walls[wall_len] = *w;
-                        wall_len += 1;
+                if my_floor == 0 {
+                    for w in &self.aegis_wall_boxes {
+                        if wall_len >= near_walls.len() {
+                            break;
+                        }
+                        if ax >= w.min_x_mm - 1_500
+                            && ax <= w.max_x_mm + 1_500
+                            && az >= w.min_z_mm - 1_500
+                            && az <= w.max_z_mm + 1_500
+                        {
+                            near_walls[wall_len] = *w;
+                            wall_len += 1;
+                        }
                     }
                 }
-                let safe_v = crate::aegis_crowd::AegisCrowdShield::project_safe_velocity(
-                    ax,
-                    az,
-                    self.agents.vel_x_mm[ai],
-                    self.agents.vel_z_mm[ai],
-                    3_600,
-                    &horse_nb,
-                    &near_walls[..wall_len],
-                    &mut self.aegis_metrics,
-                );
+                let in_canal_band = my_floor == 0 && (10_800..=20_600).contains(&az);
+                let in_doorway = r.nav_path.near_doorway() || in_canal_band;
+                let max_spd = if cavalry_near { 3_600 } else { 3_400 };
+                let safe_v =
+                    crate::aegis_crowd::AegisCrowdShield::project_safe_velocity_doorway_aware(
+                        ax,
+                        az,
+                        cur_vx,
+                        cur_vz,
+                        max_spd,
+                        in_doorway,
+                        &nbs[..nb_len],
+                        &near_walls[..wall_len],
+                        &mut self.aegis_metrics,
+                    );
                 if safe_v.intervened() {
+                    let next_x = ax + safe_v.vx_mm() / 60;
                     let next_z = az + safe_v.vz_mm() / 60;
-                    let in_canal =
-                        (11_400..=20_000).contains(&next_z) && !(-6_000..=-2_800).contains(&ax);
-                    self.agents.vel_x_mm[ai] = safe_v.vx_mm();
-                    if !in_canal {
-                        self.agents.vel_z_mm[ai] = safe_v.vz_mm();
-                    }
-                    if safe_v.vx_mm().abs() + safe_v.vz_mm().abs() > 260 {
-                        let syaw = atan2_u16(self.agents.vel_z_mm[ai], self.agents.vel_x_mm[ai]);
-                        self.agents.yaw_u16[ai] =
-                            crate::life_sim::turn_towards_u16(self.agents.yaw_u16[ai], syaw, 1_020);
+                    let on_any_bridge = self
+                        .scene
+                        .bridges
+                        .iter()
+                        .any(|br| next_x >= br.min_x + 380 && next_x <= br.max_x - 380);
+                    let into_canal =
+                        my_floor == 0 && (11_000..=20_400).contains(&next_z) && !on_any_bridge;
+                    if cavalry_near {
+                        self.agents.vel_x_mm[ai] = safe_v.vx_mm();
+                        if !into_canal {
+                            self.agents.vel_z_mm[ai] = safe_v.vz_mm();
+                        }
+                        if safe_v.vx_mm().abs() + safe_v.vz_mm().abs() > 260 {
+                            let syaw =
+                                atan2_u16(self.agents.vel_z_mm[ai], self.agents.vel_x_mm[ai]);
+                            self.agents.yaw_u16[ai] = crate::life_sim::turn_towards_u16(
+                                self.agents.yaw_u16[ai],
+                                syaw,
+                                1_020,
+                            );
+                        }
+                    } else {
+                        // Smooth 55/45 crowd-yield blend so walking residents glide past peers
+                        // without stalling or breaking waypoint momentum.
+                        let bx = (cur_vx * 45 + safe_v.vx_mm() * 55) / 100;
+                        let bz = (cur_vz * 45 + safe_v.vz_mm() * 55) / 100;
+                        if !into_canal {
+                            self.agents.vel_x_mm[ai] = bx;
+                            self.agents.vel_z_mm[ai] = bz;
+                        } else if !in_canal_band {
+                            self.agents.vel_x_mm[ai] = bx;
+                        }
                     }
                 }
             }
+            self.life_sim.nav_rvo_yields = self.life_sim.nav_rvo_yields.saturating_add(
+                self.aegis_metrics
+                    .rvo_yields_total
+                    .saturating_sub(rvo_before),
+            );
         }
         // M45 / Wave-7 (`L6`): Bidirectionally couple `desiring_residents[slot]` <-> `life_sim.residents[slot]`!
         let slot = ((self.tick / 90) as usize) % crate::life_sim::LIVING_RESIDENT_COUNT;
@@ -12905,55 +13389,102 @@ impl SimWorld {
                 false
             };
             if self.agents.ai_state[i] != AI_DEAD {
+                let (px0, pz0) = self.prev_tier0_pos[i];
                 let mut x = self.agents.rel_x_mm[i];
                 let mut z = self.agents.rel_z_mm[i];
-                if !is_market_walker {
+                let is_walking_gait = matches!(self.agents.anim_state[i], ANIM_WALK | ANIM_RUN);
+                if self.life_sim.resident_is_sleeping_on_bed(i) {
+                    // Wave-11 (`P2.1` / `RC-6.2`): Preserve real `PropKind::InnBed` mattress
+                    // snap (`y_mm >= 570`) without `step_character_body` solid-prop ejection!
+                    self.agents.vel_x_mm[i] = 0;
+                    self.agents.vel_z_mm[i] = 0;
+                    self.agents.anim_state[i] = ANIM_IDLE;
+                    self.agents.is_indoors[i] = true;
+                } else if !is_market_walker {
                     let allow_smooth_door =
                         self.life_sim.resident_for_agent(i).is_some() || self.is_porter(i);
-                    let mut elev = self.agents.elevation_mm[i];
-                    let mut fl = self.agents.floor_level[i];
-                    let mut bldg = self.agents.active_building[i];
-                    let _ = self.npc_nav.step_npc_character_physics(
-                        &self.scene,
-                        &mut x,
-                        &mut z,
-                        &mut elev,
-                        &mut fl,
-                        &mut bldg,
-                        AGENT_RADIUS_MM,
+                    let mut body = crate::character_kernel::CharacterBody {
+                        x_mm: x,
+                        z_mm: z,
+                        elevation_mm: self.agents.elevation_mm[i],
+                        vx_mm: self.agents.vel_x_mm[i],
+                        vz_mm: self.agents.vel_z_mm[i],
+                        yaw_u16: self.agents.yaw_u16[i],
+                        floor_level: self.agents.floor_level[i],
+                        active_building: self.agents.active_building[i].map(|b| b as u8),
+                        is_indoors: self.agents.is_indoors[i],
+                        anim_state: self.agents.anim_state[i],
+                        anim_phase: self.agents.anim_phase[i],
+                        radius_mm: AGENT_RADIUS_MM,
+                    };
+                    let move_intent = crate::character_kernel::CharacterMoveIntent {
+                        desire_vx_mm: self.agents.vel_x_mm[i],
+                        desire_vz_mm: self.agents.vel_z_mm[i],
+                        target_yaw_u16: None,
+                        turn_cap_u16: 0,
                         allow_smooth_door,
+                        enforce_water_guard: true,
+                        enforce_building_exclusion: false,
+                        position_pre_integrated: true,
+                        outer_region: Some(self.active_region),
+                        stride_phase_per_mm: 32,
+                        stride_phase_max_inc: 2_800,
+                        update_locomotion_gait: is_walking_gait,
+                        run_speed_threshold_mm_s: 2_800,
+                    };
+                    let outcome = crate::character_kernel::step_character_body(
+                        &mut body,
+                        move_intent,
+                        &self.scene,
+                        (px0, pz0),
                     );
+                    if outcome.bumped_door.is_some() && allow_smooth_door {
+                        self.npc_nav.doorway_traversals_total =
+                            self.npc_nav.doorway_traversals_total.saturating_add(1);
+                    }
+                    if outcome.stair_floor_changed {
+                        self.npc_nav.stair_transitions_total =
+                            self.npc_nav.stair_transitions_total.saturating_add(1);
+                    }
+                    x = body.x_mm;
+                    z = body.z_mm;
+                    let mut elev = body.elevation_mm;
+                    let mut fl = body.floor_level;
+                    let mut bldg = body.active_building.map(u16::from);
+                    let mut indoors = body.is_indoors;
                     let fac_post = Faction::from_u8(self.agents.faction[i]);
                     if is_wildling_faction(fac_post)
                         && push_wildling_out_of_buildings(&self.scene, &mut x, &mut z, 1_200)
                     {
                         fl = 0;
                         bldg = None;
+                        indoors = false;
                         elev = self.scene.ground_height_mm(x, z);
-                        self.agents.vel_x_mm[i] = 0;
-                        self.agents.vel_z_mm[i] = 0;
+                        body.vx_mm = 0;
+                        body.vz_mm = 0;
                     }
                     self.agents.rel_x_mm[i] = x;
                     self.agents.rel_z_mm[i] = z;
                     self.agents.elevation_mm[i] = elev;
                     self.agents.floor_level[i] = fl;
                     self.agents.active_building[i] = bldg;
+                    self.agents.is_indoors[i] = indoors;
+                    self.agents.vel_x_mm[i] = body.vx_mm;
+                    self.agents.vel_z_mm[i] = body.vz_mm;
+                    self.agents.anim_state[i] = body.anim_state;
+                    self.agents.anim_phase[i] = body.anim_phase;
                 } else {
                     self.agents.sync_agent_3d_pose(i, &self.scene);
-                }
-                // Post-collision displacement-locked `anim_phase` for all unbound walking/running Tier-0 NPCs (`MOT-01`).
-                if self.life_sim.resident_for_agent(i).is_none()
-                    && matches!(self.agents.anim_state[i], ANIM_WALK | ANIM_RUN)
-                {
-                    let (px0, pz0) = self.prev_tier0_pos[i];
-                    let dx = i64::from(x - px0);
-                    let dz = i64::from(z - pz0);
-                    let ds = isqrt_u64((dx * dx + dz * dz) as u64) as i32;
-                    if ds > 0 {
-                        self.agents.anim_phase[i] = self.agents.anim_phase[i]
-                            .wrapping_add(((ds * 32).clamp(1, 2_800)) as u16);
-                    } else {
-                        self.agents.anim_state[i] = ANIM_IDLE;
+                    if is_walking_gait {
+                        let dx = i64::from(x - px0);
+                        let dz = i64::from(z - pz0);
+                        let ds = isqrt_u64((dx * dx + dz * dz) as u64) as i32;
+                        if ds > 0 {
+                            self.agents.anim_phase[i] = self.agents.anim_phase[i]
+                                .wrapping_add(((ds * 32).clamp(1, 2_800)) as u16);
+                        } else {
+                            self.agents.anim_state[i] = ANIM_IDLE;
+                        }
                     }
                 }
             }
@@ -14135,6 +14666,7 @@ impl SimWorld {
                 .i32(self.agents.rel_z_mm[i])
                 .i32(self.agents.elevation_mm[i])
                 .u8(self.agents.floor_level[i])
+                .u8(u8::from(self.agents.is_indoors[i]))
                 .i16(self.agents.hp[i])
                 .u8(self.agents.ai_state[i]);
         }
@@ -14223,13 +14755,16 @@ impl SimWorld {
         self.outer_bosses_crypts.hash_into(&mut h);
         self.story_ledger.hash_into(&mut h);
         self.narrative_exam.hash_into(&mut h);
+        self.player_needs.hash_into(&mut h);
         if self.horizon_nav.active_target.is_some() {
             self.horizon_nav.hash_into(&mut h);
         }
         h.u8(self.lair_vanguard_boss_triggered_mask);
         h.u64(self.aegis_metrics.cbf_interventions_total)
+            .u64(self.aegis_metrics.rvo_yields_total)
             .u32(self.aegis_metrics.los_verified_sightings)
             .u32(self.aegis_metrics.los_blocked_false_reports);
+        self.sku_fx_ring.hash_into(&mut h);
         for pool in &self.substance_pools {
             h.u32(pool.id)
                 .u8(pool.kind as u8)
@@ -18181,6 +18716,2296 @@ mod tests {
             w.life_sim.total_theater_visits_live >= 1,
             "staggered leisure cadence must produce >= 1 live theater visit during 60s day tour, got {}",
             w.life_sim.total_theater_visits_live
+        );
+        assert!(
+            w.life_sim.total_baths_taken_live >= 1,
+            "staggered hygiene cadence must produce >= 1 live bathhouse visit during 60s day tour, got {}",
+            w.life_sim.total_baths_taken_live
+        );
+    }
+
+    #[test]
+    fn w8_multiday_living_world_zero_deadlocks_baths_and_daily_meals() {
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(8_102, 512, 96, &content);
+        let mut day1_meals = 0u64;
+        let mut day4_meals = 0u64;
+
+        let total_copper = |world: &SimWorld| -> u64 {
+            world
+                .life_sim
+                .residents
+                .iter()
+                .map(|r| u64::from(r.copper_wen))
+                .sum::<u64>()
+                + world
+                    .life_sim
+                    .households
+                    .iter()
+                    .map(|h| u64::from(h.shared_savings_wen))
+                    .sum::<u64>()
+                + u64::from(world.life_sim.yamen_tax_treasury_wen)
+                + u64::from(world.gastronomy.guild_kitchen_copper)
+                + world
+                    .supply_chain
+                    .treasuries
+                    .copper_wen
+                    .iter()
+                    .map(|&c| u64::from(c))
+                    .sum::<u64>()
+                + world
+                    .porter_carriers
+                    .iter()
+                    .map(|c| u64::from(c.purse_wen))
+                    .sum::<u64>()
+        };
+        let copper_before = total_copper(&w);
+
+        // 4 full Song days (14,400 ticks, 3,600 ticks/day) + Day 5 midday (1,200 ticks = solar 0.333)
+        for t in 0..15_600u32 {
+            let day = (t / 3_600) as u16 + 1;
+            let solar = (t % 3_600) as f32 / 3_600.0;
+            w.set_solar_clock(day, solar);
+            w.step(PlayerIntent::default());
+            if t == 3_599 {
+                day1_meals = w.life_sim.total_meals_bought_live;
+            } else if t == 14_399 {
+                day4_meals = w.life_sim.total_meals_bought_live;
+            }
+        }
+
+        // 1. ODY-S2: No town-wide circadian sleep deadlock at Day 5 midday!
+        let awake_day5 = w
+            .life_sim
+            .residents
+            .iter()
+            .filter(|r| {
+                !matches!(
+                    r.goal,
+                    crate::life_sim::LiveActivityGoal::SleepingIndoors
+                        | crate::life_sim::LiveActivityGoal::InnLodging
+                )
+            })
+            .count();
+        assert!(
+            awake_day5 >= 24,
+            "Day 5 midday must have >= 24/32 residents awake & active, got only {awake_day5}/32"
+        );
+        assert!(
+            day4_meals > day1_meals + 10,
+            "meals must keep rising across Days 1..4 (day1={day1_meals}, day4={day4_meals})"
+        );
+        // 2. ODY-S4 + L1..L3: Live baths, latrine, theater & zero bladder-10000 deadlocks!
+        assert!(
+            w.life_sim.total_baths_taken_live >= 1,
+            "multi-day sim must record >= 1 live bathhouse visit, got 0"
+        );
+        assert!(
+            w.life_sim.total_toiletry_visits_live >= 4,
+            "multi-day sim must record ongoing latrine visits, got {}",
+            w.life_sim.total_toiletry_visits_live
+        );
+        assert!(
+            w.life_sim.total_theater_visits_live >= 1,
+            "multi-day sim must record >= 1 theater visit, got 0"
+        );
+        assert_eq!(w.life_sim.total_street_relief_violations, 0);
+        let bladder_pegged: Vec<String> = w
+            .life_sim
+            .residents
+            .iter()
+            .filter(|r| r.bladder_bps >= 10_000)
+            .map(|r| {
+                format!(
+                    "ri={} {} goal={:?} target={:?} wp={}/{} dwell={} pos=({},{})",
+                    r.resident_id,
+                    r.name_zh,
+                    r.goal,
+                    r.target_venue,
+                    r.wp_idx,
+                    r.wp_len,
+                    r.dwell_ticks,
+                    w.agents.rel_x_mm[r.agent_idx],
+                    w.agents.rel_z_mm[r.agent_idx],
+                )
+            })
+            .collect();
+        assert!(
+            bladder_pegged.is_empty(),
+            "no resident should stay deadlocked at bladder_bps=10_000 across 4 days: {:?}",
+            bladder_pegged
+        );
+        // 3. ODY-S5: Physical logistics carriers deliver orders & CanalWharf surplus dispatches!
+        assert!(
+            w.supply_chain.jobs.total_orders_delivered >= 2,
+            "carriers must actively deliver orders across 4 days, got {}",
+            w.supply_chain.jobs.total_orders_delivered
+        );
+        assert_eq!(
+            total_copper(&w),
+            copper_before,
+            "copper currency must remain bit-exact conserved across 4+ days"
+        );
+    }
+
+    #[test]
+    fn w8_tavern_bandits_relocated_wuchang_companion_furniture_clear_and_skiff_crypt_mount_blocked()
+    {
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(8_103, 512, 96, &content);
+
+        // 1. ODY-V8: Zero BlackwindBandits spawn inside peaceful `清河酒楼`, and captain title preserved
+        let mut captain_found = false;
+        for i in 0..w.agents.tier0_count {
+            if Faction::from_u8(w.agents.faction[i]) != Faction::BlackwindBandit {
+                continue;
+            }
+            let x = w.agents.rel_x_mm[i];
+            let z = w.agents.rel_z_mm[i];
+            assert!(
+                !((-12_000..=6_000).contains(&x) && (-12_500..=500).contains(&z)),
+                "BlackwindBandit {i} must not spawn inside peaceful 清河酒楼 at ({x},{z})"
+            );
+            if w.agents
+                .cold
+                .get(&(i as u32))
+                .is_some_and(|c| c.title_zh == "黑风铁面头目")
+            {
+                captain_found = true;
+            }
+        }
+        assert!(
+            captain_found,
+            "relocated bandit captain 黑风铁面头目 must remain present outdoors"
+        );
+
+        // 2. ODY-V16: Warhorse mount blocked & auto-dismounted on West Lake skiff and inside crypts
+        w.player.x_mm = 0;
+        w.player.z_mm = 7_500;
+        w.player.is_indoors = false;
+        w.player.active_building = None;
+        w.player.floor_level = 0;
+        w.player.on_rooftop = false;
+        assert!(
+            w.toggle_warhorse_mount(),
+            "hero outdoors on Qinghe street must be able to mount warhorse"
+        );
+        assert!(w.player.mounted_horse_idx.is_some());
+        // Boarding skiff -> auto-dismount on step and block remount
+        w.active_region = WorldRegionId::LinanWestLake;
+        w.festivals.boat_ride.boarded_boat_idx = Some(0);
+        w.step(PlayerIntent::default());
+        assert!(
+            w.player.mounted_horse_idx.is_none(),
+            "mounted warhorse must auto-dismount when boarded on West Lake skiff"
+        );
+        assert!(
+            !w.toggle_warhorse_mount(),
+            "[R] warhorse summon must be blocked aboard West Lake skiff"
+        );
+        // Entering outer subterranean crypt -> auto-dismount on step and block remount
+        w.festivals.boat_ride.boarded_boat_idx = None;
+        w.active_region = WorldRegionId::QingheTown;
+        assert!(w.toggle_warhorse_mount());
+        w.outer_bosses_crypts.active_crypt_idx = Some(0);
+        w.step(PlayerIntent::default());
+        assert!(
+            w.player.mounted_horse_idx.is_none(),
+            "mounted warhorse must auto-dismount inside outer subterranean crypt"
+        );
+        assert!(
+            !w.toggle_warhorse_mount(),
+            "[R] warhorse summon must be blocked inside outer subterranean crypt"
+        );
+        w.outer_bosses_crypts.active_crypt_idx = None;
+
+        // 3. ODY-V2: Recruited companions inside Wuchang `内轩书斋` never embed inside solid furniture
+        let wuchang = w
+            .scene
+            .macro_interiors
+            .iter()
+            .find(|m| m.region == WorldRegionId::WuchangYellowCrane)
+            .expect("Wuchang Yellow Crane interior")
+            .clone();
+        let solid_props: Vec<_> = wuchang
+            .props
+            .iter()
+            .filter(|p| {
+                p.is_solid
+                    && matches!(
+                        p.kind,
+                        jianghu_world::PropKind::ScrollBookshelf
+                            | jianghu_world::PropKind::GuqinStand
+                    )
+            })
+            .cloned()
+            .collect();
+        assert!(
+            !solid_props.is_empty(),
+            "Wuchang interior must contain solid ScrollBookshelf / GuqinStand props"
+        );
+        w.active_region = WorldRegionId::WuchangYellowCrane;
+        let room0 = &wuchang.rooms[0];
+        w.player.x_mm = (room0.min_x_mm + room0.max_x_mm) / 2;
+        w.player.z_mm = (room0.min_z_mm + room0.max_z_mm) / 2;
+        w.player.elevation_mm = room0.floor_y_mm;
+        w.player.floor_level = 0;
+        for m in &mut w.companion_squad.members {
+            m.recruited = true;
+        }
+        // Adversarially place companions directly onto solid bookshelf/guqin centers
+        for (idx, m) in w.companion_squad.members.iter_mut().enumerate() {
+            let sp = &solid_props[idx % solid_props.len()];
+            m.x_mm = sp.x_mm;
+            m.z_mm = sp.z_mm;
+        }
+        for _ in 0..10 {
+            w.step(PlayerIntent::default());
+        }
+        for m in &w.companion_squad.members {
+            for sp in &solid_props {
+                let inside = m.x_mm > sp.x_mm - sp.half_w_mm
+                    && m.x_mm < sp.x_mm + sp.half_w_mm
+                    && m.z_mm > sp.z_mm - sp.half_d_mm
+                    && m.z_mm < sp.z_mm + sp.half_d_mm;
+                assert!(
+                    !inside,
+                    "companion {:?} embedded inside Wuchang {:?} at ({},{}) vs prop ({},{})±({},{})",
+                    m.id, sp.kind, m.x_mm, m.z_mm, sp.x_mm, sp.z_mm, sp.half_w_mm, sp.half_d_mm
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn w8_parity_body_physics_identical_for_protagonist_npc_companion_and_outer_citizen() {
+        use crate::character_kernel::{
+            CharacterBody, CharacterMoveIntent, OUTER_WATER_CLEARANCE_MM, step_character_body,
+        };
+
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(8_601, 1_200, 96, &content);
+        let scene = &w.scene;
+
+        // Helper stepping all 4 entity classes through the single `step_character_body` kernel
+        // with identical start pose & move intent, asserting bit-exact parity.
+        let run_four_classes = |start: (i32, i32, i32, u8, Option<BuildingId>),
+                                desired_vel: (i32, i32),
+                                steps: usize,
+                                outer_region: Option<WorldRegionId>|
+         -> [CharacterBody; 4] {
+            let mut bodies = [CharacterBody {
+                x_mm: start.0,
+                z_mm: start.1,
+                elevation_mm: start.2,
+                vx_mm: desired_vel.0,
+                vz_mm: desired_vel.1,
+                yaw_u16: 0,
+                floor_level: start.3,
+                active_building: start.4,
+                is_indoors: false,
+                anim_state: ANIM_WALK,
+                anim_phase: 1_000,
+                radius_mm: PLAYER_RADIUS_MM,
+            }; 4];
+            for b in &mut bodies {
+                for _ in 0..steps {
+                    let prev = (b.x_mm, b.z_mm);
+                    let intent = CharacterMoveIntent {
+                        desire_vx_mm: desired_vel.0,
+                        desire_vz_mm: desired_vel.1,
+                        allow_smooth_door: true,
+                        enforce_water_guard: true,
+                        enforce_building_exclusion: false,
+                        position_pre_integrated: false,
+                        outer_region,
+                        stride_phase_per_mm: 24,
+                        stride_phase_max_inc: 2_800,
+                        update_locomotion_gait: true,
+                        run_speed_threshold_mm_s: 5_000,
+                        ..Default::default()
+                    };
+                    let _ = step_character_body(b, intent, scene, prev);
+                }
+            }
+            for k in 1..4 {
+                assert_eq!(
+                    bodies[k], bodies[0],
+                    "entity class {k} diverged from protagonist body physics"
+                );
+            }
+            bodies
+        };
+
+        // 1. Qinghe doorway into `清河酒楼` (`building_id == 0`) 1F
+        let winehouse = scene
+            .buildings
+            .iter()
+            .find(|b| b.id == 0)
+            .expect("清河酒楼 building 0");
+        let door_prop = scene
+            .props
+            .iter()
+            .find(|p| {
+                p.kind == PropKind::DoorLeaf && p.building_id == Some(0) && p.floor_level == 0
+            })
+            .expect("清河酒楼 1F doorway");
+        let door_bodies = run_four_classes(
+            (door_prop.x_mm, door_prop.z_mm + 900, 0, 0, None),
+            (0, -3_600),
+            30,
+            Some(WorldRegionId::QingheTown),
+        );
+        assert_eq!(door_bodies[0].active_building, Some(winehouse.id));
+        assert_eq!(door_bodies[0].floor_level, 0);
+        assert!(door_bodies[0].is_indoors);
+        assert!(door_bodies[0].anim_phase > 1_000);
+
+        // 2. `清河酒楼 2F` stair ascent (from bottom to top of `building_id == 0` stair)
+        let stair = scene
+            .stairs
+            .iter()
+            .find(|s| s.building_id == 0 && s.from_floor == 0 && s.to_floor == 1)
+            .expect("清河酒楼 1F->2F stair");
+        let sx = (stair.min_x + stair.max_x) / 2;
+        let sz = (stair.min_z + stair.max_z) / 2;
+        let (st_start, st_vel) = match stair.ascend_axis {
+            0 => ((stair.min_x + 120, sz), (3_600, 0)),
+            1 => ((stair.max_x - 120, sz), (-3_600, 0)),
+            2 => ((sx, stair.min_z + 120), (0, 3_600)),
+            _ => ((sx, stair.max_z - 120), (0, -3_600)),
+        };
+        let stair_bodies = run_four_classes(
+            (st_start.0, st_start.1, 0, 0, Some(0)),
+            st_vel,
+            75,
+            Some(WorldRegionId::QingheTown),
+        );
+        assert_eq!(
+            stair_bodies[0].floor_level, 1,
+            "all 4 classes must ascend to 2F"
+        );
+        assert!(
+            stair_bodies[0].elevation_mm >= 2_500,
+            "2F stair elevation must rise above 2.5 m, got {}",
+            stair_bodies[0].elevation_mm
+        );
+        assert!(stair_bodies[0].is_indoors);
+
+        // 3. Wuchang M102 `内轩书斋` solid furniture push-out + `MOT-01` `0` stride when wall-blocked
+        let wuchang = scene
+            .macro_interiors
+            .iter()
+            .find(|m| m.region == WorldRegionId::WuchangYellowCrane)
+            .expect("Wuchang interior");
+        let desk = wuchang
+            .props
+            .iter()
+            .find(|p| {
+                p.is_solid && matches!(p.kind, PropKind::ScrollBookshelf | PropKind::GuqinStand)
+            })
+            .expect("Wuchang solid furniture");
+        let room0 = &wuchang.rooms[0];
+        let mut furn_body = CharacterBody {
+            x_mm: desk.x_mm,
+            z_mm: desk.z_mm,
+            elevation_mm: room0.floor_y_mm,
+            vx_mm: 0,
+            vz_mm: 0,
+            yaw_u16: 0,
+            floor_level: 0,
+            active_building: None,
+            is_indoors: false,
+            anim_state: ANIM_WALK,
+            anim_phase: 5_000,
+            radius_mm: PLAYER_RADIUS_MM,
+        };
+        let f_intent = CharacterMoveIntent {
+            desire_vx_mm: 0,
+            desire_vz_mm: 0,
+            allow_smooth_door: true,
+            enforce_water_guard: true,
+            enforce_building_exclusion: false,
+            position_pre_integrated: true,
+            outer_region: Some(WorldRegionId::WuchangYellowCrane),
+            stride_phase_per_mm: 24,
+            stride_phase_max_inc: 2_800,
+            update_locomotion_gait: true,
+            run_speed_threshold_mm_s: 5_000,
+            ..Default::default()
+        };
+        let f_out = step_character_body(&mut furn_body, f_intent, scene, (desk.x_mm, desk.z_mm));
+        assert!(
+            f_out.wall_blocked,
+            "embedded center on Wuchang furniture must push out"
+        );
+        assert!(
+            furn_body.is_indoors,
+            "inside Wuchang M102 room must set unified is_indoors"
+        );
+        let still_inside = furn_body.x_mm > desk.x_mm - desk.half_w_mm
+            && furn_body.x_mm < desk.x_mm + desk.half_w_mm
+            && furn_body.z_mm > desk.z_mm - desk.half_d_mm
+            && furn_body.z_mm < desk.z_mm + desk.half_d_mm;
+        assert!(
+            !still_inside,
+            "character must be pushed clear of Wuchang furniture"
+        );
+
+        // Now push straight into a solid Qinghe exterior wall until flush, then verify `MOT-01`
+        // strictly emits `0` stride advance while continuing to push against the wall!
+        let solid_wall = scene
+            .walls
+            .iter()
+            .find(|wl| wl.floor_level == 0 && !wl.is_stone_parapet && (wl.max_x - wl.min_x) > 3_000)
+            .expect("solid Qinghe wall");
+        let wx = (solid_wall.min_x + solid_wall.max_x) / 2;
+        let flush_z = solid_wall.max_z + PLAYER_RADIUS_MM;
+        let mut wall_body = CharacterBody {
+            x_mm: wx,
+            z_mm: flush_z,
+            elevation_mm: 0,
+            vx_mm: 0,
+            vz_mm: -3_600,
+            yaw_u16: 0,
+            floor_level: 0,
+            active_building: None,
+            is_indoors: false,
+            anim_state: ANIM_WALK,
+            anim_phase: 7_777,
+            radius_mm: PLAYER_RADIUS_MM,
+        };
+        let wall_intent = CharacterMoveIntent {
+            desire_vx_mm: 0,
+            desire_vz_mm: -3_600,
+            allow_smooth_door: false,
+            enforce_water_guard: true,
+            enforce_building_exclusion: false,
+            position_pre_integrated: false,
+            outer_region: Some(WorldRegionId::QingheTown),
+            stride_phase_per_mm: 24,
+            stride_phase_max_inc: 2_800,
+            update_locomotion_gait: true,
+            run_speed_threshold_mm_s: 5_000,
+            ..Default::default()
+        };
+        // Settle flush against the solid wall & any nearby corner first
+        for _ in 0..8 {
+            let prev = (wall_body.x_mm, wall_body.z_mm);
+            let _ = step_character_body(&mut wall_body, wall_intent, scene, prev);
+        }
+        let phase_at_wall = wall_body.anim_phase;
+        let prev_at_wall = (wall_body.x_mm, wall_body.z_mm);
+        let w_out = step_character_body(&mut wall_body, wall_intent, scene, prev_at_wall);
+        assert!(w_out.wall_blocked);
+        assert_eq!(w_out.actual_ds_mm, 0);
+        assert_eq!(
+            wall_body.anim_phase, phase_at_wall,
+            "MOT-01: wall-blocked character must have 0 stride advance"
+        );
+        assert_eq!(wall_body.anim_state, ANIM_IDLE);
+
+        // 4. `GuangzhouFanfang` Pearl River water border (`1_559_000..=1_641_000, 4_602_000..=4_648_000`)
+        let gz_start = (1_600_000, 4_602_000 - OUTER_WATER_CLEARANCE_MM);
+        let gz_y = scene.ground_height_mm(gz_start.0, gz_start.1);
+        let gz_bodies = run_four_classes(
+            (gz_start.0, gz_start.1, gz_y, 0, None),
+            (0, 3_600),
+            20,
+            Some(WorldRegionId::GuangzhouFanfang),
+        );
+        assert!(
+            gz_bodies[0].z_mm <= 4_602_000 - OUTER_WATER_CLEARANCE_MM,
+            "all 4 classes must stop dry before Guangzhou Pearl River water border, got z={}",
+            gz_bodies[0].z_mm
+        );
+        assert_eq!(
+            gz_bodies[0].anim_phase, 1_000,
+            "MOT-01: water-blocked characters must have 0 stride advance"
+        );
+
+        // 5. Verify live `SimWorld` routes Protagonist, Tier-0 bound resident, Companion, and Outer
+        //    Citizen through the same unified elevation & `is_indoors` state.
+        w.step(PlayerIntent::default());
+        let bound_agent = w.life_sim.residents[0].agent_idx;
+        let expected_npc_indoors = w.agents.agent_active_building(bound_agent).is_some()
+            || w.scene
+                .macro_interior_room_at(
+                    w.agents.rel_x_mm[bound_agent],
+                    w.agents.rel_z_mm[bound_agent],
+                )
+                .is_some();
+        assert_eq!(
+            w.agents.agent_is_indoors(bound_agent),
+            expected_npc_indoors,
+            "Tier-0 agent is_indoors must stay synced with unified kernel"
+        );
+        for m in &w.companion_squad.members {
+            let expected_comp_y = w.scene.terrain_height_at(m.x_mm, m.z_mm, m.y_mm).0;
+            if w.scene.building_containing(m.x_mm, m.z_mm).is_none() {
+                assert_eq!(m.y_mm, expected_comp_y);
+            }
+        }
+        assert!(
+            w.life_sim
+                .regional_citizens
+                .iter()
+                .all(|c| c.region == WorldRegionId::LinanWestLake
+                    || !crate::character_kernel::point_in_outer_water(c.x_mm, c.z_mm, 0)),
+            "all non-Lin'an outer citizens stay strictly dry via shared kernel"
+        );
+    }
+
+    #[test]
+    fn w8_parity_civic_verbs_conserve_copper_and_stock_equally_for_protagonist_and_npc() {
+        use crate::character_kernel::{
+            CharacterNeeds, CivicActionKind, CivicActionStatus, CivicActorMut, execute_civic_action,
+        };
+        use crate::supply_chain::{SupplyCommodity, SupplyVenueId};
+
+        let content = ContentRegistry::default();
+
+        // A. Direct twin-world exact-parity check across all 7 verbs:
+        //    `BatheInTub`, `UseLatrine`, `WashAtWell`, `WatchPerformance`, `BuyApparel`, `EatMeal`, `SleepOnBed`
+        let make_needs = || CharacterNeeds {
+            hunger_bps: 6_500,
+            thirst_bps: 6_000,
+            fatigue_bps: 7_200,
+            bladder_bps: 8_800,
+            leisure_bps: 7_800,
+            stress_bps: 5_200,
+            hygiene_bps: 3_200,
+            health_bps: 7_000,
+            warmth_bps: 4_400,
+            apparel_wear_bps: 4_000,
+            social_bps: 5_000,
+            has_winter_cloak: false,
+            has_summer_gauze: false,
+            needs_handwash: false,
+        };
+
+        let mut sc_hero = crate::supply_chain::SupplyChainState::new();
+        let mut sc_npc = crate::supply_chain::SupplyChainState::new();
+        let mut g_hero = crate::gastronomy::GastronomyState::new();
+        let mut g_npc = crate::gastronomy::GastronomyState::new();
+        let mut n_hero = make_needs();
+        let mut n_npc = make_needs();
+        let mut p_hero = 600u32;
+        let mut p_npc = 600u32;
+        let mut stall_hero = None;
+        let mut stall_npc = None;
+
+        let total_copper = |sc: &crate::supply_chain::SupplyChainState,
+                            g: &crate::gastronomy::GastronomyState,
+                            purse: u32|
+         -> u64 {
+            sc.treasuries.total_copper() + u64::from(g.guild_kitchen_copper) + u64::from(purse)
+        };
+        let init_hero_copper = total_copper(&sc_hero, &g_hero, p_hero);
+        let init_npc_copper = total_copper(&sc_npc, &g_npc, p_npc);
+
+        let verbs: &[(CivicActionKind, Option<SupplyVenueId>, u8)] = &[
+            (
+                CivicActionKind::UseLatrine,
+                Some(SupplyVenueId::LatrineSanitation),
+                0,
+            ),
+            (CivicActionKind::WashAtWell, None, 0),
+            (
+                CivicActionKind::BatheInTub,
+                Some(SupplyVenueId::PublicBathhouse),
+                0,
+            ),
+            (
+                CivicActionKind::WatchPerformance,
+                Some(SupplyVenueId::WaziTheater),
+                0,
+            ),
+            (
+                CivicActionKind::BuyApparel,
+                Some(SupplyVenueId::TextileWorkshop),
+                0,
+            ),
+            (
+                CivicActionKind::EatMeal,
+                Some(SupplyVenueId::TavernKitchen),
+                8,
+            ),
+            (
+                CivicActionKind::SleepOnBed,
+                Some(SupplyVenueId::TavernKitchen),
+                0,
+            ),
+        ];
+
+        for &(verb, venue, dish) in verbs {
+            let hygiene_before_sleep = n_hero.hygiene_bps;
+            let oh = execute_civic_action(
+                verb,
+                CivicActorMut {
+                    needs: &mut n_hero,
+                    purse_wen: &mut p_hero,
+                    reserved_latrine_stall: &mut stall_hero,
+                    is_protagonist: true,
+                },
+                venue,
+                &mut sc_hero,
+                &mut g_hero,
+                dish,
+            );
+            let on = execute_civic_action(
+                verb,
+                CivicActorMut {
+                    needs: &mut n_npc,
+                    purse_wen: &mut p_npc,
+                    reserved_latrine_stall: &mut stall_npc,
+                    is_protagonist: false,
+                },
+                venue,
+                &mut sc_npc,
+                &mut g_npc,
+                dish,
+            );
+            assert!(
+                oh.succeeded() && on.succeeded(),
+                "{verb:?} failed: {oh:?} vs {on:?}"
+            );
+            assert_eq!(
+                oh, on,
+                "{verb:?} outcome must be identical for protagonist and NPC"
+            );
+            assert_eq!(
+                n_hero, n_npc,
+                "{verb:?} CharacterNeeds relief must be bit-exact equal"
+            );
+            assert_eq!(
+                p_hero, p_npc,
+                "{verb:?} purse deduction must be bit-exact equal"
+            );
+            assert_eq!(
+                total_copper(&sc_hero, &g_hero, p_hero),
+                init_hero_copper,
+                "{verb:?} broke protagonist copper conservation"
+            );
+            assert_eq!(
+                total_copper(&sc_npc, &g_npc, p_npc),
+                init_npc_copper,
+                "{verb:?} broke NPC copper conservation"
+            );
+            if verb == CivicActionKind::SleepOnBed {
+                assert_eq!(
+                    n_hero.hygiene_bps, hygiene_before_sleep,
+                    "SleepOnBed must NEVER magically restore hygiene"
+                );
+            }
+        }
+        // Identical stock & ledger states across both worlds!
+        assert_eq!(sc_hero.bathhouse, sc_npc.bathhouse);
+        assert_eq!(sc_hero.sanitation, sc_npc.sanitation);
+        assert_eq!(sc_hero.venues, sc_npc.venues);
+        assert_eq!(sc_hero.treasuries, sc_npc.treasuries);
+        assert_eq!(g_hero.dish_stock[8], g_npc.dish_stock[8]);
+        assert_eq!(sc_hero.theater_tickets_sold, 1);
+        assert_eq!(sc_hero.winter_cloaks_sold, 1);
+
+        // B. Identical stockout & occupancy refusal when boiler / stalls / cloaks are depleted!
+        sc_hero.bathhouse.charcoal_units = 0;
+        sc_npc.bathhouse.charcoal_units = 0;
+        let bh_h = execute_civic_action(
+            CivicActionKind::BatheInTub,
+            CivicActorMut {
+                needs: &mut n_hero,
+                purse_wen: &mut p_hero,
+                reserved_latrine_stall: &mut stall_hero,
+                is_protagonist: true,
+            },
+            Some(SupplyVenueId::PublicBathhouse),
+            &mut sc_hero,
+            &mut g_hero,
+            0,
+        );
+        let bh_n = execute_civic_action(
+            CivicActionKind::BatheInTub,
+            CivicActorMut {
+                needs: &mut n_npc,
+                purse_wen: &mut p_npc,
+                reserved_latrine_stall: &mut stall_npc,
+                is_protagonist: false,
+            },
+            Some(SupplyVenueId::PublicBathhouse),
+            &mut sc_npc,
+            &mut g_npc,
+            0,
+        );
+        assert_eq!(bh_h.status, CivicActionStatus::StockoutRefused);
+        assert_eq!(bh_h, bh_n);
+        assert_eq!(n_hero, n_npc);
+
+        sc_hero.sanitation.occupied_stalls_mask = 0b0011_1111;
+        sc_npc.sanitation.occupied_stalls_mask = 0b0011_1111;
+        let lat_h = execute_civic_action(
+            CivicActionKind::UseLatrine,
+            CivicActorMut {
+                needs: &mut n_hero,
+                purse_wen: &mut p_hero,
+                reserved_latrine_stall: &mut stall_hero,
+                is_protagonist: true,
+            },
+            Some(SupplyVenueId::LatrineSanitation),
+            &mut sc_hero,
+            &mut g_hero,
+            0,
+        );
+        let lat_n = execute_civic_action(
+            CivicActionKind::UseLatrine,
+            CivicActorMut {
+                needs: &mut n_npc,
+                purse_wen: &mut p_npc,
+                reserved_latrine_stall: &mut stall_npc,
+                is_protagonist: false,
+            },
+            Some(SupplyVenueId::LatrineSanitation),
+            &mut sc_npc,
+            &mut g_npc,
+            0,
+        );
+        assert_eq!(lat_h.status, CivicActionStatus::AllStallsOccupied);
+        assert_eq!(lat_h, lat_n);
+
+        // C. Live Protagonist `[V]` interaction at real Qinghe `BathSteamTub` & outer `MacroCivicAnnex`!
+        let mut w = SimWorld::new(8_602, 1_200, 96, &content);
+        let tub = w
+            .scene
+            .props
+            .iter()
+            .find(|p| !p.is_destroyed && p.kind == PropKind::BathSteamTub)
+            .cloned()
+            .expect("Qinghe BathSteamTub fixture");
+        w.player.x_mm = tub.x_mm;
+        w.player.z_mm = tub.z_mm + 900;
+        w.player.floor_level = tub.floor_level;
+        w.player.active_building = tub.building_id;
+        w.player_needs.hygiene_bps = 2_500;
+        let prompt = w
+            .nearby_interact_prompt()
+            .expect("[V] prompt at BathSteamTub");
+        assert!(
+            !prompt.0 && prompt.1.contains("清泉混堂") && prompt.1.contains("沐浴"),
+            "unexpected bath prompt: {prompt:?}"
+        );
+        let coal_before = w.supply_chain.bathhouse.charcoal_units;
+        let water_before = w.supply_chain.bathhouse.water_units;
+        let soap_before = w.supply_chain.bathhouse.soapberry_units;
+        let world_total_copper = |w: &SimWorld| -> u64 {
+            w.supply_chain.treasuries.total_copper()
+                + u64::from(w.gastronomy.guild_kitchen_copper)
+                + u64::from(w.life_sim.yamen_tax_treasury_wen)
+                + u64::from(w.hero_build.copper_wen)
+                + w.life_sim
+                    .residents
+                    .iter()
+                    .map(|r| u64::from(r.copper_wen))
+                    .sum::<u64>()
+                + w.life_sim
+                    .households
+                    .iter()
+                    .map(|hh| u64::from(hh.shared_savings_wen))
+                    .sum::<u64>()
+        };
+        let world_copper_before = world_total_copper(&w);
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert_eq!(w.supply_chain.bathhouse.charcoal_units, coal_before - 1);
+        assert_eq!(w.supply_chain.bathhouse.water_units, water_before - 2);
+        assert_eq!(w.supply_chain.bathhouse.soapberry_units, soap_before - 1);
+        assert!(w.player_needs.hygiene_bps >= 6_800);
+        // Verify bit-exact world-wide copper conservation across live `[V]` bath + resident ticks!
+        assert_eq!(world_copper_before, world_total_copper(&w));
+
+        // Also verify outer-city `MacroCivicAnnex` `[V]` prompt & execution (e.g. Chengdu StoneWell)!
+        let annex_well = w
+            .scene
+            .macro_civic_annexes
+            .iter()
+            .find_map(|a| {
+                a.props
+                    .iter()
+                    .find(|p| p.kind == PropKind::StoneWell)
+                    .map(|p| (a.region, p.x_mm, p.z_mm))
+            })
+            .expect("outer MacroCivicAnnex StoneWell fixture");
+        w.active_region = annex_well.0;
+        w.player.x_mm = annex_well.1;
+        w.player.z_mm = annex_well.2 + 800;
+        w.player.floor_level = 0;
+        w.player.active_building = None;
+        let annex_prompt = w
+            .nearby_interact_prompt()
+            .expect("[V] prompt at outer-city MacroCivicAnnex StoneWell");
+        assert!(
+            !annex_prompt.0 && annex_prompt.1.contains("井台"),
+            "unexpected outer annex prompt: {annex_prompt:?}"
+        );
+
+        // D. Paid 2F `清河酒楼` InnBed (`28文` conserved -> `客栈卧榻`) vs free `安居坊民居` InnBed (`0文` -> `安居卧榻`)
+        let inn_bed_2f = w
+            .scene
+            .props
+            .iter()
+            .find(|p| {
+                !p.is_destroyed
+                    && p.kind == PropKind::InnBed
+                    && p.building_id == Some(0)
+                    && p.floor_level == 1
+            })
+            .cloned()
+            .expect("Qinghe Winehouse 2F InnBed");
+        w.active_region = WorldRegionId::QingheTown;
+        w.player.x_mm = inn_bed_2f.x_mm;
+        w.player.z_mm = inn_bed_2f.z_mm + 900;
+        w.player.floor_level = 1;
+        w.player.active_building = Some(0);
+        w.open_road.survival.fatigue_bps = 6_000;
+        w.player_needs.fatigue_bps = 6_000;
+        w.player_needs.hygiene_bps = 4_200;
+        let inn_prompt = w
+            .nearby_interact_prompt()
+            .expect("[V] prompt at 2F Qinghe Winehouse InnBed");
+        assert!(
+            !inn_prompt.0 && inn_prompt.1.contains("客栈卧榻") && inn_prompt.1.contains("28文"),
+            "2F inn bed must prompt paid 客栈卧榻 (28文), got: {inn_prompt:?}"
+        );
+        let hero_wen_before_inn = w.hero_build.copper_wen;
+        let total_before_inn = world_total_copper(&w);
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert_eq!(w.hero_build.copper_wen, hero_wen_before_inn - 28);
+        assert_eq!(world_total_copper(&w), total_before_inn);
+        assert!(w.player_needs.fatigue_bps <= 3_500);
+        assert_eq!(w.player_needs.hygiene_bps, 4_200);
+
+        let home_bed = w
+            .scene
+            .props
+            .iter()
+            .find(|p| {
+                !p.is_destroyed
+                    && p.kind == PropKind::InnBed
+                    && p.floor_level == 0
+                    && p.building_id.is_some_and(|bid| {
+                        w.scene
+                            .buildings
+                            .iter()
+                            .any(|b| b.id == bid && b.name_zh.contains("民居"))
+                    })
+            })
+            .cloned()
+            .expect("Qinghe residential 民居 InnBed");
+        w.player.x_mm = home_bed.x_mm - 900;
+        w.player.z_mm = home_bed.z_mm;
+        w.player.floor_level = 0;
+        w.player.active_building = home_bed.building_id;
+        w.open_road.survival.fatigue_bps = 5_800;
+        w.player_needs.fatigue_bps = 5_800;
+        let home_prompt = w
+            .nearby_interact_prompt()
+            .expect("[V] prompt at residential 民居 InnBed");
+        assert!(
+            !home_prompt.0 && home_prompt.1.contains("安居卧榻") && !home_prompt.1.contains("28文"),
+            "residential 民居 bed must prompt free 安居卧榻 (0文), got: {home_prompt:?}"
+        );
+        let hero_wen_before_home = w.hero_build.copper_wen;
+        let total_before_home = world_total_copper(&w);
+        w.step(PlayerIntent {
+            interact_pressed: true,
+            ..Default::default()
+        });
+        assert_eq!(w.hero_build.copper_wen, hero_wen_before_home);
+        assert_eq!(world_total_copper(&w), total_before_home);
+        assert!(w.player_needs.fatigue_bps <= 3_300);
+
+        // E. Direct `rest_at_inn()` preserves fresh `open_road.survival.{hunger_bps, thirst_bps}`!
+        w.open_road.survival.hunger_bps = 4_321;
+        w.open_road.survival.thirst_bps = 5_432;
+        w.open_road.survival.fatigue_bps = 6_400;
+        assert!(w.rest_at_inn());
+        assert_eq!(w.open_road.survival.hunger_bps, 4_321);
+        assert_eq!(w.open_road.survival.thirst_bps, 5_432);
+        assert_eq!(w.open_road.survival.fatigue_bps, 3_800);
+
+        // Also verify bidirectional `player_needs` <-> `open_road.survival` sync on `EatMeal`!
+        w.open_road.survival.hunger_bps = 4_000;
+        w.open_road.survival.thirst_bps = 4_000;
+        let meal_out = w.execute_player_civic_action(
+            CivicActionKind::EatMeal,
+            Some(SupplyVenueId::TavernKitchen),
+            8,
+        );
+        assert!(meal_out.succeeded());
+        assert_eq!(
+            w.open_road.survival.hunger_bps,
+            10_000 - w.player_needs.hunger_bps,
+            "open_road.survival.hunger_bps must mirror player_needs bidirectionally"
+        );
+        assert_eq!(
+            w.open_road.survival.thirst_bps,
+            10_000 - w.player_needs.thirst_bps,
+            "open_road.survival.thirst_bps must mirror player_needs bidirectionally"
+        );
+        assert!(
+            w.supply_chain.venues.venue_qty(
+                SupplyVenueId::TextileWorkshop,
+                SupplyCommodity::WinterCloaks
+            ) > 0
+        );
+    }
+
+    #[test]
+    fn w8_parity_weather_umbrella_gating_identical_indoors_crypt_and_mounted() {
+        use crate::character_kernel::{CharacterWeatherGear, UMBRELLA_ACTIVE_PRECIP_THRESHOLD_BPS};
+        use crate::life_sim::LiveActivityGoal;
+
+        let wet = UMBRELLA_ACTIVE_PRECIP_THRESHOLD_BPS + 2_000;
+        let dry = UMBRELLA_ACTIVE_PRECIP_THRESHOLD_BPS - 1;
+
+        // Pure kernel rule parity across all states:
+        assert!(CharacterWeatherGear::should_hold_umbrella(
+            false, false, false, wet, None
+        ));
+        assert!(CharacterWeatherGear::should_hold_umbrella(
+            false,
+            false,
+            false,
+            wet,
+            Some(LiveActivityGoal::Commuting)
+        ));
+        assert!(!CharacterWeatherGear::should_hold_umbrella(
+            false, false, false, dry, None
+        ));
+        assert!(!CharacterWeatherGear::should_hold_umbrella(
+            true, false, false, wet, None
+        ));
+        assert!(!CharacterWeatherGear::should_hold_umbrella(
+            false, true, false, wet, None
+        ));
+        assert!(!CharacterWeatherGear::should_hold_umbrella(
+            false, false, true, wet, None
+        ));
+        for blocked_goal in [
+            LiveActivityGoal::SleepingIndoors,
+            LiveActivityGoal::InnLodging,
+            LiveActivityGoal::BathingWashing,
+            LiveActivityGoal::ToiletryRelief,
+        ] {
+            assert!(
+                !CharacterWeatherGear::should_hold_umbrella(
+                    false,
+                    false,
+                    false,
+                    wet,
+                    Some(blocked_goal)
+                ),
+                "umbrella must stay closed during {blocked_goal:?}"
+            );
+        }
+
+        // Live `SimWorld` 4-class parity (Protagonist, Tier-0 NPC, Companion, Outer Citizen):
+        let mut w = SimWorld::new(8_603, 1_200, 96, &ContentRegistry::default());
+        // Wave-11 (`V6`): Wet ground alone with zero active precipitation NEVER opens umbrellas!
+        w.weather.wetness_bps = 9_800;
+        w.weather.precip_bps = 0;
+        w.player.is_indoors = false;
+        w.player.mounted_horse_idx = None;
+        w.active_tomb.active_inside = false;
+        w.outer_bosses_crypts.active_crypt_idx = None;
+        assert!(!w.player_should_hold_umbrella());
+        assert!(!w.companion_should_hold_umbrella(0));
+        assert!(!w.agent_should_hold_umbrella(w.life_sim.residents[0].agent_idx));
+        assert!(!w.outer_citizen_should_hold_umbrella(0));
+
+        w.weather.precip_bps = wet;
+        assert!(w.player_should_hold_umbrella());
+
+        // Indoors -> false for hero, NPC, companion, outer citizen identically
+        w.player.is_indoors = true;
+        assert!(!w.player_should_hold_umbrella());
+        w.player.is_indoors = false;
+
+        // Mounted on warhorse -> false for hero
+        w.player.mounted_horse_idx = Some(0);
+        assert!(!w.player_should_hold_umbrella());
+        w.player.mounted_horse_idx = None;
+
+        // Subterranean tomb & outer crypt -> false for hero & companions identically
+        w.active_tomb.active_inside = true;
+        assert!(!w.player_should_hold_umbrella());
+        assert!(!w.companion_should_hold_umbrella(0));
+        w.active_tomb.active_inside = false;
+        w.outer_bosses_crypts.active_crypt_idx = Some(0);
+        assert!(!w.player_should_hold_umbrella());
+        assert!(!w.companion_should_hold_umbrella(0));
+        w.outer_bosses_crypts.active_crypt_idx = None;
+
+        // Outdoor companion vs indoor companion
+        w.companion_squad.members[0].is_indoors = false;
+        assert!(w.companion_should_hold_umbrella(0));
+        w.companion_squad.members[0].is_indoors = true;
+        assert!(!w.companion_should_hold_umbrella(0));
+
+        // Outdoor Tier-0 NPC vs indoor Tier-0 NPC
+        let npc_idx = w.life_sim.residents[0].agent_idx;
+        w.life_sim.residents[0].goal = LiveActivityGoal::Commuting;
+        w.agents.is_indoors[npc_idx] = false;
+        assert!(w.agent_should_hold_umbrella(npc_idx));
+        w.agents.is_indoors[npc_idx] = true;
+        assert!(!w.agent_should_hold_umbrella(npc_idx));
+        w.agents.is_indoors[npc_idx] = false;
+        w.life_sim.residents[0].goal = LiveActivityGoal::BathingWashing;
+        assert!(!w.agent_should_hold_umbrella(npc_idx));
+
+        // Outdoor Outer Citizen vs indoor/sleeping Outer Citizen
+        w.life_sim.regional_citizens[0].is_indoors = false;
+        w.life_sim.regional_citizens[0].goal = LiveActivityGoal::WorkingCraft;
+        assert!(w.outer_citizen_should_hold_umbrella(0));
+        w.life_sim.regional_citizens[0].is_indoors = true;
+        assert!(!w.outer_citizen_should_hold_umbrella(0));
+        w.life_sim.regional_citizens[0].is_indoors = false;
+        w.life_sim.regional_citizens[0].goal = LiveActivityGoal::SleepingIndoors;
+        assert!(!w.outer_citizen_should_hold_umbrella(0));
+    }
+
+    #[test]
+    fn w8_parity_determinism_state_hash_and_zero_float_sqrt() {
+        let content = ContentRegistry::default();
+        let run = || {
+            let mut w = SimWorld::new(8_604, 1_200, 96, &content);
+            for t in 0..240u64 {
+                let mut intent = PlayerIntent::default();
+                if t == 10 {
+                    intent.set_weather = Some(2); // rain
+                } else if (20..80).contains(&t) {
+                    intent.move_x = 1_000;
+                } else if t == 100 {
+                    let _ = w.execute_player_civic_action(
+                        crate::character_kernel::CivicActionKind::WashAtWell,
+                        None,
+                        0,
+                    );
+                } else if t == 140 {
+                    let _ = w.execute_player_civic_action(
+                        crate::character_kernel::CivicActionKind::WatchPerformance,
+                        Some(crate::supply_chain::SupplyVenueId::WaziTheater),
+                        0,
+                    );
+                } else if t == 180 {
+                    intent.travel_region = Some(WorldRegionId::WuchangYellowCrane as u8);
+                } else if (190..230).contains(&t) {
+                    intent.move_z = -800;
+                }
+                w.step(intent);
+            }
+            w.state_hash()
+        };
+        assert_eq!(
+            run(),
+            run(),
+            "twin-world parity replay hash must be bit-exact"
+        );
+
+        // Static hygiene guard on new `character_kernel.rs` (non-comment code lines):
+        // zero `.sqrt()`, `HashMap`, `HashSet`, `f32`, `f64`!
+        let src = include_str!("character_kernel.rs");
+        for (line_no, raw_line) in src.lines().enumerate() {
+            let code = raw_line.split("//").next().unwrap_or("");
+            for forbidden in [".sqrt(", "::sqrt(", "HashMap", "HashSet", "f32", "f64"] {
+                assert!(
+                    !code.contains(forbidden),
+                    "character_kernel.rs:{} must stay 100% pure integer & deterministic (found `{forbidden}` in `{code}`)",
+                    line_no + 1
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn w9_sku_parity_48_dishes_herbal_bath_apparel_incense_conserved() {
+        use crate::character_kernel::{
+            CIVIC_INCENSE_FEE_WEN, CIVIC_SUMMER_GAUZE_WEN, CIVIC_WINTER_CLOAK_WEN,
+            CIVIC_WORK_TUNIC_WEN, CharacterNeeds, CivicActionKind, CivicActionStatus,
+            CivicActorMut, execute_civic_action, step_character_needs,
+        };
+        use crate::gastronomy::{DishThermalProfile, SONG_DISH_COUNT, SONG_MENU};
+        use crate::life_sim::AmbientWeather;
+        use crate::supply_chain::{
+            BAMBOO_PAPER_CLEANLINESS_BONUS_BPS, HERBAL_BATH_FATIGUE_BONUS_BPS,
+            HERBAL_BATH_HYGIENE_BONUS_BPS, SupplyChainState, SupplyCommodity, SupplyVenueId,
+        };
+
+        assert_eq!(SONG_DISH_COUNT, 48);
+        assert_eq!(CivicActionKind::ALL.len(), 13);
+
+        // 1. Twin-world Protagonist == NPC exact parity on ALL new Wave-9 verbs & bonuses:
+        //    herbal BatheInTub, bamboo-paper UseLatrine, 3-mode BuyApparel, OfferIncense,
+        //    BuyHouseholdSku across daily/cultural SKUs, and expanded CraftAtStation!
+        let base_needs = || CharacterNeeds {
+            hunger_bps: 5_000,
+            thirst_bps: 5_500,
+            fatigue_bps: 7_400,
+            bladder_bps: 8_600,
+            leisure_bps: 7_200,
+            stress_bps: 6_400,
+            hygiene_bps: 2_800,
+            health_bps: 8_500,
+            warmth_bps: 7_200,
+            apparel_wear_bps: 4_200,
+            social_bps: 5_000,
+            has_winter_cloak: false,
+            has_summer_gauze: false,
+            needs_handwash: false,
+        };
+
+        let mut sc_h = SupplyChainState::new();
+        let mut sc_n = SupplyChainState::new();
+        let mut g_h = crate::gastronomy::GastronomyState::new();
+        let mut g_n = crate::gastronomy::GastronomyState::new();
+        let mut nh = base_needs();
+        let mut nn = base_needs();
+        let mut ph = 900u32;
+        let mut pn = 900u32;
+        let mut sh = None;
+        let mut sn = None;
+
+        let total_c =
+            |sc: &SupplyChainState, g: &crate::gastronomy::GastronomyState, p: u32| -> u64 {
+                sc.treasuries.total_copper() + u64::from(g.guild_kitchen_copper) + u64::from(p)
+            };
+        let init_h = total_c(&sc_h, &g_h, ph);
+        let init_n = total_c(&sc_n, &g_n, pn);
+
+        // Compare herbal bath vs non-herbal bath relief deltas
+        let mut sc_plain = SupplyChainState::new();
+        sc_plain.bathhouse.mugwort_herb_units = 0;
+        let mut g_plain = crate::gastronomy::GastronomyState::new();
+        let mut n_plain = base_needs();
+        let mut p_plain = 900u32;
+        let mut s_plain = None;
+        let out_plain = execute_civic_action(
+            CivicActionKind::BatheInTub,
+            CivicActorMut {
+                needs: &mut n_plain,
+                purse_wen: &mut p_plain,
+                reserved_latrine_stall: &mut s_plain,
+                is_protagonist: true,
+            },
+            Some(SupplyVenueId::PublicBathhouse),
+            &mut sc_plain,
+            &mut g_plain,
+            0,
+        );
+        assert!(out_plain.succeeded());
+
+        let herbs_before = sc_h.bathhouse.mugwort_herb_units;
+        assert!(herbs_before > 0);
+        let bath_h = execute_civic_action(
+            CivicActionKind::BatheInTub,
+            CivicActorMut {
+                needs: &mut nh,
+                purse_wen: &mut ph,
+                reserved_latrine_stall: &mut sh,
+                is_protagonist: true,
+            },
+            Some(SupplyVenueId::PublicBathhouse),
+            &mut sc_h,
+            &mut g_h,
+            0,
+        );
+        let bath_n = execute_civic_action(
+            CivicActionKind::BatheInTub,
+            CivicActorMut {
+                needs: &mut nn,
+                purse_wen: &mut pn,
+                reserved_latrine_stall: &mut sn,
+                is_protagonist: false,
+            },
+            Some(SupplyVenueId::PublicBathhouse),
+            &mut sc_n,
+            &mut g_n,
+            0,
+        );
+        assert_eq!(bath_h, bath_n);
+        assert_eq!(nh, nn);
+        assert_eq!(sc_h.bathhouse.mugwort_herb_units, herbs_before - 1);
+        assert_eq!(
+            nh.hygiene_bps - n_plain.hygiene_bps,
+            HERBAL_BATH_HYGIENE_BONUS_BPS,
+            "herbal bath must deliver exact HERBAL_BATH_HYGIENE_BONUS_BPS extra hygiene"
+        );
+        assert_eq!(
+            n_plain.fatigue_bps - nh.fatigue_bps,
+            HERBAL_BATH_FATIGUE_BONUS_BPS,
+            "herbal bath must deliver exact HERBAL_BATH_FATIGUE_BONUS_BPS extra fatigue relief"
+        );
+
+        // Bamboo-paper latrine bonus parity
+        nh.hygiene_bps = 5_000;
+        nn.hygiene_bps = 5_000;
+        let paper_before = sc_h.sanitation.bamboo_paper_units;
+        assert!(paper_before > 0);
+        let lat_h = execute_civic_action(
+            CivicActionKind::UseLatrine,
+            CivicActorMut {
+                needs: &mut nh,
+                purse_wen: &mut ph,
+                reserved_latrine_stall: &mut sh,
+                is_protagonist: true,
+            },
+            Some(SupplyVenueId::LatrineSanitation),
+            &mut sc_h,
+            &mut g_h,
+            0,
+        );
+        let lat_n = execute_civic_action(
+            CivicActionKind::UseLatrine,
+            CivicActorMut {
+                needs: &mut nn,
+                purse_wen: &mut pn,
+                reserved_latrine_stall: &mut sn,
+                is_protagonist: false,
+            },
+            Some(SupplyVenueId::LatrineSanitation),
+            &mut sc_n,
+            &mut g_n,
+            0,
+        );
+        assert_eq!(lat_h, lat_n);
+        assert_eq!(sc_h.sanitation.bamboo_paper_units, paper_before - 1);
+        assert_eq!(nh.hygiene_bps, 5_000 + BAMBOO_PAPER_CLEANLINESS_BONUS_BPS);
+        assert_eq!(nn.hygiene_bps, nh.hygiene_bps);
+
+        // 3-mode seasonal/work BuyApparel + OfferIncense + BuyHouseholdSku + CraftAtStation parity
+        let extra_verbs: &[(CivicActionKind, Option<SupplyVenueId>, u8, u32)] = &[
+            (
+                CivicActionKind::BuyApparel,
+                Some(SupplyVenueId::TextileWorkshop),
+                1, // SummerGauze
+                CIVIC_SUMMER_GAUZE_WEN,
+            ),
+            (
+                CivicActionKind::BuyApparel,
+                Some(SupplyVenueId::TextileWorkshop),
+                2, // WorkTunics
+                CIVIC_WORK_TUNIC_WEN,
+            ),
+            (
+                CivicActionKind::BuyApparel,
+                Some(SupplyVenueId::TextileWorkshop),
+                0, // WinterCloaks
+                CIVIC_WINTER_CLOAK_WEN,
+            ),
+            (
+                CivicActionKind::OfferIncense,
+                Some(SupplyVenueId::ApothecaryHall),
+                0,
+                CIVIC_INCENSE_FEE_WEN,
+            ),
+            (
+                CivicActionKind::BuyHouseholdSku,
+                Some(SupplyVenueId::MarketStalls),
+                SupplyCommodity::LampOil as u8,
+                16,
+            ),
+            (
+                CivicActionKind::BuyHouseholdSku,
+                Some(SupplyVenueId::MarketStalls),
+                SupplyCommodity::CeladonWare as u8,
+                38,
+            ),
+            (
+                CivicActionKind::BuyHouseholdSku,
+                Some(SupplyVenueId::WaziTheater),
+                SupplyCommodity::MusicalLutes as u8,
+                64,
+            ),
+            (
+                CivicActionKind::CraftAtStation,
+                Some(SupplyVenueId::TextileWorkshop),
+                0,
+                0,
+            ),
+            (
+                CivicActionKind::CraftAtStation,
+                Some(SupplyVenueId::WaziTheater),
+                0,
+                0,
+            ),
+        ];
+
+        for &(verb, venue, param, expected_fee) in extra_verbs {
+            let oh = execute_civic_action(
+                verb,
+                CivicActorMut {
+                    needs: &mut nh,
+                    purse_wen: &mut ph,
+                    reserved_latrine_stall: &mut sh,
+                    is_protagonist: true,
+                },
+                venue,
+                &mut sc_h,
+                &mut g_h,
+                param,
+            );
+            let on = execute_civic_action(
+                verb,
+                CivicActorMut {
+                    needs: &mut nn,
+                    purse_wen: &mut pn,
+                    reserved_latrine_stall: &mut sn,
+                    is_protagonist: false,
+                },
+                venue,
+                &mut sc_n,
+                &mut g_n,
+                param,
+            );
+            assert!(oh.succeeded() && on.succeeded(), "{verb:?} failed: {oh:?}");
+            assert_eq!(oh, on);
+            assert_eq!(nh, nn);
+            assert_eq!(ph, pn);
+            if expected_fee > 0 {
+                assert_eq!(oh.copper_paid_wen, expected_fee);
+            }
+            assert_eq!(total_c(&sc_h, &g_h, ph), init_h);
+            assert_eq!(total_c(&sc_n, &g_n, pn), init_n);
+        }
+        assert!(nh.has_summer_gauze && nh.has_winter_cloak);
+        assert_eq!(sc_h.summer_gauze_sold, 1);
+        assert_eq!(sc_h.work_tunics_sold, 1);
+        assert_eq!(sc_h.winter_cloaks_sold, 1);
+        assert_eq!(sc_h.shrine_incense_offered, 1);
+        assert_eq!(sc_h.household_skus_sold, 3);
+
+        // Verify SummerGauze functionally mitigates SummerHeat overheating & thirst drift!
+        let mut hot_plain = base_needs();
+        let mut hot_gauze = base_needs();
+        hot_gauze.has_summer_gauze = true;
+        step_character_needs(
+            &mut hot_plain,
+            AmbientWeather::SummerHeat,
+            false,
+            false,
+            false,
+            1,
+        );
+        step_character_needs(
+            &mut hot_gauze,
+            AmbientWeather::SummerHeat,
+            false,
+            false,
+            false,
+            1,
+        );
+        assert!(hot_gauze.warmth_bps < hot_plain.warmth_bps);
+        assert!(hot_gauze.thirst_bps < hot_plain.thirst_bps);
+
+        // Stockout refusal for OfferIncense when TempleIncense is exhausted
+        sc_h.venues.consume(
+            SupplyVenueId::ApothecaryHall,
+            SupplyCommodity::TempleIncense,
+            sc_h.venues.venue_qty(
+                SupplyVenueId::ApothecaryHall,
+                SupplyCommodity::TempleIncense,
+            ),
+        );
+        sc_h.venues.consume(
+            SupplyVenueId::MarketStalls,
+            SupplyCommodity::TempleIncense,
+            sc_h.venues
+                .venue_qty(SupplyVenueId::MarketStalls, SupplyCommodity::TempleIncense),
+        );
+        let inc_refused = execute_civic_action(
+            CivicActionKind::OfferIncense,
+            CivicActorMut {
+                needs: &mut nh,
+                purse_wen: &mut ph,
+                reserved_latrine_stall: &mut sh,
+                is_protagonist: true,
+            },
+            Some(SupplyVenueId::ApothecaryHall),
+            &mut sc_h,
+            &mut g_h,
+            0,
+        );
+        assert_eq!(inc_refused.status, CivicActionStatus::StockoutRefused);
+
+        // 2. Live SimWorld 48-dish contextual picking (hot in cold, chilled in heat, regional specialties)
+        let content = ContentRegistry::default();
+        let w = SimWorld::new(9_301, 1_200, 96, &content);
+        let mut distinct_dishes = [false; SONG_DISH_COUNT];
+        for &region in &[
+            WorldRegionId::QingheTown,
+            WorldRegionId::BianjingMetro,
+            WorldRegionId::LinanWestLake,
+            WorldRegionId::ChengduBrocade,
+            WorldRegionId::GuangzhouFanfang,
+            WorldRegionId::SuzhouPeachTerrace,
+            WorldRegionId::YangzhouCanal,
+            WorldRegionId::QuanzhouPort,
+        ] {
+            for (temp_c, expect_thermal) in [
+                (31i16, Some(DishThermalProfile::Chilled)),
+                (6i16, Some(DishThermalProfile::Hot)),
+                (21i16, None),
+            ] {
+                for s in 0..12u8 {
+                    let did = w.gastronomy.pick_available_contextual_dish_id(
+                        region,
+                        temp_c,
+                        s,
+                        u64::from(s) * 97,
+                    );
+                    distinct_dishes[usize::from(did)] = true;
+                    if let Some(req) = expect_thermal {
+                        assert_eq!(
+                            SONG_MENU[usize::from(did)].thermal,
+                            req,
+                            "dish {did} ({}) violated thermal profile {req:?} at temp={temp_c}",
+                            SONG_MENU[usize::from(did)].name_zh
+                        );
+                    }
+                }
+            }
+        }
+        let dish_variety = distinct_dishes.iter().filter(|&&b| b).count();
+        assert!(
+            dish_variety >= 14,
+            "contextual 48-dish picker must cover broad thermal & regional variety (got {dish_variety})"
+        );
+    }
+
+    #[test]
+    fn w9_living_varieties_40_residents_8_hobbies_16_props_and_outer_citizens() {
+        use crate::life_sim::{
+            AmbientWeather, CarriedPropKind, LIVING_RESIDENT_COUNT, LiveActivityGoal,
+            SONG_HOUSEHOLD_COUNT,
+        };
+        use crate::supply_chain::{SUPPLY_COMMODITY_COUNT, SupplyCommodity};
+
+        assert_eq!(LIVING_RESIDENT_COUNT, 40);
+        assert_eq!(SONG_HOUSEHOLD_COUNT, 10);
+        assert_eq!(LiveActivityGoal::COUNT, 40);
+        assert_eq!(CarriedPropKind::COUNT, 17);
+
+        // Every CarriedPropKind (0..17) & LiveActivityGoal (0..40) round-trips with non-empty label_zh
+        for raw in 0..CarriedPropKind::COUNT as u8 {
+            let p = CarriedPropKind::from_u8(raw);
+            assert_eq!(p as u8, raw);
+            assert!(!p.label_zh().is_empty());
+        }
+        for raw in 0..LiveActivityGoal::COUNT as u8 {
+            let g = LiveActivityGoal::from_u8(raw);
+            assert_eq!(g as u8, raw);
+            assert!(!g.label_zh().is_empty());
+        }
+        // All 28 SupplyCommodities map onto non-None physical carried props incl. Wave-9 props
+        let mut saw_comm_props = [false; CarriedPropKind::COUNT];
+        for i in 0..SUPPLY_COMMODITY_COUNT {
+            let prop = CarriedPropKind::from_supply_commodity(SupplyCommodity::ALL[i]);
+            assert_ne!(prop, CarriedPropKind::None);
+            saw_comm_props[prop as usize] = true;
+        }
+        assert!(saw_comm_props[CarriedPropKind::PorcelainVaseCrate as usize]);
+        assert!(saw_comm_props[CarriedPropKind::CalligraphyScrollTube as usize]);
+        assert!(saw_comm_props[CarriedPropKind::IncenseBrazierTray as usize]);
+        assert!(saw_comm_props[CarriedPropKind::PipaGuqinCase as usize]);
+
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(9_302, 1_200, 96, &content);
+        assert_eq!(w.life_sim.residents.len(), 40);
+        assert_eq!(w.life_sim.households.len(), 10);
+        assert!(
+            w.life_sim
+                .households
+                .iter()
+                .all(|h| h.home_building_id.is_some()),
+            "all 10 Qinghe households (incl. 周氏客栈 & 陈氏船户) must bind to real buildings"
+        );
+        assert!(
+            w.porter_carriers.len() >= 4,
+            "expanding cast to 40 must preserve unbound porter_carriers (got {})",
+            w.porter_carriers.len()
+        );
+        // Verify all 8 new specialists exist & 觉明禅师 binds to Qinghe Faction::Monk
+        let expected_specialists = [
+            "汤大伯",
+            "石清道",
+            "觉明禅师",
+            "白琵琶",
+            "蓝染翁",
+            "陈船老大",
+            "摇鼓孙郎",
+            "周掌柜娘",
+        ];
+        for &name in &expected_specialists {
+            assert!(
+                w.life_sim.residents.iter().any(|r| r.name_zh == name),
+                "missing specialist {name}"
+            );
+        }
+        let monk = w
+            .life_sim
+            .residents
+            .iter()
+            .find(|r| r.name_zh == "觉明禅师")
+            .expect("觉明禅师");
+        assert_eq!(
+            Faction::from_u8(w.agents.faction[monk.agent_idx]),
+            Faction::Monk,
+            "觉明禅师 must bind to a genuine Qinghe Faction::Monk slot"
+        );
+
+        let world_total_copper = |w: &SimWorld| -> u64 {
+            w.supply_chain.treasuries.total_copper()
+                + u64::from(w.gastronomy.guild_kitchen_copper)
+                + u64::from(w.life_sim.yamen_tax_treasury_wen)
+                + u64::from(w.hero_build.copper_wen)
+                + w.life_sim
+                    .residents
+                    .iter()
+                    .map(|r| u64::from(r.copper_wen))
+                    .sum::<u64>()
+                + w.life_sim
+                    .households
+                    .iter()
+                    .map(|h| u64::from(h.shared_savings_wen))
+                    .sum::<u64>()
+                + w.porter_carriers
+                    .iter()
+                    .map(|c| u64::from(c.purse_wen))
+                    .sum::<u64>()
+        };
+        let copper_before = world_total_copper(&w);
+
+        // Step across SummerHeat, ClearMild, and CrispColdWind & diurnal/evening shichen
+        let mut saw_qinghe_goals = [false; LiveActivityGoal::COUNT];
+        let mut saw_qinghe_props = [false; CarriedPropKind::COUNT];
+        let mut saw_outer_goals = [false; LiveActivityGoal::COUNT];
+        let mut saw_outer_props = [false; CarriedPropKind::COUNT];
+
+        for step_idx in 0..3_600u32 {
+            let phase = (step_idx / 1_200) as u8;
+            w.life_sim.weather_override = Some(match phase {
+                0 => AmbientWeather::SummerHeat,
+                1 => AmbientWeather::ClearMild,
+                _ => AmbientWeather::CrispColdWind,
+            });
+            // Sweep shichen from 巳时 (shichen 2 = 0.20) -> 未时 (shichen 4 = 0.38) -> 戌时 (shichen 7 = 0.62, night market!)
+            let solar_frac = match step_idx % 1_200 {
+                0..=399 => 0.20,
+                400..=799 => 0.38,
+                _ => 0.62,
+            };
+            w.set_solar_clock(1 + u16::from(phase), solar_frac);
+            w.step(PlayerIntent::default());
+            for r in &w.life_sim.residents {
+                saw_qinghe_goals[r.goal as usize] = true;
+                saw_qinghe_props[r.carried_prop as usize] = true;
+            }
+            for c in &w.life_sim.regional_citizens {
+                saw_outer_goals[c.goal as usize] = true;
+                saw_outer_props[c.carried_prop as usize] = true;
+            }
+        }
+        w.life_sim.weather_override = None;
+
+        assert_eq!(
+            world_total_copper(&w),
+            copper_before,
+            "40-resident + 10-household + 7-treasury + carrier copper must conserve bit-exact across seasonal multi-shichen play"
+        );
+
+        let new_goals = [
+            LiveActivityGoal::PlayingGoChess,
+            LiveActivityGoal::CalligraphyPainting,
+            LiveActivityGoal::LaundryAtWell,
+            LiveActivityGoal::PlayingMusic,
+            LiveActivityGoal::PeddlingWares,
+            LiveActivityGoal::BrowsingNightMarket,
+            LiveActivityGoal::SummerCoolDrink,
+            LiveActivityGoal::WinterHearthWarm,
+        ];
+        let qinghe_new_hits = new_goals
+            .iter()
+            .filter(|&&g| saw_qinghe_goals[g as usize])
+            .count();
+        let outer_new_hits = new_goals
+            .iter()
+            .filter(|&&g| saw_outer_goals[g as usize])
+            .count();
+        assert!(
+            qinghe_new_hits >= 5,
+            "Qinghe 40 residents must actively perform >= 5 of the 8 new hobbies (got {qinghe_new_hits})"
+        );
+        assert!(
+            outer_new_hits >= 6,
+            "132 outer citizens must actively perform >= 6 of the 8 new hobbies across regions/seasons (got {outer_new_hits})"
+        );
+
+        let new_props = [
+            CarriedPropKind::PeddlerPoleRack,
+            CarriedPropKind::PipaGuqinCase,
+            CarriedPropKind::CalligraphyScrollTube,
+            CarriedPropKind::PorcelainVaseCrate,
+            CarriedPropKind::IncenseBrazierTray,
+            CarriedPropKind::LaundryTubBasket,
+            CarriedPropKind::ScholarFoldingFan,
+        ];
+        let qinghe_prop_hits = new_props
+            .iter()
+            .filter(|&&p| saw_qinghe_props[p as usize])
+            .count();
+        let outer_prop_hits = new_props
+            .iter()
+            .filter(|&&p| saw_outer_props[p as usize])
+            .count();
+        assert!(
+            qinghe_prop_hits >= 5,
+            "Qinghe cast must visually carry >= 5 of the 7 new CarriedPropKind props (got {qinghe_prop_hits})"
+        );
+        assert!(
+            outer_prop_hits >= 6,
+            "132 outer citizens must visually carry >= 6 of the 7 new CarriedPropKind props (got {outer_prop_hits})"
+        );
+        assert!(
+            w.life_sim
+                .regional_citizens
+                .iter()
+                .any(|c| c.has_summer_gauze),
+            "outer citizens must switch on SummerGauze in SummerHeat"
+        );
+        assert!(
+            w.life_sim
+                .regional_citizens
+                .iter()
+                .any(|c| c.has_winter_cloak),
+            "outer citizens must wear WinterCloaks in CrispColdWind"
+        );
+
+        // Twin-world deterministic hash check
+        let run_det = || {
+            let mut tw = SimWorld::new(9_303, 1_200, 96, &content);
+            for _ in 0..180 {
+                tw.step(PlayerIntent::default());
+            }
+            tw.state_hash()
+        };
+        assert_eq!(run_det(), run_det());
+    }
+
+    #[test]
+    fn w10_nav_avoidance_rvo_whiskers_congestion_swept_los_and_linan_untouched() {
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(10_101, 1_200, 96, &content);
+
+        // Snapshot initial Linan West Lake citizens & step through multi-shichen Qinghe + outer life
+        let linan_count_before = w
+            .life_sim
+            .regional_citizens
+            .iter()
+            .filter(|c| c.region == WorldRegionId::LinanWestLake)
+            .count();
+        assert!(linan_count_before >= 4);
+
+        for t in 0..2_400u32 {
+            let solar = (t as f32 / 2_400.0).min(0.95);
+            w.set_solar_clock(1, solar);
+            w.step(PlayerIntent::default());
+        }
+
+        // 1. All 40 Qinghe residents + carriers + outer citizens actively exercise upgraded nav avoidance
+        assert!(
+            w.aegis_metrics.cbf_interventions_total > 0,
+            "doorway-aware AEGIS CBF must run across Qinghe residents & NPCs"
+        );
+        assert!(
+            w.aegis_metrics.rvo_yields_total > 0 || w.life_sim.nav_rvo_yields > 0,
+            "predictive RVO/TTC right-hand yields must trigger across active pedestrian traffic"
+        );
+        assert!(
+            w.npc_nav.los_shortcuts_total > 0 || w.life_sim.nav_los_shortcuts > 0,
+            "swept-LOS smoothing must simplify redundant street waypoints during planning"
+        );
+        assert!(
+            w.life_sim.nav_whisker_steers > 0 || w.npc_nav.whisker_steers_total > 0,
+            "5-ray forward whiskers must proactively steer around Qinghe/outer obstacles"
+        );
+
+        // 2. Temporary blocked-edge + congestion weighted replanning works cleanly in `NpcNavSystem`
+        let p_base = w
+            .npc_nav
+            .plan_path_3d_with_scene(-4_400, 7_500, 0, 20_500, -21_200, 0, Some(&w.scene))
+            .expect("baseline weighted path");
+        assert!(p_base.len >= 2);
+        let n0 = p_base.waypoints[0].node_id;
+        let n1 = p_base.waypoints[1].node_id;
+        w.npc_nav.mark_edge_blocked(n0, n1, 120);
+        assert!(w.npc_nav.blocked_edges_recorded_total >= 1);
+        let p_alt = w
+            .npc_nav
+            .plan_path_3d_with_scene(-4_400, 7_500, 0, 20_500, -21_200, 0, Some(&w.scene))
+            .expect("alternate path around blocked edge");
+        assert!(p_alt.len >= 2);
+        assert_ne!(
+            (p_alt.waypoints[0].node_id, p_alt.waypoints[1].node_id),
+            (n0, n1),
+            "weighted A* must route around temporarily blocked directed edge"
+        );
+
+        // 3. Bit-exact twin-world determinism across all W10-2 nav + SKU FX state
+        let run_det = || {
+            let mut tw = SimWorld::new(10_102, 1_200, 96, &content);
+            for _ in 0..240 {
+                tw.step(PlayerIntent::default());
+            }
+            (
+                tw.state_hash(),
+                tw.life_sim.nav_rvo_yields,
+                tw.life_sim.nav_whisker_steers,
+                tw.sku_fx_ring.total_emitted,
+            )
+        };
+        assert_eq!(run_det(), run_det());
+    }
+
+    #[test]
+    fn w10_sku_fx_ring_parity_protagonist_and_npc_emits_all_civic_actions_and_is_pure_integer() {
+        use crate::{
+            character_kernel::CivicActionKind,
+            gastronomy::{DishThermalProfile, SONG_MENU},
+            sku_fx::SkuFxActorKind,
+            supply_chain::{SupplyCommodity, SupplyVenueId},
+        };
+        use jianghu_core::sku_fx::SkuVfxClass;
+
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(10_201, 1_200, 96, &content);
+        w.hero_build.copper_wen = 5_000;
+
+        // Seed stock for all venues so every civic verb succeeds cleanly for Protagonist
+        for &c in &SupplyCommodity::ALL {
+            w.supply_chain
+                .venues
+                .deposit(SupplyVenueId::MarketStalls, c, 10);
+            w.supply_chain
+                .venues
+                .deposit(SupplyVenueId::TextileWorkshop, c, 10);
+            w.supply_chain
+                .venues
+                .deposit(SupplyVenueId::ApothecaryHall, c, 10);
+            w.supply_chain
+                .venues
+                .deposit(SupplyVenueId::IronSmithy, c, 10);
+            w.supply_chain
+                .venues
+                .deposit(SupplyVenueId::WatermillGranary, c, 10);
+            w.supply_chain
+                .venues
+                .deposit(SupplyVenueId::TavernKitchen, c, 10);
+        }
+        w.supply_chain.bathhouse.mugwort_herb_units = 6;
+        w.supply_chain.sanitation.bamboo_paper_units = 6;
+
+        let hot_dish = SONG_MENU
+            .iter()
+            .find(|d| d.thermal == DishThermalProfile::Hot)
+            .unwrap()
+            .id;
+        let chilled_dish = SONG_MENU
+            .iter()
+            .find(|d| d.thermal == DishThermalProfile::Chilled)
+            .unwrap()
+            .id;
+        w.gastronomy.dish_stock[usize::from(hot_dish)] = 8;
+        w.gastronomy.dish_stock[usize::from(chilled_dish)] = 8;
+
+        let cursor_start = w.sku_fx_ring.latest_seq();
+        let mut actions_hit = 0u32;
+
+        // Exercise ALL 13 CivicActionKinds through the Protagonist path
+        let hot_out = w.execute_player_civic_action(CivicActionKind::EatMeal, None, hot_dish);
+        assert!(hot_out.succeeded());
+        actions_hit |= 1 << (CivicActionKind::EatMeal as u8);
+
+        let chill_out = w.execute_player_civic_action(CivicActionKind::EatMeal, None, chilled_dish);
+        assert!(chill_out.succeeded());
+
+        let bath_out = w.execute_player_civic_action(
+            CivicActionKind::BatheInTub,
+            Some(SupplyVenueId::PublicBathhouse),
+            0,
+        );
+        assert!(bath_out.succeeded() && bath_out.used_herbs);
+        actions_hit |= 1 << (CivicActionKind::BatheInTub as u8);
+
+        let lat_out = w.execute_player_civic_action(CivicActionKind::UseLatrine, None, 0);
+        assert!(lat_out.succeeded() && lat_out.used_bamboo_paper);
+        actions_hit |= 1 << (CivicActionKind::UseLatrine as u8);
+
+        assert!(
+            w.execute_player_civic_action(CivicActionKind::WashAtWell, None, 0)
+                .succeeded()
+        );
+        actions_hit |= 1 << (CivicActionKind::WashAtWell as u8);
+
+        assert!(
+            w.execute_player_civic_action(
+                CivicActionKind::WatchPerformance,
+                Some(SupplyVenueId::WaziTheater),
+                0
+            )
+            .succeeded()
+        );
+        actions_hit |= 1 << (CivicActionKind::WatchPerformance as u8);
+
+        for mode in [0u8, 1, 2] {
+            assert!(
+                w.execute_player_civic_action(
+                    CivicActionKind::BuyApparel,
+                    Some(SupplyVenueId::TextileWorkshop),
+                    mode
+                )
+                .succeeded()
+            );
+        }
+        actions_hit |= 1 << (CivicActionKind::BuyApparel as u8);
+
+        assert!(
+            w.execute_player_civic_action(
+                CivicActionKind::ClinicTreatment,
+                Some(SupplyVenueId::ApothecaryHall),
+                0
+            )
+            .succeeded()
+        );
+        actions_hit |= 1 << (CivicActionKind::ClinicTreatment as u8);
+
+        assert!(
+            w.execute_player_civic_action(
+                CivicActionKind::SleepOnBed,
+                Some(SupplyVenueId::HouseholdQuarter),
+                0
+            )
+            .succeeded()
+        );
+        actions_hit |= 1 << (CivicActionKind::SleepOnBed as u8);
+
+        let craft_out = w.execute_player_civic_action(
+            CivicActionKind::CraftAtStation,
+            Some(SupplyVenueId::IronSmithy),
+            0,
+        );
+        assert!(craft_out.succeeded() && craft_out.crafted_recipe.is_some());
+        actions_hit |= 1 << (CivicActionKind::CraftAtStation as u8);
+
+        assert!(
+            w.execute_player_civic_action(
+                CivicActionKind::TradeAtCounter,
+                Some(SupplyVenueId::MarketStalls),
+                0
+            )
+            .succeeded()
+        );
+        actions_hit |= 1 << (CivicActionKind::TradeAtCounter as u8);
+
+        assert!(
+            w.execute_player_civic_action(
+                CivicActionKind::OfferIncense,
+                Some(SupplyVenueId::ApothecaryHall),
+                0
+            )
+            .succeeded()
+        );
+        actions_hit |= 1 << (CivicActionKind::OfferIncense as u8);
+
+        assert!(
+            w.execute_player_civic_action(
+                CivicActionKind::BuyHouseholdSku,
+                Some(SupplyVenueId::MarketStalls),
+                SupplyCommodity::CeladonWare as u8
+            )
+            .succeeded()
+        );
+        actions_hit |= 1 << (CivicActionKind::BuyHouseholdSku as u8);
+
+        // Ensure an open carrier order exists so Protagonist `HaulCargo` also succeeds
+        let _ = w.supply_chain.jobs.create_order(
+            SupplyVenueId::WatermillGranary,
+            SupplyVenueId::TavernKitchen,
+            SupplyCommodity::MilledFlour,
+            2,
+            crate::supply_chain::CarrierKind::FootPorter,
+            12,
+            w.tick,
+        );
+        assert!(
+            w.execute_player_civic_action(CivicActionKind::HaulCargo, None, 0)
+                .succeeded()
+        );
+        actions_hit |= 1 << (CivicActionKind::HaulCargo as u8);
+
+        assert_eq!(actions_hit, (1u32 << CivicActionKind::ALL.len()) - 1);
+
+        // Verify read-only `events_since` yields exact ascending sequence without mutating `state_hash()`!
+        let hash_before_read = w.state_hash();
+        let hero_events: Vec<_> = w.sku_fx_ring.events_since(cursor_start).copied().collect();
+        assert_eq!(w.state_hash(), hash_before_read);
+        assert!(hero_events.len() >= 16);
+        assert!(
+            hero_events
+                .iter()
+                .all(|e| e.actor_kind == SkuFxActorKind::Protagonist)
+        );
+        assert!(
+            hero_events
+                .iter()
+                .any(|e| e.dish_id == Some(hot_dish) && e.profile.vfx == SkuVfxClass::HotSteamCurl)
+        );
+        assert!(hero_events.iter().any(|e| {
+            e.dish_id == Some(chilled_dish) && e.profile.vfx == SkuVfxClass::ChilledFrostVapor
+        }));
+        assert!(hero_events.iter().any(|e| {
+            e.action == CivicActionKind::BatheInTub && e.profile.vfx == SkuVfxClass::HerbalJadeMist
+        }));
+        assert!(hero_events.iter().any(|e| {
+            e.action == CivicActionKind::UseLatrine
+                && e.profile.vfx == SkuVfxClass::PaperLeafFlutter
+        }));
+
+        // Step the live world so Qinghe residents + carriers + outer citizens emit NPC SKU FX events
+        let cursor_npc = w.sku_fx_ring.latest_seq();
+        for t in 0..900u32 {
+            w.set_solar_clock(1, (t as f32 / 1_800.0).min(0.95));
+            w.step(PlayerIntent::default());
+        }
+        assert!(
+            w.sku_fx_ring.npc_emitted >= 8,
+            "Qinghe residents, carriers & outer citizens must emit live SKU FX events (got {})",
+            w.sku_fx_ring.npc_emitted
+        );
+        assert!(w.sku_fx_ring.events_since(cursor_npc).count() > 0);
+
+        // Pure-integer + zero-HashMap guard across Wave-10 production code (ignoring comments)!
+        let w10_files: &[(&str, &str)] = &[
+            ("sku_fx.rs", include_str!("sku_fx.rs")),
+            ("aegis_crowd.rs", include_str!("aegis_crowd.rs")),
+            ("character_kernel.rs", include_str!("character_kernel.rs")),
+            ("npc_nav.rs", include_str!("npc_nav.rs")),
+        ];
+        for &(name, src) in w10_files {
+            let prod = src.split("#[cfg(test)]").next().unwrap_or(src);
+            for line in prod.lines() {
+                let code = line.split("//").next().unwrap_or(line);
+                assert!(
+                    !code.contains(".sqrt("),
+                    "{name} must stay 100% pure-integer (0 `.sqrt()`): {line}"
+                );
+                assert!(
+                    !code.contains("HashMap") && !code.contains("HashSet"),
+                    "{name} must not use non-deterministic HashMap/HashSet in production code: {line}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn w11_umbrella_precip_only_home_pantry_meal_primary_fixtures_bed_sleep_and_active_region_fx() {
+        use crate::character_kernel::{
+            CharacterWeatherGear, CivicActionKind, CivicActionStatus, wash_fixture_prompt_zh,
+        };
+        use crate::life_sim::{LiveActivityGoal, TownVenue};
+        use crate::sku_fx::{SKU_FX_RING_CAP, SkuFxActorKind};
+        use jianghu_world::{PropKind, WorldRegionId};
+
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(11_102, 512, 96, &content);
+
+        // (a) V6: Zero umbrellas held when `precip_bps == 0` or light mist (`1_200`) even with wet ground (`9_800`)!
+        assert!(!CharacterWeatherGear::should_hold_umbrella(
+            false, false, false, 0, None
+        ));
+        assert!(!CharacterWeatherGear::should_hold_umbrella(
+            false, false, false, 1_200, None
+        ));
+        assert!(CharacterWeatherGear::should_hold_umbrella(
+            false, false, false, 1_500, None
+        ));
+        w.player.is_indoors = false;
+        w.player.mounted_horse_idx = None;
+        w.weather.wetness_bps = 9_800;
+        w.weather.precip_bps = 0;
+        assert!(!w.player_should_hold_umbrella());
+        assert!(!w.companion_should_hold_umbrella(0));
+        w.agents.is_indoors[w.life_sim.residents[0].agent_idx] = false;
+        w.life_sim.residents[0].goal = LiveActivityGoal::Commuting;
+        assert!(!w.agent_should_hold_umbrella(w.life_sim.residents[0].agent_idx));
+        w.life_sim.regional_citizens[0].is_indoors = false;
+        w.life_sim.regional_citizens[0].goal = LiveActivityGoal::WorkingCraft;
+        assert!(!w.outer_citizen_should_hold_umbrella(0));
+        w.weather.precip_bps = 6_800;
+        assert!(w.player_should_hold_umbrella());
+        assert!(w.agent_should_hold_umbrella(w.life_sim.residents[0].agent_idx));
+
+        // (b) P3.1 / RC-6.1: Residential `安居坊民居甲/乙` tables prompt free `0文` home pantry meal (never restaurant!)
+        let home_w_bid = w
+            .scene
+            .buildings
+            .iter()
+            .find(|b| b.name_zh.contains("安居坊民居甲"))
+            .expect("安居坊民居甲")
+            .id;
+        w.player.x_mm = -11_200;
+        w.player.z_mm = -28_700;
+        w.player.floor_level = 0;
+        w.player.active_building = Some(home_w_bid);
+        w.player.is_indoors = true;
+        w.player.elevation_mm = 48;
+        let (_, prompt) = w
+            .nearby_interact_prompt()
+            .expect("residential dining table must expose prompt");
+        assert!(
+            prompt.contains("安居私厨") && !prompt.contains("坊市食肆") && !prompt.contains("文"),
+            "residential table prompt must be free home meal, got: {prompt}"
+        );
+        let purse_before = w.hero_build.copper_wen;
+        let suppers_before = w.supply_chain.pantries.total_suppers_consumed;
+        let home_eat = w.execute_player_civic_action(
+            CivicActionKind::EatMeal,
+            Some(crate::supply_chain::SupplyVenueId::HouseholdQuarter),
+            0,
+        );
+        assert_eq!(home_eat.status, CivicActionStatus::Succeeded);
+        assert_eq!(home_eat.copper_paid_wen, 0);
+        assert_eq!(w.hero_build.copper_wen, purse_before);
+        assert_eq!(
+            w.supply_chain.pantries.total_suppers_consumed,
+            suppers_before + 1
+        );
+
+        // (c) P3.2: Room primary fixtures (`BathSteamTub`, `TimberLatrineStall`) beat entrance `WashBasinStand`,
+        //     and indoor `WashBasinStand` uses `盥洗铜盆 · 清水净手` instead of outdoor `井台清泉`!
+        assert_eq!(
+            wash_fixture_prompt_zh(Some(PropKind::WashBasinStand), false),
+            "盥洗铜盆 · 清水净手"
+        );
+        assert_eq!(
+            wash_fixture_prompt_zh(Some(PropKind::StoneWell), false),
+            "井台清泉 · 汲水浣洗"
+        );
+        let bath_bid = w
+            .scene
+            .buildings
+            .iter()
+            .find(|b| b.name_zh.contains("清泉混堂"))
+            .expect("清泉混堂")
+            .id;
+        let tub_pos = w
+            .scene
+            .props
+            .iter()
+            .find(|p| p.building_id == Some(bath_bid) && p.kind == PropKind::BathSteamTub)
+            .map(|p| (p.x_mm, p.z_mm))
+            .expect("BathSteamTub");
+        let basin_pos = w
+            .scene
+            .props
+            .iter()
+            .find(|p| p.building_id == Some(bath_bid) && p.kind == PropKind::WashBasinStand)
+            .map(|p| (p.x_mm, p.z_mm))
+            .expect("WashBasinStand in bathhouse");
+        w.player.active_building = Some(bath_bid);
+        w.player.is_indoors = true;
+        w.player.floor_level = 0;
+        w.player.x_mm = tub_pos.0 + 1_600;
+        w.player.z_mm = tub_pos.1 + 800;
+        w.player_needs.needs_handwash = false;
+        let (_, bath_prompt) = w.nearby_interact_prompt().expect("bathhouse prompt");
+        assert!(
+            bath_prompt.contains("混堂") && !bath_prompt.contains("井台"),
+            "BathSteamTub must win over entrance basin in bathhouse, got: {bath_prompt}"
+        );
+        w.player.x_mm = basin_pos.0 + 400;
+        w.player.z_mm = basin_pos.1;
+        let (_, basin_prompt) = w.nearby_interact_prompt().expect("indoor basin prompt");
+        assert!(
+            basin_prompt.contains("盥洗铜盆") && !basin_prompt.contains("井台"),
+            "Indoor WashBasinStand must say 盥洗铜盆, got: {basin_prompt}"
+        );
+        let lat_s_bid = w
+            .scene
+            .buildings
+            .iter()
+            .find(|b| b.name_zh.contains("南岸净房"))
+            .expect("南岸净房")
+            .id;
+        w.player.active_building = Some(lat_s_bid);
+        w.player.x_mm = 53_000;
+        w.player.z_mm = 38_100;
+        w.player_needs.needs_handwash = false;
+        let (_, lat_prompt) = w.nearby_interact_prompt().expect("latrine prompt");
+        assert!(
+            lat_prompt.contains("净房隔间"),
+            "TimberLatrineStall must beat closer entrance WashBasinStand, got: {lat_prompt}"
+        );
+
+        // (d) P2.1 / RC-6.2: 100% of dwelling SleepingIndoors/InnLodging residents snap to real InnBed coords (`y_mm >= 500`)!
+        let mut w_night = SimWorld::new(11_103, 512, 96, &content);
+        for t in 0..1_200u32 {
+            w_night.set_solar_clock(1, 0.85);
+            w_night.step(PlayerIntent::default());
+            if t == 1_199 {
+                let mut sleeping_checked = 0usize;
+                for r in &w_night.life_sim.residents {
+                    if r.is_confectioner() {
+                        continue;
+                    }
+                    if r.wp_idx >= r.wp_len
+                        && matches!(
+                            r.goal,
+                            LiveActivityGoal::SleepingIndoors | LiveActivityGoal::InnLodging
+                        )
+                        && matches!(
+                            r.target_venue,
+                            TownVenue::HousingWest
+                                | TownVenue::HousingEast
+                                | TownVenue::WinehouseInn2F
+                        )
+                    {
+                        let ai = r.agent_idx;
+                        let ax = w_night.agents.rel_x_mm[ai];
+                        let az = w_night.agents.rel_z_mm[ai];
+                        let ay = w_night.agents.elevation_mm[ai];
+                        assert!(
+                            ay >= 500,
+                            "Sleeping resident {} ({:?}) must recline on elevated InnBed mattress (y >= 500), got y={ay}",
+                            r.name_zh,
+                            r.target_venue
+                        );
+                        let on_real_bed = w_night.scene.props.iter().any(|p| {
+                            !p.is_destroyed
+                                && p.kind == PropKind::InnBed
+                                && (p.x_mm - ax).abs() <= 400
+                                && (p.z_mm - az).abs() <= 400
+                                && p.yaw_u16 == w_night.agents.yaw_u16[ai]
+                        });
+                        assert!(
+                            on_real_bed,
+                            "Sleeping resident {} at ({ax},{az},y={ay},yaw={}) must snap onto a real PropKind::InnBed with matching yaw!",
+                            r.name_zh, w_night.agents.yaw_u16[ai]
+                        );
+                        sleeping_checked += 1;
+                    }
+                }
+                assert!(
+                    sleeping_checked >= 8,
+                    "expected >= 8 sleeping residents snapped onto real InnBeds at midnight, got {sleeping_checked}"
+                );
+            }
+        }
+        // Regression check (#647): A resident with `home_building_id = Some(民居)` lodging overnight at
+        // `WinehouseInn2F` must receive `清河酒楼`'s `active_building`, NOT their home dwelling ID!
+        let inn_bid = w_night
+            .scene
+            .buildings
+            .iter()
+            .find(|b| b.name_zh.contains("清河酒楼"))
+            .expect("清河酒楼")
+            .id;
+        let lodger_ri = w_night
+            .life_sim
+            .residents
+            .iter()
+            .position(|r| !r.is_confectioner() && r.home_building_id == Some(home_w_bid))
+            .expect("home_w resident");
+        let lodger_ai = w_night.life_sim.residents[lodger_ri].agent_idx;
+        w_night.life_sim.residents[lodger_ri].goal = LiveActivityGoal::InnLodging;
+        w_night.life_sim.residents[lodger_ri].target_venue = TownVenue::WinehouseInn2F;
+        w_night.life_sim.residents[lodger_ri].wp_idx = w_night.life_sim.residents[lodger_ri].wp_len;
+        w_night.life_sim.residents[lodger_ri].dwell_ticks = 600;
+        w_night.step(PlayerIntent::default());
+        assert_eq!(
+            w_night.agents.active_building[lodger_ai],
+            Some(u16::from(inn_bid)),
+            "2F inn lodger must bind 清河酒楼 active_building (not home_building_id)"
+        );
+        assert_eq!(w_night.agents.floor_level[lodger_ai], 1);
+        assert!(w_night.agents.elevation_mm[lodger_ai] >= 3_900);
+        assert_eq!(w_night.agents.yaw_u16[lodger_ai], 0);
+
+        // (e) RC-5: `SKU_FX_RING_CAP == 128` and ZERO off-region outer-citizen events while in QingheTown!
+        assert_eq!(SKU_FX_RING_CAP, 128);
+        let mut w_fx = SimWorld::new(11_104, 512, 96, &content);
+        assert_eq!(w_fx.active_region, WorldRegionId::QingheTown);
+        let mut seen_cursor = w_fx.sku_fx_ring.latest_seq();
+        let mut qinghe_events = 0usize;
+        for t in 0..900u32 {
+            w_fx.set_solar_clock(1, (t as f32 / 1_800.0).min(0.95));
+            w_fx.step(PlayerIntent::default());
+            for ev in w_fx.sku_fx_ring.events_since(seen_cursor) {
+                assert_eq!(
+                    ev.region,
+                    WorldRegionId::QingheTown,
+                    "Off-region event {:?} ({:?}) leaked into sku_fx_ring while active_region=QingheTown!",
+                    ev.actor_kind,
+                    ev.region
+                );
+                assert!(
+                    !matches!(ev.actor_kind, SkuFxActorKind::OuterCitizen(_)),
+                    "OuterCitizen {:?} must not emit into sku_fx_ring while player is in QingheTown!",
+                    ev.actor_kind
+                );
+                qinghe_events += 1;
+                seen_cursor = ev.seq;
+            }
+        }
+        assert!(
+            qinghe_events >= 10,
+            "Qinghe local residents/carriers must emit >= 10 local FX events without outer eviction, got {qinghe_events}"
+        );
+        // Travel cleanly to YangzhouCanal and verify outer citizens emit ONLY for YangzhouCanal!
+        w_fx.step(PlayerIntent {
+            travel_region: Some(WorldRegionId::YangzhouCanal as u8),
+            ..Default::default()
+        });
+        assert_eq!(w_fx.active_region, WorldRegionId::YangzhouCanal);
+        seen_cursor = w_fx.sku_fx_ring.latest_seq();
+        for c in &mut w_fx.life_sim.regional_citizens {
+            if c.region == WorldRegionId::YangzhouCanal {
+                c.annex_target_xz = Some((c.x_mm, c.z_mm));
+                c.dwell_ticks = 1;
+            }
+        }
+        let mut yangzhou_outer = 0usize;
+        for _ in 0..300u32 {
+            w_fx.step(PlayerIntent::default());
+            for ev in w_fx.sku_fx_ring.events_since(seen_cursor) {
+                if matches!(ev.actor_kind, SkuFxActorKind::OuterCitizen(_)) {
+                    assert_eq!(
+                        ev.region,
+                        WorldRegionId::YangzhouCanal,
+                        "OuterCitizen FX leaked from {:?} while active_region=YangzhouCanal",
+                        ev.region
+                    );
+                    yangzhou_outer += 1;
+                }
+                seen_cursor = ev.seq;
+            }
+        }
+        assert!(
+            yangzhou_outer >= 1,
+            "YangzhouCanal outer citizens must emit local SKU FX when player visits YangzhouCanal"
         );
     }
 }

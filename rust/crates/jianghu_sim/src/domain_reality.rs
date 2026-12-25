@@ -569,7 +569,8 @@ pub fn run_domain_reality_audit(seed: u64) -> DomainRealityReport {
     let d_gau = gaudy.evaluate_desiring_grounded(&festival_ctx);
     let cult_ok = d_dig.winning_score_bps > d_gau.winning_score_bps + 800
         && pack.empire_totals_1080.total_households_1080 >= 15_000_000
-        && crate::gastronomy::SONG_MENU.len() == 36;
+        && crate::gastronomy::SONG_MENU.len() == crate::gastronomy::SONG_DISH_COUNT
+        && crate::gastronomy::SONG_MENU.len() >= 48;
     let cult_score = if cult_ok { 9_800 } else { 6_200 };
     checks.push(DomainCheckResult {
         discipline: DomainDiscipline::CulturalAndAestheticAuthenticity,

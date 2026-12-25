@@ -17,6 +17,7 @@ pub mod i18n;
 pub mod ontology;
 pub mod resident_dna;
 pub mod rng;
+pub mod sku_fx;
 pub mod survey_data;
 pub mod types;
 pub mod user_options;
@@ -75,6 +76,10 @@ pub use resident_dna::{
     SongSocialClass, SongWardrobeDescriptor, log2_milli_u64, shannon_entropy_milli_bits,
 };
 pub use rng::{RngService, RngStream, RngStreamId};
+pub use sku_fx::{
+    FINISHED_SKU_FX, SkuAnimClass, SkuCgiPropClass, SkuFxProfile, SkuSfxClass, SkuVfxClass,
+    sku_fx_profile,
+};
 pub use survey_data::{
     BotanicalElevationBand, CircuitSurvey1080, DemRasterMeta, DemographicsEconomySurvey,
     EmpireTotals1080, LifeTableBand, PingjiangTuMetrics, ProvenanceSource, SpectralMaterialSurvey,

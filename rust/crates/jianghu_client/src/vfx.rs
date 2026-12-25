@@ -751,7 +751,7 @@ pub fn calibrate_vfx_flash_lumens(raw_peak: f32) -> f32 {
     (raw_peak * 0.36).clamp(16_000.0, 140_000.0)
 }
 
-fn hdr_mat(
+pub(crate) fn hdr_mat(
     materials: &mut Assets<StandardMaterial>,
     c: [f32; 3],
     h: [f32; 3],
@@ -780,7 +780,7 @@ fn hdr_mat(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn wuxia_brush_mat(
+pub(crate) fn wuxia_brush_mat(
     wuxia_mats: &mut Assets<WuxiaVfxMaterial>,
     hdr_rgb: [f32; 3],
     alpha: f32,

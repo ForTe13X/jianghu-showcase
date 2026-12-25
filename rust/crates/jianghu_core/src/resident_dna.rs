@@ -791,6 +791,220 @@ impl SongWardrobeDescriptor {
     }
 }
 
+/// Deterministic seasonal & utilitarian Northern Song attire palette (`VAR-4` / `M117`).
+///
+/// Pure integer (`0` floats, `0` heap): pairs historically attested `SONG_PIGMENT_PALETTE_32`
+/// primary/trim dyes (`primary != trim`), regional mineral/botanical accent dyes, and micro-PBR
+/// fabric weave cues so Phase-3 renderers can visibly reflect `has_winter_cloak`, `has_summer_gauze`,
+/// and `WorkTunic` across Qinghe and all 31 Song regions without changing `ResidentDNA`'s 64-byte layout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SeasonalAttirePalette {
+    pub primary_pigment: SongPigmentSpec,
+    pub trim_pigment: SongPigmentSpec,
+    pub regional_accent: SongPigmentSpec,
+    pub fabric_weave: SongFabricWeave,
+    /// Blend strength (`0..=10_000` bps) when tinting an actor's outer garment toward seasonal attire.
+    pub mantle_tint_bps: u16,
+    /// Velvet/silk Fresnel sheen target in basis points (`0..=10_000`).
+    pub sheen_bps: u16,
+    /// Perceptual micro-PBR roughness target in basis points (`0..=10_000`).
+    pub roughness_bps: u16,
+}
+
+impl SeasonalAttirePalette {
+    /// Approximate perceived Rec.709 integer luminance (`0..=255`) of `primary_pigment`.
+    #[inline]
+    pub const fn primary_luma_u8(&self) -> u8 {
+        let [r, g, b] = self.primary_pigment.srgb;
+        ((r as u32 * 2126 + g as u32 * 7152 + b as u32 * 722) / 10_000) as u8
+    }
+}
+
+/// Regional mineral & botanical accent dye index table across all 31 Northern Song regions (`0..31`).
+const REGIONAL_ACCENT_PIGMENT_IDX_31: [u8; SONG_REGION_COUNT as usize] = [
+    0,  // 0: QingheTown — Ru Celadon (天青汝窑)
+    1,  // 1: NorthernFrontier — Song Indigo (靛青蓝)
+    6,  // 2: BambooShrine — Bamboo Jade (竹青)
+    20, // 3: SouthFishery — Canal Teal (碧波青)
+    24, // 4: QixiaAcademy — Willow Sprout (柳芽绿)
+    30, // 5: LinanWestLake — Longjing Leaf (龙井嫩青)
+    27, // 6: SuzhouPingjiang — Cloud Silver (云水银灰)
+    31, // 7: BianjingCapital — Brocade Gilt (赤金织锦)
+    4,  // 8: WudangPeak — Ink Pine (松烟墨)
+    26, // 9: LuoyangPeony — Peony Coral (牡丹珊瑚)
+    25, // 10: DunhuangOasis — Desert Ochre (大漠土黄)
+    13, // 11: QuanzhouPort — Deep Cyan (石青)
+    23, // 12: BashuBrocade — Plum Wine (绛梅紫)
+    22, // 13: TaiyuanForge — Iron Slate (玄铁青)
+    19, // 14: WuchangCrane — Persimmon Rust (柿漆红)
+    0,  // 15: JingdezhenKiln — Ru Celadon (天青汝窑)
+    21, // 16: YangzhouCanal — Saffron Gold (郁金黄)
+    16, // 17: JianmenPass — Cypress Moss (苍柏绿)
+    11, // 18: LuzhouTeaPost — Gardenia Amber (栀子鹅黄)
+    18, // 19: ZigongSaltWell — Alum Ivory (宣纸素)
+    2,  // 20: LushanWhiteDeer — Moonlight White (月白绫)
+    15, // 21: HengshanYuelu — Wisteria Mist (丁香淡紫)
+    6,  // 22: EmeiCloudMist — Bamboo Jade (竹青)
+    3,  // 23: KaifengFancheng — Madder Crimson (茜草绯)
+    20, // 24: HangzhouQiantang — Canal Teal (碧波青)
+    12, // 25: ChengduJiaozi — Mulberry Purple (紫檀绯)
+    29, // 26: ChangshaTongguan — Pomegranate Red (石榴红)
+    17, // 27: FuzhouMinjiang — Bronze Umber (古铜褐)
+    13, // 28: GuangzhouNanhai — Deep Cyan (石青)
+    5,  // 29: ChanganGuazhong — Tea Brown (茶褐)
+    9,  // 30: DaliErhai — Cinnabar Vermilion (朱砂红)
+];
+
+/// Resolves the deterministic regional accent dye (`SONG_PIGMENT_PALETTE_32`) for a Song region ID (`0..31`).
+#[inline]
+pub const fn regional_accent_pigment(region_id: u8) -> SongPigmentSpec {
+    let idx = REGIONAL_ACCENT_PIGMENT_IDX_31[(region_id as usize) % (SONG_REGION_COUNT as usize)];
+    SONG_PIGMENT_PALETTE_32[(idx as usize) % 32]
+}
+
+#[inline]
+const fn pick_distinct_pigment(
+    primary_idx: u8,
+    candidates: &[u8],
+    selector: u64,
+) -> SongPigmentSpec {
+    let len = candidates.len();
+    let start = (selector as usize) % len;
+    let mut offset = 0usize;
+    while offset < len {
+        let idx = candidates[(start + offset) % len] % 32;
+        if idx != primary_idx {
+            return SONG_PIGMENT_PALETTE_32[idx as usize];
+        }
+        offset += 1;
+    }
+    SONG_PIGMENT_PALETTE_32[((primary_idx as usize) + 1) % 32]
+}
+
+/// Deterministically derives a warm winter cloak / brocade mantle palette (`寒氅`, `VAR-4`)
+/// from a citizen's `ResidentDNA` social class, identity hash, and region accent (`0` floats).
+pub const fn winter_cloak_palette(dna: &ResidentDNA) -> SeasonalAttirePalette {
+    let sel_p = dna.dna_hash ^ (dna.citizen_id as u64).wrapping_mul(0x9E37_79B9);
+    let sel_t = dna.dna_hash.rotate_right(19) ^ (dna.region_id as u64);
+    let (primary_pool, trim_pool, weave): (&[u8], &[u8], SongFabricWeave) =
+        match SongSocialClass::from_u8(dna.social_class) {
+            SongSocialClass::Monk => (
+                &[5, 16, 17, 4],
+                &[14, 10, 18],
+                SongFabricWeave::MonasticWool,
+            ),
+            SongSocialClass::Noble | SongSocialClass::Scholar => (
+                &[12, 23, 1, 4, 13],
+                &[31, 21, 7, 18],
+                SongFabricWeave::SongJinBrocade,
+            ),
+            SongSocialClass::Constable => (
+                &[22, 28, 1, 4],
+                &[3, 9, 31],
+                SongFabricWeave::LacquerLeather,
+            ),
+            SongSocialClass::Merchant | SongSocialClass::Performer => (
+                &[3, 23, 13, 12, 29],
+                &[31, 11, 21, 18],
+                SongFabricWeave::SongJinBrocade,
+            ),
+            SongSocialClass::Artisan | SongSocialClass::Peasant => (
+                &[5, 4, 19, 16, 17],
+                &[14, 7, 10, 18],
+                SongFabricWeave::MonasticWool,
+            ),
+        };
+    let primary_idx = primary_pool[(sel_p as usize) % primary_pool.len()];
+    let primary_pigment = SONG_PIGMENT_PALETTE_32[primary_idx as usize];
+    let trim_pigment = pick_distinct_pigment(primary_idx, trim_pool, sel_t);
+    let regional_accent = regional_accent_pigment(dna.region_id);
+    SeasonalAttirePalette {
+        primary_pigment,
+        trim_pigment,
+        regional_accent,
+        fabric_weave: weave,
+        mantle_tint_bps: 7_600,
+        sheen_bps: weave.sheen_bps(),
+        roughness_bps: weave.roughness_bps(),
+    }
+}
+
+/// Deterministically derives an airy summer silk-gauze / ramie-linen palette (`蝉翼暑纱`, `VAR-4`)
+/// from a citizen's `ResidentDNA` social class, identity hash, and region accent (`0` floats).
+pub const fn summer_gauze_palette(dna: &ResidentDNA) -> SeasonalAttirePalette {
+    let sel_p = dna.dna_hash.rotate_right(11) ^ (dna.citizen_id as u64).wrapping_mul(0x517C_C1B7);
+    let sel_t = dna.dna_hash.rotate_right(29) ^ (dna.region_id as u64);
+    let (primary_pool, trim_pool, weave): (&[u8], &[u8], SongFabricWeave) =
+        match SongSocialClass::from_u8(dna.social_class) {
+            SongSocialClass::Monk => (&[18, 14, 27], &[10, 5, 6], SongFabricWeave::RamieLinen),
+            SongSocialClass::Noble | SongSocialClass::Scholar | SongSocialClass::Performer => (
+                &[0, 2, 18, 8, 15, 27],
+                &[6, 24, 20, 30, 11],
+                SongFabricWeave::RawSilkLing,
+            ),
+            SongSocialClass::Merchant => (
+                &[0, 18, 2, 27, 24],
+                &[20, 30, 1, 11],
+                SongFabricWeave::RawSilkLing,
+            ),
+            SongSocialClass::Constable | SongSocialClass::Artisan | SongSocialClass::Peasant => (
+                &[18, 27, 0, 14, 30],
+                &[1, 20, 6, 10],
+                SongFabricWeave::RamieLinen,
+            ),
+        };
+    let primary_idx = primary_pool[(sel_p as usize) % primary_pool.len()];
+    let primary_pigment = SONG_PIGMENT_PALETTE_32[primary_idx as usize];
+    let trim_pigment = pick_distinct_pigment(primary_idx, trim_pool, sel_t);
+    let regional_accent = regional_accent_pigment(dna.region_id);
+    SeasonalAttirePalette {
+        primary_pigment,
+        trim_pigment,
+        regional_accent,
+        fabric_weave: weave,
+        mantle_tint_bps: 6_800,
+        sheen_bps: weave.sheen_bps(),
+        roughness_bps: weave.roughness_bps(),
+    }
+}
+
+/// Deterministically derives a durable utilitarian Song work-tunic palette (`青布短打工衣`, `VAR-4`)
+/// from a citizen's `ResidentDNA` social class, identity hash, and region accent (`0` floats).
+pub const fn work_tunic_palette(dna: &ResidentDNA) -> SeasonalAttirePalette {
+    let sel_p = dna.dna_hash.rotate_right(23) ^ (dna.citizen_id as u64).wrapping_mul(0xA24B_AED5);
+    let sel_t = dna.dna_hash.rotate_right(41) ^ (dna.region_id as u64);
+    let (primary_pool, trim_pool, weave): (&[u8], &[u8], SongFabricWeave) =
+        match SongSocialClass::from_u8(dna.social_class) {
+            SongSocialClass::Constable => {
+                (&[1, 22, 4, 10], &[14, 18, 3], SongFabricWeave::OiledCotton)
+            }
+            SongSocialClass::Artisan => (
+                &[1, 10, 5, 19, 22],
+                &[14, 18, 7, 27],
+                SongFabricWeave::OiledCotton,
+            ),
+            SongSocialClass::Monk => (&[5, 10, 14], &[18, 17, 16], SongFabricWeave::HempHomespun),
+            _ => (
+                &[1, 10, 14, 5, 16, 22],
+                &[18, 14, 17, 7, 27],
+                SongFabricWeave::HempHomespun,
+            ),
+        };
+    let primary_idx = primary_pool[(sel_p as usize) % primary_pool.len()];
+    let primary_pigment = SONG_PIGMENT_PALETTE_32[primary_idx as usize];
+    let trim_pigment = pick_distinct_pigment(primary_idx, trim_pool, sel_t);
+    let regional_accent = regional_accent_pigment(dna.region_id);
+    SeasonalAttirePalette {
+        primary_pigment,
+        trim_pigment,
+        regional_accent,
+        fabric_weave: weave,
+        mantle_tint_bps: 7_200,
+        sheen_bps: weave.sheen_bps(),
+        roughness_bps: weave.roughness_bps(),
+    }
+}
+
 /// 24 canonical ARKit/Song FACS channel names.
 pub const FACS_24_CHANNEL_NAMES: [&str; FACS_24_CHANNEL_COUNT] = [
     "EyeBlinkLeft",
@@ -1797,6 +2011,30 @@ impl ResidentDNA {
             ktx2_atlas_layer,
             wardrobe_signature,
         }
+    }
+
+    /// Deterministically derives this citizen's warm winter cloak palette (`寒氅`, `VAR-4`).
+    #[inline]
+    pub const fn winter_cloak_palette(&self) -> SeasonalAttirePalette {
+        winter_cloak_palette(self)
+    }
+
+    /// Deterministically derives this citizen's airy summer silk-gauze palette (`蝉翼暑纱`, `VAR-4`).
+    #[inline]
+    pub const fn summer_gauze_palette(&self) -> SeasonalAttirePalette {
+        summer_gauze_palette(self)
+    }
+
+    /// Deterministically derives this citizen's utilitarian Song work-tunic palette (`青布短打工衣`, `VAR-4`).
+    #[inline]
+    pub const fn work_tunic_palette(&self) -> SeasonalAttirePalette {
+        work_tunic_palette(self)
+    }
+
+    /// Resolves this citizen's regional Song accent dye (`SONG_PIGMENT_PALETTE_32`).
+    #[inline]
+    pub const fn regional_accent_pigment(&self) -> SongPigmentSpec {
+        regional_accent_pigment(self.region_id)
     }
 
     /// Expands the complete 72-joint Northern Song skeletal rig descriptor (including 10-finger
@@ -3847,5 +4085,80 @@ mod tests {
             cal.sole_plane_offset_mm,
             constable.footwear_arch().heel_height_mm() as i16 + APOSE_45_SOLE_GUARD_MM
         );
+    }
+
+    #[test]
+    fn w9_seasonal_attire_palettes_are_deterministic_distinct_and_historically_valid() {
+        let roster = ResidentDNA::generate_regional_cohort_132(1082);
+        let mut winter_primaries = FxHashSet::default();
+        let mut summer_primaries = FxHashSet::default();
+        let mut work_primaries = FxHashSet::default();
+        let mut regional_accents = FxHashSet::default();
+
+        for dna in &roster {
+            let w = dna.winter_cloak_palette();
+            let s = dna.summer_gauze_palette();
+            let k = dna.work_tunic_palette();
+
+            // Bit-exact determinism between free functions and inherent methods
+            assert_eq!(w, winter_cloak_palette(dna));
+            assert_eq!(s, summer_gauze_palette(dna));
+            assert_eq!(k, work_tunic_palette(dna));
+            assert_eq!(w.regional_accent, dna.regional_accent_pigment());
+            assert_eq!(s.regional_accent, dna.regional_accent_pigment());
+            assert_eq!(k.regional_accent, dna.regional_accent_pigment());
+
+            // Valid palette indices, distinct primary vs trim, bounded bps parameters
+            for pal in [w, s, k] {
+                assert!(pal.primary_pigment.index < 32);
+                assert!(pal.trim_pigment.index < 32);
+                assert!(pal.regional_accent.index < 32);
+                assert_ne!(
+                    pal.primary_pigment.index, pal.trim_pigment.index,
+                    "Seasonal attire primary and trim dyes must remain distinct"
+                );
+                assert!(pal.mantle_tint_bps > 0 && pal.mantle_tint_bps <= 10_000);
+                assert!(pal.sheen_bps <= 10_000);
+                assert!(pal.roughness_bps <= 10_000);
+            }
+
+            // Summer gauze must read noticeably brighter & airier than deep winter cloaks
+            assert!(
+                s.primary_luma_u8() > w.primary_luma_u8(),
+                "Summer gauze luma ({}) must exceed winter cloak luma ({}) for citizen {}",
+                s.primary_luma_u8(),
+                w.primary_luma_u8(),
+                dna.citizen_id
+            );
+
+            winter_primaries.insert(w.primary_pigment.index);
+            summer_primaries.insert(s.primary_pigment.index);
+            work_primaries.insert(k.primary_pigment.index);
+            regional_accents.insert(w.regional_accent.index);
+        }
+
+        // Across 132 citizens spanning all 31 regions, seasonal palettes must maintain strong diversity
+        assert!(
+            winter_primaries.len() >= 8,
+            "Expected >= 8 distinct winter cloak dyes, got {}",
+            winter_primaries.len()
+        );
+        assert!(
+            summer_primaries.len() >= 6,
+            "Expected >= 6 distinct summer gauze dyes, got {}",
+            summer_primaries.len()
+        );
+        assert!(
+            work_primaries.len() >= 5,
+            "Expected >= 5 distinct work tunic dyes, got {}",
+            work_primaries.len()
+        );
+        assert!(
+            regional_accents.len() >= 18,
+            "Expected >= 18 distinct regional accent dyes across 31 regions, got {}",
+            regional_accents.len()
+        );
+        // Verify 64-byte single-cache-line ResidentDNA layout remains strictly untouched
+        assert_eq!(core::mem::size_of::<ResidentDNA>(), 64);
     }
 }

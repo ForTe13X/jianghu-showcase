@@ -412,9 +412,15 @@ pub struct CompanionMember {
     pub recruited: bool,
     pub x_mm: i32,
     pub z_mm: i32,
+    /// Wave-8 (`PARITY-1`): Unified 3D elevation (`mm`) synced via `step_character_body`.
+    pub y_mm: i32,
     pub vx_mm: i32,
     pub vz_mm: i32,
     pub yaw_u16: u16,
+    /// Wave-8 (`PARITY-1`): Active interior storey (`0 = 1F/outdoor`, `1 = 2F`, `2 = 3F`).
+    pub floor_level: u8,
+    /// Wave-8 (`PARITY-1`): Unified indoor flag (`core building || M102 macro interior`).
+    pub is_indoors: bool,
     pub hp: i32,
     pub max_hp: i32,
     pub qi: i32,
@@ -500,6 +506,9 @@ pub struct CompanionSquadState {
     stall_ticks: [u8; COMPANION_COUNT],
     escape_ticks: [u8; COMPANION_COUNT],
     escape_yaw_u16: [u16; COMPANION_COUNT],
+    last_step_origin_xz: [(i32, i32); COMPANION_COUNT],
+    last_step_tick: u64,
+    last_hero_xz: (i32, i32),
 }
 
 impl CompanionSquadState {
@@ -556,9 +565,12 @@ impl CompanionSquadState {
                 recruited: true,
                 x_mm,
                 z_mm,
+                y_mm: 0,
                 vx_mm: 0,
                 vz_mm: 0,
                 yaw_u16: 0,
+                floor_level: 0,
+                is_indoors: false,
                 hp: max_hp,
                 max_hp,
                 qi: max_qi,
@@ -585,6 +597,28 @@ impl CompanionSquadState {
             stall_ticks: [0; COMPANION_COUNT],
             escape_ticks: [0; COMPANION_COUNT],
             escape_yaw_u16: [0; COMPANION_COUNT],
+            last_step_origin_xz: [
+                formation_site(
+                    CompanionId::LinWan,
+                    SquadOrder::Follow,
+                    hero_x_mm,
+                    hero_z_mm,
+                ),
+                formation_site(
+                    CompanionId::SuShusheng,
+                    SquadOrder::Follow,
+                    hero_x_mm,
+                    hero_z_mm,
+                ),
+                formation_site(
+                    CompanionId::ZhanButou,
+                    SquadOrder::Follow,
+                    hero_x_mm,
+                    hero_z_mm,
+                ),
+            ],
+            last_step_tick: 0,
+            last_hero_xz: (hero_x_mm, hero_z_mm),
             aegis_safe_steps: 0,
             active_combo_kind: None,
             active_combo_timer: 0,
@@ -621,7 +655,10 @@ impl CompanionSquadState {
             (m.x_mm, m.z_mm) = formation_site(id, self.order, hero_x_mm, hero_z_mm);
             m.vx_mm = 0;
             m.vz_mm = 0;
+            m.floor_level = 0;
+            m.is_indoors = false;
             m.region = region;
+            self.last_step_origin_xz[id as usize] = (m.x_mm, m.z_mm);
             self.last_banter_zh = format!(
                 "【侠侣入队】{}（{}）拱手入阵同行。",
                 id.name_zh(),
@@ -642,7 +679,10 @@ impl CompanionSquadState {
                 (m.x_mm, m.z_mm) = formation_site(id, self.order, hero_x_mm, hero_z_mm);
                 m.vx_mm = 0;
                 m.vz_mm = 0;
+                m.floor_level = 0;
+                m.is_indoors = false;
                 m.region = region;
+                self.last_step_origin_xz[id as usize] = (m.x_mm, m.z_mm);
             }
         }
         self.last_banter_zh = "【满编侠侣】林晚、苏书生、展捕头三人齐阵随行！".to_owned();
@@ -667,15 +707,19 @@ impl CompanionSquadState {
         self.stall_ticks = [0; COMPANION_COUNT];
         self.escape_ticks = [0; COMPANION_COUNT];
         self.escape_yaw_u16 = [0; COMPANION_COUNT];
-        for m in &mut self.members {
+        for (idx, m) in self.members.iter_mut().enumerate() {
             if !m.recruited {
                 continue;
             }
             (m.x_mm, m.z_mm) = formation_site(m.id, self.order, hero_x_mm, hero_z_mm);
             m.vx_mm = 0;
             m.vz_mm = 0;
+            m.floor_level = 0;
+            m.is_indoors = false;
             m.region = target_region;
+            self.last_step_origin_xz[idx] = (m.x_mm, m.z_mm);
         }
+        self.last_hero_xz = (hero_x_mm, hero_z_mm);
         let speaker =
             CompanionId::from_u8((rng.stream(RngStreamId::AgentVariation).next_u64() % 3) as u8);
         self.banter_count = self.banter_count.saturating_add(1);
@@ -755,7 +799,7 @@ impl CompanionSquadState {
         aegis_metrics: &mut AegisCrowdMetrics,
         rng: &mut RngService,
     ) {
-        self.step_in_crowd(
+        self.step_in_crowd_inner(
             tick,
             hero_x_mm,
             hero_z_mm,
@@ -765,6 +809,7 @@ impl CompanionSquadState {
             aegis_metrics,
             rng,
             &mut Walkers::default(),
+            false,
             false,
         );
     }
@@ -783,7 +828,42 @@ impl CompanionSquadState {
         visitors: &mut Walkers,
         reserve_market: bool,
     ) {
+        self.step_in_crowd_inner(
+            tick,
+            hero_x_mm,
+            hero_z_mm,
+            hero_vx_mm,
+            hero_vz_mm,
+            walls,
+            aegis_metrics,
+            rng,
+            visitors,
+            reserve_market,
+            true,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn step_in_crowd_inner(
+        &mut self,
+        tick: u64,
+        hero_x_mm: i32,
+        hero_z_mm: i32,
+        hero_vx_mm: i32,
+        hero_vz_mm: i32,
+        walls: &[SolidBox2dMm],
+        aegis_metrics: &mut AegisCrowdMetrics,
+        rng: &mut RngService,
+        visitors: &mut Walkers,
+        reserve_market: bool,
+        defer_gait_to_scene: bool,
+    ) {
         self.advance_timers(tick);
+        self.last_step_tick = tick;
+        self.last_hero_xz = (hero_x_mm, hero_z_mm);
+        for (idx, m) in self.members.iter().enumerate() {
+            self.last_step_origin_xz[idx] = (m.x_mm, m.z_mm);
+        }
 
         // Snapshot current positions before stepping so sibling AEGIS checks are order-symmetric
         let snap_pos: [(i32, i32, i32, i32, bool); COMPANION_COUNT] = [
@@ -1094,7 +1174,9 @@ impl CompanionSquadState {
             }
             self.aegis_safe_steps = self.aegis_safe_steps.saturating_add(1);
 
-            m.update_gait_at_tick(tick, hero_x_mm, hero_z_mm);
+            if !defer_gait_to_scene {
+                m.update_gait_at_tick(tick, hero_x_mm, hero_z_mm);
+            }
         }
 
         // Occasional Song townsfolk social banter every ~600 ticks (10s) via named RngService stream
@@ -1107,6 +1189,138 @@ impl CompanionSquadState {
             ];
             self.banter_count = self.banter_count.saturating_add(1);
             self.last_banter_zh = lines[pick].to_owned();
+        }
+    }
+
+    /// Wave-8 (`ODY-V2` + `PARITY-1`): Finalizes every recruited companion through the unified
+    /// [`crate::character_kernel::step_character_body`] kernel — resolving core + M102 cutaway
+    /// walls/furniture, outer water guards, 3D storey/elevation (`y_mm`, `floor_level`), unified
+    /// `is_indoors`, and `MOT-01` post-collision displacement-locked `stride_phase_u16`.
+    /// Leaves `LinanWestLake` exact `lake::SITE` swept-clearance and Qinghe `on_market` corridor
+    /// planar steps untouched while still synchronizing their `y_mm`, `is_indoors`, and `MOT-01` gait.
+    pub fn constrain_with_scene(
+        &mut self,
+        scene: &jianghu_world::SettlementScene,
+        active_region: WorldRegionId,
+        player_floor_level: u8,
+        player_elev_mm: i32,
+    ) {
+        let tick = self.last_step_tick;
+        let (hero_x_mm, hero_z_mm) = self.last_hero_xz;
+        for (idx, m) in self.members.iter_mut().enumerate() {
+            if !m.recruited {
+                continue;
+            }
+            let prev_xz = self.last_step_origin_xz[idx];
+            if active_region == WorldRegionId::LinanWestLake
+                || lake::SITE.contains(m.x_mm, m.z_mm)
+                || jianghu_world::qinghe::on_market(m.x_mm, m.z_mm)
+            {
+                m.y_mm = scene.terrain_height_at(m.x_mm, m.z_mm, m.y_mm).0;
+                m.floor_level = 0;
+                m.is_indoors = scene.macro_interior_room_at(m.x_mm, m.z_mm).is_some();
+                let dx = m.x_mm - prev_xz.0;
+                let dz = m.z_mm - prev_xz.1;
+                let ds = isqrt_u64(
+                    (i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz)) as u64,
+                ) as i32;
+                if ds > 0 {
+                    let phase_inc = ((i64::from(ds) * 24).clamp(1, 1_450)) as u16;
+                    m.stride_phase_u16 = m.stride_phase_u16.wrapping_add(phase_inc);
+                    let target_yaw = jianghu_core::fixed::atan2_u16(dz, dx);
+                    m.yaw_u16 = crate::life_sim::turn_towards_u16(m.yaw_u16, target_yaw, 1_080);
+                } else {
+                    let hx = hero_x_mm - m.x_mm;
+                    let hz = hero_z_mm - m.z_mm;
+                    if hx.abs() + hz.abs() > 200 {
+                        let to_hero = jianghu_core::fixed::atan2_u16(hz, hx);
+                        let watch_phase = ((tick / 240) + u64::from(m.id as u8) * 2) % 3;
+                        let watch_offset: u16 = match watch_phase {
+                            1 => 5_800,
+                            2 => 59_736,
+                            _ => 0,
+                        };
+                        let target_yaw = to_hero.wrapping_add(watch_offset);
+                        m.yaw_u16 = crate::life_sim::turn_towards_u16(m.yaw_u16, target_yaw, 520);
+                    }
+                }
+                self.last_step_origin_xz[idx] = (m.x_mm, m.z_mm);
+                continue;
+            }
+            let prev_bldg = scene
+                .building_containing(prev_xz.0, prev_xz.1)
+                .map(|b| b.id);
+            let cur_bldg = scene.building_containing(m.x_mm, m.z_mm).map(|b| b.id);
+            let seed_floor = if prev_bldg.is_some() || cur_bldg.is_some() {
+                m.floor_level.max(player_floor_level)
+            } else {
+                0
+            };
+            let seed_elev = if seed_floor > 0 {
+                m.y_mm.max(player_elev_mm)
+            } else {
+                m.y_mm
+            };
+            let mut body = crate::character_kernel::CharacterBody {
+                x_mm: m.x_mm,
+                z_mm: m.z_mm,
+                elevation_mm: seed_elev,
+                vx_mm: m.vx_mm,
+                vz_mm: m.vz_mm,
+                yaw_u16: m.yaw_u16,
+                floor_level: seed_floor,
+                active_building: prev_bldg.or(cur_bldg),
+                is_indoors: m.is_indoors,
+                anim_state: crate::agents::ANIM_WALK,
+                anim_phase: m.stride_phase_u16,
+                radius_mm: 400,
+            };
+            let intent = crate::character_kernel::CharacterMoveIntent {
+                desire_vx_mm: m.vx_mm,
+                desire_vz_mm: m.vz_mm,
+                target_yaw_u16: None,
+                turn_cap_u16: 0,
+                allow_smooth_door: true,
+                enforce_water_guard: true,
+                enforce_building_exclusion: false,
+                position_pre_integrated: true,
+                outer_region: Some(active_region),
+                stride_phase_per_mm: 24,
+                stride_phase_max_inc: 1_450,
+                update_locomotion_gait: true,
+                run_speed_threshold_mm_s: 5_000,
+            };
+            let outcome =
+                crate::character_kernel::step_character_body(&mut body, intent, scene, prev_xz);
+            m.x_mm = body.x_mm;
+            m.z_mm = body.z_mm;
+            m.y_mm = body.elevation_mm;
+            m.vx_mm = body.vx_mm;
+            m.vz_mm = body.vz_mm;
+            m.floor_level = body.floor_level;
+            m.is_indoors = body.is_indoors;
+            m.stride_phase_u16 = body.anim_phase;
+            if outcome.actual_ds_mm > 3 {
+                let target_yaw =
+                    jianghu_core::fixed::atan2_u16(m.z_mm - prev_xz.1, m.x_mm - prev_xz.0);
+                m.yaw_u16 = crate::life_sim::turn_towards_u16(m.yaw_u16, target_yaw, 1_080);
+            } else {
+                // Halted or wall-blocked: keep `0` stride advance while tracking hero calmly.
+                let hx = hero_x_mm - m.x_mm;
+                let hz = hero_z_mm - m.z_mm;
+                if hx.abs() + hz.abs() > 200 {
+                    let to_hero = jianghu_core::fixed::atan2_u16(hz, hx);
+                    let watch_phase = ((tick / 240) + u64::from(m.id as u8) * 2) % 3;
+                    let watch_offset: u16 = match watch_phase {
+                        1 => 5_800,
+                        2 => 59_736,
+                        _ => 0,
+                    };
+                    let target_yaw = to_hero.wrapping_add(watch_offset);
+                    m.yaw_u16 = crate::life_sim::turn_towards_u16(m.yaw_u16, target_yaw, 520);
+                }
+            }
+            self.last_step_origin_xz[idx] = (m.x_mm, m.z_mm);
         }
     }
 
@@ -1128,6 +1342,9 @@ impl CompanionSquadState {
             h.u8(u8::from(m.recruited))
                 .i32(m.x_mm)
                 .i32(m.z_mm)
+                .i32(m.y_mm)
+                .u8(m.floor_level)
+                .u8(u8::from(m.is_indoors))
                 .i32(m.hp)
                 .i32(m.qi)
                 .u32(u32::from(m.affinity_bps))

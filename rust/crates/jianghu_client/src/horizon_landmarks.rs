@@ -7,9 +7,9 @@
 //!   (`蛇山矶头`) cliff bastion + 5-tier upturned-eave Yellow Crane Grand Pagoda (`>= 42 m` spire height)
 //!   so players standing on Qinghe's Rainbow Bridge (`1.80 km` north) see its golden silhouette on the
 //!   southern skyline and can walk overland toward it without opening a menu.
-//! - Crossfades each distant proxy monotonically (`opacity: 1.0 -> 0.0`) across `420..300 m` once
+//! - Crossfades each distant proxy monotonically (`opacity: 1.0 -> 0.0`) across `440..330 m` once
 //!   `MacroRegionStreamer` has pre-streamed the real detailed city at `450 m` — guaranteeing zero pop-in
-//!   and zero double-drawn architecture inside the city!
+//!   and zero double-drawn architecture inside the city (`ODY-V10`)!
 //! - Renders a diegetic 3D Wuxia Horizon Beacon (`ActiveHorizonBeaconTarget`): a translucent celadon-gold
 //!   sky-spire (`HorizonBeaconSpire`) above the locked landmark plus 3 sinuous `引路灵风` guiding wind-ribbon
 //!   wisps (`HorizonWindRibbonWisp`) flowing ahead of the hero along the overland bearing.
@@ -35,10 +35,11 @@ use crate::{
     world_render::{CameraMode, OverworldGroundSlab},
 };
 
-/// Inner cutoff distance (`190 m`): once the resident city is within `190 m`, the distant proxy is `0.0` opacity.
-pub const HORIZON_PROXY_MIN_DIST_M: f32 = 190.0;
-/// Outer edge (`320 m`) of the `320..190 m` proxy-to-resident-city crossfade band (inside the `450 m` pre-stream radius).
-pub const HORIZON_PROXY_CROSSFADE_START_M: f32 = 320.0;
+/// Inner cutoff distance (`330 m`): once the resident city is within `330 m`, the distant proxy is `0.0` opacity
+/// so it never double-draws behind the real Yellow Crane Pagoda (`ODY-V10`).
+pub const HORIZON_PROXY_MIN_DIST_M: f32 = 330.0;
+/// Outer edge (`440 m`) of the `440..330 m` proxy-to-resident-city crossfade band (inside the `450 m` pre-stream radius).
+pub const HORIZON_PROXY_CROSSFADE_START_M: f32 = 440.0;
 /// Far atmospheric horizon fade-out start (`5.8 km`).
 pub const HORIZON_PROXY_FADE_OUT_START_M: f32 = 5_800.0;
 /// Maximum draw distance (`6.4 km`, safely inside the `9.0 km` sky cloud dome).
@@ -164,6 +165,7 @@ type WispQuery<'w, 's> = Query<
 pub struct HorizonLandmarkSyncParams<'w, 's> {
     pub materials: ResMut<'w, Assets<StandardMaterial>>,
     pub landmark_state: ResMut<'w, HorizonLandmarksState>,
+    pub tex: Option<Res<'w, crate::textures::ProceduralTextures>>,
     pub beacon_target: Option<Res<'w, ActiveHorizonBeaconTarget>>,
     pub macro_streamer: Option<Res<'w, MacroRegionStreamer>>,
     pub proxy_q: ProxyQuery<'w, 's>,
@@ -181,9 +183,9 @@ fn smoothstep01(t: f32) -> f32 {
 ///
 /// - `>= 6,400 m`: `0.0` (safely culled inside `9.0 km` sky dome).
 /// - `5,800..6,400 m`: smooth atmospheric horizon fade-in (`0.0 -> 1.0`).
-/// - `320..5,800 m`: `1.0` (solid opaque silhouette).
-/// - `190..320 m` (when `city_resident == true`): strictly monotonic smoothstep crossfade (`1.0 -> 0.0`).
-/// - `<= 190 m` (when `city_resident == true`): `0.0` (detailed resident city owns the view).
+/// - `440..5,800 m`: `1.0` (solid opaque silhouette).
+/// - `330..440 m` (when `city_resident == true`): strictly monotonic smoothstep crossfade (`1.0 -> 0.0`).
+/// - `<= 330 m` (when `city_resident == true`): `0.0` (detailed resident city owns the view).
 /// - If `city_resident == false` (e.g. before pre-stream finishes), keeps proxy visible (`1.0`) so
 ///   the monument never blinks out prematurely!
 pub fn compute_horizon_proxy_opacity(dist_m: f32, city_resident: bool) -> f32 {
@@ -1045,22 +1047,66 @@ pub fn build_horizon_landmark_meshes(spec: &HorizonLandmarkSpec) -> BuiltHorizon
     }
 }
 
-/// Builds the 3D vertical celadon-gold sky-spire mesh (`天际引标`, `180 m` tall tapered octagonal beam).
+/// Builds the 3D vertical celadon-gold sky-spire mesh (`天际引标`, `180 m` tall tapered octagonal beam)
+/// with smooth per-vertex vertical opacity taper (`0.0` at base & summit, subtle mist core `16..52 m`, `ODY-V17`).
 pub fn build_beacon_spire_mesh() -> Mesh {
-    let mut b = LandmarkMeshBuilder::default();
-    b.push_prism(
-        8,
-        Vec2::ZERO,
-        0.0,
-        180.0,
-        1.65,
-        0.22,
-        Vec2::ONE,
-        0.0,
-        true,
-        true,
+    const SIDES: usize = 8;
+    const RINGS: usize = 10;
+    const HEIGHT_M: f32 = 180.0;
+
+    let mut positions: Vec<[f32; 3]> = Vec::with_capacity(SIDES * RINGS * 4);
+    let mut normals: Vec<[f32; 3]> = Vec::with_capacity(SIDES * RINGS * 4);
+    let mut uvs: Vec<[f32; 2]> = Vec::with_capacity(SIDES * RINGS * 4);
+    let mut colors: Vec<[f32; 4]> = Vec::with_capacity(SIDES * RINGS * 4);
+    let mut indices: Vec<u32> = Vec::with_capacity(SIDES * RINGS * 6);
+
+    let ring_alpha = |t: f32| -> f32 {
+        let fade_in = smoothstep01(t / 0.09);
+        let fade_out = (1.0 - smoothstep01((t - 0.16) / 0.84)).powf(1.35);
+        (fade_in * fade_out).clamp(0.0, 1.0)
+    };
+    let ring_radius = |t: f32| -> f32 { 1.45 * (1.0 - t) + 0.18 * t };
+
+    for seg in 0..RINGS {
+        let t0 = seg as f32 / RINGS as f32;
+        let t1 = (seg + 1) as f32 / RINGS as f32;
+        let y0 = t0 * HEIGHT_M;
+        let y1 = t1 * HEIGHT_M;
+        let r0 = ring_radius(t0);
+        let r1 = ring_radius(t1);
+        let a0 = ring_alpha(t0);
+        let a1 = ring_alpha(t1);
+        let c0 = [0.76, 0.96, 0.88, a0];
+        let c1 = [0.76, 0.96, 0.88, a1];
+
+        for i in 0..SIDES {
+            let next = (i + 1) % SIDES;
+            let ang0 = (i as f32 / SIDES as f32) * TAU;
+            let ang1 = (next as f32 / SIDES as f32) * TAU;
+            let b0 = Vec3::new(ang0.cos() * r0, y0, ang0.sin() * r0);
+            let b1 = Vec3::new(ang1.cos() * r0, y0, ang1.sin() * r0);
+            let tp1 = Vec3::new(ang1.cos() * r1, y1, ang1.sin() * r1);
+            let tp0 = Vec3::new(ang0.cos() * r1, y1, ang0.sin() * r1);
+            let n = (tp0 - b0).cross(b1 - b0).normalize_or(Vec3::X).to_array();
+            let base = positions.len() as u32;
+            positions.extend([b0.to_array(), tp0.to_array(), tp1.to_array(), b1.to_array()]);
+            normals.extend([n, n, n, n]);
+            uvs.extend([[0.0, t0], [0.0, t1], [1.0, t1], [1.0, t0]]);
+            colors.extend([c0, c1, c1, c0]);
+            indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+        }
+    }
+
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
     );
-    b.finish().0
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
+    mesh.insert_indices(Indices::U32(indices));
+    with_tangents(mesh)
 }
 
 /// Builds a sinuous 3D silk-like guiding wind-ribbon wisp mesh (`引路灵风`, `3.2 m` along `-Z -> +Z`).
@@ -1102,6 +1148,7 @@ fn spawn_all_horizon_landmarks_once(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
+    tex: Option<&crate::textures::ProceduralTextures>,
     state: &mut HorizonLandmarksState,
 ) {
     let specs = all_18_horizon_landmark_specs();
@@ -1112,27 +1159,37 @@ fn spawn_all_horizon_landmarks_once(
         let (body_rgb, roof_rgb, glow_rgb) = palette_for_region(spec.region, spec.class);
         let glow_emissive = [glow_rgb[0] * 1.45, glow_rgb[1] * 1.15, glow_rgb[2] * 0.65];
 
+        // Wave-11 (`RC-1`): Bind scanned Song masonry & glazed tile PBR maps when live textures
+        // are available so all 18 skyline monuments carry realistic surface texture instead of flat clay.
         let body_mat = materials.add(StandardMaterial {
             base_color: Color::srgba(body_rgb[0], body_rgb[1], body_rgb[2], 1.0),
+            base_color_texture: tex.map(|t| t.cinema_ashlar_wall.diffuse.clone()),
+            normal_map_texture: tex.map(|t| t.cinema_ashlar_wall.normal.clone()),
+            metallic_roughness_texture: tex.map(|t| t.cinema_ashlar_wall.arm.clone()),
             perceptual_roughness: 0.84,
             reflectance: 0.26,
             ..default()
         });
         let roof_mat = materials.add(StandardMaterial {
             base_color: Color::srgba(roof_rgb[0], roof_rgb[1], roof_rgb[2], 1.0),
+            base_color_texture: tex.map(|t| t.kawara_tile.diffuse.clone()),
+            normal_map_texture: tex.map(|t| t.kawara_tile.normal.clone()),
+            metallic_roughness_texture: tex.map(|t| t.kawara_tile.arm.clone()),
             perceptual_roughness: 0.56,
             reflectance: 0.44,
             ..default()
         });
         let glow_mat = materials.add(StandardMaterial {
             base_color: Color::srgba(glow_rgb[0], glow_rgb[1], glow_rgb[2], 1.0),
+            base_color_texture: tex.map(|t| t.lantern_paper.clone()),
             emissive: LinearRgba::new(glow_emissive[0], glow_emissive[1], glow_emissive[2], 1.0),
             perceptual_roughness: 0.36,
             ..default()
         });
         let smoke_mat = built.smoke_mesh.as_ref().map(|_| {
             materials.add(StandardMaterial {
-                base_color: Color::srgba(0.66, 0.68, 0.70, 0.32),
+                base_color: Color::srgba(0.66, 0.68, 0.70, 0.30),
+                base_color_texture: tex.map(|t| t.vfx_smoke_wisp.clone()),
                 perceptual_roughness: 0.96,
                 alpha_mode: AlphaMode::Blend,
                 unlit: true,
@@ -1142,8 +1199,8 @@ fn spawn_all_horizon_landmarks_once(
             })
         });
 
-        let body_mesh_h = meshes.add(built.body_mesh);
-        let roof_mesh_h = meshes.add(built.roof_mesh);
+        let body_mesh_h = meshes.add(with_tangents(built.body_mesh));
+        let roof_mesh_h = meshes.add(with_tangents(built.roof_mesh));
         let glow_mesh_h = meshes.add(built.glow_mesh);
         let smoke_pair = built
             .smoke_mesh
@@ -1203,8 +1260,8 @@ fn spawn_all_horizon_landmarks_once(
 
     // Spawn 3D Wuxia Horizon Beacon Spire (`天际引标`) + 3 Guiding Wind-Ribbon Wisps (`引路灵风`)
     let spire_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.62, 0.90, 0.78, 0.24),
-        emissive: LinearRgba::new(0.72, 1.32, 0.96, 1.0),
+        base_color: Color::srgba(0.66, 0.90, 0.80, 0.16),
+        emissive: LinearRgba::new(0.42, 0.82, 0.64, 1.0),
         alpha_mode: AlphaMode::Blend,
         unlit: true,
         cull_mode: None,
@@ -1251,7 +1308,7 @@ fn spawn_all_horizon_landmarks_once(
     state.wisp_mat = Some(wisp_mat);
     state.spawned = true;
     println!(
-        "[jianghu_horizon] spawned 18/18 Song skyline monuments (0.19..6.40 km, peak_spire={peak_spire_m:.1}m, 320->190m zero-pop crossfade) + 3D Wuxia horizon beacon"
+        "[jianghu_horizon] spawned 18/18 Song skyline monuments (0.33..6.40 km, peak_spire={peak_spire_m:.1}m, 440->330m zero-pop crossfade) + 3D Wuxia horizon beacon"
     );
 }
 
@@ -1282,6 +1339,7 @@ pub fn sync_horizon_landmarks(
             commands,
             meshes,
             &mut params.materials,
+            params.tex.as_deref(),
             &mut params.landmark_state,
         );
         return;
@@ -1363,12 +1421,12 @@ pub fn sync_horizon_landmarks(
     };
     let pulse = 0.88 + 0.12 * (sim.tick as f32 * 0.07).sin();
 
-    // Attenuate sky-spire gently when arriving (`160..45 m`) so close street play stays crisp.
-    let spire_alpha = (smoothstep01((dist_m - 40.0) / 120.0) * 0.26 * pulse).clamp(0.0, 0.30);
+    // Attenuate sky-spire gently when arriving (`180..60 m`) so close street play stays crisp (`ODY-V17`).
+    let spire_alpha = (smoothstep01((dist_m - 60.0) / 120.0) * 0.18 * pulse).clamp(0.0, 0.22);
     if let Some(ref spire_h) = params.landmark_state.spire_mat
         && let Some(mut m) = params.materials.get_mut(spire_h)
     {
-        m.base_color = Color::srgba(0.62, 0.90, 0.78, spire_alpha);
+        m.base_color = Color::srgba(0.66, 0.90, 0.80, spire_alpha);
     }
 
     for (mut tf, mut vis) in &mut params.spire_q {
@@ -1534,34 +1592,65 @@ mod tests {
             "WuchangYellowCrane (R26) must be present in 18 specs"
         );
 
-        assert_mesh_valid_with_tangents(&build_beacon_spire_mesh(), "beacon_spire");
+        let spire_mesh = build_beacon_spire_mesh();
+        assert_mesh_valid_with_tangents(&spire_mesh, "beacon_spire");
+        // Verify `ODY-V17` subtle vertical opacity taper: base (`y=0`) & summit (`y=180`) fade to `0.0`!
+        let Some(VertexAttributeValues::Float32x3(sp_pos)) =
+            spire_mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            panic!("beacon_spire missing positions");
+        };
+        let Some(VertexAttributeValues::Float32x4(sp_col)) =
+            spire_mesh.attribute(Mesh::ATTRIBUTE_COLOR)
+        else {
+            panic!("beacon_spire missing vertical opacity taper ATTRIBUTE_COLOR");
+        };
+        let mut saw_mid_alpha = false;
+        for (p, c) in sp_pos.iter().zip(sp_col.iter()) {
+            if p[1] <= 0.1 || p[1] >= 179.9 {
+                assert!(
+                    c[3] <= 0.02,
+                    "beacon spire endpoint y={} must taper alpha to <= 0.02, got {}",
+                    p[1],
+                    c[3]
+                );
+            } else if (18.0..=54.0).contains(&p[1]) && c[3] >= 0.55 {
+                saw_mid_alpha = true;
+            }
+        }
+        assert!(
+            saw_mid_alpha,
+            "beacon spire mid-band must remain softly visible while endpoints taper cleanly"
+        );
         assert_mesh_valid_with_tangents(&build_wind_ribbon_wisp_mesh(), "wind_ribbon_wisp");
     }
 
     #[test]
-    fn b1_horizon_proxy_crossfades_monotonically_across_320_to_190m_with_zero_pop() {
+    fn b1_horizon_proxy_crossfades_monotonically_across_440_to_330m_with_zero_pop() {
         assert_eq!(compute_horizon_proxy_opacity(6_400.0, false), 0.0);
         assert_eq!(compute_horizon_proxy_opacity(7_000.0, false), 0.0);
         assert_eq!(compute_horizon_proxy_opacity(1_800.0, false), 1.0);
         assert_eq!(compute_horizon_proxy_opacity(450.0, true), 1.0);
-        assert_eq!(compute_horizon_proxy_opacity(320.0, true), 1.0);
+        assert_eq!(compute_horizon_proxy_opacity(440.0, true), 1.0);
+        assert_eq!(compute_horizon_proxy_opacity(330.0, true), 0.0);
+        // `ODY-V10` regression guard: `odyssey_14` at `328 m` must have `0.0` proxy opacity (zero double-draw!)
+        assert_eq!(compute_horizon_proxy_opacity(328.0, true), 0.0);
         assert_eq!(compute_horizon_proxy_opacity(190.0, true), 0.0);
-        assert_eq!(compute_horizon_proxy_opacity(120.0, true), 0.0);
 
         // If the detailed city is NOT yet resident, proxy must stay 1.0 (never blink out early!)
-        assert_eq!(compute_horizon_proxy_opacity(240.0, false), 1.0);
+        assert_eq!(compute_horizon_proxy_opacity(360.0, false), 1.0);
 
-        // Strictly monotonic fade from 320 m -> 190 m with bounded per-5m step (zero sudden pop!)
-        let mut prev = compute_horizon_proxy_opacity(320.0, true);
-        let mut d = 315;
-        while d >= 190 {
+        // Strictly monotonic fade from 440 m -> 330 m with bounded per-5m step (zero sudden pop!)
+        let mut prev = compute_horizon_proxy_opacity(440.0, true);
+        let mut d = 435;
+        while d >= 330 {
             let cur = compute_horizon_proxy_opacity(d as f32, true);
             assert!(
                 cur < prev,
-                "opacity must decrease strictly monotonically from 320m to 190m: d={d}m cur={cur} prev={prev}"
+                "opacity must decrease strictly monotonically from 440m to 330m: d={d}m cur={cur} prev={prev}"
             );
             assert!(
-                prev - cur <= 0.10,
+                prev - cur <= 0.12,
                 "5m crossfade step must be smooth without pop: d={d}m delta={}",
                 prev - cur
             );

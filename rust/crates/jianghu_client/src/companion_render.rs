@@ -15,6 +15,7 @@ pub struct CompanionActorVis {
     pub idx: usize,
     pub archetype: usize,
     pub player: Option<Entity>,
+    pub umbrella: Option<Entity>,
     gait: usize,
     pace: f32,
     facing: bool,
@@ -23,6 +24,24 @@ pub struct CompanionActorVis {
 #[derive(Component)]
 pub struct CompanionComboAuraVis {
     pub idx: usize,
+}
+
+/// Wave-8 (`PARITY-4`): Sculpted Song oiled-paper rain umbrella socketed to a companion's `R_Hand`,
+/// driven strictly by W8-6A's unified `SimWorld::companion_should_hold_umbrella(idx)`.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CompanionRainUmbrellaVis {
+    pub idx: usize,
+}
+
+/// Wave-8 (`PARITY-4`): Unified companion umbrella visibility predicate delegating directly to
+/// `SimWorld::companion_should_hold_umbrella(idx)` (`CharacterWeatherGear::should_hold_umbrella`).
+#[inline]
+#[must_use]
+pub fn companion_umbrella_visible(sim: &jianghu_sim::SimWorld, idx: usize) -> bool {
+    let Some(member) = sim.companion_squad.members.get(idx) else {
+        return false;
+    };
+    member.recruited && member.active_combo_ticks == 0 && sim.companion_should_hold_umbrella(idx)
 }
 
 /// Serving-height bottom offset (`y_min` in meters) and trestle footprint for elevated M89/M90
@@ -205,6 +224,7 @@ pub fn spawn_m89_companions_and_relics(
                     idx,
                     archetype,
                     player: None,
+                    umbrella: None,
                     gait: 0,
                     pace: 0.,
                     facing: false,
@@ -240,14 +260,16 @@ fn pace(motion: Option<Vec2>, dt: f32, previous: f32, latest: f32) -> f32 {
     if mean > 12. { latest } else { mean }
 }
 
-/// Synchronizes the 3 companion visual transforms & co-op combo resonance auras with `SimWorld::companion_squad`.
-#[allow(clippy::too_many_arguments)]
+/// Synchronizes the 3 companion visual transforms, 3D elevation (`CompanionMember::y_mm`),
+/// rain-umbrella hand-prop parity, & co-op combo resonance auras with `SimWorld::companion_squad`.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sync_m89_companions_and_auras(
     sim_res: Res<SimRes>,
     mut commands: Commands,
     dt: Res<crate::FrameSimDelta>,
     library: Res<Hm08AnimLibrary>,
-    children: Query<&Children>,
+    tex: Option<Res<ProceduralTextures>>,
+    (names, children): (Query<&Name>, Query<&Children>),
     mut players: Query<(&mut AnimationPlayer, Option<&mut AnimationTransitions>)>,
     mut actor_q: Query<(
         Entity,
@@ -257,7 +279,14 @@ pub fn sync_m89_companions_and_auras(
     )>,
     mut aura_q: Query<
         (&CompanionComboAuraVis, &mut Transform, &mut Visibility),
-        Without<CompanionActorVis>,
+        (
+            Without<CompanionActorVis>,
+            Without<CompanionRainUmbrellaVis>,
+        ),
+    >,
+    mut umbrella_q: Query<
+        (&CompanionRainUmbrellaVis, &mut Visibility),
+        (Without<CompanionActorVis>, Without<CompanionComboAuraVis>),
     >,
 ) {
     let sim = &sim_res.0;
@@ -275,7 +304,7 @@ pub fn sync_m89_companions_and_auras(
         *vis = Visibility::Inherited;
         let wx = m(member.x_mm);
         let wz = m(member.z_mm);
-        let ground_y = resolve_companion_ground_y_m(sim, member.x_mm, member.z_mm);
+        let ground_y = resolve_companion_member_y_m(sim, member);
         let motion = vis_c
             .facing
             .then(|| Vec2::new(wx, wz) - tf.translation.xz());
@@ -296,6 +325,32 @@ pub fn sync_m89_companions_and_auras(
             facing
         };
         vis_c.facing = true;
+
+        // Wave-8 (`PARITY-4`): Socket sculpted Song oiled-paper rain umbrella onto `R_Hand` once
+        // the HM08 skeleton loads, toggled strictly by `companion_umbrella_visible(sim, idx)`.
+        if vis_c.umbrella.is_none_or(|ue| !umbrella_q.contains(ue))
+            && let Some(ref tex_res) = tex
+            && let Some(hand_e) = children
+                .iter_descendants(root)
+                .find(|&e| names.get(e).is_ok_and(|n| n.as_str() == "R_Hand"))
+        {
+            let umb_kind = crate::biomech_v11::SongHandPropKind::OiledPaperUmbrella;
+            let umb_vis = if companion_umbrella_visible(sim, vis_c.idx) {
+                Visibility::Visible
+            } else {
+                Visibility::Hidden
+            };
+            let ue = commands
+                .spawn((
+                    ChildOf(hand_e),
+                    CompanionRainUmbrellaVis { idx: vis_c.idx },
+                    WorldAssetRoot(tex_res.glb_m85_hand_props[umb_kind as usize].clone()),
+                    umb_kind.hand_socket_transform(),
+                    umb_vis,
+                ))
+                .id();
+            vis_c.umbrella = Some(ue);
+        }
 
         // Resolve the animation controller once. A scene reload invalidates the
         // cached generational entity and triggers a new lookup.
@@ -366,6 +421,31 @@ pub fn sync_m89_companions_and_auras(
         tf.scale = Vec3::new(r, 1.0, r);
         tf.rotation = Quat::from_rotation_y(prog * std::f32::consts::TAU * 1.5);
     }
+
+    for (umb, mut vis) in &mut umbrella_q {
+        *vis = if companion_umbrella_visible(sim, umb.idx) {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+    }
+}
+
+/// Wave-8 (`PARITY-4`): Resolves a `CompanionMember`'s true 3D standing elevation (`m`),
+/// honoring subterranean M88 tomb / M106 outer crypt floors, indoor storeys & `清河酒楼` 2F stairs
+/// (`member.floor_level > 0 || member.is_indoors` -> exact `member.y_mm`), and outdoor bridges/terraces!
+#[inline]
+pub(crate) fn resolve_companion_member_y_m(
+    sim: &jianghu_sim::SimWorld,
+    member: &jianghu_sim::CompanionMember,
+) -> f32 {
+    if let Some(floor_mm) = crate::actors::active_subterranean_floor_mm(sim) {
+        return m(floor_mm);
+    }
+    if member.floor_level > 0 || member.is_indoors {
+        return m(member.y_mm);
+    }
+    resolve_companion_ground_y_m(sim, member.x_mm, member.z_mm).max(m(member.y_mm))
 }
 
 /// Resolves companion standing floor elevation (`m`), tracking active M88 tomb (`-18.0 m`),
@@ -493,6 +573,59 @@ mod tests {
             (y_tomb - m(TOMB_FLOOR_Y_MM)).abs() < 1e-4,
             "Companion inside M88 tomb must stand on TOMB_FLOOR_Y_MM ({:.3} m), got {y_tomb:.3} m",
             m(TOMB_FLOOR_Y_MM)
+        );
+    }
+
+    #[test]
+    fn w8_parity4_companion_2f_stair_elevation_and_rain_umbrella_match_sim() {
+        use jianghu_sim::SimWorld;
+
+        let mut sim = SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+        let (inn_x, inn_z) = jianghu_sim::life_sim::TownVenue::WinehouseInn2F.pos_mm();
+        sim.companion_squad.members[0].recruited = true;
+        sim.companion_squad.members[0].x_mm = inn_x;
+        sim.companion_squad.members[0].z_mm = inn_z;
+        sim.companion_squad.members[0].y_mm = 3_520;
+        sim.companion_squad.members[0].floor_level = 1;
+        sim.companion_squad.members[0].is_indoors = true;
+
+        // 2F Winehouse Inn companion renders at exact 3.52 m (never flattened to 0.0 m!)
+        let y_2f = resolve_companion_member_y_m(&sim, &sim.companion_squad.members[0]);
+        assert!(
+            (y_2f - 3.52).abs() < 1e-4,
+            "Companion on 2F inn floor must render at member.y_mm = 3.52 m (got {y_2f:.3} m)"
+        );
+
+        // Rain outdoors vs indoors vs tomb vs combo: strictly matches `companion_should_hold_umbrella`!
+        sim.weather.wetness_bps = 7_200;
+        sim.weather.precip_bps = 4_000;
+        assert!(
+            !companion_umbrella_visible(&sim, 0),
+            "Indoor companion on 2F inn floor must never open rain umbrella"
+        );
+        sim.companion_squad.members[0].floor_level = 0;
+        sim.companion_squad.members[0].is_indoors = false;
+        assert!(
+            companion_umbrella_visible(&sim, 0),
+            "Recruited outdoor companion in rain must open oiled-paper umbrella"
+        );
+        sim.active_tomb.active_inside = true;
+        assert!(
+            !companion_umbrella_visible(&sim, 0),
+            "Companion inside subterranean M88 tomb must never open umbrella"
+        );
+        sim.active_tomb.active_inside = false;
+        sim.companion_squad.members[0].active_combo_ticks = 20;
+        assert!(
+            !companion_umbrella_visible(&sim, 0),
+            "Companion executing martial co-op combo hides umbrella"
+        );
+        sim.companion_squad.members[0].active_combo_ticks = 0;
+        sim.weather.wetness_bps = 1_000;
+        sim.weather.precip_bps = 0;
+        assert!(
+            !companion_umbrella_visible(&sim, 0),
+            "Sunny-day companion must never open umbrella"
         );
     }
 }

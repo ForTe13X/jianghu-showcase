@@ -13,18 +13,24 @@
 
 use jianghu_core::fixed::atan2_u16;
 use jianghu_core::hash::{StateHash, StateHasher};
+use jianghu_core::ontology::{
+    SKU_DUNHUANG_LAPIS_PIGMENT, SKU_JINGDE_CELADON_CUP, SKU_LAMP_OIL, SKU_LUAN_BRICK_TEA,
+    SKU_LUOYANG_PEONY_INCENSE, SKU_MARITIME_FRANKINCENSE, SKU_ZIGONG_WELL_SALT,
+};
 use jianghu_core::{RngService, RngStreamId};
 use jianghu_world::{WorldRegionId, linan};
 
 use crate::supply_chain::SupplyCommodity;
-use crate::trade_supply::MacroCommodity;
+use crate::trade_supply::{MacroCommodity, RegionalSpecialtySpec, regional_specialty_for};
 use crate::weather::WeatherRegime;
 
-/// Wave-7 (`M115`): Physical inter-regional cargo manifest carried by each `ImperialConvoy`.
+/// Wave-7 (`M115`) / Wave-9 (`M117`): Physical inter-regional typed SKU cargo manifest carried by
+/// each `ImperialConvoy`, linked 1:1 to `SupplyCommodity` and `jianghu_core::ontology` SKU IDs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ConvoyCargoManifest {
     pub macro_commodity: MacroCommodity,
     pub supply_commodity: SupplyCommodity,
+    pub ontology_finished_id: u8,
     pub qty: u16,
     pub is_export_outbound: bool,
 }
@@ -253,72 +259,84 @@ fn build_convoy(
         0 => ConvoyCargoManifest {
             macro_commodity: MacroCommodity::HuaiSaltGrain,
             supply_commodity: SupplyCommodity::RawGrain,
+            ontology_finished_id: 19, // sup.wuda_steamed_bun (Grand Canal grain)
             qty: 12,
             is_export_outbound: false,
         },
         1 => ConvoyCargoManifest {
             macro_commodity: MacroCommodity::HuaiSaltGrain,
-            supply_commodity: SupplyCommodity::RawGrain,
+            supply_commodity: SupplyCommodity::SpicesSalt,
+            ontology_finished_id: SKU_ZIGONG_WELL_SALT,
             qty: 10,
             is_export_outbound: false,
         },
         2 => ConvoyCargoManifest {
             macro_commodity: MacroCommodity::SuzhouSongJin,
-            supply_commodity: SupplyCommodity::RawSilk,
+            supply_commodity: SupplyCommodity::TeaCakes,
+            ontology_finished_id: 29, // sup.dragon_cake_tea (Lin'an West Lake tribute tea)
             qty: 8,
             is_export_outbound: false,
         },
         3 => ConvoyCargoManifest {
             macro_commodity: MacroCommodity::ImperialPorcelain,
-            supply_commodity: SupplyCommodity::WovenCloth,
+            supply_commodity: SupplyCommodity::CeladonWare,
+            ontology_finished_id: SKU_JINGDE_CELADON_CUP,
             qty: 6,
             is_export_outbound: false,
         },
         4 => ConvoyCargoManifest {
             macro_commodity: MacroCommodity::KhotanJade,
-            supply_commodity: SupplyCommodity::RawSilk,
+            supply_commodity: SupplyCommodity::StationeryScrolls,
+            ontology_finished_id: SKU_DUNHUANG_LAPIS_PIGMENT,
             qty: 6,
             is_export_outbound: false,
         },
         5 => ConvoyCargoManifest {
             macro_commodity: MacroCommodity::SilkRoadSpices,
-            supply_commodity: SupplyCommodity::WildHerbs,
+            supply_commodity: SupplyCommodity::TempleIncense,
+            ontology_finished_id: SKU_MARITIME_FRANKINCENSE,
             qty: 6,
             is_export_outbound: false,
         },
         6 => ConvoyCargoManifest {
             macro_commodity: MacroCommodity::FujianTeaCakes,
-            supply_commodity: SupplyCommodity::RawSilk,
+            supply_commodity: SupplyCommodity::TeaCakes,
+            ontology_finished_id: SKU_LUAN_BRICK_TEA,
             qty: 8,
             is_export_outbound: true,
         },
         7 => ConvoyCargoManifest {
             macro_commodity: MacroCommodity::RefinedSteel,
             supply_commodity: SupplyCommodity::IronOre,
+            ontology_finished_id: 42, // sup.qingshuang_sword (Yanyun frontier steel)
             qty: 8,
             is_export_outbound: false,
         },
         8 => ConvoyCargoManifest {
-            macro_commodity: MacroCommodity::WinterIceTimber,
-            supply_commodity: SupplyCommodity::CharcoalFuel,
+            macro_commodity: MacroCommodity::SilkRoadSpices,
+            supply_commodity: SupplyCommodity::TempleIncense,
+            ontology_finished_id: SKU_LUOYANG_PEONY_INCENSE,
             qty: 10,
             is_export_outbound: false,
         },
         9 => ConvoyCargoManifest {
             macro_commodity: MacroCommodity::WinterIceTimber,
-            supply_commodity: SupplyCommodity::CharcoalFuel,
+            supply_commodity: SupplyCommodity::LampOil,
+            ontology_finished_id: SKU_LAMP_OIL,
             qty: 8,
             is_export_outbound: false,
         },
         10 => ConvoyCargoManifest {
             macro_commodity: MacroCommodity::SilkRoadSpices,
-            supply_commodity: SupplyCommodity::WildHerbs,
+            supply_commodity: SupplyCommodity::SpicesSalt,
+            ontology_finished_id: SKU_MARITIME_FRANKINCENSE,
             qty: 8,
             is_export_outbound: false,
         },
         _ => ConvoyCargoManifest {
             macro_commodity: MacroCommodity::ImperialPorcelain,
-            supply_commodity: SupplyCommodity::WovenCloth,
+            supply_commodity: SupplyCommodity::CeladonWare,
+            ontology_finished_id: SKU_JINGDE_CELADON_CUP,
             qty: 8,
             is_export_outbound: true,
         },
@@ -739,6 +757,13 @@ impl EmpireTransitNetwork {
     /// Wave-7 (`M115`): Drains completed macro convoy cargo deliveries for real stock ingestion.
     pub fn drain_cargo_deliveries(&mut self) -> Vec<PendingConvoyDelivery> {
         std::mem::take(&mut self.pending_cargo_deliveries)
+    }
+
+    /// Wave-9 (`M117`, `SKU-4`): Resolves the canonical `RegionalSpecialtySpec` associated with a
+    /// convoy's active regional leg (preferring `dest_region` when `origin_region` has none).
+    pub fn convoy_specialty_spec(&self, convoy_id: u8) -> Option<&'static RegionalSpecialtySpec> {
+        let c = self.convoys.iter().find(|c| c.id == convoy_id)?;
+        regional_specialty_for(c.origin_region).or_else(|| regional_specialty_for(c.dest_region))
     }
 
     pub fn active_count_in_region(&self, region: WorldRegionId) -> usize {
@@ -1264,5 +1289,65 @@ mod tests {
             net_a.total_gross_trade_wen
         );
         assert_eq!(net_a.state_hash(), net_b.state_hash());
+    }
+
+    #[test]
+    fn w9_imperial_convoys_carry_typed_regional_skus_and_deliver_conserved_cargo() {
+        use jianghu_core::ontology::{FINISHED_SUPPLY_COUNT, finished_supply_by_id};
+
+        let mut net = EmpireTransitNetwork::new();
+        assert_eq!(net.convoys.len(), EMPIRE_CONVOY_COUNT);
+        let mut saw_wave9_sku = false;
+        for c in &net.convoys {
+            let m = c.cargo_manifest;
+            assert!(
+                usize::from(m.ontology_finished_id) < FINISHED_SUPPLY_COUNT,
+                "convoy {} has invalid ontology_finished_id {}",
+                c.id,
+                m.ontology_finished_id
+            );
+            assert!(finished_supply_by_id(m.ontology_finished_id).is_some());
+            assert!(
+                net.convoy_specialty_spec(c.id).is_some(),
+                "convoy {} must resolve a RegionalSpecialtySpec",
+                c.id
+            );
+            if (m.supply_commodity as u8) >= 16 {
+                saw_wave9_sku = true;
+            }
+        }
+        assert!(
+            saw_wave9_sku,
+            "convoys must carry expanded Wave-9 SupplyCommodity SKUs"
+        );
+
+        let mut sc = crate::supply_chain::SupplyChainState::new();
+        let mut trade = crate::trade_supply::EmpireTradeSupplyState::new();
+        let mut ont = crate::ontology_supply::OntologySupplyState::new();
+        let mut delivered_wave9 = 0usize;
+        for _ in 0..1_200 {
+            net.step_tick(WeatherRegime::ClearSunlit);
+            for (_cid, _reg, mc, comm, qty, is_exp) in net.drain_cargo_deliveries() {
+                let before = sc
+                    .venues
+                    .venue_qty(crate::supply_chain::SupplyVenueId::CanalWharf, comm);
+                sc.ingest_convoy_delivery(mc, comm, qty, is_exp, Some(&mut trade), Some(&mut ont));
+                if !is_exp {
+                    assert_eq!(
+                        sc.venues
+                            .venue_qty(crate::supply_chain::SupplyVenueId::CanalWharf, comm),
+                        before + u32::from(qty)
+                    );
+                    if (comm as u8) >= 16 {
+                        delivered_wave9 += 1;
+                    }
+                }
+            }
+        }
+        assert!(
+            delivered_wave9 >= 3,
+            "expected >= 3 Wave-9 typed specialty convoy deliveries, got {delivered_wave9}"
+        );
+        assert_eq!(ont.total_bullwhip_overshoots, 0);
     }
 }

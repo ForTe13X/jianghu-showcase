@@ -4,17 +4,21 @@
 
 use crate::{
     agents::{AI_DEAD, AI_FLEE, ANIM_IDLE, ANIM_WALK, AgentStore},
-    life_sim::{CarriedPropKind, LiveActivityGoal, TownVenue, turn_towards_u16},
+    character_kernel::CivicActionKind,
+    life_sim::{CarriedPropKind, LiveActivityGoal, LivingResident, TownVenue, turn_towards_u16},
+    sku_fx::{SkuFxActorKind, SkuInteractionFxEvent, SkuInteractionFxRing, resolve_civic_sku_fx},
     supply_chain::{CarrierKind, CarrierOrderStatus, SupplyChainState, SupplyVenueId},
 };
 use jianghu_core::{atan2_u16, cos_bps, hash::StateHasher, isqrt_u64, sin_bps};
 use jianghu_world::{
     SettlementNavGraph, SettlementPathPlan, SettlementScene, SiteCapability, SiteNodeKind,
-    WorldRegionId,
+    WorldRegionId, site_nav::right_hand_portal_lane_offset_mm,
 };
 
 /// Maximum 3D waypoints stored per navigating NPC (zero per-tick heap allocations!).
 pub const MAX_NPC_WAYPOINTS: usize = 16;
+/// Fixed-capacity ring of temporarily blocked directed nav edges (`0` `HashMap`, `0` heap!).
+pub const MAX_BLOCKED_NAV_EDGES: usize = 16;
 
 /// Single 3D door-to-door waypoint in millimeter coordinates + interior storey.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -27,6 +31,7 @@ pub struct NpcWaypoint3d {
     pub node_id: u16,
     pub is_doorway: bool,
     pub is_stair: bool,
+    pub is_bridge: bool,
 }
 
 /// Fixed-capacity 16-waypoint 3D path buffer for living residents & physical carriers.
@@ -125,6 +130,7 @@ impl NpcPath3d {
                 node_id: w.node_id,
                 is_doorway: kind == SiteNodeKind::DoorwayPortal,
                 is_stair: kind == SiteNodeKind::StairLanding,
+                is_bridge: kind == SiteNodeKind::BridgePortal,
             }
         };
 
@@ -196,6 +202,7 @@ impl NpcPath3d {
             node_id: u16::MAX,
             is_doorway: false,
             is_stair: false,
+            is_bridge: false,
         };
         out.len = 1;
         out
@@ -281,6 +288,12 @@ pub struct LiveCarrierAgent {
     stuck_ticks: u8,
     detour_ticks: u8,
     detour_sign: i8,
+    leg_best_dist_mm: i32,
+    leg_stalled_ticks: u16,
+    leg_total_stalled_ticks: u16,
+    leg_replan_attempts: u8,
+    pub leg_replans_total: u32,
+    pub leg_cancels_total: u32,
 }
 
 impl LiveCarrierAgent {
@@ -300,6 +313,12 @@ impl LiveCarrierAgent {
             stuck_ticks: 0,
             detour_ticks: 0,
             detour_sign: 1,
+            leg_best_dist_mm: i32::MAX,
+            leg_stalled_ticks: 0,
+            leg_total_stalled_ticks: 0,
+            leg_replan_attempts: 0,
+            leg_replans_total: 0,
+            leg_cancels_total: 0,
         }
     }
 
@@ -310,11 +329,16 @@ impl LiveCarrierAgent {
             .u8(u8::from(self.carrying))
             .u8(self.carried_prop as u8)
             .u32(self.purse_wen)
-            .u32(self.deliveries_completed);
+            .u32(self.deliveries_completed)
+            .u8(self.leg_replan_attempts)
+            .u32(self.leg_replans_total)
+            .u32(self.leg_cancels_total);
     }
 }
 
-/// Character-grade 3D door-to-door navigation manager wrapping W7-1's `SettlementNavGraph`.
+/// Character-grade 3D door-to-door navigation manager wrapping W7-1's `SettlementNavGraph`
+/// plus Wave-10 (`M118`) congestion/blocked-edge weighted A*, swept-LOS smoothing, right-hand
+/// bridge/doorway lanes, and pure-integer 5-ray forward whisker probing.
 #[derive(Clone, Debug)]
 pub struct NpcNavSystem {
     pub graph: SettlementNavGraph,
@@ -322,9 +346,27 @@ pub struct NpcNavSystem {
     /// Cached Qinghe cutaway building footprints `(id, min_x, max_x, min_z, max_z)` so outdoor
     /// NPCs never snap to indoor room/fixture nodes behind solid exterior walls.
     building_boxes: Vec<(u8, i32, i32, i32, i32)>,
+    /// Wave-11 perf cache: pre-filtered Qinghe floor-0 outdoor `SiteNode` IDs (~60 nodes instead
+    /// of scanning all ~2,500 continent nodes per path plan).
+    qinghe_outdoor_nodes: Vec<u16>,
+    /// Wave-11 perf cache: pre-padded Qinghe floor-0 static AABB blockers `(min_x, max_x, min_z, max_z)`
+    /// (walls, watchtowers, farmhouses, creek banks, pond halves, building footprints) for single-pass
+    /// analytic pure-integer segment-vs-AABB visibility checks (`0` per-sample full-scene scans).
+    qinghe_outdoor_aabbs: Vec<(i32, i32, i32, i32)>,
+    /// Wave-11 perf cache: pre-filtered Qinghe floor-0 non-market outdoor solid circular props
+    /// `(x_mm, z_mm, reach_mm)` for single-pass analytic pure-integer segment-vs-circle checks.
+    qinghe_outdoor_circles: Vec<(i32, i32, i32)>,
+    /// Wave-10 (`M118`): Decayed per-node transit traffic count (`0..=12`, zero `HashMap`).
+    pub node_congestion: Vec<u8>,
+    /// Wave-10 (`M118`): Fixed-cap temporary blocked directed edges `(from_node, to_node, ttl_ticks)`.
+    blocked_edges: [(u16, u16, u16); MAX_BLOCKED_NAV_EDGES],
     pub paths_planned_total: u64,
     pub stair_transitions_total: u64,
     pub doorway_traversals_total: u64,
+    pub congestion_replans_total: u64,
+    pub los_shortcuts_total: u64,
+    pub whisker_steers_total: u64,
+    pub blocked_edges_recorded_total: u64,
 }
 
 impl NpcNavSystem {
@@ -374,20 +416,417 @@ impl NpcNavSystem {
                 }
             }
         }
-        let occupancy = SiteNodeOccupancy::new(graph.nodes.len());
-        let building_boxes = scene
+        let node_count = graph.nodes.len();
+        let occupancy = SiteNodeOccupancy::new(node_count);
+        let building_boxes: Vec<(u8, i32, i32, i32, i32)> = scene
             .buildings
             .iter()
             .map(|b| (b.id, b.min_x, b.max_x, b.min_z, b.max_z))
+            .collect();
+        let qinghe_outdoor_nodes: Vec<u16> = graph
+            .nodes
+            .iter()
+            .filter(|n| {
+                n.floor_level == 0
+                    && n.building_id.is_none()
+                    && n.region == WorldRegionId::QingheTown
+            })
+            .map(|n| n.id)
+            .collect();
+        const QINGHE_CORE_X: i32 = 75_000;
+        const QINGHE_CORE_Z: i32 = 80_000;
+        const WALL_PAD_MM: i32 = 160;
+        let mut qinghe_outdoor_aabbs: Vec<(i32, i32, i32, i32)> = Vec::new();
+        for w in &scene.walls {
+            if w.floor_level == 0
+                && w.max_x >= -QINGHE_CORE_X
+                && w.min_x <= QINGHE_CORE_X
+                && w.max_z >= -QINGHE_CORE_Z
+                && w.min_z <= QINGHE_CORE_Z
+            {
+                qinghe_outdoor_aabbs.push((
+                    w.min_x - WALL_PAD_MM,
+                    w.max_x + WALL_PAD_MM,
+                    w.min_z - WALL_PAD_MM,
+                    w.max_z + WALL_PAD_MM,
+                ));
+            }
+        }
+        for &(_, x0, x1, z0, z1) in &building_boxes {
+            if x1 >= -QINGHE_CORE_X
+                && x0 <= QINGHE_CORE_X
+                && z1 >= -QINGHE_CORE_Z
+                && z0 <= QINGHE_CORE_Z
+            {
+                qinghe_outdoor_aabbs.push((x0, x1, z0, z1));
+            }
+        }
+        for wt in &scene.watchtowers {
+            if wt.x_mm.abs() <= QINGHE_CORE_X && wt.z_mm.abs() <= QINGHE_CORE_Z {
+                let s = wt.half_span_mm + WALL_PAD_MM;
+                qinghe_outdoor_aabbs.push((wt.x_mm - s, wt.x_mm + s, wt.z_mm - s, wt.z_mm + s));
+            }
+        }
+        for fh in &scene.rural_farmhouses {
+            if fh.x_mm.abs() <= QINGHE_CORE_X && fh.z_mm.abs() <= QINGHE_CORE_Z {
+                let hw = fh.width_mm / 2 + WALL_PAD_MM;
+                let hd = fh.depth_mm / 2 + WALL_PAD_MM;
+                qinghe_outdoor_aabbs.push((fh.x_mm - hw, fh.x_mm + hw, fh.z_mm - hd, fh.z_mm + hd));
+            }
+        }
+        for ck in &scene.woodland_creeks {
+            if ck.max_x >= -QINGHE_CORE_X
+                && ck.min_x <= QINGHE_CORE_X
+                && ck.max_z >= -QINGHE_CORE_Z
+                && ck.min_z <= QINGHE_CORE_Z
+            {
+                let b_left = ck.bridge_min_x + 320;
+                let b_right = ck.bridge_max_x - 320;
+                if ck.min_x < b_left {
+                    qinghe_outdoor_aabbs.push((
+                        ck.min_x - WALL_PAD_MM,
+                        b_left,
+                        ck.min_z - WALL_PAD_MM,
+                        ck.max_z + WALL_PAD_MM,
+                    ));
+                }
+                if b_right < ck.max_x {
+                    qinghe_outdoor_aabbs.push((
+                        b_right,
+                        ck.max_x + WALL_PAD_MM,
+                        ck.min_z - WALL_PAD_MM,
+                        ck.max_z + WALL_PAD_MM,
+                    ));
+                }
+            }
+        }
+        // Qixia Lotus Pond (split into west/east water basins flanking the central timber causeway)
+        let pond = &scene.pond;
+        if pond.min_x - 250 < 18_300 {
+            qinghe_outdoor_aabbs.push((
+                pond.min_x - 250,
+                18_300,
+                pond.min_z - 250,
+                pond.max_z + 250,
+            ));
+        }
+        if 20_700 < pond.max_x + 250 {
+            qinghe_outdoor_aabbs.push((
+                20_700,
+                pond.max_x + 250,
+                pond.min_z - 250,
+                pond.max_z + 250,
+            ));
+        }
+        let qinghe_outdoor_circles: Vec<(i32, i32, i32)> = scene
+            .props
+            .iter()
+            .filter(|p| {
+                !p.is_destroyed
+                    && p.kind.is_solid()
+                    && p.kind != jianghu_world::PropKind::DoorLeaf
+                    && p.floor_level == 0
+                    && p.building_id.is_none()
+                    && p.y_mm <= 400
+                    && p.x_mm.abs() <= QINGHE_CORE_X
+                    && p.z_mm.abs() <= QINGHE_CORE_Z
+                    && !jianghu_world::qinghe::on_market(p.x_mm, p.z_mm)
+            })
+            .map(|p| (p.x_mm, p.z_mm, p.kind.radius_mm() + WALL_PAD_MM))
             .collect();
         Self {
             graph,
             occupancy,
             building_boxes,
+            qinghe_outdoor_nodes,
+            qinghe_outdoor_aabbs,
+            qinghe_outdoor_circles,
+            node_congestion: vec![0u8; node_count],
+            blocked_edges: [(u16::MAX, u16::MAX, 0); MAX_BLOCKED_NAV_EDGES],
             paths_planned_total: 0,
             stair_transitions_total: 0,
             doorway_traversals_total: 0,
+            congestion_replans_total: 0,
+            los_shortcuts_total: 0,
+            whisker_steers_total: 0,
+            blocked_edges_recorded_total: 0,
         }
+    }
+
+    /// Records live pedestrian/carrier presence at `node_id` (capped at `12` for bounded A* cost).
+    #[inline]
+    pub fn record_node_traffic(&mut self, node_id: u16) {
+        if let Some(slot) = self.node_congestion.get_mut(usize::from(node_id)) {
+            *slot = slot.saturating_add(1).min(12);
+        }
+    }
+
+    /// Decays node transit congestion periodically and ticks down temporary blocked-edge TTLs.
+    pub fn decay_and_tick_congestion(&mut self, tick: u64) {
+        if tick.is_multiple_of(30) {
+            for occ in &mut self.node_congestion {
+                *occ = occ.saturating_sub(1);
+            }
+        }
+        for entry in &mut self.blocked_edges {
+            if entry.2 > 0 {
+                entry.2 -= 1;
+                if entry.2 == 0 {
+                    entry.0 = u16::MAX;
+                    entry.1 = u16::MAX;
+                }
+            }
+        }
+    }
+
+    /// Refreshes transit congestion counters from active commuting Qinghe residents & carriers.
+    pub fn update_transit_congestion(
+        &mut self,
+        residents: &[LivingResident],
+        carriers: &[LiveCarrierAgent],
+    ) {
+        for r in residents {
+            if r.wp_idx < r.wp_len
+                && let Some(wp) = r.nav_path.current()
+                && wp.node_id != u16::MAX
+            {
+                self.record_node_traffic(wp.node_id);
+            }
+        }
+        for c in carriers {
+            if let Some(wp) = c.path.current()
+                && wp.node_id != u16::MAX
+            {
+                self.record_node_traffic(wp.node_id);
+            }
+        }
+    }
+
+    /// Records a stalled directed edge `(from_node, to_node)` so subsequent weighted A* replans
+    /// route cleanly around jammed corridors or bottlenecks for `ttl_ticks`. When swept-LOS
+    /// smoothing skipped intermediate nodes between `from_node` and `to_node`, resolves the real
+    /// underlying first graph edge out of `from_node` and blocks it too!
+    pub fn mark_edge_blocked(&mut self, from_node: u16, to_node: u16, ttl_ticks: u16) {
+        if from_node == u16::MAX || to_node == u16::MAX || from_node == to_node || ttl_ticks == 0 {
+            return;
+        }
+        let is_direct = self
+            .graph
+            .adj
+            .get(usize::from(from_node))
+            .is_some_and(|edges| edges.iter().any(|e| e.to == to_node));
+        let real_to = if is_direct {
+            to_node
+        } else if let Some(raw) = self.graph.plan_path_between_nodes(from_node, to_node)
+            && raw.waypoints.len() >= 2
+        {
+            raw.waypoints[1].node_id
+        } else {
+            to_node
+        };
+        let mut evict_idx = 0usize;
+        let mut lowest_ttl = u16::MAX;
+        for (idx, entry) in self.blocked_edges.iter_mut().enumerate() {
+            if entry.2 > 0 && entry.0 == from_node && entry.1 == real_to {
+                entry.2 = entry.2.max(ttl_ticks);
+                self.blocked_edges_recorded_total =
+                    self.blocked_edges_recorded_total.saturating_add(1);
+                return;
+            }
+            if entry.2 < lowest_ttl {
+                lowest_ttl = entry.2;
+                evict_idx = idx;
+            }
+        }
+        self.blocked_edges[evict_idx] = (from_node, real_to, ttl_ticks);
+        self.blocked_edges_recorded_total = self.blocked_edges_recorded_total.saturating_add(1);
+    }
+
+    /// Copies currently active temporary blocked edges into stack buffer `out` (`0` heap!).
+    pub fn active_blocked_edges(&self, out: &mut [(u16, u16); MAX_BLOCKED_NAV_EDGES]) -> usize {
+        let mut len = 0usize;
+        for &(a, b, ttl) in &self.blocked_edges {
+            if ttl > 0 && a != u16::MAX && b != u16::MAX && len < MAX_BLOCKED_NAV_EDGES {
+                out[len] = (a, b);
+                len += 1;
+            }
+        }
+        len
+    }
+
+    /// Applies collision-verified Y-up right-hand lane offsets on `BridgePortal` and wide
+    /// (`>= 1_600 mm`) `DoorwayPortal` waypoints so opposing pedestrian streams pass cleanly.
+    pub fn apply_right_hand_portal_lanes(
+        &self,
+        path: &mut NpcPath3d,
+        scene: Option<&SettlementScene>,
+    ) {
+        let len = usize::from(path.len);
+        if len < 2 {
+            return;
+        }
+        for i in 0..len {
+            let wp = path.waypoints[i];
+            if !wp.is_bridge && !wp.is_doorway {
+                continue;
+            }
+            let (fx, fz, tx, tz) = if i > 0 && i + 1 < len {
+                (
+                    path.waypoints[i - 1].x_mm,
+                    path.waypoints[i - 1].z_mm,
+                    path.waypoints[i + 1].x_mm,
+                    path.waypoints[i + 1].z_mm,
+                )
+            } else if i + 1 < len {
+                (
+                    wp.x_mm,
+                    wp.z_mm,
+                    path.waypoints[i + 1].x_mm,
+                    path.waypoints[i + 1].z_mm,
+                )
+            } else {
+                (
+                    path.waypoints[i - 1].x_mm,
+                    path.waypoints[i - 1].z_mm,
+                    wp.x_mm,
+                    wp.z_mm,
+                )
+            };
+            let corridor_w = if wp.is_bridge {
+                scene
+                    .and_then(|sc| {
+                        sc.bridges
+                            .iter()
+                            .find(|br| wp.x_mm >= br.min_x - 600 && wp.x_mm <= br.max_x + 600)
+                            .map(|br| br.max_x - br.min_x)
+                    })
+                    .unwrap_or(2_600)
+            } else if let Some(sc) = scene {
+                // Probe physical doorway clearance at ±550 mm perpendicular to travel axis;
+                // only treat as a wide doorway (`>= 1_600 mm`) when BOTH sides clear cleanly!
+                let (test_ox, test_oz) =
+                    right_hand_portal_lane_offset_mm(fx, fz, tx, tz, 1_800, false);
+                if test_ox == 0 && test_oz == 0 {
+                    0
+                } else {
+                    let probe_ok = |sx: i32, sz: i32| -> bool {
+                        let mut px = sx;
+                        let mut pz = sz;
+                        let _ = sc.resolve_circle_collision_at_floor(
+                            &mut px,
+                            &mut pz,
+                            300,
+                            true,
+                            wp.floor_level,
+                            wp.building_id.map(|b| b as u8),
+                        );
+                        (px - sx).abs() + (pz - sz).abs() <= 100
+                    };
+                    if probe_ok(wp.x_mm + test_ox, wp.z_mm + test_oz)
+                        && probe_ok(wp.x_mm - test_ox, wp.z_mm - test_oz)
+                    {
+                        1_800
+                    } else {
+                        1_200 // narrow doorway -> returns (0, 0)
+                    }
+                }
+            } else {
+                0
+            };
+            let (ox, oz) =
+                right_hand_portal_lane_offset_mm(fx, fz, tx, tz, corridor_w, wp.is_bridge);
+            if ox == 0 && oz == 0 {
+                continue;
+            }
+            let cand_x = wp.x_mm + ox;
+            let cand_z = wp.z_mm + oz;
+            let safe = if let Some(sc) = scene {
+                let mut px = cand_x;
+                let mut pz = cand_z;
+                let _ = sc.resolve_circle_collision_at_floor(
+                    &mut px,
+                    &mut pz,
+                    320,
+                    true,
+                    wp.floor_level,
+                    wp.building_id.map(|b| b as u8),
+                );
+                let in_canal = wp.floor_level == 0
+                    && (11_400..=20_000).contains(&pz)
+                    && !sc
+                        .bridges
+                        .iter()
+                        .any(|br| px >= br.min_x + 360 && px <= br.max_x - 360);
+                !in_canal && (px - cand_x).abs() + (pz - cand_z).abs() <= 120
+            } else {
+                true
+            };
+            if safe {
+                path.waypoints[i].x_mm = cand_x;
+                path.waypoints[i].z_mm = cand_z;
+            }
+        }
+    }
+
+    /// Wave-10 (`M118`): Pure-integer 5-ray forward whisker probe (`0°, ±28°, ±56°`, ~1.2 m)
+    /// against static scene colliders & Bian Canal water. Returns `None` when the center ray is
+    /// completely clear, or `Some(steered_yaw_u16)` selecting the first clear flank ray so NPCs
+    /// glide around corners/stalls/bamboo BEFORE contact instead of waiting 16 ticks to stall.
+    pub fn probe_five_ray_whiskers(
+        scene: &SettlementScene,
+        x_mm: i32,
+        z_mm: i32,
+        floor_level: u8,
+        active_building: Option<u8>,
+        target_yaw: u16,
+        prefer_right: bool,
+    ) -> Option<u16> {
+        // `65_536 = 360°`: +28° = +5_097 (Y-up right), -28° = 60_439, +56° = +10_194, -56° = 55_342.
+        const RAY_OFFSETS_RIGHT: [u16; 4] = [5_097, 60_439, 10_194, 55_342];
+        const RAY_OFFSETS_LEFT: [u16; 4] = [60_439, 5_097, 55_342, 10_194];
+        const PROBE_DIST_MM: i32 = 1_150;
+
+        let ray_push = |yaw: u16| -> i32 {
+            let sx = x_mm + (cos_bps(yaw) * PROBE_DIST_MM) / 10_000;
+            let sz = z_mm + (sin_bps(yaw) * PROBE_DIST_MM) / 10_000;
+            if floor_level == 0 && (10_800..=20_600).contains(&sz) {
+                let on_bridge = scene
+                    .bridges
+                    .iter()
+                    .any(|br| sx >= br.min_x + 420 && sx <= br.max_x - 420);
+                if !on_bridge {
+                    return 10_000;
+                }
+            }
+            let mut rx = sx;
+            let mut rz = sz;
+            let _ = scene.resolve_circle_collision_at_floor(
+                &mut rx,
+                &mut rz,
+                320,
+                true,
+                floor_level,
+                active_building,
+            );
+            (rx - sx).abs() + (rz - sz).abs()
+        };
+
+        let center_push = ray_push(target_yaw);
+        if center_push <= 180 {
+            return None;
+        }
+        let flanks = if prefer_right {
+            &RAY_OFFSETS_RIGHT
+        } else {
+            &RAY_OFFSETS_LEFT
+        };
+        for &off in flanks {
+            let cand_yaw = target_yaw.wrapping_add(off);
+            if ray_push(cand_yaw) <= 120 {
+                return Some(cand_yaw);
+            }
+        }
+        None
     }
 
     #[inline]
@@ -403,6 +842,137 @@ impl NpcNavSystem {
     #[inline]
     pub fn is_inside_building(&self, x_mm: i32, z_mm: i32) -> bool {
         self.building_at(x_mm, z_mm).is_some()
+    }
+
+    /// Exact pure-integer 2D segment-vs-AABB intersection test using bounding-box cull +
+    /// Separating Axis Theorem (`i64`, `0` floats, `0` divisions, bit-exact even for odd widths).
+    #[inline]
+    fn segment_intersects_aabb_i64(
+        (ax, az): (i32, i32),
+        (bx, bz): (i32, i32),
+        (seg_min_x, seg_max_x, seg_min_z, seg_max_z): (i32, i32, i32, i32),
+        (x0, x1, z0, z1): (i32, i32, i32, i32),
+    ) -> bool {
+        if seg_max_x < x0 || seg_min_x > x1 || seg_max_z < z0 || seg_min_z > z1 {
+            return false;
+        }
+        let sx = i64::from(bx - ax);
+        let sz = i64::from(bz - az);
+        let cx2 = i64::from(x0) + i64::from(x1);
+        let cz2 = i64::from(z0) + i64::from(z1);
+        let w = i64::from(x1 - x0);
+        let d = i64::from(z1 - z0);
+        let cross2 = (sx * (cz2 - 2 * i64::from(az)) - sz * (cx2 - 2 * i64::from(ax))).abs();
+        let proj2 = sx.abs() * d + sz.abs() * w;
+        cross2 <= proj2
+    }
+
+    /// Exact pure-integer 2D segment-vs-circle intersection test (bbox-culled, `i64`/`i128`, `0` `.sqrt()`).
+    #[inline]
+    fn segment_hits_circle_i64(
+        (ax, az): (i32, i32),
+        (bx, bz): (i32, i32),
+        (seg_min_x, seg_max_x, seg_min_z, seg_max_z): (i32, i32, i32, i32),
+        (px, pz, reach): (i32, i32, i32),
+    ) -> bool {
+        if seg_max_x < px - reach
+            || seg_min_x > px + reach
+            || seg_max_z < pz - reach
+            || seg_min_z > pz + reach
+        {
+            return false;
+        }
+        let r2 = i64::from(reach) * i64::from(reach);
+        let dbx = i64::from(bx - px);
+        let dbz = i64::from(bz - pz);
+        if dbx * dbx + dbz * dbz < r2 {
+            return true;
+        }
+        let sx = i64::from(bx - ax);
+        let sz = i64::from(bz - az);
+        let len2 = sx * sx + sz * sz;
+        if len2 == 0 {
+            return false;
+        }
+        let cx = i64::from(px - ax);
+        let cz = i64::from(pz - az);
+        let along = cx * sx + cz * sz;
+        if along > 0 && along < len2 {
+            let cross = i128::from(sx * cz - sz * cx);
+            return cross * cross < i128::from(r2) * i128::from(len2);
+        }
+        false
+    }
+
+    /// Checks whether a straight outdoor floor-0 segment clears static Qinghe walls, props,
+    /// building interiors, Bian Canal water (outside bridges), Qixia Lotus Pond (outside its
+    /// central causeway), and market-street fixtures in a single bbox-culled analytic integer pass
+    /// (`0` floats, `0` `.sqrt()`, `0` heap, `0` per-sample full-scene scans).
+    fn outdoor_segment_clear_for_npc(
+        &self,
+        scene: &SettlementScene,
+        ax: i32,
+        az: i32,
+        bx: i32,
+        bz: i32,
+    ) -> bool {
+        let dx = i64::from(bx - ax);
+        let dz = i64::from(bz - az);
+        if dx * dx + dz * dz <= 120 * 120 {
+            return true;
+        }
+        let seg_min_x = ax.min(bx);
+        let seg_max_x = ax.max(bx);
+        let seg_min_z = az.min(bz);
+        let seg_max_z = az.max(bz);
+        let seg_bbox = (seg_min_x, seg_max_x, seg_min_z, seg_max_z);
+
+        // 1. Bian Canal water band (`z in [11_400, 20_000]`): analytic bridge-span clip (`O(bridges)`).
+        if seg_max_z >= 11_400 && seg_min_z <= 20_000 {
+            let (x_lo, x_hi) = if az == bz {
+                (seg_min_x, seg_max_x)
+            } else {
+                let z_a = az.clamp(11_400, 20_000);
+                let z_b = bz.clamp(11_400, 20_000);
+                let x_a = ax + ((dx * i64::from(z_a - az)) / dz) as i32;
+                let x_b = ax + ((dx * i64::from(z_b - az)) / dz) as i32;
+                (x_a.min(x_b), x_a.max(x_b))
+            };
+            if !scene
+                .bridges
+                .iter()
+                .any(|br| x_lo >= br.min_x + 320 && x_hi <= br.max_x - 320)
+            {
+                return false;
+            }
+        }
+
+        // 2. Single-pass bbox-culled analytic segment-vs-AABB over pre-cached Qinghe floor-0 blockers.
+        for &aabb in &self.qinghe_outdoor_aabbs {
+            if Self::segment_intersects_aabb_i64((ax, az), (bx, bz), seg_bbox, aabb) {
+                return false;
+            }
+        }
+
+        // 3. Single-pass bbox-culled analytic segment-vs-circle over pre-cached outdoor props.
+        for &circle in &self.qinghe_outdoor_circles {
+            if Self::segment_hits_circle_i64((ax, az), (bx, bz), seg_bbox, circle) {
+                return false;
+            }
+        }
+
+        // 4. Qinghe market street (`StreetGeometry`): exact analytic swept-circle check ONLY when
+        //    the segment bbox overlaps `on_market`.
+        if seg_max_x >= -17_820
+            && seg_min_x <= 28_820
+            && seg_max_z >= 80
+            && seg_min_z <= 13_120
+            && !scene.market_clear((ax, az), (bx, bz), 220, 0)
+        {
+            return false;
+        }
+
+        true
     }
 
     /// Picks the nearest reachable `SiteNode` respecting outdoor/building containment so an
@@ -422,13 +992,174 @@ impl NpcNavSystem {
             .min_by_key(|n| {
                 let dx = i64::from(n.x_mm - x_mm);
                 let dz = i64::from(n.z_mm - z_mm);
-                (isqrt_u64((dx * dx + dz * dz) as u64), n.id)
+                ((dx * dx + dz * dz) as u64, n.id)
             })
             .map(|n| n.id)
             .or_else(|| self.graph.nearest_node(x_mm, z_mm, floor_level))
     }
 
-    /// Plans a pure-integer 3D door-to-door path (`<= 16` waypoints) via `SettlementNavGraph` A*
+    /// Picks the closest collision-clear outdoor Qinghe floor-0 start `SiteNode`, falling back to
+    /// a collision-verified 1-bend axis-aligned L-corner escape waypoint when an actor stands
+    /// behind an exterior courtyard wall (such as the Qixia Lotus Garden NW corner) where no
+    /// street junction has direct straight-line visibility.
+    fn nearest_reachable_start_with_scene(
+        &self,
+        x_mm: i32,
+        z_mm: i32,
+        floor_level: u8,
+        scene: Option<&SettlementScene>,
+    ) -> Option<(u16, Option<(i32, i32)>)> {
+        let Some(sc) = scene else {
+            return self
+                .nearest_reachable_node(x_mm, z_mm, floor_level)
+                .map(|id| (id, None));
+        };
+        if floor_level != 0
+            || self.building_at(x_mm, z_mm).is_some()
+            || x_mm.abs() > 70_000
+            || z_mm.abs() > 75_000
+        {
+            return self
+                .nearest_reachable_node(x_mm, z_mm, floor_level)
+                .map(|id| (id, None));
+        }
+
+        const MAX_CANDS: usize = 8;
+        let mut cands = [(u64::MAX, u16::MAX); MAX_CANDS];
+        let mut cand_len = 0usize;
+        for &nid in &self.qinghe_outdoor_nodes {
+            let n = &self.graph.nodes[usize::from(nid)];
+            let dx = i64::from(n.x_mm - x_mm);
+            let dz = i64::from(n.z_mm - z_mm);
+            let key = ((dx * dx + dz * dz) as u64, nid);
+            if cand_len < MAX_CANDS || key < cands[cand_len - 1] {
+                let mut pos = cand_len.min(MAX_CANDS - 1);
+                if cand_len < MAX_CANDS {
+                    cand_len += 1;
+                }
+                while pos > 0 && key < cands[pos - 1] {
+                    cands[pos] = cands[pos - 1];
+                    pos -= 1;
+                }
+                cands[pos] = key;
+            }
+        }
+        if cand_len == 0 {
+            return self
+                .nearest_reachable_node(x_mm, z_mm, floor_level)
+                .map(|id| (id, None));
+        }
+
+        // Fast path: pick the closest outdoor node with direct unobstructed line-of-sight.
+        for &(_, nid) in &cands[..cand_len] {
+            let n = &self.graph.nodes[usize::from(nid)];
+            if self.outdoor_segment_clear_for_npc(sc, x_mm, z_mm, n.x_mm, n.z_mm) {
+                return Some((nid, None));
+            }
+        }
+
+        // 1-bend L-corner escape: find the shortest collision-free `(start -> corner -> node)`
+        // so an actor tucked inside a walled courtyard (e.g. Qixia Lotus Garden) exits cleanly
+        // through a moon-gate onto the street spine instead of grinding into the courtyard wall.
+        let mut best: Option<(u64, u16, (i32, i32))> = None;
+        for &(_, nid) in &cands[..cand_len] {
+            let n = &self.graph.nodes[usize::from(nid)];
+            let corners = [
+                (x_mm, n.z_mm),
+                (n.x_mm, z_mm),
+                (x_mm + 900, n.z_mm),
+                (x_mm - 900, n.z_mm),
+                (n.x_mm, z_mm + 900),
+                (n.x_mm, z_mm - 900),
+            ];
+            for (cx, cz) in corners {
+                let d1x = i64::from(cx - x_mm);
+                let d1z = i64::from(cz - z_mm);
+                let d2x = i64::from(n.x_mm - cx);
+                let d2z = i64::from(n.z_mm - cz);
+                let cost = isqrt_u64((d1x * d1x + d1z * d1z) as u64)
+                    + isqrt_u64((d2x * d2x + d2z * d2z) as u64);
+                if best.is_some_and(|(bc, bn, _)| (cost, nid) >= (bc, bn)) {
+                    continue;
+                }
+                if self.outdoor_segment_clear_for_npc(sc, x_mm, z_mm, cx, cz)
+                    && self.outdoor_segment_clear_for_npc(sc, cx, cz, n.x_mm, n.z_mm)
+                {
+                    best = Some((cost, nid, (cx, cz)));
+                }
+            }
+        }
+        if let Some((_, nid, corner)) = best {
+            return Some((nid, Some(corner)));
+        }
+
+        Some((cands[0].1, None))
+    }
+
+    /// Plans a pure-integer 3D door-to-door path (`<= 16` waypoints) via congestion/blocked-edge
+    /// weighted `SettlementNavGraph` A*, swept-circle LOS smoothing, and collision-verified
+    /// right-hand bridge/doorway lane offsets while strictly respecting building containment.
+    #[allow(clippy::too_many_arguments)]
+    pub fn plan_path_3d_with_scene(
+        &mut self,
+        start_x_mm: i32,
+        start_z_mm: i32,
+        start_floor: u8,
+        goal_x_mm: i32,
+        goal_z_mm: i32,
+        goal_floor: u8,
+        scene: Option<&SettlementScene>,
+    ) -> Option<NpcPath3d> {
+        let (start_node, lead_corner) =
+            self.nearest_reachable_start_with_scene(start_x_mm, start_z_mm, start_floor, scene)?;
+        let goal_node = self.nearest_reachable_node(goal_x_mm, goal_z_mm, goal_floor)?;
+        let mut blocked_buf = [(0u16, 0u16); MAX_BLOCKED_NAV_EDGES];
+        let blocked_len = self.active_blocked_edges(&mut blocked_buf);
+        let mut plan = self.graph.plan_path_weighted(
+            start_node,
+            goal_node,
+            &self.node_congestion,
+            &blocked_buf[..blocked_len],
+        )?;
+        if let Some(sc) = scene {
+            // Use `420 mm` swept clearance (`340 mm` body + `80 mm` margin) so smoothed chords
+            // never graze roadside lamp posts, stalls, or bridge wing walls!
+            let removed = self.graph.smooth_path_swept_los(sc, &mut plan, 420);
+            self.los_shortcuts_total = self.los_shortcuts_total.saturating_add(removed as u64);
+        }
+        self.paths_planned_total = self.paths_planned_total.saturating_add(1);
+        let mut path = NpcPath3d::from_plan(&plan, &self.graph);
+        self.apply_right_hand_portal_lanes(&mut path, scene);
+        if let Some((cx, cz)) = lead_corner {
+            let corner_wp = NpcWaypoint3d {
+                x_mm: cx,
+                z_mm: cz,
+                y_mm: scene.map_or(0, |sc| sc.ground_height_mm(cx, cz)),
+                floor_level: start_floor,
+                building_id: None,
+                node_id: u16::MAX,
+                is_doorway: false,
+                is_stair: false,
+                is_bridge: false,
+            };
+            let cur_len = usize::from(path.len);
+            if cur_len < MAX_NPC_WAYPOINTS {
+                for i in (0..cur_len).rev() {
+                    path.waypoints[i + 1] = path.waypoints[i];
+                }
+                path.waypoints[0] = corner_wp;
+                path.len += 1;
+            } else {
+                for i in (0..(MAX_NPC_WAYPOINTS - 2)).rev() {
+                    path.waypoints[i + 1] = path.waypoints[i];
+                }
+                path.waypoints[0] = corner_wp;
+            }
+        }
+        Some(path)
+    }
+
+    /// Plans a pure-integer 3D door-to-door path (`<= 16` waypoints) via weighted `SettlementNavGraph` A*
     /// while strictly respecting outdoor/indoor building wall containment.
     #[allow(clippy::too_many_arguments)]
     pub fn plan_path_3d(
@@ -440,11 +1171,15 @@ impl NpcNavSystem {
         goal_z_mm: i32,
         goal_floor: u8,
     ) -> Option<NpcPath3d> {
-        let start_node = self.nearest_reachable_node(start_x_mm, start_z_mm, start_floor)?;
-        let goal_node = self.nearest_reachable_node(goal_x_mm, goal_z_mm, goal_floor)?;
-        let plan = self.graph.plan_path_between_nodes(start_node, goal_node)?;
-        self.paths_planned_total = self.paths_planned_total.saturating_add(1);
-        Some(NpcPath3d::from_plan(&plan, &self.graph))
+        self.plan_path_3d_with_scene(
+            start_x_mm,
+            start_z_mm,
+            start_floor,
+            goal_x_mm,
+            goal_z_mm,
+            goal_floor,
+            None,
+        )
     }
 
     /// Picks the nearest non-full `SiteNode` carrying `cap` in `region` (tie-broken by `node_id`)
@@ -565,7 +1300,8 @@ impl NpcNavSystem {
         (anchor.x_mm, anchor.z_mm)
     }
 
-    /// Player-parity 3D character collision, smooth `DoorLeaf` traversal, and `StairDef` elevation sync.
+    /// Player-parity 3D character collision, smooth `DoorLeaf` traversal, and `StairDef` elevation sync
+    /// routed strictly through the shared [`crate::character_kernel::step_character_body`] kernel (`PARITY-1`).
     #[allow(clippy::too_many_arguments)]
     pub fn step_npc_character_physics(
         &mut self,
@@ -578,51 +1314,60 @@ impl NpcNavSystem {
         radius_mm: i32,
         allow_smooth_door_pass: bool,
     ) -> Option<usize> {
-        let prev_b = active_building.map(|b| b as u8);
-        let prev_floor = *floor_level;
-        let bumped_door = scene.resolve_circle_collision_at_floor(
-            x_mm,
-            z_mm,
+        let mut body = crate::character_kernel::CharacterBody {
+            x_mm: *x_mm,
+            z_mm: *z_mm,
+            elevation_mm: *elevation_mm,
+            floor_level: *floor_level,
+            active_building: active_building.map(|b| b as u8),
             radius_mm,
-            allow_smooth_door_pass,
-            prev_floor,
-            prev_b,
-        );
-        if bumped_door.is_some() && allow_smooth_door_pass {
+            ..Default::default()
+        };
+        let intent = crate::character_kernel::CharacterMoveIntent {
+            allow_smooth_door: allow_smooth_door_pass,
+            enforce_water_guard: true,
+            enforce_building_exclusion: false,
+            position_pre_integrated: true,
+            update_locomotion_gait: false,
+            ..Default::default()
+        };
+        let outcome =
+            crate::character_kernel::step_character_body(&mut body, intent, scene, (*x_mm, *z_mm));
+        if outcome.bumped_door.is_some() && allow_smooth_door_pass {
             self.doorway_traversals_total = self.doorway_traversals_total.saturating_add(1);
         }
-        let cur_b = scene.building_containing(*x_mm, *z_mm).map(|b| b.id);
-        *active_building = cur_b.map(u16::from);
-        if let Some(bid) = cur_b {
-            let start_floor = if prev_b == Some(bid) { prev_floor } else { 0 };
-            let (new_floor, stair_elev_mm, on_stair) =
-                scene.sample_stair_and_elevation(Some(bid), *x_mm, *z_mm, start_floor);
-            if new_floor != prev_floor {
-                self.stair_transitions_total = self.stair_transitions_total.saturating_add(1);
-            }
-            *floor_level = new_floor;
-            let terr_y = scene.ground_height_mm(*x_mm, *z_mm);
-            *elevation_mm = if new_floor > 0 || on_stair {
-                stair_elev_mm
-            } else {
-                scene.building_base_y_mm(bid).max(terr_y)
-            };
-        } else {
-            *floor_level = 0;
-            *elevation_mm = scene.ground_height_mm(*x_mm, *z_mm);
+        if outcome.stair_floor_changed {
+            self.stair_transitions_total = self.stair_transitions_total.saturating_add(1);
         }
-        bumped_door
+        *x_mm = body.x_mm;
+        *z_mm = body.z_mm;
+        *elevation_mm = body.elevation_mm;
+        *floor_level = body.floor_level;
+        *active_building = body.active_building.map(u16::from);
+        outcome.bumped_door
     }
 
-    /// Steps all physical `LiveCarrierAgent`s (`LogisticsJobBoard` claim -> pickup -> 3D path -> deliver
-    /// -> real stock transfer & conserved sector wage, with lossless cancel on flee/death!).
-    /// Returns desired `(vx_mm, vz_mm)` for `carrier_slot` if called inside the Tier-0 steering loop.
+    /// Steps a single physical `LiveCarrierAgent` (`LogisticsJobBoard` claim -> pickup -> 3D path
+    /// -> deliver -> real stock transfer & conserved sector wage, with lossless cancel on flee/death!).
     pub fn step_single_carrier(
         &mut self,
         carrier: &mut LiveCarrierAgent,
         agents: &mut AgentStore,
         supply_chain: &mut SupplyChainState,
         scene: &SettlementScene,
+    ) -> (i32, i32) {
+        self.step_single_carrier_with_fx(carrier, agents, supply_chain, scene, None)
+    }
+
+    /// Wave-10 (`M118`): Steps a physical `LiveCarrierAgent` with weighted/swept-LOS replanning,
+    /// 5-ray forward whiskers, non-oscillating detour control, and unified `SkuInteractionFxRing` cues.
+    pub fn step_single_carrier_with_fx(
+        &mut self,
+        carrier: &mut LiveCarrierAgent,
+        agents: &mut AgentStore,
+        supply_chain: &mut SupplyChainState,
+        scene: &SettlementScene,
+        mut sku_fx: Option<(&mut SkuInteractionFxRing, u32)>,
     ) -> (i32, i32) {
         let i = carrier.agent_idx;
         if i >= agents.tier0_count {
@@ -638,6 +1383,10 @@ impl NpcNavSystem {
             }
             carrier.carrying = false;
             carrier.carried_prop = CarriedPropKind::None;
+            carrier.leg_best_dist_mm = i32::MAX;
+            carrier.leg_stalled_ticks = 0;
+            carrier.leg_total_stalled_ticks = 0;
+            carrier.leg_replan_attempts = 0;
             agents.set_agent_activity(i, LiveActivityGoal::Commuting, CarriedPropKind::None);
             return (0, 0);
         }
@@ -673,8 +1422,15 @@ impl NpcNavSystem {
                 carrier.active_order_id = Some(oid);
                 carrier.carrying = false;
                 carrier.carried_prop = CarriedPropKind::None;
+                carrier.last_pos_mm = (ax, az);
+                carrier.stuck_ticks = 0;
+                carrier.detour_ticks = 0;
+                carrier.leg_best_dist_mm = i32::MAX;
+                carrier.leg_stalled_ticks = 0;
+                carrier.leg_total_stalled_ticks = 0;
+                carrier.leg_replan_attempts = 0;
                 carrier.path = self
-                    .plan_path_3d(ax, az, afloor, ox, oz, ofloor)
+                    .plan_path_3d_with_scene(ax, az, afloor, ox, oz, ofloor, Some(scene))
                     .unwrap_or_else(|| {
                         NpcPath3d::single_point(ox, oz, scene.ground_height_mm(ox, oz), ofloor)
                     });
@@ -712,21 +1468,140 @@ impl NpcNavSystem {
             } else {
                 1_250
             };
-            if dist_manh <= arrive_thresh && afloor == wp.floor_level {
+            if dist_manh + 240 < carrier.leg_best_dist_mm {
+                carrier.leg_best_dist_mm = dist_manh;
+                carrier.leg_stalled_ticks = 0;
+            } else {
+                carrier.leg_stalled_ticks = carrier.leg_stalled_ticks.saturating_add(1);
+                carrier.leg_total_stalled_ticks = carrier.leg_total_stalled_ticks.saturating_add(1);
+            }
+
+            // Wave-8 (`ODY-S5`): Stuck-carrier watchdog breaks infinite detour oscillations!
+            // - >= 900 cumulative stalled ticks (or >= 4 failed replans on one leg) -> cancel order
+            //   cleanly, return cargo/nightsoil with exact conservation, and free carrier.
+            // - >= 180 stalled ticks near non-stair/non-doorway apron (<= 2.6 m) -> advance cleanly.
+            // - Every 240 stalled ticks -> replan fresh 3D A* path (preserving cumulative stall total!).
+            if carrier.leg_total_stalled_ticks >= 900 || carrier.leg_replan_attempts >= 4 {
+                if let Some(oid) = carrier.active_order_id.take() {
+                    let _ = supply_chain.jobs.cancel_and_return_cargo(
+                        oid,
+                        &mut supply_chain.venues,
+                        &mut supply_chain.sanitation,
+                    );
+                }
+                carrier.carrying = false;
+                carrier.carried_prop = CarriedPropKind::None;
+                carrier.path = NpcPath3d::default();
+                carrier.stuck_ticks = 0;
+                carrier.detour_ticks = 0;
+                carrier.leg_best_dist_mm = i32::MAX;
+                carrier.leg_stalled_ticks = 0;
+                carrier.leg_total_stalled_ticks = 0;
+                carrier.leg_replan_attempts = 0;
+                carrier.leg_cancels_total = carrier.leg_cancels_total.saturating_add(1);
+                carrier.dwell_ticks = 45;
+                agents.set_agent_activity(
+                    i,
+                    LiveActivityGoal::HaulingLogistics,
+                    CarriedPropKind::None,
+                );
+                return (0, 0);
+            }
+
+            let close_final_apron = carrier.leg_stalled_ticks >= 180
+                && !wp.is_stair
+                && !wp.is_doorway
+                && dist_manh <= 2_600
+                && afloor == wp.floor_level;
+            if (dist_manh <= arrive_thresh && afloor == wp.floor_level) || close_final_apron {
                 carrier.path.advance();
                 carrier.stuck_ticks = 0;
                 carrier.detour_ticks = 0;
+                carrier.leg_best_dist_mm = i32::MAX;
+                carrier.leg_stalled_ticks = 0;
+                carrier.leg_total_stalled_ticks = 0;
+                carrier.leg_replan_attempts = 0;
             } else {
+                if carrier.leg_stalled_ticks >= 240
+                    && let Some(oid) = carrier.active_order_id
+                    && let Some(ord) = supply_chain
+                        .jobs
+                        .orders
+                        .iter()
+                        .find(|o| o.id == oid)
+                        .copied()
+                {
+                    if carrier.path.idx > 0
+                        && let Some(prev_wp) = carrier
+                            .path
+                            .waypoints
+                            .get(usize::from(carrier.path.idx - 1))
+                    {
+                        self.mark_edge_blocked(prev_wp.node_id, wp.node_id, 360);
+                    }
+                    let target_venue = if carrier.carrying {
+                        ord.dest
+                    } else {
+                        ord.origin
+                    };
+                    let (tx, tz, tfloor) = self.supply_venue_anchor_3d(target_venue);
+                    carrier.path = self
+                        .plan_path_3d_with_scene(ax, az, afloor, tx, tz, tfloor, Some(scene))
+                        .unwrap_or_else(|| {
+                            NpcPath3d::single_point(tx, tz, scene.ground_height_mm(tx, tz), tfloor)
+                        });
+                    self.congestion_replans_total = self.congestion_replans_total.saturating_add(1);
+                    carrier.stuck_ticks = 0;
+                    carrier.detour_ticks = 0;
+                    carrier.leg_best_dist_mm = carrier
+                        .path
+                        .current()
+                        .map_or(i32::MAX, |nw| (nw.x_mm - ax).abs() + (nw.z_mm - az).abs());
+                    carrier.leg_stalled_ticks = 0;
+                    carrier.leg_replan_attempts = carrier.leg_replan_attempts.saturating_add(1);
+                    carrier.leg_replans_total = carrier.leg_replans_total.saturating_add(1);
+                }
                 if !wp.is_stair {
-                    carrier.stuck_ticks = carrier.stuck_ticks.saturating_add(1);
-                    if carrier.stuck_ticks >= 16 {
-                        let net_moved =
-                            (ax - carrier.last_pos_mm.0).abs() + (az - carrier.last_pos_mm.1).abs();
-                        carrier.last_pos_mm = (ax, az);
-                        carrier.stuck_ticks = 0;
-                        if net_moved < 240 {
-                            carrier.detour_ticks = 56;
-                            carrier.detour_sign = -carrier.detour_sign;
+                    if carrier.detour_ticks == 0 {
+                        carrier.stuck_ticks = carrier.stuck_ticks.saturating_add(1);
+                        if carrier.stuck_ticks >= 16 {
+                            let net_moved = (ax - carrier.last_pos_mm.0).abs()
+                                + (az - carrier.last_pos_mm.1).abs();
+                            carrier.last_pos_mm = (ax, az);
+                            carrier.stuck_ticks = 0;
+                            if net_moved < 240 {
+                                carrier.detour_ticks = 48;
+                                if carrier.leg_stalled_ticks <= 24
+                                    && gx.abs() >= 180
+                                    && gz.abs() > gx.abs()
+                                {
+                                    carrier.detour_sign =
+                                        if (gz < 0 && gx > 0) || (gz > 0 && gx < 0) {
+                                            1
+                                        } else {
+                                            -1
+                                        };
+                                } else {
+                                    carrier.detour_sign = -carrier.detour_sign;
+                                }
+                            }
+                        }
+                    } else {
+                        // Allow 24 ticks (> 12-tick 90° turn at 1_400/tick + stride) before checking
+                        // detour progress so carriers never oscillate left/right in place (`daac509e` parity).
+                        carrier.stuck_ticks = carrier.stuck_ticks.saturating_add(1);
+                        if carrier.stuck_ticks >= 24 {
+                            let net_moved = (ax - carrier.last_pos_mm.0).abs()
+                                + (az - carrier.last_pos_mm.1).abs();
+                            carrier.last_pos_mm = (ax, az);
+                            carrier.stuck_ticks = 0;
+                            if net_moved < 240 {
+                                carrier.detour_sign = -carrier.detour_sign;
+                                carrier.detour_ticks = 48;
+                            }
+                        } else if carrier.detour_ticks == 1 {
+                            carrier.last_pos_mm = (ax, az);
+                            carrier.stuck_ticks = 0;
                         }
                     }
                 } else {
@@ -734,7 +1609,8 @@ impl NpcNavSystem {
                     carrier.last_pos_mm = (ax, az);
                 }
                 let mut target_yaw = atan2_u16(gz, gx);
-                if carrier.detour_ticks > 0 && !wp.is_stair {
+                let detouring = carrier.detour_ticks > 0 && !wp.is_stair;
+                if detouring {
                     carrier.detour_ticks -= 1;
                     // Smooth 90-degree tangent sidestep around market stalls / wall corners
                     let offset = if carrier.detour_sign >= 0 {
@@ -743,8 +1619,33 @@ impl NpcNavSystem {
                         49_152u16
                     };
                     target_yaw = target_yaw.wrapping_add(offset);
+                } else if !wp.is_stair
+                    && !wp.is_doorway
+                    && !wp.is_bridge
+                    && !(afloor == 0 && (10_200..=21_200).contains(&az))
+                    && dist_manh > 1_400
+                    && carrier.stuck_ticks.is_multiple_of(4)
+                    && let Some(steered) = Self::probe_five_ray_whiskers(
+                        scene,
+                        ax,
+                        az,
+                        afloor,
+                        agents.active_building[i].map(|b| b as u8),
+                        target_yaw,
+                        carrier.detour_sign >= 0,
+                    )
+                {
+                    target_yaw = steered;
+                    self.whisker_steers_total = self.whisker_steers_total.saturating_add(1);
                 }
-                let smooth_yaw = turn_towards_u16(agents.yaw_u16[i], target_yaw, 920);
+                let turn_cap = if detouring {
+                    1_400
+                } else if wp.is_stair || wp.is_doorway {
+                    1_080
+                } else {
+                    920
+                };
+                let smooth_yaw = turn_towards_u16(agents.yaw_u16[i], target_yaw, turn_cap);
                 agents.yaw_u16[i] = smooth_yaw;
                 let base_spd = if carrier.carrying { 2_050 } else { 2_300 };
                 let spd = if intermediate {
@@ -798,10 +1699,17 @@ impl NpcNavSystem {
                     return (0, 0);
                 }
                 carrier.carrying = true;
-                carrier.carried_prop = CarriedPropKind::from_carrier_prop(ord.prop);
+                carrier.carried_prop = CarriedPropKind::from_supply_commodity(ord.commodity);
+                carrier.last_pos_mm = (ax, az);
+                carrier.stuck_ticks = 0;
+                carrier.detour_ticks = 0;
+                carrier.leg_best_dist_mm = i32::MAX;
+                carrier.leg_stalled_ticks = 0;
+                carrier.leg_total_stalled_ticks = 0;
+                carrier.leg_replan_attempts = 0;
                 let (dx, dz, dfloor) = self.supply_venue_anchor_3d(ord.dest);
                 carrier.path = self
-                    .plan_path_3d(ax, az, afloor, dx, dz, dfloor)
+                    .plan_path_3d_with_scene(ax, az, afloor, dx, dz, dfloor, Some(scene))
                     .unwrap_or_else(|| {
                         NpcPath3d::single_point(dx, dz, scene.ground_height_mm(dx, dz), dfloor)
                     });
@@ -812,6 +1720,31 @@ impl NpcNavSystem {
                 };
                 agents.set_agent_activity(i, goal, carrier.carried_prop);
                 carrier.dwell_ticks = 30;
+                if let Some((ring, tick)) = sku_fx.as_mut() {
+                    let (sku_id, comm, dish, profile) = resolve_civic_sku_fx(
+                        CivicActionKind::HaulCargo,
+                        None,
+                        Some(ord.commodity),
+                        None,
+                    );
+                    ring.push(SkuInteractionFxEvent {
+                        seq: 0,
+                        tick: *tick,
+                        actor_kind: SkuFxActorKind::Carrier((carrier.carrier_id & 0xFF) as u8),
+                        actor_agent_idx: Some(i),
+                        region: WorldRegionId::QingheTown,
+                        x_mm: ax,
+                        y_mm: agents.elevation_mm[i],
+                        z_mm: az,
+                        yaw_u16: agents.yaw_u16[i],
+                        floor_level: afloor,
+                        action: CivicActionKind::HaulCargo,
+                        ontology_sku_id: sku_id,
+                        commodity: comm,
+                        dish_id: dish,
+                        profile,
+                    });
+                }
             } else if carrier.carrying && ord.status == CarrierOrderStatus::InTransit {
                 let delivered = supply_chain.jobs.deliver_order(
                     oid,
@@ -824,10 +1757,39 @@ impl NpcNavSystem {
                 );
                 if delivered > 0 {
                     carrier.deliveries_completed = carrier.deliveries_completed.saturating_add(1);
+                    if let Some((ring, tick)) = sku_fx.as_mut() {
+                        let (sku_id, comm, dish, profile) = resolve_civic_sku_fx(
+                            CivicActionKind::HaulCargo,
+                            None,
+                            Some(ord.commodity),
+                            None,
+                        );
+                        ring.push(SkuInteractionFxEvent {
+                            seq: 0,
+                            tick: *tick,
+                            actor_kind: SkuFxActorKind::Carrier((carrier.carrier_id & 0xFF) as u8),
+                            actor_agent_idx: Some(i),
+                            region: WorldRegionId::QingheTown,
+                            x_mm: ax,
+                            y_mm: agents.elevation_mm[i],
+                            z_mm: az,
+                            yaw_u16: agents.yaw_u16[i],
+                            floor_level: afloor,
+                            action: CivicActionKind::HaulCargo,
+                            ontology_sku_id: sku_id,
+                            commodity: comm,
+                            dish_id: dish,
+                            profile,
+                        });
+                    }
                 }
                 carrier.active_order_id = None;
                 carrier.carrying = false;
                 carrier.carried_prop = CarriedPropKind::None;
+                carrier.leg_best_dist_mm = i32::MAX;
+                carrier.leg_stalled_ticks = 0;
+                carrier.leg_total_stalled_ticks = 0;
+                carrier.leg_replan_attempts = 0;
                 agents.set_agent_activity(
                     i,
                     LiveActivityGoal::HaulingLogistics,
@@ -847,7 +1809,11 @@ impl NpcNavSystem {
         h.bytes(b"jianghu.w7.npc_nav.v1")
             .u64(self.paths_planned_total)
             .u64(self.stair_transitions_total)
-            .u64(self.doorway_traversals_total);
+            .u64(self.doorway_traversals_total)
+            .u64(self.congestion_replans_total)
+            .u64(self.los_shortcuts_total)
+            .u64(self.whisker_steers_total)
+            .u64(self.blocked_edges_recorded_total);
         self.occupancy.hash_into(h);
     }
 }
@@ -1066,6 +2032,138 @@ mod tests {
             sc.venues.total_commodity(SupplyCommodity::RawGrain),
             grain_before_cancel,
             "fleeing mid-haul must return 100% of carried grain losslessly to origin"
+        );
+    }
+
+    #[test]
+    fn w8_carrier_stuck_watchdog_replans_then_cancels_with_exact_conservation() {
+        let mut rng = RngService::new(8_505);
+        let content = ContentRegistry::default();
+        let atlas = SongRegionAtlas::generate(8_505, 256, &content);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+        let mut agents = AgentStore::generate(256, 64, &atlas, &scene, &mut rng);
+        let mut nav = NpcNavSystem::from_scene(&scene);
+        let mut sc = SupplyChainState::new();
+
+        // Seed nightsoil waste at LatrineSanitation and spawn a SanitationCarrier
+        sc.sanitation.latrine_waste_units = 6;
+        sc.venues.deposit(
+            SupplyVenueId::LatrineSanitation,
+            SupplyCommodity::NightsoilCompost,
+            4,
+        );
+        let compost_before = sc.venues.total_commodity(SupplyCommodity::NightsoilCompost);
+        let waste_before = sc.sanitation.latrine_waste_units;
+        let oid = sc
+            .jobs
+            .create_order(
+                SupplyVenueId::LatrineSanitation,
+                SupplyVenueId::WestGrainField,
+                SupplyCommodity::NightsoilCompost,
+                4,
+                CarrierKind::SanitationCarrier,
+                14,
+                100,
+            )
+            .expect("nightsoil order");
+
+        let agent_idx = 20usize;
+        agents.ai_state[agent_idx] = crate::agents::AI_PATROL;
+        let (ox, oz, _) = nav.supply_venue_anchor_3d(SupplyVenueId::LatrineSanitation);
+        agents.rel_x_mm[agent_idx] = ox;
+        agents.rel_z_mm[agent_idx] = oz;
+        agents.sync_agent_3d_pose(agent_idx, &scene);
+        let mut carrier = LiveCarrierAgent::new(agent_idx, 3_001, CarrierKind::SanitationCarrier);
+
+        // Claim & pick up real nightsoil cargo at origin
+        for _ in 0..80 {
+            let (vx, vz) = nav.step_single_carrier(&mut carrier, &mut agents, &mut sc, &scene);
+            agents.rel_x_mm[agent_idx] += vx / 60;
+            agents.rel_z_mm[agent_idx] += vz / 60;
+            agents.sync_agent_3d_pose(agent_idx, &scene);
+            if carrier.active_order_id == Some(oid) && carrier.carrying {
+                break;
+            }
+        }
+        assert!(carrier.carrying, "carrier must load nightsoil cargo");
+        assert_eq!(
+            sc.venues.total_commodity(SupplyCommodity::NightsoilCompost),
+            compost_before - 4
+        );
+        assert_eq!(sc.sanitation.latrine_waste_units, waste_before - 4);
+
+        // Pin carrier mid-street (far from WestGrainField, ignoring returned velocity) for 1,050 ticks:
+        // watchdog must fire multiple 240-tick replans AND then cancel cleanly at >= 900 ticks!
+        carrier.dwell_ticks = 0;
+        let pin_x = 0;
+        let pin_z = 7_500;
+        agents.rel_x_mm[agent_idx] = pin_x;
+        agents.rel_z_mm[agent_idx] = pin_z;
+        agents.sync_agent_3d_pose(agent_idx, &scene);
+        for _ in 0..1_050 {
+            let _ = nav.step_single_carrier(&mut carrier, &mut agents, &mut sc, &scene);
+            agents.rel_x_mm[agent_idx] = pin_x;
+            agents.rel_z_mm[agent_idx] = pin_z;
+            if carrier.leg_cancels_total >= 1 {
+                break;
+            }
+        }
+        assert!(
+            carrier.leg_replans_total >= 3,
+            "pinned carrier must trigger >= 3 intermediate 240-tick replans before cancel, got {}",
+            carrier.leg_replans_total
+        );
+        assert_eq!(
+            carrier.leg_cancels_total, 1,
+            "pinned carrier must trigger >= 900-tick cancel watchdog instead of looping forever"
+        );
+        assert!(carrier.active_order_id.is_none());
+        assert!(!carrier.carrying);
+        assert_eq!(
+            sc.venues.total_commodity(SupplyCommodity::NightsoilCompost),
+            compost_before,
+            "cancelled nightsoil cargo must return bit-exact to VenueStockLedger"
+        );
+        assert_eq!(
+            sc.sanitation.latrine_waste_units, waste_before,
+            "cancelled nightsoil cargo must return bit-exact to SanitationCycleLedger"
+        );
+    }
+
+    #[test]
+    fn w11_qixia_courtyard_corner_escapes_via_clear_moon_gate_to_latrine_south() {
+        let mut rng = RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+        let mut nav = NpcNavSystem::from_scene(&scene);
+
+        // Inside the NW corner of the Qixia Lotus Garden courtyard wall (`x=6_622, z=23_756`),
+        // the Euclidean-nearest street node `(4_400, 21_200)` lies directly behind the solid
+        // courtyard wall. `plan_path_3d_with_scene` must prepend a collision-free L-corner escape
+        // waypoint through an open moon-gate so both opening legs clear all walls and water!
+        let start = (6_622, 23_756);
+        let goal = (53_200, 37_200); // LatrineSouth slot 0
+        let path = nav
+            .plan_path_3d_with_scene(start.0, start.1, 0, goal.0, goal.1, 0, Some(&scene))
+            .expect("path from Qixia NW courtyard corner to LatrineSouth");
+        assert!(
+            path.len >= 3,
+            "escape path must include corner + street spine"
+        );
+        let w0 = path.waypoints[0];
+        let w1 = path.waypoints[1];
+        assert!(
+            nav.outdoor_segment_clear_for_npc(&scene, start.0, start.1, w0.x_mm, w0.z_mm),
+            "opening leg {start:?} -> ({},{}) must clear Qixia courtyard walls & pond",
+            w0.x_mm,
+            w0.z_mm
+        );
+        assert!(
+            nav.outdoor_segment_clear_for_npc(&scene, w0.x_mm, w0.z_mm, w1.x_mm, w1.z_mm),
+            "second leg ({},{}) -> ({},{}) must pass cleanly through moon-gate",
+            w0.x_mm,
+            w0.z_mm,
+            w1.x_mm,
+            w1.z_mm
         );
     }
 }

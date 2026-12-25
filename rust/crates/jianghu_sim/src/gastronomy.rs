@@ -20,10 +20,30 @@
 //!   and 6 live shichen-synchronized societal culinary activities.
 
 use jianghu_core::{RngService, RngStreamId, hash::StateHasher};
+use jianghu_world::WorldRegionId;
 
 pub const SONG_INGREDIENT_COUNT: usize = 24;
-pub const SONG_DISH_COUNT: usize = 36;
+pub const SONG_DISH_COUNT: usize = 48;
 pub const CULINARY_VENUE_COUNT: usize = 5;
+
+/// Wave-9 (`M117`, `SKU-3`): Thermal service profile driving weather-adaptive Song dining & stalls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum DishThermalProfile {
+    Hot = 0,     // 温热驱寒 (winter/rain priority)
+    Neutral = 1, // 平润四季 (all-season pastries/snacks/tea)
+    Chilled = 2, // 冰镇消暑 (summer heat >= 27°C priority)
+}
+
+impl DishThermalProfile {
+    pub const fn label_zh(self) -> &'static str {
+        match self {
+            Self::Hot => "温热",
+            Self::Neutral => "平润",
+            Self::Chilled => "冰镇",
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
@@ -426,7 +446,7 @@ impl CulinaryGrade {
     }
 }
 
-/// Complete historical + mechanical recipe specification for one of the 36 Northern Song creations.
+/// Complete historical + mechanical recipe specification for one of the 48 Northern Song creations.
 #[derive(Clone, Copy, Debug)]
 pub struct SongDishSpec {
     pub id: u8,
@@ -446,12 +466,14 @@ pub struct SongDishSpec {
     pub qi_buff_bps: u16,
     pub qinggong_buff_bps: u16,
     pub social_charm_bps: u16,
+    pub thermal: DishThermalProfile,
+    pub region_affinity: Option<WorldRegionId>,
     pub flavor_note_zh: &'static str,
 }
 
 use SongIngredientId as Ing;
 
-/// All 36 historically-documented Northern Song dishes, noodles, street snacks, desserts, liquors & teas.
+/// All 48 historically-documented Northern Song dishes, noodles, street snacks, desserts, liquors & teas.
 pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
     // --- 1. 珍馐名菜 (0..8) ---
     SongDishSpec {
@@ -475,6 +497,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 1_450,
         qinggong_buff_bps: 680,
         social_charm_bps: 1_200,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::SuzhouPeachTerrace),
         flavor_note_zh: "洞庭蜜柑剜瓤酿阳澄蟹黄，隔水竹蒸，柑香沁入蟹鲜。",
     },
     SongDishSpec {
@@ -498,6 +522,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 1_600,
         qinggong_buff_bps: 320,
         social_charm_bps: 950,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::LinanWestLake),
         flavor_note_zh: "慢著火、少著水，火候足时它自美；色如玛瑙、酥烂不腻。",
     },
     SongDishSpec {
@@ -521,6 +547,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 1_150,
         qinggong_buff_bps: 540,
         social_charm_bps: 880,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::LinanWestLake),
         flavor_note_zh: "青鲤拆丝佐春笋米醋勾芡，色泽金亮，鲜似蟹羹。",
     },
     SongDishSpec {
@@ -544,6 +572,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 1_550,
         qinggong_buff_bps: 480,
         social_charm_bps: 820,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::BianjingMetro),
         flavor_note_zh: "北宋正店头牌，果木炭火慢炙，撒西域胡椒焦香四溢。",
     },
     SongDishSpec {
@@ -567,6 +597,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 1_050,
         qinggong_buff_bps: 620,
         social_charm_bps: 740,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::QingheTown),
         flavor_note_zh: "南岸渔港现捕青鲤，姜丝葱白竹笼猛蒸，肉嫩如玉。",
     },
     SongDishSpec {
@@ -590,6 +622,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 1_480,
         qinggong_buff_bps: 520,
         social_charm_bps: 1_150,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::BianjingMetro),
         flavor_note_zh: "浪涌晴江雪，风翻晚照霞；双耳铜锅沸汤涮薄肉，雅俗共赏。",
     },
     SongDishSpec {
@@ -613,6 +647,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 1_260,
         qinggong_buff_bps: 860,
         social_charm_bps: 1_080,
+        thermal: DishThermalProfile::Chilled,
+        region_affinity: Some(WorldRegionId::SuzhouPeachTerrace),
         flavor_note_zh: "刀工片脍薄如蝉翼，冰盘衬底，金橙蒜齑调鲜。",
     },
     SongDishSpec {
@@ -636,6 +672,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 1_180,
         qinggong_buff_bps: 740,
         social_charm_bps: 980,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::YangzhouCanal),
         flavor_note_zh: "嫩藕莲蓬酿入酒腌鲜鱼，蒸熟清香扑鼻，雅似荷池。",
     },
     // --- 2. 面食汤饼 (8..14) ---
@@ -660,6 +698,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 880,
         qinggong_buff_bps: 420,
         social_charm_bps: 420,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::QingheTown),
         flavor_note_zh: "宋人称面条为汤饼，羊骨熬出乳白奶汤，晨起一碗暖透丹田。",
     },
     SongDishSpec {
@@ -683,6 +723,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 960,
         qinggong_buff_bps: 640,
         social_charm_bps: 760,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::BianjingMetro),
         flavor_note_zh: "薄皮透亮如水晶，内裹蟹肉春笋鲜汁，樊楼点心头牌。",
     },
     SongDishSpec {
@@ -706,6 +748,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 460,
         qinggong_buff_bps: 380,
         social_charm_bps: 280,
+        thermal: DishThermalProfile::Neutral,
+        region_affinity: Some(WorldRegionId::QingheTown),
         flavor_note_zh: "宋仁宗讳‘蒸’改称炊饼，麦香暄软，乃晓市百姓早膳根本。",
     },
     SongDishSpec {
@@ -729,6 +773,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 480,
         qinggong_buff_bps: 440,
         social_charm_bps: 300,
+        thermal: DishThermalProfile::Neutral,
+        region_affinity: Some(WorldRegionId::QingheTown),
         flavor_note_zh: "炉壁炭贴烤至金黄鼓脆，满面黑芝麻香气扑街。",
     },
     SongDishSpec {
@@ -752,6 +798,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 640,
         qinggong_buff_bps: 520,
         social_charm_bps: 520,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::LushanWhiteDeer),
         flavor_note_zh: "太湖新粳炊玉粒，佐山林春笋清羹，清雅养气。",
     },
     SongDishSpec {
@@ -775,6 +823,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 1_120,
         qinggong_buff_bps: 580,
         social_charm_bps: 860,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::SuzhouPeachTerrace),
         flavor_note_zh: "银丝细索面拌现拆金黄蟹油，鲜香滑爽。",
     },
     // --- 3. 市井小食 (14..20) ---
@@ -799,6 +849,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 720,
         qinggong_buff_bps: 440,
         social_charm_bps: 540,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::BianjingMetro),
         flavor_note_zh: "汴京灌汤包之祖，竹笼掀盖热雾腾空，轻咬满口鲜汁。",
     },
     SongDishSpec {
@@ -822,6 +874,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 790,
         qinggong_buff_bps: 380,
         social_charm_bps: 480,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::BianjingMetro),
         flavor_note_zh: "州桥夜市铁铛现煎，外脆里糯，羊脂辛香。",
     },
     SongDishSpec {
@@ -845,6 +899,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 620,
         qinggong_buff_bps: 460,
         social_charm_bps: 420,
+        thermal: DishThermalProfile::Neutral,
+        region_affinity: None,
         flavor_note_zh: "十八层起酥油饼，炭炉烤得层层飞雪酥脆。",
     },
     SongDishSpec {
@@ -868,6 +924,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 540,
         qinggong_buff_bps: 520,
         social_charm_bps: 580,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::YanyunPass),
         flavor_note_zh: "黑砂铁锅现炒燕山板栗，桂花饴糖焦甜糯口。",
     },
     SongDishSpec {
@@ -891,6 +949,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 920,
         qinggong_buff_bps: 460,
         social_charm_bps: 660,
+        thermal: DishThermalProfile::Neutral,
+        region_affinity: Some(WorldRegionId::YangzhouCanal),
         flavor_note_zh: "老卤文火浸煮淮扬肥鹅，斩件佐醋，下酒妙品。",
     },
     SongDishSpec {
@@ -914,6 +974,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 860,
         qinggong_buff_bps: 740,
         social_charm_bps: 920,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::HengshanYuelu),
         flavor_note_zh: "梅汁和面印成五瓣梅花，入清汤浮沉，雅气满碗。",
     },
     // --- 4. 茶果细点 (20..26) ---
@@ -938,6 +1000,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 820,
         qinggong_buff_bps: 780,
         social_charm_bps: 1_240,
+        thermal: DishThermalProfile::Neutral,
+        region_affinity: Some(WorldRegionId::LinanWestLake),
         flavor_note_zh: "油酥层层绽放如西湖粉莲，茶席细点冠绝江南。",
     },
     SongDishSpec {
@@ -961,6 +1025,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 880,
         qinggong_buff_bps: 660,
         social_charm_bps: 1_120,
+        thermal: DishThermalProfile::Neutral,
+        region_affinity: Some(WorldRegionId::SuzhouPeachTerrace),
         flavor_note_zh: "鲜牛乳点米酒凝成凝脂，洒金桂蜜露，入口即化。",
     },
     SongDishSpec {
@@ -984,6 +1050,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 740,
         qinggong_buff_bps: 720,
         social_charm_bps: 880,
+        thermal: DishThermalProfile::Neutral,
+        region_affinity: Some(WorldRegionId::GuangzhouFanfang),
         flavor_note_zh: "宋市名膏，乌梅柑橘慢熬成琥珀琼膏，酸甜生津。",
     },
     SongDishSpec {
@@ -1007,6 +1075,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 660,
         qinggong_buff_bps: 680,
         social_charm_bps: 820,
+        thermal: DishThermalProfile::Neutral,
+        region_affinity: None,
         flavor_note_zh: "划瓣压扁蜜渍成晶莹金花，行旅解渴佳品。",
     },
     SongDishSpec {
@@ -1030,6 +1100,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 680,
         qinggong_buff_bps: 740,
         social_charm_bps: 780,
+        thermal: DishThermalProfile::Chilled,
+        region_affinity: Some(WorldRegionId::SuzhouPeachTerrace),
         flavor_note_zh: "青梅去核糖冰脆渍，翠色如碧玉，佐茶最宜。",
     },
     SongDishSpec {
@@ -1053,6 +1125,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 720,
         qinggong_buff_bps: 640,
         social_charm_bps: 760,
+        thermal: DishThermalProfile::Neutral,
+        region_affinity: Some(WorldRegionId::QingheTown),
         flavor_note_zh: "寒食清明时令细点，草汁濡糯米裹芝麻甜馅。",
     },
     // --- 5. 名酿美酒 (26..31) — 《北山酒经》 ---
@@ -1077,6 +1151,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 1_280,
         qinggong_buff_bps: 520,
         social_charm_bps: 1_050,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::BianjingMetro),
         flavor_note_zh: "樊楼招牌正店名酿，泥封三年琥珀透亮，温饮暖脉。",
     },
     SongDishSpec {
@@ -1100,6 +1176,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 1_680,
         qinggong_buff_bps: 420,
         social_charm_bps: 1_180,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::YanyunPass),
         flavor_note_zh: "北宋奇酿，鲜羊汁配米曲合酿，醇厚大补元气。",
     },
     SongDishSpec {
@@ -1123,6 +1201,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 1_140,
         qinggong_buff_bps: 740,
         social_charm_bps: 1_260,
+        thermal: DishThermalProfile::Neutral,
+        region_affinity: Some(WorldRegionId::SuzhouPeachTerrace),
         flavor_note_zh: "江南冬至佳酿，桂香浮动、清甜低醉，文人雅聚首选。",
     },
     SongDishSpec {
@@ -1146,6 +1226,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 1_360,
         qinggong_buff_bps: 820,
         social_charm_bps: 980,
+        thermal: DishThermalProfile::Neutral,
+        region_affinity: Some(WorldRegionId::TaishanAscent),
         flavor_note_zh: "淡竹青叶入曲酿就，色泛碧翠，侠客独酌豪气顿生。",
     },
     SongDishSpec {
@@ -1169,6 +1251,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 1_820,
         qinggong_buff_bps: 860,
         social_charm_bps: 1_450,
+        thermal: DishThermalProfile::Neutral,
+        region_affinity: Some(WorldRegionId::BianjingMetro),
         flavor_note_zh: "汴京七十二正店之冠，色若流霞，饮罢真气沛然。",
     },
     // --- 6. 点茶香饮 (31..36) — 《大观茶论》 & 《州桥夜市》 ---
@@ -1193,6 +1277,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 1_420,
         qinggong_buff_bps: 980,
         social_charm_bps: 1_520,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::QuanzhouPort),
         flavor_note_zh: "碾罗建溪龙团，竹筅七汤击拂，兔毫建盏浮雪沫茶百戏。",
     },
     SongDishSpec {
@@ -1216,6 +1302,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 920,
         qinggong_buff_bps: 840,
         social_charm_bps: 960,
+        thermal: DishThermalProfile::Neutral,
+        region_affinity: Some(WorldRegionId::QingheTown),
         flavor_note_zh: "宋仁宗敕评天下第一香饮子，清芳醒脾、化郁提神。",
     },
     SongDishSpec {
@@ -1239,6 +1327,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 840,
         qinggong_buff_bps: 920,
         social_charm_bps: 940,
+        thermal: DishThermalProfile::Chilled,
+        region_affinity: Some(WorldRegionId::BianjingMetro),
         flavor_note_zh: "州桥夜市铜箍冰鉴冷镇，糯米雪丸配桂蜜碎冰，消暑绝味。",
     },
     SongDishSpec {
@@ -1262,6 +1352,8 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 860,
         qinggong_buff_bps: 680,
         social_charm_bps: 880,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::DunhuangMogao),
         flavor_note_zh: "石磨细研巴旦杏仁配乳酪慢熬，丝滑温润、润肺生津。",
     },
     SongDishSpec {
@@ -1285,9 +1377,409 @@ pub const SONG_MENU: [SongDishSpec; SONG_DISH_COUNT] = [
         qi_buff_bps: 780,
         qinggong_buff_bps: 880,
         social_charm_bps: 840,
+        thermal: DishThermalProfile::Chilled,
+        region_affinity: Some(WorldRegionId::QingheTown),
         flavor_note_zh: "冰窖碎冰拌青梅紫苏汁，酸爽透心，三伏夜市人手一盏。",
     },
+    // --- 7. Wave-9 (`M117`) 九州风物与时令名品 (36..48) ---
+    SongDishSpec {
+        id: 36,
+        category: CulinaryCategory::SignatureDish,
+        name_zh: "西湖醋鱼",
+        source_zh: "《武林旧事》",
+        method: CulinaryMethod::SlowBraise,
+        knife: KnifeTechnique::SashimiSlice,
+        ideal_vessel: SongVessel::LongquanCeladon,
+        venue_idx: 0,
+        ingredients: [
+            (Ing::BianCarp, 1),
+            (Ing::AgedVinegar, 1),
+            (Ing::GingerScallion, 1),
+        ],
+        five_flavors: [64, 4, 72, 22, 48],
+        base_price_wen: 78,
+        satiety_bps: 4_100,
+        hydration_bps: 1_500,
+        qi_buff_bps: 1_220,
+        qinggong_buff_bps: 700,
+        social_charm_bps: 1_060,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::LinanWestLake),
+        flavor_note_zh: "西湖鲜鲤现烹浇陈醋姜末糖芡，色亮味似蟹肉，临安酒楼名馔。",
+    },
+    SongDishSpec {
+        id: 37,
+        category: CulinaryCategory::NoodleStaple,
+        name_zh: "成都担担面",
+        source_zh: "《东京梦华录·川饭》",
+        method: CulinaryMethod::HighWokSear,
+        knife: KnifeTechnique::FineJulienne,
+        ideal_vessel: SongVessel::DingWhitePorcelain,
+        venue_idx: 4,
+        ingredients: [
+            (Ing::GuanzhongFlour, 1),
+            (Ing::SilkRoadPepper, 1),
+            (Ing::PorkBelly, 1),
+        ],
+        five_flavors: [24, 6, 48, 86, 72],
+        base_price_wen: 26,
+        satiety_bps: 4_200,
+        hydration_bps: 1_800,
+        qi_buff_bps: 980,
+        qinggong_buff_bps: 560,
+        social_charm_bps: 640,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::ChengduBrocade),
+        flavor_note_zh: "锦官竹担挑炉，椒油臊子拌细面，麻辣鲜香驱巴蜀湿寒。",
+    },
+    SongDishSpec {
+        id: 38,
+        category: CulinaryCategory::TeaBeverage,
+        name_zh: "成都盖碗香茶",
+        source_zh: "《益部方物略记》",
+        method: CulinaryMethod::SevenPourDiancha,
+        knife: KnifeTechnique::StoneMillGrind,
+        ideal_vessel: SongVessel::JianHaresFurBowl,
+        venue_idx: 1,
+        ingredients: [
+            (Ing::JianxiTeaCake, 1),
+            (Ing::Osmanthus, 1),
+            (Ing::SpringBamboo, 1),
+        ],
+        five_flavors: [10, 42, 74, 8, 6],
+        base_price_wen: 34,
+        satiety_bps: 500,
+        hydration_bps: 4_000,
+        qi_buff_bps: 1_160,
+        qinggong_buff_bps: 880,
+        social_charm_bps: 1_240,
+        thermal: DishThermalProfile::Neutral,
+        region_affinity: Some(WorldRegionId::ChengduBrocade),
+        flavor_note_zh: "望江竹林茶肆三才盖碗，花茶清冽回甘，闲听川戏雅韵。",
+    },
+    SongDishSpec {
+        id: 39,
+        category: CulinaryCategory::SignatureDish,
+        name_zh: "扬州烫干丝",
+        source_zh: "《山家清供》",
+        method: CulinaryMethod::SlowBraise,
+        knife: KnifeTechnique::FineJulienne,
+        ideal_vessel: SongVessel::RuCeladonPlate,
+        venue_idx: 0,
+        ingredients: [
+            (Ing::SpringBamboo, 1),
+            (Ing::GingerScallion, 1),
+            (Ing::HuainanSalt, 1),
+        ],
+        five_flavors: [14, 6, 68, 24, 58],
+        base_price_wen: 46,
+        satiety_bps: 3_400,
+        hydration_bps: 2_000,
+        qi_buff_bps: 1_040,
+        qinggong_buff_bps: 720,
+        social_charm_bps: 1_120,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::YangzhouCanal),
+        flavor_note_zh: "刀工细切如发丝，沸汤三烫淋熟油嫩姜，二十四桥早茶清雅首品。",
+    },
+    SongDishSpec {
+        id: 40,
+        category: CulinaryCategory::SongDessert,
+        name_zh: "广州鲜荔冰盏",
+        source_zh: "《岭外代答》",
+        method: CulinaryMethod::IceCellarChill,
+        knife: KnifeTechnique::HollowStuff,
+        ideal_vessel: SongVessel::BronzeIceTub,
+        venue_idx: 2,
+        ingredients: [
+            (Ing::WinterCellarIce, 1),
+            (Ing::DongtingOrange, 1),
+            (Ing::Osmanthus, 1),
+        ],
+        five_flavors: [26, 4, 94, 4, 6],
+        base_price_wen: 34,
+        satiety_bps: 1_700,
+        hydration_bps: 4_200,
+        qi_buff_bps: 920,
+        qinggong_buff_bps: 900,
+        social_charm_bps: 1_140,
+        thermal: DishThermalProfile::Chilled,
+        region_affinity: Some(WorldRegionId::GuangzhouFanfang),
+        flavor_note_zh: "岭南番坊碎冰浸蜜橘鲜果，沁凉清甜，三伏解暑妙品。",
+    },
+    SongDishSpec {
+        id: 41,
+        category: CulinaryCategory::SignatureDish,
+        name_zh: "武昌清蒸武昌鱼",
+        source_zh: "《荆楚岁时记》",
+        method: CulinaryMethod::BambooSteam,
+        knife: KnifeTechnique::SashimiSlice,
+        ideal_vessel: SongVessel::RuCeladonPlate,
+        venue_idx: 0,
+        ingredients: [
+            (Ing::BianCarp, 1),
+            (Ing::SpringBamboo, 1),
+            (Ing::GingerScallion, 1),
+        ],
+        five_flavors: [12, 4, 70, 20, 54],
+        base_price_wen: 70,
+        satiety_bps: 4_300,
+        hydration_bps: 1_400,
+        qi_buff_bps: 1_180,
+        qinggong_buff_bps: 660,
+        social_charm_bps: 980,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::WuchangYellowCrane),
+        flavor_note_zh: "江汉鲜鱼佐春笋姜丝隔水竹蒸，肉脂丰腴如雪，登黄鹤楼必尝。",
+    },
+    SongDishSpec {
+        id: 42,
+        category: CulinaryCategory::TeaBeverage,
+        name_zh: "汴河老姜茶",
+        source_zh: "《事林广记》",
+        method: CulinaryMethod::SlowBraise,
+        knife: KnifeTechnique::FineJulienne,
+        ideal_vessel: SongVessel::DingWhitePorcelain,
+        venue_idx: 1,
+        ingredients: [
+            (Ing::GingerScallion, 1),
+            (Ing::JianxiTeaCake, 1),
+            (Ing::PerillaLeaf, 1),
+        ],
+        five_flavors: [10, 22, 58, 76, 12],
+        base_price_wen: 18,
+        satiety_bps: 600,
+        hydration_bps: 3_800,
+        qi_buff_bps: 1_080,
+        qinggong_buff_bps: 640,
+        social_charm_bps: 680,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::BianheCanalLock),
+        flavor_note_zh: "汴河纤夫舟子冬日必备，老姜配紫苏茶汤慢煎，一碗驱寒暖腑。",
+    },
+    SongDishSpec {
+        id: 43,
+        category: CulinaryCategory::SignatureDish,
+        name_zh: "洛阳水席牡丹燕菜",
+        source_zh: "《洛阳名园记》",
+        method: CulinaryMethod::BambooSteam,
+        knife: KnifeTechnique::FineJulienne,
+        ideal_vessel: SongVessel::RuCeladonPlate,
+        venue_idx: 0,
+        ingredients: [
+            (Ing::LotusRoot, 1),
+            (Ing::SpringBamboo, 1),
+            (Ing::FatGoose, 1),
+        ],
+        five_flavors: [34, 4, 76, 26, 58],
+        base_price_wen: 90,
+        satiety_bps: 4_500,
+        hydration_bps: 2_600,
+        qi_buff_bps: 1_460,
+        qinggong_buff_bps: 740,
+        social_charm_bps: 1_360,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::LuoyangLongmen),
+        flavor_note_zh: "西京洛阳水席头菜，素丝蒸透如玉燕，高汤酸辣鲜香、形若牡丹。",
+    },
+    SongDishSpec {
+        id: 44,
+        category: CulinaryCategory::SignatureDish,
+        name_zh: "沧州御河盐焗鸡",
+        source_zh: "《吴氏中馈录》",
+        method: CulinaryMethod::CharcoalRoast,
+        knife: KnifeTechnique::DongpoSquare,
+        ideal_vessel: SongVessel::LongquanCeladon,
+        venue_idx: 0,
+        ingredients: [
+            (Ing::FatGoose, 1),
+            (Ing::HuainanSalt, 1),
+            (Ing::GingerScallion, 1),
+        ],
+        five_flavors: [8, 4, 62, 28, 84],
+        base_price_wen: 64,
+        satiety_bps: 4_800,
+        hydration_bps: 700,
+        qi_buff_bps: 1_320,
+        qinggong_buff_bps: 520,
+        social_charm_bps: 840,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::CangzhouSaltGranary),
+        flavor_note_zh: "御河官盐炒热厚裹慢焗，皮脆骨香、咸鲜回甘，燕赵商旅至爱。",
+    },
+    SongDishSpec {
+        id: 45,
+        category: CulinaryCategory::StreetSnack,
+        name_zh: "敦煌胡饼烤羊",
+        source_zh: "《东京梦华录·胡饼》",
+        method: CulinaryMethod::CharcoalRoast,
+        knife: KnifeTechnique::PastryLaminate,
+        ideal_vessel: SongVessel::RedLacquerBox,
+        venue_idx: 4,
+        ingredients: [
+            (Ing::FrontierMutton, 1),
+            (Ing::GuanzhongFlour, 1),
+            (Ing::BlackSesame, 1),
+        ],
+        five_flavors: [6, 8, 54, 74, 72],
+        base_price_wen: 36,
+        satiety_bps: 4_900,
+        hydration_bps: 300,
+        qi_buff_bps: 1_240,
+        qinggong_buff_bps: 540,
+        social_charm_bps: 720,
+        thermal: DishThermalProfile::Hot,
+        region_affinity: Some(WorldRegionId::DunhuangMogao),
+        flavor_note_zh: "丝路驼驿馕坑炭烤胡饼卷炙羊肉，芝麻焦香耐饥，行漠奇味。",
+    },
+    SongDishSpec {
+        id: 46,
+        category: CulinaryCategory::TeaBeverage,
+        name_zh: "青梅冰饮",
+        source_zh: "《梦粱录·凉水》",
+        method: CulinaryMethod::IceCellarChill,
+        knife: KnifeTechnique::StoneMillGrind,
+        ideal_vessel: SongVessel::BronzeIceTub,
+        venue_idx: 4,
+        ingredients: [
+            (Ing::GreenPlum, 1),
+            (Ing::WinterCellarIce, 1),
+            (Ing::Osmanthus, 1),
+        ],
+        five_flavors: [74, 8, 82, 4, 8],
+        base_price_wen: 20,
+        satiety_bps: 600,
+        hydration_bps: 4_600,
+        qi_buff_bps: 820,
+        qinggong_buff_bps: 920,
+        social_charm_bps: 900,
+        thermal: DishThermalProfile::Chilled,
+        region_affinity: Some(WorldRegionId::SuzhouPeachTerrace),
+        flavor_note_zh: "姑苏青梅捣汁拌桂花冰屑，酸甜沁骨，夏市凉水摊招牌。",
+    },
+    SongDishSpec {
+        id: 47,
+        category: CulinaryCategory::SongDessert,
+        name_zh: "清明艾草青团",
+        source_zh: "《岁时广记·寒食》",
+        method: CulinaryMethod::BambooSteam,
+        knife: KnifeTechnique::PastryLaminate,
+        ideal_vessel: SongVessel::LongquanCeladon,
+        venue_idx: 2,
+        ingredients: [
+            (Ing::TaihuRice, 1),
+            (Ing::PerillaLeaf, 1),
+            (Ing::Osmanthus, 1),
+        ],
+        five_flavors: [6, 16, 84, 6, 12],
+        base_price_wen: 22,
+        satiety_bps: 2_700,
+        hydration_bps: 700,
+        qi_buff_bps: 780,
+        qinggong_buff_bps: 680,
+        social_charm_bps: 860,
+        thermal: DishThermalProfile::Neutral,
+        region_affinity: Some(WorldRegionId::LinanWestLake),
+        flavor_note_zh: "西湖清明踏青时令细点，嫩艾汁揉糯团包金桂蜜馅，清香软糯。",
+    },
 ];
+
+/// Wave-9 (`M117`, `SKU-3`): Deterministic region-, weather-, and shichen-aware Northern Song dish
+/// selector spanning all `48` `SONG_MENU` creations (`0` floats, `0` `HashMap`).
+/// - `weather_temp_c >= 27`: strictly selects `DishThermalProfile::Chilled` summer refreshments.
+/// - `weather_temp_c <= 8`: strictly selects `DishThermalProfile::Hot` warming broths/teas/roasts.
+/// - Mild temperatures (`9..=26`): spans all `48` dishes with 75% local `region_affinity` preference
+///   and authentic shichen meal rhythm.
+pub fn pick_contextual_dish_id(
+    region: WorldRegionId,
+    weather_temp_c: i16,
+    shichen: u8,
+    seed: u64,
+) -> u8 {
+    let required_thermal = if weather_temp_c >= 27 {
+        Some(DishThermalProfile::Chilled)
+    } else if weather_temp_c <= 8 {
+        Some(DishThermalProfile::Hot)
+    } else {
+        None
+    };
+
+    let sh = shichen % 12;
+    let matches_shichen = |cat: CulinaryCategory| -> bool {
+        match sh {
+            0..=1 => matches!(
+                cat,
+                CulinaryCategory::NoodleStaple
+                    | CulinaryCategory::StreetSnack
+                    | CulinaryCategory::TeaBeverage
+            ),
+            2..=3 => matches!(
+                cat,
+                CulinaryCategory::TeaBeverage
+                    | CulinaryCategory::SongDessert
+                    | CulinaryCategory::SignatureDish
+            ),
+            4..=5 => matches!(
+                cat,
+                CulinaryCategory::SignatureDish | CulinaryCategory::NoodleStaple
+            ),
+            6..=7 => matches!(
+                cat,
+                CulinaryCategory::SongDessert
+                    | CulinaryCategory::TeaBeverage
+                    | CulinaryCategory::StreetSnack
+            ),
+            _ => matches!(
+                cat,
+                CulinaryCategory::FineLiquor
+                    | CulinaryCategory::StreetSnack
+                    | CulinaryCategory::SignatureDish
+                    | CulinaryCategory::TeaBeverage
+            ),
+        }
+    };
+
+    let mut regional_pool = [0u8; SONG_DISH_COUNT];
+    let mut regional_len = 0usize;
+    let mut shichen_pool = [0u8; SONG_DISH_COUNT];
+    let mut shichen_len = 0usize;
+    let mut thermal_pool = [0u8; SONG_DISH_COUNT];
+    let mut thermal_len = 0usize;
+
+    for spec in &SONG_MENU {
+        if let Some(req) = required_thermal
+            && spec.thermal != req
+        {
+            continue;
+        }
+        thermal_pool[thermal_len] = spec.id;
+        thermal_len += 1;
+        if spec.region_affinity == Some(region) {
+            regional_pool[regional_len] = spec.id;
+            regional_len += 1;
+        }
+        if matches_shichen(spec.category) {
+            shichen_pool[shichen_len] = spec.id;
+            shichen_len += 1;
+        }
+    }
+
+    let mix = seed
+        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        .wrapping_add(u64::from(region as u8).wrapping_mul(0xBF58_476D_1CE4_E5B9))
+        ^ (u64::from(shichen) << 11)
+        ^ (u64::from(weather_temp_c as u16) << 3);
+
+    if regional_len > 0 && (mix & 0b11) != 3 {
+        regional_pool[((mix >> 2) as usize) % regional_len]
+    } else if shichen_len > 0 && ((mix >> 2) & 0b11) != 3 {
+        shichen_pool[((mix >> 4) as usize) % shichen_len]
+    } else if thermal_len > 0 {
+        thermal_pool[((mix >> 6) as usize) % thermal_len]
+    } else {
+        (mix as usize % SONG_DISH_COUNT) as u8
+    }
+}
 
 /// Concrete graded result produced by running the 5-stage Northern Song culinary pipeline.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1421,7 +1913,7 @@ impl GastronomyState {
         raw_stock[Ing::WinterCellarIce as usize] = 36;
         raw_stock[Ing::BeishanQuMalt as usize] = 32;
 
-        // Pre-bake modest opening-morning display stock across all 36 creations so dawn/noon/night
+        // Pre-bake modest opening-morning display stock across all 48 creations so dawn/noon/night
         // venues always open with real physical trays ready for townsfolk & hero tasting!
         let mut dish_stock = [4u16; SONG_DISH_COUNT];
         dish_stock[10] = 18; // 武大炊饼
@@ -1433,6 +1925,8 @@ impl GastronomyState {
         dish_stock[1] = 8; // 东坡焖肉
         dish_stock[20] = 10; // 荷花酥
         dish_stock[26] = 10; // 眉寿黄酒
+        dish_stock[42] = 10; // 汴河老姜茶
+        dish_stock[46] = 10; // 青梅冰饮
 
         let mut g = Self {
             raw_stock,
@@ -1636,6 +2130,43 @@ impl GastronomyState {
         self.active_social_bonus_bps = ((u32::from(spec.social_charm_bps) * mult_pct) / 100) as u16;
     }
 
+    /// Picks a stocked contextual dish matching `(region, weather_temp_c, shichen, seed)` across
+    /// all 48 dishes, falling back to any stocked dish matching the thermal profile before any stock.
+    pub fn pick_available_contextual_dish_id(
+        &self,
+        region: WorldRegionId,
+        weather_temp_c: i16,
+        shichen: u8,
+        seed: u64,
+    ) -> u8 {
+        let preferred = pick_contextual_dish_id(region, weather_temp_c, shichen, seed);
+        if self.dish_stock[usize::from(preferred)] > 0 {
+            return preferred;
+        }
+        let required_thermal = if weather_temp_c >= 27 {
+            Some(DishThermalProfile::Chilled)
+        } else if weather_temp_c <= 8 {
+            Some(DishThermalProfile::Hot)
+        } else {
+            None
+        };
+        if let Some(req) = required_thermal {
+            for offset in 1..SONG_DISH_COUNT {
+                let idx = (usize::from(preferred) + offset) % SONG_DISH_COUNT;
+                if self.dish_stock[idx] > 0 && SONG_MENU[idx].thermal == req {
+                    return idx as u8;
+                }
+            }
+        }
+        for offset in 1..SONG_DISH_COUNT {
+            let idx = (usize::from(preferred) + offset) % SONG_DISH_COUNT;
+            if self.dish_stock[idx] > 0 {
+                return idx as u8;
+            }
+        }
+        preferred
+    }
+
     /// Serves one real physical portion from a venue's cooked stock to a live patron (zero ex-nihilo!).
     /// Returns `(price_paid, dish_spec)` if the venue had stock and the patron could afford it.
     pub fn serve_patron_dish(
@@ -1752,12 +2283,12 @@ impl GastronomyState {
 
         // 3. Kitchens restock low-inventory shichen signature dishes from real raw ingredients!
         let priority_dishes: &[u8] = match self.active_event {
-            CulinarySocialEvent::DawnBreakfastMarket => &[10, 8, 11, 14, 34, 32],
-            CulinarySocialEvent::DianchaTeaContest => &[31, 20, 21, 24, 32, 23],
-            CulinarySocialEvent::MiddayBanquetFeast => &[0, 1, 2, 3, 4, 5, 9, 13],
-            CulinarySocialEvent::LacquerTakeoutRush => &[1, 0, 9, 12, 18, 20],
-            CulinarySocialEvent::BreweryCaskOpening => &[26, 27, 28, 29, 30, 18],
-            CulinarySocialEvent::ZhouqiaoNightMarket => &[14, 15, 16, 17, 33, 35, 19],
+            CulinarySocialEvent::DawnBreakfastMarket => &[10, 8, 11, 14, 34, 32, 42, 39],
+            CulinarySocialEvent::DianchaTeaContest => &[31, 20, 21, 24, 32, 23, 38, 47],
+            CulinarySocialEvent::MiddayBanquetFeast => &[0, 1, 2, 3, 4, 5, 9, 13, 36, 41, 43, 44],
+            CulinarySocialEvent::LacquerTakeoutRush => &[1, 0, 9, 12, 18, 20, 37, 39],
+            CulinarySocialEvent::BreweryCaskOpening => &[26, 27, 28, 29, 30, 18, 44, 45],
+            CulinarySocialEvent::ZhouqiaoNightMarket => &[14, 15, 16, 17, 33, 35, 19, 40, 45, 46],
         };
         for &did in priority_dishes {
             if self.dish_stock[did as usize] < 6 {
@@ -1812,16 +2343,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn song_gastronomy_catalog_covers_all_6_categories_and_36_authentic_creations() {
+    fn song_gastronomy_catalog_covers_all_6_categories_and_48_authentic_creations() {
         let mut counts = [0usize; 6];
         for (i, d) in SONG_MENU.iter().enumerate() {
             assert_eq!(d.id as usize, i);
             counts[d.category as usize] += 1;
             assert!(d.base_price_wen > 0);
             assert!(!d.source_zh.is_empty());
+            assert!(!d.thermal.label_zh().is_empty());
         }
-        assert_eq!(counts, [8, 6, 6, 6, 5, 5]);
-        assert_eq!(counts.iter().sum::<usize>(), 36);
+        assert_eq!(counts, [13, 7, 7, 8, 5, 8]);
+        assert_eq!(counts.iter().sum::<usize>(), 48);
     }
 
     #[test]
@@ -1855,5 +2387,89 @@ mod tests {
         assert!(g.dishes_cooked_total > 42);
         assert!(g.wholesale_deliveries > 24);
         assert!(g.tea_contests_held >= 2);
+    }
+
+    #[test]
+    fn w9_48_dishes_thermal_regional_selection_spans_all_48_and_gates_extremes() {
+        // 1. All 48 dish names are strictly unique and cover all 12 new Wave-9 additions.
+        for (i, a) in SONG_MENU.iter().enumerate() {
+            for (j, b) in SONG_MENU.iter().enumerate().skip(i + 1) {
+                assert_ne!(a.name_zh, b.name_zh, "duplicate dish name at {i} and {j}");
+            }
+        }
+        for spec in SONG_MENU.iter().skip(36) {
+            assert!(
+                spec.region_affinity.is_some(),
+                "Wave-9 dish {} must declare a regional affinity",
+                spec.name_zh
+            );
+        }
+
+        // 2. Extreme summer heat (>= 27°C) strictly selects Chilled dishes; winter cold (<= 8°C) strictly Hot.
+        let sample_regions = [
+            WorldRegionId::QingheTown,
+            WorldRegionId::LinanWestLake,
+            WorldRegionId::ChengduBrocade,
+            WorldRegionId::GuangzhouFanfang,
+            WorldRegionId::DunhuangMogao,
+            WorldRegionId::SuzhouPeachTerrace,
+            WorldRegionId::BianheCanalLock,
+            WorldRegionId::LuoyangLongmen,
+            WorldRegionId::CangzhouSaltGranary,
+            WorldRegionId::WuchangYellowCrane,
+            WorldRegionId::YangzhouCanal,
+        ];
+        for &reg in &sample_regions {
+            for sh in 0..12u8 {
+                for seed in 0..8u64 {
+                    let hot_pick = pick_contextual_dish_id(reg, 2, sh, seed);
+                    assert_eq!(
+                        SONG_MENU[usize::from(hot_pick)].thermal,
+                        DishThermalProfile::Hot,
+                        "winter pick at {reg:?} shichen {sh} must be Hot"
+                    );
+                    let chill_pick = pick_contextual_dish_id(reg, 34, sh, seed);
+                    assert_eq!(
+                        SONG_MENU[usize::from(chill_pick)].thermal,
+                        DishThermalProfile::Chilled,
+                        "summer pick at {reg:?} shichen {sh} must be Chilled"
+                    );
+                }
+            }
+        }
+
+        // 3. Sweeping regions × temperatures × shichen × seeds covers ALL 48 dishes deterministically!
+        let mut seen = [false; SONG_DISH_COUNT];
+        for &reg in &WorldRegionId::ALL {
+            for &temp in &[2i16, 18, 34] {
+                for sh in 0..12u8 {
+                    for seed in 0..24u64 {
+                        let d1 = pick_contextual_dish_id(reg, temp, sh, seed);
+                        let d2 = pick_contextual_dish_id(reg, temp, sh, seed);
+                        assert_eq!(d1, d2, "pick_contextual_dish_id must be deterministic");
+                        seen[usize::from(d1)] = true;
+                    }
+                }
+            }
+        }
+        let covered = seen.iter().filter(|&&b| b).count();
+        assert_eq!(
+            covered, SONG_DISH_COUNT,
+            "contextual dish selection must span all 48 dishes (got {covered}/48)"
+        );
+
+        // 4. Stock-aware helper respects empty stock and falls back to matching thermal dish.
+        let mut g = GastronomyState::new();
+        g.dish_stock.fill(0);
+        g.dish_stock[46] = 3; // 青梅冰饮 (Chilled)
+        g.dish_stock[42] = 3; // 汴河老姜茶 (Hot)
+        assert_eq!(
+            g.pick_available_contextual_dish_id(WorldRegionId::QingheTown, 33, 4, 7),
+            46
+        );
+        assert_eq!(
+            g.pick_available_contextual_dish_id(WorldRegionId::QingheTown, 1, 4, 7),
+            42
+        );
     }
 }

@@ -330,19 +330,19 @@ pub(super) fn spawn(
         double_sided: true,
         cull_mode: None,
         perceptual_roughness: 0.57,
-        ..default()
+        ..materials.get(f.grass).cloned().unwrap_or_default()
     });
     spawn(wetland::lotus(), &lotus, centre);
     let lacquer = materials.add(StandardMaterial {
         base_color: Color::srgb(0.37, 0.103, 0.062),
         perceptual_roughness: 0.39,
-        ..default()
+        ..materials.get(f.timber).cloned().unwrap_or_default()
     });
     let bronze = materials.add(StandardMaterial {
         base_color: Color::srgb(0.66, 0.447, 0.21),
         metallic: 0.74,
         perceptual_roughness: 0.35,
-        ..default()
+        ..materials.get(f.stone).cloned().unwrap_or_default()
     });
     let s = span();
     for (group, material) in [

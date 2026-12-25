@@ -11,13 +11,15 @@ pub(crate) mod skin;
 pub(crate) mod sleeves;
 pub(crate) mod wicker;
 
+#[cfg(test)]
+use crate::chargen_v2::near_camera_actor_visibility_range;
 use crate::{
     chargen_v2::{
         LiveSong72JRigSpawned, NearCameraActorCulled, PreservedActorPropChild,
-        SONG_CITIZEN_72J_RIG_REL_PATH, near_camera_actor_visibility_range,
-        should_hide_near_perspective_actor, verify_song_citizen_72j_rig_glb,
+        SONG_CITIZEN_72J_RIG_REL_PATH, should_hide_near_perspective_actor,
+        verify_song_citizen_72j_rig_glb,
     },
-    textures::ProceduralTextures,
+    textures::{ProceduralTextures, SongMaterialFactory},
 };
 use bevy::{
     asset::RenderAssetUsages,
@@ -138,8 +140,8 @@ fn qinghe_readback_waits_cannot_relax_an_actor_between_ticks() {
     }
 }
 
-/// All 9 non-empty Northern Song carried 3D props (`N3` + Wave-7 `W4` living logistics & patrol).
-pub const ALL_CARRIED_PROP_KINDS: [jianghu_sim::CarriedPropKind; 9] = [
+/// All 16 non-empty Northern Song carried 3D props (`N3` + Wave-7 `W4` + Wave-9 `VAR-3` living craft & market).
+pub const ALL_CARRIED_PROP_KINDS: [jianghu_sim::CarriedPropKind; 16] = [
     jianghu_sim::CarriedPropKind::LacquerFoodBox,
     jianghu_sim::CarriedPropKind::MarketBasket,
     jianghu_sim::CarriedPropKind::TeaTray,
@@ -149,18 +151,24 @@ pub const ALL_CARRIED_PROP_KINDS: [jianghu_sim::CarriedPropKind; 9] = [
     jianghu_sim::CarriedPropKind::GrainFlourSack,
     jianghu_sim::CarriedPropKind::ClothBoltRoll,
     jianghu_sim::CarriedPropKind::WatchmanLanternGong,
+    jianghu_sim::CarriedPropKind::PeddlerPoleRack,
+    jianghu_sim::CarriedPropKind::PipaGuqinCase,
+    jianghu_sim::CarriedPropKind::CalligraphyScrollTube,
+    jianghu_sim::CarriedPropKind::PorcelainVaseCrate,
+    jianghu_sim::CarriedPropKind::IncenseBrazierTray,
+    jianghu_sim::CarriedPropKind::LaundryTubBasket,
+    jianghu_sim::CarriedPropKind::ScholarFoldingFan,
 ];
 
-/// M39/Wave-6/Wave-7 Live carried 3D Northern Song prop (`朱漆食盒`, `竹编菜篮`, `建盏茶盘`,
-/// `泥封酒坛`, `采药竹篓`, `水桶扁担`, `粮袋面囊`, `宋锦布卷`, `更夫灯锣`)
-/// socketed to a living resident's or physical logistics carrier's hands/shoulders (all 9 variants).
+/// M39/Wave-6/Wave-7/Wave-9 Live carried 3D Northern Song prop (`朱漆食盒`..`折扇`, all 16 non-empty variants)
+/// socketed to a living resident's or physical logistics carrier's hands/shoulders.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NpcCarriedFoodBox {
     pub idx: usize,
     pub kind: jianghu_sim::CarriedPropKind,
 }
 
-/// Shared GPU mesh & material handles for spawning all 9 `CarriedPropKind` assemblies with zero per-NPC allocation.
+/// Shared GPU mesh & material handles for spawning all 16 `CarriedPropKind` assemblies with zero per-NPC allocation.
 #[derive(Clone)]
 pub struct CarriedPropPalette {
     pub cube: Handle<Mesh>,
@@ -179,21 +187,24 @@ pub struct CarriedPropPalette {
     pub burlap_mat: Handle<StandardMaterial>,
     pub silk_indigo_mat: Handle<StandardMaterial>,
     pub lantern_glow_mat: Handle<StandardMaterial>,
+    pub bronze_mat: Handle<StandardMaterial>,
+    pub paper_ivory_mat: Handle<StandardMaterial>,
 }
 
 impl CarriedPropPalette {
-    /// Builds a self-contained shared mesh/material palette for all 9 Northern Song carried props
-    /// (reused by all 18 outer macro-cities in `wave1_render` and headless tests).
+    /// Builds a self-contained shared tangent-bearing mesh/material palette for all 16 Northern Song
+    /// carried props (reused by all 18 outer macro-cities in `wave1_render` and headless tests).
     pub fn from_assets(
         meshes: &mut Assets<Mesh>,
         materials: &mut Assets<StandardMaterial>,
     ) -> Self {
+        use crate::foliage_arch::with_tangents;
         Self {
-            cube: meshes.add(Cuboid::from_length(1.0)),
-            cyl: meshes.add(Cylinder::new(0.5, 1.0)),
-            sphere: meshes.add(Sphere::new(0.5)),
-            torus_rim: meshes.add(Torus::new(0.115, 0.132)),
-            torus_arch: meshes.add(Torus::new(0.105, 0.120)),
+            cube: meshes.add(with_tangents(Cuboid::from_length(1.0).into())),
+            cyl: meshes.add(with_tangents(Cylinder::new(0.5, 1.0).into())),
+            sphere: meshes.add(with_tangents(Sphere::new(0.5).into())),
+            torus_rim: meshes.add(with_tangents(Torus::new(0.115, 0.132).into())),
+            torus_arch: meshes.add(with_tangents(Torus::new(0.105, 0.120).into())),
             bamboo_mat: materials.add(StandardMaterial {
                 base_color: Color::srgb(0.80, 0.67, 0.39),
                 perceptual_roughness: 0.78,
@@ -249,6 +260,17 @@ impl CarriedPropPalette {
                 base_color: Color::srgb(1.0, 0.86, 0.52),
                 emissive: LinearRgba::new(2.8, 1.55, 0.38, 1.0),
                 perceptual_roughness: 0.45,
+                ..default()
+            }),
+            bronze_mat: materials.add(StandardMaterial {
+                base_color: Color::srgb(0.46, 0.39, 0.24),
+                perceptual_roughness: 0.42,
+                metallic: 0.72,
+                ..default()
+            }),
+            paper_ivory_mat: materials.add(StandardMaterial {
+                base_color: Color::srgb(0.90, 0.87, 0.79),
+                perceptual_roughness: 0.84,
                 ..default()
             }),
         }
@@ -313,6 +335,147 @@ pub fn compute_indoor_hm08_supine_pose(
     let pos = Vec3::new(nx + fwd.x * 0.78, ground_y + 0.48, nz + fwd.z * 0.78);
     let rot = yaw_q * Quat::from_rotation_z(1.46);
     (pos, rot)
+}
+
+/// Wave-11 (`P2.1`): Idempotently resolves the base floor Y (`m`) beneath an indoor HM08 sleeping
+/// resident so `compute_indoor_hm08_supine_pose` never double-offsets `+0.48 m` if `sim.agents`
+/// has already elevated the sleeper onto a bed mattress (`+0.57 m` above local floor).
+#[inline]
+#[must_use]
+pub fn resolve_indoor_sleeper_floor_y_m(sim: &SimWorld, agent_idx: usize) -> f32 {
+    let raw_y = resolve_npc_render_y_m(sim, agent_idx);
+    if agent_idx >= sim.agents.rel_x_mm.len() {
+        return raw_y;
+    }
+    let ground_y = m(sim.scene.ground_height_mm(
+        sim.agents.rel_x_mm[agent_idx],
+        sim.agents.rel_z_mm[agent_idx],
+    ));
+    let floor_level = sim.agents.agent_floor_level(agent_idx);
+    if floor_level > 0 {
+        // 2F inn floor sits ~3.45..3.60 m above ground; if `raw_y` was already lifted onto a
+        // mattress (`~+0.57 m` above 2F floor), normalize back to the 2F slab height.
+        if raw_y > ground_y + 3.90 && raw_y <= ground_y + 4.45 {
+            raw_y - 0.48
+        } else {
+            raw_y
+        }
+    } else if raw_y > ground_y + 0.35 && raw_y <= ground_y + 0.85 {
+        ground_y + 0.10
+    } else {
+        raw_y
+    }
+}
+
+/// Wave-11 (`V3`): Single mutually-exclusive Hero right-hand item arbiter shared by BOTH
+/// `sync_hero_activity_bones_and_weapons` (weapons) and `sync_m85_biomech_v11_and_hand_props`
+/// (lantern/umbrella/whisk/fan/gourd), guaranteeing zero sword+lantern/prop overlap, zero indoor
+/// lantern spawns, and clean auto-sheathing indoors and in peaceful Northern Song settlements.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeroRightHandItem {
+    None,
+    Weapon,
+    HandProp(crate::biomech_v11::SongHandPropKind),
+}
+
+/// Wave-11 (`V3`): Returns `true` when the hero stands indoors or inside a peaceful Song town/city
+/// plaza (Qinghe town proper, Lin'an West Lake, or any of the 18 outer macro-city plazas) where
+/// weapons auto-sheathe outside combat/hostile/lair encounters.
+#[must_use]
+pub fn is_hero_in_peaceful_settlement(sim: &SimWorld) -> bool {
+    let p = &sim.player;
+    if p.is_indoors || on_long_street(sim) || jianghu_world::linan::SITE.contains(p.x_mm, p.z_mm) {
+        return true;
+    }
+    if sim.scene.building_containing(p.x_mm, p.z_mm).is_some() {
+        return true;
+    }
+    if sim.active_region == jianghu_world::WorldRegionId::QingheTown {
+        return p.x_mm.abs() <= 56_000 && p.z_mm.abs() <= 52_000;
+    }
+    if crate::tomb_render::is_subterranean_active(sim) {
+        return false;
+    }
+    jianghu_world::EXPANSION_MACRO_DESCRIPTORS.iter().any(|d| {
+        d.world_region == Some(sim.active_region)
+            && (p.x_mm - d.anchor_mm.0).abs() <= d.bounds_half_mm.0
+            && (p.z_mm - d.anchor_mm.1).abs() <= d.bounds_half_mm.1
+    })
+}
+
+/// Wave-11 (`V3`): Single source of truth for the Hero's right-hand item.
+#[must_use]
+pub fn resolve_hero_right_hand_item(
+    sim: &SimWorld,
+    tod_phase: f32,
+    p_speed_mps: f32,
+    hero_has_sku_cgi: bool,
+) -> HeroRightHandItem {
+    use crate::biomech_v11::SongHandPropKind;
+
+    let p = &sim.player;
+    let act = p.active_activity;
+    let in_combat = p.action_ticks > 0
+        || p.combo_timer > 0
+        || matches!(act, ActivityKind::Hostile | ActivityKind::Robbery)
+        || sim.squads_lairs.active_lair.is_some()
+        || sim.nearest_awake_boss(18_500).is_some();
+
+    if in_combat {
+        return if matches!(
+            act,
+            ActivityKind::None | ActivityKind::Hostile | ActivityKind::Robbery
+        ) {
+            HeroRightHandItem::Weapon
+        } else {
+            HeroRightHandItem::None
+        };
+    }
+
+    // Transient SKU CGI prop (`CeladonTeaBowlPour`, `LitIncenseSticks`, etc.) exclusively owns R_Hand.
+    if hero_has_sku_cgi {
+        return HeroRightHandItem::None;
+    }
+
+    // Special festival / weather / civic activity right-hand props (strictly mutually exclusive with Weapon).
+    if sim.festivals.chabaixi_player.whisk_stage > 0 {
+        return HeroRightHandItem::HandProp(SongHandPropKind::BambooTeaWhisk);
+    }
+    if sim.festivals.boat_ride.boarded_boat_idx.is_some() {
+        return HeroRightHandItem::HandProp(SongHandPropKind::SilkLotusLantern);
+    }
+    if !p.is_indoors && resolve_hero_umbrella_allowed(sim) {
+        return HeroRightHandItem::HandProp(SongHandPropKind::OiledPaperUmbrella);
+    }
+    match act {
+        ActivityKind::Drink => HeroRightHandItem::HandProp(SongHandPropKind::LacquerWineGourd),
+        ActivityKind::Eat => HeroRightHandItem::HandProp(SongHandPropKind::SongIronCleaver),
+        ActivityKind::Entertainment => HeroRightHandItem::HandProp(SongHandPropKind::SongPipaLute),
+        ActivityKind::Greeting | ActivityKind::Chatting | ActivityKind::Humor => {
+            HeroRightHandItem::HandProp(SongHandPropKind::FoldingSilkFan)
+        }
+        ActivityKind::Relax => HeroRightHandItem::HandProp(SongHandPropKind::CalligraphyScroll),
+        ActivityKind::None => {
+            // Night lantern strictly outdoors when stationary/strolling off main shopping lanes (NEVER indoors!).
+            let is_night_or_fest = tod_phase >= 0.79 || sim.festivals.manual_override_ticks > 0;
+            if !p.is_indoors
+                && is_night_or_fest
+                && !sim.festivals.west_pier.engaged()
+                && !sim.in_shop_front()
+                && !on_long_street(sim)
+                && (sim.active_region != jianghu_world::WorldRegionId::LinanWestLake
+                    || p_speed_mps < 0.10)
+            {
+                return HeroRightHandItem::HandProp(SongHandPropKind::SilkLotusLantern);
+            }
+            if is_hero_in_peaceful_settlement(sim) {
+                HeroRightHandItem::None
+            } else {
+                HeroRightHandItem::Weapon
+            }
+        }
+        _ => HeroRightHandItem::None,
+    }
 }
 
 /// Wave-7 (`W4`): Unified carried-prop lookup reading `sim.agents.agent_carried_prop(agent_idx)`
@@ -1008,6 +1171,7 @@ pub struct ActorMaterials {
     pub hero_sash_mat: Handle<StandardMaterial>,
     pub hero_trim_mat: Handle<StandardMaterial>,
     pub applied_uniform: u8,
+    pub applied_seasonal_attire: u16,
     pub blade_glow: Handle<StandardMaterial>,
     pub weapon_cube: Handle<Mesh>,
     pub weapon_cyl: Handle<Mesh>,
@@ -1177,26 +1341,35 @@ pub fn spawn_actors(
     let shadow_disc = meshes.add(footing::contact::disc());
     let shadow_mat = materials.add(footing::contact::material(0.38));
     commands.insert_resource(footing::contact::Palette::new(materials));
-    let skin_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.87, 0.71, 0.57),
-        perceptual_roughness: 0.76,
-        ..default()
-    });
-    let hair_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.10, 0.10, 0.12),
-        perceptual_roughness: 0.68,
-        ..default()
-    });
-    let bamboo_hat_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.76, 0.61, 0.34),
-        perceptual_roughness: 0.78,
-        ..default()
-    });
-    let dark_hat_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.13, 0.14, 0.18),
-        perceptual_roughness: 0.58,
-        ..default()
-    });
+    let song_mats = SongMaterialFactory::from_textures(tex, materials);
+    let skin_mat = SongMaterialFactory::tinted(
+        &tex.plaster_wall,
+        materials,
+        Color::srgb(0.87, 0.71, 0.57),
+        0.76,
+        0.0,
+    );
+    let hair_mat = SongMaterialFactory::tinted(
+        &tex.linen_fabric,
+        materials,
+        Color::srgb(0.11, 0.11, 0.13),
+        0.68,
+        0.0,
+    );
+    let bamboo_hat_mat = SongMaterialFactory::tinted(
+        &tex.aged_wood,
+        materials,
+        Color::srgb(0.76, 0.61, 0.34),
+        0.78,
+        0.0,
+    );
+    let dark_hat_mat = SongMaterialFactory::tinted(
+        &tex.linen_fabric,
+        materials,
+        Color::srgb(0.14, 0.15, 0.19),
+        0.58,
+        0.0,
+    );
     let hero_robe =
         tex.char_song_brocade
             .to_material(materials, Color::srgb(0.88, 0.86, 0.80), 0.64, 0.08);
@@ -1212,9 +1385,7 @@ pub fn spawn_actors(
     let hero_trim_mat =
         tex.char_shanwen_armor
             .to_material(materials, Color::srgb(0.88, 0.76, 0.48), 0.28, 0.88);
-    let steel_mat =
-        tex.bare_steel
-            .to_material(materials, Color::srgb(0.88, 0.92, 0.96), 0.22, 0.92);
+    let steel_mat = song_mats.brushed_steel.clone();
     let iron_armor =
         tex.char_shanwen_armor
             .to_material(materials, Color::srgb(0.32, 0.34, 0.38), 0.34, 0.86);
@@ -1471,16 +1642,20 @@ pub fn spawn_actors(
                 ));
             }
             // M32 Brocade Cushion / Sleeping Mat revealed under hero during `Sleep` & `Relax`
-            let leisure_mat_m = materials.add(StandardMaterial {
-                base_color: Color::srgb(0.62, 0.19, 0.16),
-                perceptual_roughness: 0.72,
-                ..default()
-            });
-            let pillow_mat_m = materials.add(StandardMaterial {
-                base_color: Color::srgb(0.88, 0.76, 0.44),
-                perceptual_roughness: 0.64,
-                ..default()
-            });
+            let leisure_mat_m = SongMaterialFactory::tinted(
+                &tex.char_song_brocade,
+                materials,
+                Color::srgb(0.62, 0.19, 0.16),
+                0.72,
+                0.0,
+            );
+            let pillow_mat_m = SongMaterialFactory::tinted(
+                &tex.char_song_brocade,
+                materials,
+                Color::srgb(0.88, 0.76, 0.44),
+                0.64,
+                0.0,
+            );
             p.spawn((
                 HeroActivityProp { kind: 8 },
                 Transform::from_xyz(0.0, 0.04, 0.0),
@@ -1598,64 +1773,85 @@ pub fn spawn_actors(
         ..default()
     });
 
-    let prop_celadon_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.56, 0.76, 0.68),
-        perceptual_roughness: 0.24,
-        ..default()
-    });
-    let prop_lacquer_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.68, 0.16, 0.10),
-        perceptual_roughness: 0.30,
-        ..default()
-    });
-    let prop_peach_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.96, 0.48, 0.38),
-        perceptual_roughness: 0.36,
-        ..default()
-    });
-    let prop_gold_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.92, 0.74, 0.24),
-        perceptual_roughness: 0.28,
-        metallic: 0.88,
-        ..default()
-    });
-    let prop_shadow_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.22, 0.18, 0.34),
-        perceptual_roughness: 0.65,
-        ..default()
-    });
-    let prop_stoneware_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.42, 0.33, 0.25),
-        perceptual_roughness: 0.56,
-        ..default()
-    });
-    let prop_herb_green_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.32, 0.56, 0.28),
-        perceptual_roughness: 0.78,
-        ..default()
-    });
-    let prop_burlap_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.76, 0.65, 0.46),
-        perceptual_roughness: 0.90,
-        ..default()
-    });
-    let prop_silk_indigo_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.20, 0.34, 0.56),
-        perceptual_roughness: 0.56,
-        ..default()
-    });
+    let prop_celadon_mat = song_mats.celadon_ceramic.clone();
+    let prop_lacquer_mat = song_mats.lacquer_wood.clone();
+    let prop_peach_mat = SongMaterialFactory::tinted(
+        &tex.plaster_wall,
+        materials,
+        Color::srgb(0.96, 0.48, 0.38),
+        0.36,
+        0.0,
+    );
+    let prop_gold_mat = SongMaterialFactory::tinted(
+        &tex.brass,
+        materials,
+        Color::srgb(0.92, 0.74, 0.24),
+        0.28,
+        0.88,
+    );
+    let prop_shadow_mat = SongMaterialFactory::tinted(
+        &tex.linen_fabric,
+        materials,
+        Color::srgb(0.22, 0.18, 0.34),
+        0.65,
+        0.0,
+    );
+    let prop_stoneware_mat = SongMaterialFactory::tinted(
+        &tex.fortress_ashlar,
+        materials,
+        Color::srgb(0.42, 0.33, 0.25),
+        0.56,
+        0.0,
+    );
+    let prop_herb_green_mat = SongMaterialFactory::tinted(
+        &tex.linen_fabric,
+        materials,
+        Color::srgb(0.32, 0.56, 0.28),
+        0.78,
+        0.0,
+    );
+    let prop_burlap_mat = SongMaterialFactory::tinted(
+        &tex.linen_fabric,
+        materials,
+        Color::srgb(0.76, 0.65, 0.46),
+        0.90,
+        0.0,
+    );
+    let prop_silk_indigo_mat = SongMaterialFactory::tinted(
+        &tex.char_song_brocade,
+        materials,
+        Color::srgb(0.20, 0.34, 0.56),
+        0.56,
+        0.04,
+    );
     let prop_lantern_glow_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(1.0, 0.86, 0.52),
         emissive: LinearRgba::new(2.8, 1.55, 0.38, 1.0),
         perceptual_roughness: 0.45,
         ..default()
     });
+    let prop_bronze_mat = song_mats.aged_bronze_iron.clone();
+    let prop_paper_ivory_mat = SongMaterialFactory::tinted(
+        &tex.plaster_wall,
+        materials,
+        Color::srgb(0.90, 0.87, 0.79),
+        0.84,
+        0.0,
+    );
     let carried_prop_pal = CarriedPropPalette {
-        cube: cube.clone(),
-        cyl: cyl.clone(),
-        sphere: sphere.clone(),
-        torus_rim: meshes.add(Torus::new(0.115, 0.132)),
-        torus_arch: meshes.add(Torus::new(0.105, 0.120)),
+        cube: meshes.add(crate::foliage_arch::with_tangents(
+            Cuboid::from_length(1.0).into(),
+        )),
+        cyl: meshes.add(crate::foliage_arch::with_tangents(
+            Cylinder::new(0.5, 1.0).into(),
+        )),
+        sphere: meshes.add(crate::foliage_arch::with_tangents(Sphere::new(0.5).into())),
+        torus_rim: meshes.add(crate::foliage_arch::with_tangents(
+            Torus::new(0.115, 0.132).into(),
+        )),
+        torus_arch: meshes.add(crate::foliage_arch::with_tangents(
+            Torus::new(0.105, 0.120).into(),
+        )),
         bamboo_mat: bamboo_hat_mat.clone(),
         dark_wood_mat: antler_mat.clone(),
         lacquer_mat: prop_lacquer_mat.clone(),
@@ -1667,6 +1863,8 @@ pub fn spawn_actors(
         burlap_mat: prop_burlap_mat,
         silk_indigo_mat: prop_silk_indigo_mat,
         lantern_glow_mat: prop_lantern_glow_mat,
+        bronze_mat: prop_bronze_mat,
+        paper_ivory_mat: prop_paper_ivory_mat,
     };
 
     let dense_crowd = sim.agents.tier0_count > 300;
@@ -1824,12 +2022,17 @@ pub fn spawn_actors(
                                 (3u8, tex.glb_m38_constable_zhan.clone(), 2u8, 1.0)
                             }
                             Faction::BlackwindBandit => {
-                                // Reserve full 191cm Shanwenjia Warlord armor for elite captains (1 in 3);
-                                // other ruffians wear varied Song merchant/patrol attire so street crowds stay natural!
-                                match i % 3 {
-                                    0 => (4u8, tex.glb_m38_warlord_hu.clone(), 3u8, 0.94),
-                                    1 => (2u8, tex.glb_m38_merchant_zhang.clone(), 3u8, 1.02),
-                                    _ => (3u8, tex.glb_m38_constable_zhan.clone(), 3u8, 0.97),
+                                // Wave-11 (`V7`): Reserve horned 191 cm Shanwenjia Warlord armor strictly
+                                // for bosses & outer bandit forts (`|hx| > 42 m || hz < -38 m`); town-adjacent
+                                // patrols & ruffians wear clean cloth-robed Song *yamen*/merchant attire!
+                                let in_bandit_fort = sim.agents.home_x_mm[i].abs() > 42_000
+                                    || sim.agents.home_z_mm[i] < -38_000;
+                                if in_bandit_fort && (i % 3) == 0 {
+                                    (4u8, tex.glb_m38_warlord_hu.clone(), 3u8, 0.94)
+                                } else if (i % 2) == 0 {
+                                    (2u8, tex.glb_m38_merchant_zhang.clone(), 3u8, 1.00)
+                                } else {
+                                    (3u8, tex.glb_m38_constable_zhan.clone(), 3u8, 0.97)
                                 }
                             }
                             _ => {
@@ -1875,7 +2078,6 @@ pub fn spawn_actors(
                                 idx: i,
                                 base_mat: body_mat.clone(),
                             },
-                            near_camera_actor_visibility_range(),
                             Mesh3d(tex.mesh_song_robe.clone()),
                             MeshMaterial3d(body_mat.clone()),
                             Transform::IDENTITY,
@@ -1892,7 +2094,6 @@ pub fn spawn_actors(
                             };
                             fb.spawn((
                                 NpcLodDetail { idx: i },
-                                near_camera_actor_visibility_range(),
                                 Mesh3d(cyl.clone()),
                                 MeshMaterial3d(sash_mat),
                                 Transform::from_xyz(0.0, 0.86, 0.0)
@@ -1907,14 +2108,12 @@ pub fn spawn_actors(
                                 ))
                                 .with_children(|arm| {
                                     arm.spawn((
-                                        near_camera_actor_visibility_range(),
                                         Mesh3d(sphere.clone()),
                                         MeshMaterial3d(body_mat.clone()),
                                         Transform::from_xyz(0.0, -0.02, 0.0)
                                             .with_scale(Vec3::new(0.095, 0.09, 0.088)),
                                     ));
                                     arm.spawn((
-                                        near_camera_actor_visibility_range(),
                                         Mesh3d(cyl.clone()),
                                         MeshMaterial3d(body_mat.clone()),
                                         Transform::from_xyz(0.02, -0.22, 0.0)
@@ -1922,7 +2121,6 @@ pub fn spawn_actors(
                                             .with_scale(Vec3::new(0.072, 0.36, 0.082)),
                                     ));
                                     arm.spawn((
-                                        near_camera_actor_visibility_range(),
                                         Mesh3d(sphere.clone()),
                                         MeshMaterial3d(skin_mat.clone()),
                                         Transform::from_xyz(0.04, -0.42, 0.0)
@@ -1934,7 +2132,6 @@ pub fn spawn_actors(
                         if !dense_crowd || i < 200 {
                             if fac == Faction::Monk {
                                 fb.spawn((
-                                    near_camera_actor_visibility_range(),
                                     Mesh3d(sphere.clone()),
                                     MeshMaterial3d(bandit_trim.clone()),
                                     Transform::from_xyz(0.0, 1.24, 0.0)
@@ -1942,14 +2139,12 @@ pub fn spawn_actors(
                                 ));
                             } else if is_boss {
                                 fb.spawn((
-                                    near_camera_actor_visibility_range(),
                                     Mesh3d(sphere.clone()),
                                     MeshMaterial3d(iron_armor.clone()),
                                     Transform::from_xyz(0.0, 1.30, 0.0)
                                         .with_scale(Vec3::new(0.27, 0.18, 0.38)),
                                 ));
                                 fb.spawn((
-                                    near_camera_actor_visibility_range(),
                                     Mesh3d(cube.clone()),
                                     MeshMaterial3d(bandit_trim.clone()),
                                     Transform::from_xyz(-0.26, 0.86, 0.0)
@@ -1961,7 +2156,6 @@ pub fn spawn_actors(
 
                         // Sculpted instanced head facing +X & authentic Northern Song headgear
                         fb.spawn((
-                            near_camera_actor_visibility_range(),
                             Mesh3d(tex.mesh_song_head.clone()),
                             MeshMaterial3d(skin_mat.clone()),
                             Transform::from_xyz(0.0, 1.32, 0.0),
@@ -1969,7 +2163,6 @@ pub fn spawn_actors(
                         match fac {
                             Faction::SixDoorsConstable => {
                                 fb.spawn((
-                                    near_camera_actor_visibility_range(),
                                     Mesh3d(cyl.clone()),
                                     MeshMaterial3d(dark_hat_mat.clone()),
                                     Transform::from_xyz(0.0, 1.66, 0.0)
@@ -1977,7 +2170,6 @@ pub fn spawn_actors(
                                 ));
                                 // Iconic Song dynasty twin stiff horizontal official hat wings (*zhanjiao futou*)
                                 fb.spawn((
-                                    near_camera_actor_visibility_range(),
                                     Mesh3d(cube.clone()),
                                     MeshMaterial3d(dark_hat_mat.clone()),
                                     Transform::from_xyz(-0.04, 1.65, 0.0)
@@ -1986,14 +2178,12 @@ pub fn spawn_actors(
                             }
                             Faction::BlackwindBandit if is_boss => {
                                 fb.spawn((
-                                    near_camera_actor_visibility_range(),
                                     Mesh3d(cone.clone()),
                                     MeshMaterial3d(bandit_trim.clone()),
                                     Transform::from_xyz(0.0, 1.72, 0.0)
                                         .with_scale(Vec3::new(0.50, 0.28, 0.50)),
                                 ));
                                 fb.spawn((
-                                    near_camera_actor_visibility_range(),
                                     Mesh3d(cube.clone()),
                                     MeshMaterial3d(iron_armor.clone()),
                                     Transform::from_xyz(0.15, 1.50, 0.0)
@@ -2002,7 +2192,6 @@ pub fn spawn_actors(
                             }
                             Faction::BlackwindBandit => {
                                 fb.spawn((
-                                    near_camera_actor_visibility_range(),
                                     Mesh3d(cone.clone()),
                                     MeshMaterial3d(dark_hat_mat.clone()),
                                     Transform::from_xyz(0.0, 1.71, 0.0)
@@ -2012,7 +2201,6 @@ pub fn spawn_actors(
                             Faction::Monk => {} // cleanly shaved serene head
                             _ if has_hat => {
                                 fb.spawn((
-                                    near_camera_actor_visibility_range(),
                                     Mesh3d(cone.clone()),
                                     MeshMaterial3d(bamboo_hat_mat.clone()),
                                     Transform::from_xyz(0.0, 1.70, 0.0)
@@ -2022,7 +2210,6 @@ pub fn spawn_actors(
                             _ if !dense_crowd || i < 200 => {
                                 // Sculpted dark topknot hair bun (*faji*) for bare-headed Song civilians & scholars
                                 fb.spawn((
-                                    near_camera_actor_visibility_range(),
                                     Mesh3d(sphere.clone()),
                                     MeshMaterial3d(hair_mat.clone()),
                                     Transform::from_xyz(-0.02, 1.67, 0.0)
@@ -2030,7 +2217,6 @@ pub fn spawn_actors(
                                 ));
                                 if fac == Faction::Scholar {
                                     fb.spawn((
-                                        near_camera_actor_visibility_range(),
                                         Mesh3d(cube.clone()),
                                         MeshMaterial3d(dark_hat_mat.clone()),
                                         Transform::from_xyz(0.0, 1.69, 0.0)
@@ -2630,6 +2816,7 @@ pub fn spawn_actors(
         hero_sash_mat: hero_sash,
         hero_trim_mat,
         applied_uniform: u8::MAX,
+        applied_seasonal_attire: u16::MAX,
         blade_glow,
         weapon_cube: cube,
         weapon_cyl: cyl,
@@ -3065,14 +3252,25 @@ pub fn sync_hero_uniform_and_aura(
 ) {
     let sim = &sim_res.0;
     let u = sim.hero_build.uniform;
-    if actor_res.applied_uniform != u as u8 {
+    let hero_attire = crate::chargen_v2::resolve_seasonal_attire_mode(
+        sim.player_needs.has_winter_cloak,
+        sim.player_needs.has_summer_gauze,
+        sim.life_sim.weather,
+        jianghu_sim::LiveActivityGoal::Commuting,
+    );
+    let seasonal_key = ((hero_attire as u16) << 8) | u16::from(sim.active_region as u8);
+    if actor_res.applied_uniform != u as u8 || actor_res.applied_seasonal_attire != seasonal_key {
         actor_res.applied_uniform = u as u8;
-        let (coat, cloak, sash, trim) = u.palette();
+        actor_res.applied_seasonal_attire = seasonal_key;
+        let (coat, cloak, sash, trim, rough) =
+            compute_hero_seasonal_palette(u, hero_attire, sim.active_region as u8);
         if let Some(mut m) = mats.get_mut(&actor_res.hero_coat_mat) {
             m.base_color = Color::srgb(coat[0], coat[1], coat[2]);
+            m.perceptual_roughness = rough;
         }
         if let Some(mut m) = mats.get_mut(&actor_res.hero_cloak_mat) {
             m.base_color = Color::srgb(cloak[0], cloak[1], cloak[2]);
+            m.perceptual_roughness = (rough * 0.94).clamp(0.24, 0.94);
         }
         if let Some(mut m) = mats.get_mut(&actor_res.hero_sash_mat) {
             m.base_color = Color::srgb(sash[0], sash[1], sash[2]);
@@ -3730,11 +3928,17 @@ fn eval_ground_additive_upper_body(
 }
 
 /// M34/Wave-6 — Complete 13-Bone Spring-Damped Martial & Cavalry Pose Synthesizer + Weapon/Armor/Prop Controller (`M1`).
-#[allow(clippy::too_many_lines, clippy::type_complexity)]
+#[allow(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    clippy::type_complexity
+)]
 pub fn sync_hero_activity_bones_and_weapons(
     sim_res: Res<crate::SimRes>,
     dt_step: Res<crate::FrameSimDelta>,
+    tod: Option<Res<crate::TimeOfDay>>,
     smoother: Option<Res<HeroMotionSmoother>>,
+    sku_anim: Option<Res<crate::sku_anim_sfx::SkuAnimStateCache>>,
     mut bone_q: Query<(&mut HeroBoneJoint, &mut Transform)>,
     mut weapon_q: Query<
         (&HeroWeaponVisual, &mut Visibility),
@@ -3774,21 +3978,20 @@ pub fn sync_hero_activity_bones_and_weapons(
         };
     }
 
-    // 1. Toggle 6 swappable 3D Blender weapons (draw during combat/Hostile/Robbery; sheathe when holding peaceful M85 Song hand props!)
-    let m85_peaceful_prop = sim.festivals.chabaixi_player.whisk_stage > 0
-        || sim.festivals.boat_ride.boarded_boat_idx.is_some()
-        || sim.weather.wetness_bps >= 4_200;
-    let stroll = (jianghu_world::linan::SITE.contains(sim.player.x_mm, sim.player.z_mm)
-        || on_long_street(sim))
-        && sim.squads_lairs.active_lair.is_none()
-        && sim.player.action_ticks == 0
-        && act == ActivityKind::None;
-    let show_weapon = !stroll
-        && !m85_peaceful_prop
-        && matches!(
-            act,
-            ActivityKind::None | ActivityKind::Hostile | ActivityKind::Robbery
-        );
+    // 1. Toggle 6 swappable 3D Blender weapons through the single mutually-exclusive `HeroRightHandItem`
+    //    arbiter (`V3`), cleanly auto-sheathing indoors/peaceful towns & yielding to SKU/M85 hand props!
+    let active_hero_sku = sku_anim
+        .as_deref()
+        .and_then(|c| c.active_for_protagonist(sim.tick));
+    let hero_has_sku_cgi = sku_anim
+        .as_deref()
+        .is_some_and(|c| c.has_active_cgi_prop_for_protagonist(sim.tick));
+    let p_speed_mps =
+        ((p.vel_x_mm as f32 * p.vel_x_mm as f32 + p.vel_z_mm as f32 * p.vel_z_mm as f32).sqrt())
+            * 0.001;
+    let tod_phase = tod.as_deref().map_or(0.35, |t| t.phase);
+    let show_weapon = resolve_hero_right_hand_item(sim, tod_phase, p_speed_mps, hero_has_sku_cgi)
+        == HeroRightHandItem::Weapon;
     for (wv, mut vis) in &mut weapon_q {
         let active_match = wv.class == wc && (!wv.offhand || wc.dual_wield());
         *vis = if show_weapon && active_match {
@@ -4245,6 +4448,13 @@ pub fn sync_hero_activity_bones_and_weapons(
                 "shin_r" => d_euler = Vec3::new(0.62, 0.0, 0.0),
                 _ => {}
             }
+        } else if let Some((sku_act, sku_prog, sku_env)) = active_hero_sku
+            && let Some(sku_euler) =
+                crate::sku_anim_sfx::eval_sku_hm08_bone_euler(sku_act.anim, jb.bone, sku_prog)
+        {
+            // Wave-10 (`M118`) Per-SKU HM08 upper-body interaction pose (arms/spine/head ONLY;
+            // pelvis & legs fall through to AnimationOwned so feet never slide!).
+            d_euler = sku_euler * sku_env;
         } else {
             // M1 State-Scoped Authority for Ordinary Ground `idle` / `walk` / `run`:
             // Strictly additive upper-body slope-lean, turn-lean banking & landmark/target head-gaze
@@ -4475,6 +4685,7 @@ pub(crate) fn sync_hm08_facs_and_npc_clips(
     sim_res: Res<crate::SimRes>,
     dt_step: Res<crate::FrameSimDelta>,
     hm08_lib: Res<Hm08AnimLibrary>,
+    sku_anim: Option<Res<crate::sku_anim_sfx::SkuAnimStateCache>>,
     children_q: Query<&Children>,
     hero_rig_q: Query<Entity, With<PlayerSkinnedRig>>,
     mut npc_rig_q: Query<(Entity, &mut Hm08NpcRig)>,
@@ -4566,6 +4777,16 @@ pub(crate) fn sync_hm08_facs_and_npc_clips(
             && let Ok(mut actor) = actors.get_mut(hero_root)
         {
             (w, grip) = actor.face(sim);
+        } else if p.action_ticks == 0
+            && p.ultimate_iframe_ticks == 0
+            && let Some((sku_act, sku_prog, sku_env)) = sku_anim
+                .as_deref()
+                .and_then(|c| c.active_for_protagonist(sim.tick))
+        {
+            let ov = crate::sku_anim_sfx::eval_sku_facs10_overlay(sku_act.anim, sku_prog, sku_env);
+            for k in 0..10 {
+                w[k] = w[k].max(ov[k]).clamp(0.0, 1.0);
+            }
         }
         apply_facs_tree(hero_root, w, grip, &mut family);
     }
@@ -4639,7 +4860,10 @@ pub(crate) fn sync_hm08_facs_and_npc_clips(
                     | G::WorkingCraft
                     | G::DocksideStevedore
                     | G::ApparelPurchase
-                    | G::BathingWashing => {
+                    | G::BathingWashing
+                    | G::LaundryAtWell
+                    | G::PeddlingWares
+                    | G::CalligraphyPainting => {
                         if arch == 1 { 2 } else { 3 } // Inspect / Talk & Craft gesture
                     }
                     G::DawnBreakfast
@@ -4655,7 +4879,12 @@ pub(crate) fn sync_hm08_facs_and_npc_clips(
                     | G::VegetarianRefectory
                     | G::WatchingTheater
                     | G::PerformingStage
-                    | G::TempleWorship => {
+                    | G::TempleWorship
+                    | G::PlayingGoChess
+                    | G::PlayingMusic
+                    | G::BrowsingNightMarket
+                    | G::SummerCoolDrink
+                    | G::WinterHearthWarm => {
                         if arch == 0 || arch == 1 { 2 } else { 3 } // Polite Song greeting / ritual / cheering
                     }
                     _ => 0usize,
@@ -4768,6 +4997,17 @@ pub(crate) fn sync_hm08_facs_and_npc_clips(
             && let Ok(mut actor) = actors.get_mut(root_ent)
         {
             (fw, grip) = actor.face(sim);
+        } else if alive
+            && !attacking
+            && baker != Some(rig.sim_idx)
+            && let Some((sku_act, sku_prog, sku_env)) = sku_anim
+                .as_deref()
+                .and_then(|c| c.active_for_agent(rig.sim_idx, sim.tick))
+        {
+            let ov = crate::sku_anim_sfx::eval_sku_facs10_overlay(sku_act.anim, sku_prog, sku_env);
+            for k in 0..10 {
+                fw[k] = fw[k].max(ov[k]).clamp(0.0, 1.0);
+            }
         }
         apply_facs_tree(root_ent, fw, grip, &mut family);
 
@@ -5027,10 +5267,11 @@ pub fn sync_npcs_and_projectiles(
             tf.translation = Vec3::new(nx, ground_y + 0.24, nz);
             tf.rotation = Quat::from_rotation_y(sm.smoothed_yaw) * Quat::from_rotation_x(1.48);
         } else if indoor_hm08_sleeping {
-            // Wave-7 (`W4`): Indoor HM08 residents resting on `InnBed`s recline supine centered
-            // over `(nx, nz)` at mattress height (`+0.48 m`) so heads never clip bedroom walls!
+            // Wave-7 (`W4`) + Wave-11 (`P2.1`): Indoor HM08 residents resting on `InnBed`s recline
+            // supine centered over `(nx, nz)` at idempotent mattress height (zero double-offset!).
+            let floor_y = resolve_indoor_sleeper_floor_y_m(sim, i);
             let (supine_pos, supine_rot) =
-                compute_indoor_hm08_supine_pose(nx, ground_y, nz, sm.smoothed_yaw);
+                compute_indoor_hm08_supine_pose(nx, floor_y, nz, sm.smoothed_yaw);
             tf.translation = supine_pos;
             tf.rotation = supine_rot;
         } else if sm.has_hm08_rig {
@@ -5620,6 +5861,70 @@ pub fn sync_articulated_npc_and_creature_limbs(
     }
 }
 
+/// Elevated height (meters above sole `base_y`) for `HeroRimLight` (`ODY-V5`) so rim fill
+/// sculpts upper shoulders/crown without scorching a bright white spot on flagstones underfoot.
+pub(crate) const HERO_RIM_LIGHT_HEIGHT_M: f32 = 1.95;
+
+/// Strict gate (`ODY-V6` / `PARITY-4`) delegating to W8-6A's unified
+/// `CharacterWeatherGear::should_hold_umbrella` so Hero rain-umbrella visibility matches NPCs,
+/// Companions, and Outer Citizens bit-for-bit (never indoors, underground, or on horseback!).
+#[cfg(test)]
+#[inline]
+pub(crate) fn hero_can_hold_rain_umbrella(
+    rain_wet: f32,
+    is_indoors: bool,
+    is_mounted: bool,
+    in_subterranean: bool,
+) -> bool {
+    let rain_wetness_bps = (rain_wet.clamp(0.0, 1.0) * 10_000.0).round() as u16;
+    jianghu_sim::CharacterWeatherGear::should_hold_umbrella(
+        is_indoors,
+        in_subterranean,
+        is_mounted,
+        rain_wetness_bps,
+        None,
+    )
+}
+
+/// Wave-8 (`PARITY-4`): Unified Hero umbrella visibility wired directly to
+/// `SimWorld::player_should_hold_umbrella()` + subterranean crypt/tomb check.
+#[inline]
+#[must_use]
+pub fn resolve_hero_umbrella_allowed(sim: &SimWorld) -> bool {
+    sim.player_should_hold_umbrella() && !crate::tomb_render::is_subterranean_active(sim)
+}
+
+/// Wave-8 (`PARITY-4`): Unified Tier-0 NPC umbrella gate reading W8-6A's
+/// `SimWorld::agent_should_hold_umbrella(idx)` and `AgentStore::agent_is_indoors(idx)`.
+#[inline]
+#[must_use]
+pub fn resolve_tier0_npc_umbrella_allowed(sim: &SimWorld, agent_idx: usize) -> bool {
+    if agent_idx >= sim.agents.tier0_count || sim.agents.ai_state[agent_idx] == AI_DEAD {
+        return false;
+    }
+    if sim.life_sim.resident_for_agent(agent_idx).is_some()
+        || sim.porter_carriers.iter().any(|c| c.agent_idx == agent_idx)
+    {
+        return sim.agent_should_hold_umbrella(agent_idx);
+    }
+    let is_indoors = sim.agents.agent_is_indoors(agent_idx);
+    let raw_goal = sim.agents.agent_activity_goal(agent_idx);
+    let effective_goal =
+        if raw_goal == jianghu_sim::LiveActivityGoal::SleepingIndoors && !is_indoors {
+            // Generic outdoor Tier-0 slots leave `activity_goal[i]` at default `0`.
+            None
+        } else {
+            Some(raw_goal)
+        };
+    jianghu_sim::CharacterWeatherGear::should_hold_umbrella(
+        is_indoors,
+        false,
+        false,
+        sim.weather.precip_bps,
+        effective_goal,
+    )
+}
+
 /// M57: Syncs the two 3D Sacred-Mountain Grandmasters (`风清玄 · 华山剑圣` & `灭绝静慧 · 峨眉宗师`)
 /// and tracks the AgX-calibrated 3-point `HeroRimLight` behind the player for crisp figure-ground
 /// silhouette separation on both sunlit plazas and misty mountain summits.
@@ -5648,15 +5953,24 @@ pub fn sync_mountain_trial_bosses_and_rim_light(
     let t = sim.tick as f32 / 60.0;
     let in_subterranean = crate::tomb_render::is_subterranean_active(sim);
 
-    // 1. Track AgX-calibrated Hero Rim-Accent Light tightly near the hero's upper silhouette
-    //    so overworld/indoor `guoman_style::apply_art_style_preset` intensity/range actually sculpt
-    //    figure-ground separation without being clobbered back to weak ambient levels (`ADV-01`).
+    // 1. Track AgX-calibrated Hero Rim-Accent Light behind the hero's upper silhouette along
+    //    `-hero_fwd` so figure-ground separation reads crisply (`WEAK_SILHOUETTE`) without
+    //    scorching flagstones underfoot or blowing `blown_rgb245` highlights (`ADV-01` / `ODY-V5`).
     if let Ok((mut rtf, mut rlight)) = rim_q.single_mut() {
         let p = &sim.player;
         let base_y = resolve_player_render_base_y_m(sim);
-        rtf.translation = Vec3::new(m(p.x_mm) - 0.18, base_y + 1.48, m(p.z_mm) + 0.18);
+        let hero_fwd = sim_yaw_quat(p.yaw_u16) * Vec3::X;
+        rtf.translation = Vec3::new(
+            m(p.x_mm) - hero_fwd.x * 0.42,
+            base_y + HERO_RIM_LIGHT_HEIGHT_M,
+            m(p.z_mm) - hero_fwd.z * 0.42,
+        );
         if in_subterranean {
             rlight.intensity = 2_800.0;
+        } else if p.is_indoors {
+            rlight.intensity = 2_400.0;
+        } else {
+            rlight.intensity = rlight.intensity.clamp(3_200.0, 5_600.0);
         }
     }
 
@@ -5882,13 +6196,24 @@ fn resident_item(
             | Carry::WaterBucketYoke
             | Carry::GrainFlourSack
             | Carry::ClothBoltRoll
-            | Carry::WatchmanLanternGong,
+            | Carry::WatchmanLanternGong
+            | Carry::PeddlerPoleRack
+            | Carry::PipaGuqinCase
+            | Carry::CalligraphyScrollTube
+            | Carry::PorcelainVaseCrate
+            | Carry::IncenseBrazierTray
+            | Carry::LaundryTubBasket,
         ) => None,
         (_, Carry::WineFlagon) => Some(Item::LacquerWineGourd),
-        (Goal::WhiskingTea | Goal::TeaContestSocial, _) => Some(Item::BambooTeaWhisk),
-        (Goal::MonasticSutra, _) => Some(Item::CalligraphyScroll),
-        (Goal::PerformingStage, Carry::None) => Some(Item::SongPipaLute),
-        (Goal::GreetingNeighbor, Carry::None) if arch == 1 => Some(Item::FoldingSilkFan),
+        (_, Carry::ScholarFoldingFan) => Some(Item::FoldingSilkFan),
+        (Goal::WhiskingTea | Goal::TeaContestSocial | Goal::SummerCoolDrink, _) => {
+            Some(Item::BambooTeaWhisk)
+        }
+        (Goal::MonasticSutra | Goal::CalligraphyPainting, _) => Some(Item::CalligraphyScroll),
+        (Goal::PerformingStage | Goal::PlayingMusic, Carry::None) => Some(Item::SongPipaLute),
+        (Goal::GreetingNeighbor | Goal::PlayingGoChess, Carry::None) if arch == 1 => {
+            Some(Item::FoldingSilkFan)
+        }
         (Goal::CookingWok, Carry::None) => Some(Item::SongIronCleaver),
         _ => None,
     }
@@ -5933,6 +6258,7 @@ pub fn sync_m85_biomech_v11_and_hand_props(
     dt_step: Res<crate::FrameSimDelta>,
     tod: Res<crate::TimeOfDay>,
     tex: Res<crate::textures::ProceduralTextures>,
+    sku_anim: Option<Res<crate::sku_anim_sfx::SkuAnimStateCache>>,
     mut telemetry: ResMut<crate::biomech_v11::SongBiomechV11Telemetry>,
     mut npc_pendulum_by_idx: Local<Vec<(f32, Option<crate::biomech_v11::SongHandPropKind>)>>,
     mut hero_q: Query<
@@ -5963,13 +6289,12 @@ pub fn sync_m85_biomech_v11_and_hand_props(
         NpcHandPropsBound, SongBiomechV11State, SongHandPropKind, SongHandPropVisual,
         resolve_npc_hand_prop,
     };
-    use jianghu_core::ActivityKind;
     use jianghu_sim::{AI_DEAD, ANIM_ATTACK};
 
     let sim = &sim_res.0;
     let dt = dt_step.seconds.clamp(0.0, 0.05);
     let t = sim.tick as f32 / 60.0;
-    let rain_wet = sim.weather.wetness_bps as f32 / 10_000.0;
+    let rain_wet = sim.weather.precip_bps as f32 / 10_000.0;
     let wind_gust = (sim.weather.wind_x_bps as f32 / 10_000.0) * (t * 1.4).sin() * 0.45;
     let is_night_or_fest = tod.phase >= 0.44 || sim.festivals.manual_override_ticks > 0;
 
@@ -5994,44 +6319,14 @@ pub fn sync_m85_biomech_v11_and_hand_props(
             .is_ok_and(|(_, q)| q.is_some_and(|hand| bound(hand.0)))
     };
     let merchant = sim.confectioner().map(|r| r.agent_idx);
-    let hero_active_prop: Option<SongHandPropKind> = if sim.festivals.west_pier.engaged()
-        || sim.in_shop_front()
-        || p.action_ticks > 0
-        || p.combo_timer > 0
-        || matches!(
-            p.active_activity,
-            ActivityKind::Hostile | ActivityKind::Robbery
-        ) {
-        None
-    } else if sim.festivals.chabaixi_player.whisk_stage > 0 {
-        Some(SongHandPropKind::BambooTeaWhisk)
-    } else if sim.festivals.boat_ride.boarded_boat_idx.is_some() {
-        Some(SongHandPropKind::SilkLotusLantern)
-    } else if rain_wet >= 0.42 {
-        Some(SongHandPropKind::OiledPaperUmbrella)
-    } else {
-        match p.active_activity {
-            ActivityKind::Drink => Some(SongHandPropKind::LacquerWineGourd),
-            ActivityKind::Eat => Some(SongHandPropKind::SongIronCleaver),
-            ActivityKind::Entertainment => Some(SongHandPropKind::SongPipaLute),
-            ActivityKind::Greeting | ActivityKind::Chatting | ActivityKind::Humor => {
-                Some(SongHandPropKind::FoldingSilkFan)
-            }
-            ActivityKind::Relax => Some(SongHandPropKind::CalligraphyScroll),
-            // The imported lantern pose is a stationary hold. With a
-            // swinging arm the handle can cross the face or a bridge post.
-            ActivityKind::None
-                if is_night_or_fest
-                    && !on_long_street(sim)
-                    && (sim.active_region != jianghu_world::WorldRegionId::LinanWestLake
-                        || (p_speed_mps < 0.10
-                            && (tod.phase >= 0.79 || sim.festivals.manual_override_ticks > 0))) =>
-            {
-                Some(SongHandPropKind::SilkLotusLantern)
-            }
-            _ => None,
-        }
-    };
+    let hero_has_sku_cgi = sku_anim
+        .as_deref()
+        .is_some_and(|c| c.has_active_cgi_prop_for_protagonist(sim.tick));
+    let hero_active_prop: Option<SongHandPropKind> =
+        match resolve_hero_right_hand_item(sim, tod.phase, p_speed_mps, hero_has_sku_cgi) {
+            HeroRightHandItem::HandProp(kind) => Some(kind),
+            HeroRightHandItem::None | HeroRightHandItem::Weapon => None,
+        };
 
     for (hero_root, maybe_bio) in &mut hero_q {
         match maybe_bio {
@@ -6148,12 +6443,27 @@ pub fn sync_m85_biomech_v11_and_hand_props(
         {
             None
         } else if let Some(r) = resident {
-            resident_item(
+            let work_prop = resident_item(
                 r.goal,
                 r.carried_prop,
                 r.wp_idx >= r.wp_len && r.dwell_ticks > 0,
                 rig.archetype,
-            )
+            );
+            if work_prop.is_some() {
+                work_prop
+            } else if r.carried_prop == jianghu_sim::CarriedPropKind::None
+                && rig.sim_idx < sim.agents.tier0_count
+                && !jianghu_world::qinghe::on_market(
+                    sim.agents.rel_x_mm[rig.sim_idx],
+                    sim.agents.rel_z_mm[rig.sim_idx],
+                )
+                && resolve_tier0_npc_umbrella_allowed(sim, rig.sim_idx)
+                && (rig.sim_idx.is_multiple_of(3) || rig.archetype == 0 || rig.archetype == 1)
+            {
+                Some(SongHandPropKind::OiledPaperUmbrella)
+            } else {
+                None
+            }
         } else if rig.sim_idx < sim.agents.tier0_count
             && jianghu_world::qinghe::on_market(
                 sim.agents.rel_x_mm[rig.sim_idx],
@@ -6168,15 +6478,39 @@ pub fn sync_m85_biomech_v11_and_hand_props(
             } else {
                 rig.sim_idx
             };
+            let (npc_is_indoors, allow_umbrella) = if rig.sim_idx < sim.agents.tier0_count {
+                let i = rig.sim_idx;
+                (
+                    sim.agents.agent_is_indoors(i),
+                    resolve_tier0_npc_umbrella_allowed(sim, i),
+                )
+            } else {
+                (
+                    false,
+                    jianghu_sim::CharacterWeatherGear::should_hold_umbrella(
+                        false,
+                        false,
+                        false,
+                        sim.weather.precip_bps,
+                        None,
+                    ),
+                )
+            };
             resolve_npc_hand_prop(
                 None,
                 rig.archetype,
                 index,
                 is_night_or_fest,
-                rain_wet,
+                if allow_umbrella { rain_wet } else { 0.0 },
                 false,
+                npc_is_indoors,
             )
         };
+        let npc_has_sku_cgi = sku_anim
+            .as_deref()
+            .is_some_and(|c| c.has_active_cgi_prop_for_agent(rig.sim_idx, sim.tick));
+        let desired =
+            crate::biomech_v11::yield_idle_hand_prop_during_sku_cgi(desired, npc_has_sku_cgi);
         if let Some(slot) = npc_pendulum_by_idx.get_mut(rig.sim_idx) {
             *slot = (pend, desired);
         }
@@ -6654,8 +6988,9 @@ pub fn compute_carried_prop_transform(
             Quat::from_euler(EulerRot::XYZ, 0.12, 0.10, -0.26 + swing * 0.10),
         ),
         K::ClothBoltRoll => {
-            Transform::from_xyz(0.15 + swing * 0.08, 1.00 + bob2 * 0.015, 0.26).with_rotation(
-                Quat::from_euler(EulerRot::XYZ, 0.10, 0.16, 1.24 - swing * 0.14),
+            // ODY-V15: Tucked fore-and-aft (`+X` forward) tightly under the right forearm (`+Z` right).
+            Transform::from_xyz(0.06 + swing * 0.04, 1.00 + bob2 * 0.015, 0.21).with_rotation(
+                Quat::from_euler(EulerRot::XYZ, 0.06, 0.06, -1.48 + swing * 0.08),
             )
         }
         K::WatchmanLanternGong => Transform::from_xyz(0.24, 0.96 + bob2 * 0.016, 0.0)
@@ -6665,8 +7000,87 @@ pub fn compute_carried_prop_transform(
                 0.0,
                 -swing * 0.22,
             )),
+        K::PeddlerPoleRack => Transform::from_xyz(0.0, 1.46 + bob2 * 0.018, 0.22).with_rotation(
+            Quat::from_euler(EulerRot::XYZ, swing * 0.04, 0.0, -swing * 0.14),
+        ),
+        K::PipaGuqinCase => Transform::from_xyz(-0.20, 1.08 + bob2 * 0.018, -0.02).with_rotation(
+            Quat::from_euler(EulerRot::XYZ, 0.42 + swing * 0.05, 0.06, -0.10),
+        ),
+        K::CalligraphyScrollTube => {
+            Transform::from_xyz(0.08 + swing * 0.04, 1.00 + bob2 * 0.014, -0.23).with_rotation(
+                Quat::from_euler(EulerRot::XYZ, -0.08, -0.06, -1.42 + swing * 0.08),
+            )
+        }
+        K::PorcelainVaseCrate => Transform::from_xyz(0.32, 0.90 + bob2 * 0.015, 0.0).with_rotation(
+            Quat::from_euler(EulerRot::XYZ, swing * 0.03, 0.0, -swing * 0.06),
+        ),
+        K::IncenseBrazierTray => Transform::from_xyz(0.34, 0.95 + bob2 * 0.014, 0.0)
+            .with_rotation(Quat::from_rotation_x(swing * 0.03)),
+        K::LaundryTubBasket => {
+            Transform::from_xyz(0.14 + swing * 0.05, 0.88 + bob2 * 0.016, -0.26).with_rotation(
+                Quat::from_euler(EulerRot::XYZ, 0.14, 0.0, -0.10 + swing * 0.10),
+            )
+        }
+        K::ScholarFoldingFan => {
+            Transform::from_xyz(0.26 + swing * 0.10, 1.06 + swing.abs() * 0.03, 0.25).with_rotation(
+                Quat::from_euler(
+                    EulerRot::XYZ,
+                    -0.32 + swing * 0.18,
+                    0.35,
+                    -0.25 + swing * 0.30,
+                ),
+            )
+        }
         K::None => Transform::IDENTITY,
     }
+}
+
+/// Computes the Protagonist's seasonal & regional Northern Song uniform PBR palette (`VAR-4`),
+/// blending `HeroUniformId::palette()` with calibrated `SeasonalAttirePalette` natural Song dyes.
+#[must_use]
+pub fn compute_hero_seasonal_palette(
+    uniform: jianghu_core::HeroUniformId,
+    attire: crate::chargen_v2::SeasonalAttireMode,
+    region_id: u8,
+) -> ([f32; 3], [f32; 3], [f32; 3], [f32; 3], f32) {
+    let (coat, cloak, sash, trim) = uniform.palette();
+    if attire == crate::chargen_v2::SeasonalAttireMode::Standard {
+        return (coat, cloak, sash, trim, 0.68);
+    }
+    let hero_dna = jianghu_core::ResidentDNA::from_seed_with_options(
+        0x504E_4748_u64,
+        0,
+        region_id,
+        jianghu_core::SongSocialClass::Scholar,
+        jianghu_core::GenderPresentation::Masculine,
+        24,
+        jianghu_core::resident_dna::SynthesisOptions::historical_song_strict(),
+    );
+    let pal = match attire {
+        crate::chargen_v2::SeasonalAttireMode::WinterCloak => {
+            jianghu_core::resident_dna::winter_cloak_palette(&hero_dna)
+        }
+        crate::chargen_v2::SeasonalAttireMode::SummerGauze => {
+            jianghu_core::resident_dna::summer_gauze_palette(&hero_dna)
+        }
+        crate::chargen_v2::SeasonalAttireMode::WorkTunic => {
+            jianghu_core::resident_dna::work_tunic_palette(&hero_dna)
+        }
+        crate::chargen_v2::SeasonalAttireMode::Standard => unreachable!(),
+    };
+    let mix_rgb = |base: [f32; 3], srgb: [u8; 3], w: f32| -> [f32; 3] {
+        [
+            (base[0] * (1.0 - w) + (f32::from(srgb[0]) / 255.0) * w).clamp(0.06, 0.92),
+            (base[1] * (1.0 - w) + (f32::from(srgb[1]) / 255.0) * w).clamp(0.06, 0.92),
+            (base[2] * (1.0 - w) + (f32::from(srgb[2]) / 255.0) * w).clamp(0.06, 0.92),
+        ]
+    };
+    let out_coat = mix_rgb(coat, pal.primary_pigment.srgb, 0.36);
+    let out_cloak = mix_rgb(cloak, pal.primary_pigment.srgb, 0.62);
+    let out_sash = mix_rgb(sash, pal.regional_accent.srgb, 0.45);
+    let out_trim = mix_rgb(trim, pal.trim_pigment.srgb, 0.48);
+    let rough = (f32::from(pal.roughness_bps) / 10_000.0).clamp(0.24, 0.94);
+    (out_coat, out_cloak, out_sash, out_trim, rough)
 }
 
 /// Attaches the sculpted multi-part Northern Song mesh hierarchy for a single `CarriedPropKind`
@@ -6929,34 +7343,34 @@ pub fn spawn_carried_prop_geometry(
             });
         }
         K::ClothBoltRoll => {
-            // 8. `宋锦布卷` — rolled dyed Northern Song indigo silk bolt with wooden core & gold tie bands
+            // 8. `宋锦布卷` — compact rolled Northern Song indigo silk bolt tucked cleanly under forearm (`ODY-V15`)
             root.with_children(|cb| {
-                // Main wound silk brocade bolt
+                // Main wound silk brocade bolt (`r = 0.095` scale)
                 cb.spawn((
                     Mesh3d(pal.cyl.clone()),
                     MeshMaterial3d(pal.silk_indigo_mat.clone()),
-                    Transform::from_xyz(0.0, 0.0, 0.0).with_scale(Vec3::new(0.145, 0.56, 0.145)),
+                    Transform::from_xyz(0.0, 0.0, 0.0).with_scale(Vec3::new(0.095, 0.44, 0.095)),
                 ));
                 // Protruding turned dark-wood winding spindle core
                 cb.spawn((
                     Mesh3d(pal.cyl.clone()),
                     MeshMaterial3d(pal.dark_wood_mat.clone()),
-                    Transform::from_xyz(0.0, 0.0, 0.0).with_scale(Vec3::new(0.044, 0.64, 0.044)),
+                    Transform::from_xyz(0.0, 0.0, 0.0).with_scale(Vec3::new(0.032, 0.50, 0.032)),
                 ));
                 // Twin gilded silk-guild binding ribbons
-                for ry in [-0.14f32, 0.14] {
+                for ry in [-0.11f32, 0.11] {
                     cb.spawn((
                         Mesh3d(pal.torus_rim.clone()),
                         MeshMaterial3d(pal.gold_mat.clone()),
-                        Transform::from_xyz(0.0, ry, 0.0).with_scale(Vec3::splat(0.62)),
+                        Transform::from_xyz(0.0, ry, 0.0).with_scale(Vec3::splat(0.41)),
                     ));
                 }
                 // Folded crimson-trimmed silk brocade edge flap
                 cb.spawn((
                     Mesh3d(pal.cube.clone()),
                     MeshMaterial3d(pal.lacquer_mat.clone()),
-                    Transform::from_xyz(0.072, 0.0, 0.015)
-                        .with_scale(Vec3::new(0.018, 0.44, 0.065)),
+                    Transform::from_xyz(0.048, 0.0, 0.010)
+                        .with_scale(Vec3::new(0.014, 0.34, 0.046)),
                 ));
             });
         }
@@ -7019,12 +7433,368 @@ pub fn spawn_carried_prop_geometry(
                 ));
             });
         }
+        K::PeddlerPoleRack => {
+            // 10. `货郎担` — Northern Song *huolang* shoulder pole with twin tiered display racks & wares
+            root.with_children(|pr| {
+                // Main flat bamboo carrying pole (`-0.62..+0.62 m` along +X)
+                pr.spawn((
+                    Mesh3d(pal.cyl.clone()),
+                    MeshMaterial3d(pal.bamboo_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.0, 0.0)
+                        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2))
+                        .with_scale(Vec3::new(0.036, 1.24, 0.048)),
+                ));
+                for end_x in [-0.48f32, 0.48] {
+                    // Twin hemp suspension cords
+                    pr.spawn((
+                        Mesh3d(pal.cyl.clone()),
+                        MeshMaterial3d(pal.burlap_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(end_x, -0.17, 0.0)
+                            .with_scale(Vec3::new(0.015, 0.34, 0.015)),
+                    ));
+                    // Lower wooden display shelf box
+                    pr.spawn((
+                        Mesh3d(pal.cube.clone()),
+                        MeshMaterial3d(pal.dark_wood_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(end_x, -0.44, 0.0)
+                            .with_scale(Vec3::new(0.22, 0.16, 0.20)),
+                    ));
+                    // Upper crimson-lacquer trinket tray tier
+                    pr.spawn((
+                        Mesh3d(pal.cube.clone()),
+                        MeshMaterial3d(pal.lacquer_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(end_x, -0.32, 0.0)
+                            .with_scale(Vec3::new(0.20, 0.035, 0.18)),
+                    ));
+                    // Miniature celadon jar & silk pouch wares
+                    pr.spawn((
+                        Mesh3d(pal.sphere.clone()),
+                        MeshMaterial3d(pal.celadon_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(end_x - 0.04, -0.26, 0.03)
+                            .with_scale(Vec3::new(0.055, 0.075, 0.055)),
+                    ));
+                    pr.spawn((
+                        Mesh3d(pal.cube.clone()),
+                        MeshMaterial3d(pal.peach_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(end_x + 0.04, -0.27, -0.03)
+                            .with_scale(Vec3::new(0.065, 0.048, 0.065)),
+                    ));
+                }
+                // Hanging brass/gold rattle-drum (`拨浪鼓`) on front rack corner
+                pr.spawn((
+                    Mesh3d(pal.cyl.clone()),
+                    MeshMaterial3d(pal.gold_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.56, -0.20, 0.09)
+                        .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+                        .with_scale(Vec3::new(0.065, 0.032, 0.065)),
+                ));
+            });
+        }
+        K::PipaGuqinCase => {
+            // 11. `琵琶琴囊` — Sculpted Northern Song 4-string *pipa* lute & brocade carry strap
+            root.with_children(|pg| {
+                // Rosewood pear-shaped resonant soundbox
+                pg.spawn((
+                    Mesh3d(pal.sphere.clone()),
+                    MeshMaterial3d(pal.dark_wood_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, -0.08, 0.0).with_scale(Vec3::new(0.085, 0.34, 0.24)),
+                ));
+                // Pale paulownia wood soundboard front face
+                pg.spawn((
+                    Mesh3d(pal.sphere.clone()),
+                    MeshMaterial3d(pal.paper_ivory_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(-0.022, -0.08, 0.0)
+                        .with_scale(Vec3::new(0.055, 0.30, 0.20)),
+                ));
+                // Tapered ebony fretted neck (`琴颈`)
+                pg.spawn((
+                    Mesh3d(pal.cube.clone()),
+                    MeshMaterial3d(pal.dark_wood_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.21, 0.0).with_scale(Vec3::new(0.036, 0.30, 0.054)),
+                ));
+                // Curved Song scroll pegbox (`琴头`)
+                pg.spawn((
+                    Mesh3d(pal.sphere.clone()),
+                    MeshMaterial3d(pal.gold_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(-0.025, 0.38, 0.0)
+                        .with_scale(Vec3::new(0.055, 0.070, 0.048)),
+                ));
+                // Indigo brocade sling band around waist of lute
+                pg.spawn((
+                    Mesh3d(pal.torus_rim.clone()),
+                    MeshMaterial3d(pal.silk_indigo_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, -0.04, 0.0).with_scale(Vec3::new(0.55, 1.0, 1.0)),
+                ));
+                // Crimson silk pegbox pendant tassel
+                pg.spawn((
+                    Mesh3d(pal.cyl.clone()),
+                    MeshMaterial3d(pal.lacquer_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(-0.04, 0.30, 0.03)
+                        .with_scale(Vec3::new(0.018, 0.11, 0.018)),
+                ));
+            });
+        }
+        K::CalligraphyScrollTube => {
+            // 12. `书画卷筒` — Carved scholar's scroll tube with protruding Xuan-paper rolls & jade rollers
+            root.with_children(|cs| {
+                // Dark-wood cylindrical scroll carrier tube
+                cs.spawn((
+                    Mesh3d(pal.cyl.clone()),
+                    MeshMaterial3d(pal.dark_wood_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.0, 0.0).with_scale(Vec3::new(0.095, 0.42, 0.095)),
+                ));
+                // Cinnabar lacquer lower base cap & collar rim
+                cs.spawn((
+                    Mesh3d(pal.cyl.clone()),
+                    MeshMaterial3d(pal.lacquer_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, -0.19, 0.0).with_scale(Vec3::new(0.104, 0.06, 0.104)),
+                ));
+                // Gilded brass binding ferrule around center
+                cs.spawn((
+                    Mesh3d(pal.torus_rim.clone()),
+                    MeshMaterial3d(pal.gold_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.04, 0.0).with_scale(Vec3::splat(0.42)),
+                ));
+                // Twin protruding Xuan-paper calligraphy scrolls
+                for &(sx, sz, dy) in &[(-0.018f32, 0.014f32, 0.24f32), (0.018, -0.014, 0.21)] {
+                    cs.spawn((
+                        Mesh3d(pal.cyl.clone()),
+                        MeshMaterial3d(pal.paper_ivory_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(sx, dy, sz).with_scale(Vec3::new(0.036, 0.14, 0.036)),
+                    ));
+                    // Celadon jade scroll-roller end knob (`玉轴`)
+                    cs.spawn((
+                        Mesh3d(pal.sphere.clone()),
+                        MeshMaterial3d(pal.celadon_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(sx, dy + 0.075, sz).with_scale(Vec3::splat(0.026)),
+                    ));
+                }
+            });
+        }
+        K::PorcelainVaseCrate => {
+            // 13. `瓷器木箱` — Slatted Song cedar crate cushioned with straw & Ru celadon plum vases
+            root.with_children(|vc| {
+                // Crate bottom & slatted walls
+                vc.spawn((
+                    Mesh3d(pal.cube.clone()),
+                    MeshMaterial3d(pal.dark_wood_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, -0.06, 0.0).with_scale(Vec3::new(0.28, 0.16, 0.34)),
+                ));
+                // Upper cedar frame rail
+                vc.spawn((
+                    Mesh3d(pal.cube.clone()),
+                    MeshMaterial3d(pal.bamboo_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.03, 0.0).with_scale(Vec3::new(0.295, 0.025, 0.355)),
+                ));
+                // Straw packing cushion bed
+                vc.spawn((
+                    Mesh3d(pal.cube.clone()),
+                    MeshMaterial3d(pal.burlap_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.015, 0.0).with_scale(Vec3::new(0.25, 0.04, 0.31)),
+                ));
+                // Twin Ru celadon *meiping* plum vases nestled cleanly in the crate
+                for vz in [-0.075f32, 0.075] {
+                    vc.spawn((
+                        Mesh3d(pal.sphere.clone()),
+                        MeshMaterial3d(pal.celadon_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.085, vz)
+                            .with_scale(Vec3::new(0.105, 0.145, 0.105)),
+                    ));
+                    vc.spawn((
+                        Mesh3d(pal.cyl.clone()),
+                        MeshMaterial3d(pal.celadon_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.168, vz)
+                            .with_scale(Vec3::new(0.042, 0.055, 0.042)),
+                    ));
+                }
+                // Crimson imperial kiln guild seal tag
+                vc.spawn((
+                    Mesh3d(pal.cube.clone()),
+                    MeshMaterial3d(pal.lacquer_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.142, -0.03, 0.0).with_scale(Vec3::new(0.012, 0.07, 0.09)),
+                ));
+            });
+        }
+        K::IncenseBrazierTray => {
+            // 14. `铜炉香盘` — Cinnabar offering tray with Song tripod bronze censer & incense stick cylinder
+            root.with_children(|ib| {
+                // Dark-wood & cinnabar-lacquer offering tray base
+                ib.spawn((
+                    Mesh3d(pal.cube.clone()),
+                    MeshMaterial3d(pal.dark_wood_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.0, 0.0).with_scale(Vec3::new(0.25, 0.022, 0.34)),
+                ));
+                ib.spawn((
+                    Mesh3d(pal.cube.clone()),
+                    MeshMaterial3d(pal.lacquer_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.010, 0.0).with_scale(Vec3::new(0.264, 0.014, 0.354)),
+                ));
+                // Patinated bronze tripod censer bowl (`三足铜炉`)
+                ib.spawn((
+                    Mesh3d(pal.sphere.clone()),
+                    MeshMaterial3d(pal.bronze_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.078, -0.03)
+                        .with_scale(Vec3::new(0.125, 0.095, 0.125)),
+                ));
+                // Pierced gilt bronze censer crown & ring finial
+                ib.spawn((
+                    Mesh3d(pal.cyl.clone()),
+                    MeshMaterial3d(pal.bronze_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.132, -0.03)
+                        .with_scale(Vec3::new(0.088, 0.038, 0.088)),
+                ));
+                ib.spawn((
+                    Mesh3d(pal.torus_rim.clone()),
+                    MeshMaterial3d(pal.gold_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.162, -0.03).with_scale(Vec3::splat(0.24)),
+                ));
+                // Warm sandalwood ember glow dot inside lid
+                ib.spawn((
+                    Mesh3d(pal.sphere.clone()),
+                    MeshMaterial3d(pal.lantern_glow_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.118, -0.03).with_scale(Vec3::splat(0.032)),
+                ));
+                // Bamboo sandalwood incense tube (`香筒`) beside censer
+                ib.spawn((
+                    Mesh3d(pal.cyl.clone()),
+                    MeshMaterial3d(pal.bamboo_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.01, 0.072, 0.105)
+                        .with_scale(Vec3::new(0.042, 0.125, 0.042)),
+                ));
+            });
+        }
+        K::LaundryTubBasket => {
+            // 15. `浣衣木盆` — Stave cedar washing tub with bronze hoops, folded linens & washing beater
+            root.with_children(|lt| {
+                // Wide low stave cedar washing tub
+                lt.spawn((
+                    Mesh3d(pal.cyl.clone()),
+                    MeshMaterial3d(pal.dark_wood_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, -0.03, 0.0).with_scale(Vec3::new(0.32, 0.145, 0.32)),
+                ));
+                // Twin bronze tub binding hoops
+                for hy in [-0.065f32, 0.015] {
+                    lt.spawn((
+                        Mesh3d(pal.torus_rim.clone()),
+                        MeshMaterial3d(pal.bronze_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, hy, 0.0).with_scale(Vec3::splat(1.30)),
+                    ));
+                }
+                // Folded damp indigo & ivory linen bundles heaped inside tub
+                lt.spawn((
+                    Mesh3d(pal.sphere.clone()),
+                    MeshMaterial3d(pal.silk_indigo_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(-0.04, 0.055, 0.02)
+                        .with_scale(Vec3::new(0.18, 0.095, 0.16)),
+                ));
+                lt.spawn((
+                    Mesh3d(pal.sphere.clone()),
+                    MeshMaterial3d(pal.paper_ivory_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.055, 0.068, -0.035)
+                        .with_scale(Vec3::new(0.16, 0.088, 0.15)),
+                ));
+                // Carved wooden laundry beater (`捣衣杵`) resting across rim
+                lt.spawn((
+                    Mesh3d(pal.cyl.clone()),
+                    MeshMaterial3d(pal.bamboo_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.02, 0.105, 0.04)
+                        .with_rotation(Quat::from_euler(EulerRot::XYZ, 0.35, 0.20, 1.18))
+                        .with_scale(Vec3::new(0.038, 0.28, 0.038)),
+                ));
+            });
+        }
+        K::ScholarFoldingFan => {
+            // 16. `折扇` — Open pleated Song scholar's folding fan with bamboo guards, ink-jade leaf & tassel
+            root.with_children(|sf| {
+                // Pivot rivet & lower bamboo handle grip
+                sf.spawn((
+                    Mesh3d(pal.cyl.clone()),
+                    MeshMaterial3d(pal.bamboo_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, -0.03, 0.0).with_scale(Vec3::new(0.020, 0.08, 0.020)),
+                ));
+                // Left & right sculpted bamboo outer guard ribs (`扇骨`)
+                for angle in [-0.62f32, 0.62] {
+                    sf.spawn((
+                        Mesh3d(pal.cube.clone()),
+                        MeshMaterial3d(pal.bamboo_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(angle.sin() * 0.105, 0.01 + angle.cos() * 0.095, 0.0)
+                            .with_rotation(Quat::from_rotation_z(-angle))
+                            .with_scale(Vec3::new(0.014, 0.22, 0.008)),
+                    ));
+                }
+                // Three fanned pleated ivory Xuan-paper leaf panels (`扇面`)
+                for angle in [-0.36f32, 0.0, 0.36] {
+                    sf.spawn((
+                        Mesh3d(pal.cube.clone()),
+                        MeshMaterial3d(pal.paper_ivory_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(angle.sin() * 0.135, 0.02 + angle.cos() * 0.125, 0.0)
+                            .with_rotation(Quat::from_rotation_z(-angle))
+                            .with_scale(Vec3::new(0.095, 0.135, 0.006)),
+                    ));
+                }
+                // Painted celadon-jade ink landscape band across fan arch
+                sf.spawn((
+                    Mesh3d(pal.cube.clone()),
+                    MeshMaterial3d(pal.celadon_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.155, 0.004)
+                        .with_scale(Vec3::new(0.18, 0.042, 0.004)),
+                ));
+                // Crimson silk scholar's pendant tassel (`扇坠`)
+                sf.spawn((
+                    Mesh3d(pal.cyl.clone()),
+                    MeshMaterial3d(pal.lacquer_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, -0.105, 0.0)
+                        .with_scale(Vec3::new(0.016, 0.085, 0.016)),
+                ));
+            });
+        }
         K::None => {}
     }
 }
 
-/// Spawns distinct, metric-proportioned Northern Song visual assemblies for ALL 9 non-empty
-/// `CarriedPropKind` variants onto a resident-backed or logistics-carrier `NpcRoot` (`N3` + `W4`).
+/// Spawns distinct, metric-proportioned Northern Song visual assemblies for ALL 16 non-empty
+/// `CarriedPropKind` variants onto a resident-backed or logistics-carrier `NpcRoot` (`N3` + `W4` + `VAR-3`).
 pub fn spawn_all_carried_prop_assemblies(
     commands: &mut Commands,
     npc_entity: Entity,
@@ -7294,24 +8064,23 @@ mod w6_hero_biomech_tests {
         use jianghu_sim::CarriedPropKind as K;
 
         let mut world = World::new();
-        let pal = CarriedPropPalette {
-            cube: Handle::default(),
-            cyl: Handle::default(),
-            sphere: Handle::default(),
-            torus_rim: Handle::default(),
-            torus_arch: Handle::default(),
-            bamboo_mat: Handle::default(),
-            dark_wood_mat: Handle::default(),
-            lacquer_mat: Handle::default(),
-            celadon_mat: Handle::default(),
-            stoneware_mat: Handle::default(),
-            herb_green_mat: Handle::default(),
-            peach_mat: Handle::default(),
-            gold_mat: Handle::default(),
-            burlap_mat: Handle::default(),
-            silk_indigo_mat: Handle::default(),
-            lantern_glow_mat: Handle::default(),
-        };
+        let mut meshes = Assets::<Mesh>::default();
+        let mut materials = Assets::<StandardMaterial>::default();
+        let pal = CarriedPropPalette::from_assets(&mut meshes, &mut materials);
+        // Verify all shared carried-prop primitives carry generated MikkTSpace tangents!
+        for mesh_h in [
+            &pal.cube,
+            &pal.cyl,
+            &pal.sphere,
+            &pal.torus_rim,
+            &pal.torus_arch,
+        ] {
+            let mesh = meshes.get(mesh_h).expect("palette mesh exists");
+            assert!(
+                mesh.attribute(Mesh::ATTRIBUTE_TANGENT).is_some(),
+                "CarriedPropPalette primitive must carry MikkTSpace tangents"
+            );
+        }
         let npc_ent = world.spawn((Transform::IDENTITY, Visibility::Visible)).id();
         {
             let mut queue = bevy::ecs::world::CommandQueue::default();
@@ -7326,9 +8095,14 @@ mod w6_hero_biomech_tests {
             .map(|(e, p, tf, kids)| (e, p.idx, p.kind, *tf, kids.len()))
             .collect();
         assert_eq!(
+            ALL_CARRIED_PROP_KINDS.len() + 1,
+            K::COUNT,
+            "ALL_CARRIED_PROP_KINDS must cover all 16 non-empty CarriedPropKind variants"
+        );
+        assert_eq!(
             spawned.len(),
             ALL_CARRIED_PROP_KINDS.len(),
-            "All 9 non-empty CarriedPropKind variants must spawn distinct visual roots"
+            "All 16 non-empty CarriedPropKind variants must spawn distinct visual roots"
         );
         for expected in ALL_CARRIED_PROP_KINDS {
             let entry = spawned
@@ -7349,7 +8123,7 @@ mod w6_hero_biomech_tests {
             );
         }
 
-        // Verify socket ergonomics across original 5 + 4 Wave-7 carried props:
+        // Verify socket ergonomics across original 5 + 4 Wave-7 + 7 Wave-9 carried props:
         let tray_tf = compute_carried_prop_transform(K::TeaTray, 16_384, true);
         let herb_tf = compute_carried_prop_transform(K::HerbSatchel, 16_384, true);
         let wine_tf = compute_carried_prop_transform(K::WineFlagon, 16_384, true);
@@ -7358,6 +8132,13 @@ mod w6_hero_biomech_tests {
         let sack_tf = compute_carried_prop_transform(K::GrainFlourSack, 16_384, true);
         let bolt_tf = compute_carried_prop_transform(K::ClothBoltRoll, 16_384, true);
         let gong_tf = compute_carried_prop_transform(K::WatchmanLanternGong, 16_384, true);
+        let peddler_tf = compute_carried_prop_transform(K::PeddlerPoleRack, 16_384, true);
+        let pipa_tf = compute_carried_prop_transform(K::PipaGuqinCase, 16_384, true);
+        let scroll_tf = compute_carried_prop_transform(K::CalligraphyScrollTube, 16_384, true);
+        let crate_tf = compute_carried_prop_transform(K::PorcelainVaseCrate, 16_384, true);
+        let brazier_tf = compute_carried_prop_transform(K::IncenseBrazierTray, 16_384, true);
+        let tub_tf = compute_carried_prop_transform(K::LaundryTubBasket, 16_384, true);
+        let fan_tf = compute_carried_prop_transform(K::ScholarFoldingFan, 16_384, true);
         assert!(tray_tf.translation.x > 0.25 && tray_tf.translation.z.abs() < 0.02);
         assert!(herb_tf.translation.x < -0.15 && herb_tf.translation.y > 0.95);
         assert!(wine_tf.translation.z < -0.20 && basket_tf.translation.z > 0.20);
@@ -7377,15 +8158,61 @@ mod w6_hero_biomech_tests {
             gong_tf.translation.x > 0.18 && gong_tf.translation.z.abs() < 0.02,
             "WatchmanLanternGong twin kit must center cleanly in front"
         );
-        // Emissive paper lantern globe must carry `NotShadowCaster` so it never casts a dark shadow blob.
-        let unshadowed_lantern_parts = world
+        assert!(
+            peddler_tf.translation.y >= 1.40 && peddler_tf.translation.z > 0.18,
+            "PeddlerPoleRack must rest atop right shoulder"
+        );
+        assert!(
+            pipa_tf.translation.x < -0.15 && pipa_tf.translation.y >= 1.00,
+            "PipaGuqinCase must sling cleanly across upper back"
+        );
+        assert!(
+            scroll_tf.translation.z < -0.18 && scroll_tf.translation.y >= 0.95,
+            "CalligraphyScrollTube must tuck cleanly under left arm"
+        );
+        assert!(
+            crate_tf.translation.x > 0.25 && brazier_tf.translation.x > 0.25,
+            "PorcelainVaseCrate & IncenseBrazierTray must carry forward of torso"
+        );
+        assert!(
+            tub_tf.translation.z < -0.20 && fan_tf.translation.z > 0.20,
+            "LaundryTubBasket (left hip) and ScholarFoldingFan (right hand) must clear torso"
+        );
+        // Emissive paper lantern globe and all 7 Wave-9 prop assemblies must carry `NotShadowCaster`.
+        let unshadowed_parts = world
             .query_filtered::<Entity, With<NotShadowCaster>>()
             .iter(&world)
             .count();
         assert!(
-            unshadowed_lantern_parts >= 1,
-            "WatchmanLanternGong emissive paper lantern globe must carry NotShadowCaster"
+            unshadowed_parts >= 40,
+            "Lantern globe + all 7 Wave-9 carried props must carry NotShadowCaster (got {unshadowed_parts})"
         );
+    }
+
+    #[test]
+    fn w9_hero_seasonal_attire_palette_distinct_and_calibrated() {
+        use crate::chargen_v2::SeasonalAttireMode as M;
+        let u = jianghu_core::HeroUniformId::XingzheCloth;
+        let std_p = compute_hero_seasonal_palette(u, M::Standard, 0);
+        let win_p = compute_hero_seasonal_palette(u, M::WinterCloak, 0);
+        let sum_p = compute_hero_seasonal_palette(u, M::SummerGauze, 5);
+        let wrk_p = compute_hero_seasonal_palette(u, M::WorkTunic, 7);
+        assert_ne!(
+            win_p.1, sum_p.1,
+            "Winter cloak & summer gauze mantles must differ visibly"
+        );
+        assert_ne!(
+            std_p.1, win_p.1,
+            "Winter cloak must visibly tint hero cloak"
+        );
+        for (coat, cloak, sash, trim, rough) in [std_p, win_p, sum_p, wrk_p] {
+            assert!((0.24..=0.94).contains(&rough));
+            for rgb in [coat, cloak, sash, trim] {
+                for ch in rgb {
+                    assert!(ch.is_finite() && (0.04..=0.96).contains(&ch));
+                }
+            }
+        }
     }
 
     #[test]
@@ -7482,5 +8309,143 @@ mod w6_hero_biomech_tests {
                 torso_mid.y
             );
         }
+    }
+
+    #[test]
+    fn w8_ody_v5_v6_v15_hero_umbrella_gate_rim_height_and_tucked_cloth_bolt() {
+        // ODY-V5: Elevated rim light height avoids underfoot flagstone scorch.
+        const { assert!(HERO_RIM_LIGHT_HEIGHT_M >= 1.90) };
+
+        // ODY-V6: Rain umbrella opens strictly outdoors on foot during rain — never indoors,
+        // never mounted on a warhorse, never underground in a subterranean crypt, and never dry!
+        assert!(hero_can_hold_rain_umbrella(0.65, false, false, false));
+        assert!(!hero_can_hold_rain_umbrella(0.65, true, false, false));
+        assert!(!hero_can_hold_rain_umbrella(0.65, false, true, false));
+        assert!(!hero_can_hold_rain_umbrella(0.65, false, false, true));
+        assert!(!hero_can_hold_rain_umbrella(0.10, false, false, false));
+
+        // ODY-V15: `ClothBoltRoll` tucked tightly under right forearm (`+X` forward, `+Z` right, compact radius `0.095`).
+        let bolt_tf =
+            compute_carried_prop_transform(jianghu_sim::CarriedPropKind::ClothBoltRoll, 0, false);
+        assert!(
+            bolt_tf.translation.z > 0.16 && bolt_tf.translation.z <= 0.24,
+            "ClothBoltRoll must hug right side under forearm (z={:.3})",
+            bolt_tf.translation.z
+        );
+        let bolt_axis_x = (bolt_tf.rotation * Vec3::Y).x.abs();
+        assert!(
+            bolt_axis_x >= 0.90,
+            "ClothBoltRoll axis must point fore-and-aft (`+X`) along forearm, not sideways (axis_x={bolt_axis_x:.3})"
+        );
+    }
+
+    #[test]
+    fn w8_parity4_hero_and_tier0_npc_umbrella_gates_match_sim_weather_gear() {
+        use jianghu_sim::{CarriedPropKind as K, LiveActivityGoal as G, SimWorld};
+
+        let mut sim = SimWorld::new(42, 160, 16, &jianghu_core::ContentRegistry::default());
+        let res_idx = sim.life_sim.residents[0].agent_idx;
+
+        // Dry weather: neither Hero nor Tier-0 NPC opens an umbrella
+        sim.weather.wetness_bps = 1_500;
+        sim.weather.precip_bps = 0;
+        sim.player.is_indoors = false;
+        sim.player.mounted_horse_idx = None;
+        sim.agents.is_indoors[res_idx] = false;
+        sim.life_sim.residents[0].goal = G::Commuting;
+        sim.agents
+            .set_agent_activity(res_idx, G::Commuting, K::None);
+        assert!(!resolve_hero_umbrella_allowed(&sim));
+        assert!(!resolve_tier0_npc_umbrella_allowed(&sim, res_idx));
+
+        // Rain outdoors on foot: BOTH Hero and Tier-0 resident open umbrella identically!
+        sim.weather.wetness_bps = 6_800;
+        sim.weather.precip_bps = 4_000;
+        assert!(resolve_hero_umbrella_allowed(&sim));
+        assert!(resolve_tier0_npc_umbrella_allowed(&sim, res_idx));
+
+        // Indoors (`player.is_indoors` / `agents.agent_is_indoors`): BOTH suppress identically!
+        sim.player.is_indoors = true;
+        sim.agents.is_indoors[res_idx] = true;
+        assert!(!resolve_hero_umbrella_allowed(&sim));
+        assert!(!resolve_tier0_npc_umbrella_allowed(&sim, res_idx));
+
+        // Outdoors again, but Hero mounted/subterranean and NPC bathing -> BOTH suppress!
+        sim.player.is_indoors = false;
+        sim.player.mounted_horse_idx = Some(0);
+        assert!(!resolve_hero_umbrella_allowed(&sim));
+        sim.player.mounted_horse_idx = None;
+        sim.active_tomb.active_inside = true;
+        assert!(!resolve_hero_umbrella_allowed(&sim));
+        sim.active_tomb.active_inside = false;
+        assert!(resolve_hero_umbrella_allowed(&sim));
+
+        sim.agents.is_indoors[res_idx] = false;
+        sim.life_sim.residents[0].goal = G::BathingWashing;
+        sim.agents
+            .set_agent_activity(res_idx, G::BathingWashing, K::None);
+        assert!(!resolve_tier0_npc_umbrella_allowed(&sim, res_idx));
+    }
+
+    #[test]
+    fn w11_hero_right_hand_item_is_mutually_exclusive_and_sheathed_indoors_and_in_town() {
+        use crate::biomech_v11::SongHandPropKind;
+        use jianghu_sim::SimWorld;
+
+        let mut sim = SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+        sim.weather.wetness_bps = 0;
+        sim.weather.precip_bps = 0;
+        sim.player.action_ticks = 0;
+        sim.player.combo_timer = 0;
+        sim.squads_lairs.active_lair = None;
+
+        // 1. Peaceful Qinghe town center auto-sheathes sword cleanly.
+        sim.player.x_mm = 0;
+        sim.player.z_mm = 6_000;
+        sim.player.is_indoors = false;
+        assert_eq!(
+            resolve_hero_right_hand_item(&sim, 0.35, 0.0, false),
+            HeroRightHandItem::None
+        );
+
+        // 2. Indoors at midnight: NEVER spawns SilkLotusLantern, and sword stays sheathed!
+        sim.player.is_indoors = true;
+        assert_eq!(
+            resolve_hero_right_hand_item(&sim, 0.90, 0.0, false),
+            HeroRightHandItem::None,
+            "indoor hero must NEVER hold SilkLotusLantern or drawn sword at night"
+        );
+
+        // 3. Active combat indoors or in town immediately draws Weapon (never overlaps lantern/prop).
+        sim.player.action_ticks = 15;
+        assert_eq!(
+            resolve_hero_right_hand_item(&sim, 0.90, 0.0, false),
+            HeroRightHandItem::Weapon
+        );
+        sim.player.action_ticks = 0;
+
+        // 4. Active SKU CGI prop yields right hand cleanly (`None`), even during active precipitation.
+        sim.player.is_indoors = false;
+        sim.weather.wetness_bps = 7_500;
+        sim.weather.precip_bps = 4_000;
+        assert_eq!(
+            resolve_hero_right_hand_item(&sim, 0.35, 0.0, true),
+            HeroRightHandItem::None
+        );
+        // Without SKU CGI in active rain outdoors -> OiledPaperUmbrella exclusively.
+        assert_eq!(
+            resolve_hero_right_hand_item(&sim, 0.35, 0.0, false),
+            HeroRightHandItem::HandProp(SongHandPropKind::OiledPaperUmbrella)
+        );
+
+        // 5. Dry wilderness outside peaceful town bounds -> Weapon drawn cleanly.
+        sim.weather.wetness_bps = 0;
+        sim.weather.precip_bps = 0;
+        sim.player.x_mm = 95_000;
+        sim.player.z_mm = -85_000;
+        assert_eq!(
+            resolve_hero_right_hand_item(&sim, 0.35, 1.5, false),
+            HeroRightHandItem::Weapon
+        );
     }
 }
