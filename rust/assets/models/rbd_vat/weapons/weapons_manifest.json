@@ -1,0 +1,299 @@
+{
+  "schema_version": 1,
+  "baker_mode": "python_numpy_parametric_song_cad_off_d_fallback",
+  "blender_off_d_found": null,
+  "elapsed_sec": 0.856,
+  "coordinate_convention": {
+    "origin": "(0, 0, 0) = primary right-hand grip/bolster anchor (matches poc_anim.rs DuelistSwordVisual & Layer-A duelist.blade_hilt_mm)",
+    "blade_axis": "+Y (exact real-world meters matching KineticWeaponKind::profile().blade_len_mm at Transform scale = Vec3::ONE)",
+    "handle_axis": "-Y (grip handle, counterweight butt-cap, pommel, tassel)",
+    "crossguard_and_edge_axis": "\u00b1X (+X = primary cutting edge on single-edged dadao & shuangbi; -X = thick blade spine; \u00b1X = symmetrical double-edge / crossguard / open tieshan fan arc)",
+    "blade_flat_normal_axis": "\u00b1Z (outward right-handed CCW triangle winding)",
+    "load_pattern_bevy_0_20_1": "WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(\"models/rbd_vat/weapons/<id>.glb\")))",
+    "scale_note": "Authored at real-world meters matching KineticWeaponKind::profile().blade_len_mm; attach with Transform::IDENTITY under DuelistSwordVisual (no Y blade-length rescale needed unless Layer-A blade_len differs from nominal_blade_len_m)."
+  },
+  "weapon_count_core": 6,
+  "glb_count_total": 7,
+  "total_disk_bytes": 704564,
+  "total_gpu_mesh_bytes": 671376,
+  "total_texture_vram_bytes": 0,
+  "weapons": [
+    {
+      "weapon_id": "jian",
+      "display_name": "Song Jian (Double-Edged Straight Sword)",
+      "nominal_blade_len_m": 1.05,
+      "grip_style": "1h_or_2h_straight_sword",
+      "primary_grip_y_m": -0.09,
+      "secondary_grip_y_m": -0.18,
+      "glb_rel_path": "models/rbd_vat/weapons/jian.glb",
+      "bevy_asset_label": "GltfAssetLabel::Scene(0).from_asset(\"models/rbd_vat/weapons/jian.glb\")",
+      "vertex_count": 2400,
+      "triangle_count": 800,
+      "bounds_min_m": [
+        -0.116,
+        -0.342,
+        -0.023
+      ],
+      "bounds_max_m": [
+        0.116,
+        1.05,
+        0.023
+      ],
+      "tip_alignment_err_mm": 0.0,
+      "embedded_textures": 0,
+      "texture_vram_bytes": 0,
+      "file_bytes": 76132,
+      "gpu_mesh_bytes": 71568,
+      "unique_vertex_count": 1291,
+      "primitive_count": 4,
+      "material_names": [
+        "SongForgedSteel",
+        "SongAntiqueBronze",
+        "SongIndigoSilkCord",
+        "SongCrimsonTasselSilk"
+      ],
+      "sha256": "2cba155dd879fadf4f8bd39e0f65ee6c41852faa9dffa7448b72f1617a0ebf9c"
+    },
+    {
+      "weapon_id": "dadao",
+      "display_name": "Song Dadao (Heavy Ring-Pommel War-Saber)",
+      "nominal_blade_len_m": 1.26,
+      "grip_style": "2h_heavy_saber",
+      "primary_grip_y_m": -0.09,
+      "secondary_grip_y_m": -0.25,
+      "glb_rel_path": "models/rbd_vat/weapons/dadao.glb",
+      "bevy_asset_label": "GltfAssetLabel::Scene(0).from_asset(\"models/rbd_vat/weapons/dadao.glb\")",
+      "vertex_count": 3720,
+      "triangle_count": 1240,
+      "bounds_min_m": [
+        -0.058,
+        -0.4365,
+        -0.044
+      ],
+      "bounds_max_m": [
+        0.102,
+        1.26,
+        0.044
+      ],
+      "tip_alignment_err_mm": 0.0,
+      "embedded_textures": 0,
+      "texture_vram_bytes": 0,
+      "file_bytes": 125616,
+      "gpu_mesh_bytes": 121008,
+      "unique_vertex_count": 2211,
+      "primitive_count": 4,
+      "material_names": [
+        "SongForgedSteel",
+        "SongBurnishedBronze",
+        "SongCrimsonLeatherWrap",
+        "SongCrimsonTasselSilk"
+      ],
+      "sha256": "32023095337fc98baa07be234b4801b5219db871116d1a54e38658ad1f96a2ad"
+    },
+    {
+      "weapon_id": "qiang",
+      "display_name": "Song Chang-Qiang (Waxed-Ash Spear with Crimson Tassel)",
+      "nominal_blade_len_m": 2.05,
+      "grip_style": "2h_polearm_spear",
+      "primary_grip_y_m": 0.0,
+      "secondary_grip_y_m": 0.58,
+      "glb_rel_path": "models/rbd_vat/weapons/qiang.glb",
+      "bevy_asset_label": "GltfAssetLabel::Scene(0).from_asset(\"models/rbd_vat/weapons/qiang.glb\")",
+      "vertex_count": 3600,
+      "triangle_count": 1200,
+      "bounds_min_m": [
+        -0.066,
+        -0.42,
+        -0.065
+      ],
+      "bounds_max_m": [
+        0.066,
+        2.05,
+        0.065
+      ],
+      "tip_alignment_err_mm": 0.0,
+      "embedded_textures": 0,
+      "texture_vram_bytes": 0,
+      "file_bytes": 85476,
+      "gpu_mesh_bytes": 78768,
+      "unique_vertex_count": 1341,
+      "primitive_count": 6,
+      "material_names": [
+        "SongForgedDarkIron",
+        "SongWaxedWhiteAsh",
+        "SongIndigoSilkCord",
+        "SongAntiqueBronze",
+        "SongCrimsonTasselSilk",
+        "SongForgedSteel"
+      ],
+      "sha256": "8b5271bfe7df72cdbf26ac61ba81e23370318e64bdb70767efe9d2918988cf3e"
+    },
+    {
+      "weapon_id": "tiegon",
+      "display_name": "Song Tiegon (Iron-Ferruled Long Combat Staff)",
+      "nominal_blade_len_m": 1.85,
+      "grip_style": "2h_polearm_staff",
+      "primary_grip_y_m": 0.0,
+      "secondary_grip_y_m": 0.56,
+      "glb_rel_path": "models/rbd_vat/weapons/tiegon.glb",
+      "bevy_asset_label": "GltfAssetLabel::Scene(0).from_asset(\"models/rbd_vat/weapons/tiegon.glb\")",
+      "vertex_count": 3792,
+      "triangle_count": 1264,
+      "bounds_min_m": [
+        -0.0315,
+        -0.38,
+        -0.0315
+      ],
+      "bounds_max_m": [
+        0.0315,
+        1.85,
+        0.0315
+      ],
+      "tip_alignment_err_mm": 0.0,
+      "embedded_textures": 0,
+      "texture_vram_bytes": 0,
+      "file_bytes": 117744,
+      "gpu_mesh_bytes": 113136,
+      "unique_vertex_count": 2041,
+      "primitive_count": 4,
+      "material_names": [
+        "SongForgedDarkIron",
+        "SongAntiqueBronze",
+        "SongDarkIronwood",
+        "SongCrimsonLeatherWrap"
+      ],
+      "sha256": "a0fb43eb62b94ebdcb15427410409b734b606c2e68e53bbb02b6ad7c5fad4d8e"
+    },
+    {
+      "weapon_id": "tieshan",
+      "display_name": "Song Tieshan (Half-Open Folding Iron War-Fan)",
+      "nominal_blade_len_m": 0.48,
+      "grip_style": "1h_war_fan",
+      "primary_grip_y_m": 0.0,
+      "secondary_grip_y_m": null,
+      "open_arc_deg": 112.0,
+      "glb_rel_path": "models/rbd_vat/weapons/tieshan.glb",
+      "bevy_asset_label": "GltfAssetLabel::Scene(0).from_asset(\"models/rbd_vat/weapons/tieshan.glb\")",
+      "vertex_count": 3504,
+      "triangle_count": 1168,
+      "bounds_min_m": [
+        -0.39794,
+        -0.075,
+        -0.01902
+      ],
+      "bounds_max_m": [
+        0.39794,
+        0.47998,
+        0.01902
+      ],
+      "tip_alignment_err_mm": 0.0153,
+      "embedded_textures": 0,
+      "texture_vram_bytes": 0,
+      "file_bytes": 161888,
+      "gpu_mesh_bytes": 156240,
+      "unique_vertex_count": 2963,
+      "primitive_count": 5,
+      "material_names": [
+        "SongAntiqueBronze",
+        "SongCrimsonTasselSilk",
+        "SongForgedDarkIron",
+        "SongForgedSteel",
+        "SongXuanInkFanLeaf"
+      ],
+      "sha256": "7fa22a5a95619429e63779ac094c4b40e6de19a1cc4073d95c5854d45008bfda"
+    },
+    {
+      "weapon_id": "shuangbi",
+      "display_name": "Song Shuangbi Main Dagger (Paired Short Dagger, Right)",
+      "nominal_blade_len_m": 0.52,
+      "grip_style": "dual_wield_reverse_or_forward",
+      "primary_grip_y_m": -0.075,
+      "secondary_grip_y_m": null,
+      "paired_partner": "shuangbi_offhand",
+      "glb_rel_path": "models/rbd_vat/weapons/shuangbi.glb",
+      "bevy_asset_label": "GltfAssetLabel::Scene(0).from_asset(\"models/rbd_vat/weapons/shuangbi.glb\")",
+      "vertex_count": 2004,
+      "triangle_count": 668,
+      "bounds_min_m": [
+        -0.068,
+        -0.1975,
+        -0.0155
+      ],
+      "bounds_max_m": [
+        0.086,
+        0.52,
+        0.0155
+      ],
+      "tip_alignment_err_mm": 0.0,
+      "embedded_textures": 0,
+      "texture_vram_bytes": 0,
+      "file_bytes": 68840,
+      "gpu_mesh_bytes": 65328,
+      "unique_vertex_count": 1194,
+      "primitive_count": 3,
+      "material_names": [
+        "SongForgedSteel",
+        "SongAntiqueBronze",
+        "SongIndigoSilkCord"
+      ],
+      "sha256": "9803a280a7485d96b1119d719aa09946b3027dab57884769c30f439398e80d29"
+    },
+    {
+      "weapon_id": "shuangbi_offhand",
+      "display_name": "Song Shuangbi Off-Hand Dagger (Paired Short Dagger, Left)",
+      "nominal_blade_len_m": 0.52,
+      "grip_style": "dual_wield_reverse_or_forward",
+      "primary_grip_y_m": -0.075,
+      "secondary_grip_y_m": null,
+      "paired_partner": "shuangbi",
+      "glb_rel_path": "models/rbd_vat/weapons/shuangbi_offhand.glb",
+      "bevy_asset_label": "GltfAssetLabel::Scene(0).from_asset(\"models/rbd_vat/weapons/shuangbi_offhand.glb\")",
+      "vertex_count": 2004,
+      "triangle_count": 668,
+      "bounds_min_m": [
+        -0.086,
+        -0.1975,
+        -0.0155
+      ],
+      "bounds_max_m": [
+        0.068,
+        0.52,
+        0.0155
+      ],
+      "tip_alignment_err_mm": 0.0,
+      "embedded_textures": 0,
+      "texture_vram_bytes": 0,
+      "file_bytes": 68868,
+      "gpu_mesh_bytes": 65328,
+      "unique_vertex_count": 1194,
+      "primitive_count": 3,
+      "material_names": [
+        "SongForgedSteel",
+        "SongAntiqueBronze",
+        "SongCrimsonLeatherWrap"
+      ],
+      "sha256": "773c3986f902dec2772f5029e3b04b9cc35ce85d8c019ecceef31c5096dacc90"
+    }
+  ],
+  "r4_vram_audit": {
+    "budget_total_new_vfx_vram_mib": 24.0,
+    "required_pbd_headroom_mib": 8.0,
+    "estimated_gpu_pbd_low64k_mib": 6.0,
+    "vfx_active_9_base_mib": 9.0,
+    "vfx_all_10_base_mib": 10.0,
+    "vfx_all_10_with_mips_mib": 13.3333,
+    "rbd_vat_4prop_rgba8_mib": 0.125,
+    "rbd_vat_4prop_rgba32f_mib": 0.2868,
+    "weapons_texture_vram_mib": 0.0,
+    "weapons_mesh_gpu_vbo_ibo_mib": 0.6403,
+    "weapons_disk_total_bytes": 704564,
+    "pre_pbd_runtime_total_mib": 9.9271,
+    "pre_pbd_all_base_total_mib": 10.9271,
+    "pre_pbd_all_with_mips_total_mib": 14.2604,
+    "headroom_for_gpu_pbd_runtime_mib": 14.0729,
+    "headroom_for_gpu_pbd_all_base_mib": 13.0729,
+    "headroom_for_gpu_pbd_all_with_mips_mib": 9.7396,
+    "projected_r4_total_runtime_with_64k_pbd_mib": 15.9271,
+    "projected_r4_total_all_mips_with_64k_pbd_mib": 20.2604
+  }
+}

@@ -16,12 +16,13 @@
 
 use crate::{
     arena::{
-        ARENA_PILLARS, COURTYARD_HALF_EXTENT_M, PocDuelistState, PocSimState, PocStepControl,
-        ZONE2_STAIRCASE, courtyard_floor_height_m, mm_to_vec3,
+        ARENA_PILLARS, ArenaAabb, COURTYARD_HALF_EXTENT_M, PocDestructiblePropDesc,
+        PocDestructibleState, PocDuelistState, PocSimState, PocStepControl, PocZmpBalanceEventKind,
+        ZONE2_STAIRCASE, courtyard_floor_height_m, mm_to_vec3, q16_to_vec3, quat_q30_to_bevy,
     },
     poc_anim::{
-        BONE_COUNT, BoneId, DuelistActor, DuelistPoseBuffer, DuelistRigBindings, PocAnimSet,
-        WorldSkeletonPose, basis_from_y_and_z_hint,
+        BONE_COUNT, BoneId, DEAD_BLEND_MAX_S, DuelistActor, DuelistPoseBuffer, DuelistRigBindings,
+        PocAnimSet, WorldSkeletonPose, basis_from_y_and_z_hint,
     },
 };
 use bevy::prelude::*;
@@ -229,6 +230,61 @@ impl Default for RagdollBody {
     }
 }
 
+/// Oriented bounding-box (OBB) collider for Zone 3 destructible Northern Song courtyard furniture
+/// (`TeaTable`, `WoodBench`, `WineJar`, `StoneGuardianLion`), synced strictly one-way from Layer A.
+#[derive(Clone, Copy, Debug)]
+pub struct FurnitureCollider {
+    pub center: Vec3,
+    pub half_extents: Vec3,
+    pub rot: Quat,
+    pub inv_rot: Quat,
+}
+
+impl FurnitureCollider {
+    #[inline]
+    pub fn from_state(state: &PocDestructibleState) -> Self {
+        let rot = quat_q30_to_bevy(state.quat_q30);
+        Self {
+            center: mm_to_vec3(state.pos_mm),
+            half_extents: mm_to_vec3(state.half_extents_mm),
+            rot,
+            inv_rot: rot.inverse(),
+        }
+    }
+
+    #[inline]
+    pub fn from_desc(desc: PocDestructiblePropDesc) -> Self {
+        let rot = Quat::from_rotation_y(desc.yaw_mrad as f32 * 0.001);
+        Self {
+            center: desc.center_m(),
+            half_extents: desc.half_extents_m(),
+            rot,
+            inv_rot: rot.inverse(),
+        }
+    }
+
+    /// Resolves a sphere `(pos, radius)` against this solid OBB in local space, returning
+    /// `(pushed_world_pos, outward_world_normal)` when intersecting.
+    #[inline]
+    pub fn resolve_sphere(&self, pos: Vec3, radius: f32) -> Option<(Vec3, Vec3)> {
+        let local_p = self.inv_rot * (pos - self.center);
+        let local_box = ArenaAabb::new(-self.half_extents, self.half_extents);
+        let (pushed_local, n_local) = local_box.resolve_sphere(local_p, radius)?;
+        let pushed_w = self.center + self.rot * pushed_local;
+        let n_w = (self.rot * n_local).normalize_or(Vec3::Y);
+        Some((pushed_w, n_w))
+    }
+
+    /// Exact positive penetration depth (meters) of sphere `(pos, radius)` inside this solid OBB.
+    #[inline]
+    pub fn sphere_penetration_m(&self, pos: Vec3, radius: f32) -> f32 {
+        let local_p = self.inv_rot * (pos - self.center);
+        let closest = local_p.clamp(-self.half_extents, self.half_extents);
+        let dist = (local_p - closest).length();
+        if dist < radius { radius - dist } else { 0.0 }
+    }
+}
+
 /// Per-duelist 15-body Dual-Space PD Active Ragdoll simulation state.
 #[derive(Component, Clone, Debug)]
 pub struct ActiveRagdollSim {
@@ -242,6 +298,7 @@ pub struct ActiveRagdollSim {
     pub roll_axis_world: Vec3,
     pub roll_angle_accum: f32,
     pub max_step_penetration_mm: f32,
+    pub furniture_penetration_count: u32,
     pub bodies: [RagdollBody; RAGDOLL_BODY_COUNT],
     pub sword_blade_len: f32,
 }
@@ -258,6 +315,7 @@ impl Default for ActiveRagdollSim {
             roll_axis_world: Vec3::X,
             roll_angle_accum: 0.0,
             max_step_penetration_mm: 0.0,
+            furniture_penetration_count: 0,
             bodies: [RagdollBody::default(); RAGDOLL_BODY_COUNT],
             sword_blade_len: 1.05,
         }
@@ -280,6 +338,7 @@ impl ActiveRagdollSim {
         self.last_get_up_blend = 0.0;
         self.roll_angle_accum = 0.0;
         self.max_step_penetration_mm = 0.0;
+        self.furniture_penetration_count = 0;
         self.sword_blade_len = pose.sword_blade_len;
 
         // Guarantee strong downhill velocity when triggered on/near the Zone 2 balcony landing
@@ -370,8 +429,14 @@ impl ActiveRagdollSim {
     }
 
     /// Advances the 15-body Dual-Space PD Active Ragdoll by `frame_dt` (`4` internal substeps),
-    /// resolving exact Zone 2 staircase + courtyard floor collisions with ZERO pass-through!
-    pub fn step(&mut self, frame_dt: f32, target_martial_pose: &WorldSkeletonPose) {
+    /// resolving exact Zone 2 staircase, Zone 3 furniture OBBs, and courtyard floor collisions with
+    /// ZERO pass-through!
+    pub fn step(
+        &mut self,
+        frame_dt: f32,
+        target_martial_pose: &WorldSkeletonPose,
+        furniture: &[FurnitureCollider],
+    ) {
         if self.phase == StairRollPhase::Inactive || frame_dt <= 1e-6 {
             return;
         }
@@ -393,17 +458,25 @@ impl ActiveRagdollSim {
         };
 
         let mut worst_pen_m = 0.0_f32;
+        let mut furn_pens = 0_u32;
 
         for _ in 0..SUBSTEPS_PER_TICK {
-            self.step_substep(dt, target_martial_pose);
+            self.step_substep(dt, target_martial_pose, furniture);
             let sub_pen = self.measure_max_arena_penetration_m();
             worst_pen_m = worst_pen_m.max(sub_pen);
+            furn_pens = furn_pens.saturating_add(self.measure_furniture_penetrations(furniture));
         }
 
         self.max_step_penetration_mm = worst_pen_m * 1000.0;
+        self.furniture_penetration_count = furn_pens;
     }
 
-    fn step_substep(&mut self, dt: f32, target_martial_pose: &WorldSkeletonPose) {
+    fn step_substep(
+        &mut self,
+        dt: f32,
+        target_martial_pose: &WorldSkeletonPose,
+        furniture: &[FurnitureCollider],
+    ) {
         let gravity = Vec3::new(0.0, -9.81, 0.0);
 
         // Phase-specific Dual-Space PD tuning:
@@ -600,10 +673,10 @@ impl ActiveRagdollSim {
                 }
             }
 
-            // 4b. Exact Zone 2 10-step 28° staircase + courtyard floor + pillar + wall collision!
+            // 4b. Exact Zone 2 10-step 28° staircase + Zone 3 furniture OBBs + courtyard floor + pillar + wall collision!
             for b in &mut self.bodies {
                 let (resolved, contact_n) =
-                    resolve_sphere_vs_staircase_strict(b.pos, b.radius, &stair_aabbs);
+                    resolve_sphere_vs_arena_strict(b.pos, b.radius, &stair_aabbs, furniture);
                 if let Some(n) = contact_n {
                     b.pos = resolved;
                     if iter == 5 {
@@ -636,11 +709,12 @@ impl ActiveRagdollSim {
             }
 
             // 4c. Exact full-length sword capsule + rotational torque resolution (pommel, hilt,
-            // crossguard quillons, mid-blade, and sharp blade tip) against all 11 Zone 2 stair AABBs!
-            resolve_weapon_vs_staircase_strict(
+            // crossguard quillons, mid-blade, and sharp blade tip) against stairs & furniture!
+            resolve_weapon_vs_arena_strict(
                 &mut self.bodies[RagdollBodyId::Weapon.idx()],
                 self.sword_blade_len,
                 &stair_aabbs,
+                furniture,
                 iter == 5,
                 mu,
             );
@@ -651,16 +725,18 @@ impl ActiveRagdollSim {
         for (i, b) in self.bodies.iter_mut().enumerate() {
             let corr_v = (b.pos - prev_pos[i]) * inv_dt;
             b.vel = b.vel.lerp(corr_v.clamp_length_max(12.0), 0.32);
-            // Final strict arena clamp guaranteeing 0.0 mm residual step/floor penetration.
-            let (final_p, _) = resolve_sphere_vs_staircase_strict(b.pos, b.radius, &stair_aabbs);
+            // Final strict arena + furniture clamp guaranteeing 0.0 mm residual penetration.
+            let (final_p, _) =
+                resolve_sphere_vs_arena_strict(b.pos, b.radius, &stair_aabbs, furniture);
             b.pos = final_p;
         }
         // Final strict full-sword clearance pass so ZERO millimeters of blade tip, crossguard,
-        // or pommel can ever penetrate any timber stair tread or courtyard stone!
-        resolve_weapon_vs_staircase_strict(
+        // or pommel can ever penetrate any timber stair tread, furniture OBB, or courtyard stone!
+        resolve_weapon_vs_arena_strict(
             &mut self.bodies[RagdollBodyId::Weapon.idx()],
             self.sword_blade_len,
             &stair_aabbs,
+            furniture,
             false,
             mu,
         );
@@ -733,7 +809,7 @@ impl ActiveRagdollSim {
         let wep = self.bodies[RagdollBodyId::Weapon.idx()];
         let blade_y = wep.rot * Vec3::Y;
         let guard_x = wep.rot * Vec3::X;
-        let tip_off = (self.sword_blade_len - 0.36).max(0.35);
+        let tip_off = (self.sword_blade_len - 0.36).clamp(0.20, 1.50);
         let wep_samples = [
             wep.pos - blade_y * 0.60,
             wep.pos - blade_y * 0.36,
@@ -747,6 +823,43 @@ impl ActiveRagdollSim {
             max_pen = max_pen.max(sphere_penetration_vs_arena(p, 0.025, &aabbs));
         }
         max_pen
+    }
+
+    /// Counts any body sphere or full-length sword sample penetrating any active Zone 3 furniture
+    /// OBB (`TeaTable`, `WoodBench`, `WineJar`, `StoneGuardianLion`) deeper than `0.5 mm` (`0` target!).
+    pub fn measure_furniture_penetrations(&self, furniture: &[FurnitureCollider]) -> u32 {
+        if furniture.is_empty() {
+            return 0;
+        }
+        let mut count = 0_u32;
+        for b in &self.bodies {
+            for f in furniture {
+                if f.sphere_penetration_m(b.pos, b.radius) > 0.0005 {
+                    count = count.saturating_add(1);
+                }
+            }
+        }
+        let wep = self.bodies[RagdollBodyId::Weapon.idx()];
+        let blade_y = wep.rot * Vec3::Y;
+        let guard_x = wep.rot * Vec3::X;
+        let tip_off = (self.sword_blade_len - 0.36).clamp(0.20, 1.50);
+        let wep_samples = [
+            wep.pos - blade_y * 0.60,
+            wep.pos - blade_y * 0.36,
+            wep.pos - blade_y * 0.36 - guard_x * 0.115,
+            wep.pos - blade_y * 0.36 + guard_x * 0.115,
+            wep.pos,
+            wep.pos + blade_y * (tip_off * 0.50),
+            wep.pos + blade_y * tip_off,
+        ];
+        for p in wep_samples {
+            for f in furniture {
+                if f.sphere_penetration_m(p, 0.025) > 0.0005 {
+                    count = count.saturating_add(1);
+                }
+            }
+        }
+        count
     }
 
     /// Exports the live 15-body simulated ragdoll state onto a full 25-joint `WorldSkeletonPose`
@@ -799,7 +912,8 @@ impl ActiveRagdollSim {
         }
 
         // 2. Align articulated limb segments (`UpperArm`, `Forearm`, `Thigh`, `Shin`) cleanly along
-        //    actual simulated inter-body vectors so limbs visually follow step contacts accurately!
+        //    actual simulated inter-body vectors using skeleton-agnostic `bind_to_frame` so BOTH
+        //    HM08 27J and 0-clip 72J rigs tumble down the stairs with zero inverted limbs!
         let align_limb = |out: &mut WorldSkeletonPose,
                           bone: BoneId,
                           start_body: RagdollBodyId,
@@ -808,8 +922,13 @@ impl ActiveRagdollSim {
             let p1 = self.bodies[end_body.idx()].pos;
             let dir = (p1 - p0).normalize_or(Vec3::NEG_Y);
             let z_hint = self.bodies[start_body.idx()].rot * Vec3::Z;
+            let bind_to_frame = bindings
+                .bone(bone)
+                .map(|r| r.bind_to_frame)
+                .unwrap_or(Quat::IDENTITY);
             out.bone_world_pos[bone.idx()] = p0;
-            out.bone_world_rot[bone.idx()] = basis_from_y_and_z_hint(dir, z_hint);
+            out.bone_world_rot[bone.idx()] =
+                (basis_from_y_and_z_hint(dir, z_hint) * bind_to_frame).normalize();
         };
 
         align_limb(
@@ -927,29 +1046,41 @@ fn sphere_penetration_vs_arena(
     max_pen
 }
 
-/// Exact multi-point rotational + translational weapon clearance solver against courtyard floor
-/// and all 11 Zone 2 staircase/landing AABBs. Tilts the longsword cleanly along wood stair treads
-/// and lifts it completely clear so pommel, crossguard, mid-blade, and tip NEVER pierce any step!
-fn resolve_weapon_vs_staircase_strict(
+/// Exact multi-point rotational + translational weapon clearance solver against courtyard floor,
+/// all 11 Zone 2 staircase/landing AABBs, and all active Zone 3 destructible furniture OBBs.
+fn resolve_weapon_vs_arena_strict(
     wep: &mut RagdollBody,
     blade_len: f32,
-    stair_aabbs: &[crate::arena::ArenaAabb; 11],
+    stair_aabbs: &[ArenaAabb; 11],
+    furniture: &[FurnitureCollider],
     apply_velocity_response: bool,
     mu: f32,
 ) {
-    let tip_off = (blade_len - 0.36).max(0.35);
-    let sample_offsets: [f32; 6] = [-0.60, -0.36, -0.08, tip_off * 0.34, tip_off * 0.68, tip_off];
-    let sample_r = 0.036_f32;
+    let tip_off = (blade_len - 0.36).clamp(0.20, 1.50);
+    let sample_offsets: [f32; 7] = [
+        -0.60,
+        -0.36,
+        -0.08,
+        0.0,
+        tip_off * 0.34,
+        tip_off * 0.68,
+        tip_off,
+    ];
+    let sample_r = 0.042_f32;
+    let center_r = wep.radius.max(0.045) + 0.003;
 
     let mut contact_normal: Option<Vec3> = None;
-    for pass in 0..4usize {
+    for pass in 0..8usize {
+        let mut any_hit = false;
         for &s_off in &sample_offsets {
             let blade_y = wep.rot * Vec3::Y;
             let sample = wep.pos + blade_y * s_off;
-            let (resolved, hit) = resolve_sphere_vs_staircase_strict(sample, sample_r, stair_aabbs);
+            let r = if s_off == 0.0 { center_r } else { sample_r };
+            let (resolved, hit) = resolve_sphere_vs_arena_strict(sample, r, stair_aabbs, furniture);
             let Some(n) = hit else {
                 continue;
             };
+            any_hit = true;
             contact_normal = Some(accumulate_normal(contact_normal, n));
             let corr = resolved - sample;
             if corr.length_squared() <= 1e-10 {
@@ -964,7 +1095,7 @@ fn resolve_weapon_vs_staircase_strict(
                 wep.rot = (swing * wep.rot).normalize();
                 let after_sample = wep.pos + (wep.rot * Vec3::Y) * s_off;
                 let (after_res, _) =
-                    resolve_sphere_vs_staircase_strict(after_sample, sample_r, stair_aabbs);
+                    resolve_sphere_vs_arena_strict(after_sample, r, stair_aabbs, furniture);
                 wep.pos += after_res - after_sample;
             } else {
                 wep.pos += corr;
@@ -975,11 +1106,47 @@ fn resolve_weapon_vs_staircase_strict(
             let blade_y = wep.rot * Vec3::Y;
             let guard_x = wep.rot * Vec3::X;
             let q_pos = wep.pos - blade_y * 0.36 + guard_x * (0.115 * sign);
-            let (resolved, hit) = resolve_sphere_vs_staircase_strict(q_pos, sample_r, stair_aabbs);
+            let (resolved, hit) =
+                resolve_sphere_vs_arena_strict(q_pos, sample_r, stair_aabbs, furniture);
             if let Some(n) = hit {
+                any_hit = true;
                 contact_normal = Some(accumulate_normal(contact_normal, n));
                 wep.pos += resolved - q_pos;
             }
+        }
+
+        // If the rigid sword is pinched horizontally between two close Zone 3 props after 4 passes,
+        // lift cleanly above the overlapping furniture tops so all 9 weapon points stay 100% clear!
+        if any_hit && pass >= 4 && !furniture.is_empty() {
+            let blade_y = wep.rot * Vec3::Y;
+            let guard_x = wep.rot * Vec3::X;
+            let mut max_lift_y = 0.0_f32;
+            for &s_off in &sample_offsets {
+                let p = wep.pos + blade_y * s_off;
+                let r = if s_off == 0.0 { center_r } else { sample_r };
+                for prop in furniture {
+                    if prop.sphere_penetration_m(p, r) > 0.0001 {
+                        let top_y = prop.center.y + prop.half_extents.y + r + 0.004;
+                        max_lift_y = max_lift_y.max(top_y - p.y);
+                    }
+                }
+            }
+            for sign in [-1.0_f32, 1.0] {
+                let q_pos = wep.pos - blade_y * 0.36 + guard_x * (0.115 * sign);
+                for prop in furniture {
+                    if prop.sphere_penetration_m(q_pos, sample_r) > 0.0001 {
+                        let top_y = prop.center.y + prop.half_extents.y + sample_r + 0.004;
+                        max_lift_y = max_lift_y.max(top_y - q_pos.y);
+                    }
+                }
+            }
+            if max_lift_y > 0.0 {
+                wep.pos.y += max_lift_y;
+            }
+        }
+
+        if !any_hit {
+            break;
         }
     }
 
@@ -1001,26 +1168,47 @@ fn resolve_weapon_vs_staircase_strict(
     }
 }
 
-/// Exact two-pass strict arena sphere collision against courtyard floor (`y = 0`), all 11 Zone 2
-/// staircase/landing AABBs, pillars, and outer perimeter walls — guaranteeing ZERO step/floor
-/// pass-through even in concave step riser/tread corners!
-fn resolve_sphere_vs_staircase_strict(
+/// Exact multi-pass strict arena sphere collision against courtyard floor (`y = 0`), all 11 Zone 2
+/// staircase/landing AABBs, all active Zone 3 furniture OBBs, pillars, and outer perimeter walls —
+/// guaranteeing ZERO step/floor/furniture pass-through even in tight furniture clusters!
+fn resolve_sphere_vs_arena_strict(
     mut pos: Vec3,
     radius: f32,
-    stair_aabbs: &[crate::arena::ArenaAabb; 11],
+    stair_aabbs: &[ArenaAabb; 11],
+    furniture: &[FurnitureCollider],
 ) -> (Vec3, Option<Vec3>) {
     let mut best_normal: Option<Vec3> = None;
+    let furn_r = radius + 0.0015;
 
-    for _pass in 0..2 {
+    for pass in 0..6usize {
+        let mut hit_this_pass = false;
+
         if pos.y < radius {
             pos.y = radius;
             best_normal = Some(accumulate_normal(best_normal, Vec3::Y));
+            hit_this_pass = true;
         }
 
         for aabb in stair_aabbs {
             if let Some((pushed, n)) = aabb.resolve_sphere(pos, radius) {
                 pos = pushed;
                 best_normal = Some(accumulate_normal(best_normal, n));
+                hit_this_pass = true;
+            }
+        }
+
+        for prop in furniture {
+            if let Some((pushed, n)) = prop.resolve_sphere(pos, furn_r) {
+                if pass >= 3 {
+                    // Vault cleanly over pinched neighbor props (e.g., TeaTable + WoodBench gap).
+                    let top_y = prop.center.y + prop.half_extents.y + furn_r + 0.002;
+                    pos.y = pos.y.max(top_y);
+                    best_normal = Some(accumulate_normal(best_normal, Vec3::Y));
+                } else {
+                    pos = pushed;
+                    best_normal = Some(accumulate_normal(best_normal, n));
+                }
+                hit_this_pass = true;
             }
         }
 
@@ -1037,6 +1225,7 @@ fn resolve_sphere_vs_staircase_strict(
                     pos.x = px + nx * min_d;
                     pos.z = pz + nz * min_d;
                     best_normal = Some(accumulate_normal(best_normal, Vec3::new(nx, 0.0, nz)));
+                    hit_this_pass = true;
                 }
             }
         }
@@ -1045,16 +1234,24 @@ fn resolve_sphere_vs_staircase_strict(
         if pos.x < -lim {
             pos.x = -lim;
             best_normal = Some(accumulate_normal(best_normal, Vec3::X));
+            hit_this_pass = true;
         } else if pos.x > lim {
             pos.x = lim;
             best_normal = Some(accumulate_normal(best_normal, Vec3::NEG_X));
+            hit_this_pass = true;
         }
         if pos.z < -lim {
             pos.z = -lim;
             best_normal = Some(accumulate_normal(best_normal, Vec3::Z));
+            hit_this_pass = true;
         } else if pos.z > lim {
             pos.z = lim;
             best_normal = Some(accumulate_normal(best_normal, Vec3::NEG_Z));
+            hit_this_pass = true;
+        }
+
+        if !hit_this_pass {
+            break;
         }
     }
 
@@ -1113,21 +1310,35 @@ fn step_active_ragdoll_and_blend(
         0.0
     };
 
+    // Build exact OBB colliders strictly one-way from active (non-shattered) Layer-A Zone 3 props!
+    let furniture: Vec<FurnitureCollider> = sim
+        .destructible_props
+        .iter()
+        .filter(|p| !p.shattered)
+        .map(FurnitureCollider::from_state)
+        .collect();
+
     for (actor, bindings, mut pose_buf, mut ragdoll) in &mut query {
         let idx = (actor.id as usize).min(1);
         let duelist: &PocDuelistState = &sim.duelists[idx];
 
-        // Trigger active ragdoll cleanly when Layer-A enters `in_ragdoll` on a new shove tick.
-        let trigger_now = duelist.in_ragdoll
+        // Trigger active ragdoll cleanly when Layer-A enters `in_ragdoll` OR emits `ZmpStairDismount`!
+        let zmp_dismount_impulse = sim.tick_zmp_events.iter().find_map(|ev| {
+            (ev.duelist_id == actor.id && ev.kind == PocZmpBalanceEventKind::ZmpStairDismount)
+                .then(|| q16_to_vec3(ev.push_dir_q16).normalize_or(Vec3::Z) * 4.6 + Vec3::Y * 1.1)
+        });
+        let trigger_now = (duelist.in_ragdoll || zmp_dismount_impulse.is_some())
             && (ragdoll.phase == StairRollPhase::Inactive
-                || ragdoll.trigger_tick != duelist.ragdoll_trigger_tick);
+                || (duelist.in_ragdoll && ragdoll.trigger_tick != duelist.ragdoll_trigger_tick));
         if trigger_now {
-            let impulse = mm_to_vec3(duelist.ragdoll_impulse_mm_s);
-            ragdoll.trigger_from_pose(
-                duelist.ragdoll_trigger_tick,
-                &pose_buf.martial_pose,
-                impulse,
-            );
+            let impulse =
+                zmp_dismount_impulse.unwrap_or_else(|| mm_to_vec3(duelist.ragdoll_impulse_mm_s));
+            let trig_tick = if duelist.in_ragdoll {
+                duelist.ragdoll_trigger_tick
+            } else {
+                sim.tick
+            };
+            ragdoll.trigger_from_pose(trig_tick, &pose_buf.martial_pose, impulse);
         }
 
         // Abort any residual exit-blend immediately if the showcase performs a zone cut (`> 2.5 m`).
@@ -1140,7 +1351,7 @@ fn step_active_ragdoll_and_blend(
 
         if duelist.in_ragdoll && ragdoll.phase != StairRollPhase::Inactive {
             if dt > 0.0 {
-                ragdoll.step(dt, &pose_buf.martial_pose);
+                ragdoll.step(dt, &pose_buf.martial_pose, &furniture);
             }
             let ragdoll_pose = ragdoll.export_to_world_pose(bindings, &pose_buf.martial_pose);
 
@@ -1159,7 +1370,13 @@ fn step_active_ragdoll_and_blend(
             pose_buf.ragdoll_blend = 1.0 - get_up_blend;
             pose_buf.ragdoll_active = true;
             pose_buf.ragdoll_step_penetration_mm = ragdoll.max_step_penetration_mm;
-            pose_buf.blend_duration_s = ragdoll.exit_blend_duration_s;
+            pose_buf.ragdoll_furniture_penetrations = ragdoll.furniture_penetration_count;
+            let exit_s = ragdoll.exit_blend_duration_s.min(DEAD_BLEND_MAX_S);
+            pose_buf.dead_blend.duration_s = exit_s;
+            pose_buf.dead_blend.max_duration_ms_observed = pose_buf
+                .dead_blend
+                .max_duration_ms_observed
+                .max(exit_s * 1000.0);
             ragdoll.exit_blend_elapsed_s = 0.0;
         } else if ragdoll.phase != StairRollPhase::Inactive {
             // Layer-A cleared `in_ragdoll`: continue monotonically from `last_get_up_blend -> 1.0`
@@ -1171,6 +1388,7 @@ fn step_active_ragdoll_and_blend(
                 pose_buf.ragdoll_blend = 0.0;
                 pose_buf.ragdoll_active = false;
                 pose_buf.ragdoll_step_penetration_mm = 0.0;
+                pose_buf.ragdoll_furniture_penetrations = 0;
             } else {
                 let u =
                     (ragdoll.exit_blend_elapsed_s / ragdoll.exit_blend_duration_s).clamp(0.0, 1.0);
@@ -1181,7 +1399,13 @@ fn step_active_ragdoll_and_blend(
                 pose_buf.ragdoll_blend = 1.0 - w;
                 pose_buf.ragdoll_active = true;
                 pose_buf.ragdoll_step_penetration_mm = ragdoll.max_step_penetration_mm;
-                pose_buf.blend_duration_s = ragdoll.exit_blend_duration_s;
+                pose_buf.ragdoll_furniture_penetrations = ragdoll.furniture_penetration_count;
+                let exit_s = ragdoll.exit_blend_duration_s.min(DEAD_BLEND_MAX_S);
+                pose_buf.dead_blend.duration_s = exit_s;
+                pose_buf.dead_blend.max_duration_ms_observed = pose_buf
+                    .dead_blend
+                    .max_duration_ms_observed
+                    .max(exit_s * 1000.0);
             }
         }
     }
@@ -1203,6 +1427,8 @@ fn blend_world_poses(a: &WorldSkeletonPose, b: &WorldSkeletonPose, t: f32) -> Wo
         sword_hilt_world: a.sword_hilt_world.lerp(b.sword_hilt_world, w),
         sword_rot_world: a.sword_rot_world.slerp(b.sword_rot_world, w),
         sword_blade_len: a.sword_blade_len + (b.sword_blade_len - a.sword_blade_len) * w,
+        offhand_hilt_world: a.offhand_hilt_world.lerp(b.offhand_hilt_world, w),
+        offhand_rot_world: a.offhand_rot_world.slerp(b.offhand_rot_world, w),
         ..default()
     };
     for i in 0..BONE_COUNT {
@@ -1257,7 +1483,7 @@ mod tests {
             let (martial_target, _, _) =
                 compute_martial_world_pose(&target_opp, &hero, &opp_rig, 6.2 + tick as f32 / 60.0);
 
-            ragdoll.step(1.0 / 60.0, &martial_target);
+            ragdoll.step(1.0 / 60.0, &martial_target, &[]);
             peak_pen_mm = peak_pen_mm.max(ragdoll.max_step_penetration_mm);
 
             match ragdoll.phase {
@@ -1322,7 +1548,7 @@ mod tests {
             rest_rel_rot: Quat::IDENTITY,
             bone_offset_rot: Quat::IDENTITY,
         };
-        resolve_weapon_vs_staircase_strict(&mut wep, 1.05, &aabbs, true, 0.35);
+        resolve_weapon_vs_arena_strict(&mut wep, 1.05, &aabbs, &[], true, 0.35);
 
         let blade_y = wep.rot * Vec3::Y;
         let guard_x = wep.rot * Vec3::X;
@@ -1342,5 +1568,43 @@ mod tests {
                 "weapon sample {sample:?} penetrated staircase by {pen_mm:.3} mm"
             );
         }
+    }
+
+    #[test]
+    fn zone3_furniture_collision_resolves_to_zero_penetrations() {
+        use crate::arena::{PocRigArchetype, ZONE3_DESTRUCTIBLE_PROPS};
+
+        let furniture: Vec<FurnitureCollider> = ZONE3_DESTRUCTIBLE_PROPS
+            .iter()
+            .copied()
+            .map(FurnitureCollider::from_desc)
+            .collect();
+        let opp_rig = DuelistRigBindings::canonical_for_rig(PocRigArchetype::Citizen72j, false);
+        let hero = PocDuelistState::hero_default();
+        let mut opp = PocDuelistState::opponent_default();
+        opp.rig = PocRigArchetype::Citizen72j;
+        // Launch right beside TeaTable #1 (`[6.4, -4.4]`), WoodBench #4 (`[6.4, -3.55]`),
+        // WineJar #0 (`[6.8, -2.5]`), and StoneGuardianLion #10 (`[5.45, -3.65]`)!
+        opp.pos_mm = [5_900, 0, -3_900];
+        opp.facing_yaw_mrad = 1_571;
+        let (start_pose, _, _) = compute_martial_world_pose(&opp, &hero, &opp_rig, 3.0);
+
+        let mut ragdoll = ActiveRagdollSim::default();
+        ragdoll.trigger_from_pose(260, &start_pose, Vec3::new(3.8, 1.35, 0.45));
+
+        let mut total_pens = 0_u32;
+        for tick in 0..90u32 {
+            ragdoll.step(1.0 / 60.0, &start_pose, &furniture);
+            total_pens = total_pens.saturating_add(ragdoll.furniture_penetration_count);
+            assert_eq!(
+                ragdoll.measure_furniture_penetrations(&furniture),
+                0,
+                "tick {tick}: active ragdoll penetrated Zone 3 furniture OBB!"
+            );
+        }
+        assert_eq!(
+            total_pens, 0,
+            "cumulative ragdoll_furniture_penetrations must be 0"
+        );
     }
 }

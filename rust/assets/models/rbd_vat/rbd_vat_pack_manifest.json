@@ -1,0 +1,178 @@
+{
+  "schema_version": 1,
+  "baker_mode": "python_numpy_voronoi_rbd_v3_off_d_fallback",
+  "prop_count": 4,
+  "rbd_vat_rgba8_bytes": 131072,
+  "rbd_vat_rgba32f_bytes": 300736,
+  "rbd_vat_rgba8_mib": 0.125,
+  "rbd_vat_total_mib": 0.2868,
+  "rbd_vat_budget_mib": 0.8,
+  "vfx_maps_base_mib": 10.0,
+  "combined_vfx_and_vat_vram_mib": 10.2868,
+  "vfx_and_vat_budget_mib": 14.0,
+  "total_pack_disk_bytes": 489665,
+  "props": [
+    {
+      "prop_id": "wine_jar",
+      "manifest_rel_path": "models/rbd_vat/wine_jar_rbd_manifest.json",
+      "glb_rel_path": "models/rbd_vat/wine_jar_rbd_base.glb",
+      "pos_tex_rel_path": "models/rbd_vat/wine_jar_rbd_pos.png",
+      "rot_tex_rel_path": "models/rbd_vat/wine_jar_rbd_rot.png",
+      "piece_count": 40,
+      "frame_count": 63,
+      "tex_width": 64,
+      "tex_height": 64,
+      "vertex_count": 4720,
+      "triangle_count": 2328,
+      "pivot_min": [
+        -0.252161,
+        0.011,
+        -0.260061
+      ],
+      "pivot_max": [
+        0.250067,
+        0.65925,
+        0.258706
+      ],
+      "pos_min": [
+        -0.868507,
+        -0.557856,
+        -0.989064
+      ],
+      "pos_max": [
+        2.646879,
+        0.809964,
+        2.83232
+      ],
+      "vram_rgba8_bytes": 32768,
+      "vram_rgba32f_bytes": 81280
+    },
+    {
+      "prop_id": "tea_table",
+      "manifest_rel_path": "models/rbd_vat/tea_table_rbd_manifest.json",
+      "glb_rel_path": "models/rbd_vat/tea_table_rbd_base.glb",
+      "pos_tex_rel_path": "models/rbd_vat/tea_table_rbd_pos.png",
+      "rot_tex_rel_path": "models/rbd_vat/tea_table_rbd_rot.png",
+      "piece_count": 36,
+      "frame_count": 63,
+      "tex_width": 64,
+      "tex_height": 64,
+      "vertex_count": 864,
+      "triangle_count": 432,
+      "pivot_min": [
+        -0.645,
+        0.108249,
+        -0.415
+      ],
+      "pivot_max": [
+        0.645,
+        0.770737,
+        0.415
+      ],
+      "pos_min": [
+        -0.453733,
+        -0.710655,
+        -1.009738
+      ],
+      "pos_max": [
+        2.301074,
+        0.631693,
+        1.352493
+      ],
+      "vram_rgba8_bytes": 32768,
+      "vram_rgba32f_bytes": 73152
+    },
+    {
+      "prop_id": "wood_bench",
+      "manifest_rel_path": "models/rbd_vat/wood_bench_rbd_manifest.json",
+      "glb_rel_path": "models/rbd_vat/wood_bench_rbd_base.glb",
+      "pos_tex_rel_path": "models/rbd_vat/wood_bench_rbd_pos.png",
+      "rot_tex_rel_path": "models/rbd_vat/wood_bench_rbd_rot.png",
+      "piece_count": 28,
+      "frame_count": 63,
+      "tex_width": 64,
+      "tex_height": 64,
+      "vertex_count": 672,
+      "triangle_count": 336,
+      "pivot_min": [
+        -0.47521,
+        0.064843,
+        -0.146296
+      ],
+      "pivot_max": [
+        0.483092,
+        0.450841,
+        0.146496
+      ],
+      "pos_min": [
+        -0.850857,
+        -0.391945,
+        -1.024142
+      ],
+      "pos_max": [
+        2.162594,
+        0.52499,
+        2.08486
+      ],
+      "vram_rgba8_bytes": 32768,
+      "vram_rgba32f_bytes": 56896
+    },
+    {
+      "prop_id": "stone_guardian_lion",
+      "manifest_rel_path": "models/rbd_vat/stone_guardian_lion_rbd_manifest.json",
+      "glb_rel_path": "models/rbd_vat/stone_guardian_lion_rbd_base.glb",
+      "pos_tex_rel_path": "models/rbd_vat/stone_guardian_lion_rbd_pos.png",
+      "rot_tex_rel_path": "models/rbd_vat/stone_guardian_lion_rbd_rot.png",
+      "piece_count": 44,
+      "frame_count": 63,
+      "tex_width": 64,
+      "tex_height": 64,
+      "vertex_count": 1056,
+      "triangle_count": 528,
+      "pivot_min": [
+        -0.209362,
+        0.052768,
+        -0.336165
+      ],
+      "pivot_max": [
+        0.215246,
+        1.145956,
+        0.255295
+      ],
+      "pos_min": [
+        -0.354427,
+        -1.062487,
+        -0.638307
+      ],
+      "pos_max": [
+        1.797449,
+        0.468215,
+        1.791072
+      ],
+      "vram_rgba8_bytes": 32768,
+      "vram_rgba32f_bytes": 89408
+    }
+  ],
+  "debris_shards": {
+    "json_rel_path": "models/rbd_vat/debris_shards.json",
+    "glb_rel_path": "models/rbd_vat/debris_shards.glb",
+    "json_bytes": 70998,
+    "glb_bytes": 21344,
+    "archetypes": [
+      "ceramic",
+      "lacquer_plank",
+      "wood_dowel",
+      "limestone",
+      "bronze",
+      "bamboo"
+    ],
+    "tri_counts": {
+      "ceramic": 24,
+      "lacquer_plank": 24,
+      "wood_dowel": 32,
+      "limestone": 16,
+      "bronze": 20,
+      "bamboo": 24
+    }
+  }
+}

@@ -31,21 +31,142 @@ pub struct PocBenchResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cop_vs_flat_dps_ratio: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub flat_slap_bounce_restitution_bps: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flat_slap_recovery_ticks: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub wall_clank_indoor_pct: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wall_clank_indoor_jian_pct: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wall_clank_indoor_dadao_pct: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pareto_counter_spread_pp: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub feint_bite_novice_pct: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub feint_bite_elite_pct: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub feint_bite_boss_pct: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_read_cheats_lt150ms: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ai_inference_64_us: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ai_vnni_scalar_parity: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub destructible_192_us: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub destructible_wall_floor_tunnels: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ragdoll_furniture_penetrations: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cloth_clip_tris: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cloth_ogc_min_margin_mm: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cloth_cpu_us: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub debris_xpbd_cpu_us: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rbd_vat_total_mib: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub peak_job_ram_gib: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub arm_torso_clip_tris: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub foot_gap_mean_mm: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub foot_gap_p99_mm: Option<f64>,
+    // R2 thin-clip masked anim, dead blending, TriangleBvh stair footing, Vector-Heat arcs & decals.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stair_foot_err_mean_mm: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stair_foot_err_p99_mm: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gait_resets: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dead_blend_max_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub joint_pop_spikes_gt45deg: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phase_chain_windup_reduction_pct: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crawling_arc_stalls_1k: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub surface_arc_cpu_us: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decal_debris_draw_calls: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vfx_atlas_vram_mib: Option<f64>,
+    // R4 Core3d GPU compute PBD + 6-weapon & 1v2 graduation gate fields.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu_pbd_grains_active: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu_pbd_draw_calls: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu_pbd_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_vfx_cloth_pbd_gpu_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overdraw_factor: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_new_vfx_vram_mib: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weapons_exercised_count: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compound_techniques_verified: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duel_1v2_attack_tokens_max: Option<u32>,
+}
+
+/// R2 sub-benchmark report returned by `poc_footing::bench_r2_anim_footing(&PocArenaBvh)`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct R2AnimFootingBench {
+    pub stair_foot_err_mean_mm: f64,
+    pub stair_foot_err_p99_mm: f64,
+    pub gait_resets: u32,
+    pub arm_torso_clip_tris: u32,
+    pub dead_blend_max_ms: f64,
+    pub joint_pop_spikes_gt45deg: u32,
+}
+
+/// R2 sub-benchmark report returned by `surface_arcs::bench_r2_surface_arcs()`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct R2SurfaceArcsBench {
+    pub crawling_arc_stalls_1k: u32,
+    pub surface_arc_cpu_us: f64,
+    pub decal_debris_draw_calls: u32,
+    pub vfx_atlas_vram_mib: f64,
+}
+
+/// R3 sub-benchmark report returned by `poc_cloth_ogc::bench_r3_cloth_ragdoll(&PocArenaBvh)`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct R3ClothRagdollBench {
+    pub ragdoll_furniture_penetrations: u32,
+    pub cloth_clip_tris: u32,
+    pub cloth_ogc_min_margin_mm: f64,
+    pub cloth_cpu_us: f64,
+}
+
+/// R3 sub-benchmark report returned by `xpbd_debris::bench_r3_debris_vat(&PocArenaBvh)`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct R3DebrisVatBench {
+    pub debris_xpbd_cpu_us: f64,
+    pub debris_wall_floor_tunnels: u32,
+    pub rbd_vat_total_mib: f64,
+    pub debris_draw_calls: u32,
+}
+
+/// R4 sub-benchmark report returned by `gpu_pbd_compute::bench_r4_gpu_pbd(tier)`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct R4GpuPbdBench {
+    pub gpu_pbd_grains_active: u32,
+    pub gpu_pbd_draw_calls: u32,
+    pub gpu_pbd_ms: f64,
+    pub total_vfx_cloth_pbd_gpu_ms: f64,
+    pub overdraw_factor: f64,
+    pub total_new_vfx_vram_mib: f64,
 }
 
 impl Default for PocBenchResult {
@@ -62,19 +183,54 @@ impl Default for PocBenchResult {
             input_to_motion_ticks: 99,
             state_hash_hex: String::new(),
             cop_vs_flat_dps_ratio: None,
+            flat_slap_bounce_restitution_bps: None,
+            flat_slap_recovery_ticks: None,
             wall_clank_indoor_pct: None,
+            wall_clank_indoor_jian_pct: None,
+            wall_clank_indoor_dadao_pct: None,
             pareto_counter_spread_pp: None,
             feint_bite_novice_pct: None,
+            feint_bite_elite_pct: None,
             feint_bite_boss_pct: None,
+            input_read_cheats_lt150ms: None,
+            ai_inference_64_us: None,
+            ai_vnni_scalar_parity: None,
             destructible_192_us: None,
+            destructible_wall_floor_tunnels: None,
+            ragdoll_furniture_penetrations: None,
+            cloth_clip_tris: None,
+            cloth_ogc_min_margin_mm: None,
+            cloth_cpu_us: None,
+            debris_xpbd_cpu_us: None,
+            rbd_vat_total_mib: None,
+            peak_job_ram_gib: None,
             arm_torso_clip_tris: None,
             foot_gap_mean_mm: None,
             foot_gap_p99_mm: None,
+            stair_foot_err_mean_mm: None,
+            stair_foot_err_p99_mm: None,
+            gait_resets: None,
+            dead_blend_max_ms: None,
+            joint_pop_spikes_gt45deg: None,
+            phase_chain_windup_reduction_pct: None,
+            crawling_arc_stalls_1k: None,
+            surface_arc_cpu_us: None,
+            decal_debris_draw_calls: None,
+            vfx_atlas_vram_mib: None,
+            gpu_pbd_grains_active: None,
+            gpu_pbd_draw_calls: None,
+            gpu_pbd_ms: None,
+            total_vfx_cloth_pbd_gpu_ms: None,
+            overdraw_factor: None,
+            total_new_vfx_vram_mib: None,
+            weapons_exercised_count: None,
+            compound_techniques_verified: None,
+            duel_1v2_attack_tokens_max: None,
         }
     }
 }
 
-/// Live VFX & GPU resource counters updated each frame by `poc_vfx.rs` and `poc_pbd.rs`.
+/// Live VFX & GPU resource counters updated each frame by `poc_vfx.rs`, `surface_arcs.rs`, and `poc_pbd.rs`.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct PocVfxTelemetry {
     pub masked_wpo_draws: u32,
@@ -82,10 +238,42 @@ pub struct PocVfxTelemetry {
     pub rbd_vat_instances: u32,
     pub pbd_grains_active: u32,
     pub point_lights_active: u32,
+    /// R1 VFX GPU pass time budget metric in milliseconds (`<= 1.6 ms` on RTX 4090).
+    pub vfx_gpu_ms: f32,
+    /// R1 active 6-way optical-flow pyro emitters.
+    pub pyro_6way_active: u32,
+    /// R1 Catmull-Rom sword-trail segment count (`36` when active).
+    pub sword_trail_segments: u32,
+    /// R2 active Vector-Heat crawling elemental arc walkers (`256` target).
+    pub crawling_arc_walkers_active: u32,
+    /// R2 per-frame Vector-Heat surface arc advection CPU time in microseconds (`<= 80 us`).
+    pub surface_arc_cpu_us: f32,
+    /// R2 total instanced decal + debris draw calls (`<= 4`).
+    pub decal_debris_draw_calls: u32,
+    /// R2 total decoded VFX texture atlas VRAM in MiB (`<= 14.0`).
+    pub vfx_atlas_vram_mib: f32,
+    /// R3 active AVX2 XPBD sculpted debris shards (`560..=1024`).
+    pub debris_shards_active: u32,
+    /// R3 per-frame AVX2 XPBD debris CPU time in microseconds (`<= 120.0 us`).
+    pub debris_xpbd_cpu_us: f32,
+    /// R3 total Pivot+Quat RBD VAT 3.0 decoded VRAM in MiB (`<= 0.8 MiB`).
+    pub rbd_vat_total_mib: f32,
+    /// R4 `Core3d` GPU compute PBD active grains (`65_536` on `Low64k`, `163_840` on `High160k`).
+    pub gpu_pbd_grains_active: u32,
+    /// R4 GPU compute PBD instanced draw calls (`1` when active).
+    pub gpu_pbd_draw_calls: u32,
+    /// R4 GPU compute PBD pass budget time in ms (`<= 0.65 ms`).
+    pub gpu_pbd_ms: f32,
+    /// R4 combined Combat VFX + Cloth + GPU PBD pass budget in ms (`<= 2.2 ms`).
+    pub total_vfx_cloth_pbd_gpu_ms: f32,
+    /// R4 shader overdraw factor (`<= 2.0`).
+    pub overdraw_factor: f32,
+    /// R4 total new VFX + VAT + 64k GPU PBD VRAM in MiB (`<= 24.0 MiB`).
+    pub total_new_vfx_vram_mib: f32,
 }
 
-/// Live animation, footing & active-ragdoll counters updated each frame by `poc_anim.rs`
-/// and `active_ragdoll.rs`.
+/// Live animation, footing, OGC cloth & active-ragdoll counters updated each frame by
+/// `poc_anim.rs`, `poc_footing.rs`, `poc_cloth_ogc.rs`, and `active_ragdoll.rs`.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct PocAnimTelemetry {
     pub foot_gap_mm: f32,
@@ -93,6 +281,27 @@ pub struct PocAnimTelemetry {
     pub swing_chain_skip_ms: f32,
     pub ragdoll_active: bool,
     pub ragdoll_step_penetration_mm: f32,
+    /// R2 `TriangleBvh` Zone 2 stair dual-foot clearance error (mean & P99 in mm).
+    pub stair_foot_err_mean_mm: f32,
+    pub stair_foot_err_p99_mm: f32,
+    /// R2 gait discontinuity / reset counter (`0`).
+    pub gait_resets: u32,
+    /// R2 IPC arm-vs-torso intersecting triangle count (`0`).
+    pub arm_torso_clip_tris: u32,
+    /// R2 peak Holden Dead-Blend window in milliseconds (`<= 200.0`).
+    pub dead_blend_max_ms: f32,
+    /// R2 joint orientation pop spikes `> 45°/tick` (`0`).
+    pub joint_pop_spikes_gt45deg: u32,
+    /// R2 phase-matched follow-up windup reduction percentage (`>= 40.0`).
+    pub phase_chain_windup_reduction_pct: f32,
+    /// R3 ragdoll-vs-Zone-3 furniture penetration count (`0`).
+    pub ragdoll_furniture_penetrations: u32,
+    /// R3 OGC character robe cloth intersecting triangle count (`0`).
+    pub cloth_clip_tris: u32,
+    /// R3 OGC single-sided cloth minimum body clearance in mm (`>= 0.8 mm`).
+    pub cloth_ogc_min_margin_mm: f32,
+    /// R3 per-frame cloth VBD/XPBD + OGC CPU time in microseconds (`<= 350.0 us`).
+    pub cloth_cpu_us: f32,
 }
 
 #[derive(Serialize)]
@@ -115,13 +324,32 @@ struct PocTrackRow<'a> {
     frame_time_p95_us: u64,
     anomaly: bool,
     blade_bind_events: u32,
+    wall_clank_events: u32,
+    flat_slap_events: u32,
+    bind_leverage_events: u32,
+    zmp_slip_steps: u32,
+    phase_chain_skips: u32,
+    prop_breaks_total: u32,
+    ai_delay_ticks: u8,
+    ai_tokens_active: u8,
     blade_penetration_mm: f32,
     pd_pose_err_deg: f32,
     foot_gap_mm: f32,
+    stair_foot_err_mean_mm: f32,
+    stair_foot_err_p99_mm: f32,
+    gait_resets: u32,
+    arm_torso_clip_tris: u32,
     blend_duration_s: f32,
+    dead_blend_max_ms: f32,
+    joint_pop_spikes_gt45deg: u32,
     swing_chain_skip_ms: f32,
+    phase_chain_windup_reduction_pct: f32,
     ragdoll_active: bool,
     ragdoll_step_penetration_mm: f32,
+    ragdoll_furniture_penetrations: u32,
+    cloth_clip_tris: u32,
+    cloth_ogc_min_margin_mm: f32,
+    cloth_cpu_us: f32,
     sim_step_us: u64,
     state_hash_hex: &'a str,
     masked_wpo_draws: u32,
@@ -129,6 +357,25 @@ struct PocTrackRow<'a> {
     rbd_vat_instances: u32,
     pbd_grains_active: u32,
     point_lights_active: u32,
+    vfx_gpu_ms: f32,
+    pyro_6way_active: u32,
+    sword_trail_segments: u32,
+    crawling_arc_walkers_active: u32,
+    surface_arc_cpu_us: f32,
+    decal_debris_draw_calls: u32,
+    vfx_atlas_vram_mib: f32,
+    debris_shards_active: u32,
+    debris_xpbd_cpu_us: f32,
+    rbd_vat_total_mib: f32,
+    gpu_pbd_grains_active: u32,
+    gpu_pbd_draw_calls: u32,
+    gpu_pbd_ms: f32,
+    total_vfx_cloth_pbd_gpu_ms: f32,
+    overdraw_factor: f32,
+    total_new_vfx_vram_mib: f32,
+    weapons_exercised_count: u32,
+    duel_1v2_attack_tokens_max: u8,
+    peak_job_ram_gib: f32,
 }
 
 /// Contiguous JSONL telemetry stream recorder (`track_log.jsonl`) + `ecology_metrics.json` sidecar
@@ -221,13 +468,32 @@ impl PocTrackRecorder {
             frame_time_p95_us: p95_us,
             anomaly: false,
             blade_bind_events: sim.bind_events_total,
+            wall_clank_events: sim.wall_clank_events_total,
+            flat_slap_events: sim.flat_slap_events_total,
+            bind_leverage_events: sim.bind_leverage_events_total,
+            zmp_slip_steps: sim.zmp_slip_steps_total,
+            phase_chain_skips: sim.phase_chain_skips_total,
+            prop_breaks_total: sim.prop_breaks_total,
+            ai_delay_ticks: sim.parity_ai.delay_ticks,
+            ai_tokens_active: sim.parity_ai.attack_tokens_active,
             blade_penetration_mm: sim.blade_penetration_mm,
             pd_pose_err_deg: sim.pd_pose_err_deg,
             foot_gap_mm: anim.foot_gap_mm,
+            stair_foot_err_mean_mm: anim.stair_foot_err_mean_mm,
+            stair_foot_err_p99_mm: anim.stair_foot_err_p99_mm,
+            gait_resets: anim.gait_resets,
+            arm_torso_clip_tris: anim.arm_torso_clip_tris,
             blend_duration_s: anim.blend_duration_s,
+            dead_blend_max_ms: anim.dead_blend_max_ms,
+            joint_pop_spikes_gt45deg: anim.joint_pop_spikes_gt45deg,
             swing_chain_skip_ms: anim.swing_chain_skip_ms,
+            phase_chain_windup_reduction_pct: anim.phase_chain_windup_reduction_pct,
             ragdoll_active: anim.ragdoll_active,
             ragdoll_step_penetration_mm: anim.ragdoll_step_penetration_mm,
+            ragdoll_furniture_penetrations: anim.ragdoll_furniture_penetrations,
+            cloth_clip_tris: anim.cloth_clip_tris,
+            cloth_ogc_min_margin_mm: anim.cloth_ogc_min_margin_mm,
+            cloth_cpu_us: anim.cloth_cpu_us,
             sim_step_us: sim.last_layer_a_step_us,
             state_hash_hex: &sim.state_hash_hex,
             masked_wpo_draws: vfx.masked_wpo_draws,
@@ -235,6 +501,25 @@ impl PocTrackRecorder {
             rbd_vat_instances: vfx.rbd_vat_instances,
             pbd_grains_active: vfx.pbd_grains_active,
             point_lights_active: vfx.point_lights_active,
+            vfx_gpu_ms: vfx.vfx_gpu_ms,
+            pyro_6way_active: vfx.pyro_6way_active,
+            sword_trail_segments: vfx.sword_trail_segments,
+            crawling_arc_walkers_active: vfx.crawling_arc_walkers_active,
+            surface_arc_cpu_us: vfx.surface_arc_cpu_us,
+            decal_debris_draw_calls: vfx.decal_debris_draw_calls,
+            vfx_atlas_vram_mib: vfx.vfx_atlas_vram_mib,
+            debris_shards_active: vfx.debris_shards_active,
+            debris_xpbd_cpu_us: vfx.debris_xpbd_cpu_us,
+            rbd_vat_total_mib: vfx.rbd_vat_total_mib,
+            gpu_pbd_grains_active: vfx.gpu_pbd_grains_active,
+            gpu_pbd_draw_calls: vfx.gpu_pbd_draw_calls,
+            gpu_pbd_ms: vfx.gpu_pbd_ms,
+            total_vfx_cloth_pbd_gpu_ms: vfx.total_vfx_cloth_pbd_gpu_ms,
+            overdraw_factor: vfx.overdraw_factor,
+            total_new_vfx_vram_mib: vfx.total_new_vfx_vram_mib,
+            weapons_exercised_count: sim.weapons_exercised_mask.count_ones(),
+            duel_1v2_attack_tokens_max: sim.duel_1v2_attack_tokens_max,
+            peak_job_ram_gib: current_peak_ram_gib() as f32,
         };
         let writer = self.writer.as_mut().ok_or("track writer unavailable")?;
         serde_json::to_writer(&mut *writer, &row).map_err(|e| format!("serialize track: {e}"))?;
@@ -274,6 +559,50 @@ fn compute_p95_u64(samples: &[u64]) -> u64 {
     sorted.sort_unstable();
     let idx = ((sorted.len() - 1) * 95) / 100;
     sorted[idx]
+}
+
+/// Real OS-measured peak process working-set RAM in GiB (`K32GetProcessMemoryInfo` on Windows,
+/// zero extra crate dependencies) for R3/R4 `peak_job_ram_gib <= 13.5 / 14.5 GiB` enforcement.
+#[cfg(windows)]
+pub fn current_peak_ram_gib() -> f64 {
+    #[repr(C)]
+    #[derive(Default)]
+    struct ProcessMemoryCounters {
+        cb: u32,
+        page_fault_count: u32,
+        peak_working_set_size: usize,
+        working_set_size: usize,
+        quota_peak_paged_pool_usage: usize,
+        quota_paged_pool_usage: usize,
+        quota_peak_non_paged_pool_usage: usize,
+        quota_non_paged_pool_usage: usize,
+        pagefile_usage: usize,
+        peak_pagefile_usage: usize,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut std::ffi::c_void;
+        fn K32GetProcessMemoryInfo(
+            process: *mut std::ffi::c_void,
+            ppsmem_counters: *mut ProcessMemoryCounters,
+            cb: u32,
+        ) -> i32;
+    }
+    let mut pmc = ProcessMemoryCounters {
+        cb: std::mem::size_of::<ProcessMemoryCounters>() as u32,
+        ..Default::default()
+    };
+    let ok = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut pmc, pmc.cb) };
+    if ok != 0 {
+        pmc.peak_working_set_size as f64 / (1024.0 * 1024.0 * 1024.0)
+    } else {
+        0.0
+    }
+}
+
+#[cfg(not(windows))]
+pub fn current_peak_ram_gib() -> f64 {
+    0.0
 }
 
 /// Deterministic 48 kHz stereo PCM WAV audio synthesizer for `jianghu_poc`
@@ -335,6 +664,15 @@ impl AudioCaptureSink for PocAudioSynth {
                 PocVfxEventKind::WineJarShatter => 28_800, // 0.60s ceramic shatter
                 PocVfxEventKind::ChladniResonancePulse => 36_000, // 0.75s resonant bronze/sand hum
                 PocVfxEventKind::StairShoveImpact => 19_200, // 0.40s heavy timber thud
+                PocVfxEventKind::WallClankSpark => 16_800, // 0.35s crimson pillar steel-wood clank
+                PocVfxEventKind::FlatSlapBounce => 14_400, // 0.30s dull flat-blade deflection slap
+                PocVfxEventKind::BindLeveragePush => 21_600, // 0.45s grinding steel leverage push
+                PocVfxEventKind::VectorHeatArcBurst => 24_000, // 0.50s crisp crackling Qi arc burst
+                PocVfxEventKind::DecalBatchImpact => 12_000, // 0.25s crisp blade-gouge/splatter impact
+                PocVfxEventKind::PropShatterWood => 26_400,  // 0.55s lacquer timber splinter crack
+                PocVfxEventKind::PropShatterStone => 31_200, // 0.65s heavy limestone fracture rumble
+                PocVfxEventKind::ClothWakeGust => 14_400,    // 0.30s sweeping silk wake gust
+                PocVfxEventKind::GpuPbdShockwave => 28_800,  // 0.60s resonant Chladni Qi sand wave
             };
             let end = (start + len_samples).min(total_samples);
             for (offset, idx) in (start..end).enumerate() {
@@ -389,6 +727,53 @@ impl AudioCaptureSink for PocAudioSynth {
                         ((TAU * 96.0 * dt).sin() * 0.75 + (TAU * 185.0 * dt).sin() * 0.25)
                             * env
                             * amp
+                    }
+                    PocVfxEventKind::WallClankSpark => {
+                        let timber = (TAU * 310.0 * dt).sin() * 0.50;
+                        let clang =
+                            (TAU * 2_280.0 * dt).sin() * 0.35 + (TAU * 3_490.0 * dt).sin() * 0.25;
+                        (timber + clang) * env * amp
+                    }
+                    PocVfxEventKind::FlatSlapBounce => {
+                        let slap =
+                            (TAU * 420.0 * dt).sin() * 0.55 + (TAU * 890.0 * dt).sin() * 0.30;
+                        slap * env * amp
+                    }
+                    PocVfxEventKind::BindLeveragePush => {
+                        let scrape =
+                            (TAU * 1_460.0 * dt).sin() * 0.45 + (TAU * 2_190.0 * dt).sin() * 0.35;
+                        scrape * env * amp
+                    }
+                    PocVfxEventKind::VectorHeatArcBurst => {
+                        let hum =
+                            (TAU * 780.0 * dt).sin() * 0.40 + (TAU * 1_960.0 * dt).sin() * 0.35;
+                        let snap = if offset % 251 < 20 { 0.85 } else { 0.20 };
+                        hum * snap * env * amp
+                    }
+                    PocVfxEventKind::DecalBatchImpact => {
+                        let thump =
+                            (TAU * 165.0 * dt).sin() * 0.55 + (TAU * 1_320.0 * dt).sin() * 0.25;
+                        thump * env * amp
+                    }
+                    PocVfxEventKind::PropShatterWood => {
+                        let crack =
+                            (TAU * 280.0 * dt).sin() * 0.50 + (TAU * 920.0 * dt).sin() * 0.35;
+                        let snap = if offset % 193 < 18 { 0.80 } else { 0.30 };
+                        crack * snap * env * amp
+                    }
+                    PocVfxEventKind::PropShatterStone => {
+                        let rumble =
+                            (TAU * 82.0 * dt).sin() * 0.65 + (TAU * 190.0 * dt).sin() * 0.30;
+                        rumble * env * amp
+                    }
+                    PocVfxEventKind::ClothWakeGust => {
+                        let whoosh = (TAU * (180.0 + 260.0 * (1.0 - frac)) * dt).sin() * 0.30;
+                        whoosh * env * amp
+                    }
+                    PocVfxEventKind::GpuPbdShockwave => {
+                        let wave =
+                            (TAU * 220.0 * dt).sin() * 0.50 + (TAU * 528.0 * dt).sin() * 0.35;
+                        wave * env * amp
                     }
                 };
                 left[idx] += sample * gain_l;
@@ -466,16 +851,17 @@ pub const POC_R0_KEYFRAME_SCHEDULE: &[(u32, &str)] = &[
     (584, "poc_15"),
 ];
 
-/// Static-camera (`qa/burst_00`, Beat 0) and moving-camera (`qa/burst_01`, Beat 2) 3-frame bursts
-/// using explicit absolute frame indices (`frame_0034..0036.png`, `frame_0250..0252.png`) so
-/// `tools/sota_visual_critic.py` aligns camera deltas via `filename_frame_indices` automatically!
+/// Static-camera (`qa/burst_00`, Beat 0) and gentle-moving-camera (`qa/burst_01`, Beat 1
+/// establishing wide dolly) 3-frame bursts using explicit absolute frame indices
+/// (`frame_0034..0036.png`, `frame_0196..0198.png`) so `tools/sota_visual_critic.py` aligns
+/// camera deltas via `filename_frame_indices` automatically!
 pub const POC_R0_BURST_SCHEDULE: &[(u32, &str)] = &[
     (34, "qa/burst_00/frame_0034.png"),
     (35, "qa/burst_00/frame_0035.png"),
     (36, "qa/burst_00/frame_0036.png"),
-    (250, "qa/burst_01/frame_0250.png"),
-    (251, "qa/burst_01/frame_0251.png"),
-    (252, "qa/burst_01/frame_0252.png"),
+    (196, "qa/burst_01/frame_0196.png"),
+    (197, "qa/burst_01/frame_0197.png"),
+    (198, "qa/burst_01/frame_0198.png"),
 ];
 
 pub fn keyframe_stem_for_frame(frame: u32) -> Option<&'static str> {

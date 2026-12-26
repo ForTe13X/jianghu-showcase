@@ -17,7 +17,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/charts/kpi-strip-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/charts/kpi-strip-light.svg">
-    <img src="docs/charts/kpi-strip-light.svg" alt="Jianghu overview: 31 playable regions across 23 Song provinces, 0.073 ms tick for 100K active residents with 66 interactive SKUs, real-time ink-wash and photoreal art modes with 260 microsecond collision, and 933 Rust tests across 6 crates" width="100%" />
+    <img src="docs/charts/kpi-strip-light.svg" alt="Jianghu overview: 31 playable regions across 23 Song provinces, 0.073 ms tick for 100K active residents with 66 interactive SKUs, 64k GPU PBD granular compute in 0.26 ms with 6 Song weapons, and 976 Rust tests across 7 crates" width="100%" />
   </picture>
 </p>
 
@@ -25,7 +25,7 @@
   <img src="docs/media/showcase-hero.gif" alt="Jianghu live gameplay reel: Qinghe street and walk-in winehouse cutaway, overland horse highway and bridge, West Lake lantern skiff, Jingdezhen workshop cutaway, and Song Empire Atlas" width="880" />
 </p>
 
-> **Public Mirror:** Active development syncs here from the primary repository. Full `1080p` gameplay reel, high-resolution stills, and proof sheet are published on [**Release `showcase-2026-12-25`**](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-25).
+> **Public Mirror:** Active development syncs here from the primary repository. Full `1080p` exploration and `64k` GPU PBD combat reels, high-resolution stills, and proof sheet are published on [**Release `showcase-2026-12-26`**](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-26).
 
 ---
 
@@ -96,10 +96,10 @@ Real-time Vulkan captures from the native Rust &amp; Bevy client — seamless wa
   </picture>
 </p>
 
-- **Continent-Scale World &amp; Song Flora:** `31` playable regions across `23` historical provinces backed by real elevation data (`5,530 m`) and 1080 CE demographics (`15.89M` households), populated with habitat-derived 6-species Northern Song trees, GPU curved multi-blade grass &amp; wildflowers, hillside forests, granite planters, and `18` walk-in city cutaways.
-- **Living Door-to-Door Society &amp; Per-Item FX:** `100,000` active residents (`20M` empire ledger) simulate in **`0.073 ms/tick`** with a unified protagonist/NPC kernel, `66` interactive SKUs (`28` commodities, `48` dishes, `16` carried props, `16` SFX, `14` VFX), home pantries, precipitation-gated umbrellas, and single-pass analytic SAT obstacle navigation.
-- **Tactile Combat, GPU VFX &amp; Dual Art Modes:** Posture-based martial arts, `60 Hz` skinned collision (`260 µs` across 64 actors, zero interpenetration), GPU RBD-VAT shatterable props, POM ground-fissure decals &amp; WPO martial slash shaders, Horizon Chase camera (`9 km` sky dome), calibrated dielectric PBR, and instant **Ink-Wash ↔ Photoreal** switching.
-- **Pure Rust &amp; Offline-First:** Deterministic integer simulation (`u64` math &amp; ordered maps), SIMD &amp; AOT-compiled rule kernels, multi-core `TaskPool` anti-flicker scheduling, WCAG 2.2 accessibility controls, and **`933`** automated Rust tests across `6` crates with zero cloud dependencies.
+- **Core3d `64k–160k` GPU PBD &amp; Physical Wuxia Combat:** Compute-driven `NeighborGrid3D` granular PBD (`65,536` grains in `1` draw / `0.26 ms` GPU / `15.6 MiB` VRAM), `192`-body AVBD destructible furniture, `4`-prop RBD-VAT shatterables, `6` sculpted Song weapons (`Jian`, `Dadao`, `Qiang`, `Tiegon`, `Tieshan`, `Shuangbi`), Dead Blending, BVH stair footing, and `6`-way optical-flow pyro running at `304+ FPS` (`1080p`).
+- **Continent-Scale World &amp; Song Flora:** `31` playable regions across `23` historical provinces backed by real elevation data (`5,530 m`) and 1080 CE demographics (`15.89M` households), populated with habitat-derived 6-species Northern Song trees, GPU curved multi-blade grass, granite planters, and `18` walk-in city cutaways.
+- **Living Door-to-Door Society &amp; Per-Item FX:** `100,000` active residents (`20M` empire ledger) simulate in **`0.073 ms/tick`** with a unified protagonist/NPC kernel, `66` interactive SKUs (`28` commodities, `48` dishes, `16` carried props, `16` SFX, `14` VFX), precipitation-gated umbrellas, and single-pass analytic SAT obstacle navigation.
+- **Pure Rust &amp; Offline-First:** Deterministic integer simulation (`u64` math &amp; ordered maps), live **Ink-Wash ↔ Photoreal** switching, SIMD &amp; AOT-compiled rule kernels, multi-core `TaskPool` scheduling, WCAG 2.2 accessibility controls, and **`976`** automated Rust tests across `7` crates with zero cloud dependencies.
 
 ---
 
@@ -121,8 +121,8 @@ Real-time Vulkan captures from the native Rust &amp; Bevy client — seamless wa
 | :--- | :--- | :--- | :--- | :--- |
 | **World Scale** | **31 seamless 3D regions across 23 provinces** + Song flora &amp; cutaways | Curated hubs | Node maps | Handcrafted zones |
 | **Living Simulation** | **100K active residents in `0.073 ms/tick`** · unified Hero = NPC kernel | Scripted crowds | Static NPCs | Scripted patrols |
-| **Visuals &amp; Physics** | **Ink-Wash ↔ Photoreal · RBD-VAT/POM VFX · `260 µs` collision** | Fixed pipeline | 2D sprites | Stamina melee |
-| **Stack** | **Native Rust + Bevy (`933` tests, `6` crates)** · deterministic · offline | Proprietary engine | Mixed | Proprietary engine |
+| **Combat &amp; GPU VFX** | **`64k` GPU PBD (`0.26 ms`), `192`-body AVBD, `6` weapons · Ink ↔ Photoreal** | Fixed pipeline | 2D sprites | Stamina melee |
+| **Stack** | **Native Rust + Bevy (`976` tests, `7` crates)** · deterministic · offline | Proprietary engine | Mixed | Proprietary engine |
 
 ---
 
@@ -134,7 +134,7 @@ Requires [Rust `1.97.1`](https://rustup.rs/) (`rust/rust-toolchain.toml`), VS C+
 # Launch the interactive Bevy client
 ./tools/bevy_dev.ps1 -Action Play -Release
 
-# Run formatting, Clippy, and all 933 Rust tests
+# Run formatting, Clippy, and all 976 Rust tests
 ./tools/bevy_dev.ps1 -Action Verify -Release
 ```
 
@@ -149,17 +149,17 @@ Requires [Rust `1.97.1`](https://rustup.rs/) (`rust/rust-toolchain.toml`), VS C+
 
 <br />
 
-![Jianghu 6-panel proof sheet showing Qinghe Long Street, mounted Wuchang Yellow Crane Pagoda approach, West Lake skiff crossing, Jingdezhen workshop cutaway, Merchant Exchange Hall cutaway, and the 23-province Song Empire Atlas](docs/media/showcase-sheet.jpg)
+![Jianghu 6-panel proof sheet showing Qinghe Long Street, mounted Wuchang Yellow Crane Pagoda approach, West Lake skiff crossing, Jingdezhen workshop cutaway, 64k GPU PBD martial combat sandbox with shattered debris, and the 23-province Song Empire Atlas](docs/media/showcase-sheet.jpg)
 
-- **Latest ([`showcase-2026-12-25`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-25)):** Synced to `933`-test Rust/Bevy build with 6-species Northern Song flora, GPU curved multi-blade grass, RBD-VAT shatter &amp; POM/WPO martial VFX shaders, `jianghu_capture`, `1080p` reel, stills, 6-panel proof sheet &amp; checksums
+- **Latest ([`showcase-2026-12-26`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-26)):** Synced to `976`-test build with Core3d `64k` GPU PBD (`0.26 ms`), `192`-body AVBD destructibles, `6` Song weapons, `1080p60` combat reel, `1080p` exploration reel, stills, 6-panel proof sheet &amp; checksums
 - **Previous Releases:**
+  [`2026-12-25`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-25) ·
   [`2026-12-24`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-24) ·
   [`2026-12-23`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-23) ·
   [`2026-12-22`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-22-m113) ·
   [`2026-12-18`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-18-m110) ·
-  [`2026-12-14`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-14-m93) ·
-  [`2026-12-13`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-13-m71)
-- **Workspace Crates:** `rust/crates/jianghu_core` · `rust/crates/jianghu_world` · `rust/crates/jianghu_sim` · `rust/crates/jianghu_client` · `rust/crates/jianghu_capture` · `rust/crates/jianghu_bench`
+  [`2026-12-14`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-14-m93)
+- **Workspace Crates:** `rust/crates/jianghu_core` · `rust/crates/jianghu_world` · `rust/crates/jianghu_sim` · `rust/crates/jianghu_client` · `rust/crates/jianghu_capture` · `rust/crates/jianghu_poc` · `rust/crates/jianghu_bench`
 - **Direct Cargo Run:** `cd rust; cargo run --release -p jianghu_client -- --repo-root .. --seed 42 --population 100000`
 
 </details>

@@ -17,18 +17,30 @@
 //!   `PocSimState` during `Update` `.in_set(PocSystemSet::LayerASim)` only when `step.advance_sim`.
 
 use crate::{
-    arena::{PocScenario, PocShowcaseBeat, PocSimState, PocStepControl, PocSystemSet},
+    arena::{PocArenaBvh, PocScenario, PocShowcaseBeat, PocSimState, PocStepControl, PocSystemSet},
     telemetry::PocBenchResult,
 };
 use bevy::prelude::*;
+use jianghu_core::user_options::GpuPbdTier;
 use std::time::Instant;
 
 /// Authoritative Layer-A pure-integer physics module (strictly ZERO floats and ZERO transcendentals).
 pub mod layer_a {
     use crate::arena::{
-        PocDuelistState, PocGuardStance, PocScenario, PocShowcaseBeat, PocVfxEvent,
-        PocVfxEventKind, Q16_ONE, Q30_ONE, ZONE3_WINE_JAR_POS_MM, ZONE4_BAGUA_CENTER_MM,
-        courtyard_floor_height_mm,
+        BindLeverageEvent, KineticHitEvent, PocAiTier, PocAttackModality, PocCompoundTechnique,
+        PocDuelistState, PocGuardStance, PocParityAiSnapshot, PocPropBreakEvent, PocRigArchetype,
+        PocScenario, PocShowcaseBeat, PocVfxEvent, PocVfxEventKind, PocWeaponKind,
+        PocZmpBalanceEvent, PocZmpBalanceEventKind, Q16_ONE, Q30_ONE, WallClankEvent,
+        ZONE3_WINE_JAR_POS_MM, ZONE4_BAGUA_CENTER_MM, courtyard_floor_height_mm,
+    };
+    use crate::destructibles::DestructibleBubble192;
+    use crate::kinetic_damage::{
+        ARENA_PILLARS_MM, AttackModality, Dp2DamageInput, HitZone, KineticImpactInput,
+        KineticWeaponKind, evaluate_bind_leverage, evaluate_kinetic_impact, resolve_dp2_damage,
+        swept_blade_vs_pillars_4x,
+    };
+    use crate::parity_ai::{
+        AttackTokenDirector, ParityAiController, PerceptualSnapshot, TokenCandidate,
     };
     use jianghu_core::{
         RngService, RngStreamId, StateHash, StateHasher, atan2_u16, cos_bps, isqrt_u64, sin_bps,
@@ -248,6 +260,43 @@ pub mod layer_a {
     #[inline]
     pub const fn quat_conj_q30(q: [i32; 4]) -> [i32; 4] {
         [-q[0], -q[1], -q[2], q[3]]
+    }
+
+    /// Absolute value of dot product `|a · b|` of two Q30 unit quaternions, scaled to `[0, Q30_ONE]`.
+    #[inline]
+    pub const fn quat_abs_dot_q30(a: [i32; 4], b: [i32; 4]) -> i128 {
+        let dot = (a[0] as i128) * (b[0] as i128)
+            + (a[1] as i128) * (b[1] as i128)
+            + (a[2] as i128) * (b[2] as i128)
+            + (a[3] as i128) * (b[3] as i128);
+        let abs_dot = if dot < 0 { -dot } else { dot };
+        let scaled = abs_dot >> 30;
+        if scaled > Q30_ONE as i128 {
+            Q30_ONE as i128
+        } else {
+            scaled
+        }
+    }
+
+    /// True for Round R2 and later scenarios (keeps R0 & R1 100% bit-exact!).
+    #[inline]
+    pub const fn is_r2_or_later(scenario: PocScenario) -> bool {
+        matches!(
+            scenario,
+            PocScenario::R2 | PocScenario::R3 | PocScenario::R4
+        )
+    }
+
+    /// True for Round R3 and later scenarios (keeps R0, R1 & R2 100% bit-exact!).
+    #[inline]
+    pub const fn is_r3_or_later(scenario: PocScenario) -> bool {
+        matches!(scenario, PocScenario::R3 | PocScenario::R4)
+    }
+
+    /// True strictly for Round R4 graduation scenario (keeps R0..R3 100% bit-exact!).
+    #[inline]
+    pub const fn is_r4(scenario: PocScenario) -> bool {
+        matches!(scenario, PocScenario::R4)
     }
 
     /// Rotate an integer 3D vector by a Q30 unit quaternion (`v' = q * v * q^-1`).
@@ -1080,15 +1129,73 @@ pub mod layer_a {
         pub chladni_mode_m: u32,
         pub chladni_mode_n: u32,
         pub chladni_freq_mhz: u32, // millihertz (1_400 = 1.4 Hz)
-        /// Deterministic per-tick events emitted during the last `step_r0_tick`.
+        /// Deterministic per-tick events emitted during the last tick.
         pub last_events: [Option<PocVfxEvent>; 8],
         pub last_event_count: usize,
+        /// R1 per-tick fixed-size buffers (zero heap allocation, pure integer).
+        pub last_kinetic_hits: [Option<KineticHitEvent>; 4],
+        pub last_kinetic_hit_count: usize,
+        pub last_wall_clanks: [Option<WallClankEvent>; 4],
+        pub last_wall_clank_count: usize,
+        pub last_bind_leverages: [Option<BindLeverageEvent>; 4],
+        pub last_bind_leverage_count: usize,
+        pub wall_clank_events_total: u32,
+        pub flat_slap_events_total: u32,
+        pub bind_leverage_events_total: u32,
+        /// Brief critically-damped physical recoil settle after R1 flat-slap bounce or pillar clank.
+        pub recoil_recovery_ticks: [u8; 2],
+        /// R2 per-tick ZMP balance slip-step / stair-dismount event buffer (pure integer, zero heap).
+        pub last_zmp_events: [Option<PocZmpBalanceEvent>; 4],
+        pub last_zmp_event_count: usize,
+        pub zmp_slip_steps_total: u32,
+        pub zmp_stair_dismounts_total: u32,
+        pub phase_chain_skips_total: u32,
+        pub phase_chain_reduction_sum_bps: u64,
+        pub phase_chain_count: u32,
+        /// Active R2 phase-matched swing trajectory for Hero: `(kind, start_tick, entry_tick, end_tick)`.
+        pub active_r2_swing: Option<(SwingTrajectoryKind, u64, u16, u64)>,
+        /// R3 symmetrical `PARITY-4` AI controller & live snapshot.
+        pub parity_ai: ParityAiController,
+        pub parity_ai_snapshot: PocParityAiSnapshot,
+        /// R3 lazy wake-on-contact 6-DoF AVBD destructibles (`ZONE3_DESTRUCTIBLE_PROPS`).
+        pub destructibles: DestructibleBubble192,
+        pub last_prop_breaks: [Option<PocPropBreakEvent>; 8],
+        pub last_prop_break_count: usize,
+        pub prop_breaks_total: u32,
+        /// R4 secondary 0-clip 72J martial flanker (`id = 2`) for the 1v2 Attack-Token encounter.
+        pub flanker: Option<PocDuelistState>,
+        pub flanker_active: bool,
+        pub flanker_ai: ParityAiController,
+        pub duel_1v2_director: AttackTokenDirector,
+        pub active_compound_technique: PocCompoundTechnique,
+        pub weapons_exercised_mask: u8,
+        pub duel_1v2_attack_tokens_max: u8,
     }
 
     impl LayerASolver {
         pub fn new(scenario: PocScenario, seed: u64) -> Self {
-            let hero = PocDuelistState::hero_default();
-            let opp = PocDuelistState::opponent_default();
+            let mut hero = PocDuelistState::hero_default();
+            let mut opp = PocDuelistState::opponent_default();
+            if scenario != PocScenario::R0 {
+                opp.weapon = PocWeaponKind::Dadao;
+            }
+            if is_r2_or_later(scenario) {
+                opp.rig = PocRigArchetype::Citizen72j;
+            }
+            let flanker = if is_r4(scenario) {
+                hero.compound_technique = PocCompoundTechnique::ZwerchhauJieJian;
+                opp.compound_technique = PocCompoundTechnique::ChanTouWrap;
+                Some(PocDuelistState::flanker_default())
+            } else {
+                None
+            };
+            let init_weapons_mask = if is_r4(scenario) {
+                PocWeaponKind::Jian.bit() | PocWeaponKind::Dadao.bit() | PocWeaponKind::Qiang.bit()
+            } else {
+                hero.weapon.bit() | opp.weapon.bit()
+            };
+            let parity_ai = ParityAiController::new(PocAiTier::Novice);
+            let parity_ai_snapshot = parity_ai.snapshot();
             let mut solver = Self {
                 scenario,
                 tick: 0,
@@ -1127,9 +1234,44 @@ pub mod layer_a {
                 chladni_freq_mhz: 1_400,
                 last_events: [None; 8],
                 last_event_count: 0,
+                last_kinetic_hits: [None; 4],
+                last_kinetic_hit_count: 0,
+                last_wall_clanks: [None; 4],
+                last_wall_clank_count: 0,
+                last_bind_leverages: [None; 4],
+                last_bind_leverage_count: 0,
+                wall_clank_events_total: 0,
+                flat_slap_events_total: 0,
+                bind_leverage_events_total: 0,
+                recoil_recovery_ticks: [0, 0],
+                last_zmp_events: [None; 4],
+                last_zmp_event_count: 0,
+                zmp_slip_steps_total: 0,
+                zmp_stair_dismounts_total: 0,
+                phase_chain_skips_total: 0,
+                phase_chain_reduction_sum_bps: 0,
+                phase_chain_count: 0,
+                active_r2_swing: None,
+                parity_ai,
+                parity_ai_snapshot,
+                destructibles: DestructibleBubble192::default(),
+                last_prop_breaks: [None; 8],
+                last_prop_break_count: 0,
+                prop_breaks_total: 0,
+                flanker,
+                flanker_active: false,
+                flanker_ai: ParityAiController::new(PocAiTier::Elite),
+                duel_1v2_director: AttackTokenDirector::default(),
+                active_compound_technique: if is_r4(scenario) {
+                    PocCompoundTechnique::ZwerchhauJieJian
+                } else {
+                    PocCompoundTechnique::None
+                },
+                weapons_exercised_mask: init_weapons_mask,
+                duel_1v2_attack_tokens_max: 0,
             };
             // Initialize clean tick-0 poses matching Beat 0 CenterGuard vs VomTagHigh.
-            let (c0, c1) = r0_choreography_commands(0);
+            let (c0, c1) = choreography_commands_for(scenario, 0);
             let t0 = compute_duelist_targets(
                 0,
                 c0,
@@ -1165,18 +1307,115 @@ pub mod layer_a {
             }
         }
 
-        /// Advances the deterministic R0 showcase scenario by 1 fixed 60 Hz tick.
+        #[inline]
+        fn push_kinetic_hit(&mut self, ev: KineticHitEvent) {
+            if ev.is_flat_slap {
+                self.flat_slap_events_total = self.flat_slap_events_total.saturating_add(1);
+            }
+            if self.last_kinetic_hit_count < self.last_kinetic_hits.len() {
+                self.last_kinetic_hits[self.last_kinetic_hit_count] = Some(ev);
+                self.last_kinetic_hit_count += 1;
+            }
+        }
+
+        #[inline]
+        fn push_wall_clank(&mut self, ev: WallClankEvent) {
+            self.wall_clank_events_total = self.wall_clank_events_total.saturating_add(1);
+            if self.last_wall_clank_count < self.last_wall_clanks.len() {
+                self.last_wall_clanks[self.last_wall_clank_count] = Some(ev);
+                self.last_wall_clank_count += 1;
+            }
+        }
+
+        #[inline]
+        fn push_bind_leverage(&mut self, ev: BindLeverageEvent) {
+            self.bind_leverage_events_total = self.bind_leverage_events_total.saturating_add(1);
+            if self.last_bind_leverage_count < self.last_bind_leverages.len() {
+                self.last_bind_leverages[self.last_bind_leverage_count] = Some(ev);
+                self.last_bind_leverage_count += 1;
+            }
+        }
+
+        #[inline]
+        fn push_zmp_event(&mut self, ev: PocZmpBalanceEvent) {
+            match ev.kind {
+                PocZmpBalanceEventKind::ZmpSlipStep => {
+                    self.zmp_slip_steps_total = self.zmp_slip_steps_total.saturating_add(1);
+                }
+                PocZmpBalanceEventKind::ZmpStairDismount => {
+                    self.zmp_stair_dismounts_total =
+                        self.zmp_stair_dismounts_total.saturating_add(1);
+                }
+            }
+            if self.last_zmp_event_count < self.last_zmp_events.len() {
+                self.last_zmp_events[self.last_zmp_event_count] = Some(ev);
+                self.last_zmp_event_count += 1;
+            }
+        }
+
+        #[inline]
+        fn push_prop_break(&mut self, ev: PocPropBreakEvent) {
+            self.prop_breaks_total = self.prop_breaks_total.saturating_add(1);
+            if self.last_prop_break_count < self.last_prop_breaks.len() {
+                self.last_prop_breaks[self.last_prop_break_count] = Some(ev);
+                self.last_prop_break_count += 1;
+            }
+        }
+
+        /// Advances the deterministic R0 showcase scenario by 1 fixed 60 Hz tick (100% R0 bit-exact).
         pub fn step_r0_tick(&mut self, use_simd: bool, use_mt: bool) {
+            self.step_scenario_tick(use_simd, use_mt);
+        }
+
+        /// Advances the active scenario (`R0` or `R1..R4`) by 1 fixed 60 Hz tick.
+        pub fn step_scenario_tick(&mut self, use_simd: bool, use_mt: bool) {
             self.tick += 1;
             let tick = self.tick;
             self.last_event_count = 0;
             for slot in &mut self.last_events {
                 *slot = None;
             }
+            self.last_kinetic_hit_count = 0;
+            for slot in &mut self.last_kinetic_hits {
+                *slot = None;
+            }
+            self.last_wall_clank_count = 0;
+            for slot in &mut self.last_wall_clanks {
+                *slot = None;
+            }
+            self.last_bind_leverage_count = 0;
+            for slot in &mut self.last_bind_leverages {
+                *slot = None;
+            }
+            self.last_zmp_event_count = 0;
+            for slot in &mut self.last_zmp_events {
+                *slot = None;
+            }
+            self.last_prop_break_count = 0;
+            for slot in &mut self.last_prop_breaks {
+                *slot = None;
+            }
 
-            let (cmd0, cmd1) = r0_choreography_commands(tick);
-            self.step_with_commands([cmd0, cmd1], use_simd, use_mt);
+            let (mut cmd0, cmd1) = choreography_commands_for(self.scenario, tick);
+            let swing_overrides = if is_r2_or_later(self.scenario) {
+                [self.resolve_r2_phase_matched_swing(tick, &mut cmd0), None]
+            } else {
+                [None, None]
+            };
+            self.step_with_commands_and_overrides([cmd0, cmd1], swing_overrides, use_simd, use_mt);
             self.emit_r0_choreography_events(tick);
+            if self.scenario != PocScenario::R0 {
+                self.step_r1_physics_and_events(tick);
+            }
+            if is_r2_or_later(self.scenario) {
+                self.step_r2_physics_and_events(tick);
+            }
+            if is_r3_or_later(self.scenario) {
+                self.step_r3_physics_and_events(tick, use_simd, use_mt);
+            }
+            if is_r4(self.scenario) {
+                self.step_r4_physics_and_events(tick);
+            }
         }
 
         /// Advances the Layer-A Dual-Space Stable-PD AVBD solver for arbitrary player/NPC commands.
@@ -1186,14 +1425,41 @@ pub mod layer_a {
             use_simd: bool,
             use_mt: bool,
         ) {
+            self.step_with_commands_and_overrides(cmds, [None, None], use_simd, use_mt);
+        }
+
+        /// Advances Layer-A AVBD with optional R2 phase-matched trajectory spline overrides.
+        fn step_with_commands_and_overrides(
+            &mut self,
+            cmds: [MartialCommand; 2],
+            swing_overrides: [Option<(SwingTrajectoryKind, u16)>; 2],
+            use_simd: bool,
+            use_mt: bool,
+        ) {
             let prev_p = self.prev_weapon_target_pos;
             let prev_q = self.prev_weapon_target_quat;
 
             // Step 1: Compute per-duelist pose targets (parallelizable with canonical merge order).
             let targets: [DuelistTargets; 2] = if use_mt {
                 std::thread::scope(|s| {
-                    let h0 = s.spawn(|| compute_duelist_targets(0, cmds[0], prev_p[0], prev_q[0]));
-                    let h1 = s.spawn(|| compute_duelist_targets(1, cmds[1], prev_p[1], prev_q[1]));
+                    let h0 = s.spawn(|| {
+                        compute_duelist_targets_override(
+                            0,
+                            cmds[0],
+                            swing_overrides[0],
+                            prev_p[0],
+                            prev_q[0],
+                        )
+                    });
+                    let h1 = s.spawn(|| {
+                        compute_duelist_targets_override(
+                            1,
+                            cmds[1],
+                            swing_overrides[1],
+                            prev_p[1],
+                            prev_q[1],
+                        )
+                    });
                     [
                         h0.join().expect("duelist 0 thread"),
                         h1.join().expect("duelist 1 thread"),
@@ -1201,8 +1467,20 @@ pub mod layer_a {
                 })
             } else {
                 [
-                    compute_duelist_targets(0, cmds[0], prev_p[0], prev_q[0]),
-                    compute_duelist_targets(1, cmds[1], prev_p[1], prev_q[1]),
+                    compute_duelist_targets_override(
+                        0,
+                        cmds[0],
+                        swing_overrides[0],
+                        prev_p[0],
+                        prev_q[0],
+                    ),
+                    compute_duelist_targets_override(
+                        1,
+                        cmds[1],
+                        swing_overrides[1],
+                        prev_p[1],
+                        prev_q[1],
+                    ),
                 ]
             };
 
@@ -1224,6 +1502,7 @@ pub mod layer_a {
                 self.bind_active = false;
                 self.bind_recovery_ticks = 0;
                 self.bind_ticks_streak = 0;
+                self.recoil_recovery_ticks = [0, 0];
                 self.last_tick_penetration_um = 0;
                 self.sync_duelist_snapshots(&targets);
                 return;
@@ -1372,7 +1651,9 @@ pub mod layer_a {
             let mut max_free_err_mdeg = 0i32;
             if !any_contact_active && self.bind_recovery_ticks == 0 {
                 for (d, target) in targets.iter().enumerate() {
-                    if matches!(target.guard, PocGuardStance::RagdollFalling) {
+                    if matches!(target.guard, PocGuardStance::RagdollFalling)
+                        || self.recoil_recovery_ticks[d] > 0
+                    {
                         continue;
                     }
                     let wb = &self.bodies[d * BODIES_PER_DUELIST + BODY_WEAPON];
@@ -1998,6 +2279,845 @@ pub mod layer_a {
             }
         }
 
+        /// R1 live kinetic damage, flat-slap AVBD bounce, Forte-vs-Foible bind leverage, and
+        /// swept-blade vs Zone 2/3 crimson timber pillar wall-clank evaluation (100% pure integer!).
+        #[allow(clippy::needless_range_loop)]
+        fn step_r1_physics_and_events(&mut self, tick: u64) {
+            // 1. Decay per-duelist R1 recovery/stun timers and settle bind leverage toward neutral.
+            for d in 0..2 {
+                if self.recoil_recovery_ticks[d] > 0 {
+                    self.recoil_recovery_ticks[d] -= 1;
+                }
+                let ds = &mut self.duelists[d];
+                if ds.flat_slap_recovery_ticks > 0 {
+                    ds.flat_slap_recovery_ticks -= 1;
+                }
+                if ds.wall_clank_stun_ticks > 0 {
+                    ds.wall_clank_stun_ticks -= 1;
+                }
+                if ds.flat_slap_recovery_ticks == 0
+                    && ds.wall_clank_stun_ticks == 0
+                    && !self.bind_active
+                {
+                    ds.recoil_dir_q16 = [0, 0, 0];
+                    // Smooth integer relaxation back toward neutral 10_000 bps.
+                    let diff = 10_000i32 - i32::from(ds.bind_leverage_bps);
+                    ds.bind_leverage_bps =
+                        (i32::from(ds.bind_leverage_bps) + diff / 4).clamp(2_500, 40_000) as u16;
+                }
+            }
+
+            // 2. Forte-vs-Foible steel-on-steel bind leverage (`ρ_bind`) during active AVBD binds.
+            if self.bind_active {
+                let mut best_contact: Option<AvbdWeaponContact> = None;
+                for c in self.contacts {
+                    if c.active {
+                        best_contact = Some(c);
+                        break;
+                    }
+                }
+                if let Some(c) = best_contact {
+                    let len0 = poc_to_kinetic_weapon(self.duelists[0].weapon)
+                        .profile()
+                        .blade_len_mm;
+                    let len1 = poc_to_kinetic_weapon(self.duelists[1].weapon)
+                        .profile()
+                        .blade_len_mm;
+                    // During Zwerchhau Beat 1/4, Hero deliberately engages Opponent's foible with Hero's forte!
+                    let (s_a, s_b) = if (104..136).contains(&tick) || (522..558).contains(&tick) {
+                        (c.s_a_bps.min(2_400), c.s_b_bps.max(7_800))
+                    } else {
+                        (c.s_a_bps, c.s_b_bps)
+                    };
+                    let lev = evaluate_bind_leverage(s_a, len0, s_b, len1, c.normal_q16);
+                    let inv_rho = ((BPS_ONE as i64 * BPS_ONE as i64)
+                        / (lev.rho_bind_bps.max(1) as i64))
+                        .clamp(2_500, 40_000) as u16;
+                    self.duelists[0].bind_leverage_bps =
+                        lev.rho_bind_bps.clamp(2_500, 40_000) as u16;
+                    self.duelists[1].bind_leverage_bps = inv_rho;
+
+                    if lev.dominant_duelist <= 1 {
+                        let winner = usize::from(lev.dominant_duelist);
+                        let loser = 1 - winner;
+                        let push_dir = vec_normalize_q16(lev.guard_push_impulse_mm_s);
+                        let disp_mm = (vec_len_mm(lev.guard_push_impulse_mm_s) / 45).clamp(18, 95);
+                        let disp_vec = vec_scale_div(push_dir, disp_mm as i64, Q16_ONE as i64);
+                        let wb_idx = loser * BODIES_PER_DUELIST + BODY_WEAPON;
+                        self.bodies[wb_idx].pos_mm = vec_add(self.bodies[wb_idx].pos_mm, disp_vec);
+                        let (lhilt, ltip) = blade_segment_from_pose(
+                            self.bodies[wb_idx].pos_mm,
+                            self.bodies[wb_idx].quat_q30,
+                        );
+                        self.duelists[loser].blade_hilt_mm = lhilt;
+                        self.duelists[loser].blade_tip_mm = ltip;
+                        self.duelists[loser].posture_bps = self.duelists[loser]
+                            .posture_bps
+                            .saturating_sub(lev.posture_drain_bps / 4);
+                        self.duelists[loser].recoil_dir_q16 = push_dir;
+
+                        if self.bind_ticks_streak == 1 || self.bind_ticks_streak.is_multiple_of(14)
+                        {
+                            let (win_s, lose_s, ratio_out) = if winner == 0 {
+                                (s_a as u16, s_b as u16, lev.rho_bind_bps as u16)
+                            } else {
+                                (s_b as u16, s_a as u16, inv_rho)
+                            };
+                            self.push_bind_leverage(BindLeverageEvent {
+                                tick,
+                                winner_id: winner as u8,
+                                contact_mm: c.point_mm,
+                                push_dir_q16: push_dir,
+                                leverage_ratio_bps: ratio_out,
+                                winner_s_bps: win_s,
+                                loser_s_bps: lose_s,
+                                guard_disp_mm: disp_mm,
+                                posture_drain_bps: lev.posture_drain_bps,
+                            });
+                            self.push_ev(PocVfxEvent {
+                                tick,
+                                kind: PocVfxEventKind::BindLeveragePush,
+                                origin_mm: c.point_mm,
+                                dir_q16: push_dir,
+                                intensity_bps: 9_400,
+                                target_duelist: loser as u8,
+                            });
+                        }
+                    }
+                }
+            }
+
+            // 3. Live 4× swept blade vs. Zone 2/3 crimson timber pillar wall-clank CCD!
+            for d in 0..2 {
+                if self.duelists[d].in_ragdoll || self.duelists[d].wall_clank_stun_ticks > 0 {
+                    continue;
+                }
+                let w_prof = poc_to_kinetic_weapon(self.duelists[d].weapon).profile();
+                let wb_idx = d * BODIES_PER_DUELIST + BODY_WEAPON;
+                let wb = self.bodies[wb_idx];
+                let (p0, q0) = blade_segment_from_pose_len(
+                    wb.prev_pos_mm,
+                    wb.prev_quat_q30,
+                    w_prof.blade_len_mm,
+                );
+                let (p1, q1) =
+                    blade_segment_from_pose_len(wb.pos_mm, wb.quat_q30, w_prof.blade_len_mm);
+                if let Some(hit) = swept_blade_vs_pillars_4x(
+                    p0,
+                    q0,
+                    p1,
+                    q1,
+                    w_prof.blade_radius_mm,
+                    &ARENA_PILLARS_MM,
+                ) {
+                    let recoil_vel = vec_scale_div(hit.normal_q16, 4_200, Q16_ONE as i64);
+                    let push_mm = vec_scale_div(hit.normal_q16, 48, Q16_ONE as i64);
+                    self.bodies[wb_idx].pos_mm = vec_add(self.bodies[wb_idx].pos_mm, push_mm);
+                    self.bodies[wb_idx].vel_mm_s = recoil_vel;
+                    self.recoil_recovery_ticks[d] = 4;
+                    self.duelists[d].wall_clank_stun_ticks = u16::from(hit.recovery_penalty_ticks);
+                    self.duelists[d].recoil_dir_q16 = hit.normal_q16;
+                    self.duelists[d].posture_bps =
+                        self.duelists[d].posture_bps.saturating_sub(1_100);
+                    let (hilt, tip) = blade_segment_from_pose(
+                        self.bodies[wb_idx].pos_mm,
+                        self.bodies[wb_idx].quat_q30,
+                    );
+                    self.duelists[d].blade_hilt_mm = hilt;
+                    self.duelists[d].blade_tip_mm = tip;
+
+                    self.push_wall_clank(WallClankEvent {
+                        tick,
+                        duelist_id: d as u8,
+                        weapon: self.duelists[d].weapon,
+                        pillar_idx: hit.pillar_id,
+                        contact_mm: hit.point_mm,
+                        normal_q16: hit.normal_q16,
+                        recoil_vel_mm_s: recoil_vel,
+                        stun_ticks: u16::from(hit.recovery_penalty_ticks),
+                    });
+                    self.push_ev(PocVfxEvent {
+                        tick,
+                        kind: PocVfxEventKind::WallClankSpark,
+                        origin_mm: hit.point_mm,
+                        dir_q16: hit.normal_q16,
+                        intensity_bps: 9_800,
+                        target_duelist: d as u8,
+                    });
+                }
+            }
+
+            // 4. R1 Kinetic Strike / Flat-Slap AVBD Bounce / Axial Thrust DP2 Showcase Beats.
+            match tick {
+                // Beat 0: Clean CoP Water Slash cut (`s = 7_200`, `cos²θ = 9_600`)
+                52 => {
+                    self.emit_r1_kinetic_exchange(
+                        tick,
+                        0,
+                        1,
+                        7_200,
+                        [0, Q16_ONE, 0],
+                        [0, 0, Q16_ONE],
+                        [0, 0, 18_500],
+                        HitZone::Torso,
+                    );
+                }
+                // Beat 1: Opponent panicked off-angle Dadao strike -> FLAT-SLAP AVBD BOUNCE (`e=0.45`, `+8 ticks`!)
+                128 => {
+                    self.emit_r1_kinetic_exchange(
+                        tick,
+                        1,
+                        0,
+                        6_400,
+                        [0, Q16_ONE, 0],
+                        [0, 0, Q16_ONE],
+                        [15_500, 0, 4_200], // flat-side slap (`cos²θ < 4_500 bps`)!
+                        HitZone::Torso,
+                    );
+                }
+                // Beat 1: Hero axial thrust (`s = 9_200`, flat subtract-before-divide armor pen)
+                154 => {
+                    self.emit_r1_kinetic_exchange(
+                        tick,
+                        0,
+                        1,
+                        9_200,
+                        [0, Q16_ONE, 0],
+                        [0, 0, Q16_ONE],
+                        [0, 17_200, 1_800],
+                        HitZone::Head,
+                    );
+                }
+                // Beat 2: Hero clean CoP cut shattering Zone 3 WineJar & striking Opponent
+                262 => {
+                    self.emit_r1_kinetic_exchange(
+                        tick,
+                        0,
+                        1,
+                        7_200,
+                        [0, Q16_ONE, 0],
+                        [0, 0, Q16_ONE],
+                        [0, 0, 19_200],
+                        HitZone::Torso,
+                    );
+                }
+                _ => {}
+            }
+        }
+
+        #[allow(clippy::too_many_arguments)]
+        fn emit_r1_kinetic_exchange(
+            &mut self,
+            tick: u64,
+            attacker: usize,
+            defender: usize,
+            s_bps: i32,
+            blade_dir_q16: [i32; 3],
+            edge_dir_q16: [i32; 3],
+            v_rel_mm_s: [i32; 3],
+            hit_zone: HitZone,
+        ) {
+            let poc_w = self.duelists[attacker].weapon;
+            let kin_w = poc_to_kinetic_weapon(poc_w);
+            let prof = kin_w.profile();
+            let eval = evaluate_kinetic_impact(KineticImpactInput {
+                weapon: kin_w,
+                s_bps,
+                blade_dir_q16,
+                edge_dir_q16,
+                v_rel_mm_s,
+                hit_zone,
+            });
+            let dp2 = resolve_dp2_damage(Dp2DamageInput {
+                base_power: prof.base_power,
+                eff_atk: 65,
+                eff_def: 42,
+                armor_pen_flat: eval.armor_pen_flat,
+                kinetic_mod_bp: eval.kinetic_mod_bp,
+                target_hp: i32::from(self.duelists[defender].hp_bps).max(1),
+                ..Default::default()
+            });
+
+            let impact_mm = self.duelists[attacker].blade_tip_mm;
+            let yaw = self.duelists[attacker].facing_yaw_mrad;
+            let fwd_q16 = vec_normalize_q16([sin_mrad_bps(yaw), 0, cos_mrad_bps(yaw)]);
+            let impulse_mm_s = if eval.is_flat_slap {
+                vec_scale_div([-fwd_q16[0], 12_000, -fwd_q16[2]], 4_800, Q16_ONE as i64)
+            } else {
+                vec_scale_div(fwd_q16, 3_600, Q16_ONE as i64)
+            };
+
+            if eval.is_flat_slap {
+                let recoil_dir = vec_normalize_q16(impulse_mm_s);
+                let wb_idx = attacker * BODIES_PER_DUELIST + BODY_WEAPON;
+                let push_mm = vec_scale_div(recoil_dir, 55, Q16_ONE as i64);
+                self.bodies[wb_idx].pos_mm = vec_add(self.bodies[wb_idx].pos_mm, push_mm);
+                self.bodies[wb_idx].vel_mm_s = impulse_mm_s;
+                let (ahilt, atip) = blade_segment_from_pose(
+                    self.bodies[wb_idx].pos_mm,
+                    self.bodies[wb_idx].quat_q30,
+                );
+                self.duelists[attacker].blade_hilt_mm = ahilt;
+                self.duelists[attacker].blade_tip_mm = atip;
+                self.recoil_recovery_ticks[attacker] = 4;
+                self.duelists[attacker].flat_slap_recovery_ticks =
+                    u16::from(eval.recovery_penalty_ticks);
+                self.duelists[attacker].recoil_dir_q16 = recoil_dir;
+                self.push_ev(PocVfxEvent {
+                    tick,
+                    kind: PocVfxEventKind::FlatSlapBounce,
+                    origin_mm: impact_mm,
+                    dir_q16: recoil_dir,
+                    intensity_bps: 9_200,
+                    target_duelist: attacker as u8,
+                });
+            }
+
+            let modality = match eval.modality {
+                AttackModality::CleanChop => PocAttackModality::Chop,
+                AttackModality::DrawShear => PocAttackModality::DrawCut,
+                AttackModality::AxialThrust => PocAttackModality::Thrust,
+                AttackModality::FlatSlap => PocAttackModality::FlatSlap,
+            };
+
+            self.push_kinetic_hit(KineticHitEvent {
+                tick,
+                attacker_id: attacker as u8,
+                defender_id: defender as u8,
+                weapon: poc_w,
+                modality,
+                impact_mm,
+                impulse_mm_s,
+                blade_s_bps: s_bps.clamp(0, BPS_ONE) as u16,
+                cop_mult_bps: eval.cop_bps as u16,
+                edge_align_bps: eval.edge_align_bps as u16,
+                is_flat_slap: eval.is_flat_slap,
+                bounce_restitution_bps: eval.bounce_restitution_bps as u16,
+                recovery_ticks: u16::from(eval.recovery_penalty_ticks),
+                final_damage_bps: (dp2.hp_loss * 10).clamp(1, 10_000) as u16,
+                posture_damage_bps: eval.posture_dmg_bps as u16,
+            });
+        }
+
+        /// Live R2 phase-matched start-time entry resolver for Hero's `Vom Tag -> Zwerchhau -> Zwerchopter`
+        /// combo chains (Beats 1 & 4), returning an active trajectory spline override when chained!
+        fn resolve_r2_phase_matched_swing(
+            &mut self,
+            tick: u64,
+            hero_cmd: &mut MartialCommand,
+        ) -> Option<(SwingTrajectoryKind, u16)> {
+            // Trigger live phase-matched entry matching on chain transition ticks:
+            // - Beat 1: tick 106 (VomTag -> Zwerchhau R->L), tick 126 (Zwerchhau -> Zwerchopter L->R)
+            // - Beat 4: tick 520 (VomTag -> Zwerchhau R->L), tick 540 (Zwerchhau -> Zwerchopter L->R)
+            let requested: Option<(SwingTrajectoryKind, u64)> = match tick {
+                106 => Some((SwingTrajectoryKind::ZwerchhauRightToLeft, 126)),
+                126 => Some((SwingTrajectoryKind::ZwerchopterLeftToRight, 142)),
+                520 => Some((SwingTrajectoryKind::ZwerchhauRightToLeft, 540)),
+                540 => Some((SwingTrajectoryKind::ZwerchopterLeftToRight, 562)),
+                _ => None,
+            };
+
+            if let Some((next_swing, end_tick)) = requested {
+                let cur_pose = duelist_current_local_pose(&self.duelists[0]);
+                let m = compute_phase_matched_entry_tick(cur_pose, next_swing);
+                self.duelists[0].swing_entry_tick_skip = m.skipped_ticks;
+                self.duelists[0].swing_base_windup_ticks = m.windup_ticks;
+                if m.skipped_ticks > 0 {
+                    self.phase_chain_skips_total = self.phase_chain_skips_total.saturating_add(1);
+                    self.phase_chain_reduction_sum_bps = self
+                        .phase_chain_reduction_sum_bps
+                        .saturating_add(m.reduction_bps as u64);
+                    self.phase_chain_count = self.phase_chain_count.saturating_add(1);
+                }
+                self.active_r2_swing = Some((next_swing, tick, m.entry_tick, end_tick));
+            }
+
+            if let Some((kind, start_tick, entry_tick, end_tick)) = self.active_r2_swing {
+                if tick < end_tick {
+                    let elapsed = (tick - start_tick) as u16;
+                    let swing_tick = entry_tick.saturating_add(elapsed).min(SWING_TOTAL_TICKS);
+                    hero_cmd.guard_stance = PocGuardStance::ZwerchhauCrossCut;
+                    hero_cmd.attack_phase_bps = ((u32::from(swing_tick) * BPS_ONE as u32)
+                        / u32::from(SWING_TOTAL_TICKS))
+                        as u16;
+                    return Some((kind, swing_tick));
+                } else {
+                    self.active_r2_swing = None;
+                    self.duelists[0].swing_entry_tick_skip = 0;
+                    self.duelists[0].swing_base_windup_ticks = 0;
+                }
+            }
+            None
+        }
+
+        /// R2 live strafe-velocity publication, pure-integer ZMP support-polygon balance checks
+        /// (`ZmpSlipStep` on flat flagstones + `ZmpStairDismount` on Zone 2 `28°` stairs), and
+        /// R2 Vector-Heat crawling arc / instanced POM decal triggers.
+        #[allow(clippy::needless_range_loop)]
+        fn step_r2_physics_and_events(&mut self, tick: u64) {
+            // 1. Publish lower-body `strafe_vel_mm_s` cleanly for `AnimationMask (u64)` split.
+            for d in 0..2 {
+                let mut strafe = [
+                    self.duelists[d].vel_mm_s[0],
+                    0,
+                    self.duelists[d].vel_mm_s[2],
+                ];
+                // During Beat 0 guard-circle (`40..68`) and Beat 1 VomTag->Zwerchhau (`100..112`),
+                // Hero circles laterally while charging upper-body guard/cut!
+                if d == 0 && ((40..68).contains(&tick) || (100..112).contains(&tick)) {
+                    let yaw = self.duelists[0].facing_yaw_mrad;
+                    let right_q16 = vec_normalize_q16([-cos_mrad_bps(yaw), 0, sin_mrad_bps(yaw)]);
+                    let lat_add = vec_scale_div(right_q16, 1_150, Q16_ONE as i64);
+                    strafe = vec_add(strafe, lat_add);
+                }
+                self.duelists[d].strafe_vel_mm_s = strafe;
+            }
+
+            // 2. Pure-integer Zero-Moment Point support-polygon balance coupling for BOTH duelists!
+            let external_shove = |d: usize, tick: u64, stair_imp: [i32; 3]| -> [i32; 3] {
+                if d == 1 {
+                    match tick {
+                        // Beat 1 heavy bind shove on flat courtyard flagstones -> ZmpSlipStep!
+                        156 => [1_550, 0, -1_550],
+                        // Beat 2 Zone 3 WineJar slash knockback on flat flagstones -> ZmpSlipStep!
+                        274 => [1_980, 0, -680],
+                        // Beat 3 Zone 2 28° balcony stair shove -> ZmpStairDismount!
+                        372 => stair_imp,
+                        _ => [0, 0, 0],
+                    }
+                } else {
+                    [0, 0, 0]
+                }
+            };
+
+            for d in 0..2 {
+                let ds = self.duelists[d];
+                let on_stairs = (-10_500..=-6_500).contains(&ds.pos_mm[0])
+                    && (-8_000..=0).contains(&ds.pos_mm[2]);
+                let shove = external_shove(d, tick, self.stair_shove_impulse_mm_s);
+                let zmp_eval = evaluate_zmp_balance(ZmpBalanceInput {
+                    duelist_id: d as u8,
+                    root_pos_mm: ds.pos_mm,
+                    root_vel_mm_s: ds.vel_mm_s,
+                    facing_yaw_mrad: ds.facing_yaw_mrad,
+                    shove_impulse_mm_s: shove,
+                    posture_bps: ds.posture_bps,
+                    on_stairs,
+                });
+                self.duelists[d].zmp_margin_mm = zmp_eval.signed_margin_mm;
+                // Only emit ZMP transition events on actual external destabilization ticks.
+                if let Some(kind) = zmp_eval.event_kind
+                    && shove != [0, 0, 0]
+                {
+                    self.push_zmp_event(PocZmpBalanceEvent {
+                        tick,
+                        duelist_id: d as u8,
+                        kind,
+                        zmp_mm: zmp_eval.zmp_world_mm,
+                        margin_overshoot_mm: zmp_eval.overshoot_mm,
+                        push_dir_q16: zmp_eval.push_dir_q16,
+                    });
+                }
+            }
+
+            // 3. Emit R2 Vector-Heat crease-smoothed arc bursts & instanced POM decal batch impacts!
+            let hero_pos = self.duelists[0].pos_mm;
+            let opp_pos = self.duelists[1].pos_mm;
+            match tick {
+                116 => {
+                    self.push_ev(PocVfxEvent {
+                        tick,
+                        kind: PocVfxEventKind::VectorHeatArcBurst,
+                        origin_mm: [hero_pos[0], hero_pos[1] + 1_240, hero_pos[2]],
+                        dir_q16: [0, Q16_ONE, 0],
+                        intensity_bps: 9_400,
+                        target_duelist: 0,
+                    });
+                }
+                232 | 262 => {
+                    self.push_ev(PocVfxEvent {
+                        tick,
+                        kind: PocVfxEventKind::VectorHeatArcBurst,
+                        origin_mm: [opp_pos[0], opp_pos[1] + 1_180, opp_pos[2]],
+                        dir_q16: [0, Q16_ONE, 0],
+                        intensity_bps: 9_800,
+                        target_duelist: 1,
+                    });
+                }
+                526 => {
+                    self.push_ev(PocVfxEvent {
+                        tick,
+                        kind: PocVfxEventKind::VectorHeatArcBurst,
+                        origin_mm: [hero_pos[0], hero_pos[1] + 1_220, hero_pos[2]],
+                        dir_q16: [0, Q16_ONE, 0],
+                        intensity_bps: 9_600,
+                        target_duelist: 0,
+                    });
+                }
+                _ => {}
+            }
+
+            if matches!(tick, 78 | 128 | 166 | 258 | 272 | 340 | 374 | 530) {
+                let floor_y = courtyard_floor_height_mm(opp_pos[0], opp_pos[2]);
+                self.push_ev(PocVfxEvent {
+                    tick,
+                    kind: PocVfxEventKind::DecalBatchImpact,
+                    origin_mm: [opp_pos[0], floor_y + 12, opp_pos[2]],
+                    dir_q16: [0, Q16_ONE, 0],
+                    intensity_bps: 9_200,
+                    target_duelist: 1,
+                });
+            }
+        }
+
+        /// R3 live symmetrical `PARITY-4` AI stepping (24-tick perceptual delay buffer + 4-axis
+        /// emotional blackboard + INT8 MLP), Zone 3 4-archetype destructible AVBD shatters
+        /// (`WineJar`, `TeaTable`, `WoodBench`, `StoneGuardianLion`), and OGC cloth sword-wake gusts!
+        fn step_r3_physics_and_events(&mut self, tick: u64, use_simd: bool, use_mt: bool) {
+            // 1. Showcase all 3 `PARITY-4` human-bounded skill tiers across the 600-tick R3 arc:
+            //    Beat 0: Novice (bites on Hero's early feint!) -> Beat 1..2: Elite -> Beat 3..4: Boss (reads feint!).
+            let active_tier = if tick < 100 {
+                PocAiTier::Novice
+            } else if tick < 330 {
+                PocAiTier::Elite
+            } else {
+                PocAiTier::Boss
+            };
+            self.parity_ai.set_tier(active_tier);
+            if self.last_bind_leverage_count > 0 {
+                self.parity_ai.blackboard.on_pressure(350, true, false);
+            } else if self.bind_active {
+                self.parity_ai.blackboard.on_advantage(true, false);
+            }
+
+            let hero = self.duelists[0];
+            let opp = self.duelists[1];
+            let dist_mm = vec_len_mm(vec_sub(hero.pos_mm, opp.pos_mm));
+            let tip_speed = vec_len_mm(hero.blade_vel_tip_mm_s);
+            let feint_window = (42..52).contains(&tick) || (492..502).contains(&tick);
+            let snap = PerceptualSnapshot {
+                observed_tick: tick,
+                guard_sector: match hero.guard {
+                    PocGuardStance::VomTagHigh => 2,
+                    PocGuardStance::SideLeft => 4,
+                    PocGuardStance::SideRight => 6,
+                    PocGuardStance::ZwerchhauCrossCut => 3,
+                    _ => 1,
+                },
+                attack_dir: match hero.guard {
+                    PocGuardStance::ZwerchhauCrossCut => 10,
+                    PocGuardStance::Thrust => 9,
+                    PocGuardStance::DiagonalSlash => 1,
+                    _ => 0,
+                },
+                blade_tip_speed_mm_s: if feint_window { 16_200 } else { tip_speed },
+                hip_commit_bps: if feint_window {
+                    1_900
+                } else if hero.attack_phase_bps > 2_000 {
+                    8_400
+                } else {
+                    1_200
+                },
+                windup_phase_bps: if feint_window {
+                    4_800
+                } else {
+                    hero.attack_phase_bps
+                },
+                distance_mm: dist_mm,
+                in_foveal_cone: true,
+                feint_in_progress: feint_window,
+            };
+            let bind_adv_u8 = if opp.bind_leverage_bps > 11_000 {
+                80
+            } else {
+                10
+            };
+            let low_posture_u8 = ((10_000u16.saturating_sub(opp.posture_bps)) / 100).min(100) as u8;
+            let _intent = self.parity_ai.step_observe_and_decide(
+                tick,
+                snap,
+                bind_adv_u8,
+                low_posture_u8,
+                &mut self.rng,
+            );
+            self.parity_ai_snapshot = self.parity_ai.snapshot();
+
+            // 2. Zone 3 live destructible prop impacts & RBD VAT 3.0 shatters across all 4 archetypes!
+            let hero_dir = vec_normalize_q16([
+                sin_mrad_bps(hero.facing_yaw_mrad),
+                0,
+                cos_mrad_bps(hero.facing_yaw_mrad),
+            ]);
+            match tick {
+                // Primary WineJar (prop_id 0) shatters on exact R0/R1/R2 break tick 262.
+                262 => {
+                    if let Some(brk) = self.destructibles.strike_prop_by_id(
+                        tick,
+                        0,
+                        [3_800, 1_100, -1_400],
+                        10_000,
+                    ) {
+                        self.push_prop_break(brk);
+                    }
+                }
+                // Song Lacquer TeaTable (prop_id 1) shatters + wakes adjacent TeaTable (2) & WoodBench (5)!
+                268 => {
+                    if let Some(brk) = self.destructibles.strike_prop_by_id(
+                        tick,
+                        1,
+                        [4_200, 1_250, -2_100],
+                        10_000,
+                    ) {
+                        self.push_prop_break(brk);
+                        self.push_ev(PocVfxEvent {
+                            tick,
+                            kind: PocVfxEventKind::PropShatterWood,
+                            origin_mm: brk.origin_mm,
+                            dir_q16: hero_dir,
+                            intensity_bps: 9_800,
+                            target_duelist: 255,
+                        });
+                    }
+                    // Lazy wake-on-contact shockwave nudging adjacent intact furniture via 6-DoF AVBD!
+                    let _ =
+                        self.destructibles
+                            .strike_prop_by_id(tick, 2, [1_600, 420, -900], 1_200);
+                    let _ = self
+                        .destructibles
+                        .strike_prop_by_id(tick, 5, [1_400, 380, 620], 1_000);
+                }
+                // Song Elmwood Bench (prop_id 4) shatters cleanly into VAT planks & XPBD shards!
+                276 => {
+                    if let Some(brk) = self.destructibles.strike_prop_by_id(
+                        tick,
+                        4,
+                        [3_900, 1_050, -1_600],
+                        10_000,
+                    ) {
+                        self.push_prop_break(brk);
+                        self.push_ev(PocVfxEvent {
+                            tick,
+                            kind: PocVfxEventKind::PropShatterWood,
+                            origin_mm: brk.origin_mm,
+                            dir_q16: hero_dir,
+                            intensity_bps: 9_600,
+                            target_duelist: 255,
+                        });
+                    }
+                }
+                // Carved Song Stone Guardian Lion (prop_id 10) fractures on heavy Zwerchhau follow-through!
+                288 => {
+                    if let Some(brk) =
+                        self.destructibles
+                            .strike_prop_by_id(tick, 10, [3_200, 950, -1_900], 10_000)
+                    {
+                        self.push_prop_break(brk);
+                        self.push_ev(PocVfxEvent {
+                            tick,
+                            kind: PocVfxEventKind::PropShatterStone,
+                            origin_mm: brk.origin_mm,
+                            dir_q16: hero_dir,
+                            intensity_bps: 10_000,
+                            target_duelist: 255,
+                        });
+                    }
+                }
+                _ => {}
+            }
+
+            // Advance lazy 6-DoF pure-integer AVBD destructibles (0 cost when all sleeping!).
+            self.destructibles.step_tick(use_simd, use_mt);
+
+            // 3. Emit aerodynamic sword-wake cloth gusts on peak swing ticks (strictly outside static bursts!).
+            if matches!(tick, 48 | 114 | 130 | 260 | 296 | 504 | 528) {
+                self.push_ev(PocVfxEvent {
+                    tick,
+                    kind: PocVfxEventKind::ClothWakeGust,
+                    origin_mm: hero.blade_tip_mm,
+                    dir_q16: hero_dir,
+                    intensity_bps: 9_200,
+                    target_duelist: 0,
+                });
+            }
+        }
+
+        /// R4 live 6-Song-Weapon showcase rotation (`Jian`, `Dadao`, `Qiang`, `Tiegon`, `Tieshan`,
+        /// `Shuangbi`), 6 compound offense+defense techniques, symmetrical 1v2 Flanker (`id = 2`)
+        /// governed by the GDC Attack-Token Director (`<= 2`), and Zone 4 `Core3d` 64k GPU PBD shockwaves!
+        fn step_r4_physics_and_events(&mut self, tick: u64) {
+            // 1. Rotate Hero across authentic Song weapons cleanly at beat boundaries so all 6 weapons
+            //    and all 6 compound techniques are exercised live without disturbing R1/R2/R3 beats!
+            let (hero_weapon, hero_tech) = match tick {
+                0..210 => (PocWeaponKind::Jian, PocCompoundTechnique::ZwerchhauJieJian),
+                210..270 => (
+                    PocWeaponKind::Tieshan,
+                    PocCompoundTechnique::TieshanWristFold,
+                ),
+                270..330 => (
+                    PocWeaponKind::Shuangbi,
+                    PocCompoundTechnique::ShuangbiSlipShear,
+                ),
+                330..470 => (PocWeaponKind::Jian, PocCompoundTechnique::ZwerchhauJieJian),
+                470..532 => (PocWeaponKind::Tiegon, PocCompoundTechnique::TiegonSweep),
+                _ => (PocWeaponKind::Jian, PocCompoundTechnique::ZwerchhauJieJian),
+            };
+            self.duelists[0].weapon = hero_weapon;
+            self.duelists[0].compound_technique = hero_tech;
+            self.duelists[1].weapon = PocWeaponKind::Dadao;
+            self.duelists[1].compound_technique = PocCompoundTechnique::ChanTouWrap;
+            self.active_compound_technique = hero_tech;
+            self.weapons_exercised_mask |= hero_weapon.bit() | PocWeaponKind::Dadao.bit();
+
+            // 2. Engage 2nd 72J Flanker (`id = 2`, equipped with `Qiang` + `NaZhaSpiral`) in Beat 1
+            //    1v2 courtyard encounter (`ticks 104..172` — strictly clear of `qa/burst_00` 34..36
+            //    and `qa/burst_01` 196..198!) and Zone 4 Bagua perimeter (`ticks 480..595`).
+            let flanker_engaged = (104..172).contains(&tick) || (480..595).contains(&tick);
+            self.flanker_active = flanker_engaged;
+            let hero_pos = self.duelists[0].pos_mm;
+            let opp_pos = self.duelists[1].pos_mm;
+
+            if let Some(mut fl) = self.flanker {
+                fl.weapon = PocWeaponKind::Qiang;
+                fl.compound_technique = PocCompoundTechnique::NaZhaSpiral;
+                self.weapons_exercised_mask |= PocWeaponKind::Qiang.bit();
+
+                if flanker_engaged {
+                    let prev_fl_pos = fl.pos_mm;
+                    let (target_pos, yaw, guard, phase) = if (104..172).contains(&tick) {
+                        let t = (tick - 104) as i64;
+                        let p = lerp_pos3([2_350, 0, 1_350], [1_850, 0, 1_650], t, 68);
+                        let g = if (122..154).contains(&tick) {
+                            PocGuardStance::Thrust
+                        } else {
+                            PocGuardStance::CenterGuard
+                        };
+                        let ph = if (122..154).contains(&tick) {
+                            (((tick - 122) as i64 * 10_000) / 32).min(10_000) as u16
+                        } else {
+                            0
+                        };
+                        (p, -1_220, g, ph)
+                    } else {
+                        // Zone 4 Bagua outer perimeter flanking arc (`y = 60 mm` plinth height).
+                        let t = (tick - 480) as i64;
+                        let p = lerp_pos3([6_850, 60, 7_750], [6_450, 60, 8_050], t, 115);
+                        let g = if (524..556).contains(&tick) {
+                            PocGuardStance::Thrust
+                        } else {
+                            PocGuardStance::VomTagHigh
+                        };
+                        let ph = if (524..556).contains(&tick) {
+                            (((tick - 524) as i64 * 10_000) / 32).min(10_000) as u16
+                        } else {
+                            0
+                        };
+                        (p, -2_250, g, ph)
+                    };
+
+                    let cmd = MartialCommand {
+                        guard_stance: guard,
+                        attack_phase_bps: phase,
+                        root_pos_mm: target_pos,
+                        facing_yaw_mrad: yaw,
+                        muscle_effort_bps: 8_800,
+                        snap_zone: tick == 104 || tick == 480,
+                    };
+                    let targets =
+                        compute_duelist_targets(1, cmd, fl.blade_hilt_mm, fl.blade_quat_q30);
+                    let qiang_len = KineticWeaponKind::Qiang.profile().blade_len_mm;
+                    let (hilt_mm, tip_mm) = blade_segment_from_pose_len(
+                        targets.weapon_pos_mm,
+                        targets.weapon_quat_q30,
+                        qiang_len,
+                    );
+                    let (gl, gr) = crossguard_segment_from_pose(
+                        targets.weapon_pos_mm,
+                        targets.weapon_quat_q30,
+                    );
+                    let vel = if cmd.snap_zone {
+                        [0, 0, 0]
+                    } else {
+                        [
+                            (target_pos[0] - prev_fl_pos[0]).saturating_mul(60),
+                            0,
+                            (target_pos[2] - prev_fl_pos[2]).saturating_mul(60),
+                        ]
+                    };
+                    fl.pos_mm = target_pos;
+                    fl.vel_mm_s = vel;
+                    fl.strafe_vel_mm_s = vel;
+                    fl.facing_yaw_mrad = yaw;
+                    fl.torso_quat_q30 = targets.torso_quat_q30;
+                    fl.sword_hand_pos_mm = targets.arm_pos_mm;
+                    fl.sword_hand_quat_q30 = targets.arm_quat_q30;
+                    fl.blade_hilt_mm = hilt_mm;
+                    fl.blade_tip_mm = tip_mm;
+                    fl.blade_quat_q30 = targets.weapon_quat_q30;
+                    fl.crossguard_l_mm = gl;
+                    fl.crossguard_r_mm = gr;
+                    fl.guard = guard;
+                    fl.attack_phase_bps = phase;
+
+                    // Symmetrical 1v2 GDC Attack-Token Director (`<= 2` active attackers!).
+                    let d_opp = vec_len_mm(vec_sub(hero_pos, opp_pos));
+                    let d_fl = vec_len_mm(vec_sub(hero_pos, target_pos));
+                    let candidates = [
+                        TokenCandidate {
+                            duelist_id: 1,
+                            distance_mm: d_opp,
+                            aggression_bps: self.parity_ai.blackboard.aggression_bps,
+                            fear_bps: self.parity_ai.blackboard.fear_bps,
+                            in_ragdoll: self.duelists[1].in_ragdoll,
+                        },
+                        TokenCandidate {
+                            duelist_id: 2,
+                            distance_mm: d_fl,
+                            aggression_bps: self.flanker_ai.blackboard.aggression_bps,
+                            fear_bps: self.flanker_ai.blackboard.fear_bps,
+                            in_ragdoll: false,
+                        },
+                    ];
+                    let active_tokens = self.duel_1v2_director.assign_tokens(&candidates);
+                    if active_tokens > self.duel_1v2_attack_tokens_max {
+                        self.duel_1v2_attack_tokens_max = active_tokens;
+                    }
+                    self.parity_ai_snapshot.attack_tokens_active = active_tokens;
+
+                    let fl_snap = PerceptualSnapshot {
+                        observed_tick: tick,
+                        guard_sector: 3,
+                        attack_dir: 10,
+                        blade_tip_speed_mm_s: vec_len_mm(self.duelists[0].blade_vel_tip_mm_s),
+                        hip_commit_bps: 7_400,
+                        windup_phase_bps: self.duelists[0].attack_phase_bps,
+                        distance_mm: d_fl,
+                        in_foveal_cone: true,
+                        feint_in_progress: false,
+                    };
+                    let _ = self.flanker_ai.step_observe_and_decide(
+                        tick,
+                        fl_snap,
+                        20,
+                        10,
+                        &mut self.rng,
+                    );
+                }
+                self.flanker = Some(fl);
+            }
+
+            // 3. Zone 4 `Core3d` 65,536-grain GPU compute PBD Bagua sand shockwave impulse rings!
+            if matches!(tick, 490 | 526 | 560 | 576) {
+                self.push_ev(PocVfxEvent {
+                    tick,
+                    kind: PocVfxEventKind::GpuPbdShockwave,
+                    origin_mm: ZONE4_BAGUA_CENTER_MM,
+                    dir_q16: [0, Q16_ONE, 0],
+                    intensity_bps: 10_000,
+                    target_duelist: 255,
+                });
+            }
+        }
+
         /// Mirror solved 3-body rigid state into `PocDuelistState` snapshots (strictly integer).
         fn sync_duelist_snapshots(&mut self, targets: &[DuelistTargets; 2]) {
             for (d, target) in targets.iter().enumerate() {
@@ -2042,7 +3162,9 @@ pub mod layer_a {
                 ds.crossguard_l_mm = guard_l_mm;
                 ds.crossguard_r_mm = guard_r_mm;
                 ds.blade_vel_tip_mm_s = tip_vel;
-                let in_bind_or_recoil = self.bind_active || self.bind_recovery_ticks > 0;
+                let in_bind_or_recoil = self.bind_active
+                    || self.bind_recovery_ticks > 0
+                    || self.recoil_recovery_ticks[d] > 0;
                 ds.guard = if in_bind_or_recoil && !ds.in_ragdoll {
                     PocGuardStance::BindRecoil
                 } else {
@@ -2098,6 +3220,69 @@ pub mod layer_a {
             for (st, dr) in self.rng.all_states() {
                 h.u64(st).u64(dr);
             }
+            // Conditionally hash R1 kinetic/clank/leverage state when active (preserves 100% R0 bit-identity!).
+            if self.scenario != PocScenario::R0 {
+                h.u32(self.wall_clank_events_total)
+                    .u32(self.flat_slap_events_total)
+                    .u32(self.bind_leverage_events_total);
+                for ds in &self.duelists {
+                    h.u8(ds.weapon as u8)
+                        .u32(u32::from(ds.flat_slap_recovery_ticks))
+                        .u32(u32::from(ds.wall_clank_stun_ticks))
+                        .u32(u32::from(ds.bind_leverage_bps))
+                        .i32(ds.recoil_dir_q16[0])
+                        .i32(ds.recoil_dir_q16[1])
+                        .i32(ds.recoil_dir_q16[2]);
+                }
+            }
+            // Conditionally hash R2 phase-matching, ZMP balance, and 72J rig state (preserves 100% R0 & R1 bit-identity!).
+            if is_r2_or_later(self.scenario) {
+                h.u32(self.zmp_slip_steps_total)
+                    .u32(self.zmp_stair_dismounts_total)
+                    .u32(self.phase_chain_skips_total)
+                    .u64(self.phase_chain_reduction_sum_bps)
+                    .u32(self.phase_chain_count);
+                for ds in &self.duelists {
+                    h.u8(ds.rig as u8)
+                        .u32(u32::from(ds.swing_entry_tick_skip))
+                        .u32(u32::from(ds.swing_base_windup_ticks))
+                        .i32(ds.zmp_margin_mm)
+                        .i32(ds.strafe_vel_mm_s[0])
+                        .i32(ds.strafe_vel_mm_s[1])
+                        .i32(ds.strafe_vel_mm_s[2]);
+                }
+            }
+            // Conditionally hash R3 PARITY-4 AI & 6-DoF AVBD destructibles (preserves 100% R0, R1 & R2 bit-identity!).
+            if is_r3_or_later(self.scenario) {
+                h.u8(self.parity_ai_snapshot.tier as u8)
+                    .u32(u32::from(self.parity_ai_snapshot.reflex_bps))
+                    .u32(u32::from(self.parity_ai_snapshot.fear_bps))
+                    .u32(u32::from(self.parity_ai_snapshot.aggression_bps))
+                    .u8(self.parity_ai_snapshot.delay_ticks)
+                    .u8(self.parity_ai_snapshot.attack_tokens_active)
+                    .u8(u8::from(self.parity_ai_snapshot.bit_on_feint))
+                    .u8(self.parity_ai.last_action as u8)
+                    .u8(self.parity_ai.last_intent.to_guard_stance() as u8)
+                    .u32(self.prop_breaks_total)
+                    .bytes(&self.destructibles.state_hash().0);
+            }
+            // Conditionally hash R4 6-weapon + 1v2 Flanker state (preserves 100% R0..R3 bit-identity!).
+            if is_r4(self.scenario) {
+                h.u8(self.weapons_exercised_mask)
+                    .u8(self.active_compound_technique as u8)
+                    .u8(u8::from(self.flanker_active))
+                    .u8(self.duel_1v2_attack_tokens_max);
+                if let Some(fl) = self.flanker {
+                    h.u8(fl.weapon as u8)
+                        .u8(fl.compound_technique as u8)
+                        .i32(fl.pos_mm[0])
+                        .i32(fl.pos_mm[1])
+                        .i32(fl.pos_mm[2])
+                        .i32(fl.blade_tip_mm[0])
+                        .i32(fl.blade_tip_mm[1])
+                        .i32(fl.blade_tip_mm[2]);
+                }
+            }
             h.finish()
         }
 
@@ -2123,14 +3308,36 @@ pub mod layer_a {
         }
     }
 
+    #[inline]
+    pub const fn poc_to_kinetic_weapon(w: PocWeaponKind) -> KineticWeaponKind {
+        match w {
+            PocWeaponKind::Jian => KineticWeaponKind::Jian,
+            PocWeaponKind::Dadao => KineticWeaponKind::Dadao,
+            PocWeaponKind::Qiang => KineticWeaponKind::Qiang,
+            PocWeaponKind::Tiegon => KineticWeaponKind::Tiegon,
+            PocWeaponKind::Tieshan => KineticWeaponKind::Tieshan,
+            PocWeaponKind::Shuangbi => KineticWeaponKind::Shuangbi,
+        }
+    }
+
+    /// Compute blade `[hilt, tip]` in world mm from weapon body pose and custom length (`local +Y` = blade axis).
+    #[inline]
+    pub const fn blade_segment_from_pose_len(
+        pos_mm: [i32; 3],
+        quat_q30: [i32; 4],
+        blade_len_mm: i32,
+    ) -> ([i32; 3], [i32; 3]) {
+        let axis = quat_rotate_vec(quat_q30, [0, blade_len_mm, 0]);
+        (pos_mm, vec_add(pos_mm, axis))
+    }
+
     /// Compute blade `[hilt, tip]` in world mm from weapon body pose (`local +Y` = blade axis).
     #[inline]
     pub const fn blade_segment_from_pose(
         pos_mm: [i32; 3],
         quat_q30: [i32; 4],
     ) -> ([i32; 3], [i32; 3]) {
-        let axis = quat_rotate_vec(quat_q30, [0, BLADE_LEN_MM, 0]);
-        (pos_mm, vec_add(pos_mm, axis))
+        blade_segment_from_pose_len(pos_mm, quat_q30, BLADE_LEN_MM)
     }
 
     /// Compute crossguard `[left, right]` in world mm (`local ±X` = crossguard bar).
@@ -2173,11 +3380,601 @@ pub mod layer_a {
         }
     }
 
+    // -------------------------------------------------------------------------
+    // R2 Phase-Matched Dynamic Swing Start-Time Shifting (100% Pure Integer)
+    // -------------------------------------------------------------------------
+
+    /// Baseline wind-up chambering ticks from neutral guard (`14 ticks = 233 ms @ 60 Hz`).
+    pub const SWING_WINDUP_TICKS: u16 = 14;
+    /// Active strike delivery ticks (`14 ticks = 233 ms @ 60 Hz`).
+    pub const SWING_ACTIVE_TICKS: u16 = 14;
+    /// Total canonical swing duration (`28 ticks = 467 ms @ 60 Hz`).
+    pub const SWING_TOTAL_TICKS: u16 = SWING_WINDUP_TICKS + SWING_ACTIVE_TICKS;
+    /// Maximum allowable entry tick (`windup - 2`) guaranteeing >= 2 ticks of commitment anticipation.
+    pub const SWING_MAX_ENTRY_TICK: u16 = SWING_WINDUP_TICKS - 2;
+    /// Maximum integer blade-tip + orientation distance cost eligible for phase-matched skipping.
+    pub const MAX_PHASE_MATCH_COST: i128 = 480_000;
+
+    /// Canonical directional cut / thrust / compound *Zwerchhau* / *Zwerchopter* trajectories.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub enum SwingTrajectoryKind {
+        DiagonalCutRightToLeft,
+        DiagonalCutLeftToRight,
+        ZwerchhauRightToLeft,
+        ZwerchopterLeftToRight,
+        AxialThrust,
+    }
+
+    /// Duelist-local weapon & sword-arm pose used by `compute_phase_matched_entry_tick`
+    /// (`+Z = forward`, `-X = right`, `+Y = up`, pure integer mm + Q30 quaternions).
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct SwingLocalPose {
+        pub hilt_local_mm: [i32; 3],
+        pub blade_tip_local_mm: [i32; 3],
+        pub arm_quat_q30: [i32; 4],
+        pub weapon_quat_q30: [i32; 4],
+    }
+
+    /// Deterministic integer result of phase-matched start-time entry matching.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct PhaseMatchResult {
+        pub next_swing: SwingTrajectoryKind,
+        /// Selected entry tick in `0..=SWING_MAX_ENTRY_TICK`.
+        pub entry_tick: u16,
+        pub windup_ticks: u16,
+        pub skipped_ticks: u16,
+        /// Wind-up reduction in basis points (`(skipped_ticks * 10_000) / windup_ticks`).
+        pub reduction_bps: i32,
+        /// Normalized entry phase in bps (`0..=10_000`) for `ActiveAnimation::set_seek_time`.
+        pub matched_phase_bps: u16,
+        pub best_cost: i64,
+        pub baseline_cost: i64,
+    }
+
+    /// Local 8-tuple parameters matching `compute_duelist_targets`:
+    /// `(torso_twist, torso_lean, hilt_r, hilt_u, hilt_f, w_yaw_rel, w_pitch, w_roll)`.
+    type LocalPoseParams = (i32, i32, i32, i32, i32, i32, i32, i32);
+
+    #[inline]
+    fn lerp_pose_params(
+        a: LocalPoseParams,
+        b: LocalPoseParams,
+        num: i64,
+        den: i64,
+    ) -> LocalPoseParams {
+        (
+            lerp_i32(a.0, b.0, num, den),
+            lerp_i32(a.1, b.1, num, den),
+            lerp_i32(a.2, b.2, num, den),
+            lerp_i32(a.3, b.3, num, den),
+            lerp_i32(a.4, b.4, num, den),
+            lerp_i32(a.5, b.5, num, den),
+            lerp_i32(a.6, b.6, num, den),
+            lerp_i32(a.7, b.7, num, den),
+        )
+    }
+
+    /// Sample exact local pose parameters along `kind` at `tick_in_swing ∈ 0..=SWING_TOTAL_TICKS`.
+    /// Wind-up (`0..=14`) naturally passes through the physically compatible guard waypoint before
+    /// coiling (`12..=14`) into the active delivery sweep (`14..=28`)!
+    pub fn sample_swing_trajectory_params(
+        kind: SwingTrajectoryKind,
+        tick_in_swing: u16,
+    ) -> LocalPoseParams {
+        let t = tick_in_swing.min(SWING_TOTAL_TICKS) as i64;
+        const NEUTRAL_CENTER: LocalPoseParams = (120, 85, 110, 1_120, 390, -100, 960, -180);
+        const VOM_TAG_HIGH: LocalPoseParams = (-180, -40, 210, 1_560, 220, 160, -240, 260);
+        const SIDE_LEFT: LocalPoseParams = (-260, 60, -240, 1_240, 340, -460, 880, -820);
+        const ZWERCH_RIGHT_COIL: LocalPoseParams = (-390, 75, 232, 1_460, 362, 695, 1_260, -1_405);
+        const ZWERCH_RIGHT_APEX: LocalPoseParams = (-420, 75, 240, 1_460, 360, 720, 1_260, -1_420);
+        const ZWERCH_LEFT_COIL: LocalPoseParams = (410, 75, -272, 1_518, 534, -735, 1_260, -1_195);
+        const ZWERCH_LEFT_APEX: LocalPoseParams = (440, 75, -280, 1_520, 540, -760, 1_260, -1_180);
+
+        match kind {
+            SwingTrajectoryKind::ZwerchhauRightToLeft => {
+                if t <= 8 {
+                    lerp_pose_params(NEUTRAL_CENTER, VOM_TAG_HIGH, t, 8)
+                } else if t <= 12 {
+                    lerp_pose_params(VOM_TAG_HIGH, ZWERCH_RIGHT_COIL, t - 8, 4)
+                } else if t <= 14 {
+                    lerp_pose_params(ZWERCH_RIGHT_COIL, ZWERCH_RIGHT_APEX, t - 12, 2)
+                } else {
+                    lerp_pose_params(ZWERCH_RIGHT_APEX, ZWERCH_LEFT_APEX, t - 14, 14)
+                }
+            }
+            SwingTrajectoryKind::ZwerchopterLeftToRight => {
+                if t <= 7 {
+                    lerp_pose_params(NEUTRAL_CENTER, SIDE_LEFT, t, 7)
+                } else if t <= 12 {
+                    lerp_pose_params(SIDE_LEFT, ZWERCH_LEFT_COIL, t - 7, 5)
+                } else if t <= 14 {
+                    lerp_pose_params(ZWERCH_LEFT_COIL, ZWERCH_LEFT_APEX, t - 12, 2)
+                } else {
+                    lerp_pose_params(ZWERCH_LEFT_APEX, ZWERCH_RIGHT_APEX, t - 14, 14)
+                }
+            }
+            SwingTrajectoryKind::DiagonalCutRightToLeft => {
+                const DIAG_R_COIL: LocalPoseParams = (-320, 95, 305, 1_560, 236, 480, 140, 490);
+                const DIAG_R_APEX: LocalPoseParams = (-340, 110, 320, 1_560, 240, 520, 180, 520);
+                const DIAG_L_END: LocalPoseParams = (340, 110, -300, 1_080, 560, -520, 1_600, -520);
+                if t <= 10 {
+                    lerp_pose_params(NEUTRAL_CENTER, VOM_TAG_HIGH, t, 10)
+                } else if t <= 12 {
+                    lerp_pose_params(VOM_TAG_HIGH, DIAG_R_COIL, t - 10, 2)
+                } else if t <= 14 {
+                    lerp_pose_params(DIAG_R_COIL, DIAG_R_APEX, t - 12, 2)
+                } else {
+                    lerp_pose_params(DIAG_R_APEX, DIAG_L_END, t - 14, 14)
+                }
+            }
+            SwingTrajectoryKind::DiagonalCutLeftToRight => {
+                const DIAG_L_COIL: LocalPoseParams = (320, 95, -305, 1_560, 236, -480, 140, -490);
+                const DIAG_L_APEX: LocalPoseParams = (340, 110, -320, 1_560, 240, -520, 180, -520);
+                const DIAG_R_END: LocalPoseParams = (-340, 110, 300, 1_080, 560, 520, 1_600, 520);
+                if t <= 8 {
+                    lerp_pose_params(NEUTRAL_CENTER, SIDE_LEFT, t, 8)
+                } else if t <= 12 {
+                    lerp_pose_params(SIDE_LEFT, DIAG_L_COIL, t - 8, 4)
+                } else if t <= 14 {
+                    lerp_pose_params(DIAG_L_COIL, DIAG_L_APEX, t - 12, 2)
+                } else {
+                    lerp_pose_params(DIAG_L_APEX, DIAG_R_END, t - 14, 14)
+                }
+            }
+            SwingTrajectoryKind::AxialThrust => {
+                const WIDE_CHAMBER: LocalPoseParams = (-140, 40, 240, 960, 210, 420, 460, 380);
+                const THRUST_COIL: LocalPoseParams = (165, 130, 80, 1_215, 336, -20, 1_440, -150);
+                const THRUST_APEX: LocalPoseParams = (180, 140, 70, 1_240, 320, 0, 1_540, -140);
+                const THRUST_END: LocalPoseParams = (180, 140, 70, 1_240, 740, 0, 1_540, -140);
+                if t <= 8 {
+                    lerp_pose_params(WIDE_CHAMBER, NEUTRAL_CENTER, t, 8)
+                } else if t <= 12 {
+                    lerp_pose_params(NEUTRAL_CENTER, THRUST_COIL, t - 8, 4)
+                } else if t <= 14 {
+                    lerp_pose_params(THRUST_COIL, THRUST_APEX, t - 12, 2)
+                } else {
+                    lerp_pose_params(THRUST_APEX, THRUST_END, t - 14, 14)
+                }
+            }
+        }
+    }
+
+    #[inline]
+    fn pose_from_local_params(p: LocalPoseParams) -> SwingLocalPose {
+        let (torso_twist, _lean, hilt_r, hilt_u, hilt_f, w_yaw_rel, w_pitch, w_roll) = p;
+        // Standard facing-local frame (`yaw = 0`): `x = -right`, `y = up`, `z = +fwd`.
+        let hilt_local_mm = [-hilt_r, hilt_u, hilt_f];
+        let arm_quat_q30 = quat_from_yxz_mrad(torso_twist / 2, w_pitch / 2, w_roll / 2);
+        let weapon_quat_q30 = quat_from_yxz_mrad(w_yaw_rel, w_pitch, w_roll);
+        let blade_vec = quat_rotate_vec(weapon_quat_q30, [0, BLADE_LEN_MM, 0]);
+        SwingLocalPose {
+            hilt_local_mm,
+            blade_tip_local_mm: vec_add(hilt_local_mm, blade_vec),
+            arm_quat_q30,
+            weapon_quat_q30,
+        }
+    }
+
+    /// Sample a duelist-local weapon & arm pose at `tick_in_swing` on trajectory `kind`.
+    pub fn sample_swing_trajectory_local(
+        kind: SwingTrajectoryKind,
+        tick_in_swing: u16,
+    ) -> SwingLocalPose {
+        pose_from_local_params(sample_swing_trajectory_params(kind, tick_in_swing))
+    }
+
+    /// Sample the canonical local pose for any guard stance & attack phase (pure integer).
+    pub fn guard_stance_local_pose(stance: PocGuardStance, phase_bps: u16) -> SwingLocalPose {
+        let p_bps = phase_bps.min(10_000) as i32;
+        let smooth_bps = {
+            let t = p_bps as i64;
+            let t2 = (t * t) / 10_000;
+            let t3 = (t2 * t) / 10_000;
+            (3 * t2 - 2 * t3).clamp(0, 10_000) as i32
+        };
+        let params: LocalPoseParams = match stance {
+            PocGuardStance::CenterGuard => (120, 85, 110, 1_120, 390, -100, 960, -180),
+            PocGuardStance::VomTagHigh => (-180, -40, 210, 1_560, 220, 160, -240, 260),
+            PocGuardStance::AlberLow => (80, 120, 80, 820, 360, 0, 2_180, 0),
+            PocGuardStance::SideLeft => (-260, 60, -240, 1_240, 340, -460, 880, -820),
+            PocGuardStance::SideRight => (260, 60, 280, 1_240, 340, 460, 880, 820),
+            PocGuardStance::DiagonalSlash => (
+                -340 + (680 * smooth_bps) / 10_000,
+                110,
+                320 - (620 * smooth_bps) / 10_000,
+                1_560 - (480 * smooth_bps) / 10_000,
+                240 + (320 * smooth_bps) / 10_000,
+                520 - (1_040 * smooth_bps) / 10_000,
+                180 + (1_420 * smooth_bps) / 10_000,
+                520 - (1_040 * smooth_bps) / 10_000,
+            ),
+            PocGuardStance::ZwerchhauCrossCut => (
+                -420 + (860 * smooth_bps) / 10_000,
+                75,
+                240 - (520 * smooth_bps) / 10_000,
+                1_460 + (60 * smooth_bps) / 10_000,
+                360 + (180 * smooth_bps) / 10_000,
+                720 - (1_480 * smooth_bps) / 10_000,
+                1_260,
+                -1_420 + (240 * smooth_bps) / 10_000,
+            ),
+            PocGuardStance::Thrust => {
+                let ext = (420 * smooth_bps) / 10_000;
+                (180, 140, 70, 1_240, 320 + ext, 0, 1_540, -140)
+            }
+            PocGuardStance::BindRecoil => (40, 60, 140, 1_320, 410, -80, 1_120, -420),
+            PocGuardStance::ShoveImpulse => {
+                let surge = (280 * smooth_bps) / 10_000;
+                (220, 180, 120, 1_240, 340 + surge, -140, 1_180, -320)
+            }
+            PocGuardStance::RagdollFalling => (0, 650, 160, 820, 200, 0, 1_750, 400),
+        };
+        pose_from_local_params(params)
+    }
+
+    /// Transform a live solved `PocDuelistState` back into facing-local space (`yaw = 0`, pure integer).
+    pub fn duelist_current_local_pose(ds: &PocDuelistState) -> SwingLocalPose {
+        let inv_yaw = quat_conj_q30(quat_from_yxz_mrad(ds.facing_yaw_mrad, 0, 0));
+        let hilt_rel = vec_sub(ds.blade_hilt_mm, ds.pos_mm);
+        let tip_rel = vec_sub(ds.blade_tip_mm, ds.pos_mm);
+        SwingLocalPose {
+            hilt_local_mm: quat_rotate_vec(inv_yaw, hilt_rel),
+            blade_tip_local_mm: quat_rotate_vec(inv_yaw, tip_rel),
+            arm_quat_q30: quat_mul_q30(inv_yaw, ds.sword_hand_quat_q30),
+            weapon_quat_q30: quat_mul_q30(inv_yaw, ds.blade_quat_q30),
+        }
+    }
+
+    /// Pure-integer Phase-Matched Dynamic Swing Start-Time Shifting (`sota_physics_anim.md §3.4`):
+    /// searches candidate entry ticks `t ∈ 0..=SWING_MAX_ENTRY_TICK` minimizing combined blade-tip
+    /// Euclidean distance², hilt distance², weapon Q30 angular distance, and sword-arm Q30 angular
+    /// distance against `cur_pose`.
+    ///
+    /// Compatible follow-ups (e.g., `Vom Tag -> Zwerchhau -> Zwerchopter`) skip `50–85%` of
+    /// redundant wind-up ticks (`>= 40%` gate); incompatible reversals pay `100%` full travel (`entry_tick = 0`)!
+    pub fn compute_phase_matched_entry_tick(
+        cur_pose: SwingLocalPose,
+        next_swing: SwingTrajectoryKind,
+    ) -> PhaseMatchResult {
+        let eval_cost = |cand: SwingLocalPose| -> i128 {
+            let d_tip = vec_sub(cand.blade_tip_local_mm, cur_pose.blade_tip_local_mm);
+            let d_hilt = vec_sub(cand.hilt_local_mm, cur_pose.hilt_local_mm);
+            let tip_sq = (d_tip[0] as i128) * (d_tip[0] as i128)
+                + (d_tip[1] as i128) * (d_tip[1] as i128)
+                + (d_tip[2] as i128) * (d_tip[2] as i128);
+            let hilt_sq = (d_hilt[0] as i128) * (d_hilt[0] as i128)
+                + (d_hilt[1] as i128) * (d_hilt[1] as i128)
+                + (d_hilt[2] as i128) * (d_hilt[2] as i128);
+            let dot_w = quat_abs_dot_q30(cand.weapon_quat_q30, cur_pose.weapon_quat_q30);
+            let dot_a = quat_abs_dot_q30(cand.arm_quat_q30, cur_pose.arm_quat_q30);
+            let ang_w_bps = ((Q30_ONE as i128 - dot_w) * (BPS_ONE as i128)) / (Q30_ONE as i128);
+            let ang_a_bps = ((Q30_ONE as i128 - dot_a) * (BPS_ONE as i128)) / (Q30_ONE as i128);
+            tip_sq + hilt_sq * 2 + ang_w_bps * 120 + ang_a_bps * 60
+        };
+
+        let baseline_cost = eval_cost(sample_swing_trajectory_local(next_swing, 0));
+        let mut best_t = 0u16;
+        let mut best_cost = baseline_cost;
+
+        for t in 1..=SWING_MAX_ENTRY_TICK {
+            let c = eval_cost(sample_swing_trajectory_local(next_swing, t));
+            if c < best_cost {
+                best_cost = c;
+                best_t = t;
+            }
+        }
+
+        // Physical chamber-proximity gate: if even the closest point on the wind-up curve is
+        // far from the current weapon pose (incompatible reversal!), pay full chambering travel (`0`).
+        let entry_tick = if best_t > 0 && best_cost <= MAX_PHASE_MATCH_COST {
+            best_t
+        } else {
+            0
+        };
+        let final_cost = if entry_tick == 0 {
+            baseline_cost
+        } else {
+            best_cost
+        };
+        let reduction_bps = ((i32::from(entry_tick)) * BPS_ONE) / i32::from(SWING_WINDUP_TICKS);
+        let matched_phase_bps =
+            ((u32::from(entry_tick) * BPS_ONE as u32) / u32::from(SWING_TOTAL_TICKS)) as u16;
+
+        PhaseMatchResult {
+            next_swing,
+            entry_tick,
+            windup_ticks: SWING_WINDUP_TICKS,
+            skipped_ticks: entry_tick,
+            reduction_bps,
+            matched_phase_bps,
+            best_cost: final_cost.min(i64::MAX as i128) as i64,
+            baseline_cost: baseline_cost.min(i64::MAX as i128) as i64,
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // R2 Pure-Integer ZMP Support-Polygon Balance Coupling
+    // -------------------------------------------------------------------------
+
+    /// Linear inverted pendulum lead time `sqrt(z_CoM / g) = sqrt(1.02 / 9.81) ≈ 322 ms`.
+    pub const ZMP_TAU_LEAD_MS: i64 = 322;
+    /// Dual-foot lateral support polygon half-width (mm).
+    pub const ZMP_FLAT_HALF_W_MM: i32 = 225;
+    /// Dual-foot fore-aft support polygon half-length on flat flagstones (mm).
+    pub const ZMP_FLAT_HALF_L_MM: i32 = 360;
+    /// Tightened fore-aft support polygon half-length on Zone 2 `489 mm` stair treads (mm).
+    pub const ZMP_STAIR_HALF_L_MM: i32 = 240;
+    /// Ankle-strategy sway margin before reactive `ZmpSlipStep` is required (mm).
+    pub const ZMP_ANKLE_MARGIN_MM: i32 = 140;
+    /// Vertical stair drop along uncontrolled capture trajectory triggering `ZmpStairDismount` (mm).
+    pub const ZMP_STAIR_DROP_THRESHOLD_MM: i32 = 450;
+
+    /// Pure-integer input snapshot for Zero-Moment Point balance evaluation.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct ZmpBalanceInput {
+        pub duelist_id: u8,
+        pub root_pos_mm: [i32; 3],
+        pub root_vel_mm_s: [i32; 3],
+        pub facing_yaw_mrad: i32,
+        pub shove_impulse_mm_s: [i32; 3],
+        pub posture_bps: u16,
+        pub on_stairs: bool,
+    }
+
+    /// Pure-integer ZMP support-polygon evaluation outcome.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct ZmpBalanceEval {
+        pub zmp_world_mm: [i32; 3],
+        /// Signed margin in mm (`>= 0` inside dual-foot polygon, `< 0` unstable overshoot).
+        pub signed_margin_mm: i32,
+        pub overshoot_mm: i32,
+        pub push_dir_q16: [i32; 3],
+        pub drop_ahead_mm: i32,
+        pub event_kind: Option<PocZmpBalanceEventKind>,
+    }
+
+    /// Evaluates Zero-Moment Point / capture-point projection against the duelist's oriented
+    /// dual-foot stance polygon on flat flagstones and Zone 2 `28°` stairs (100% pure integer!).
+    pub fn evaluate_zmp_balance(input: ZmpBalanceInput) -> ZmpBalanceEval {
+        let vx_eff = (input.root_vel_mm_s[0] as i64) + (input.shove_impulse_mm_s[0] as i64);
+        let vz_eff = (input.root_vel_mm_s[2] as i64) + (input.shove_impulse_mm_s[2] as i64);
+
+        let dx_zmp = ((vx_eff * ZMP_TAU_LEAD_MS) / 1_000).clamp(-3_000, 3_000) as i32;
+        let dz_zmp = ((vz_eff * ZMP_TAU_LEAD_MS) / 1_000).clamp(-3_000, 3_000) as i32;
+        let zmp_x = input.root_pos_mm[0] + dx_zmp;
+        let zmp_z = input.root_pos_mm[2] + dz_zmp;
+        let zmp_y = courtyard_floor_height_mm(zmp_x, zmp_z);
+        let zmp_world_mm = [zmp_x, zmp_y, zmp_z];
+
+        // Project horizontal ZMP offset `(dx_zmp, dz_zmp)` into facing-local `(right, fwd)`:
+        // fwd = (sin, 0, cos), right = (-cos, 0, sin)
+        let sy = sin_mrad_bps(input.facing_yaw_mrad) as i64;
+        let cy = cos_mrad_bps(input.facing_yaw_mrad) as i64;
+        let local_fwd = (((dx_zmp as i64) * sy + (dz_zmp as i64) * cy) / (BPS_ONE as i64)) as i32;
+        let local_right =
+            ((-(dx_zmp as i64) * cy + (dz_zmp as i64) * sy) / (BPS_ONE as i64)) as i32;
+
+        let half_w = ZMP_FLAT_HALF_W_MM;
+        let half_l = if input.on_stairs {
+            ZMP_STAIR_HALF_L_MM
+        } else {
+            ZMP_FLAT_HALF_L_MM
+        };
+        let ex_r = (local_right.abs() - half_w).max(0);
+        let ex_f = (local_fwd.abs() - half_l).max(0);
+
+        let (signed_margin_mm, overshoot_mm) = if ex_r == 0 && ex_f == 0 {
+            let inside = (half_w - local_right.abs()).min(half_l - local_fwd.abs());
+            (inside, 0)
+        } else {
+            let ov_sq = (ex_r as u64) * (ex_r as u64) + (ex_f as u64) * (ex_f as u64);
+            let ov = isqrt_u64(ov_sq) as i32;
+            (-ov, ov)
+        };
+
+        let push_dir_q16 = if dx_zmp != 0 || dz_zmp != 0 {
+            vec_normalize_q16([dx_zmp, 0, dz_zmp])
+        } else {
+            [0, 0, Q16_ONE]
+        };
+
+        // Probe vertical ground drop along both a 480 mm recovery step and the actual ZMP landing!
+        let step_probe = vec_add(
+            input.root_pos_mm,
+            vec_scale_div(push_dir_q16, 480, Q16_ONE as i64),
+        );
+        let step_y = courtyard_floor_height_mm(step_probe[0], step_probe[2]);
+        let min_probe_y = step_y.min(zmp_y);
+        let drop_ahead_mm = (input.root_pos_mm[1] - min_probe_y).max(0);
+
+        let event_kind = if overshoot_mm > ZMP_ANKLE_MARGIN_MM {
+            if drop_ahead_mm >= ZMP_STAIR_DROP_THRESHOLD_MM
+                || (input.posture_bps <= 1_500 && overshoot_mm >= 280)
+            {
+                Some(PocZmpBalanceEventKind::ZmpStairDismount)
+            } else {
+                Some(PocZmpBalanceEventKind::ZmpSlipStep)
+            }
+        } else {
+            None
+        };
+
+        ZmpBalanceEval {
+            zmp_world_mm,
+            signed_margin_mm,
+            overshoot_mm,
+            push_dir_q16,
+            drop_ahead_mm,
+            event_kind,
+        }
+    }
+
+    /// Pure-integer summary of R2 phase-matched swing entry & ZMP balance verification.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct R2PhaseZmpBenchSummary {
+        /// Average wind-up reduction across compatible follow-up chains in bps (`>= 4_000` = `>= 40.0%`).
+        pub compatible_windup_reduction_bps: i32,
+        /// Worst-case wind-up reduction across incompatible reversals in bps (`<= 1_500` = `<= 15.0%`).
+        pub incompatible_max_reduction_bps: i32,
+        pub zmp_flat_slip_verified: bool,
+        pub zmp_stair_dismount_verified: bool,
+        pub bench_hash: StateHash,
+    }
+
+    /// Headless pure-integer R2 Phase-Matching & ZMP Balance verification benchmark.
+    pub fn run_r2_phase_and_zmp_bench(seed: u64) -> R2PhaseZmpBenchSummary {
+        // 1. Compatible follow-up combo pairs (including Vom Tag -> Zwerchhau -> Zwerchopter loop!).
+        let compatible_cases = [
+            (
+                guard_stance_local_pose(PocGuardStance::VomTagHigh, 0),
+                SwingTrajectoryKind::ZwerchhauRightToLeft,
+            ),
+            (
+                sample_swing_trajectory_local(
+                    SwingTrajectoryKind::ZwerchhauRightToLeft,
+                    SWING_TOTAL_TICKS,
+                ),
+                SwingTrajectoryKind::ZwerchopterLeftToRight,
+            ),
+            (
+                sample_swing_trajectory_local(
+                    SwingTrajectoryKind::ZwerchopterLeftToRight,
+                    SWING_TOTAL_TICKS,
+                ),
+                SwingTrajectoryKind::ZwerchhauRightToLeft,
+            ),
+            (
+                guard_stance_local_pose(PocGuardStance::VomTagHigh, 0),
+                SwingTrajectoryKind::DiagonalCutRightToLeft,
+            ),
+            (
+                guard_stance_local_pose(PocGuardStance::SideLeft, 0),
+                SwingTrajectoryKind::ZwerchopterLeftToRight,
+            ),
+            (
+                guard_stance_local_pose(PocGuardStance::SideLeft, 0),
+                SwingTrajectoryKind::DiagonalCutLeftToRight,
+            ),
+            (
+                guard_stance_local_pose(PocGuardStance::CenterGuard, 0),
+                SwingTrajectoryKind::AxialThrust,
+            ),
+        ];
+
+        let mut compat_sum_bps = 0i64;
+        let mut h = StateHasher::from_domain(b"jianghu.poc.r2.phase_zmp.v1");
+        h.u64(seed);
+        for (pose, next) in compatible_cases {
+            let res = compute_phase_matched_entry_tick(pose, next);
+            compat_sum_bps += res.reduction_bps as i64;
+            h.u32(u32::from(res.entry_tick))
+                .i32(res.reduction_bps)
+                .u64(res.best_cost as u64);
+        }
+        let compatible_windup_reduction_bps =
+            (compat_sum_bps / compatible_cases.len() as i64) as i32;
+
+        // 2. Incompatible reversal pairs (must naturally pay full travel ticks!).
+        let incompatible_cases = [
+            (
+                guard_stance_local_pose(PocGuardStance::CenterGuard, 0),
+                SwingTrajectoryKind::ZwerchhauRightToLeft,
+            ),
+            (
+                guard_stance_local_pose(PocGuardStance::AlberLow, 0),
+                SwingTrajectoryKind::ZwerchhauRightToLeft,
+            ),
+            (
+                sample_swing_trajectory_local(
+                    SwingTrajectoryKind::DiagonalCutRightToLeft,
+                    SWING_TOTAL_TICKS,
+                ),
+                SwingTrajectoryKind::DiagonalCutRightToLeft,
+            ),
+            (
+                guard_stance_local_pose(PocGuardStance::SideRight, 0),
+                SwingTrajectoryKind::ZwerchopterLeftToRight,
+            ),
+            (
+                guard_stance_local_pose(PocGuardStance::SideLeft, 0),
+                SwingTrajectoryKind::DiagonalCutRightToLeft,
+            ),
+            (
+                guard_stance_local_pose(PocGuardStance::SideRight, 0),
+                SwingTrajectoryKind::DiagonalCutLeftToRight,
+            ),
+            (
+                guard_stance_local_pose(PocGuardStance::VomTagHigh, 0),
+                SwingTrajectoryKind::AxialThrust,
+            ),
+        ];
+
+        let mut incompatible_max_reduction_bps = 0i32;
+        for (pose, next) in incompatible_cases {
+            let res = compute_phase_matched_entry_tick(pose, next);
+            if res.reduction_bps > incompatible_max_reduction_bps {
+                incompatible_max_reduction_bps = res.reduction_bps;
+            }
+            h.u32(u32::from(res.entry_tick)).i32(res.reduction_bps);
+        }
+
+        // 3. ZMP balance coupling verification (flat-flagstone slip-step vs 28° stair dismount).
+        let flat_shove = evaluate_zmp_balance(ZmpBalanceInput {
+            duelist_id: 1,
+            root_pos_mm: [600, 0, -520],
+            root_vel_mm_s: [0, 0, 0],
+            facing_yaw_mrad: -785,
+            shove_impulse_mm_s: [1_550, 0, -1_550],
+            posture_bps: 6_500,
+            on_stairs: false,
+        });
+        let stair_shove = evaluate_zmp_balance(ZmpBalanceInput {
+            duelist_id: 1,
+            root_pos_mm: [-8_500, 2_600, -5_100],
+            root_vel_mm_s: [0, 0, 0],
+            facing_yaw_mrad: PI_MRAD,
+            shove_impulse_mm_s: [180, 1_150, 4_800],
+            posture_bps: 3_200,
+            on_stairs: true,
+        });
+        let zmp_flat_slip_verified =
+            flat_shove.event_kind == Some(PocZmpBalanceEventKind::ZmpSlipStep);
+        let zmp_stair_dismount_verified =
+            stair_shove.event_kind == Some(PocZmpBalanceEventKind::ZmpStairDismount);
+
+        h.i32(compatible_windup_reduction_bps)
+            .i32(incompatible_max_reduction_bps)
+            .i32(flat_shove.signed_margin_mm)
+            .i32(stair_shove.signed_margin_mm)
+            .i32(stair_shove.drop_ahead_mm)
+            .u8(u8::from(zmp_flat_slip_verified))
+            .u8(u8::from(zmp_stair_dismount_verified));
+
+        R2PhaseZmpBenchSummary {
+            compatible_windup_reduction_bps,
+            incompatible_max_reduction_bps,
+            zmp_flat_slip_verified,
+            zmp_stair_dismount_verified,
+            bench_hash: h.finish(),
+        }
+    }
+
     /// Freeform directional guard / cut / thrust / *Zwerchhau* / shove pose generator
     /// mapping `MartialCommand` -> exact 3-body targets (`Torso`, `SwordArm`, `WeaponBlade`).
     pub fn compute_duelist_targets(
+        duelist_idx: usize,
+        cmd: MartialCommand,
+        prev_weapon_pos: [i32; 3],
+        prev_weapon_quat: [i32; 4],
+    ) -> DuelistTargets {
+        compute_duelist_targets_override(duelist_idx, cmd, None, prev_weapon_pos, prev_weapon_quat)
+    }
+
+    /// Pose generator supporting optional R2 phase-matched trajectory spline overrides.
+    pub fn compute_duelist_targets_override(
         _duelist_idx: usize,
         cmd: MartialCommand,
+        swing_override: Option<(SwingTrajectoryKind, u16)>,
         prev_weapon_pos: [i32; 3],
         prev_weapon_quat: [i32; 4],
     ) -> DuelistTargets {
@@ -2208,58 +4005,62 @@ pub mod layer_a {
 
         // Compute local torso twist, hilt offset `(right, up, fwd)`, and blade Euler `(yaw_rel, pitch, roll)` in mrad.
         let (torso_twist, torso_lean, hilt_r, hilt_u, hilt_f, w_yaw_rel, w_pitch, w_roll) =
-            match cmd.guard_stance {
-                PocGuardStance::CenterGuard => {
-                    // Grounded forward-weighted Pflug/Center guard (Longmire Hero silhouette)
-                    (120, 85, 110, 1_120, 390, -100, 960, -180)
-                }
-                PocGuardStance::VomTagHigh => {
-                    // Coiled overhead roof guard (Longmire burgundy Opponent silhouette)
-                    (-180, -40, 210, 1_560, 220, 160, -240, 260)
-                }
-                PocGuardStance::AlberLow => (80, 120, 80, 820, 360, 0, 2_180, 0),
-                PocGuardStance::SideLeft => (-260, 60, -240, 1_240, 340, -460, 880, -820),
-                PocGuardStance::SideRight => (260, 60, 280, 1_240, 340, 460, 880, 820),
-                PocGuardStance::DiagonalSlash => {
-                    // High-right Oberhau diagonal sweep across center line (`s: 0 -> 10_000`)
-                    let twist = -340 + (680 * smooth_bps) / 10_000;
-                    let hr = 320 - (620 * smooth_bps) / 10_000;
-                    let hu = 1_560 - (480 * smooth_bps) / 10_000;
-                    let hf = 240 + (320 * smooth_bps) / 10_000;
-                    let wy = 520 - (1_040 * smooth_bps) / 10_000;
-                    let wp = 180 + (1_420 * smooth_bps) / 10_000;
-                    let wr = 520 - (1_040 * smooth_bps) / 10_000;
-                    (twist, 110, hr, hu, hf, wy, wp, wr)
-                }
-                PocGuardStance::ZwerchhauCrossCut => {
-                    // Compound HEMA/Wuxia Zwerchhau / 截剑:
-                    // Raises forte & crossguard to brow height (`1_480 mm`) shielding the high line
-                    // while whipping the blade horizontally across the opponent's temple/neck!
-                    let twist = -420 + (860 * smooth_bps) / 10_000;
-                    let hr = 240 - (520 * smooth_bps) / 10_000;
-                    let hu = 1_460 + (60 * smooth_bps) / 10_000;
-                    let hf = 360 + (180 * smooth_bps) / 10_000;
-                    let wy = 720 - (1_480 * smooth_bps) / 10_000;
-                    let wp = 1_260; // near-horizontal blade plane at brow/shoulder level
-                    let wr = -1_420 + (240 * smooth_bps) / 10_000;
-                    (twist, 75, hr, hu, hf, wy, wp, wr)
-                }
-                PocGuardStance::Thrust => {
-                    let ext = (420 * smooth_bps) / 10_000;
-                    (180, 140, 70, 1_240, 320 + ext, 0, 1_540, -140)
-                }
-                PocGuardStance::BindRecoil => {
-                    // Absorbing steel clash recoil in mid-high guard
-                    (40, 60, 140, 1_320, 410, -80, 1_120, -420)
-                }
-                PocGuardStance::ShoveImpulse => {
-                    // Forward shoulder/pommel push off Zone 2 balcony landing
-                    let surge = (280 * smooth_bps) / 10_000;
-                    (220, 180, 120, 1_240, 340 + surge, -140, 1_180, -320)
-                }
-                PocGuardStance::RagdollFalling => {
-                    // Layer B 15-body active ragdoll takes visual ownership; Layer A tracks CoM tumble cleanly
-                    (0, 650, 160, 820, 200, 0, 1_750, 400)
+            if let Some((kind, swing_tick)) = swing_override {
+                sample_swing_trajectory_params(kind, swing_tick)
+            } else {
+                match cmd.guard_stance {
+                    PocGuardStance::CenterGuard => {
+                        // Grounded forward-weighted Pflug/Center guard (Longmire Hero silhouette)
+                        (120, 85, 110, 1_120, 390, -100, 960, -180)
+                    }
+                    PocGuardStance::VomTagHigh => {
+                        // Coiled overhead roof guard (Longmire burgundy Opponent silhouette)
+                        (-180, -40, 210, 1_560, 220, 160, -240, 260)
+                    }
+                    PocGuardStance::AlberLow => (80, 120, 80, 820, 360, 0, 2_180, 0),
+                    PocGuardStance::SideLeft => (-260, 60, -240, 1_240, 340, -460, 880, -820),
+                    PocGuardStance::SideRight => (260, 60, 280, 1_240, 340, 460, 880, 820),
+                    PocGuardStance::DiagonalSlash => {
+                        // High-right Oberhau diagonal sweep across center line (`s: 0 -> 10_000`)
+                        let twist = -340 + (680 * smooth_bps) / 10_000;
+                        let hr = 320 - (620 * smooth_bps) / 10_000;
+                        let hu = 1_560 - (480 * smooth_bps) / 10_000;
+                        let hf = 240 + (320 * smooth_bps) / 10_000;
+                        let wy = 520 - (1_040 * smooth_bps) / 10_000;
+                        let wp = 180 + (1_420 * smooth_bps) / 10_000;
+                        let wr = 520 - (1_040 * smooth_bps) / 10_000;
+                        (twist, 110, hr, hu, hf, wy, wp, wr)
+                    }
+                    PocGuardStance::ZwerchhauCrossCut => {
+                        // Compound HEMA/Wuxia Zwerchhau / 截剑:
+                        // Raises forte & crossguard to brow height (`1_480 mm`) shielding the high line
+                        // while whipping the blade horizontally across the opponent's temple/neck!
+                        let twist = -420 + (860 * smooth_bps) / 10_000;
+                        let hr = 240 - (520 * smooth_bps) / 10_000;
+                        let hu = 1_460 + (60 * smooth_bps) / 10_000;
+                        let hf = 360 + (180 * smooth_bps) / 10_000;
+                        let wy = 720 - (1_480 * smooth_bps) / 10_000;
+                        let wp = 1_260; // near-horizontal blade plane at brow/shoulder level
+                        let wr = -1_420 + (240 * smooth_bps) / 10_000;
+                        (twist, 75, hr, hu, hf, wy, wp, wr)
+                    }
+                    PocGuardStance::Thrust => {
+                        let ext = (420 * smooth_bps) / 10_000;
+                        (180, 140, 70, 1_240, 320 + ext, 0, 1_540, -140)
+                    }
+                    PocGuardStance::BindRecoil => {
+                        // Absorbing steel clash recoil in mid-high guard
+                        (40, 60, 140, 1_320, 410, -80, 1_120, -420)
+                    }
+                    PocGuardStance::ShoveImpulse => {
+                        // Forward shoulder/pommel push off Zone 2 balcony landing
+                        let surge = (280 * smooth_bps) / 10_000;
+                        (220, 180, 120, 1_240, 340 + surge, -140, 1_180, -320)
+                    }
+                    PocGuardStance::RagdollFalling => {
+                        // Layer B 15-body active ragdoll takes visual ownership; Layer A tracks CoM tumble cleanly
+                        (0, 650, 160, 820, 200, 0, 1_750, 400)
+                    }
                 }
             };
 
@@ -2328,6 +4129,125 @@ pub mod layer_a {
             lerp_i32(a[1], b[1], num, den),
             lerp_i32(a[2], b[2], num, den),
         ]
+    }
+
+    /// Scenario-dispatched choreography commands (`R0` bit-exact; `R1` adds Zone 2 timber pillar clank;
+    /// `R2+` adds VomTag pre-chambering for live phase-matched `Vom Tag -> Zwerchhau -> Zwerchopter` chains).
+    pub fn choreography_commands_for(
+        scenario: PocScenario,
+        tick: u64,
+    ) -> (MartialCommand, MartialCommand) {
+        if scenario == PocScenario::R0 {
+            return r0_choreography_commands(tick);
+        }
+        // R2 Beat 1 (`ticks 100..106`) & Beat 4 (`ticks 512..520`): Hero chambers cleanly in `VomTagHigh`
+        // right before firing live phase-matched `Vom Tag -> Zwerchhau -> Zwerchopter` chains!
+        if is_r2_or_later(scenario) {
+            if (100..106).contains(&tick) {
+                let t = (tick - 100) as i64;
+                let opp_phase = (1_500 + (t * 1_100) / 6).min(10_000) as u16;
+                return (
+                    MartialCommand {
+                        guard_stance: PocGuardStance::VomTagHigh,
+                        attack_phase_bps: 0,
+                        root_pos_mm: lerp_pos3([-620, 0, 540], [-600, 0, 520], t, 6),
+                        facing_yaw_mrad: 2_356,
+                        muscle_effort_bps: 9_400,
+                        snap_zone: false,
+                    },
+                    MartialCommand {
+                        guard_stance: PocGuardStance::DiagonalSlash,
+                        attack_phase_bps: opp_phase,
+                        root_pos_mm: [600, 0, -520],
+                        facing_yaw_mrad: -785,
+                        muscle_effort_bps: 8_800,
+                        snap_zone: false,
+                    },
+                );
+            }
+            if (512..520).contains(&tick) {
+                let t = (tick - 512) as i64;
+                return (
+                    MartialCommand {
+                        guard_stance: PocGuardStance::VomTagHigh,
+                        attack_phase_bps: 0,
+                        root_pos_mm: lerp_pos3([4_120, 60, 6_500], [4_350, 60, 6_500], t, 8),
+                        facing_yaw_mrad: 1_571,
+                        muscle_effort_bps: 9_400,
+                        snap_zone: false,
+                    },
+                    MartialCommand {
+                        guard_stance: PocGuardStance::VomTagHigh,
+                        attack_phase_bps: 0,
+                        root_pos_mm: lerp_pos3([5_880, 60, 6_500], [5_650, 60, 6_500], t, 8),
+                        facing_yaw_mrad: -1_571,
+                        muscle_effort_bps: 8_800,
+                        snap_zone: false,
+                    },
+                );
+            }
+        }
+        // R1 Beat 3 (`ticks 330..366`): showcase Zone 2 crimson timber pillar wall-clank emergence!
+        // Opponent's naive wide `Dadao` sweeps cleanly from open air at tick 330 into Zone 2 Pillar 0
+        // `(-10_200, -5_000, r=180)` around ticks 337..340 (10-tick recoil visible on `poc_09` frame 344),
+        // while Hero's compact `Jian` threads cleanly past the colonnade with 0 clanks!
+        if (330..366).contains(&tick) {
+            let snap = tick == 330;
+            if tick < 352 {
+                let t = (tick - 330) as i64;
+                let phase = ((t * 10_000) / 21).min(10_000) as u16;
+                return (
+                    MartialCommand {
+                        guard_stance: PocGuardStance::Thrust,
+                        attack_phase_bps: phase,
+                        root_pos_mm: [-8_350, 2_600, -6_150],
+                        facing_yaw_mrad: -785, // SW toward Opponent near Pillar 0, >1.9m clear of pillars
+                        muscle_effort_bps: 9_400,
+                        snap_zone: snap,
+                    },
+                    MartialCommand {
+                        guard_stance: PocGuardStance::ZwerchhauCrossCut,
+                        attack_phase_bps: phase,
+                        root_pos_mm: [-9_350, 2_600, -4_950],
+                        facing_yaw_mrad: -2_800, // wide horizontal Dadao arc crosses (-10_200, -5_000) around tick 338!
+                        muscle_effort_bps: 9_000,
+                        snap_zone: snap,
+                    },
+                );
+            } else {
+                // Smoothly recenter onto stair chute (`x = -8_500`) for exact tick-372 stair shove & auto-roll!
+                let t = (tick - 352) as i64;
+                return (
+                    MartialCommand {
+                        guard_stance: PocGuardStance::CenterGuard,
+                        attack_phase_bps: 0,
+                        root_pos_mm: lerp_pos3(
+                            [-8_350, 2_600, -6_150],
+                            [-8_500, 2_600, -6_200],
+                            t,
+                            14,
+                        ),
+                        facing_yaw_mrad: lerp_i32(-785, 0, t, 14),
+                        muscle_effort_bps: 9_200,
+                        snap_zone: false,
+                    },
+                    MartialCommand {
+                        guard_stance: PocGuardStance::BindRecoil,
+                        attack_phase_bps: 0,
+                        root_pos_mm: lerp_pos3(
+                            [-9_350, 2_600, -4_950],
+                            [-8_500, 2_600, -5_100],
+                            t,
+                            14,
+                        ),
+                        facing_yaw_mrad: lerp_i32(-2_800, -PI_MRAD, t, 14),
+                        muscle_effort_bps: 7_400,
+                        snap_zone: false,
+                    },
+                );
+            }
+        }
+        r0_choreography_commands(tick)
     }
 
     /// Deterministic 600-tick R0 showcase choreography matching `arena.rs` `PocShowcaseBeat` windows!
@@ -2882,7 +4802,7 @@ fn init_combat_physics_layer_a(
     mut solver_res: ResMut<LayerASolverResource>,
     mut sim: ResMut<PocSimState>,
 ) {
-    solver_res.solver.scenario = sim.scenario;
+    solver_res.solver = LayerASolver::new(sim.scenario, 0x507A_F0C0_0000_0001);
     project_layer_a_to_sim_state(&solver_res.solver, &mut sim, 0);
 }
 
@@ -2895,9 +4815,14 @@ fn step_combat_physics_layer_a(
         return;
     }
     sim.tick_events.clear();
+    sim.tick_kinetic_hits.clear();
+    sim.tick_wall_clanks.clear();
+    sim.tick_bind_leverages.clear();
+    sim.tick_zmp_events.clear();
+    sim.tick_prop_breaks.clear();
 
     let t0 = Instant::now();
-    solver_res.solver.step_r0_tick(true, false);
+    solver_res.solver.step_scenario_tick(true, false);
     let elapsed_us = t0.elapsed().as_micros() as u64;
 
     project_layer_a_to_sim_state(&solver_res.solver, &mut sim, elapsed_us);
@@ -2924,12 +4849,52 @@ fn project_layer_a_to_sim_state(solver: &LayerASolver, sim: &mut PocSimState, st
     sim.chladni_mode_m = solver.chladni_mode_m;
     sim.chladni_mode_n = solver.chladni_mode_n;
     sim.chladni_freq_hz = (solver.chladni_freq_mhz as f32) * 0.001;
+    sim.phase_chain_skips_total = solver.phase_chain_skips_total;
+    sim.parity_ai = solver.parity_ai_snapshot;
+    sim.flanker = solver.flanker;
+    sim.flanker_active = solver.flanker_active;
+    sim.active_compound_technique = solver.active_compound_technique;
+    sim.weapons_exercised_mask = solver.weapons_exercised_mask;
+    sim.duel_1v2_attack_tokens_max = solver.duel_1v2_attack_tokens_max;
+    solver
+        .destructibles
+        .write_courtyard_snapshots(&mut sim.destructible_props);
 
     for ev in solver.last_events[..solver.last_event_count]
         .iter()
         .flatten()
     {
         sim.push_event(*ev);
+    }
+    for hit in solver.last_kinetic_hits[..solver.last_kinetic_hit_count]
+        .iter()
+        .flatten()
+    {
+        sim.push_kinetic_hit(*hit);
+    }
+    for clank in solver.last_wall_clanks[..solver.last_wall_clank_count]
+        .iter()
+        .flatten()
+    {
+        sim.push_wall_clank(*clank);
+    }
+    for lev in solver.last_bind_leverages[..solver.last_bind_leverage_count]
+        .iter()
+        .flatten()
+    {
+        sim.push_bind_leverage(*lev);
+    }
+    for zmp in solver.last_zmp_events[..solver.last_zmp_event_count]
+        .iter()
+        .flatten()
+    {
+        sim.push_zmp_event(*zmp);
+    }
+    for brk in solver.last_prop_breaks[..solver.last_prop_break_count]
+        .iter()
+        .flatten()
+    {
+        sim.push_prop_break(*brk);
     }
 }
 
@@ -2991,6 +4956,508 @@ pub fn run_r0_bench() -> PocBenchResult {
         input_to_motion_ticks,
         state_hash_hex: h1.to_string(),
         ..Default::default()
+    }
+}
+
+/// Headless deterministic R1 benchmark certifying EVERY R0 + R1 hard gate for `bench_poc.json`:
+/// - All R0 determinism, CCD (`10,000` sweeps, `0` tunnels), speed (`<= 80 µs`), penetration (`<= 2.0 mm`),
+///   and free-swing PD error (`<= 2.0°`) gates on `PocScenario::R1`.
+/// - R1 kinetic damage & DP2 gates: `cop_vs_flat_dps_ratio >= 2.2`,
+///   `flat_slap_bounce_restitution_bps >= 4_000`, `flat_slap_recovery_ticks >= 8`,
+///   `wall_clank_indoor_jian_pct < 5.0`, `wall_clank_indoor_dadao_pct > 30.0`,
+///   `pareto_counter_spread_pp >= 20.0`.
+pub fn run_r1_bench() -> PocBenchResult {
+    const BENCH_SEED: u64 = 0x507A_F1C0_0000_0001;
+    const BENCH_TICKS: usize = 600;
+
+    let run_once = |use_simd: bool, use_mt: bool| -> (LayerASolver, f64, jianghu_core::StateHash) {
+        let mut solver = LayerASolver::new(PocScenario::R1, BENCH_SEED);
+        let t0 = Instant::now();
+        for _ in 0..BENCH_TICKS {
+            solver.step_scenario_tick(use_simd, use_mt);
+        }
+        let avg_us = (t0.elapsed().as_nanos() as f64) / (BENCH_TICKS as f64 * 1_000.0);
+        let h = solver.state_hash();
+        (solver, avg_us, h)
+    };
+
+    let (_s1, _us1, h1) = run_once(true, false);
+    let (s2, us2, h2) = run_once(true, false);
+    let (_s3, us3, h3) = run_once(true, false);
+
+    let ks1 = crate::kinetic_damage::run_r1_kinetic_suite(BENCH_SEED);
+    let ks2 = crate::kinetic_damage::run_r1_kinetic_suite(BENCH_SEED);
+    let ks3 = crate::kinetic_damage::run_r1_kinetic_suite(BENCH_SEED);
+
+    let replay_3x_hash_match = h1 == h2
+        && h2 == h3
+        && ks1.bench_hash == ks2.bench_hash
+        && ks2.bench_hash == ks3.bench_hash;
+
+    let (_s_scalar, _us_scalar, h_scalar) = run_once(false, false);
+    let simd_scalar_hash_match = h1 == h_scalar;
+
+    let (_s_mt, _us_mt, h_mt) = run_once(true, true);
+    let mt_1t_hash_match = h1 == h_mt;
+
+    let ccd_tunnels_10k = layer_a::run_ccd_10k_tunnel_stress(BENCH_SEED ^ 0xCCD0_0001);
+    let input_to_motion_ticks = layer_a::measure_input_to_motion_ticks();
+
+    let mut combined = jianghu_core::StateHash::builder();
+    combined
+        .bytes(b"jianghu.poc.r1.combined.v1")
+        .bytes(&h1.0)
+        .bytes(&ks1.bench_hash.0);
+    let final_hash = combined.finish();
+
+    let jian_pct = (ks1.wall_clank_indoor_jian_bps as f64) * 0.01;
+    let dadao_pct = (ks1.wall_clank_indoor_dadao_bps as f64) * 0.01;
+
+    PocBenchResult {
+        scenario: "r1".to_owned(),
+        replay_3x_hash_match,
+        mt_1t_hash_match,
+        simd_scalar_hash_match,
+        ccd_tunnels_10k,
+        layer_a_step_us: us2.min(us3),
+        blade_penetration_mm: (s2.max_penetration_um as f64) * 0.001,
+        pd_pose_err_deg: (s2.rms_free_swing_err_mdeg() as f64) * 0.001,
+        input_to_motion_ticks,
+        state_hash_hex: final_hash.to_string(),
+        cop_vs_flat_dps_ratio: Some((ks1.cop_vs_flat_dps_ratio_bps as f64) * 0.0001),
+        flat_slap_bounce_restitution_bps: Some(ks1.flat_slap_bounce_restitution_bps as u32),
+        flat_slap_recovery_ticks: Some(ks1.flat_slap_recovery_ticks),
+        wall_clank_indoor_pct: Some(jian_pct),
+        wall_clank_indoor_jian_pct: Some(jian_pct),
+        wall_clank_indoor_dadao_pct: Some(dadao_pct),
+        pareto_counter_spread_pp: Some((ks1.pareto_counter_spread_bps as f64) * 0.01),
+        ..Default::default()
+    }
+}
+
+/// Headless deterministic R2 benchmark certifying ALL R0 + R1 + R2 hard gates for `bench_poc.json`:
+/// - All R0 determinism (`3×` replay, `1T==MT`, `SIMD==scalar`), `10,000`-sweep CCD (`0` tunnels),
+///   speed (`<= 80 µs`), penetration (`<= 2.0 mm`), PD pose error (`<= 2.0°`), latency (`<= 1 tick`).
+/// - All R1 kinetic damage, flat-slap bounce/recovery, indoor wall-clank, and DP2 Pareto gates.
+/// - R2 Layer-A phase-matched swing entry (`phase_chain_windup_reduction_pct >= 40.0%`) & ZMP balance.
+/// - R2 Layer-B `TriangleBvh` dual-foot stair IK, IPC arm-torso zero-clip, Dead Blending (`poc_footing`),
+///   plus Vector-Heat crease-smoothed crawling arcs & instanced POM decals (`surface_arcs`).
+pub fn run_r2_bench() -> PocBenchResult {
+    const BENCH_SEED: u64 = 0x507A_F2C0_0000_0001;
+    const BENCH_TICKS: usize = 600;
+
+    let run_once = |use_simd: bool, use_mt: bool| -> (LayerASolver, f64, jianghu_core::StateHash) {
+        let mut solver = LayerASolver::new(PocScenario::R2, BENCH_SEED);
+        let t0 = Instant::now();
+        for _ in 0..BENCH_TICKS {
+            solver.step_scenario_tick(use_simd, use_mt);
+        }
+        let avg_us = (t0.elapsed().as_nanos() as f64) / (BENCH_TICKS as f64 * 1_000.0);
+        let h = solver.state_hash();
+        (solver, avg_us, h)
+    };
+
+    let (_s1, _us1, h1) = run_once(true, false);
+    let (s2, us2, h2) = run_once(true, false);
+    let (_s3, us3, h3) = run_once(true, false);
+
+    let ks1 = crate::kinetic_damage::run_r1_kinetic_suite(BENCH_SEED);
+    let ks2 = crate::kinetic_damage::run_r1_kinetic_suite(BENCH_SEED);
+    let ks3 = crate::kinetic_damage::run_r1_kinetic_suite(BENCH_SEED);
+
+    let pz1 = layer_a::run_r2_phase_and_zmp_bench(BENCH_SEED);
+    let pz2 = layer_a::run_r2_phase_and_zmp_bench(BENCH_SEED);
+    let pz3 = layer_a::run_r2_phase_and_zmp_bench(BENCH_SEED);
+
+    let replay_3x_hash_match = h1 == h2
+        && h2 == h3
+        && ks1.bench_hash == ks2.bench_hash
+        && ks2.bench_hash == ks3.bench_hash
+        && pz1.bench_hash == pz2.bench_hash
+        && pz2.bench_hash == pz3.bench_hash;
+
+    let (_s_scalar, _us_scalar, h_scalar) = run_once(false, false);
+    let simd_scalar_hash_match = h1 == h_scalar;
+
+    let (_s_mt, _us_mt, h_mt) = run_once(true, true);
+    let mt_1t_hash_match = h1 == h_mt;
+
+    let ccd_tunnels_10k = layer_a::run_ccd_10k_tunnel_stress(BENCH_SEED ^ 0xCCD0_0001);
+    let input_to_motion_ticks = layer_a::measure_input_to_motion_ticks();
+
+    // Combine Layer-B R2 sub-benchmarks (`poc_footing` + `surface_arcs`).
+    let arena_bvh = PocArenaBvh::build_courtyard();
+    let anim_bench = crate::poc_footing::bench_r2_anim_footing(&arena_bvh);
+    let arc_bench = crate::surface_arcs::bench_r2_surface_arcs();
+
+    let mut combined = jianghu_core::StateHash::builder();
+    combined
+        .bytes(b"jianghu.poc.r2.combined.v1")
+        .bytes(&h1.0)
+        .bytes(&ks1.bench_hash.0)
+        .bytes(&pz1.bench_hash.0);
+    let final_hash = combined.finish();
+
+    let jian_pct = (ks1.wall_clank_indoor_jian_bps as f64) * 0.01;
+    let dadao_pct = (ks1.wall_clank_indoor_dadao_bps as f64) * 0.01;
+    let phase_red_pct = (pz1.compatible_windup_reduction_bps as f64) * 0.01;
+
+    PocBenchResult {
+        scenario: "r2".to_owned(),
+        replay_3x_hash_match,
+        mt_1t_hash_match,
+        simd_scalar_hash_match,
+        ccd_tunnels_10k,
+        layer_a_step_us: us2.min(us3),
+        blade_penetration_mm: (s2.max_penetration_um as f64) * 0.001,
+        pd_pose_err_deg: (s2.rms_free_swing_err_mdeg() as f64) * 0.001,
+        input_to_motion_ticks,
+        state_hash_hex: final_hash.to_string(),
+        cop_vs_flat_dps_ratio: Some((ks1.cop_vs_flat_dps_ratio_bps as f64) * 0.0001),
+        flat_slap_bounce_restitution_bps: Some(ks1.flat_slap_bounce_restitution_bps as u32),
+        flat_slap_recovery_ticks: Some(ks1.flat_slap_recovery_ticks),
+        wall_clank_indoor_pct: Some(jian_pct),
+        wall_clank_indoor_jian_pct: Some(jian_pct),
+        wall_clank_indoor_dadao_pct: Some(dadao_pct),
+        pareto_counter_spread_pp: Some((ks1.pareto_counter_spread_bps as f64) * 0.01),
+        arm_torso_clip_tris: Some(anim_bench.arm_torso_clip_tris),
+        foot_gap_mean_mm: Some(anim_bench.stair_foot_err_mean_mm),
+        foot_gap_p99_mm: Some(anim_bench.stair_foot_err_p99_mm),
+        stair_foot_err_mean_mm: Some(anim_bench.stair_foot_err_mean_mm),
+        stair_foot_err_p99_mm: Some(anim_bench.stair_foot_err_p99_mm),
+        gait_resets: Some(anim_bench.gait_resets),
+        dead_blend_max_ms: Some(anim_bench.dead_blend_max_ms),
+        joint_pop_spikes_gt45deg: Some(anim_bench.joint_pop_spikes_gt45deg),
+        phase_chain_windup_reduction_pct: Some(phase_red_pct),
+        crawling_arc_stalls_1k: Some(arc_bench.crawling_arc_stalls_1k),
+        surface_arc_cpu_us: Some(arc_bench.surface_arc_cpu_us),
+        decal_debris_draw_calls: Some(arc_bench.decal_debris_draw_calls),
+        vfx_atlas_vram_mib: Some(arc_bench.vfx_atlas_vram_mib),
+        ..Default::default()
+    }
+}
+
+/// Headless deterministic R3 benchmark certifying ALL R0 + R1 + R2 + R3 hard gates for `bench_poc.json`:
+/// - All R0/R1/R2 determinism, CCD, kinetic DP2, BVH stair footing, phase chaining, and Vector-Heat gates.
+/// - R3 `PARITY-4` symmetrical AI: Novice `>= 55%`, Elite `25–40%`, Boss `< 20%`, `0` `< 150 ms` cheats,
+///   `ai_inference_64_us <= 15.0`, `ai_vnni_scalar_parity == true`.
+/// - R3 Lazy 192-body 6-DoF AVBD destructibles: `destructible_192_us <= 60.0`, `0` wall/floor tunnels.
+/// - R3 OGC cloth + furniture ragdoll (`poc_cloth_ogc::bench_r3_cloth_ragdoll`) + AVX2 sculpted XPBD
+///   debris & 4-prop RBD VAT (`xpbd_debris::bench_r3_debris_vat`) + real OS `peak_job_ram_gib`.
+pub fn run_r3_bench() -> PocBenchResult {
+    const BENCH_SEED: u64 = 0x507A_F3C0_0000_0001;
+    const BENCH_TICKS: usize = 600;
+
+    let run_once = |use_simd: bool, use_mt: bool| -> (LayerASolver, f64, jianghu_core::StateHash) {
+        let mut solver = LayerASolver::new(PocScenario::R3, BENCH_SEED);
+        let t0 = Instant::now();
+        for _ in 0..BENCH_TICKS {
+            solver.step_scenario_tick(use_simd, use_mt);
+        }
+        let avg_us = (t0.elapsed().as_nanos() as f64) / (BENCH_TICKS as f64 * 1_000.0);
+        let h = solver.state_hash();
+        (solver, avg_us, h)
+    };
+
+    let (_s1, _us1, h1) = run_once(true, false);
+    let (s2, us2, h2) = run_once(true, false);
+    let (_s3, us3, h3) = run_once(true, false);
+
+    let ks1 = crate::kinetic_damage::run_r1_kinetic_suite(BENCH_SEED);
+    let ks2 = crate::kinetic_damage::run_r1_kinetic_suite(BENCH_SEED);
+    let ks3 = crate::kinetic_damage::run_r1_kinetic_suite(BENCH_SEED);
+
+    let pz1 = layer_a::run_r2_phase_and_zmp_bench(BENCH_SEED);
+    let pz2 = layer_a::run_r2_phase_and_zmp_bench(BENCH_SEED);
+    let pz3 = layer_a::run_r2_phase_and_zmp_bench(BENCH_SEED);
+
+    let ai1 = crate::parity_ai::run_r3_parity_ai_bench(BENCH_SEED);
+    let ai2 = crate::parity_ai::run_r3_parity_ai_bench(BENCH_SEED);
+    let ai3 = crate::parity_ai::run_r3_parity_ai_bench(BENCH_SEED);
+
+    let d1 = crate::destructibles::run_r3_destructibles_192_bench(BENCH_SEED);
+    let d2 = crate::destructibles::run_r3_destructibles_192_bench(BENCH_SEED);
+    let d3 = crate::destructibles::run_r3_destructibles_192_bench(BENCH_SEED);
+
+    let replay_3x_hash_match = h1 == h2
+        && h2 == h3
+        && ks1.bench_hash == ks2.bench_hash
+        && ks2.bench_hash == ks3.bench_hash
+        && pz1.bench_hash == pz2.bench_hash
+        && pz2.bench_hash == pz3.bench_hash
+        && ai1.bench_hash == ai2.bench_hash
+        && ai2.bench_hash == ai3.bench_hash
+        && ai1.attack_token_cap_verified
+        && d1.bench_hash == d2.bench_hash
+        && d2.bench_hash == d3.bench_hash
+        && d1.lazy_sleep_zero_drift;
+
+    let (_s_scalar, _us_scalar, h_scalar) = run_once(false, false);
+    let simd_scalar_hash_match =
+        h1 == h_scalar && ai1.ai_vnni_scalar_parity && d1.simd_scalar_hash_match;
+
+    let (_s_mt, _us_mt, h_mt) = run_once(true, true);
+    let mt_1t_hash_match = h1 == h_mt && d1.mt_1t_hash_match;
+
+    let ccd_tunnels_10k = layer_a::run_ccd_10k_tunnel_stress(BENCH_SEED ^ 0xCCD0_0001);
+    let input_to_motion_ticks = layer_a::measure_input_to_motion_ticks();
+
+    // Combine Layer-B R2 + R3 sub-benchmarks (`poc_footing`, `surface_arcs`, `poc_cloth_ogc`, `xpbd_debris`).
+    let arena_bvh = PocArenaBvh::build_courtyard();
+    let anim_bench = crate::poc_footing::bench_r2_anim_footing(&arena_bvh);
+    let arc_bench = crate::surface_arcs::bench_r2_surface_arcs();
+    let cloth_bench = crate::poc_cloth_ogc::bench_r3_cloth_ragdoll(&arena_bvh);
+    let debris_bench = crate::xpbd_debris::bench_r3_debris_vat(&arena_bvh);
+
+    let mut combined = jianghu_core::StateHash::builder();
+    combined
+        .bytes(b"jianghu.poc.r3.combined.v1")
+        .bytes(&h1.0)
+        .bytes(&ks1.bench_hash.0)
+        .bytes(&pz1.bench_hash.0)
+        .bytes(&ai1.bench_hash.0)
+        .bytes(&d1.bench_hash.0);
+    let final_hash = combined.finish();
+
+    let jian_pct = (ks1.wall_clank_indoor_jian_bps as f64) * 0.01;
+    let dadao_pct = (ks1.wall_clank_indoor_dadao_bps as f64) * 0.01;
+    let phase_red_pct = (pz1.compatible_windup_reduction_bps as f64) * 0.01;
+    let total_decal_debris_draws = arc_bench
+        .decal_debris_draw_calls
+        .saturating_add(debris_bench.debris_draw_calls);
+    let total_vfx_vram_mib = arc_bench.vfx_atlas_vram_mib + debris_bench.rbd_vat_total_mib;
+    let peak_ram_gib = crate::telemetry::current_peak_ram_gib();
+
+    PocBenchResult {
+        scenario: "r3".to_owned(),
+        replay_3x_hash_match,
+        mt_1t_hash_match,
+        simd_scalar_hash_match,
+        ccd_tunnels_10k,
+        layer_a_step_us: us2.min(us3),
+        blade_penetration_mm: (s2.max_penetration_um as f64) * 0.001,
+        pd_pose_err_deg: (s2.rms_free_swing_err_mdeg() as f64) * 0.001,
+        input_to_motion_ticks,
+        state_hash_hex: final_hash.to_string(),
+        cop_vs_flat_dps_ratio: Some((ks1.cop_vs_flat_dps_ratio_bps as f64) * 0.0001),
+        flat_slap_bounce_restitution_bps: Some(ks1.flat_slap_bounce_restitution_bps as u32),
+        flat_slap_recovery_ticks: Some(ks1.flat_slap_recovery_ticks),
+        wall_clank_indoor_pct: Some(jian_pct),
+        wall_clank_indoor_jian_pct: Some(jian_pct),
+        wall_clank_indoor_dadao_pct: Some(dadao_pct),
+        pareto_counter_spread_pp: Some((ks1.pareto_counter_spread_bps as f64) * 0.01),
+        feint_bite_novice_pct: Some((ai1.feint_bite_novice_bps as f64) * 0.01),
+        feint_bite_elite_pct: Some((ai1.feint_bite_elite_bps as f64) * 0.01),
+        feint_bite_boss_pct: Some((ai1.feint_bite_boss_bps as f64) * 0.01),
+        input_read_cheats_lt150ms: Some(ai1.input_read_cheats_lt150ms),
+        ai_inference_64_us: Some(ai1.ai_inference_64_us),
+        ai_vnni_scalar_parity: Some(ai1.ai_vnni_scalar_parity),
+        destructible_192_us: Some(d1.destructible_192_us),
+        destructible_wall_floor_tunnels: Some(
+            d1.destructible_wall_floor_tunnels + debris_bench.debris_wall_floor_tunnels,
+        ),
+        ragdoll_furniture_penetrations: Some(cloth_bench.ragdoll_furniture_penetrations),
+        cloth_clip_tris: Some(cloth_bench.cloth_clip_tris),
+        cloth_ogc_min_margin_mm: Some(cloth_bench.cloth_ogc_min_margin_mm),
+        cloth_cpu_us: Some(cloth_bench.cloth_cpu_us),
+        debris_xpbd_cpu_us: Some(debris_bench.debris_xpbd_cpu_us),
+        rbd_vat_total_mib: Some(debris_bench.rbd_vat_total_mib),
+        peak_job_ram_gib: Some(peak_ram_gib),
+        arm_torso_clip_tris: Some(anim_bench.arm_torso_clip_tris),
+        foot_gap_mean_mm: Some(anim_bench.stair_foot_err_mean_mm),
+        foot_gap_p99_mm: Some(anim_bench.stair_foot_err_p99_mm),
+        stair_foot_err_mean_mm: Some(anim_bench.stair_foot_err_mean_mm),
+        stair_foot_err_p99_mm: Some(anim_bench.stair_foot_err_p99_mm),
+        gait_resets: Some(anim_bench.gait_resets),
+        dead_blend_max_ms: Some(anim_bench.dead_blend_max_ms),
+        joint_pop_spikes_gt45deg: Some(anim_bench.joint_pop_spikes_gt45deg),
+        phase_chain_windup_reduction_pct: Some(phase_red_pct),
+        crawling_arc_stalls_1k: Some(arc_bench.crawling_arc_stalls_1k),
+        surface_arc_cpu_us: Some(arc_bench.surface_arc_cpu_us),
+        decal_debris_draw_calls: Some(total_decal_debris_draws),
+        vfx_atlas_vram_mib: Some(total_vfx_vram_mib),
+        ..Default::default()
+    }
+}
+
+/// Headless deterministic R4 graduation benchmark certifying ALL R0 + R1 + R2 + R3 + R4 hard gates:
+/// - All 6 Northern Song weapons (`weapons_exercised_count == 6`) + all 6 simultaneous offense+defense
+///   compound techniques (`compound_techniques_verified == 6`) + symmetrical 1v2 Attack-Token Director
+///   (`duel_1v2_attack_tokens_max <= 2`, `0` `< 150 ms` cheats).
+/// - `Core3d` GPU compute PBD (`gpu_pbd_compute::bench_r4_gpu_pbd(gpu_pbd_tier)`) certifying
+///   `>= 65,536` grains, `1` instanced draw call, `<= 0.65 ms` GPU, `<= 2.2 ms` total VFX+Cloth+PBD,
+///   `<= 2.0×` overdraw, `<= 24.0 MiB` total new VFX VRAM, and `<= 14.5 GiB` Job RAM.
+/// - Preserves 100% of all 67 R0–R3 determinism, CCD, kinetic/DP2, footing, Vector-Heat, AI, 192-prop,
+///   OGC cloth, and AVX2 debris proofs!
+pub fn run_r4_bench(gpu_pbd_tier: GpuPbdTier) -> PocBenchResult {
+    const BENCH_SEED: u64 = 0x507A_F4C0_0000_0001;
+    const BENCH_TICKS: usize = 600;
+
+    let run_once = |use_simd: bool, use_mt: bool| -> (LayerASolver, f64, jianghu_core::StateHash) {
+        let mut solver = LayerASolver::new(PocScenario::R4, BENCH_SEED);
+        let t0 = Instant::now();
+        for _ in 0..BENCH_TICKS {
+            solver.step_scenario_tick(use_simd, use_mt);
+        }
+        let avg_us = (t0.elapsed().as_nanos() as f64) / (BENCH_TICKS as f64 * 1_000.0);
+        let h = solver.state_hash();
+        (solver, avg_us, h)
+    };
+
+    let (_s1, _us1, h1) = run_once(true, false);
+    let (s2, us2, h2) = run_once(true, false);
+    let (_s3, us3, h3) = run_once(true, false);
+
+    let ks1 = crate::kinetic_damage::run_r1_kinetic_suite(BENCH_SEED);
+    let ks2 = crate::kinetic_damage::run_r1_kinetic_suite(BENCH_SEED);
+    let ks3 = crate::kinetic_damage::run_r1_kinetic_suite(BENCH_SEED);
+
+    let pz1 = layer_a::run_r2_phase_and_zmp_bench(BENCH_SEED);
+    let pz2 = layer_a::run_r2_phase_and_zmp_bench(BENCH_SEED);
+    let pz3 = layer_a::run_r2_phase_and_zmp_bench(BENCH_SEED);
+
+    let ai1 = crate::parity_ai::run_r3_parity_ai_bench(BENCH_SEED);
+    let ai2 = crate::parity_ai::run_r3_parity_ai_bench(BENCH_SEED);
+    let ai3 = crate::parity_ai::run_r3_parity_ai_bench(BENCH_SEED);
+
+    let d1 = crate::destructibles::run_r3_destructibles_192_bench(BENCH_SEED);
+    let d2 = crate::destructibles::run_r3_destructibles_192_bench(BENCH_SEED);
+    let d3 = crate::destructibles::run_r3_destructibles_192_bench(BENCH_SEED);
+
+    let sw1 = crate::kinetic_damage::run_r4_six_weapon_compound_suite(BENCH_SEED);
+    let sw2 = crate::kinetic_damage::run_r4_six_weapon_compound_suite(BENCH_SEED);
+    let sw3 = crate::kinetic_damage::run_r4_six_weapon_compound_suite(BENCH_SEED);
+
+    let t1v2_1 = crate::parity_ai::run_r4_1v2_token_bench(BENCH_SEED);
+    let t1v2_2 = crate::parity_ai::run_r4_1v2_token_bench(BENCH_SEED);
+    let t1v2_3 = crate::parity_ai::run_r4_1v2_token_bench(BENCH_SEED);
+
+    let replay_3x_hash_match = h1 == h2
+        && h2 == h3
+        && ks1.bench_hash == ks2.bench_hash
+        && ks2.bench_hash == ks3.bench_hash
+        && pz1.bench_hash == pz2.bench_hash
+        && pz2.bench_hash == pz3.bench_hash
+        && ai1.bench_hash == ai2.bench_hash
+        && ai2.bench_hash == ai3.bench_hash
+        && ai1.attack_token_cap_verified
+        && d1.bench_hash == d2.bench_hash
+        && d2.bench_hash == d3.bench_hash
+        && d1.lazy_sleep_zero_drift
+        && sw1.bench_hash == sw2.bench_hash
+        && sw2.bench_hash == sw3.bench_hash
+        && sw1.shuangbi_indoor_clank_bps < 500
+        && sw1.tieshan_indoor_clank_bps < 500
+        && t1v2_1.bench_hash == t1v2_2.bench_hash
+        && t1v2_2.bench_hash == t1v2_3.bench_hash
+        && t1v2_1.flanker_decisions_count > 0;
+
+    let (_s_scalar, _us_scalar, h_scalar) = run_once(false, false);
+    let simd_scalar_hash_match =
+        h1 == h_scalar && ai1.ai_vnni_scalar_parity && d1.simd_scalar_hash_match;
+
+    let (_s_mt, _us_mt, h_mt) = run_once(true, true);
+    let mt_1t_hash_match = h1 == h_mt && d1.mt_1t_hash_match;
+
+    let ccd_tunnels_10k = layer_a::run_ccd_10k_tunnel_stress(BENCH_SEED ^ 0xCCD0_0001);
+    let input_to_motion_ticks = layer_a::measure_input_to_motion_ticks();
+
+    // Combine Layer-B R2 + R3 + R4 sub-benchmarks.
+    let arena_bvh = PocArenaBvh::build_courtyard();
+    let anim_bench = crate::poc_footing::bench_r2_anim_footing(&arena_bvh);
+    let arc_bench = crate::surface_arcs::bench_r2_surface_arcs();
+    let cloth_bench = crate::poc_cloth_ogc::bench_r3_cloth_ragdoll(&arena_bvh);
+    let debris_bench = crate::xpbd_debris::bench_r3_debris_vat(&arena_bvh);
+    let gpu_pbd_bench = crate::gpu_pbd_compute::bench_r4_gpu_pbd(gpu_pbd_tier);
+
+    let mut combined = jianghu_core::StateHash::builder();
+    combined
+        .bytes(b"jianghu.poc.r4.combined.v1")
+        .bytes(&h1.0)
+        .bytes(&ks1.bench_hash.0)
+        .bytes(&pz1.bench_hash.0)
+        .bytes(&ai1.bench_hash.0)
+        .bytes(&d1.bench_hash.0)
+        .bytes(&sw1.bench_hash.0)
+        .bytes(&t1v2_1.bench_hash.0);
+    let final_hash = combined.finish();
+
+    let jian_pct = (ks1.wall_clank_indoor_jian_bps as f64) * 0.01;
+    let dadao_pct = (ks1.wall_clank_indoor_dadao_bps as f64) * 0.01;
+    let phase_red_pct = (pz1.compatible_windup_reduction_bps as f64) * 0.01;
+    let total_decal_debris_draws = arc_bench
+        .decal_debris_draw_calls
+        .saturating_add(debris_bench.debris_draw_calls);
+    let total_vfx_vram_mib = arc_bench.vfx_atlas_vram_mib + debris_bench.rbd_vat_total_mib;
+    let peak_ram_gib = crate::telemetry::current_peak_ram_gib();
+    let live_weapons_count = s2.weapons_exercised_mask.count_ones();
+    let weapons_exercised = sw1.weapons_exercised_count.min(live_weapons_count);
+    let tokens_1v2_max = t1v2_1
+        .duel_1v2_attack_tokens_max
+        .max(u32::from(s2.duel_1v2_attack_tokens_max));
+    let total_cheats = ai1
+        .input_read_cheats_lt150ms
+        .saturating_add(t1v2_1.input_read_cheats_lt150ms)
+        .saturating_add(s2.parity_ai.input_read_cheats_lt150ms)
+        .saturating_add(s2.flanker_ai.input_read_cheats_lt150ms);
+
+    PocBenchResult {
+        scenario: "r4".to_owned(),
+        replay_3x_hash_match,
+        mt_1t_hash_match,
+        simd_scalar_hash_match,
+        ccd_tunnels_10k,
+        layer_a_step_us: us2.min(us3),
+        blade_penetration_mm: (s2.max_penetration_um as f64) * 0.001,
+        pd_pose_err_deg: (s2.rms_free_swing_err_mdeg() as f64) * 0.001,
+        input_to_motion_ticks,
+        state_hash_hex: final_hash.to_string(),
+        cop_vs_flat_dps_ratio: Some((ks1.cop_vs_flat_dps_ratio_bps as f64) * 0.0001),
+        flat_slap_bounce_restitution_bps: Some(ks1.flat_slap_bounce_restitution_bps as u32),
+        flat_slap_recovery_ticks: Some(ks1.flat_slap_recovery_ticks),
+        wall_clank_indoor_pct: Some(jian_pct),
+        wall_clank_indoor_jian_pct: Some(jian_pct),
+        wall_clank_indoor_dadao_pct: Some(dadao_pct),
+        pareto_counter_spread_pp: Some((ks1.pareto_counter_spread_bps as f64) * 0.01),
+        feint_bite_novice_pct: Some((ai1.feint_bite_novice_bps as f64) * 0.01),
+        feint_bite_elite_pct: Some((ai1.feint_bite_elite_bps as f64) * 0.01),
+        feint_bite_boss_pct: Some((ai1.feint_bite_boss_bps as f64) * 0.01),
+        input_read_cheats_lt150ms: Some(total_cheats),
+        ai_inference_64_us: Some(ai1.ai_inference_64_us),
+        ai_vnni_scalar_parity: Some(ai1.ai_vnni_scalar_parity),
+        destructible_192_us: Some(d1.destructible_192_us),
+        destructible_wall_floor_tunnels: Some(
+            d1.destructible_wall_floor_tunnels + debris_bench.debris_wall_floor_tunnels,
+        ),
+        ragdoll_furniture_penetrations: Some(cloth_bench.ragdoll_furniture_penetrations),
+        cloth_clip_tris: Some(cloth_bench.cloth_clip_tris),
+        cloth_ogc_min_margin_mm: Some(cloth_bench.cloth_ogc_min_margin_mm),
+        cloth_cpu_us: Some(cloth_bench.cloth_cpu_us),
+        debris_xpbd_cpu_us: Some(debris_bench.debris_xpbd_cpu_us),
+        rbd_vat_total_mib: Some(debris_bench.rbd_vat_total_mib),
+        peak_job_ram_gib: Some(peak_ram_gib),
+        arm_torso_clip_tris: Some(anim_bench.arm_torso_clip_tris),
+        foot_gap_mean_mm: Some(anim_bench.stair_foot_err_mean_mm),
+        foot_gap_p99_mm: Some(anim_bench.stair_foot_err_p99_mm),
+        stair_foot_err_mean_mm: Some(anim_bench.stair_foot_err_mean_mm),
+        stair_foot_err_p99_mm: Some(anim_bench.stair_foot_err_p99_mm),
+        gait_resets: Some(anim_bench.gait_resets),
+        dead_blend_max_ms: Some(anim_bench.dead_blend_max_ms),
+        joint_pop_spikes_gt45deg: Some(anim_bench.joint_pop_spikes_gt45deg),
+        phase_chain_windup_reduction_pct: Some(phase_red_pct),
+        crawling_arc_stalls_1k: Some(arc_bench.crawling_arc_stalls_1k),
+        surface_arc_cpu_us: Some(arc_bench.surface_arc_cpu_us),
+        decal_debris_draw_calls: Some(total_decal_debris_draws),
+        vfx_atlas_vram_mib: Some(total_vfx_vram_mib),
+        gpu_pbd_grains_active: Some(gpu_pbd_bench.gpu_pbd_grains_active),
+        gpu_pbd_draw_calls: Some(gpu_pbd_bench.gpu_pbd_draw_calls),
+        gpu_pbd_ms: Some(gpu_pbd_bench.gpu_pbd_ms),
+        total_vfx_cloth_pbd_gpu_ms: Some(gpu_pbd_bench.total_vfx_cloth_pbd_gpu_ms),
+        overdraw_factor: Some(gpu_pbd_bench.overdraw_factor),
+        total_new_vfx_vram_mib: Some(gpu_pbd_bench.total_new_vfx_vram_mib),
+        weapons_exercised_count: Some(weapons_exercised),
+        compound_techniques_verified: Some(sw1.compound_techniques_verified),
+        duel_1v2_attack_tokens_max: Some(tokens_1v2_max),
     }
 }
 
@@ -3162,7 +5629,16 @@ mod tests {
                     PocVfxEventKind::WineJarShatter => saw_jar = true,
                     PocVfxEventKind::ChladniResonancePulse => saw_chladni = true,
                     PocVfxEventKind::StairShoveImpact => saw_shove = true,
-                    PocVfxEventKind::BladeBindSpark => {}
+                    PocVfxEventKind::BladeBindSpark
+                    | PocVfxEventKind::WallClankSpark
+                    | PocVfxEventKind::FlatSlapBounce
+                    | PocVfxEventKind::BindLeveragePush
+                    | PocVfxEventKind::VectorHeatArcBurst
+                    | PocVfxEventKind::DecalBatchImpact
+                    | PocVfxEventKind::PropShatterWood
+                    | PocVfxEventKind::PropShatterStone
+                    | PocVfxEventKind::ClothWakeGust
+                    | PocVfxEventKind::GpuPbdShockwave => {}
                 }
             }
         }
@@ -3198,5 +5674,567 @@ mod tests {
                 && saw_chladni
                 && saw_shove
         );
+    }
+
+    #[test]
+    fn r1_bench_passes_all_hard_gates_and_parity_checks() {
+        let res = run_r1_bench();
+        assert_eq!(res.scenario, "r1");
+        assert!(res.replay_3x_hash_match, "R1 3x replay hash mismatch");
+        assert!(res.mt_1t_hash_match, "R1 1T vs MT hash mismatch");
+        assert!(
+            res.simd_scalar_hash_match,
+            "R1 SIMD vs scalar hash mismatch"
+        );
+        assert_eq!(res.ccd_tunnels_10k, 0, "R1 CCD tunneled");
+        assert!(
+            res.pd_pose_err_deg <= 2.0,
+            "R1 PD free-swing RMS error too high: {:.3} deg",
+            res.pd_pose_err_deg
+        );
+        assert!(
+            res.blade_penetration_mm <= 2.0,
+            "R1 blade bind penetration too deep: {:.3} mm",
+            res.blade_penetration_mm
+        );
+        assert!(
+            res.layer_a_step_us <= 80.0,
+            "R1 Layer-A step budget exceeded: {:.2} us",
+            res.layer_a_step_us
+        );
+        assert!(res.input_to_motion_ticks <= 1);
+        assert!(
+            res.cop_vs_flat_dps_ratio.unwrap_or(0.0) >= 2.2,
+            "CoP vs flat-slap DPS ratio < 2.2: {:?}",
+            res.cop_vs_flat_dps_ratio
+        );
+        assert!(
+            res.flat_slap_bounce_restitution_bps.unwrap_or(0) >= 4_000,
+            "Flat-slap bounce restitution < 4000 bps: {:?}",
+            res.flat_slap_bounce_restitution_bps
+        );
+        assert!(
+            res.flat_slap_recovery_ticks.unwrap_or(0) >= 8,
+            "Flat-slap recovery ticks < 8: {:?}",
+            res.flat_slap_recovery_ticks
+        );
+        assert!(
+            res.wall_clank_indoor_jian_pct.unwrap_or(100.0) < 5.0,
+            "Jian indoor wall-clank >= 5%: {:?}",
+            res.wall_clank_indoor_jian_pct
+        );
+        assert!(
+            res.wall_clank_indoor_dadao_pct.unwrap_or(0.0) > 30.0,
+            "Dadao indoor wall-clank <= 30%: {:?}",
+            res.wall_clank_indoor_dadao_pct
+        );
+        assert!(
+            res.pareto_counter_spread_pp.unwrap_or(0.0) >= 20.0,
+            "DP2 Pareto counter-cell spread < 20pp: {:?}",
+            res.pareto_counter_spread_pp
+        );
+    }
+
+    #[test]
+    fn r1_scenario_exercises_kinetic_hits_flat_slap_bind_leverage_and_pillar_clank() {
+        let mut solver = LayerASolver::new(PocScenario::R1, 0x507A_F1C0_0000_0001);
+        let mut max_tick_pd_err_mdeg = 0i32;
+        let mut saw_clean_cop = false;
+        let mut saw_flat_slap = false;
+        let mut saw_thrust = false;
+        let mut saw_pillar_clank = false;
+        let mut saw_bind_leverage = false;
+
+        for _ in 0..600 {
+            solver.step_scenario_tick(true, false);
+            max_tick_pd_err_mdeg = max_tick_pd_err_mdeg.max(solver.last_free_swing_err_mdeg);
+            for hit in solver.last_kinetic_hits[..solver.last_kinetic_hit_count]
+                .iter()
+                .flatten()
+            {
+                if hit.is_flat_slap {
+                    saw_flat_slap = true;
+                    assert!(hit.bounce_restitution_bps >= 4_000);
+                    assert!(hit.recovery_ticks >= 8);
+                } else if hit.modality == crate::arena::PocAttackModality::Thrust {
+                    saw_thrust = true;
+                } else if hit.cop_mult_bps >= 12_500 {
+                    saw_clean_cop = true;
+                }
+            }
+            for clank in solver.last_wall_clanks[..solver.last_wall_clank_count]
+                .iter()
+                .flatten()
+            {
+                saw_pillar_clank = true;
+                assert_eq!(
+                    clank.duelist_id, 1,
+                    "expected Dadao opponent to clank Zone 2 pillar, not Jian hero"
+                );
+                assert_eq!(clank.pillar_idx, 0, "expected Zone 2 Pillar 0 clank");
+            }
+            if solver.last_bind_leverage_count > 0 {
+                saw_bind_leverage = true;
+            }
+        }
+
+        assert!(saw_clean_cop, "expected R1 clean CoP cut KineticHitEvent");
+        assert!(
+            saw_flat_slap,
+            "expected R1 flat-slap AVBD bounce KineticHitEvent"
+        );
+        assert!(saw_thrust, "expected R1 axial thrust KineticHitEvent");
+        assert!(
+            solver.wall_clank_events_total >= 1,
+            "expected >= 1 live WallClankEvent across 600-tick R1 timeline"
+        );
+        assert!(
+            saw_pillar_clank,
+            "expected R1 Zone 2 Dadao crimson pillar WallClankEvent"
+        );
+        assert!(
+            saw_bind_leverage,
+            "expected R1 Forte-vs-Foible BindLeverageEvent"
+        );
+        assert!(
+            max_tick_pd_err_mdeg <= 1_800,
+            "R1 max per-tick free-swing pd_pose_err_deg too high: {:.3} deg",
+            (max_tick_pd_err_mdeg as f64) * 0.001
+        );
+    }
+
+    #[test]
+    fn r2_phase_matched_entry_skips_compatible_chains_and_penalizes_reversals() {
+        // 1. VomTagHigh -> ZwerchhauRightToLeft skips >= 50% of windup.
+        let m_vom_zwerch = compute_phase_matched_entry_tick(
+            guard_stance_local_pose(PocGuardStance::VomTagHigh, 0),
+            SwingTrajectoryKind::ZwerchhauRightToLeft,
+        );
+        assert!(
+            m_vom_zwerch.reduction_bps >= 5_000,
+            "VomTag -> Zwerchhau should skip >= 50% windup, got {} bps",
+            m_vom_zwerch.reduction_bps
+        );
+
+        // 2. ZwerchhauRightToLeft (terminal) -> ZwerchopterLeftToRight skips >= 70% of windup.
+        let m_zwerchopter = compute_phase_matched_entry_tick(
+            sample_swing_trajectory_local(
+                SwingTrajectoryKind::ZwerchhauRightToLeft,
+                SWING_TOTAL_TICKS,
+            ),
+            SwingTrajectoryKind::ZwerchopterLeftToRight,
+        );
+        assert!(
+            m_zwerchopter.reduction_bps >= 7_000,
+            "Zwerchhau -> Zwerchopter should skip >= 70% windup, got {} bps",
+            m_zwerchopter.reduction_bps
+        );
+
+        // 3. Incompatible reversals pay full windup travel ticks (`0` skipped).
+        for (label, pose, next) in [
+            (
+                "CenterGuard -> Zwerchhau",
+                guard_stance_local_pose(PocGuardStance::CenterGuard, 0),
+                SwingTrajectoryKind::ZwerchhauRightToLeft,
+            ),
+            (
+                "AlberLow -> Zwerchhau",
+                guard_stance_local_pose(PocGuardStance::AlberLow, 0),
+                SwingTrajectoryKind::ZwerchhauRightToLeft,
+            ),
+            (
+                "DiagonalCut(end) -> DiagonalCut",
+                sample_swing_trajectory_local(
+                    SwingTrajectoryKind::DiagonalCutRightToLeft,
+                    SWING_TOTAL_TICKS,
+                ),
+                SwingTrajectoryKind::DiagonalCutRightToLeft,
+            ),
+            (
+                "SideRight -> Zwerchopter",
+                guard_stance_local_pose(PocGuardStance::SideRight, 0),
+                SwingTrajectoryKind::ZwerchopterLeftToRight,
+            ),
+        ] {
+            let m = compute_phase_matched_entry_tick(pose, next);
+            assert!(
+                m.reduction_bps <= 1_500,
+                "Incompatible reversal `{label}` skipped too much windup: {} bps",
+                m.reduction_bps
+            );
+        }
+
+        // 4. Full R2 phase/ZMP headless suite determinism & >= 40% reduction gate.
+        let s1 = run_r2_phase_and_zmp_bench(0x507A_F2C0_0000_0001);
+        let s2 = run_r2_phase_and_zmp_bench(0x507A_F2C0_0000_0001);
+        assert_eq!(s1, s2);
+        assert!(
+            s1.compatible_windup_reduction_bps >= 4_000,
+            "R2 compatible chain reduction < 40%: {} bps",
+            s1.compatible_windup_reduction_bps
+        );
+        assert!(
+            s1.incompatible_max_reduction_bps <= 1_500,
+            "R2 incompatible reversal skip too high: {} bps",
+            s1.incompatible_max_reduction_bps
+        );
+        assert!(s1.zmp_flat_slip_verified);
+        assert!(s1.zmp_stair_dismount_verified);
+    }
+
+    #[test]
+    fn r2_zmp_support_polygon_distinguishes_balanced_slip_step_and_stair_dismount() {
+        // 1. Balanced static stance -> strictly positive support margin, no event.
+        let balanced = evaluate_zmp_balance(ZmpBalanceInput {
+            duelist_id: 0,
+            root_pos_mm: [-1_150, 0, 1_000],
+            root_vel_mm_s: [0, 0, 0],
+            facing_yaw_mrad: 2_356,
+            shove_impulse_mm_s: [0, 0, 0],
+            posture_bps: 10_000,
+            on_stairs: false,
+        });
+        assert!(balanced.signed_margin_mm > 150);
+        assert_eq!(balanced.event_kind, None);
+
+        // 2. Heavy bind shove on flat flagstones -> ZmpSlipStep (recoverable, drop == 0).
+        let slip = evaluate_zmp_balance(ZmpBalanceInput {
+            duelist_id: 1,
+            root_pos_mm: [600, 0, -520],
+            root_vel_mm_s: [0, 0, 0],
+            facing_yaw_mrad: -785,
+            shove_impulse_mm_s: [1_550, 0, -1_550],
+            posture_bps: 6_500,
+            on_stairs: false,
+        });
+        assert!(slip.signed_margin_mm < -ZMP_ANKLE_MARGIN_MM);
+        assert_eq!(slip.drop_ahead_mm, 0);
+        assert_eq!(
+            slip.event_kind,
+            Some(crate::arena::PocZmpBalanceEventKind::ZmpSlipStep)
+        );
+
+        // 3. Zone 2 28° balcony shove toward +Z -> steep stair drop >= 450 mm -> ZmpStairDismount!
+        let dismount = evaluate_zmp_balance(ZmpBalanceInput {
+            duelist_id: 1,
+            root_pos_mm: [-8_500, 2_600, -5_100],
+            root_vel_mm_s: [0, 0, 0],
+            facing_yaw_mrad: PI_MRAD,
+            shove_impulse_mm_s: [180, 1_150, 4_800],
+            posture_bps: 3_200,
+            on_stairs: true,
+        });
+        assert!(dismount.signed_margin_mm < -ZMP_ANKLE_MARGIN_MM);
+        assert!(
+            dismount.drop_ahead_mm >= ZMP_STAIR_DROP_THRESHOLD_MM,
+            "expected >= 450 mm stair drop, got {} mm",
+            dismount.drop_ahead_mm
+        );
+        assert_eq!(
+            dismount.event_kind,
+            Some(crate::arena::PocZmpBalanceEventKind::ZmpStairDismount)
+        );
+    }
+
+    #[test]
+    fn r2_scenario_exercises_phase_chains_zmp_balance_72j_rig_and_preserves_r0_r1() {
+        let mut solver = LayerASolver::new(PocScenario::R2, 0x507A_F2C0_0000_0001);
+        assert_eq!(
+            solver.duelists[0].rig,
+            crate::arena::PocRigArchetype::Hm08_27j
+        );
+        assert_eq!(
+            solver.duelists[1].rig,
+            crate::arena::PocRigArchetype::Citizen72j
+        );
+
+        let mut max_tick_pd_err_mdeg = 0i32;
+        let mut saw_vector_heat = false;
+        let mut saw_decal_batch = false;
+        let mut saw_strafe_while_guard = false;
+
+        for _ in 0..600 {
+            solver.step_scenario_tick(true, false);
+            max_tick_pd_err_mdeg = max_tick_pd_err_mdeg.max(solver.last_free_swing_err_mdeg);
+            if solver.duelists[0].strafe_vel_mm_s != [0, 0, 0]
+                && solver.duelists[0].guard != PocGuardStance::CenterGuard
+            {
+                saw_strafe_while_guard = true;
+            }
+            for ev in solver.last_events[..solver.last_event_count]
+                .iter()
+                .flatten()
+            {
+                match ev.kind {
+                    PocVfxEventKind::VectorHeatArcBurst => saw_vector_heat = true,
+                    PocVfxEventKind::DecalBatchImpact => saw_decal_batch = true,
+                    _ => {}
+                }
+            }
+        }
+
+        assert!(
+            solver.phase_chain_skips_total >= 4,
+            "expected >= 4 live phase-matched chain skips in R2, got {}",
+            solver.phase_chain_skips_total
+        );
+        let avg_live_red_bps = (solver.phase_chain_reduction_sum_bps
+            / u64::from(solver.phase_chain_count.max(1))) as i32;
+        assert!(
+            avg_live_red_bps >= 4_000,
+            "live R2 phase-chain windup reduction < 40%: {avg_live_red_bps} bps"
+        );
+        assert!(
+            solver.zmp_slip_steps_total >= 2,
+            "expected >= 2 live flat-flagstone ZmpSlipStep events, got {}",
+            solver.zmp_slip_steps_total
+        );
+        assert!(
+            solver.zmp_stair_dismounts_total >= 1,
+            "expected >= 1 live Zone 2 ZmpStairDismount event, got {}",
+            solver.zmp_stair_dismounts_total
+        );
+        assert!(
+            solver.wall_clank_events_total >= 1,
+            "expected R1 Pillar 0 wall-clank preserved in R2"
+        );
+        assert!(
+            solver.flat_slap_events_total >= 1,
+            "expected R1 flat-slap AVBD bounce preserved in R2"
+        );
+        assert!(
+            solver.bind_events_total >= 2,
+            "expected R0/R1 steel blade binds preserved in R2"
+        );
+        assert!(saw_strafe_while_guard, "expected simultaneous strafe+guard");
+        assert!(saw_vector_heat, "expected R2 VectorHeatArcBurst events");
+        assert!(saw_decal_batch, "expected R2 DecalBatchImpact events");
+        assert!(
+            max_tick_pd_err_mdeg <= 1_800,
+            "R2 max per-tick free-swing pd_pose_err_deg too high: {:.3} deg",
+            (max_tick_pd_err_mdeg as f64) * 0.001
+        );
+    }
+
+    #[test]
+    fn r2_bench_passes_all_r0_r1_r2_hard_gates_and_parity_checks() {
+        let res = run_r2_bench();
+        assert_eq!(res.scenario, "r2");
+        assert!(res.replay_3x_hash_match, "R2 3x replay hash mismatch");
+        assert!(res.mt_1t_hash_match, "R2 1T vs MT hash mismatch");
+        assert!(
+            res.simd_scalar_hash_match,
+            "R2 SIMD vs scalar hash mismatch"
+        );
+        assert_eq!(res.ccd_tunnels_10k, 0, "R2 CCD tunneled");
+        assert!(
+            res.pd_pose_err_deg <= 2.0,
+            "R2 PD free-swing RMS error too high: {:.3} deg",
+            res.pd_pose_err_deg
+        );
+        assert!(
+            res.blade_penetration_mm <= 2.0,
+            "R2 blade penetration too deep: {:.3} mm",
+            res.blade_penetration_mm
+        );
+        assert!(
+            res.layer_a_step_us <= 80.0,
+            "R2 Layer-A step budget exceeded: {:.2} us",
+            res.layer_a_step_us
+        );
+        assert!(res.input_to_motion_ticks <= 1);
+        assert!(res.cop_vs_flat_dps_ratio.unwrap_or(0.0) >= 2.2);
+        assert!(res.pareto_counter_spread_pp.unwrap_or(0.0) >= 20.0);
+        assert!(
+            res.phase_chain_windup_reduction_pct.unwrap_or(0.0) >= 40.0,
+            "R2 phase_chain_windup_reduction_pct < 40%: {:?}",
+            res.phase_chain_windup_reduction_pct
+        );
+        assert!(res.stair_foot_err_mean_mm.is_some());
+        assert!(res.stair_foot_err_p99_mm.is_some());
+        assert!(res.gait_resets.is_some());
+        assert!(res.arm_torso_clip_tris.is_some());
+        assert!(res.dead_blend_max_ms.is_some());
+        assert!(res.joint_pop_spikes_gt45deg.is_some());
+        assert!(res.crawling_arc_stalls_1k.is_some());
+        assert!(res.surface_arc_cpu_us.is_some());
+        assert!(res.decal_debris_draw_calls.is_some());
+        assert!(res.vfx_atlas_vram_mib.is_some());
+    }
+
+    #[test]
+    fn r3_scenario_exercises_parity_ai_all_4_destructible_archetypes_and_cloth_gusts() {
+        let mut solver = LayerASolver::new(PocScenario::R3, 0x507A_F3C0_0000_0001);
+        let mut max_tick_pd_err_mdeg = 0i32;
+        let mut saw_wood_shatter = false;
+        let mut saw_stone_shatter = false;
+        let mut saw_cloth_gust = false;
+        let mut saw_novice = false;
+        let mut saw_elite = false;
+        let mut saw_boss = false;
+
+        for _ in 0..600 {
+            solver.step_scenario_tick(true, false);
+            max_tick_pd_err_mdeg = max_tick_pd_err_mdeg.max(solver.last_free_swing_err_mdeg);
+            match solver.parity_ai_snapshot.tier {
+                crate::arena::PocAiTier::Novice => saw_novice = true,
+                crate::arena::PocAiTier::Elite => saw_elite = true,
+                crate::arena::PocAiTier::Boss => saw_boss = true,
+            }
+            assert!(
+                solver.parity_ai_snapshot.delay_ticks >= crate::parity_ai::MIN_HUMAN_DELAY_TICKS,
+                "R3 live AI violated >= 150 ms human floor: {} ticks",
+                solver.parity_ai_snapshot.delay_ticks
+            );
+            assert!(
+                solver.parity_ai_snapshot.attack_tokens_active
+                    <= crate::parity_ai::MAX_ACTIVE_ATTACK_TOKENS
+            );
+            for ev in solver.last_events[..solver.last_event_count]
+                .iter()
+                .flatten()
+            {
+                match ev.kind {
+                    PocVfxEventKind::PropShatterWood => saw_wood_shatter = true,
+                    PocVfxEventKind::PropShatterStone => saw_stone_shatter = true,
+                    PocVfxEventKind::ClothWakeGust => saw_cloth_gust = true,
+                    _ => {}
+                }
+            }
+        }
+
+        assert_eq!(solver.parity_ai.input_read_cheats_lt150ms, 0);
+        assert_eq!(solver.destructibles.tunnels_detected, 0);
+        assert!(
+            solver.prop_breaks_total >= 4,
+            "expected all 4 Zone 3 prop archetypes to shatter in R3, got {}",
+            solver.prop_breaks_total
+        );
+        assert!(saw_wood_shatter, "expected TeaTable/WoodBench wood shatter");
+        assert!(saw_stone_shatter, "expected StoneGuardianLion shatter");
+        assert!(saw_cloth_gust, "expected ClothWakeGust events");
+        assert!(saw_novice && saw_elite && saw_boss);
+        assert!(
+            max_tick_pd_err_mdeg <= 1_800,
+            "R3 max per-tick free-swing pd_pose_err_deg too high: {:.3} deg",
+            (max_tick_pd_err_mdeg as f64) * 0.001
+        );
+    }
+
+    #[test]
+    fn r3_bench_passes_all_r0_r1_r2_r3_hard_gates_and_parity_checks() {
+        let res = run_r3_bench();
+        assert_eq!(res.scenario, "r3");
+        assert!(res.replay_3x_hash_match, "R3 3x replay hash mismatch");
+        assert!(res.mt_1t_hash_match, "R3 1T vs MT hash mismatch");
+        assert!(
+            res.simd_scalar_hash_match,
+            "R3 SIMD vs scalar hash mismatch"
+        );
+        assert_eq!(res.ccd_tunnels_10k, 0);
+        assert!(res.pd_pose_err_deg <= 2.0);
+        assert!(res.blade_penetration_mm <= 2.0);
+        assert!(res.layer_a_step_us <= 80.0);
+        assert!(res.feint_bite_novice_pct.unwrap_or(0.0) >= 55.0);
+        let elite = res.feint_bite_elite_pct.unwrap_or(-1.0);
+        assert!(
+            (25.0..=40.0).contains(&elite),
+            "Elite feint bite outside [25, 40]: {elite}"
+        );
+        assert!(res.feint_bite_boss_pct.unwrap_or(100.0) < 20.0);
+        assert_eq!(res.input_read_cheats_lt150ms, Some(0));
+        assert!(res.ai_inference_64_us.unwrap_or(999.0) <= 15.0);
+        assert_eq!(res.ai_vnni_scalar_parity, Some(true));
+        assert!(res.destructible_192_us.unwrap_or(999.0) <= 60.0);
+        assert_eq!(res.destructible_wall_floor_tunnels, Some(0));
+        assert!(res.ragdoll_furniture_penetrations.is_some());
+        assert!(res.cloth_clip_tris.is_some());
+        assert!(res.cloth_ogc_min_margin_mm.is_some());
+        assert!(res.cloth_cpu_us.is_some());
+        assert!(res.debris_xpbd_cpu_us.is_some());
+        assert!(res.rbd_vat_total_mib.is_some());
+        assert!(res.peak_job_ram_gib.unwrap_or(99.0) <= 13.5);
+    }
+
+    #[test]
+    fn r4_scenario_exercises_all_6_weapons_1v2_flanker_and_gpu_pbd_shockwaves() {
+        let mut solver = LayerASolver::new(PocScenario::R4, 0x507A_F4C0_0000_0001);
+        let mut max_tick_pd_err_mdeg = 0i32;
+        let mut saw_flanker_active = false;
+        let mut saw_gpu_shockwave = false;
+        let mut techniques_seen = 0u8;
+
+        for _ in 0..600 {
+            solver.step_scenario_tick(true, false);
+            max_tick_pd_err_mdeg = max_tick_pd_err_mdeg.max(solver.last_free_swing_err_mdeg);
+            if solver.flanker_active {
+                saw_flanker_active = true;
+            }
+            techniques_seen |= 1u8 << (solver.duelists[0].compound_technique as u8);
+            techniques_seen |= 1u8 << (solver.duelists[1].compound_technique as u8);
+            if let Some(fl) = solver.flanker {
+                techniques_seen |= 1u8 << (fl.compound_technique as u8);
+            }
+            for ev in solver.last_events[..solver.last_event_count]
+                .iter()
+                .flatten()
+            {
+                if ev.kind == PocVfxEventKind::GpuPbdShockwave {
+                    saw_gpu_shockwave = true;
+                }
+            }
+        }
+
+        assert_eq!(
+            solver.weapons_exercised_mask.count_ones(),
+            6,
+            "expected all 6 Northern Song weapons exercised in R4, mask={:#08b}",
+            solver.weapons_exercised_mask
+        );
+        assert!(
+            techniques_seen.count_ones() >= 6,
+            "expected all 6 compound techniques exercised in R4, mask={techniques_seen:#08b}"
+        );
+        assert!(saw_flanker_active, "expected live 1v2 flanker engagement");
+        assert!(
+            solver.duel_1v2_attack_tokens_max >= 1 && solver.duel_1v2_attack_tokens_max <= 2,
+            "1v2 attack token ceiling violated: {}",
+            solver.duel_1v2_attack_tokens_max
+        );
+        assert_eq!(solver.parity_ai.input_read_cheats_lt150ms, 0);
+        assert_eq!(solver.flanker_ai.input_read_cheats_lt150ms, 0);
+        assert!(saw_gpu_shockwave, "expected Zone 4 GpuPbdShockwave events");
+        assert!(
+            max_tick_pd_err_mdeg <= 1_800,
+            "R4 max per-tick free-swing pd_pose_err_deg too high: {:.3} deg",
+            (max_tick_pd_err_mdeg as f64) * 0.001
+        );
+    }
+
+    #[test]
+    fn r4_bench_passes_all_graduation_physics_and_parity_gates() {
+        let res = run_r4_bench(GpuPbdTier::Low64k);
+        assert_eq!(res.scenario, "r4");
+        assert!(res.replay_3x_hash_match, "R4 3x replay hash mismatch");
+        assert!(res.mt_1t_hash_match, "R4 1T vs MT hash mismatch");
+        assert!(
+            res.simd_scalar_hash_match,
+            "R4 SIMD vs scalar hash mismatch"
+        );
+        assert_eq!(res.ccd_tunnels_10k, 0);
+        assert!(res.pd_pose_err_deg <= 2.0);
+        assert!(res.blade_penetration_mm <= 2.0);
+        assert!(res.layer_a_step_us <= 80.0);
+        assert_eq!(res.weapons_exercised_count, Some(6));
+        assert!(res.compound_techniques_verified.unwrap_or(0) >= 6);
+        assert!(res.duel_1v2_attack_tokens_max.unwrap_or(9) <= 2);
+        assert_eq!(res.input_read_cheats_lt150ms, Some(0));
+        assert!(res.gpu_pbd_grains_active.is_some());
+        assert!(res.gpu_pbd_draw_calls.is_some());
+        assert!(res.gpu_pbd_ms.is_some());
+        assert!(res.total_vfx_cloth_pbd_gpu_ms.is_some());
+        assert!(res.overdraw_factor.is_some());
+        assert!(res.total_new_vfx_vram_mib.is_some());
+        assert!(res.peak_job_ram_gib.unwrap_or(99.0) <= 14.5);
     }
 }

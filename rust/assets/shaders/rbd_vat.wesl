@@ -216,11 +216,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 @if(VERTEX_COLORS) {
     if vat.cfg.w > 0.5 {
         // `@blender-baker` GLB `COLOR_0` packs linear PBR albedo (`ClayGlaze / FracturedClay / RedSeal / HempCord`)
-        // in RGB and surface roughness hint (`0.32` glaze, `0.86` fracture interior, `0.78` seal) in Alpha!
-        base_rough = clamp(in.color.a, 0.20, 0.92);
+        // in RGB and surface roughness hint (`0.32` glaze, `0.86` fracture interior, `0.78` seal) in Alpha;
+        // `vat.exterior_pbr.rgb` carries a linear per-archetype weathering tint (keeping limestone dark bluestone!).
+        base_rough = clamp(in.color.a, 0.30, 0.94);
         interior_weight = step(0.55, base_rough);
         let glaze_mod = mix(glaze_band, 1.0, interior_weight);
-        col = in.color.rgb * glaze_mod;
+        col = in.color.rgb * glaze_mod * vat.exterior_pbr.rgb;
     } else {
         let neck_seal = smoothstep(0.76, 0.92, uv.y);
         let ext_col = mix(vat.exterior_pbr.rgb * glaze_band, vec3<f32>(0.44, 0.11, 0.08), neck_seal * 0.55);

@@ -1,7 +1,8 @@
 {
   "schema_version": 1,
   "asset_id": "wine_jar_rbd",
-  "baker_mode": "python_numpy_voronoi_rbd_v1_off_d_fallback",
+  "prop_id": "wine_jar",
+  "baker_mode": "python_numpy_voronoi_rbd_v3_off_d_fallback",
   "glb_rel_path": "models/rbd_vat/wine_jar_rbd_base.glb",
   "pos_tex_rel_path": "models/rbd_vat/wine_jar_rbd_pos.png",
   "rot_tex_rel_path": "models/rbd_vat/wine_jar_rbd_rot.png",
@@ -27,14 +28,14 @@
     0.258706
   ],
   "pos_min": [
-    -0.843608,
-    -0.581061,
-    -1.171316
+    -0.868507,
+    -0.557856,
+    -0.989064
   ],
   "pos_max": [
-    2.517643,
-    0.696271,
-    2.707718
+    2.646879,
+    0.809964,
+    2.83232
   ],
   "bounds_rest_min": [
     -0.29075,
@@ -47,17 +48,19 @@
     0.29075
   ],
   "bounds_sim_min": [
-    -1.01508,
+    -1.04518,
     0.016,
-    -1.25564
+    -1.19892
   ],
   "bounds_sim_max": [
-    2.69396,
-    1.28986,
-    2.79916
+    2.81626,
+    1.39752,
+    2.91339
   ],
   "vertex_count": 4720,
   "triangle_count": 2328,
+  "vram_rgba8_bytes": 32768,
+  "vram_rgba32f_bytes": 81280,
   "uv_channel": "TEXCOORD_1",
   "uv_layout": {
     "u": "(piece_idx + 0.5) / 64.0  -> piece_idx = i32(floor(uv_b.x * 64.0))",
@@ -65,11 +68,11 @@
   },
   "color_attribute": {
     "attribute": "COLOR_0",
-    "rgb": "linear PBR albedo (ClayGlaze / FracturedClay / RedSealCloth / HempCord)",
-    "a": "surface roughness hint (0.32 glaze, 0.86 fracture interior, 0.78 cloth)"
+    "rgb": "linear PBR albedo (exterior vs fresh fracture interior)",
+    "a": "surface perceptual roughness hint"
   },
   "decode_formula": {
-    "piece_idx": "clamp(i32(floor(vertex.uv_b.x * f32(tex_width))), 0, piece_count - 1)",
+    "piece_idx": "clamp(i32(floor(vertex.uv_b.x * f32(tex_width))), 0, 39)",
     "pivot": "mix(pivot_min, pivot_max, textureLoad(pos_tex, vec2<i32>(piece_idx, 0), 0).rgb)",
     "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 62.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 62); t = fract(f)",
     "delta_pos": "mix(mix(pos_min, pos_max, p0.rgb), mix(pos_min, pos_max, p1.rgb), t) where pK = textureLoad(pos_tex, vec2<i32>(piece_idx, 1 + fK), 0)",
@@ -280,13 +283,13 @@
     ]
   ],
   "files_bytes": {
-    "glb": 293804,
-    "pos_png": 3687,
-    "rot_png": 5023
+    "glb": 293812,
+    "pos_png": 3691,
+    "rot_png": 5022
   },
   "sha256": {
-    "glb": "3df240a37ead57441775652f28a25b4b934ae1a54d9dd020cefc85e0a54e6700",
-    "pos_png": "4be5e948d513342bf85f0d2c9012ea7b2a2e6db097c528294c10549708717658",
-    "rot_png": "694345f936b1756bae117406e0faf303ce7d955110c6b993705f84516dbab354"
+    "glb": "e01faf41e346fa2d0bbbc81d09271d41b8c8a941e7d3079f6da356bb43cd3546",
+    "pos_png": "856b145e0ce62625b8fa46dd9ad4d8ba8f3dc1027aceadab17a53e992337ebec",
+    "rot_png": "444c3f81c88e1f21fe0b3ebaa1c5025d13234ba05b7e9f54377ff2ac85b4f906"
   }
 }

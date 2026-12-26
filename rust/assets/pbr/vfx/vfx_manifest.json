@@ -3,7 +3,7 @@
   "runtime_loader_note": "Bevy 0.20.1 with features=['2d','3d','ui','audio','wav','jpeg'] natively enables bevy_image/png (via 3d->common_api->png) AND bevy_image/ktx2+zstd_rust (via 3d->3d_api). All pbr/vfx/*.png load 100% natively via AssetServer with is_srgb=false.",
   "src_dir": "E:\\tmp\\jianghu\\vfx_src",
   "out_dir": "E:\\Dev\\jianghu\\rust\\assets\\pbr\\vfx",
-  "elapsed_sec": 11.019,
+  "elapsed_sec": 11.456,
   "entries": [
     {
       "file": "water_slash_flow.png",
@@ -27,7 +27,8 @@
       "ktx2_status": {
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
-      }
+      },
+      "gpu_vram_base_bytes": 1048576
     },
     {
       "file": "water_caustics.png",
@@ -51,7 +52,8 @@
       "ktx2_status": {
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
-      }
+      },
+      "gpu_vram_base_bytes": 1048576
     },
     {
       "file": "fire_arc_noise.png",
@@ -75,20 +77,21 @@
       "ktx2_status": {
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
-      }
+      },
+      "gpu_vram_base_bytes": 1048576
     },
     {
       "file": "pyro_flipbook_8x8.png",
       "asset_rel_path": "pbr/vfx/pyro_flipbook_8x8.png",
       "src_png": "E:\\tmp\\jianghu\\vfx_src\\pyro_flipbook_8x8.png",
-      "width": 1024,
-      "height": 1024,
+      "width": 512,
+      "height": 512,
       "format": "RGBA8_PNG",
       "is_srgb": false,
       "address_u": "clamp_to_edge",
       "address_v": "clamp_to_edge",
-      "bytes": 849256,
-      "sha256": "bcf6d9874582e7f0839d8674339ffbd81f093f73f05dffaaf783e7d3e7263bcb",
+      "bytes": 261279,
+      "sha256": "de423c1bee47918b1f59c0cce1689ec2b99314fe008b482d7c269915ff4714f2",
       "sobel_mean": 0.01021,
       "channels": {
         "RGB": "64-frame radial detonation ring & billowing 3D-lit combustion plume",
@@ -102,7 +105,8 @@
         8,
         8
       ],
-      "frame_count": 64
+      "frame_count": 64,
+      "gpu_vram_base_bytes": 1048576
     },
     {
       "file": "fissure_pom_height.png",
@@ -114,9 +118,9 @@
       "is_srgb": false,
       "address_u": "clamp_to_edge",
       "address_v": "clamp_to_edge",
-      "bytes": 175111,
-      "sha256": "b128a7589a49281070d56be270061bd79902ed3cfb28f2b82f9d0c4508cf9bbb",
-      "sobel_mean": 0.00561,
+      "bytes": 197249,
+      "sha256": "88b200fb10e0f7e5b188412c90ef2f97b0915988a157f4ebc61c397da42d6645",
+      "sobel_mean": 0.00427,
       "channels": {
         "R": "POM height field (1.0 intact stone -> 0.0 deep fissure)",
         "G": "incandescent magma/plasma crack glow mask",
@@ -126,7 +130,8 @@
       "ktx2_status": {
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
-      }
+      },
+      "gpu_vram_base_bytes": 1048576
     },
     {
       "file": "fissure_pom_normal.png",
@@ -138,9 +143,9 @@
       "is_srgb": false,
       "address_u": "clamp_to_edge",
       "address_v": "clamp_to_edge",
-      "bytes": 128067,
-      "sha256": "353c840b689735229a8ae7fb3ee8b58b9d5dfbb95c00d10433717a4719d690df",
-      "sobel_mean": 0.00413,
+      "bytes": 194282,
+      "sha256": "f8a90183d97c3e4bc614f85934aa5b3bbdea36a52cc9f263050e661b4c849c33",
+      "sobel_mean": 0.00702,
       "channels": {
         "RGB": "tangent-space OpenGL (+X right, +Y up, +Z out) unit normal map",
         "A": "255 opaque"
@@ -150,9 +155,10 @@
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
       },
       "normal_check": {
-        "unit_err_mean": 0.00034,
+        "unit_err_mean": 0.00053,
         "positive_z_ratio": 1.0
-      }
+      },
+      "gpu_vram_base_bytes": 1048576
     },
     {
       "file": "wet_blood_decal.png",
@@ -164,9 +170,9 @@
       "is_srgb": false,
       "address_u": "clamp_to_edge",
       "address_v": "clamp_to_edge",
-      "bytes": 71092,
-      "sha256": "018ad920f65f8f20551941d75d9ee9fce88efcbf040ff2c93b2ffa17435f3343",
-      "sobel_mean": 0.00806,
+      "bytes": 71068,
+      "sha256": "b58b502a910d7fe5e199c6077cbc091ef5ba23bed4ed445303c7438fa6e91d8e",
+      "sobel_mean": 0.01264,
       "channels": {
         "R": "arterial crimson pigment thickness",
         "G": "wet liquid meniscus (roughness 0.025 interior -> 0.58 rim)",
@@ -176,7 +182,253 @@
       "ktx2_status": {
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
-      }
+      },
+      "gpu_vram_base_bytes": 1048576
+    },
+    {
+      "file": "pyro_6way_pos.png",
+      "asset_rel_path": "pbr/vfx/pyro_6way_pos.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\pyro_6way_pos.png",
+      "width": 512,
+      "height": 512,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "clamp_to_edge",
+      "address_v": "clamp_to_edge",
+      "grid": [
+        8,
+        8
+      ],
+      "frame_count": 64,
+      "bytes": 242649,
+      "sha256": "cfa73e02eeafed26e615f880bef63ba529d9c3d02079b3ae1c3dad52d680b50d",
+      "channels": {
+        "R": "+X (billboard right) directional scattered transmittance [0..1]",
+        "G": "+Y (billboard up / sky) directional scattered transmittance [0..1]",
+        "B": "+Z (billboard front / camera-side) directional scattered transmittance [0..1]",
+        "A": "volumetric optical density alpha [0..1] (zero cell-border clipping)"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      },
+      "gpu_vram_base_bytes": 1048576
+    },
+    {
+      "file": "pyro_6way_neg.png",
+      "asset_rel_path": "pbr/vfx/pyro_6way_neg.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\pyro_6way_neg.png",
+      "width": 512,
+      "height": 512,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "clamp_to_edge",
+      "address_v": "clamp_to_edge",
+      "grid": [
+        8,
+        8
+      ],
+      "frame_count": 64,
+      "bytes": 238051,
+      "sha256": "84b999e8293e47a18662297c034ae840f36657046f9ce4cce6e36b2a6862bac1",
+      "channels": {
+        "R": "-X (billboard left) directional scattered transmittance [0..1]",
+        "G": "-Y (billboard bottom / ground bounce) directional scattered transmittance [0..1]",
+        "B": "-Z (billboard back / rim translucency) directional scattered transmittance [0..1]",
+        "A": "self-occluded incandescent blackbody core temperature [0..1]"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      },
+      "gpu_vram_base_bytes": 1048576
+    },
+    {
+      "file": "pyro_6way_flow.png",
+      "asset_rel_path": "pbr/vfx/pyro_6way_flow.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\pyro_6way_flow.png",
+      "width": 512,
+      "height": 512,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "clamp_to_edge",
+      "address_v": "clamp_to_edge",
+      "grid": [
+        8,
+        8
+      ],
+      "frame_count": 64,
+      "bytes": 152009,
+      "sha256": "a335620dbd33fb1381b83f81406db73196fe4cf9b7d7ffa1bce2bcc959b8f1de",
+      "channels": {
+        "R": "optical-flow +U velocity encoded 0.5 + 0.5 * clamp(du_cell / 0.14, -1, 1)",
+        "G": "optical-flow +V velocity encoded 0.5 + 0.5 * clamp(dv_cell / 0.14, -1, 1)",
+        "B": "high-frequency turbulent curl detail mask [0..1]",
+        "A": "255 opaque"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      },
+      "gpu_vram_base_bytes": 1048576
     }
-  ]
+  ],
+  "pyro_6way": {
+    "baker_mode": "volumetric_3d_raymarch_6way_off_d_fallback",
+    "grid": [
+      8,
+      8
+    ],
+    "frame_count": 64,
+    "cell_size": 64,
+    "atlas_size": 512,
+    "basis_convention": "Right-handed billboard tangent space: +X=right, +Y=up, +Z=toward_camera (front), -Z=back_transmission",
+    "flow_scale_cell": 0.14,
+    "flow_scale_atlas": 0.0175,
+    "total_png_bytes": 632709,
+    "total_png_mib": 0.603,
+    "decode_hint": {
+      "light_6way": "dot(pos.rgb, max(l_ts, 0.0)) + dot(neg.rgb, max(-l_ts, 0.0))",
+      "alpha": "pos.a",
+      "temperature": "neg.a",
+      "flow_uv_warp_a": "uv_a - (flow_a.rg * 2.0 - 1.0) * frac * 0.0175",
+      "flow_uv_warp_b": "uv_b + (flow_b.rg * 2.0 - 1.0) * (1.0 - frac) * 0.0175"
+    },
+    "elapsed_sec": 7.744
+  },
+  "total_vfx_vram_mib": 10.0312,
+  "total_vfx_vram_with_mips_mib": 13.375,
+  "total_vfx_disk_mib": 2.641,
+  "vfx_vram_budget_mib": 14.0,
+  "vfx_vram_breakdown": [
+    {
+      "asset_rel_path": "pbr/vfx/fire_arc_noise.png",
+      "width": 512,
+      "height": 512,
+      "disk_bytes": 405002,
+      "gpu_vram_base_bytes": 1048576,
+      "gpu_vram_with_mips_bytes": 1398101,
+      "sha256": "edd28eb3508eb1d2a0c30b94982883fd198bbe70216966506f3bb6c74945d079"
+    },
+    {
+      "asset_rel_path": "pbr/vfx/fissure_pom_height.png",
+      "width": 512,
+      "height": 512,
+      "disk_bytes": 197249,
+      "gpu_vram_base_bytes": 1048576,
+      "gpu_vram_with_mips_bytes": 1398101,
+      "sha256": "88b200fb10e0f7e5b188412c90ef2f97b0915988a157f4ebc61c397da42d6645"
+    },
+    {
+      "asset_rel_path": "pbr/vfx/fissure_pom_normal.png",
+      "width": 512,
+      "height": 512,
+      "disk_bytes": 194282,
+      "gpu_vram_base_bytes": 1048576,
+      "gpu_vram_with_mips_bytes": 1398101,
+      "sha256": "f8a90183d97c3e4bc614f85934aa5b3bbdea36a52cc9f263050e661b4c849c33"
+    },
+    {
+      "asset_rel_path": "pbr/vfx/pyro_6way_flow.png",
+      "width": 512,
+      "height": 512,
+      "disk_bytes": 152009,
+      "gpu_vram_base_bytes": 1048576,
+      "gpu_vram_with_mips_bytes": 1398101,
+      "sha256": "a335620dbd33fb1381b83f81406db73196fe4cf9b7d7ffa1bce2bcc959b8f1de"
+    },
+    {
+      "asset_rel_path": "pbr/vfx/pyro_6way_neg.png",
+      "width": 512,
+      "height": 512,
+      "disk_bytes": 238051,
+      "gpu_vram_base_bytes": 1048576,
+      "gpu_vram_with_mips_bytes": 1398101,
+      "sha256": "84b999e8293e47a18662297c034ae840f36657046f9ce4cce6e36b2a6862bac1"
+    },
+    {
+      "asset_rel_path": "pbr/vfx/pyro_6way_pos.png",
+      "width": 512,
+      "height": 512,
+      "disk_bytes": 242649,
+      "gpu_vram_base_bytes": 1048576,
+      "gpu_vram_with_mips_bytes": 1398101,
+      "sha256": "cfa73e02eeafed26e615f880bef63ba529d9c3d02079b3ae1c3dad52d680b50d"
+    },
+    {
+      "asset_rel_path": "pbr/vfx/pyro_flipbook_8x8.png",
+      "width": 512,
+      "height": 512,
+      "disk_bytes": 261279,
+      "gpu_vram_base_bytes": 1048576,
+      "gpu_vram_with_mips_bytes": 1398101,
+      "sha256": "de423c1bee47918b1f59c0cce1689ec2b99314fe008b482d7c269915ff4714f2"
+    },
+    {
+      "asset_rel_path": "pbr/vfx/water_caustics.png",
+      "width": 512,
+      "height": 512,
+      "disk_bytes": 617459,
+      "gpu_vram_base_bytes": 1048576,
+      "gpu_vram_with_mips_bytes": 1398101,
+      "sha256": "6258f26bbdaf04c9efeba2bbe428befcf4ec2b3386da894a13d1f56e2a3b9a50"
+    },
+    {
+      "asset_rel_path": "pbr/vfx/water_slash_flow.png",
+      "width": 512,
+      "height": 512,
+      "disk_bytes": 381608,
+      "gpu_vram_base_bytes": 1048576,
+      "gpu_vram_with_mips_bytes": 1398101,
+      "sha256": "2fb1b8e21aabb62ba834b361856670d7fb07af2f72e07a55f41ef0ac7b355f04"
+    },
+    {
+      "asset_rel_path": "pbr/vfx/wet_blood_decal.png",
+      "width": 512,
+      "height": 512,
+      "disk_bytes": 71068,
+      "gpu_vram_base_bytes": 1048576,
+      "gpu_vram_with_mips_bytes": 1398101,
+      "sha256": "b58b502a910d7fe5e199c6077cbc091ef5ba23bed4ed445303c7438fa6e91d8e"
+    },
+    {
+      "asset_rel_path": "models/rbd_vat/wine_jar_rbd_pos.png",
+      "width": 64,
+      "height": 64,
+      "disk_bytes": 3687,
+      "gpu_vram_base_bytes": 16384,
+      "gpu_vram_with_mips_bytes": 21845,
+      "sha256": "4be5e948d513342bf85f0d2c9012ea7b2a2e6db097c528294c10549708717658"
+    },
+    {
+      "asset_rel_path": "models/rbd_vat/wine_jar_rbd_rot.png",
+      "width": 64,
+      "height": 64,
+      "disk_bytes": 5023,
+      "gpu_vram_base_bytes": 16384,
+      "gpu_vram_with_mips_bytes": 21845,
+      "sha256": "694345f936b1756bae117406e0faf303ce7d955110c6b993705f84516dbab354"
+    }
+  ],
+  "r4_vram_audit": {
+    "budget_total_new_vfx_vram_mib": 24.0,
+    "required_pbd_headroom_mib": 8.0,
+    "estimated_gpu_pbd_low64k_mib": 6.0,
+    "vfx_active_9_base_mib": 9.0,
+    "vfx_all_10_base_mib": 10.0,
+    "vfx_all_10_with_mips_mib": 13.3333,
+    "rbd_vat_4prop_rgba8_mib": 0.125,
+    "rbd_vat_4prop_rgba32f_mib": 0.2868,
+    "weapons_texture_vram_mib": 0.0,
+    "weapons_mesh_gpu_vbo_ibo_mib": 0.6403,
+    "weapons_disk_total_bytes": 704564,
+    "pre_pbd_runtime_total_mib": 9.9271,
+    "pre_pbd_all_base_total_mib": 10.9271,
+    "pre_pbd_all_with_mips_total_mib": 14.2604,
+    "headroom_for_gpu_pbd_runtime_mib": 14.0729,
+    "headroom_for_gpu_pbd_all_base_mib": 13.0729,
+    "headroom_for_gpu_pbd_all_with_mips_mib": 9.7396,
+    "projected_r4_total_runtime_with_64k_pbd_mib": 15.9271,
+    "projected_r4_total_all_mips_with_64k_pbd_mib": 20.2604
+  }
 }

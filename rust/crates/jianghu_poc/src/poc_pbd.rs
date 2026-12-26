@@ -21,11 +21,12 @@ use bevy::{
 
 use crate::{
     arena::{
-        PocSimState, PocStepControl, PocSystemSet, PocVfxEventKind, ZONE4_BAGUA_CENTER,
-        ZONE4_BAGUA_RADIUS_M, mm_to_vec3,
+        PocGpuPbdConfig, PocSimState, PocStepControl, PocSystemSet, PocVfxEventKind,
+        ZONE4_BAGUA_CENTER, ZONE4_BAGUA_RADIUS_M, mm_to_vec3,
     },
     telemetry::PocVfxTelemetry,
 };
+use jianghu_core::user_options::GpuPbdTier;
 
 /// Exact grain count mandated by Track 1 R0 (`[Circle Divin]` `IFG-IIUKKzk`).
 pub const PBD_GRAIN_COUNT: usize = 4_096;
@@ -591,11 +592,18 @@ fn build_initial_pbd_mesh(grain_count: usize) -> Mesh {
 
 fn setup_poc_pbd(
     mut commands: Commands,
+    gpu_cfg: Option<Res<PocGpuPbdConfig>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut pbd: ResMut<PocPbdState>,
     mut telemetry: ResMut<PocVfxTelemetry>,
 ) {
+    // When opt-in R4 `Core3d` GPU compute PBD (`Low64k` / `High160k`) is enabled, skip the CPU
+    // 4,096-grain mesh completely so Zone 4 renders solely from the 65,536-grain GPU ShaderBuffer!
+    if gpu_cfg.is_some_and(|c| c.tier != GpuPbdTier::Off) {
+        return;
+    }
+
+    let mut pbd = PocPbdState::new(PBD_GRAIN_COUNT);
     let mut mesh = build_initial_pbd_mesh(pbd.pos.len());
     pbd.write_mesh_buffers(&mut mesh);
     let mesh_h = meshes.add(mesh);
@@ -632,15 +640,19 @@ fn setup_poc_pbd(
     pbd.mesh_handle = Some(mesh_h);
     pbd.entity = Some(entity);
     telemetry.pbd_grains_active = pbd.pos.len() as u32;
+    commands.insert_resource(pbd);
 }
 
 fn sync_poc_pbd(
     sim: Res<PocSimState>,
     step: Res<PocStepControl>,
-    mut pbd: ResMut<PocPbdState>,
+    mut pbd: Option<ResMut<PocPbdState>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut telemetry: ResMut<PocVfxTelemetry>,
 ) {
+    let Some(ref mut pbd) = pbd else {
+        return;
+    };
     telemetry.pbd_grains_active = pbd.pos.len() as u32;
 
     if !step.advance_sim && pbd.last_synced_tick == sim.tick {
@@ -650,7 +662,7 @@ fn sync_poc_pbd(
     // Consume Chladni resonance pulses & nearby combat wake impulses strictly one-way from Layer A
     for ev in &sim.tick_events {
         match ev.kind {
-            PocVfxEventKind::ChladniResonancePulse => {
+            PocVfxEventKind::ChladniResonancePulse | PocVfxEventKind::GpuPbdShockwave => {
                 let origin = mm_to_vec3(ev.origin_mm);
                 let strength = (ev.intensity_bps as f32 / 10_000.0).clamp(0.45, 1.25);
                 pbd.trigger_pulse(origin, strength);
@@ -701,8 +713,7 @@ pub struct PocPbdPlugin;
 
 impl Plugin for PocPbdPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(PocPbdState::new(PBD_GRAIN_COUNT))
-            .add_systems(Startup, setup_poc_pbd)
+        app.add_systems(Startup, setup_poc_pbd)
             .add_systems(Update, sync_poc_pbd.in_set(PocSystemSet::VisualSync));
     }
 }

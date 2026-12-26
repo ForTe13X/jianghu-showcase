@@ -16,7 +16,14 @@ use bevy::{
     math::Affine2,
     prelude::*,
 };
+use jianghu_core::user_options::GpuPbdTier;
+use jianghu_world::zeroclip_v15::{TriangleBvh, TriangleMesh, Vec3 as ZcVec3};
 use serde::{Deserialize, Serialize};
+
+/// Canonical glTF paths for HM08 27J and 0-clip 72J martial duelists (R2 shared 8-pose parity).
+pub const HERO_27J_GLB_PATH: &str = "models/m38_chars/song_hero_xingzhe_27j_fit.glb";
+pub const OPPONENT_27J_GLB_PATH: &str = "models/m38_chars/song_warlord_hu_27j.glb";
+pub const OPPONENT_72J_GLB_PATH: &str = "models/chargen_v2/song_citizen_72j_base.glb";
 
 /// Fixed-point unit scale for Q30 quaternions (`2^30`).
 pub const Q30_ONE: i32 = 1 << 30;
@@ -55,6 +62,269 @@ pub const ARENA_PILLARS: [(f32, f32, f32, f32); 4] = [
     (5.2, -5.5, 0.20, 4.6),
     (9.8, -5.5, 0.20, 4.6),
 ];
+
+/// Pure-integer millimeter mirror of [`ARENA_PILLARS`] (`[x_mm, z_mm, radius_mm, height_mm]`)
+/// for Layer-A indoor pillar wall-clank CCD in `kinetic_damage.rs` / `combat_physics.rs`.
+pub const ARENA_PILLARS_MM: [[i32; 4]; 4] = [
+    [-10_200, -5_000, 180, 5_200],
+    [-6_800, -5_000, 180, 5_200],
+    [5_200, -5_500, 200, 4_600],
+    [9_800, -5_500, 200, 4_600],
+];
+
+/// R3 Destructible Northern Song courtyard prop archetypes shared identically across
+/// `arena.rs`, `destructibles.rs`, `active_ragdoll.rs`, `poc_vfx.rs` (RBD VAT 3.0), and `xpbd_debris.rs`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PocDestructibleKind {
+    #[default]
+    WineJar,
+    TeaTable,
+    WoodBench,
+    StoneGuardianLion,
+}
+
+impl PocDestructibleKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::WineJar => "wine_jar",
+            Self::TeaTable => "tea_table",
+            Self::WoodBench => "wood_bench",
+            Self::StoneGuardianLion => "stone_guardian_lion",
+        }
+    }
+
+    /// Pure-integer half-extents `[hx, hy, hz]` in millimeters.
+    pub const fn half_extents_mm(self) -> [i32; 3] {
+        match self {
+            Self::WineJar => [220, 290, 220],
+            Self::TeaTable => [675, 410, 425],
+            Self::WoodBench => [520, 230, 220],
+            Self::StoneGuardianLion => [340, 520, 340],
+        }
+    }
+
+    /// Pure-integer prop mass in grams for 6-DoF AVBD inertia & impulse calculation.
+    pub const fn mass_grams(self) -> i32 {
+        match self {
+            Self::WineJar => 9_500,
+            Self::TeaTable => 18_000,
+            Self::WoodBench => 11_000,
+            Self::StoneGuardianLion => 65_000,
+        }
+    }
+}
+
+/// Authoritative rest descriptor for a Zone 3 destructible Northern Song courtyard prop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PocDestructiblePropDesc {
+    pub prop_id: u16,
+    pub kind: PocDestructibleKind,
+    /// Ground-contact center position `[x, y_bottom, z]` in world millimeters (`y = 0` on floor).
+    pub pos_mm: [i32; 3],
+    /// Half-extents `[hx, hy, hz]` in millimeters.
+    pub half_extents_mm: [i32; 3],
+    /// Rest facing yaw in milliradians.
+    pub yaw_mrad: i32,
+}
+
+impl PocDestructiblePropDesc {
+    #[inline]
+    pub fn center_m(self) -> Vec3 {
+        Vec3::new(
+            self.pos_mm[0] as f32 * 0.001,
+            (self.pos_mm[1] + self.half_extents_mm[1]) as f32 * 0.001,
+            self.pos_mm[2] as f32 * 0.001,
+        )
+    }
+
+    #[inline]
+    pub fn half_extents_m(self) -> Vec3 {
+        mm_to_vec3(self.half_extents_mm)
+    }
+
+    #[inline]
+    pub fn aabb_m(self) -> ArenaAabb {
+        let c = self.center_m();
+        let h = self.half_extents_m();
+        ArenaAabb::new(c - h, c + h)
+    }
+}
+
+/// Single-source-of-truth Zone 3 destructible courtyard prop layout (`12` props spanning all
+/// 4 R3 RBD VAT archetypes: `WineJar`, `TeaTable`, `WoodBench`, `StoneGuardianLion`).
+/// Note: `prop_id == 0` sits at `ZONE3_WINE_JAR_POS_MM` (`poc_vfx.rs` owns its VAT mesh directly);
+/// `prop_id 1..=11` spawn intact visuals tagged with [`PocDestructiblePropVisual`] in `arena.rs`.
+pub const ZONE3_DESTRUCTIBLE_PROPS: [PocDestructiblePropDesc; 12] = [
+    PocDestructiblePropDesc {
+        prop_id: 0,
+        kind: PocDestructibleKind::WineJar,
+        pos_mm: ZONE3_WINE_JAR_POS_MM,
+        half_extents_mm: PocDestructibleKind::WineJar.half_extents_mm(),
+        yaw_mrad: 0,
+    },
+    PocDestructiblePropDesc {
+        prop_id: 1,
+        kind: PocDestructibleKind::TeaTable,
+        pos_mm: [6_400, 0, -4_400],
+        half_extents_mm: PocDestructibleKind::TeaTable.half_extents_mm(),
+        yaw_mrad: 0,
+    },
+    PocDestructiblePropDesc {
+        prop_id: 2,
+        kind: PocDestructibleKind::TeaTable,
+        pos_mm: [8_800, 0, -4_200],
+        half_extents_mm: PocDestructibleKind::TeaTable.half_extents_mm(),
+        yaw_mrad: 0,
+    },
+    PocDestructiblePropDesc {
+        prop_id: 3,
+        kind: PocDestructibleKind::TeaTable,
+        pos_mm: [9_200, 0, -1_800],
+        half_extents_mm: PocDestructibleKind::TeaTable.half_extents_mm(),
+        yaw_mrad: 0,
+    },
+    PocDestructiblePropDesc {
+        prop_id: 4,
+        kind: PocDestructibleKind::WoodBench,
+        pos_mm: [6_400, 0, -3_550],
+        half_extents_mm: PocDestructibleKind::WoodBench.half_extents_mm(),
+        yaw_mrad: 0,
+    },
+    PocDestructiblePropDesc {
+        prop_id: 5,
+        kind: PocDestructibleKind::WoodBench,
+        pos_mm: [8_800, 0, -3_350],
+        half_extents_mm: PocDestructibleKind::WoodBench.half_extents_mm(),
+        yaw_mrad: 0,
+    },
+    PocDestructiblePropDesc {
+        prop_id: 6,
+        kind: PocDestructibleKind::WoodBench,
+        pos_mm: [9_200, 0, -950],
+        half_extents_mm: PocDestructibleKind::WoodBench.half_extents_mm(),
+        yaw_mrad: 0,
+    },
+    PocDestructiblePropDesc {
+        prop_id: 7,
+        kind: PocDestructibleKind::WineJar,
+        pos_mm: [7_600, 0, -2_100],
+        half_extents_mm: PocDestructibleKind::WineJar.half_extents_mm(),
+        yaw_mrad: 0,
+    },
+    PocDestructiblePropDesc {
+        prop_id: 8,
+        kind: PocDestructibleKind::WineJar,
+        pos_mm: [8_200, 0, -2_600],
+        half_extents_mm: PocDestructibleKind::WineJar.half_extents_mm(),
+        yaw_mrad: 0,
+    },
+    PocDestructiblePropDesc {
+        prop_id: 9,
+        kind: PocDestructibleKind::WineJar,
+        pos_mm: [7_300, 0, -1_500],
+        half_extents_mm: PocDestructibleKind::WineJar.half_extents_mm(),
+        yaw_mrad: 0,
+    },
+    PocDestructiblePropDesc {
+        prop_id: 10,
+        kind: PocDestructibleKind::StoneGuardianLion,
+        pos_mm: [5_450, 0, -3_650],
+        half_extents_mm: PocDestructibleKind::StoneGuardianLion.half_extents_mm(),
+        yaw_mrad: -450,
+    },
+    PocDestructiblePropDesc {
+        prop_id: 11,
+        kind: PocDestructibleKind::StoneGuardianLion,
+        pos_mm: [9_750, 0, -4_700],
+        half_extents_mm: PocDestructibleKind::StoneGuardianLion.half_extents_mm(),
+        yaw_mrad: -785,
+    },
+];
+
+/// Marker component attached to intact Zone 3 destructible visual roots so `main.rs` / `poc_vfx.rs`
+/// can sync Layer-A 6-DoF AVBD transforms and hide intact props the instant RBD VAT shatter begins.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PocDestructiblePropVisual {
+    pub prop_id: u16,
+    pub kind: PocDestructibleKind,
+}
+
+/// Live Layer-A pure-integer 6-DoF state for a destructible courtyard prop (`destructibles.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PocDestructibleState {
+    pub prop_id: u16,
+    pub kind: PocDestructibleKind,
+    /// Center-of-mass world position in millimeters.
+    pub pos_mm: [i32; 3],
+    /// Linear velocity in mm/s.
+    pub vel_mm_s: [i32; 3],
+    /// Orientation unit quaternion in Q30 (`[x, y, z, w]`).
+    pub quat_q30: [i32; 4],
+    /// Half-extents in millimeters.
+    pub half_extents_mm: [i32; 3],
+    pub awake: bool,
+    pub shattered: bool,
+    pub break_tick: u64,
+}
+
+impl PocDestructibleState {
+    pub const fn from_desc(d: PocDestructiblePropDesc) -> Self {
+        Self {
+            prop_id: d.prop_id,
+            kind: d.kind,
+            pos_mm: [d.pos_mm[0], d.pos_mm[1] + d.half_extents_mm[1], d.pos_mm[2]],
+            vel_mm_s: [0, 0, 0],
+            quat_q30: [0, 0, 0, Q30_ONE],
+            half_extents_mm: d.half_extents_mm,
+            awake: false,
+            shattered: false,
+            break_tick: 0,
+        }
+    }
+
+    #[inline]
+    pub fn aabb_m(self) -> ArenaAabb {
+        let c = mm_to_vec3(self.pos_mm);
+        let h = mm_to_vec3(self.half_extents_mm);
+        ArenaAabb::new(c - h, c + h)
+    }
+}
+
+/// Deterministic prop-shatter event emitted by Layer-A `destructibles.rs` / `combat_physics.rs`
+/// and consumed strictly one-way by `poc_vfx.rs` (RBD VAT 3.0) and `xpbd_debris.rs`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PocPropBreakEvent {
+    pub tick: u64,
+    pub prop_id: u16,
+    pub kind: PocDestructibleKind,
+    pub origin_mm: [i32; 3],
+    pub impulse_mm_s: [i32; 3],
+}
+
+/// R3 `PARITY-4` NPC skill tier (`Hick-Hyman` perceptual delay + emotional blackboard).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PocAiTier {
+    #[default]
+    Novice,
+    Elite,
+    Boss,
+}
+
+/// Pure-integer live snapshot of the symmetrical `PARITY-4` combat AI state published by Layer A.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PocParityAiSnapshot {
+    pub tier: PocAiTier,
+    pub reflex_bps: u16,
+    pub perception_bps: u16,
+    pub fear_bps: u16,
+    pub aggression_bps: u16,
+    pub delay_ticks: u8,
+    pub attack_tokens_active: u8,
+    pub feint_active: bool,
+    pub bit_on_feint: bool,
+}
 
 /// Axis-aligned bounding box in world meters for exact arena / staircase collision.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -276,6 +546,142 @@ pub const fn courtyard_floor_height_mm(x_mm: i32, z_mm: i32) -> i32 {
     0
 }
 
+/// Authoritative exact triangle BVH of the Northern Song martial courtyard (`ground_bvh` for
+/// `0.000 mm` `TriangleBvh` dual-foot IK on the `28°` Zone 2 staircase, balcony, Bagua plinth,
+/// and flagstone courtyard; `obstacles_bvh` for Zone 2/3 crimson pillars and perimeter walls).
+#[derive(Resource, Clone)]
+pub struct PocArenaBvh {
+    pub ground_bvh: TriangleBvh,
+    pub obstacles_bvh: TriangleBvh,
+}
+
+impl Default for PocArenaBvh {
+    fn default() -> Self {
+        Self::build_courtyard()
+    }
+}
+
+impl PocArenaBvh {
+    /// Builds the exact deterministic `TriangleBvh` matching every courtyard slab, all 10 Zone 2
+    /// `28°` stair steps, the `2.60 m` balcony landing, Zone 4 circular Bagua plinth, and pillars.
+    pub fn build_courtyard() -> Self {
+        let mut ground = TriangleMesh::empty();
+        // Main 28 m × 28 m dark-flagstone floor slab (top face exactly at y = 0.0).
+        ground.push_box(
+            ZcVec3::new(-COURTYARD_HALF_EXTENT_M, -0.20, -COURTYARD_HALF_EXTENT_M),
+            ZcVec3::new(COURTYARD_HALF_EXTENT_M, 0.0, COURTYARD_HALF_EXTENT_M),
+        );
+        // Zone 2: all 10 solid 28° stair steps + top 2.60 m balcony landing.
+        for aabb in ZONE2_STAIRCASE.aabbs() {
+            ground.push_box(
+                ZcVec3::new(aabb.min.x, aabb.min.y, aabb.min.z),
+                ZcVec3::new(aabb.max.x, aabb.max.y, aabb.max.z),
+            );
+        }
+        // Zone 4: exact 32-segment cylindrical Bagua raised sand plate (top face y = 0.06 m).
+        push_cylinder_mesh(
+            &mut ground,
+            ZONE4_BAGUA_CENTER.x,
+            0.0,
+            ZONE4_BAGUA_CENTER.y,
+            ZONE4_BAGUA_CENTER.z,
+            ZONE4_BAGUA_RADIUS_M,
+            32,
+        );
+        ground.ensure_outward_winding();
+
+        let mut obstacles = TriangleMesh::empty();
+        for (px, pz, pr, ph) in ARENA_PILLARS {
+            push_cylinder_mesh(&mut obstacles, px, 0.0, ph, pz, pr, 16);
+        }
+        // Perimeter walls (`±14.0 m`, height `3.2 m`, thickness `0.48 m`).
+        obstacles.push_box(
+            ZcVec3::new(-14.2, 0.0, -14.24),
+            ZcVec3::new(14.2, 3.2, -13.76),
+        );
+        obstacles.push_box(
+            ZcVec3::new(-14.2, 0.0, 13.76),
+            ZcVec3::new(14.2, 3.2, 14.24),
+        );
+        obstacles.push_box(
+            ZcVec3::new(-14.24, 0.0, -14.2),
+            ZcVec3::new(-13.76, 3.2, 14.2),
+        );
+        obstacles.push_box(
+            ZcVec3::new(13.76, 0.0, -14.2),
+            ZcVec3::new(14.24, 3.2, 14.2),
+        );
+        obstacles.ensure_outward_winding();
+
+        Self {
+            ground_bvh: TriangleBvh::build(&ground),
+            obstacles_bvh: TriangleBvh::build(&obstacles),
+        }
+    }
+
+    /// Exact Möller-Trumbore downward vertical `-Y` raycast against `ground_bvh` starting at
+    /// `(x, probe_top_y, z)`. Returns `(hit_y_m, surface_normal)` to `0.000 mm` precision.
+    pub fn raycast_ground(&self, x: f32, z: f32, probe_top_y: f32) -> Option<(f32, Vec3)> {
+        let origin = ZcVec3::new(x, probe_top_y, z);
+        let dir = ZcVec3::new(0.0, -1.0, 0.0);
+        let max_t = (probe_top_y + 2.0).max(4.0);
+        let (t, _tri_id) = self.ground_bvh.raycast(origin, dir, max_t)?;
+        let hit_y = probe_top_y - t;
+        let normal = self
+            .ground_bvh
+            .signed_distance_within(ZcVec3::new(x, hit_y + 0.002, z), 0.05)
+            .map(|h| {
+                Vec3::new(h.outward_normal.x, h.outward_normal.y, h.outward_normal.z)
+                    .normalize_or_zero()
+            })
+            .filter(|n| n.y > 0.25)
+            .unwrap_or(Vec3::Y);
+        Some((hit_y, normal))
+    }
+
+    #[inline]
+    pub fn ground_tri_count(&self) -> usize {
+        self.ground_bvh.tri_count()
+    }
+}
+
+fn push_cylinder_mesh(
+    mesh: &mut TriangleMesh,
+    cx: f32,
+    y_min: f32,
+    y_max: f32,
+    cz: f32,
+    radius: f32,
+    segments: usize,
+) {
+    let segs = segments.max(8);
+    let mut verts = Vec::with_capacity(segs * 2 + 2);
+    let mut tris = Vec::with_capacity(segs * 4);
+    let top_center = 0usize;
+    let bot_center = 1usize;
+    verts.push(ZcVec3::new(cx, y_max, cz));
+    verts.push(ZcVec3::new(cx, y_min, cz));
+    for i in 0..segs {
+        let a = (i as f32) * std::f32::consts::TAU / (segs as f32);
+        let x = cx + radius * a.cos();
+        let z = cz + radius * a.sin();
+        verts.push(ZcVec3::new(x, y_max, z));
+        verts.push(ZcVec3::new(x, y_min, z));
+    }
+    for i in 0..segs {
+        let next = (i + 1) % segs;
+        let t0 = 2 + i * 2;
+        let b0 = t0 + 1;
+        let t1 = 2 + next * 2;
+        let b1 = t1 + 1;
+        tris.push([top_center, t1, t0]);
+        tris.push([bot_center, b0, b1]);
+        tris.push([t0, t1, b1]);
+        tris.push([t0, b1, b0]);
+    }
+    mesh.append(&TriangleMesh::new(verts, tris));
+}
+
 /// Exact analytical collision push-out for a sphere against courtyard floor (`y = 0`),
 /// all 10 Zone 2 staircase steps + landing, pillars, and outer courtyard boundary walls.
 /// Returns `(resolved_pos, strongest_contact_normal)`.
@@ -471,6 +877,142 @@ pub enum PocGuardStance {
     RagdollFalling,
 }
 
+/// All 6 Northern Song martial weapon archetypes for R4 6-weapon & compound-technique mastery.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PocWeaponKind {
+    /// Narrow Northern Song straight sword (`Jian`): *Zwerchhau / 截剑*, `< 5%` indoor wall-clank.
+    #[default]
+    Jian,
+    /// Wide curved Song heavy ring-pommel saber (`Dadao`): *Chan-Tou / 缠头*, wide momentum cleave.
+    Dadao,
+    /// Long Song spear (`Qiang`): *Na-Zha / 拿扎* spiral bind + high-penetration axial thrust.
+    Qiang,
+    /// Iron-ferruled Song combat long staff (`Tiegon`): sweeping momentum control + shockwave stagger.
+    Tiegon,
+    /// Song folding iron war-fan (`Tieshan`): close-range wrist-bind fold + quick counter.
+    Tieshan,
+    /// Compact twin forged short daggers (`Shuangbi`): zero-wall-clank close-in slip + draw-cut shear.
+    Shuangbi,
+}
+
+impl PocWeaponKind {
+    pub const ALL: [Self; 6] = [
+        Self::Jian,
+        Self::Dadao,
+        Self::Qiang,
+        Self::Tiegon,
+        Self::Tieshan,
+        Self::Shuangbi,
+    ];
+
+    pub const fn bit(self) -> u8 {
+        match self {
+            Self::Jian => 1 << 0,
+            Self::Dadao => 1 << 1,
+            Self::Qiang => 1 << 2,
+            Self::Tiegon => 1 << 3,
+            Self::Tieshan => 1 << 4,
+            Self::Shuangbi => 1 << 5,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Jian => "jian",
+            Self::Dadao => "dadao",
+            Self::Qiang => "qiang",
+            Self::Tiegon => "tiegon",
+            Self::Tieshan => "tieshan",
+            Self::Shuangbi => "shuangbi",
+        }
+    }
+
+    pub const fn glb_asset_path(self) -> &'static str {
+        match self {
+            Self::Jian => "models/rbd_vat/weapons/jian.glb",
+            Self::Dadao => "models/rbd_vat/weapons/dadao.glb",
+            Self::Qiang => "models/rbd_vat/weapons/qiang.glb",
+            Self::Tiegon => "models/rbd_vat/weapons/tiegon.glb",
+            Self::Tieshan => "models/rbd_vat/weapons/tieshan.glb",
+            Self::Shuangbi => "models/rbd_vat/weapons/shuangbi.glb",
+        }
+    }
+}
+
+/// R4 compound simultaneous offense+defense martial techniques across all 6 Northern Song weapons.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PocCompoundTechnique {
+    #[default]
+    None,
+    /// `Jian`: *Zwerchhau / 截剑* high-guard horizontal cross-cut + cover.
+    ZwerchhauJieJian,
+    /// `Dadao`: *Chan-Tou / 缠头* heavy momentum wrap + armor cleave.
+    ChanTouWrap,
+    /// `Qiang`: *Na-Zha / 拿扎* spiral polearm bind + axial thrust.
+    NaZhaSpiral,
+    /// `Tiegon`: sweeping iron-staff momentum control + shockwave stagger.
+    TiegonSweep,
+    /// `Tieshan`: iron war-fan close-range wrist-bind fold + quick counter.
+    TieshanWristFold,
+    /// `Shuangbi`: twin short daggers close-in slip + draw-cut shear.
+    ShuangbiSlipShear,
+}
+
+/// Opt-in R4 `Core3d` GPU compute PBD tier resource (wraps `jianghu_core::user_options::GpuPbdTier`:
+/// `Off` default on R0..R3 and 12 GiB runs; `Low64k` default on `-PocScenario r4`).
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PocGpuPbdConfig {
+    pub tier: GpuPbdTier,
+}
+
+/// Physical attack modality evaluated by `kinetic_damage.rs` (DP2 canonical fold).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PocAttackModality {
+    #[default]
+    Chop,
+    DrawCut,
+    Thrust,
+    FlatSlap,
+}
+
+/// Skeletal rig archetype targeted by `poc_anim.rs` / `poc_footing.rs` (proves shared 8-pose
+/// martial library parity across 27J HM08 and 0-clip 72J rigs in R2).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PocRigArchetype {
+    #[default]
+    Hm08_27j,
+    Citizen72j,
+}
+
+/// R2 Zero-Moment Point support-polygon balance transition emitted by Layer-A `combat_physics.rs`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PocZmpBalanceEventKind {
+    /// Reactive recovery slip-step when ZMP exceeds flat or stair support margin.
+    ZmpSlipStep,
+    /// Unrecoverable stair support-polygon overshoot triggering active-ragdoll stair dismount.
+    ZmpStairDismount,
+}
+
+/// Pure-integer R2 ZMP balance event emitted by Layer A and consumed one-way by `poc_footing.rs`
+/// and `active_ragdoll.rs`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PocZmpBalanceEvent {
+    pub tick: u64,
+    pub duelist_id: u8,
+    pub kind: PocZmpBalanceEventKind,
+    /// Zero-Moment Point world position in millimeters.
+    pub zmp_mm: [i32; 3],
+    /// Support polygon overshoot in millimeters (`> 0` when outside support hull).
+    pub margin_overshoot_mm: i32,
+    /// Recovery step or shove direction in Q16 fixed-point (`Q16_ONE = 65_536`).
+    pub push_dir_q16: [i32; 3],
+}
+
 /// Authoritative per-duelist state published strictly one-way by Layer-A `combat_physics.rs`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PocDuelistState {
@@ -519,6 +1061,28 @@ pub struct PocDuelistState {
     pub pd_pose_err_mdeg: i32,
     /// Maximum blade penetration depth in micrometers (`<= 2_000` = `<= 2.0 mm`).
     pub blade_penetration_um: i32,
+    /// Equipped weapon archetype (`Jian` default for R0 parity; `Dadao` exercised in R1).
+    pub weapon: PocWeaponKind,
+    /// Remaining flat-slap AVBD bounce recovery ticks (`>= 8` on flat slap).
+    pub flat_slap_recovery_ticks: u16,
+    /// Remaining indoor pillar/wall-clank shock stun ticks.
+    pub wall_clank_stun_ticks: u16,
+    /// Current steel-on-steel Forte-vs-Foible bind leverage ratio (`10_000` = neutral).
+    pub bind_leverage_bps: u16,
+    /// Active recoil / push deflection unit vector in Q16 fixed-point (`Q16_ONE = 65_536`).
+    pub recoil_dir_q16: [i32; 3],
+    /// Skeletal rig archetype (`Hm08_27j` for Hero; `Citizen72j` for 0-clip 72J R2 Opponent).
+    pub rig: PocRigArchetype,
+    /// R2 phase-matched start-time ticks skipped on compatible follow-up cuts (`set_seek_time`).
+    pub swing_entry_tick_skip: u16,
+    /// R2 baseline full windup ticks prior to phase-matched entry skipping.
+    pub swing_base_windup_ticks: u16,
+    /// R2 signed ZMP support-polygon margin in mm (`>= 0` balanced, `< 0` unstable).
+    pub zmp_margin_mm: i32,
+    /// R2 lower-body strafe/locomotion velocity in mm/s for `AnimationMask (u64)` split.
+    pub strafe_vel_mm_s: [i32; 3],
+    /// R4 active compound offense+defense martial technique (all 6 Song weapons).
+    pub compound_technique: PocCompoundTechnique,
 }
 
 impl PocDuelistState {
@@ -548,6 +1112,17 @@ impl PocDuelistState {
             ragdoll_impulse_mm_s: [0, 0, 0],
             pd_pose_err_mdeg: 0,
             blade_penetration_um: 0,
+            weapon: PocWeaponKind::Jian,
+            flat_slap_recovery_ticks: 0,
+            wall_clank_stun_ticks: 0,
+            bind_leverage_bps: 10_000,
+            recoil_dir_q16: [0, 0, 0],
+            rig: PocRigArchetype::Hm08_27j,
+            swing_entry_tick_skip: 0,
+            swing_base_windup_ticks: 0,
+            zmp_margin_mm: 180,
+            strafe_vel_mm_s: [0, 0, 0],
+            compound_technique: PocCompoundTechnique::None,
         }
     }
 
@@ -577,6 +1152,58 @@ impl PocDuelistState {
             ragdoll_impulse_mm_s: [0, 0, 0],
             pd_pose_err_mdeg: 0,
             blade_penetration_um: 0,
+            weapon: PocWeaponKind::Jian,
+            flat_slap_recovery_ticks: 0,
+            wall_clank_stun_ticks: 0,
+            bind_leverage_bps: 10_000,
+            recoil_dir_q16: [0, 0, 0],
+            rig: PocRigArchetype::Hm08_27j,
+            swing_entry_tick_skip: 0,
+            swing_base_windup_ticks: 0,
+            zmp_margin_mm: 180,
+            strafe_vel_mm_s: [0, 0, 0],
+            compound_technique: PocCompoundTechnique::None,
+        }
+    }
+
+    /// Secondary 0-clip 72J martial flanker (`id = 2`) for R4's 1v2 Attack-Token Director encounter.
+    pub fn flanker_default() -> Self {
+        Self {
+            id: 2,
+            is_hero: false,
+            pos_mm: [2_800, 0, 1_400],
+            vel_mm_s: [0, 0, 0],
+            facing_yaw_mrad: -1_571,
+            torso_quat_q30: [0, 0, 0, Q30_ONE],
+            sword_hand_pos_mm: [2_520, 1_260, 1_360],
+            sword_hand_quat_q30: [0, 0, 0, Q30_ONE],
+            blade_hilt_mm: [2_520, 1_260, 1_360],
+            blade_tip_mm: [1_420, 1_420, 1_260],
+            blade_quat_q30: [0, 0, 0, Q30_ONE],
+            crossguard_l_mm: [2_520, 1_260, 1_260],
+            crossguard_r_mm: [2_520, 1_260, 1_460],
+            blade_vel_tip_mm_s: [0, 0, 0],
+            guard: PocGuardStance::CenterGuard,
+            attack_phase_bps: 0,
+            hp_bps: 10_000,
+            posture_bps: 10_000,
+            in_bind: false,
+            in_ragdoll: false,
+            ragdoll_trigger_tick: 0,
+            ragdoll_impulse_mm_s: [0, 0, 0],
+            pd_pose_err_mdeg: 0,
+            blade_penetration_um: 0,
+            weapon: PocWeaponKind::Qiang,
+            flat_slap_recovery_ticks: 0,
+            wall_clank_stun_ticks: 0,
+            bind_leverage_bps: 10_000,
+            recoil_dir_q16: [0, 0, 0],
+            rig: PocRigArchetype::Citizen72j,
+            swing_entry_tick_skip: 0,
+            swing_base_windup_ticks: 0,
+            zmp_margin_mm: 180,
+            strafe_vel_mm_s: [0, 0, 0],
+            compound_technique: PocCompoundTechnique::NaZhaSpiral,
         }
     }
 
@@ -614,6 +1241,24 @@ pub enum PocVfxEventKind {
     ChladniResonancePulse,
     /// `Buddy induced stair dismount`: Zone 2 balcony shove impulse burst.
     StairShoveImpact,
+    /// R1 Zone 2 crimson timber pillar / wall-clank sparks + timber-steel knock.
+    WallClankSpark,
+    /// R1 poor edge-alignment flat-slap AVBD bounce deflection ring + dull metallic slap.
+    FlatSlapBounce,
+    /// R1 Forte-vs-Foible steel bind leverage push sparks + scraping steel ring.
+    BindLeveragePush,
+    /// R2 Vector-Heat crease-smoothed crawling elemental arc burst across live bones.
+    VectorHeatArcBurst,
+    /// R2 instanced ShaderBuffer POM fissure / wet-blood battle aftermath decal impact.
+    DecalBatchImpact,
+    /// R3 Song lacquer `TeaTable` / `WoodBench` splintering wood shatter.
+    PropShatterWood,
+    /// R3 carved Song `StoneGuardianLion` limestone fracture impact.
+    PropShatterStone,
+    /// R3 high-speed sword-wake aerodynamic silk cloth gust.
+    ClothWakeGust,
+    /// R4 `Core3d` 65,536-grain GPU compute PBD Bagua sand shockwave impulse ring.
+    GpuPbdShockwave,
 }
 
 /// Deterministic event record emitted during a Layer-A physics tick.
@@ -626,6 +1271,68 @@ pub struct PocVfxEvent {
     pub intensity_bps: u16,
     /// `0` = hero, `1` = opponent, `255` = world/prop.
     pub target_duelist: u8,
+}
+
+/// R1 pure-integer kinetic impact event (Center of Percussion + edge alignment + DP2 fold)
+/// emitted by Layer-A `combat_physics.rs`/`kinetic_damage.rs` and read one-way by
+/// `poc_anim.rs`, `poc_vfx.rs`, and `telemetry.rs`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KineticHitEvent {
+    pub tick: u64,
+    pub attacker_id: u8,
+    pub defender_id: u8,
+    pub weapon: PocWeaponKind,
+    pub modality: PocAttackModality,
+    pub impact_mm: [i32; 3],
+    /// Deflection / knockback impulse vector in mm/s.
+    pub impulse_mm_s: [i32; 3],
+    /// Contact location along blade (`0` = hilt, `10_000` = tip; sweet spot CoP `≈ 7_200`).
+    pub blade_s_bps: u16,
+    /// Center of Percussion multiplier (`5_500..=13_500` bps).
+    pub cop_mult_bps: u16,
+    /// Edge alignment `cos²θ` (`0..=10_000` bps; `< 4_500` triggers flat-slap bounce).
+    pub edge_align_bps: u16,
+    pub is_flat_slap: bool,
+    /// AVBD bounce restitution in bps (`>= 4_000` on flat slap).
+    pub bounce_restitution_bps: u16,
+    /// Extra recovery ticks inflicted on attacker (`>= 8` on flat slap).
+    pub recovery_ticks: u16,
+    pub final_damage_bps: u16,
+    pub posture_damage_bps: u16,
+}
+
+/// R1 pure-integer swept-blade indoor pillar/wall-clank event emitted by Layer-A CCD.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WallClankEvent {
+    pub tick: u64,
+    pub duelist_id: u8,
+    pub weapon: PocWeaponKind,
+    /// Index into `ARENA_PILLARS_MM` (`0..4`, or `u8::MAX` for perimeter courtyard wall).
+    pub pillar_idx: u8,
+    pub contact_mm: [i32; 3],
+    /// Outward surface normal in Q16 fixed-point (`Q16_ONE = 65_536`).
+    pub normal_q16: [i32; 3],
+    /// Blade/hand deflection recoil velocity in mm/s.
+    pub recoil_vel_mm_s: [i32; 3],
+    pub stun_ticks: u16,
+}
+
+/// R1 pure-integer Forte-vs-Foible steel bind leverage displacement event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BindLeverageEvent {
+    pub tick: u64,
+    /// Duelist holding stronger Forte leverage (`0` = hero, `1` = opponent).
+    pub winner_id: u8,
+    pub contact_mm: [i32; 3],
+    /// Push direction from winner toward loser in Q16 fixed-point (`Q16_ONE = 65_536`).
+    pub push_dir_q16: [i32; 3],
+    /// Leverage ratio `ρ_bind` in bps (`10_000` = neutral; `> 10_000` = winner dominates).
+    pub leverage_ratio_bps: u16,
+    pub winner_s_bps: u16,
+    pub loser_s_bps: u16,
+    /// Physical guard displacement impulse applied to loser in mm.
+    pub guard_disp_mm: i32,
+    pub posture_drain_bps: u16,
 }
 
 /// Shared Layer-A authoritative state Resource owned/written ONLY by `combat_physics.rs`
@@ -655,6 +1362,37 @@ pub struct PocSimState {
     pub chladni_freq_hz: f32,
     /// Events emitted during the current tick (cleared by `combat_physics` at the start of the next tick).
     pub tick_events: Vec<PocVfxEvent>,
+    /// R1 per-tick kinetic hit / flat-slap bounce events (cleared at start of each tick).
+    pub tick_kinetic_hits: Vec<KineticHitEvent>,
+    /// R1 per-tick indoor pillar/wall-clank events (cleared at start of each tick).
+    pub tick_wall_clanks: Vec<WallClankEvent>,
+    /// R1 per-tick Forte-vs-Foible bind leverage events (cleared at start of each tick).
+    pub tick_bind_leverages: Vec<BindLeverageEvent>,
+    /// R2 per-tick ZMP balance slip-step / stair-dismount events (cleared at start of each tick).
+    pub tick_zmp_events: Vec<PocZmpBalanceEvent>,
+    /// R3 live Layer-A 6-DoF AVBD destructible courtyard props (`ZONE3_DESTRUCTIBLE_PROPS`).
+    pub destructible_props: Vec<PocDestructibleState>,
+    /// R3 per-tick prop shatter events triggering RBD VAT 3.0 + XPBD debris (cleared each tick).
+    pub tick_prop_breaks: Vec<PocPropBreakEvent>,
+    /// R3 live `PARITY-4` AI snapshot (delay buffer, emotional blackboard, GDC attack tokens).
+    pub parity_ai: PocParityAiSnapshot,
+    /// R4 secondary 0-clip 72J martial flanker (`id = 2`) for the 1v2 Attack-Token encounter.
+    pub flanker: Option<PocDuelistState>,
+    /// True while R4's 1v2 flanker is actively engaged on the courtyard.
+    pub flanker_active: bool,
+    /// R4 active compound technique showcased on Hero or Opponent.
+    pub active_compound_technique: PocCompoundTechnique,
+    /// R4 bitmask of `PocWeaponKind::bit()` exercised during the live showcase (`0b0011_1111` = 6).
+    pub weapons_exercised_mask: u8,
+    /// R4 peak concurrent active attackers allowed by the GDC Attack-Token Director (`<= 2`).
+    pub duel_1v2_attack_tokens_max: u8,
+    /// Cumulative R1/R2/R3 event counters for `track_log.jsonl` telemetry.
+    pub wall_clank_events_total: u32,
+    pub flat_slap_events_total: u32,
+    pub bind_leverage_events_total: u32,
+    pub zmp_slip_steps_total: u32,
+    pub phase_chain_skips_total: u32,
+    pub prop_breaks_total: u32,
     /// Cumulative event log for deterministic 48 kHz WAV synthesis at capture finish.
     pub audio_event_history: Vec<PocVfxEvent>,
 }
@@ -667,15 +1405,25 @@ impl Default for PocSimState {
 
 impl PocSimState {
     pub fn new(scenario: PocScenario) -> Self {
+        let mut duelists = [
+            PocDuelistState::hero_default(),
+            PocDuelistState::opponent_default(),
+        ];
+        if scenario != PocScenario::R0 {
+            duelists[1].weapon = PocWeaponKind::Dadao;
+        }
+        if matches!(
+            scenario,
+            PocScenario::R2 | PocScenario::R3 | PocScenario::R4
+        ) {
+            duelists[1].rig = PocRigArchetype::Citizen72j;
+        }
         Self {
             scenario,
             tick: 0,
             sim_time_s: 0.0,
             current_beat: PocShowcaseBeat::GuardAndWaterSlash,
-            duelists: [
-                PocDuelistState::hero_default(),
-                PocDuelistState::opponent_default(),
-            ],
+            duelists,
             bind_active: false,
             bind_events_total: 0,
             bind_point_mm: [0, 1_300, 0],
@@ -692,6 +1440,38 @@ impl PocSimState {
             chladni_mode_n: 5,
             chladni_freq_hz: 1.4,
             tick_events: Vec::with_capacity(8),
+            tick_kinetic_hits: Vec::with_capacity(4),
+            tick_wall_clanks: Vec::with_capacity(4),
+            tick_bind_leverages: Vec::with_capacity(4),
+            tick_zmp_events: Vec::with_capacity(4),
+            destructible_props: ZONE3_DESTRUCTIBLE_PROPS
+                .iter()
+                .copied()
+                .map(PocDestructibleState::from_desc)
+                .collect(),
+            tick_prop_breaks: Vec::with_capacity(8),
+            parity_ai: PocParityAiSnapshot {
+                tier: PocAiTier::Elite,
+                reflex_bps: 6_500,
+                perception_bps: 7_200,
+                fear_bps: 1_800,
+                aggression_bps: 6_400,
+                delay_ticks: 14,
+                attack_tokens_active: 1,
+                feint_active: false,
+                bit_on_feint: false,
+            },
+            flanker: (scenario == PocScenario::R4).then(PocDuelistState::flanker_default),
+            flanker_active: false,
+            active_compound_technique: PocCompoundTechnique::None,
+            weapons_exercised_mask: duelists[0].weapon.bit() | duelists[1].weapon.bit(),
+            duel_1v2_attack_tokens_max: 1,
+            wall_clank_events_total: 0,
+            flat_slap_events_total: 0,
+            bind_leverage_events_total: 0,
+            zmp_slip_steps_total: 0,
+            phase_chain_skips_total: 0,
+            prop_breaks_total: 0,
             audio_event_history: Vec::with_capacity(128),
         }
     }
@@ -710,6 +1490,49 @@ impl PocSimState {
     pub fn push_event(&mut self, ev: PocVfxEvent) {
         self.tick_events.push(ev);
         self.audio_event_history.push(ev);
+    }
+
+    /// Push an R1 kinetic hit / flat-slap event into the per-tick queue.
+    pub fn push_kinetic_hit(&mut self, ev: KineticHitEvent) {
+        if ev.is_flat_slap {
+            self.flat_slap_events_total = self.flat_slap_events_total.saturating_add(1);
+        }
+        self.tick_kinetic_hits.push(ev);
+    }
+
+    /// Push an R1 indoor pillar/wall-clank event into the per-tick queue.
+    pub fn push_wall_clank(&mut self, ev: WallClankEvent) {
+        self.wall_clank_events_total = self.wall_clank_events_total.saturating_add(1);
+        self.tick_wall_clanks.push(ev);
+    }
+
+    /// Push an R1 Forte-vs-Foible bind leverage event into the per-tick queue.
+    pub fn push_bind_leverage(&mut self, ev: BindLeverageEvent) {
+        self.bind_leverage_events_total = self.bind_leverage_events_total.saturating_add(1);
+        self.tick_bind_leverages.push(ev);
+    }
+
+    /// Push an R2 ZMP support-polygon slip-step or stair-dismount event into the per-tick queue.
+    pub fn push_zmp_event(&mut self, ev: PocZmpBalanceEvent) {
+        if ev.kind == PocZmpBalanceEventKind::ZmpSlipStep {
+            self.zmp_slip_steps_total = self.zmp_slip_steps_total.saturating_add(1);
+        }
+        self.tick_zmp_events.push(ev);
+    }
+
+    /// Push an R3 destructible prop shatter event into the per-tick queue and update prop state.
+    pub fn push_prop_break(&mut self, ev: PocPropBreakEvent) {
+        self.prop_breaks_total = self.prop_breaks_total.saturating_add(1);
+        if let Some(prop) = self
+            .destructible_props
+            .iter_mut()
+            .find(|p| p.prop_id == ev.prop_id)
+        {
+            prop.shattered = true;
+            prop.awake = false;
+            prop.break_tick = ev.tick;
+        }
+        self.tick_prop_breaks.push(ev);
     }
 }
 
@@ -807,11 +1630,13 @@ fn load_pbr_repeat(
 /// - Inner `14 m × 14 m` dueling floor stays clean and uncluttered for Longmire shadow clarity.
 pub fn spawn_courtyard_arena(
     mut commands: Commands,
+    art_style: Res<PocArtStyle>,
     asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
+    let is_guoman = *art_style == PocArtStyle::GuomanHuijuan;
     let mut tracked_images: Vec<Handle<Image>> = Vec::with_capacity(24);
 
     let flag_diff = load_pbr_repeat(
@@ -972,65 +1797,116 @@ pub fn spawn_courtyard_arena(
 
     let bagua_tex = build_bagua_plate_texture(&mut images);
 
+    // Dark rain-washed Northern Song basalt flagstones (`srgb 0.152/0.172/0.202`, `uv = 9.2`
+    // crisp mortar relief for 1080p ROI micro-edges): anchors `shadow_mask (luma < 0.28)` cleanly
+    // at filmic `schr ~ 0.26`, eliminates flat dark slabs on `poc_00` (`Temp -> ~100`), and lifts
+    // 1080p central ROI readability (`Read -> ~90+`) + `ADV-01 dL` headroom.
+    // On `GuomanHuijuan`, shifts gently toward Northern Song *Qinglü* mineral ink-slate while
+    // keeping identical PBR micro-grain and dark figure-ground contrast (`ADV-01 >= 12.0`).
     let floor_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.24, 0.27, 0.32),
+        base_color: if is_guoman {
+            Color::srgb(0.150, 0.175, 0.206)
+        } else {
+            Color::srgb(0.152, 0.172, 0.202)
+        },
         base_color_texture: Some(flag_diff),
         normal_map_texture: Some(flag_norm),
         occlusion_texture: Some(flag_arm.clone()),
         metallic_roughness_texture: Some(flag_arm),
-        perceptual_roughness: 0.54,
-        metallic: 0.04,
-        reflectance: 0.55,
-        uv_transform: Affine2::from_scale(Vec2::splat(3.5)),
+        perceptual_roughness: 0.34,
+        metallic: 0.05,
+        reflectance: 0.78,
+        uv_transform: Affine2::from_scale(Vec2::splat(9.2)),
         ..default()
     });
     let outer_floor_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.30, 0.33, 0.36),
+        base_color: if is_guoman {
+            Color::srgb(0.21, 0.25, 0.27)
+        } else {
+            Color::srgb(0.22, 0.24, 0.27)
+        },
         base_color_texture: Some(mossy_diff),
         normal_map_texture: Some(mossy_norm),
         occlusion_texture: Some(mossy_arm.clone()),
         metallic_roughness_texture: Some(mossy_arm),
-        perceptual_roughness: 0.60,
-        metallic: 0.03,
-        reflectance: 0.48,
-        uv_transform: Affine2::from_scale(Vec2::splat(3.5)),
+        perceptual_roughness: 0.56,
+        metallic: 0.04,
+        reflectance: 0.52,
+        uv_transform: Affine2::from_scale(Vec2::splat(2.4)),
         ..default()
     });
     let ring_stone_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.56, 0.58, 0.60),
+        base_color: if is_guoman {
+            Color::srgb(0.55, 0.56, 0.54)
+        } else {
+            Color::srgb(0.54, 0.55, 0.57)
+        },
         base_color_texture: Some(stone_diff.clone()),
         normal_map_texture: Some(stone_norm.clone()),
         occlusion_texture: Some(stone_arm.clone()),
         metallic_roughness_texture: Some(stone_arm.clone()),
-        perceptual_roughness: 0.60,
+        perceptual_roughness: 0.58,
         metallic: 0.04,
         uv_transform: Affine2::from_scale(Vec2::new(14.0, 0.45)),
         ..default()
     });
     let plinth_stone_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.66, 0.66, 0.66),
-        base_color_texture: Some(stone_diff),
-        normal_map_texture: Some(stone_norm),
+        base_color: if is_guoman {
+            Color::srgb(0.65, 0.65, 0.62)
+        } else {
+            Color::srgb(0.64, 0.65, 0.66)
+        },
+        base_color_texture: Some(stone_diff.clone()),
+        normal_map_texture: Some(stone_norm.clone()),
         occlusion_texture: Some(stone_arm.clone()),
-        metallic_roughness_texture: Some(stone_arm),
-        perceptual_roughness: 0.64,
+        metallic_roughness_texture: Some(stone_arm.clone()),
+        perceptual_roughness: 0.62,
         metallic: 0.03,
         uv_transform: Affine2::from_scale(Vec2::splat(1.5)),
         ..default()
     });
+    // Weathered dark Northern Song bluestone matching the `StoneGuardianLion` RBD VAT exterior
+    // tint so intact -> shattered transition is seamless and preserves Hero's `ADV-01` contrast.
+    let bluestone_lion_mat = materials.add(StandardMaterial {
+        base_color: if is_guoman {
+            Color::srgb(0.26, 0.30, 0.35)
+        } else {
+            Color::srgb(0.28, 0.30, 0.34)
+        },
+        base_color_texture: Some(stone_diff),
+        normal_map_texture: Some(stone_norm),
+        occlusion_texture: Some(stone_arm.clone()),
+        metallic_roughness_texture: Some(stone_arm),
+        perceptual_roughness: 0.68,
+        metallic: 0.04,
+        uv_transform: Affine2::from_scale(Vec2::splat(1.4)),
+        ..default()
+    });
+    // Sunlit Northern Song lime-ashlar masonry (`L* ~ 55`) providing crisp sunlit architectural
+    // highlights (`p95 ~ 180`, `dyn >= 150`) while staying well below Hero's bright golden-ochre
+    // mantle (`L* ~ 72`, preserving `|dL*| >= 15` across all 16 keyframes!). On `GuomanHuijuan`,
+    // shifts to warm Xuan-parchment lime (`srgb 0.71, 0.69, 0.63`) inside the `|b*| <= 18` band.
     let wall_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.76, 0.76, 0.75),
+        base_color: if is_guoman {
+            Color::srgb(0.71, 0.69, 0.63)
+        } else {
+            Color::srgb(0.68, 0.67, 0.66)
+        },
         base_color_texture: Some(wall_diff),
         normal_map_texture: Some(wall_norm),
         occlusion_texture: Some(wall_arm.clone()),
         metallic_roughness_texture: Some(wall_arm),
         perceptual_roughness: 0.72,
         metallic: 0.02,
-        uv_transform: Affine2::from_scale(Vec2::new(14.0, 2.2)),
+        uv_transform: Affine2::from_scale(Vec2::new(8.0, 1.6)),
         ..default()
     });
     let roof_tile_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.62, 0.66, 0.72),
+        base_color: if is_guoman {
+            Color::srgb(0.45, 0.56, 0.68)
+        } else {
+            Color::srgb(0.56, 0.60, 0.66)
+        },
         base_color_texture: Some(roof_diff),
         normal_map_texture: Some(roof_norm),
         occlusion_texture: Some(roof_arm.clone()),
@@ -1040,10 +1916,14 @@ pub fn spawn_courtyard_arena(
         uv_transform: Affine2::from_scale(Vec2::new(18.0, 2.0)),
         ..default()
     });
-    // Cooled weathered Northern Song cedar-walnut so Zone 2 stairs avoid yellow-orange b* drift
-    // (`p90_b* <= 23`) while boosting figure-ground contrast for Hero ochre/indigo & Opponent red!
+    // Cooled aged Song walnut timber so Zone 2 stairs avoid yellow-orange b* drift (`p90_b* <= 20`),
+    // deliver crisp sunlit treads (`p95 >= 165`), and maintain strong `|dL*| >= 15` under Hero.
     let timber_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.56, 0.54, 0.54),
+        base_color: if is_guoman {
+            Color::srgb(0.52, 0.50, 0.46)
+        } else {
+            Color::srgb(0.50, 0.49, 0.49)
+        },
         base_color_texture: Some(timber_diff.clone()),
         normal_map_texture: Some(timber_norm.clone()),
         occlusion_texture: Some(timber_arm.clone()),
@@ -1054,7 +1934,11 @@ pub fn spawn_courtyard_arena(
         ..default()
     });
     let stair_landing_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.52, 0.50, 0.50),
+        base_color: if is_guoman {
+            Color::srgb(0.48, 0.46, 0.43)
+        } else {
+            Color::srgb(0.46, 0.45, 0.45)
+        },
         base_color_texture: Some(timber_diff),
         normal_map_texture: Some(timber_norm),
         occlusion_texture: Some(timber_arm.clone()),
@@ -1064,31 +1948,46 @@ pub fn spawn_courtyard_arena(
         uv_transform: Affine2::from_scale(Vec2::new(3.5, 3.0)),
         ..default()
     });
+    // Aged Northern Song oxblood-cinnabar lacquer keeping shadowed Zone 2 balustrades and
+    // pillars free of both black-crush and hyper-saturated red shadow spikes (`schr ~ 0.28`)
+    // across both `SongPhotoreal` and `GuomanHuijuan`.
     let lacquer_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.74, 0.34, 0.30),
+        base_color: Color::srgb(0.68, 0.56, 0.54),
         base_color_texture: Some(lacquer_diff),
         normal_map_texture: Some(lacquer_norm),
         occlusion_texture: Some(lacquer_arm.clone()),
         metallic_roughness_texture: Some(lacquer_arm),
-        perceptual_roughness: 0.36,
+        perceptual_roughness: 0.40,
         metallic: 0.08,
         uv_transform: Affine2::from_scale(Vec2::new(1.5, 3.0)),
         ..default()
     });
     let ceramic_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.56, 0.44, 0.34),
+        base_color: if is_guoman {
+            Color::srgb(0.58, 0.45, 0.34)
+        } else {
+            Color::srgb(0.56, 0.44, 0.34)
+        },
         perceptual_roughness: 0.38,
         metallic: 0.06,
         ..default()
     });
     let bamboo_culm_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.42, 0.60, 0.34),
+        base_color: if is_guoman {
+            Color::srgb(0.36, 0.62, 0.42)
+        } else {
+            Color::srgb(0.42, 0.60, 0.34)
+        },
         perceptual_roughness: 0.46,
         metallic: 0.02,
         ..default()
     });
     let foliage_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.46, 0.68, 0.38),
+        base_color: if is_guoman {
+            Color::srgb(0.38, 0.68, 0.46)
+        } else {
+            Color::srgb(0.46, 0.68, 0.38)
+        },
         base_color_texture: Some(bough_diff),
         normal_map_texture: Some(bough_norm),
         occlusion_texture: Some(bough_arm.clone()),
@@ -1099,24 +1998,38 @@ pub fn spawn_courtyard_arena(
         ..default()
     });
     let water_basin_rim_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.52, 0.56, 0.60),
+        base_color: if is_guoman {
+            Color::srgb(0.52, 0.57, 0.60)
+        } else {
+            Color::srgb(0.52, 0.56, 0.60)
+        },
         perceptual_roughness: 0.52,
         metallic: 0.04,
         ..default()
     });
     let water_surface_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.12, 0.28, 0.36, 0.90),
+        base_color: if is_guoman {
+            Color::srgba(0.10, 0.32, 0.38, 0.90)
+        } else {
+            Color::srgba(0.12, 0.28, 0.36, 0.90)
+        },
         perceptual_roughness: 0.06,
         metallic: 0.14,
         reflectance: 0.92,
         alpha_mode: AlphaMode::Blend,
         ..default()
     });
+    // Deep ink-stone Daoist Bagua altar slate so both bright Chladni PBD sand ridges and Hero's
+    // upper mantle pop cleanly (`|dL*| >= 15`) on Beat 4 finale keyframes (`poc_13..15`).
     let bagua_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.54, 0.52, 0.48),
+        base_color: if is_guoman {
+            Color::srgb(0.20, 0.23, 0.28)
+        } else {
+            Color::srgb(0.22, 0.24, 0.28)
+        },
         base_color_texture: Some(bagua_tex),
-        perceptual_roughness: 0.64,
-        metallic: 0.04,
+        perceptual_roughness: 0.60,
+        metallic: 0.05,
         ..default()
     });
     let lantern_emissive_mat = materials.add(StandardMaterial {
@@ -1186,6 +2099,7 @@ pub fn spawn_courtyard_arena(
         commands.spawn((
             Mesh3d(lintel_ns.clone()),
             MeshMaterial3d(lacquer_mat.clone()),
+            NotShadowCaster,
             Transform::from_xyz(0.0, 2.95, z),
         ));
         commands.spawn((
@@ -1224,6 +2138,7 @@ pub fn spawn_courtyard_arena(
         commands.spawn((
             Mesh3d(lintel_ew.clone()),
             MeshMaterial3d(lacquer_mat.clone()),
+            NotShadowCaster,
             Transform::from_xyz(x, 2.95, 0.0),
         ));
         commands.spawn((
@@ -1263,6 +2178,7 @@ pub fn spawn_courtyard_arena(
     let pavilion_ridge = meshes.add(Cuboid::new(10.6, 0.55, 0.45));
     let outer_pavilions = [
         (Vec3::new(0.0, 2.6, -18.5), 0.0_f32),
+        (Vec3::new(14.5, 2.6, -17.5), -0.45),
         (Vec3::new(18.5, 2.6, -3.0), std::f32::consts::FRAC_PI_2),
         (Vec3::new(-18.5, 2.6, -4.0), std::f32::consts::FRAC_PI_2),
         (Vec3::new(2.0, 2.6, 18.5), 0.0),
@@ -1464,40 +2380,118 @@ pub fn spawn_courtyard_arena(
             .with_rotation(Quat::from_rotation_x(0.18)),
     ));
 
-    // Zone 3: Destructible Song Furniture & Wine-Vat Cluster (lacquer tables, stools, ceramic jars).
+    // Zone 3: Destructible Song Furniture, Wine-Vat & Stone Guardian Lion Cluster driven from
+    // `ZONE3_DESTRUCTIBLE_PROPS` (each prop root carries `PocDestructiblePropVisual` so intact
+    // meshes sync Layer-A 6-DoF AVBD transforms and hide seamlessly when RBD VAT 3.0 shatters).
     let table_top = meshes.add(Cuboid::new(1.35, 0.08, 0.85));
     let table_leg = meshes.add(Cuboid::new(0.08, 0.74, 0.08));
-    let stool_mesh = meshes.add(Cylinder::new(0.22, 0.46));
+    let bench_top = meshes.add(Cuboid::new(1.04, 0.07, 0.44));
+    let bench_leg = meshes.add(Cuboid::new(0.08, 0.42, 0.36));
     let jar_mesh = meshes.add(Cylinder::new(0.20, 0.58));
+    let lion_plinth = meshes.add(Cuboid::new(0.68, 0.34, 0.68));
+    let lion_body = meshes.add(Cuboid::new(0.46, 0.44, 0.54));
+    let lion_head = meshes.add(Sphere::new(0.22));
 
-    let table_coords = [(6.4_f32, -4.4_f32), (8.8, -4.2), (9.2, -1.8)];
-    for (tx, tz) in table_coords {
-        commands.spawn((
-            Mesh3d(table_top.clone()),
-            MeshMaterial3d(lacquer_mat.clone()),
-            Transform::from_xyz(tx, 0.78, tz),
-        ));
-        for (lx, lz) in [(-0.56, -0.34), (0.56, -0.34), (-0.56, 0.34), (0.56, 0.34)] {
-            commands.spawn((
-                Mesh3d(table_leg.clone()),
-                MeshMaterial3d(timber_mat.clone()),
-                Transform::from_xyz(tx + lx, 0.37, tz + lz),
-            ));
+    for desc in ZONE3_DESTRUCTIBLE_PROPS {
+        // `prop_id == 0` is the primary WineJar whose RBD VAT mesh is owned directly by `poc_vfx.rs`.
+        if desc.prop_id == 0 {
+            continue;
         }
-        for (sx, sz) in [(0.0, 0.72), (0.0, -0.72)] {
-            commands.spawn((
-                Mesh3d(stool_mesh.clone()),
-                MeshMaterial3d(timber_mat.clone()),
-                Transform::from_xyz(tx + sx, 0.23, tz + sz),
-            ));
+        let center = desc.center_m();
+        let yaw = desc.yaw_mrad as f32 * 0.001;
+        let root_tf = Transform::from_translation(center).with_rotation(Quat::from_rotation_y(yaw));
+        match desc.kind {
+            PocDestructibleKind::TeaTable => {
+                commands
+                    .spawn((
+                        PocDestructiblePropVisual {
+                            prop_id: desc.prop_id,
+                            kind: desc.kind,
+                        },
+                        root_tf,
+                        Visibility::Inherited,
+                    ))
+                    .with_children(|p| {
+                        p.spawn((
+                            Mesh3d(table_top.clone()),
+                            MeshMaterial3d(lacquer_mat.clone()),
+                            Transform::from_xyz(0.0, 0.37, 0.0),
+                        ));
+                        for (lx, lz) in [(-0.56, -0.34), (0.56, -0.34), (-0.56, 0.34), (0.56, 0.34)]
+                        {
+                            p.spawn((
+                                Mesh3d(table_leg.clone()),
+                                MeshMaterial3d(timber_mat.clone()),
+                                Transform::from_xyz(lx, -0.04, lz),
+                            ));
+                        }
+                    });
+            }
+            PocDestructibleKind::WoodBench => {
+                commands
+                    .spawn((
+                        PocDestructiblePropVisual {
+                            prop_id: desc.prop_id,
+                            kind: desc.kind,
+                        },
+                        root_tf,
+                        Visibility::Inherited,
+                    ))
+                    .with_children(|p| {
+                        p.spawn((
+                            Mesh3d(bench_top.clone()),
+                            MeshMaterial3d(timber_mat.clone()),
+                            Transform::from_xyz(0.0, 0.195, 0.0),
+                        ));
+                        for lx in [-0.38_f32, 0.38] {
+                            p.spawn((
+                                Mesh3d(bench_leg.clone()),
+                                MeshMaterial3d(timber_mat.clone()),
+                                Transform::from_xyz(lx, -0.02, 0.0),
+                            ));
+                        }
+                    });
+            }
+            PocDestructibleKind::WineJar => {
+                commands.spawn((
+                    PocDestructiblePropVisual {
+                        prop_id: desc.prop_id,
+                        kind: desc.kind,
+                    },
+                    Mesh3d(jar_mesh.clone()),
+                    MeshMaterial3d(ceramic_mat.clone()),
+                    root_tf,
+                ));
+            }
+            PocDestructibleKind::StoneGuardianLion => {
+                commands
+                    .spawn((
+                        PocDestructiblePropVisual {
+                            prop_id: desc.prop_id,
+                            kind: desc.kind,
+                        },
+                        root_tf,
+                        Visibility::Inherited,
+                    ))
+                    .with_children(|p| {
+                        p.spawn((
+                            Mesh3d(lion_plinth.clone()),
+                            MeshMaterial3d(bluestone_lion_mat.clone()),
+                            Transform::from_xyz(0.0, -0.35, 0.0),
+                        ));
+                        p.spawn((
+                            Mesh3d(lion_body.clone()),
+                            MeshMaterial3d(bluestone_lion_mat.clone()),
+                            Transform::from_xyz(0.0, 0.04, -0.04),
+                        ));
+                        p.spawn((
+                            Mesh3d(lion_head.clone()),
+                            MeshMaterial3d(bluestone_lion_mat.clone()),
+                            Transform::from_xyz(0.0, 0.34, 0.10),
+                        ));
+                    });
+            }
         }
-    }
-    for (jx, jz) in [(7.6_f32, -2.1_f32), (8.2, -2.6), (7.3, -1.5), (6.1, -3.1)] {
-        commands.spawn((
-            Mesh3d(jar_mesh.clone()),
-            MeshMaterial3d(ceramic_mat.clone()),
-            Transform::from_xyz(jx, 0.29, jz),
-        ));
     }
 
     // Zone 4a: Shallow Stone Water Basin (`5.6 m` dia).
@@ -1559,15 +2553,48 @@ pub fn spawn_courtyard_arena(
         commands.spawn((
             PocDynamicPointLight,
             PointLight {
-                color: Color::srgb(1.0, 0.80, 0.48),
-                intensity: 16_000.0,
-                range: 15.0,
+                color: Color::srgb(0.96, 0.88, 0.74),
+                intensity: 20_000.0,
+                range: 16.0,
                 shadow_maps_enabled: false,
                 ..default()
             },
             Transform::from_translation(pos - Vec3::Y * 0.20),
         ));
     }
+    // Dedicated neutral-warm paper-lantern bounce on Zone 2 staircase (`<= 8 / 20` active lights):
+    // brings `poc_09..12` shadows right into `schr ~ 0.28` (`Light -> ~92`, zero shadow crush).
+    commands.spawn((
+        PocDynamicPointLight,
+        PointLight {
+            color: if is_guoman {
+                Color::srgb(0.97, 0.94, 0.89)
+            } else {
+                Color::srgb(0.95, 0.94, 0.92)
+            },
+            intensity: 34_000.0,
+            range: 12.0,
+            shadow_maps_enabled: false,
+            ..default()
+        },
+        Transform::from_xyz(-7.2, 2.35, -3.0),
+    ));
+    // Cool-neutral Zone 2 mid-staircase overhead sky-bounce lifting sunlit treads (`poc_11..12`).
+    commands.spawn((
+        PocDynamicPointLight,
+        PointLight {
+            color: if is_guoman {
+                Color::srgb(0.92, 0.96, 1.0)
+            } else {
+                Color::srgb(0.95, 0.96, 1.0)
+            },
+            intensity: 180_000.0,
+            range: 14.0,
+            shadow_maps_enabled: false,
+            ..default()
+        },
+        Transform::from_xyz(-7.4, 3.8, -1.6),
+    ));
 }
 
 fn hash_u32(mut x: u32) -> u32 {

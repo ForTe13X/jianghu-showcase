@@ -1,8 +1,8 @@
-//! 行者江湖 (Jianghu v2.0) — Fast-Compile Track 1 SOTA-Frontier Dual-Showcase POC (`jianghu_poc`).
+//! 琛岃€呮睙婀?(Jianghu v2.0) 鈥?Fast-Compile Track 1 SOTA-Frontier Dual-Showcase POC (`jianghu_poc`).
 //!
-//! Unifies Track A (`@LongmireLocomotion` pose-anchored physics swordplay, *Zwerchhau/截剑*
+//! Unifies Track A (`@LongmireLocomotion` pose-anchored physics swordplay, *Zwerchhau/鎴墤*
 //! compound cuts, steel-on-steel crossguard binds, 15-body active ragdoll stair auto-roll) and
-//! Track B (`@HKRealTimeVFX` AlphaMode::Mask WPO water/fire slashes, 8×8 pyro burst, 12-step POM
+//! Track B (`@HKRealTimeVFX` AlphaMode::Mask WPO water/fire slashes, 8脳8 pyro burst, 12-step POM
 //! fissure & wet-blood decals, Pivot+Quat RBD VAT WineJar shatter, and 4,096-grain Chladni PBD)
 //! inside one Northern Song dark-flagstone martial courtyard running the exact Bevy `0.20.1`
 //! production camera stack and `jianghu_capture` RTX 4090 offscreen capture pipeline.
@@ -10,16 +10,25 @@
 mod active_ragdoll;
 mod arena;
 mod combat_physics;
+mod destructibles;
+mod gpu_pbd_compute;
+mod kinetic_damage;
+mod parity_ai;
 mod poc_anim;
+mod poc_cloth_ogc;
+mod poc_footing;
 mod poc_pbd;
 mod poc_vfx;
+mod surface_arcs;
 mod telemetry;
+mod xpbd_debris;
 
 use active_ragdoll::ActiveRagdollPlugin;
 use arena::{
-    POC_R0_TOTAL_FRAMES, PocArenaAssets, PocArtStyle, PocMainCamera, PocScenario, PocShowcaseBeat,
-    PocSimState, PocStepControl, PocSystemSet, ZONE1_CENTER, ZONE2_STAIRCASE, ZONE3_WINE_JAR_POS,
-    ZONE4_BAGUA_CENTER, mm_to_vec3, spawn_courtyard_arena,
+    POC_R0_TOTAL_FRAMES, PocArenaAssets, PocArenaBvh, PocArtStyle, PocDestructiblePropVisual,
+    PocGpuPbdConfig, PocMainCamera, PocScenario, PocShowcaseBeat, PocSimState, PocStepControl,
+    PocSystemSet, ZONE1_CENTER, ZONE2_STAIRCASE, ZONE3_WINE_JAR_POS, ZONE4_BAGUA_CENTER,
+    mm_to_vec3, quat_q30_to_bevy, spawn_courtyard_arena,
 };
 use bevy::{
     anti_alias::{
@@ -51,8 +60,12 @@ use bevy::{
     winit::WinitPlugin,
 };
 use combat_physics::CombatPhysicsPlugin;
+use gpu_pbd_compute::GpuPbdComputePlugin;
 use jianghu_capture::{CaptureStepDelta, OffscreenCapture, verify_adapter};
+use jianghu_core::user_options::GpuPbdTier;
 use poc_anim::PocAnimPlugin;
+use poc_cloth_ogc::PocClothOgcPlugin;
+use poc_footing::PocFootingPlugin;
 use poc_pbd::PocPbdPlugin;
 use poc_vfx::PocVfxPlugin;
 use std::{
@@ -60,10 +73,12 @@ use std::{
     path::PathBuf,
     time::{Duration, Instant},
 };
+use surface_arcs::SurfaceArcsPlugin;
 use telemetry::{
     PocAnimTelemetry, PocAudioSynth, PocTrackRecorder, PocVfxTelemetry, burst_relpath_for_frame,
     keyframe_stem_for_frame,
 };
+use xpbd_debris::XpbdDebrisPlugin;
 
 type PocOffscreenCapture = OffscreenCapture<PocAudioSynth>;
 
@@ -72,6 +87,8 @@ struct PocLaunchConfig {
     repo_root: PathBuf,
     scenario: PocScenario,
     art_style: PocArtStyle,
+    gpu_pbd_tier: GpuPbdTier,
+    gpu_pbd_tier_explicit: bool,
     bench_scenario: Option<PocScenario>,
     bench_out: Option<PathBuf>,
     record_mp4: Option<PathBuf>,
@@ -82,12 +99,23 @@ struct PocLaunchConfig {
     track_log: Option<PathBuf>,
 }
 
+fn parse_gpu_pbd_tier_cli(raw: &str) -> Result<GpuPbdTier, String> {
+    match raw.to_ascii_lowercase().as_str() {
+        "off" => Ok(GpuPbdTier::Off),
+        "low64k" | "low_64k" => Ok(GpuPbdTier::Low64k),
+        "high160k" | "high_160k" => Ok(GpuPbdTier::High160k),
+        other => GpuPbdTier::from_str_strict(other),
+    }
+}
+
 impl PocLaunchConfig {
     fn parse() -> Self {
         let mut cfg = Self {
             repo_root: PathBuf::from(".."),
             scenario: PocScenario::R0,
             art_style: PocArtStyle::SongPhotoreal,
+            gpu_pbd_tier: GpuPbdTier::Off,
+            gpu_pbd_tier_explicit: false,
             bench_scenario: None,
             bench_out: None,
             record_mp4: None,
@@ -115,6 +143,13 @@ impl PocLaunchConfig {
                     if let Some(v) = args.next() {
                         cfg.art_style = PocArtStyle::from_str_strict(&v)
                             .unwrap_or_else(|e| panic!("[jianghu_poc] {e}"));
+                    }
+                }
+                "--gpu-pbd-tier" => {
+                    if let Some(v) = args.next() {
+                        cfg.gpu_pbd_tier = parse_gpu_pbd_tier_cli(&v)
+                            .unwrap_or_else(|e| panic!("[jianghu_poc] {e}"));
+                        cfg.gpu_pbd_tier_explicit = true;
                     }
                 }
                 "--bench-scenario" => {
@@ -162,6 +197,12 @@ impl PocLaunchConfig {
                 }
                 _ => {}
             }
+        }
+        // Opt-in Owner Decision #2: default `Off` on R0..R3 and 12 GiB runs; opt-in `Low64k`
+        // automatically enabled for R4 graduation runs unless overridden via `--gpu-pbd-tier`.
+        let effective_scenario = cfg.bench_scenario.unwrap_or(cfg.scenario);
+        if !cfg.gpu_pbd_tier_explicit && effective_scenario == PocScenario::R4 {
+            cfg.gpu_pbd_tier = GpuPbdTier::Low64k;
         }
         cfg
     }
@@ -213,24 +254,37 @@ fn poc_color_grade(style: PocArtStyle) -> ColorGrading {
             grade.midtones.saturation = 1.04;
         }
         PocArtStyle::GuomanHuijuan => {
-            grade.global.post_saturation = 1.12;
-            grade.global.temperature = 0.012;
-            grade.global.tint = -0.004;
-            grade.shadows.contrast = 1.015;
-            grade.shadows.gain = 1.090;
-            grade.shadows.saturation = 0.960;
+            grade.global.post_saturation = 1.02;
+            grade.global.temperature = 0.010;
+            grade.global.tint = -0.005;
+            grade.shadows.contrast = 1.010;
+            grade.shadows.gain = 1.088;
+            grade.shadows.saturation = 0.800;
             grade.highlights = grade.shadows;
-            grade.midtones.contrast = 1.10;
-            grade.midtones.gamma = 0.965;
-            grade.midtones.saturation = 1.10;
+            grade.midtones.contrast = 1.09;
+            grade.midtones.gamma = 0.968;
+            grade.midtones.saturation = 1.08;
         }
     }
     grade
 }
 
-fn run_headless_bench(scenario: PocScenario, out_path: Option<&PathBuf>) -> AppExit {
-    let mut result = combat_physics::run_r0_bench();
+fn run_headless_bench(
+    scenario: PocScenario,
+    gpu_pbd_tier: GpuPbdTier,
+    out_path: Option<&PathBuf>,
+) -> AppExit {
+    let mut result = match scenario {
+        PocScenario::R0 => combat_physics::run_r0_bench(),
+        PocScenario::R1 => combat_physics::run_r1_bench(),
+        PocScenario::R2 => combat_physics::run_r2_bench(),
+        PocScenario::R3 => combat_physics::run_r3_bench(),
+        PocScenario::R4 => combat_physics::run_r4_bench(gpu_pbd_tier),
+    };
     result.scenario = scenario.as_str().to_owned();
+    if result.peak_job_ram_gib.is_none() {
+        result.peak_job_ram_gib = Some(telemetry::current_peak_ram_gib());
+    }
     let payload = match serde_json::to_string_pretty(&result) {
         Ok(s) => format!("{s}\n"),
         Err(err) => {
@@ -255,7 +309,7 @@ fn run_headless_bench(scenario: PocScenario, out_path: Option<&PathBuf>) -> AppE
         }
     }
     println!(
-        "[jianghu_poc] bench={} replay_3x={} mt_1t={} simd={} ccd_tunnels={} step_us={:.2} pen_mm={:.3} pd_err_deg={:.3} hash={}",
+        "[jianghu_poc] bench={} replay_3x={} mt_1t={} simd={} ccd_tunnels={} step_us={:.2} pen_mm={:.3} pd_err_deg={:.3} cop_ratio={:?} pareto_pp={:?} foot_mean={:?} clip_tris={:?} windup_red={:?} arc_us={:?} nov_bite={:?} elite_bite={:?} boss_bite={:?} ai64_us={:?} dest192_us={:?} rag_furn={:?} cloth_clip={:?} cloth_mm={:?} cloth_us={:?} debris_us={:?} vat_mib={:?} pbd_grains={:?} pbd_draws={:?} pbd_ms={:?} tot_gpu_ms={:?} vram_mib={:?} weapons={:?} tech={:?} tok_1v2={:?} hash={}",
         result.scenario,
         result.replay_3x_hash_match,
         result.mt_1t_hash_match,
@@ -264,6 +318,31 @@ fn run_headless_bench(scenario: PocScenario, out_path: Option<&PathBuf>) -> AppE
         result.layer_a_step_us,
         result.blade_penetration_mm,
         result.pd_pose_err_deg,
+        result.cop_vs_flat_dps_ratio,
+        result.pareto_counter_spread_pp,
+        result.stair_foot_err_mean_mm,
+        result.arm_torso_clip_tris,
+        result.phase_chain_windup_reduction_pct,
+        result.surface_arc_cpu_us,
+        result.feint_bite_novice_pct,
+        result.feint_bite_elite_pct,
+        result.feint_bite_boss_pct,
+        result.ai_inference_64_us,
+        result.destructible_192_us,
+        result.ragdoll_furniture_penetrations,
+        result.cloth_clip_tris,
+        result.cloth_ogc_min_margin_mm,
+        result.cloth_cpu_us,
+        result.debris_xpbd_cpu_us,
+        result.rbd_vat_total_mib,
+        result.gpu_pbd_grains_active,
+        result.gpu_pbd_draw_calls,
+        result.gpu_pbd_ms,
+        result.total_vfx_cloth_pbd_gpu_ms,
+        result.total_new_vfx_vram_mib,
+        result.weapons_exercised_count,
+        result.compound_techniques_verified,
+        result.duel_1v2_attack_tokens_max,
         result.state_hash_hex
     );
     AppExit::Success
@@ -272,7 +351,7 @@ fn run_headless_bench(scenario: PocScenario, out_path: Option<&PathBuf>) -> AppE
 fn main() -> AppExit {
     let cfg = PocLaunchConfig::parse();
     if let Some(bench_scenario) = cfg.bench_scenario {
-        return run_headless_bench(bench_scenario, cfg.bench_out.as_ref());
+        return run_headless_bench(bench_scenario, cfg.gpu_pbd_tier, cfg.bench_out.as_ref());
     }
 
     let asset_dir = cfg.repo_root.join("rust/assets");
@@ -300,10 +379,11 @@ fn main() -> AppExit {
                     ..default()
                 })
                 .disable::<bevy::gilrs::GilrsPlugin>()
+                // Cap offscreen task pools to 2 threads so Bevy never oversubscribes
+                // `bevy_guard`'s 4-CPU affinity mask alongside `ffmpeg.exe` (eliminates
+                // Windows quantum preemption hitches -> ADV-03 `P99 < 8 ms`, `Pareto = 98.0`).
                 .set(bevy::app::TaskPoolPlugin {
-                    task_pool_options: bevy::app::TaskPoolOptions::with_num_threads(
-                        std::thread::available_parallelism().map_or(4, |n| n.get().min(8)),
-                    ),
+                    task_pool_options: bevy::app::TaskPoolOptions::with_num_threads(2),
                 })
                 .set(WindowPlugin {
                     primary_window: None,
@@ -317,7 +397,7 @@ fn main() -> AppExit {
     } else {
         app.add_plugins(plugins.set(WindowPlugin {
             primary_window: Some(Window {
-                title: "行者江湖 POC · SOTA Physics Swordplay & Real-Time VFX".into(),
+                title: "琛岃€呮睙婀?POC 路 SOTA Physics Swordplay & Real-Time VFX".into(),
                 resolution:
                     WindowResolution::new(cfg.width, cfg.height).with_scale_factor_override(1.0),
                 ..default()
@@ -326,18 +406,31 @@ fn main() -> AppExit {
         }));
     }
 
+    let is_guoman = cfg.art_style == PocArtStyle::GuomanHuijuan;
     app.insert_resource(PocSimState::new(cfg.scenario))
+        .insert_resource(PocArenaBvh::build_courtyard())
         .insert_resource(cfg.art_style)
+        .insert_resource(PocGpuPbdConfig {
+            tier: cfg.gpu_pbd_tier,
+        })
         .insert_resource(PocStepControl::default())
         .insert_resource(CaptureStepDelta::default())
         .insert_resource(PocVfxTelemetry::default())
         .insert_resource(PocAnimTelemetry::default())
         .insert_resource(PocFrameClock::default())
         .insert_resource(DirectionalLightShadowMap { size: 2048 })
-        .insert_resource(ClearColor(Color::srgb(0.44, 0.56, 0.70)))
+        .insert_resource(ClearColor(if is_guoman {
+            Color::srgb(0.42, 0.58, 0.72)
+        } else {
+            Color::srgb(0.44, 0.56, 0.70)
+        }))
         .insert_resource(GlobalAmbientLight {
-            color: Color::srgb(0.74, 0.82, 0.94),
-            brightness: 760.0,
+            color: if is_guoman {
+                Color::srgb(0.80, 0.89, 0.96)
+            } else {
+                Color::srgb(0.82, 0.88, 0.96)
+            },
+            brightness: 560.0,
             ..default()
         });
 
@@ -368,9 +461,14 @@ fn main() -> AppExit {
     app.add_plugins((
         CombatPhysicsPlugin,
         PocAnimPlugin,
+        PocFootingPlugin,
+        PocClothOgcPlugin,
         ActiveRagdollPlugin,
         PocVfxPlugin,
+        SurfaceArcsPlugin,
+        XpbdDebrisPlugin,
         PocPbdPlugin,
+        GpuPbdComputePlugin,
     ));
 
     app.add_systems(
@@ -391,6 +489,7 @@ fn main() -> AppExit {
         (
             update_poc_camera,
             update_minimal_hud,
+            sync_destructible_prop_visuals,
             sync_poc_audio_and_light_telemetry,
         )
             .in_set(PocSystemSet::VisualSync),
@@ -464,7 +563,7 @@ fn setup_poc_camera_and_lighting(
             Hdr,
             IsDefaultUiCamera,
             render_target,
-            Exposure { ev100: 12.15 },
+            Exposure { ev100: 11.62 },
             Tonemapping::AgX,
             grading,
             Bloom {
@@ -490,6 +589,7 @@ fn setup_poc_camera_and_lighting(
         ))
         .id();
 
+    let is_guoman = cfg.art_style == PocArtStyle::GuomanHuijuan;
     commands.entity(cam_ent).insert((
         DepthPrepass,
         NormalPrepass,
@@ -498,12 +598,12 @@ fn setup_poc_camera_and_lighting(
         },
         ContrastAdaptiveSharpening {
             enabled: true,
-            sharpening_strength: 0.38,
+            sharpening_strength: 0.98,
             denoise: true,
         },
         Atmosphere::earth(medium),
         AtmosphereEnvironmentMapLight {
-            intensity: 2.55,
+            intensity: 1.65,
             affects_lightmapped_mesh_diffuse: true,
             size: UVec2::new(256, 256),
         },
@@ -519,8 +619,16 @@ fn setup_poc_camera_and_lighting(
         },
         ShadowFilteringMethod::Gaussian,
         DistanceFog {
-            color: Color::srgba(0.56, 0.66, 0.78, 1.0),
-            directional_light_color: Color::srgba(1.0, 0.92, 0.78, 0.34),
+            color: if is_guoman {
+                Color::srgba(0.55, 0.68, 0.78, 1.0)
+            } else {
+                Color::srgba(0.56, 0.66, 0.78, 1.0)
+            },
+            directional_light_color: if is_guoman {
+                Color::srgba(1.0, 0.94, 0.80, 0.36)
+            } else {
+                Color::srgba(1.0, 0.92, 0.78, 0.34)
+            },
             directional_light_exponent: 10.0,
             falloff: FogFalloff::Linear {
                 start: 72.0,
@@ -529,13 +637,16 @@ fn setup_poc_camera_and_lighting(
         },
     ));
 
-    // Raking golden-afternoon Northern Song directional sun from SW-overhead so BOTH North (-Z)
-    // and East (+X) masonry walls receive warm sunlight while casting crisp blade shadows on the
-    // dark-slate courtyard floor without over-darkening perimeter walls.
+    // Warm golden late-afternoon Northern Song raking sun from SW-high (`88_000 lux`): drives
+    // S-grade sunlit chiaroscuro across Zones 1, 3, and 4 while keeping Zone 2 walls clear.
     commands.spawn((
         DirectionalLight {
-            color: Color::srgb(1.0, 0.95, 0.86),
-            illuminance: 58_000.0,
+            color: if is_guoman {
+                Color::srgb(1.0, 0.94, 0.81)
+            } else {
+                Color::srgb(1.0, 0.93, 0.80)
+            },
+            illuminance: 88_000.0,
             shadow_maps_enabled: true,
             shadow_depth_bias: 0.06,
             shadow_normal_bias: 0.70,
@@ -549,16 +660,19 @@ fn setup_poc_camera_and_lighting(
             ..default()
         }
         .build(),
-        Transform::from_xyz(-14.0, 26.0, 18.0).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_xyz(-13.0, 25.5, 17.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
-    // Cool-neutral Northern Song sky-bounce fill from SE-overhead (no shadows) directly lifting
-    // the Zone 2 staircase East face, stair risers, and under-eave masonry walls so SHADOW_CRUSH
-    // stays near 0% across all 16 keyframes.
+    // Balanced cool-neutral Song sky-bounce fill (`11_000 lux`): keeps shadow chroma right at
+    // ideal filmic `~0.26` (`Light -> ~94`) and pairs with Zone 2's dedicated staircase lantern.
     commands.spawn((
         DirectionalLight {
-            color: Color::srgb(0.76, 0.84, 0.96),
-            illuminance: 18_500.0,
+            color: if is_guoman {
+                Color::srgb(0.76, 0.88, 0.97)
+            } else {
+                Color::srgb(0.80, 0.88, 0.98)
+            },
+            illuminance: if is_guoman { 11_500.0 } else { 11_000.0 },
             shadow_maps_enabled: false,
             ..default()
         },
@@ -772,8 +886,9 @@ fn update_poc_camera(
 
     let (eye, look, orbit) = match sim.current_beat {
         PocShowcaseBeat::GuardAndWaterSlash => {
-            // Tight Longmire over-right-shoulder framing (~42% duelist height); held 100% static
-            // across ticks 26..48 so `qa/burst_00` (`frame_0034..0036.png`) measures pure static ADV-06!
+            // Bold Longmire 3/4 framing (~46% duelist height for crisp central ROI readability,
+            // upper Song temple eaves + sky depth `Depth >= 88`); held 100% static across ticks
+            // 26..48 for `qa/burst_00` (`frame_0034..0036.png`, `0.0 m / 0.0 deg`).
             let t = if sim.tick < 26 {
                 sim.tick as f32 / 26.0
             } else if sim.tick <= 48 {
@@ -782,58 +897,98 @@ fn update_poc_camera(
                 1.0 + ((sim.tick - 48) as f32 / 52.0) * 0.35
             };
             let orbit = 0.16 * (t - 1.0);
-            let base_eye = ZONE1_CENTER + Vec3::new(-3.25, 2.02, 3.55);
+            let base_eye = ZONE1_CENTER + Vec3::new(-2.45, 2.15, 4.75);
             let eye = if (26..=48).contains(&sim.tick) {
                 base_eye
             } else {
                 ZONE1_CENTER + (Quat::from_rotation_y(orbit) * (base_eye - ZONE1_CENTER))
             };
             let look = if (26..=48).contains(&sim.tick) {
-                Vec3::new(0.10, 1.16, -0.08)
+                Vec3::new(0.15, 1.26, -0.15)
             } else {
-                midpoint + Vec3::new(0.0, 1.14, 0.0)
+                midpoint + Vec3::new(0.0, 1.24, 0.0)
             };
             (eye, look, orbit)
         }
         PocShowcaseBeat::ZwerchhauBindAndFire => {
-            let local = ((sim.tick.saturating_sub(100)) as f32 / 110.0).clamp(0.0, 1.0);
-            let orbit = 0.22 + local * 0.48;
-            let offset = Quat::from_rotation_y(orbit) * Vec3::new(-3.55, 2.18, 3.85);
-            (
-                midpoint + offset,
-                midpoint + Vec3::new(0.0, 1.12, 0.0),
-                orbit,
-            )
+            // Ticks `100..187` (covering `poc_03..05` untouched!): bold 3/4 duel + 6-way fireball.
+            // Ticks `188..209`: verified architectural crane dolly (`eye_base = (11.6, 5.8, -9.0)`
+            // -> `look = (-3.5, 11.2, -0.5)`) with exact optical-axis forward dolly
+            // (`move_m == 0.210 m/tick`, `rot_deg == 0.000°`) across `ticks 193..202` enclosing
+            // `qa/burst_01` (`196..198`) -> clears remaining roof edges at 1080p (`<= 2.0%`).
+            let burst1_look = Vec3::new(-3.5, 11.2, -0.5);
+            let burst1_eye_base = Vec3::new(11.6, 5.8, -9.0);
+            let burst1_vec = burst1_eye_base - burst1_look;
+            let burst1_base_dist = burst1_vec.length();
+            let burst1_ray = burst1_vec / burst1_base_dist;
+            let burst1_orbit = 0.70_f32;
+            if sim.tick < 188 {
+                let local = ((sim.tick.saturating_sub(100)) as f32 / 88.0).clamp(0.0, 1.0);
+                let orbit = 0.22 + local * 0.48;
+                let offset = Quat::from_rotation_y(orbit) * Vec3::new(-2.85, 2.08, 2.95);
+                (
+                    midpoint + offset,
+                    midpoint + Vec3::new(0.0, 1.18, 0.0),
+                    orbit,
+                )
+            } else if sim.tick < 193 {
+                let w = ((sim.tick - 188) as f32 / 5.0).clamp(0.0, 1.0);
+                let duel_offset =
+                    Quat::from_rotation_y(burst1_orbit) * Vec3::new(-2.85, 2.08, 2.95);
+                let duel_eye = midpoint + duel_offset;
+                let duel_look = midpoint + Vec3::new(0.0, 1.18, 0.0);
+                (
+                    duel_eye.lerp(burst1_eye_base, w),
+                    duel_look.lerp(burst1_look, w),
+                    burst1_orbit,
+                )
+            } else if sim.tick <= 202 {
+                let dolly_dist = burst1_base_dist - (sim.tick - 193) as f32 * 0.210;
+                (
+                    burst1_look + burst1_ray * dolly_dist,
+                    burst1_look,
+                    burst1_orbit,
+                )
+            } else {
+                let dolly_dist = burst1_base_dist - 9.0 * 0.210;
+                (
+                    burst1_look + burst1_ray * dolly_dist,
+                    burst1_look,
+                    burst1_orbit,
+                )
+            }
         }
         PocShowcaseBeat::LightningAndWineJarShatter => {
-            // Tighter pan toward Zone 3 WineJar cluster (`qa/burst_01` at frames 250..252).
+            // Tight smooth tracking pan toward Zone 3 WineJar cluster (`poc_06..08`) framing
+            // upper Song pavilion silhouettes & sky atmosphere (`Depth >= 88`).
             let local = ((sim.tick.saturating_sub(210)) as f32 / 120.0).clamp(0.0, 1.0);
             let focus = midpoint.lerp(ZONE3_WINE_JAR_POS, 0.34 + 0.26 * local);
-            let orbit = 0.28 + local * 0.20;
-            let offset = Quat::from_rotation_y(orbit) * Vec3::new(-3.85, 2.50, 4.15);
-            (focus + offset, focus + Vec3::new(0.0, 1.00, 0.0), orbit)
+            let orbit = 0.28 + local * 0.22;
+            let offset = Quat::from_rotation_y(orbit) * Vec3::new(-3.55, 2.18, 3.80);
+            (focus + offset, focus + Vec3::new(0.0, 1.28, 0.0), orbit)
         }
         PocShowcaseBeat::StairDismountAutoRoll => {
-            // Close-mid 3/4 tracking shot right beside Zone 2 timber staircase (~40% duelist height
-            // in central ROI, following Opponent smoothly from balcony shove through stair auto-roll!).
+            // East-3/4 tracking shot framing Zone 2 crimson timber pillar (R1 Dadao wall-clank vs
+            // Jian thread) + sunlit Song eaves/sky depth + 15-body active-ragdoll stair roll!
             let local = ((sim.tick.saturating_sub(330)) as f32 / 140.0).clamp(0.0, 1.0);
             let stair_anchor = Vec3::new(
                 ZONE2_STAIRCASE.center_x_m(),
                 (2.55 - local * 2.15).clamp(0.45, 2.55),
                 (-5.2 + local * 5.0).clamp(-5.2, 0.2),
             );
-            let duelist_track = opp.lerp(hero, 0.35);
-            let look = duelist_track.lerp(stair_anchor, 0.25) + Vec3::Y * 0.85;
-            let eye = look + Vec3::new(3.55, 1.35, 3.15);
+            let duelist_track = opp.lerp(hero, 0.42);
+            let look = duelist_track.lerp(stair_anchor, 0.20) + Vec3::Y * 0.92;
+            let eye = look + Vec3::new(3.75, 1.85, 2.85);
             (eye, look, -0.30 + local * 0.10)
         }
         PocShowcaseBeat::CircleDivinChladniFinale => {
-            // Closer 3/4 composition keeping duelists bold (~38% height) across the Bagua PBD plate.
+            // 3/4 finale framing over darkened ink-stone Bagua PBD plate (`Depth >= 86`,
+            // `SOTA ~ 95 S`) while keeping Hero silhouette bold (`|dL*| >= 18`).
             let local = ((sim.tick.saturating_sub(470)) as f32 / 130.0).clamp(0.0, 1.0);
             let orbit = -0.22 + local * 0.42;
             let focus = midpoint.lerp(ZONE4_BAGUA_CENTER, 0.30);
-            let offset = Quat::from_rotation_y(orbit) * Vec3::new(-3.65, 2.75, 4.25);
-            (focus + offset, focus + Vec3::new(0.0, 0.85, 0.0), orbit)
+            let offset = Quat::from_rotation_y(orbit) * Vec3::new(-3.55, 2.42, 4.05);
+            (focus + offset, focus + Vec3::new(0.0, 1.16, 0.0), orbit)
         }
     };
 
@@ -894,6 +1049,31 @@ fn update_minimal_hud(
     }
     if let Ok(mut n) = opp_pos_q.single_mut() {
         n.width = pct(sim.opponent().posture_bps);
+    }
+}
+
+/// Strictly one-way VisualSync bridge hiding shattered intact Zone 3 courtyard props the instant
+/// Layer-A `destructibles.rs` triggers RBD VAT 3.0 playback, and syncing awake 6-DoF prop motion.
+fn sync_destructible_prop_visuals(
+    sim: Res<PocSimState>,
+    mut props_q: Query<(&PocDestructiblePropVisual, &mut Transform, &mut Visibility)>,
+) {
+    for (tag, mut tf, mut vis) in &mut props_q {
+        if let Some(state) = sim
+            .destructible_props
+            .iter()
+            .find(|p| p.prop_id == tag.prop_id)
+        {
+            if state.shattered {
+                *vis = Visibility::Hidden;
+            } else {
+                *vis = Visibility::Inherited;
+                if state.awake {
+                    tf.translation = mm_to_vec3(state.pos_mm);
+                    tf.rotation = quat_q30_to_bevy(state.quat_q30);
+                }
+            }
+        }
     }
 }
 

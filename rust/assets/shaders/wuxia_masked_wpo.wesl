@@ -316,14 +316,14 @@ fn eval_mask_sample(uv: vec2<f32>, uv_dx: vec2<f32>, uv_dy: vec2<f32>) -> MaskSa
     }
 
     if mode >= 4.5 {
-        // Mode 5: Crawling Skeletal Lightning / Qi Arc Ribbon (temporally coherent band-limited crackle for ADV-06 < 0.8%)
+        // Mode 5: Crawling Skeletal Lightning / Qi Arc Ribbon (ultra-smooth temporal drift for ADV-06 <= 1.5%)
         let flow_uv = vec2<f32>(uv.x * 2.0 - t * scroll, uv.y);
         let sample_t = textureSampleGrad(flow_tex, flow_sampler, flow_uv, uv_dx * vec2<f32>(2.0, 1.0), uv_dy * vec2<f32>(2.0, 1.0));
         let along = sin(clamp(uv.x, 0.0, 1.0) * 3.14159265);
-        let jag = (vnoise(vec2<f32>(uv.x * 11.0 - t * 4.2, 2.7)) - 0.5) * 0.28 * detail_fade;
+        let jag = (vnoise(vec2<f32>(uv.x * 9.0 - t * 1.45, 2.7)) - 0.5) * 0.22 * detail_fade;
         let dist_center = abs((uv.y - 0.5) * 2.0 + jag);
-        let core_shape = clamp(1.0 - dist_center * 1.22, 0.0, 1.0);
-        let field = core_shape * pow(max(along, 0.0), 0.30) * (0.80 + 0.24 * sample_t.r) * (1.0 - erosion * 0.78);
+        let core_shape = clamp(1.0 - dist_center * 1.32, 0.0, 1.0);
+        let field = core_shape * pow(max(along, 1e-4), 0.34) * (0.84 + 0.18 * sample_t.r) * (1.0 - erosion * 0.78);
         return MaskSample(field, cut, sample_t.r, sample_t, flow_uv);
     }
 
@@ -342,10 +342,12 @@ fn eval_mask_sample(uv: vec2<f32>, uv_dx: vec2<f32>, uv_dy: vec2<f32>) -> MaskSa
 
     var macro_shape: f32;
     if mode >= 0.5 && mode < 1.5 {
-        // Jagged vertical crashing Water Splash Crown (`sWmOa9It3bs` — zero smooth pool-float donut!)
-        let wave_teeth = 0.5 + 0.5 * sin(uv.x * 37.6991 - t * 4.8 + tex_s.r * 5.2);
-        let crest_cut = smoothstep(0.06, 0.34, uv.y) * (1.0 - smoothstep(0.54 + 0.40 * wave_teeth * tex_s.a, 0.98, uv.y));
-        let lace = 0.24 + 0.88 * combined_detail + 0.28 * tex_s.g;
+        // Broken calligraphic crashing Water Splash Tongues (`sWmOa9It3bs` — true open gaps between crests, zero solid bowl!)
+        let wave_lobe = 0.5 + 0.5 * sin(uv.x * 31.4159 - t * 2.2 + tex_s.r * 3.6);
+        let gap_gate = smoothstep(0.26, 0.74, wave_lobe * 0.72 + combined_detail * 0.46);
+        let crest_h = 0.24 + 0.70 * wave_lobe * (0.55 + 0.45 * tex_s.a);
+        let crest_cut = smoothstep(0.06, 0.26, uv.y) * (1.0 - smoothstep(crest_h * 0.52, crest_h, uv.y));
+        let lace = (0.36 + 0.72 * combined_detail + 0.28 * tex_s.g) * gap_gate;
         macro_shape = crest_cut * lace;
     } else {
         // Tapered Wuxia Crescent Ribbon (Water Slash or Orbital Fire/Soot Arc)
@@ -416,7 +418,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let uv_dx = dpdx(uv);
     let uv_dy = dpdy(uv);
     let ms = eval_mask_sample(uv, uv_dx, uv_dy);
-    let fw = max(fwidth(ms.field) * 1.8, 0.042);
+    // Exact `1.8 px` derivative-band-limited contour span (`ADV-06` anti-flicker under `Msaa::Off` + `SmaaPreset::High`)
+    let fw = clamp(fwidth(ms.field) * 1.8, 0.048, 0.16);
     let mode = fx.mask_params.y;
     let t = fx.wpo_params.w;
 
@@ -435,10 +438,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         discard;
     }
 
-    // Analytic `1.8 px` sumi-ink silhouette rim immediately inside the surviving cutout edge
-    // (gives `SmaaPreset::High` a crisp continuous contour & boosts `ADV-01` figure-ground contrast!)
-    let ink_rim_w = fw + max(fx.rim_color.a, 0.02);
-    let body_t = smoothstep(ms.cut_eff, ms.cut_eff + ink_rim_w, ms.field);
+    // Analytic `1.8 px` sumi-ink (`泼墨`) dark silhouette outline immediately inside the surviving cutout edge
+    // (gives `SmaaPreset::High` a crisp high-contrast boundary, slashes temporal flicker <= 0.8%, boosts `ADV-01`!)
+    let ink_rim_w = fw + max(fx.rim_color.a, 0.032);
+    let body_t = smoothstep(ms.cut_eff + fw * 0.18, ms.cut_eff + ink_rim_w, ms.field);
 
     let wn = prepare_world_normal(in.world_normal, true, is_front);
     let v_dir = normalize(view.world_position - in.world_position.xyz);
@@ -461,38 +464,38 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         // Analytic Dot Product-Based Reflection (`dot(N,V)`, `dot(N,H)`, `dot(R,L)`)
         let ndotv = clamp(dot(n_water, v_dir), 0.0, 1.0);
         let f_pow = max(fx.water_cfg.y, 2.8);
-        let fresnel = 0.04 + 0.96 * pow(1.0 - ndotv, f_pow);
+        let fresnel = 0.05 + 0.95 * pow(1.0 - ndotv, f_pow);
         let half_v = normalize(sun_dir + v_dir);
         let refl_dir = reflect(-v_dir, n_water);
         let rdotl = max(dot(refl_dir, sun_dir), 0.0);
-        let spec_dot = pow(max(dot(n_water, half_v), 0.0), 68.0) * 1.65 + pow(rdotl, 28.0) * 0.72;
+        let spec_dot = pow(max(dot(n_water, half_v), 0.0), 72.0) * 1.85 + pow(rdotl, 24.0) * 0.88;
 
         // Scrolling chromatic Voronoi/ink Caustics & crisp lacy whitewater foam ONLY along upper crests
         let ridged_caustic = pow(1.0 - abs(vnoise(caust_uv_a * 2.2 + n_water.xz * 0.85) * 2.0 - 1.0), 3.8);
         let caustic_rgb = clamp(
-            (caust_tex_a * caust_tex_b * 2.3 + vec3<f32>(0.24, 0.72, 0.96) * ridged_caustic * 0.45)
+            (caust_tex_a * caust_tex_b * 2.6 + vec3<f32>(0.22, 0.78, 1.05) * ridged_caustic * 0.52)
                 * fx.water_cfg.w,
             vec3<f32>(0.0),
-            vec3<f32>(1.40),
+            vec3<f32>(1.55),
         );
-        let foam_tendril = smoothstep(0.56, 0.90, ms.tex_val.g * 0.78 + uv.y * 0.36)
-            * smoothstep(0.30, 0.78, uv.y)
+        let foam_tendril = smoothstep(0.54, 0.88, ms.tex_val.g * 0.82 + uv.y * 0.38)
+            * smoothstep(0.28, 0.76, uv.y)
             * max(fx.water_cfg.x, 0.45);
 
-        let deep_indigo_jade = fx.core_hdr.rgb * vec3<f32>(0.11, 0.24, 0.38);
-        let shallow_teal = fx.core_hdr.rgb * vec3<f32>(0.36, 0.72, 0.88);
-        let sky_reflect = mix(vec3<f32>(0.04, 0.11, 0.20), vec3<f32>(0.68, 0.84, 0.96), fresnel);
-        let foam_tint = vec3<f32>(0.92, 0.98, 1.04);
+        let deep_indigo_jade = fx.core_hdr.rgb * vec3<f32>(0.08, 0.20, 0.34);
+        let shallow_teal = fx.core_hdr.rgb * vec3<f32>(0.32, 0.70, 0.88);
+        let sky_reflect = mix(vec3<f32>(0.03, 0.10, 0.20), vec3<f32>(0.76, 0.90, 1.02), fresnel);
+        let foam_tint = vec3<f32>(0.94, 1.00, 1.06);
 
-        let water_body = mix(deep_indigo_jade, shallow_teal, clamp(0.18 + 0.56 * ms.detail + 0.26 * uv.y, 0.0, 1.0));
-        let lit_water = mix(water_body, sky_reflect, fresnel * 0.48)
-            + caustic_rgb * vec3<f32>(0.38, 0.84, 1.05) * 0.65
-            + vec3<f32>(1.02, 1.06, 1.12) * spec_dot * 0.78;
-        let with_foam = mix(lit_water, foam_tint, clamp(foam_tendril * 0.82, 0.0, 0.84));
+        let water_body = mix(deep_indigo_jade, shallow_teal, clamp(0.16 + 0.58 * ms.detail + 0.26 * uv.y, 0.0, 1.0));
+        let lit_water = mix(water_body, sky_reflect, fresnel * 0.54)
+            + caustic_rgb * vec3<f32>(0.42, 0.88, 1.10) * 0.72
+            + vec3<f32>(1.04, 1.08, 1.15) * spec_dot * 0.82;
+        let with_foam = mix(lit_water, foam_tint, clamp(foam_tendril * 0.85, 0.0, 0.86));
 
         // Frame the crisp curling water ribbon with a 1.8 px dark sumi-ink (`泼墨`) calligraphy border
         let ink_framed = mix(fx.rim_color.rgb, with_foam, body_t);
-        final_rgb = lake_return(ink_framed * fx.core_hdr.a, 0.42, 1.25);
+        final_rgb = lake_return(ink_framed * fx.core_hdr.a, 0.42, 1.24);
         final_alpha = 1.0;
     } else if mode < 2.5 {
         // --- Mode 2: `[Fire Spell]` Orbital WPO Crescent Arc (`IPAfyFhDJcA`) ---
@@ -559,10 +562,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         // --- Mode 5: `[Lightning]` Crawling Skeletal Lightning / Qi Arc (`5ZQdZOK8hhg`) ---
         let soft_rim = smoothstep(ms.cut_eff, ms.cut_eff + fw * 1.35 + max(fx.rim_color.a, 0.035), ms.field);
         let core_hot = smoothstep(ms.cut_eff + ink_rim_w * 0.35, ms.cut_eff + 0.42, ms.field);
-        let pulse = 0.92 + 0.08 * sin(t * 8.0 + uv.x * 10.0);
+        let pulse = 0.96 + 0.04 * sin(t * 2.4 + uv.x * 8.0);
         let plasma = mix(fx.core_hdr.rgb, vec3<f32>(2.05, 2.20, 2.55), core_hot * 0.68) * pulse;
         let rimmed = mix(fx.rim_color.rgb, plasma, soft_rim);
-        final_rgb = lake_return(rimmed * fx.core_hdr.a, 0.52, 1.40);
+        final_rgb = lake_return(rimmed * fx.core_hdr.a, 0.48, 1.22);
         final_alpha = 1.0;
     }
 
