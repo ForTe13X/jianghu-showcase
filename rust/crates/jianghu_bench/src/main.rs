@@ -47,6 +47,8 @@ fn main() {
     let mut run_m104_spec_plane_audit = false;
     let mut run_m105_living_campaign_audit = false;
     let mut run_m106_outer_bosses_crypts_audit = false;
+    let mut run_sota_physics_audit = false;
+    let mut run_u5_soak_audit = false;
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -107,6 +109,12 @@ fn main() {
             }
             "--m106-outer-bosses-crypts-audit" => {
                 run_m106_outer_bosses_crypts_audit = true;
+            }
+            "--sota-physics-audit" => {
+                run_sota_physics_audit = true;
+            }
+            "--u5-soak-audit" => {
+                run_u5_soak_audit = true;
             }
             _ => {}
         }
@@ -279,6 +287,304 @@ fn main() {
     if run_m106_outer_bosses_crypts_audit {
         run_m106_outer_bosses_crypts_audit_suite(&repo_root);
     }
+    if run_sota_physics_audit {
+        run_sota_physics_audit_suite(&content);
+    }
+    if run_u5_soak_audit {
+        run_u5_soak_audit_suite(&content);
+    }
+}
+
+fn run_u5_soak_audit_suite(content: &ContentRegistry) {
+    println!(
+        "\n=== Wave U5 100k-Agent + PARITY-4 + 66-Combo + 16-Shard Merkle + Dual-GPU SLM Soak Audit ==="
+    );
+
+    // 1. Full 100,000-agent + active PARITY-4 melee + 192-prop AVBD tick budget (`< 1.0 ms/tick`)
+    let mut world = SimWorld::new(42, DEFAULT_POPULATION, 120, content);
+    world.set_combat_physics_v2_enabled(true);
+    let _ = world
+        .wuxia_gauntlet
+        .start_duel(jianghu_sim::WuxiaLegendBossId::ShenTanhua);
+    for t in 0..20u32 {
+        world.step(PlayerIntent {
+            move_x: 600,
+            move_z: -200,
+            freeform_guard_stance: Some(if t % 12 < 6 { 1 } else { 6 }),
+            freeform_feint_cancel: t % 12 == 4,
+            ..Default::default()
+        });
+    }
+    const SOAK_TICKS: usize = 60;
+    let mut tick_samples_ms = Vec::with_capacity(SOAK_TICKS);
+    let soak_t0 = Instant::now();
+    for t in 0..SOAK_TICKS {
+        let s0 = Instant::now();
+        world.step(PlayerIntent {
+            move_x: if (t / 15).is_multiple_of(2) {
+                700
+            } else {
+                -550
+            },
+            move_z: -180,
+            freeform_guard_stance: Some(if t % 16 < 8 { 1 } else { 6 }),
+            freeform_feint_cancel: t % 16 == 5,
+            freeform_compound_strike: (t % 16 == 10).then_some(1),
+            freeform_shove_pressed: t == 30,
+            ..Default::default()
+        });
+        tick_samples_ms.push(s0.elapsed().as_secs_f64() * 1_000.0);
+    }
+    let soak_mean_ms = soak_t0.elapsed().as_secs_f64() * 1_000.0 / (SOAK_TICKS as f64);
+    tick_samples_ms.sort_by(|a, b| a.total_cmp(b));
+    let soak_p50_ms = tick_samples_ms[SOAK_TICKS / 2];
+    let soak_p95_ms = tick_samples_ms[(SOAK_TICKS * 95) / 100];
+    let live_cheats = world.parity_ai_roster().total_cheats_lt150ms;
+    let live_max_tokens = world.parity_ai_roster().max_tokens_observed;
+    let live_decisions = world.parity_ai_roster().total_decisions;
+
+    // 2. Symmetrical PARITY-4 AI Audit (`Novice >= 55%`, `Elite 25..40%`, `Boss < 20%`, `<= 15 us`)
+    let ai_rep = jianghu_sim::sim::run_u5_parity_ai_audit(0x507A_F5C0_0000_0001);
+
+    // 3. 6-WeaponClass × 11-MenpaiSkillId (`66`-entry) Matrix + M80 Combat Critic mastery gate
+    let (matrix_verified, matrix_hash) = jianghu_sim::sim::verify_66_weapon_menpai_matrix();
+    let m80 = evaluate_m80_boss_gauntlet_critic();
+    let m80_novice_t3_t6_wins = m80.duels[2..].iter().filter(|d| d.novice_won).count();
+    let m80_novice_t3_t6_pct = (m80_novice_t3_t6_wins as f64 / 4.0) * 100.0;
+    let m80_skilled_t1_t6_pct = (m80.skilled_clears as f64 / 6.0) * 100.0;
+
+    // 4. LWR-12: 16-shard 102,400-resident BLAKE3 Merkle Save Soak + 7/7 Tamper Quarantine + Xar<T>
+    let merkle_rep = jianghu_sim::sim::run_u5_merkle_save_soak_audit(0x507A_5A7E_0005);
+    let mut xar: jianghu_sim::sim::Xar<u64> = jianghu_sim::sim::Xar::new();
+    let mut addr0 = 0usize;
+    let mut addr1000 = 0usize;
+    for i in 0..10_000u64 {
+        let idx = xar.push(i ^ 0x55AA_55AA);
+        if idx == 0 {
+            addr0 = xar.get(0).unwrap() as *const u64 as usize;
+        } else if idx == 1_000 {
+            addr1000 = xar.get(1_000).unwrap() as *const u64 as usize;
+        }
+    }
+    let xar_zero_realloc_ok = xar.len() == 10_000
+        && (xar.get(0).unwrap() as *const u64 as usize) == addr0
+        && (xar.get(1_000).unwrap() as *const u64 as usize) == addr1000;
+
+    // 5. LWR-13: Optional non-blocking DualGpuSlmDirector (`Off` default, 8/8 firewall, `< 1 us`)
+    let slm_rep = jianghu_sim::living_campaign::run_u5_slm_director_audit();
+
+    // 6. Legacy `combat_physics_v2_enabled = false` 0-diff parity check
+    let mut leg_a = SimWorld::new(42, 256, 64, content);
+    let mut leg_b = SimWorld::new(42, 256, 64, content);
+    for t in 0..60u32 {
+        let intent = PlayerIntent {
+            move_x: if (t / 20).is_multiple_of(2) {
+                700
+            } else {
+                -500
+            },
+            trigger_held: (t % 15) < 8,
+            ..Default::default()
+        };
+        leg_a.step(intent);
+        leg_b.step(intent);
+    }
+    let legacy_zero_diff =
+        !leg_a.combat_physics_v2_enabled && leg_a.state_hash() == leg_b.state_hash();
+
+    println!(
+        "  100k+V2+PARITY-4 tick : mean={soak_mean_ms:.3} ms | p50={soak_p50_ms:.3} ms | p95={soak_p95_ms:.3} ms (< 1.0 ms) | decisions={live_decisions} tokens_max={live_max_tokens} cheats={live_cheats}"
+    );
+    println!(
+        "  PARITY-4 AI audit     : feint nov={:.1}% (>=55) eli={:.1}% (25-40) bos={:.1}% (<20) | cheats={} | mlp64={:.2} us (<=15) | vnni==scalar={} | 1v16_tokens={}",
+        ai_rep.feint_bite_novice_pct,
+        ai_rep.feint_bite_elite_pct,
+        ai_rep.feint_bite_boss_pct,
+        ai_rep.input_read_cheats_lt150ms,
+        ai_rep.ai_inference_64_us,
+        ai_rep.ai_vnni_scalar_parity,
+        ai_rep.attack_token_cap_max_1v16
+    );
+    println!(
+        "  6x11 matrix + M80     : matrix={matrix_verified}/66 (hash={}) | M80 skilled={m80_skilled_t1_t6_pct:.0}% (>=80) novice_T3-T6={m80_novice_t3_t6_pct:.0}% (<=15) curve={}",
+        matrix_hash.short_hex(),
+        m80.difficulty_curve_monotone
+    );
+    println!(
+        "  LWR-12 Merkle + Xar   : shards={} residents={} ({:.2} MiB) | save={:.2} ms verify={:.2} ms (<10 ms) | tamper={}/{} | xar_zero_realloc={}",
+        merkle_rep.shard_count,
+        merkle_rep.total_residents,
+        merkle_rep.total_payload_bytes as f64 / (1024.0 * 1024.0),
+        merkle_rep.save_102k_ms,
+        merkle_rep.verify_102k_ms,
+        merkle_rep.tamper_quarantined,
+        merkle_rep.tamper_total,
+        xar_zero_realloc_ok
+    );
+    println!(
+        "  LWR-13 DualGpuSlmDir  : default_off={} | fw={}/{} leaks={} fp={} | overflow_nb={} | fallback={:.3} us (<1.0) | stalls={} | legacy_zero_diff={}",
+        slm_rep.default_disabled,
+        slm_rep.hostile_blocked,
+        slm_rep.hostile_total,
+        slm_rep.leaks,
+        slm_rep.false_positives,
+        slm_rep.overflow_dropped_nonblocking,
+        slm_rep.offline_fallback_us,
+        slm_rep.sim_stalls_total,
+        legacy_zero_diff
+    );
+
+    let all_passed = soak_mean_ms < 1.0
+        && soak_p50_ms < 1.0
+        && live_cheats == 0
+        && live_max_tokens <= 2
+        && live_decisions > 0
+        && ai_rep.feint_bite_novice_pct >= 55.0
+        && (25.0..=40.0).contains(&ai_rep.feint_bite_elite_pct)
+        && ai_rep.feint_bite_boss_pct < 20.0
+        && ai_rep.input_read_cheats_lt150ms == 0
+        && ai_rep.ai_inference_64_us <= 15.0
+        && ai_rep.ai_vnni_scalar_parity
+        && ai_rep.attack_token_cap_max_1v16 <= 2
+        && matrix_verified == 66
+        && m80_skilled_t1_t6_pct >= 80.0
+        && m80_novice_t3_t6_pct <= 15.0
+        && m80.difficulty_curve_monotone
+        && merkle_rep.shard_count == 16
+        && merkle_rep.total_residents == 102_400
+        && merkle_rep.clean_verify_ok
+        && merkle_rep.save_102k_ms < 10.0
+        && merkle_rep.verify_102k_ms < 10.0
+        && merkle_rep.tamper_quarantined == 7
+        && xar_zero_realloc_ok
+        && slm_rep.default_disabled
+        && slm_rep.hostile_blocked == 8
+        && slm_rep.leaks == 0
+        && slm_rep.false_positives == 0
+        && slm_rep.overflow_dropped_nonblocking
+        && slm_rep.offline_fallback_us < 1.0
+        && slm_rep.sim_stalls_total == 0
+        && legacy_zero_diff;
+
+    println!(
+        "U5_SOAK_AUDIT_SUMMARY : all_passed={all_passed} | tick_100k_ms={soak_mean_ms:.3} | ai_64_us={:.2} | merkle_save_ms={:.2} | slm_fallback_us={:.3} | matrix={matrix_verified}/66 | tamper={}/7 | fw={}/8 | hash={}",
+        ai_rep.ai_inference_64_us,
+        merkle_rep.save_102k_ms,
+        slm_rep.offline_fallback_us,
+        merkle_rep.tamper_quarantined,
+        slm_rep.hostile_blocked,
+        world.state_hash().short_hex()
+    );
+    assert!(
+        all_passed,
+        "Wave U5 --u5-soak-audit failed one or more hard gates!"
+    );
+}
+
+fn run_sota_physics_audit_suite(content: &ContentRegistry) {
+    println!("\n=== Wave U2 SOTA Physics, 192-Prop AVBD, DP2 Kinetic & Elevation Datum Audit ===");
+    let mut rng = RngService::new(42);
+    let scene = SettlementScene::build_qinghe(&mut rng);
+    let rep = jianghu_sim::sim::combat_physics::run_sota_physics_audit(&scene, 0x507A_0002_0001);
+
+    // Verify legacy `combat_physics_v2_enabled = false` determinism & zero-diff parity!
+    let mut legacy_a = SimWorld::new(42, 256, 64, content);
+    let mut legacy_b = SimWorld::new(42, 256, 64, content);
+    for t in 0..60u32 {
+        let intent = PlayerIntent {
+            move_x: if (t / 20).is_multiple_of(2) {
+                700
+            } else {
+                -500
+            },
+            trigger_held: (t % 15) < 8,
+            ..Default::default()
+        };
+        legacy_a.step(intent);
+        legacy_b.step(intent);
+    }
+    let legacy_zero_diff =
+        !legacy_a.combat_physics_v2_enabled && legacy_a.state_hash() == legacy_b.state_hash();
+
+    println!(
+        "  melee_16_us={:.2} us | destructible_192_us={:.2} us | combined={:.2} us (< 140 us) | acoustics_32_us={:.2} us (< 40 us)",
+        rep.melee_16_step_us, rep.destructible_192_us, rep.combined_step_us, rep.acoustics_32_us
+    );
+    println!(
+        "  parity: replay_3x={} mt_1t={} simd_scalar={} legacy_zero_diff={} | tunnels: ccd_10k={} dest_192={} | 100to1_stable={}",
+        rep.replay_3x_hash_match,
+        rep.mt_1t_hash_match,
+        rep.simd_scalar_hash_match,
+        legacy_zero_diff,
+        rep.ccd_tunnels_10k,
+        rep.destructible_tunnels,
+        rep.heavy_on_light_100to1_stable
+    );
+    println!(
+        "  melee: pen={:.3} mm (<=2.0) | pd_err={:.3} deg (<=2.0) | cop/flat={:.2}x (>=2.2) | flat_bounce={} bps / {}t | clank jian={:.1}% dadao={:.1}%",
+        rep.blade_penetration_mm,
+        rep.pd_pose_err_deg,
+        rep.cop_vs_flat_dps_ratio,
+        rep.flat_slap_restitution_bps,
+        rep.flat_slap_recovery_ticks,
+        rep.wall_clank_indoor_jian_pct,
+        rep.wall_clank_indoor_dadao_pct
+    );
+    println!(
+        "  dp2/weapons: pareto_spread={:.1}pp (>=20) non_dom={} | weapons={}/6 compounds={}/6 | phase_red={:.1}% (>=40) | parry_bind={} parry_slide={}",
+        rep.pareto_counter_spread_pp,
+        rep.pareto_non_dominated,
+        rep.weapons_verified_count,
+        rep.compound_techniques_verified,
+        rep.phase_windup_reduction_pct,
+        rep.parry_bind_verified,
+        rep.parry_slide_verified
+    );
+    println!(
+        "  elevation_datums: count={} max_drift={} mm (==0 cm) | datum_hash=0x{:016x} | audit_hash={}",
+        rep.elevation_receipts_count,
+        rep.elevation_max_drift_mm,
+        rep.elevation_datum_hash,
+        rep.state_hash.short_hex()
+    );
+
+    let all_passed = rep.combined_step_us <= 140.0
+        && rep.acoustics_32_us <= 40.0
+        && rep.replay_3x_hash_match
+        && rep.mt_1t_hash_match
+        && rep.simd_scalar_hash_match
+        && legacy_zero_diff
+        && rep.ccd_tunnels_10k == 0
+        && rep.destructible_tunnels == 0
+        && rep.heavy_on_light_100to1_stable
+        && rep.blade_penetration_mm <= 2.0
+        && rep.pd_pose_err_deg <= 2.0
+        && rep.cop_vs_flat_dps_ratio >= 2.2
+        && rep.flat_slap_restitution_bps >= 4_000
+        && rep.flat_slap_recovery_ticks >= 8
+        && rep.wall_clank_indoor_jian_pct < 5.0
+        && rep.wall_clank_indoor_dadao_pct > 30.0
+        && rep.pareto_non_dominated
+        && rep.pareto_counter_spread_pp >= 20.0
+        && rep.weapons_verified_count == 6
+        && rep.compound_techniques_verified == 6
+        && rep.phase_windup_reduction_pct >= 40.0
+        && rep.parry_bind_verified
+        && rep.parry_slide_verified
+        && rep.elevation_receipts_count >= 6
+        && rep.elevation_max_drift_mm == 0;
+    println!(
+        "SOTA_PHYSICS_AUDIT_SUMMARY : all_passed={all_passed} | combined_us={:.2} | acoustics_32_us={:.2} | pareto_pp={:.1} | datum_drift_mm={} | hash={}",
+        rep.combined_step_us,
+        rep.acoustics_32_us,
+        rep.pareto_counter_spread_pp,
+        rep.elevation_max_drift_mm,
+        rep.state_hash.short_hex()
+    );
+    assert!(
+        all_passed,
+        "Wave U2 --sota-physics-audit failed hard gates!"
+    );
 }
 
 fn run_m106_outer_bosses_crypts_audit_suite(repo_root: &std::path::Path) {

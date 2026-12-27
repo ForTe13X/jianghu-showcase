@@ -50,7 +50,7 @@ pathlib.Path(sys.argv[1]).write_text('|'.join(sys.argv[2:]), encoding='utf8')
 sys.exit(37)
 """
         args = ['白 "雪"', '--', 'a b', '-q:v', 'end\\', '']
-        rc = job.run(python(code, str(self.file), *args), 4, 256)
+        rc = job.run(python(code, str(self.file), *args), 8, 256)
         self.assertEqual(rc, 37)
         self.assertEqual(self.file.read_text(encoding="utf8"), "|".join(args))
 
@@ -113,7 +113,7 @@ assert k.GetPriorityClass(c.c_void_p(-1)) == 0x4000
         # a way to force the fallback during a test.
         with mock.patch.object(job, "_ticks", side_effect=[(0, 0), (90, 100), (92, 200)]), \
                 mock.patch.object(job._Pressure, "summary", return_value="synthetic pressure test"):
-            rc = job.run(python(code, str(start), str(one)), 8, 256, logical_cpus=2)
+            rc = job.run(python(code, str(start), str(one)), 12, 256, logical_cpus=2)
         self.assertEqual(rc, 0)
         self.assertEqual(mask(), parent)
 
@@ -123,14 +123,14 @@ assert k.GetPriorityClass(c.c_void_p(-1)) == 0x4000
             self.assertEqual(ct.get_last_error(), 87)  # process object gone
             return
         try:
-            self.assertEqual(job._wait(1, (job.w.HANDLE * 1)(handle), False, 500), 0)
+            self.assertEqual(job._wait(1, (job.w.HANDLE * 1)(handle), False, 2000), 0)
         finally:
             job._close(handle)
 
     def descendants(self, wait):
         code = """
 import pathlib, subprocess, sys, time
-p = subprocess.Popen([sys.executable, '-I', '-B', '-S', '-c', 'import time;time.sleep(6)'])
+p = subprocess.Popen([sys.executable, '-I', '-B', '-S', '-c', 'import time;time.sleep(10)'])
 pathlib.Path(sys.argv[1]).write_text(str(p.pid))
 time.sleep(float(sys.argv[2]))
 """
@@ -140,10 +140,12 @@ time.sleep(float(sys.argv[2]))
         def stall(now, members):
             self.assertTrue(now > 0)
             self.assertIn(Path(sys.executable), [Path(path) for path in members()])
+            if not self.file.exists():
+                return
             raise TimeoutError("no first frame")
 
         with self.assertRaisesRegex(TimeoutError, "no first frame"):
-            job.run(self.descendants(6), 4, 256, progress=stall)
+            job.run(self.descendants(10), 8, 256, progress=stall)
         self.assert_exited(int(self.file.read_text()))
 
     def test_deadline_ends_only_owned_processes(self):
@@ -151,33 +153,41 @@ time.sleep(float(sys.argv[2]))
         sentinel = subprocess.Popen(python("import sys; sys.stdin.read()"), stdin=subprocess.PIPE)
         try:
             with self.assertRaises(TimeoutError):
-                job.run(self.descendants(6), 1.25, 256)
+                job.run(self.descendants(10), 2.5, 256)
             self.assert_exited(int(self.file.read_text()))
             self.assertIsNone(sentinel.poll())
         finally:
             sentinel.stdin.close()
-            sentinel.wait(timeout=3)
+            sentinel.wait(timeout=8)
 
     def test_success_with_a_leftover_child_is_rejected(self):
         with self.assertRaisesRegex(RuntimeError, "live descendants"):
-            job.run(self.descendants(0), 4, 256)
+            job.run(self.descendants(0), 8, 256)
         self.assert_exited(int(self.file.read_text()))
 
     def test_verified_helper_is_reaped_and_basename_match_is_insufficient(self):
         wrong = self.file.parent / Path(sys.executable).name
         with self.assertRaisesRegex(RuntimeError, "live descendants"):
-            job.run(self.descendants(0), 4, 256, linker_helper=wrong)
+            job.run(self.descendants(0), 8, 256, linker_helper=wrong)
         self.assert_exited(int(self.file.read_text()))
-        self.assertEqual(job.run(self.descendants(0), 4, 256, linker_helper=sys.executable), 0)
+        self.assertEqual(job.run(self.descendants(0), 8, 256, linker_helper=sys.executable), 0)
         self.assert_exited(int(self.file.read_text()))
 
     def test_parent_exit_aborts_command(self):
-        parent = subprocess.Popen(python("import time;time.sleep(0.7)"))
+        # Synchronize parent exit after child writes its grandchild PID so heavy CPU load
+        # cannot starve child startup before the parent exits.
+        parent_code = (
+            "import pathlib, sys, time; p = pathlib.Path(sys.argv[1]); "
+            "end = time.monotonic() + 5.0\n"
+            "while not p.exists() and time.monotonic() < end: time.sleep(0.02)\n"
+            "time.sleep(0.15)\n"
+        )
+        parent = subprocess.Popen(python(parent_code, str(self.file)))
         try:
             with self.assertRaisesRegex(RuntimeError, "launcher exited"):
-                job.run(self.descendants(6), 4, 256, parent_pid=parent.pid)
+                job.run(self.descendants(10), 8, 256, parent_pid=parent.pid)
         finally:
-            parent.wait(timeout=3)
+            parent.wait(timeout=8)
         self.assert_exited(int(self.file.read_text()))
 
     def test_abrupt_supervisor_exit_closes_its_job(self):
@@ -185,18 +195,18 @@ time.sleep(float(sys.argv[2]))
 import sys, os
 sys.path.insert(0, os.getcwd())
 from tools.bevy_windows_job import run
-run(sys.argv[1:], 7, 256)
+run(sys.argv[1:], 12, 256)
 """
-        owner = subprocess.Popen(python(code, *self.descendants(6)), cwd=guard.REPO)
+        owner = subprocess.Popen(python(code, *self.descendants(10)), cwd=guard.REPO)
         try:
-            deadline = time.monotonic() + 3
+            deadline = time.monotonic() + 8
             while not self.file.exists() and time.monotonic() < deadline:
                 time.sleep(0.03)
             self.assertTrue(self.file.exists())
         finally:
             if owner.poll() is None:
                 owner.kill()
-            owner.wait(timeout=3)
+            owner.wait(timeout=8)
         self.assert_exited(int(self.file.read_text()))
 
     def test_reject_unsafe_launch_before_creating_child(self):

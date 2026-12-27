@@ -401,16 +401,18 @@ const QINGHE_HERO_PEONY_SHRUBS: &[(f32, f32, f32, f32)] = &[
     (25.5, 40.5, 0.90, 0.9),
 ];
 
-/// Builds Qinghe Core Hub Botaniq exclusion rectangles combining core paved plaza, Grand Canal,
-/// imperial post-road, and EVERY `BuildingDef` in Qinghe (`|x| <= 120 m`, `|z| <= 120 m`)
-/// expanded by `margin_m`.
+/// Builds Qinghe Core Hub Botaniq exclusion rectangles combining Grand Canal, imperial post-road,
+/// and EVERY `BuildingDef` in Qinghe (`|x| <= 120 m`, `|z| <= 120 m`) expanded by `margin_m`.
+///
+/// Wave-13 (`M121`): Retired the redundant legacy `-38..38, -24..44` blanket exclusion box;
+/// `filter_qinghe_outer_carpets` enforces exact obstacle + paved-slab (`百工坊巷` & all 18
+/// `FloorStyle`s) + `QINGHE_MANICURED_ZONES` separation dynamically!
 pub(crate) fn qinghe_flora_exclusion_rects(
     buildings: &[jianghu_world::BuildingDef],
     margin_m: f32,
 ) -> Vec<ExclusionRect> {
     let pad = margin_m.max(0.0);
-    let mut rects = Vec::with_capacity(3 + buildings.len());
-    rects.push(ExclusionRect::new(-38.0, 38.0, -24.0, 44.0)); // Core Qinghe town & Qixia courtyard
+    let mut rects = Vec::with_capacity(2 + buildings.len());
     rects.push(ExclusionRect::new(-85.0, 85.0, 10.5, 21.0)); // Grand Canal shipping corridor
     rects.push(ExclusionRect::new(-8.0, 8.0, -68.0, 72.0)); // Main N-S imperial post-road
     for b in buildings {
@@ -461,8 +463,8 @@ fn generate_qinghe_botaniq_carpets(
         0.0,
         0.0,
         74.0,
-        820,
-        300,
+        980,
+        360,
         &excl,
         &[[0.36, 0.62, 0.28], [0.46, 0.68, 0.30], [0.28, 0.54, 0.26]],
         &[[0.88, 0.58, 0.66], [0.90, 0.78, 0.36], [0.46, 0.74, 0.42]],
@@ -1181,6 +1183,169 @@ pub(crate) fn macro_region_botaniq_glb_placements(
     }
 
     out
+}
+
+/// Vertical lift (m) seating bare-plaza outer-city trees, bamboo groves & shrubs cleanly inside
+/// the recessed dark loam soil bed (`base + 0.26 m`) of dressed-granite tree-well planters (`M121`).
+pub const TREE_WELL_ROOT_LIFT_M: f32 = 0.24;
+/// Minimum soil inset margin (m) between a Botaniq GLB's scaled base radius (`y <= 0.50 m`) and
+/// the inner face of a dressed-granite tree-well curb so roots/culms never clip granite curbs.
+pub const TREE_WELL_INNER_INSET_M: f32 = 0.22;
+
+/// Measured unscaled base vertex radius (m, `y <= 0.50 m`) of each Botaniq GLB archetype so
+/// plaza tree-well inner half-extents strictly clear every trunk, root buttress, and bamboo culm.
+#[inline]
+#[must_use]
+pub const fn botaniq_glb_base_radius_m(kind: BotaniqGlbKind) -> f32 {
+    match kind {
+        BotaniqGlbKind::WeepingWillow => 0.94,
+        BotaniqGlbKind::BambooGrove => 1.01,
+        BotaniqGlbKind::TaishanPine => 1.06,
+        BotaniqGlbKind::PeonyShrub => 1.19,
+        BotaniqGlbKind::LingnanBanyan => 2.74,
+        BotaniqGlbKind::LotusReedCluster => 0.0,
+    }
+}
+
+/// Dressed-granite tree-well specification for any non-aquatic outer-city Botaniq flora specimen
+/// standing inside a paved stone plaza `ExclusionRect` (`M121` W13-3).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PlazaTreeWellSpec {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub half_w: f32,
+    pub half_d: f32,
+}
+
+/// Authoritative world-space center `(cx, cy, cz)` for each of the 18 outer macro cities (`R14–R31`).
+#[must_use]
+pub(crate) fn outer_macro_city_center(target: WorldRegionId) -> Option<(f32, f32, f32)> {
+    match target {
+        WorldRegionId::LinanWestLake => Some((1_850.0, 1.50, 2_200.0)),
+        WorldRegionId::ChengduBrocade => Some((-3_200.0, 3.20, 1_650.0)),
+        WorldRegionId::DunhuangMogao => Some((-4_800.0, 6.40, -2_100.0)),
+        WorldRegionId::LuoyangLongmen => Some((-1_450.0, 2.80, -1_600.0)),
+        WorldRegionId::YangzhouCanal => Some((2_100.0, 1.20, 650.0)),
+        WorldRegionId::YanyunPass => Some((-650.0, 9.80, -3_900.0)),
+        WorldRegionId::GuangzhouFanfang => Some((1_600.0, 0.80, 4_600.0)),
+        WorldRegionId::TaishanAscent => Some((3_400.0, 18.50, -1_500.0)),
+        WorldRegionId::HengshanYuelu => Some((-400.0, 11.40, 3_500.0)),
+        WorldRegionId::JianmenPass => Some((-3_600.0, 14.80, -200.0)),
+        WorldRegionId::BaidiThreeGorges => Some((-1_850.0, 6.20, 2_650.0)),
+        WorldRegionId::JingdezhenKiln => Some((3_600.0, 4.60, 2_400.0)),
+        WorldRegionId::WuchangYellowCrane => Some((-400.0, 8.40, 1_750.0)),
+        WorldRegionId::LushanWhiteDeer => Some((3_400.0, 12.60, 4_200.0)),
+        WorldRegionId::BianheCanalLock => Some((1_450.0, 2.40, -1_600.0)),
+        WorldRegionId::CangzhouSaltGranary => Some((1_550.0, 3.20, -3_750.0)),
+        WorldRegionId::LuzhouTeaPost => Some((4_100.0, 5.40, 500.0)),
+        WorldRegionId::ZigongSaltWell => Some((-3_400.0, 7.60, 3_600.0)),
+        _ => None,
+    }
+}
+
+/// Authoritative hard-paved stone plaza `ExclusionRect`s (local offsets relative to
+/// `outer_macro_city_center`, strictly excluding open rivers/lakes!) across ALL 18 outer macro
+/// cities (`R14–R31`). Used to automatically wrap bare-plaza trees/bamboo/shrubs in flush-joint
+/// dressed-granite tree-well planters (`tour_17.png`, `tour_13.png`).
+#[must_use]
+pub(crate) fn outer_macro_plaza_rects(target: WorldRegionId) -> &'static [ExclusionRect] {
+    const LINAN: &[ExclusionRect] = &[
+        ExclusionRect::new(-74.0, 74.0, 7.0, 17.0), // Paved Su Causeway
+        ExclusionRect::new(-18.0, 18.0, -28.0, -10.0), // Leifeng Pagoda stone terrace
+    ];
+    const CHENGDU: &[ExclusionRect] = &[ExclusionRect::new(-36.5, 36.5, -23.5, 22.0)];
+    const DUNHUANG: &[ExclusionRect] = &[ExclusionRect::new(-28.0, 20.0, -22.0, 26.0)];
+    const LUOYANG: &[ExclusionRect] = &[
+        ExclusionRect::new(-34.5, 34.5, -26.5, -5.8),
+        ExclusionRect::new(-34.5, 34.5, 5.8, 31.5),
+    ];
+    const YANGZHOU: &[ExclusionRect] = &[
+        ExclusionRect::new(-32.5, -9.2, -39.0, 39.0),
+        ExclusionRect::new(9.2, 32.5, -39.0, 39.0),
+    ];
+    const YANYUN: &[ExclusionRect] = &[ExclusionRect::new(-30.0, 30.0, -19.0, 27.0)];
+    const GUANGZHOU: &[ExclusionRect] = &[ExclusionRect::new(-32.0, 34.0, -22.0, 4.0)];
+    const TAISHAN: &[ExclusionRect] = &[
+        ExclusionRect::new(-32.5, 32.5, -36.5, -2.0),
+        ExclusionRect::new(-28.5, 28.5, -2.0, 30.5),
+    ];
+    const HENGSHAN: &[ExclusionRect] = &[ExclusionRect::new(-28.0, 28.0, -30.0, 26.0)];
+    const JIANMEN: &[ExclusionRect] = &[ExclusionRect::new(-22.0, 22.0, -38.0, 38.0)];
+    const BAIDI: &[ExclusionRect] = &[ExclusionRect::new(-30.0, 30.0, -28.0, 10.0)];
+    const JINGDEZHEN: &[ExclusionRect] = &[ExclusionRect::new(-38.0, 38.0, -30.0, 22.5)];
+    const WUCHANG: &[ExclusionRect] = &[ExclusionRect::new(-39.0, 39.0, -30.0, 15.0)];
+    const LUSHAN: &[ExclusionRect] = &[ExclusionRect::new(-35.0, 35.0, -32.0, 32.0)];
+    const BIANHE: &[ExclusionRect] = &[ExclusionRect::new(-40.0, 40.0, -9.5, 34.0)];
+    const CANGZHOU: &[ExclusionRect] = &[ExclusionRect::new(-40.0, 40.0, -10.5, 34.0)];
+    const LUZHOU: &[ExclusionRect] = &[ExclusionRect::new(-38.0, 38.0, -32.0, 32.0)];
+    const ZIGONG: &[ExclusionRect] = &[ExclusionRect::new(-38.0, 38.0, -32.0, 32.0)];
+    match target {
+        WorldRegionId::LinanWestLake => LINAN,
+        WorldRegionId::ChengduBrocade => CHENGDU,
+        WorldRegionId::DunhuangMogao => DUNHUANG,
+        WorldRegionId::LuoyangLongmen => LUOYANG,
+        WorldRegionId::YangzhouCanal => YANGZHOU,
+        WorldRegionId::YanyunPass => YANYUN,
+        WorldRegionId::GuangzhouFanfang => GUANGZHOU,
+        WorldRegionId::TaishanAscent => TAISHAN,
+        WorldRegionId::HengshanYuelu => HENGSHAN,
+        WorldRegionId::JianmenPass => JIANMEN,
+        WorldRegionId::BaidiThreeGorges => BAIDI,
+        WorldRegionId::JingdezhenKiln => JINGDEZHEN,
+        WorldRegionId::WuchangYellowCrane => WUCHANG,
+        WorldRegionId::LushanWhiteDeer => LUSHAN,
+        WorldRegionId::BianheCanalLock => BIANHE,
+        WorldRegionId::CangzhouSaltGranary => CANGZHOU,
+        WorldRegionId::LuzhouTeaPost => LUZHOU,
+        WorldRegionId::ZigongSaltWell => ZIGONG,
+        _ => &[],
+    }
+}
+
+/// Returns `true` when world `(wx, wz)` lies inside one of `target`'s hard-paved stone plazas.
+#[inline]
+#[must_use]
+pub(crate) fn is_on_outer_macro_plaza(target: WorldRegionId, wx: f32, wz: f32) -> bool {
+    let Some((cx, _, cz)) = outer_macro_city_center(target) else {
+        return false;
+    };
+    let lx = wx - cx;
+    let lz = wz - cz;
+    outer_macro_plaza_rects(target)
+        .iter()
+        .any(|r| r.contains(lx, lz))
+}
+
+/// Returns dressed-granite tree-well planter specs for EVERY non-aquatic Botaniq GLB placement in
+/// `active_macro_region_botaniq_glb_placements(target)` that stands inside a paved stone plaza.
+#[must_use]
+pub(crate) fn outer_macro_plaza_tree_wells(target: WorldRegionId) -> Vec<PlazaTreeWellSpec> {
+    let Some((_, cy, _)) = outer_macro_city_center(target) else {
+        return Vec::new();
+    };
+    active_macro_region_botaniq_glb_placements(target)
+        .into_iter()
+        .filter(|p| {
+            p.kind != BotaniqGlbKind::LotusReedCluster && is_on_outer_macro_plaza(target, p.x, p.z)
+        })
+        .map(|p| {
+            let half_ext = botaniq_glb_base_radius_m(p.kind) * p.scale
+                + crate::macro_streaming::macro_interior_render::TREE_WELL_CURB_THICKNESS_M
+                + TREE_WELL_INNER_INSET_M;
+            PlazaTreeWellSpec {
+                x: p.x,
+                y: if target == WorldRegionId::LinanWestLake {
+                    p.y.max(cy)
+                } else {
+                    cy
+                },
+                z: p.z,
+                half_w: half_ext,
+                half_d: half_ext,
+            }
+        })
+        .collect()
 }
 
 /// Active Botaniq GLB placements for `target` after enforcing M102 cutaway interior clearance.
@@ -2110,17 +2275,52 @@ pub fn spawn_macro_region_botaniq_ecosystem(
                 }
             }
         };
+        // Wave-13 (`M121`): When a non-aquatic Botaniq tree/bamboo/shrub stands on a paved stone
+        // plaza (`outer_macro_plaza_rects`), lift its root cleanly into the dressed-granite
+        // tree-well's recessed dark loam soil bed (`base + 0.26 m`, curb `0.38 m`)!
+        let spawn_y = if placement.kind != BotaniqGlbKind::LotusReedCluster
+            && is_on_outer_macro_plaza(target, placement.x, placement.z)
+        {
+            let plaza_y = outer_macro_city_center(target).map_or(placement.y, |(_, cy, _)| {
+                if target == WorldRegionId::LinanWestLake {
+                    placement.y.max(cy)
+                } else {
+                    cy
+                }
+            });
+            plaza_y + TREE_WELL_ROOT_LIFT_M
+        } else {
+            placement.y
+        };
         spawn_glb(
             commands,
             glb,
             placement.x,
-            placement.y,
+            spawn_y,
             placement.z,
             placement.scale,
             placement.yaw,
             is_shrub,
         );
     }
+}
+
+/// Filters outer Qinghe meadow & wildflower carpets against `QingheLawnExclusions` AND
+/// `QINGHE_MANICURED_ZONES` so paved brick alleys (`百工坊巷`) and exterior stone/plank plazas stay
+/// 100% clear while manicured courtyard lawns avoid double-density tall-blade stacking.
+fn filter_qinghe_outer_carpets(
+    scene: &jianghu_world::SettlementScene,
+    excl: &grass_lawn::QingheLawnExclusions,
+    grass: Vec<TuftInstance>,
+    flowers: Vec<TuftInstance>,
+) -> (Vec<TuftInstance>, Vec<TuftInstance>) {
+    let keep = |t: &TuftInstance| {
+        !excl.is_blocked_for_lawn(scene, t.pos.x, t.pos.z)
+            && !grass_lawn::is_inside_qinghe_manicured_zone(t.pos.x, t.pos.z)
+    };
+    let g = grass.into_iter().filter(keep).collect();
+    let f = flowers.into_iter().filter(keep).collect();
+    (g, f)
 }
 
 /// Core Hub (`清河镇 · 虹桥 · 栖霞书院`) Botaniq Enrichment — inserts `SharedBotaniqWindMats`,
@@ -2158,8 +2358,13 @@ pub fn spawn_core_hub_botaniq_enrichment(
         None,
     );
 
-    // 2. Outer Qinghe rolling meadow & wildflower carpets on W12-A curved blade cards!
-    let (grass, flowers) = generate_qinghe_botaniq_carpets(qinghe_buildings);
+    // 2. Outer Qinghe rolling meadow & wildflower carpets on W12-A curved blade cards, strictly
+    //    filtered through `QingheLawnExclusions::is_blocked_for_lawn` so ZERO tufts ever poke
+    //    through `百工坊巷` brick lanes or any exterior paved floor slab!
+    let lawn_excl = grass_lawn::QingheLawnExclusions::from_scene(&qinghe_scene);
+    let (raw_grass, raw_flowers) = generate_qinghe_botaniq_carpets(qinghe_buildings);
+    let (grass, flowers) =
+        filter_qinghe_outer_carpets(&qinghe_scene, &lawn_excl, raw_grass, raw_flowers);
     spawn_batched_carpet(
         commands,
         meshes,
@@ -2177,7 +2382,6 @@ pub fn spawn_core_hub_botaniq_enrichment(
 
     // 3. Wave-12 (`M120`) Qinghe garden/park seasonal hero trees & understory shrubs (strictly
     //    checked against `QingheLawnExclusions` & `QINGHE_BUILDING_TREE_MARGIN_M`).
-    let lawn_excl = grass_lawn::QingheLawnExclusions::from_scene(&qinghe_scene);
     let qinghe_m120_trees: &[(&Handle<WorldAsset>, f32, f32, f32, f32)] = &[
         (&tex.glb_m120_song_maple, -29.5, 29.5, 0.96, 0.7),
         (&tex.glb_m120_golden_ginkgo, 33.8, -21.5, 0.94, 2.1),
@@ -2777,6 +2981,164 @@ mod tests {
             max_y - min_y > 0.5,
             "Lushan sloped meadow tufts must follow real hillside relief rather than flat cy (span={:.3} m)",
             max_y - min_y
+        );
+    }
+
+    #[test]
+    fn w12_artisan_lane_and_all_qinghe_paved_streets_have_zero_grass_or_wildflowers() {
+        let mut rng = jianghu_core::RngService::new(42);
+        let scene = jianghu_world::SettlementScene::build_qinghe(&mut rng);
+        let excl = grass_lawn::QingheLawnExclusions::from_scene(&scene);
+
+        // 1. Check both manicured lawns/skirts AND filtered outer Qinghe meadow carpets
+        let (manicured_g, manicured_f) =
+            grass_lawn::generate_qinghe_manicured_lawns_and_skirts(&scene);
+        let (raw_g, raw_f) = generate_qinghe_botaniq_carpets(&scene.buildings);
+        let (outer_g, outer_f) = filter_qinghe_outer_carpets(&scene, &excl, raw_g, raw_f);
+
+        assert!(
+            outer_g.len() >= 300 && outer_f.len() >= 100,
+            "outer Qinghe meadow must remain lush after paved-lane filtering (g={}, f={})",
+            outer_g.len(),
+            outer_f.len()
+        );
+
+        let all_pts: Vec<(f32, f32)> = manicured_g
+            .iter()
+            .chain(manicured_f.iter())
+            .map(|t| (t.pos.x, t.pos.z))
+            .chain(
+                outer_g
+                    .iter()
+                    .chain(outer_f.iter())
+                    .map(|t| (t.pos.x, t.pos.z)),
+            )
+            .collect();
+
+        // Confirm ZERO tufts land on ANY exterior hard-paved floor slab in Qinghe, including `百工坊巷`!
+        let mut artisan_lane_slabs = 0usize;
+        for f in &scene.floors {
+            if f.building_id.is_some()
+                || f.floor_level != 0
+                || !grass_lawn::QingheLawnExclusions::is_hard_paved_floor(f.style)
+            {
+                continue;
+            }
+            let in_artisan_lane =
+                f.max_x >= 23_000 && f.min_x <= 84_000 && f.max_z >= -24_000 && f.min_z <= 10_600;
+            if in_artisan_lane {
+                artisan_lane_slabs += 1;
+            }
+            for &(x, z) in &all_pts {
+                let x_mm = (x * 1000.0).round() as i32;
+                let z_mm = (z * 1000.0).round() as i32;
+                assert!(
+                    !(x_mm >= f.min_x && x_mm <= f.max_x && z_mm >= f.min_z && z_mm <= f.max_z),
+                    "tuft at ({x:.2}, {z:.2}) poked through paved {:?} floor slab ({}..{}, {}..{})",
+                    f.style,
+                    f.min_x,
+                    f.max_x,
+                    f.min_z,
+                    f.max_z
+                );
+            }
+        }
+        assert!(
+            artisan_lane_slabs >= 1,
+            "expected at least one paved floor slab inside 百工坊巷 (`x=23..84, z=-24..10.6`)"
+        );
+    }
+
+    #[test]
+    fn w13_plaza_botaniq_trees_get_tree_wells_and_no_legacy_qinghe_blanket_box() {
+        let mut rng = jianghu_core::RngService::new(42);
+        let scene = jianghu_world::SettlementScene::build_qinghe(&mut rng);
+        let rects = qinghe_flora_exclusion_rects(&scene.buildings, QINGHE_BUILDING_TUFT_MARGIN_M);
+
+        // 1. Legacy `-38..38, -24..44` blanket exclusion box MUST be retired!
+        assert!(
+            !rects.iter().any(|r| {
+                (r.min_x - (-38.0)).abs() < 1e-3
+                    && (r.max_x - 38.0).abs() < 1e-3
+                    && (r.min_z - (-24.0)).abs() < 1e-3
+                    && (r.max_z - 44.0).abs() < 1e-3
+            }),
+            "legacy blanket ExclusionRect(-38..38, -24..44) must be retired from qinghe_flora_exclusion_rects"
+        );
+
+        // 2. Outer Qinghe carpets skip QINGHE_MANICURED_ZONES AND remain 100% clear of paved slabs!
+        let excl = grass_lawn::QingheLawnExclusions::from_scene(&scene);
+        let (raw_g, raw_f) = generate_qinghe_botaniq_carpets(&scene.buildings);
+        let (outer_g, outer_f) = filter_qinghe_outer_carpets(&scene, &excl, raw_g, raw_f);
+        assert!(
+            outer_g.len() >= 300 && outer_f.len() >= 100,
+            "outer Qinghe meadows must remain rich after retiring blanket box (g={}, f={})",
+            outer_g.len(),
+            outer_f.len()
+        );
+        for t in outer_g.iter().chain(outer_f.iter()) {
+            assert!(
+                !grass_lawn::is_inside_qinghe_manicured_zone(t.pos.x, t.pos.z),
+                "outer wild tuft ({:.2}, {:.2}) must skip QINGHE_MANICURED_ZONES to avoid double-stacking",
+                t.pos.x,
+                t.pos.z
+            );
+            assert!(
+                !excl.is_blocked_for_lawn(&scene, t.pos.x, t.pos.z),
+                "outer wild tuft ({:.2}, {:.2}) violated QingheLawnExclusions",
+                t.pos.x,
+                t.pos.z
+            );
+        }
+
+        // 3. Jingdezhen foreground-left `tour_17.png` bamboo grove at `(-28, 8)` -> `(3572, 2408)`
+        //    and all surviving plaza Botaniq specimens across outer cities receive granite tree-wells!
+        let jdz_wells = outer_macro_plaza_tree_wells(WorldRegionId::JingdezhenKiln);
+        assert!(
+            jdz_wells
+                .iter()
+                .any(|w| (w.x - 3_572.0).abs() < 1e-3 && (w.z - 2_408.0).abs() < 1e-3),
+            "Jingdezhen (-28, 8) bamboo grove (`tour_17.png`) must receive a dressed-granite tree-well!"
+        );
+        let mut total_wells = 0usize;
+        let mut cities_with_wells = 0usize;
+        for region in ALL_18_OUTER_MACRO_REGIONS {
+            let wells = outer_macro_plaza_tree_wells(region);
+            if !wells.is_empty() {
+                cities_with_wells += 1;
+                total_wells += wells.len();
+            }
+            // Verify EVERY active non-aquatic plaza placement has a matching tree-well whose inner
+            // soil bed strictly clears `botaniq_glb_base_radius_m(kind) * scale + 0.15 m`!
+            let curb_t = crate::macro_streaming::macro_interior_render::TREE_WELL_CURB_THICKNESS_M;
+            for p in active_macro_region_botaniq_glb_placements(region) {
+                if p.kind != BotaniqGlbKind::LotusReedCluster
+                    && is_on_outer_macro_plaza(region, p.x, p.z)
+                {
+                    let well = wells
+                        .iter()
+                        .find(|w| (w.x - p.x).abs() < 1e-3 && (w.z - p.z).abs() < 1e-3)
+                        .unwrap_or_else(|| {
+                            panic!(
+                                "{region:?} plaza {:?} at ({:.1}, {:.1}) missing granite tree-well!",
+                                p.kind, p.x, p.z
+                            )
+                        });
+                    let required_inner = botaniq_glb_base_radius_m(p.kind) * p.scale + 0.15;
+                    let actual_inner_w = well.half_w - curb_t;
+                    let actual_inner_d = well.half_d - curb_t;
+                    assert!(
+                        actual_inner_w >= required_inner && actual_inner_d >= required_inner,
+                        "{region:?} plaza {:?} (scale={:.2}) tree-well inner ({actual_inner_w:.3}x{actual_inner_d:.3}) < required {required_inner:.3} m!",
+                        p.kind,
+                        p.scale
+                    );
+                }
+            }
+        }
+        assert!(
+            total_wells >= 50 && cities_with_wells >= 10,
+            "expected >= 50 outer-city plaza Botaniq tree-wells across >= 10 cities (wells={total_wells}, cities={cities_with_wells})"
         );
     }
 }

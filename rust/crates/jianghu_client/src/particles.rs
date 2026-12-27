@@ -790,11 +790,12 @@ impl ParticlePool {
                 }
             }
             SimVfxKind::FireMeteorLotus | SimVfxKind::MagmaCalderaUltimate => {
-                // Dark billowing volcanic soot ring + painted curling flame plumes + incandescent ember storm
+                // Restrained billowing soot + ember storm complementing 6-way optical-flow `WuxiaPyro6WayMaterial`
+                // (prevents redundant billboard overdraw & keeps `max_blown_rgb245_pct <= 1.2%`)
                 let big = kind == SimVfxKind::MagmaCalderaUltimate;
-                let n_smoke = if big { 28 } else { 18 };
-                let n_flame = if big { 28 } else { 18 };
-                let n_ember = if big { 54 } else { 36 };
+                let n_smoke = if big { 10 } else { 6 };
+                let n_flame = if big { 10 } else { 6 };
+                let n_ember = if big { 38 } else { 24 };
                 for _ in 0..n_smoke {
                     let a = self.range(0.0, TAU);
                     let rad = r * self.range(0.22, 0.92);
@@ -868,8 +869,8 @@ impl ParticlePool {
                 }
             }
             SimVfxKind::FrostSpikeFan => {
-                // Creeping indigo-cyan snow vapor clouds + tumbling faceted ice diamond crystals + sharp glimmer sparks
-                for _ in 0..20 {
+                // Restrained ice vapor + tumbling crystal shards complementing 6-way `frost_vapor_6way`
+                for _ in 0..8 {
                     let a = yaw_rad + self.range(-0.82, 0.82);
                     let dist = r * self.range(0.18, 0.98);
                     let dir = Vec3::new(a.cos(), 0.0, -a.sin());
@@ -2201,95 +2202,95 @@ pub fn init_particle_pool(
             [2.95, 1.48, 0.38, 0.94],
             false,
         ),
-        // 3: EmberSpark — fiery molten HDR needle streak
+        // 3: EmberSpark — calibrated molten HDR needle streak (AgX RGB>245 safe!)
         mk(
             materials,
             tex.vfx_spark_streak.clone(),
-            [5.2, 2.05, 0.26, 0.98],
+            [2.95, 1.18, 0.16, 0.94],
             true,
         ),
         // 4: JadeSlashSpark — vivid emerald-teal HDR slash ribbon streak
         mk(
             materials,
             tex.vfx_spark_streak.clone(),
-            [0.28, 3.85, 2.65, 0.98],
+            [0.24, 2.75, 1.92, 0.94],
             true,
         ),
         // 5: JadePetal — saturated emerald bamboo leaf / energy petal
         mk(
             materials,
             tex.vfx_spark_streak.clone(),
-            [0.10, 1.55, 0.92, 0.95],
+            [0.10, 1.48, 0.88, 0.94],
             false,
         ),
         // 6: FrostCrystal — sculpted textured crystalline cerulean ice shard
         mk(
             materials,
             tex.vfx_frost_shard.clone(),
-            [0.62, 1.85, 3.05, 0.94],
+            [0.52, 1.65, 2.65, 0.92],
             false,
         ),
         // 7: FrostMist — creeping glacial indigo-cyan dry-ice vapor cloud
         mk(
             materials,
             tex.vfx_smoke_wisp.clone(),
-            [0.24, 0.78, 1.28, 0.56],
+            [0.22, 0.72, 1.18, 0.48],
             false,
         ),
         // 8: VioletSpark — crisp electric thunder needle fork
         mk(
             materials,
             tex.vfx_spark_streak.clone(),
-            [2.85, 1.75, 6.2, 0.98],
+            [1.45, 0.92, 3.05, 0.94],
             true,
         ),
         // 9: GoldFlare — radiant 4-point imperial-gold starburst firework glimmer
         mk(
             materials,
             tex.vfx_aura_flare.clone(),
-            [4.8, 3.15, 0.52, 0.98],
+            [2.95, 1.94, 0.34, 0.92],
             true,
         ),
         // 10: SwordRainStreak — celadon-silver descending atmospheric slash needle
         mk(
             materials,
             tex.vfx_spark_streak.clone(),
-            [0.82, 3.25, 2.75, 0.96],
+            [0.68, 2.65, 2.25, 0.94],
             true,
         ),
         // 11: BlossomPetal — warm pale parchment-amber drifting seasonal petal
         mk(
             materials,
             tex.vfx_spark_streak.clone(),
-            [0.98, 0.82, 0.54, 0.88],
+            [0.92, 0.78, 0.50, 0.86],
             false,
         ),
-        // 12: WhiteHotCoreSpark — dazzling pinpoint bouncing incandescent micro-sparks
+        // 12: WhiteHotCoreSpark — calibrated bouncing incandescent micro-sparks (zero whiteout!)
         mk(
             materials,
             tex.vfx_spark_streak.clone(),
-            [9.8, 8.2, 4.4, 1.0],
+            [3.10, 2.62, 1.42, 0.96],
             true,
         ),
         // 13: AzureDragonScale — radiant celestial jade-gold iridescent scale motes
         mk(
             materials,
             tex.vfx_aura_flare.clone(),
-            [0.65, 6.8, 5.4, 0.98],
+            [0.36, 2.95, 2.38, 0.94],
             true,
         ),
         // 14: CrimsonPhoenixPlume — vibrant vermilion-gold swirling fire embers
         mk(
             materials,
             tex.vfx_flame_plume.clone(),
-            [8.4, 2.5, 0.42, 0.98],
+            [3.05, 0.92, 0.16, 0.94],
             true,
         ),
         // 15: StarlightRuneMote — crystalline celestial violet-gold astral dust
         mk(
             materials,
             tex.vfx_aura_flare.clone(),
-            [5.6, 4.4, 8.6, 0.96],
+            [1.95, 1.52, 2.98, 0.92],
             true,
         ),
     ];
@@ -2369,10 +2370,13 @@ pub fn tick_particle_pool(
         }
     }
 
-    let cam_rot = cam_q
+    let (cam_pos, cam_rot) = cam_q
         .single()
-        .map(|gt| gt.to_scale_rotation_translation().1)
-        .unwrap_or(Quat::IDENTITY);
+        .map(|gt| {
+            let (_, rot, tr) = gt.to_scale_rotation_translation();
+            (tr, rot)
+        })
+        .unwrap_or((Vec3::new(0.0, 12.0, 14.0), Quat::IDENTITY));
     let cam_fwd = (cam_rot * Vec3::Z).normalize_or_zero();
 
     for (pe, mut tf, mut vis, mut mat_h) in &mut ent_q {
@@ -2381,10 +2385,19 @@ pub fn tick_particle_pool(
             *vis = Visibility::Hidden;
             continue;
         }
+        let cam_dist = s.pos.distance(cam_pos);
+        // Smoothly shrink and hide translucent spark/smoke billboards within `2.2 m` of `PlayCamera`
+        // so velocity-stretched particle cones never clip the near plane indoors!
+        if cam_dist <= 2.20 {
+            *vis = Visibility::Hidden;
+            continue;
+        }
+        let near_cam_scale = ((cam_dist - 2.20) / 0.55).clamp(0.0, 1.0);
         let u = (s.age / s.lifetime).clamp(0.0, 1.0);
         let pop = (u / 0.14).min(1.0);
         let fade = (1.0 - ((u - 0.52).max(0.0) / 0.48)).clamp(0.0, 1.0);
-        let sz = s.size_start.lerp(s.size_end, u) * (pop * (0.34 + 0.66 * fade)) * 1.48;
+        let sz =
+            s.size_start.lerp(s.size_end, u) * (pop * (0.34 + 0.66 * fade) * near_cam_scale) * 1.48;
         if sz.x < 0.015 || sz.y < 0.015 {
             *vis = Visibility::Hidden;
             continue;

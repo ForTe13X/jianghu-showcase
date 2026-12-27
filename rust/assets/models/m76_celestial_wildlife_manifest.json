@@ -31,7 +31,7 @@
       "wall_s": 1.98
     },
     "m76_celestial_jade_dragon": {
-      "bytes": 456120,
+      "bytes": 456164,
       "tris": 4264,
       "has_tangents": true,
       "extent_xyz_m": [
@@ -42,7 +42,7 @@
       "y_min": -0.388,
       "y_max": 0.666,
       "span_max_m": 2.835,
-      "wall_s": 2.0
+      "wall_s": 0.88
     }
   }
 }

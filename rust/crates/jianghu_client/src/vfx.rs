@@ -129,6 +129,19 @@ pub struct FeilongOrbitSentry {
 }
 
 const SWORD_TRAIL_SAMPLES: usize = 18;
+/// Wave `U4`: True 36-segment Catmull-Rom cubic spline sword wake (`37` knots = `74` verts).
+pub const SWORD_TRAIL_SEGMENTS: usize = 36;
+const SWORD_TRAIL_KNOTS: usize = SWORD_TRAIL_SEGMENTS + 1;
+
+#[inline]
+fn catmull_rom_vec3(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f32) -> Vec3 {
+    let t2 = t * t;
+    let t3 = t2 * t;
+    0.5 * ((2.0 * p1)
+        + (-p0 + p2) * t
+        + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+        + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+}
 
 #[derive(Component)]
 pub struct HeroSwordTrailVisual;
@@ -557,25 +570,25 @@ pub fn init_vfx(
         ));
     }
 
-    // Pre-allocate dynamic UV-scrolling calligraphic hero *jian* wake ribbon mesh.
+    // Pre-allocate dynamic 36-segment Catmull-Rom calligraphic hero *jian* wake ribbon mesh.
     let mut trail_mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
     );
     trail_mesh.insert_attribute(
         Mesh::ATTRIBUTE_POSITION,
-        vec![[0.0f32, 0.0, 0.0]; SWORD_TRAIL_SAMPLES * 2],
+        vec![[0.0f32, 0.0, 0.0]; SWORD_TRAIL_KNOTS * 2],
     );
     trail_mesh.insert_attribute(
         Mesh::ATTRIBUTE_NORMAL,
-        vec![[0.0f32, 1.0, 0.0]; SWORD_TRAIL_SAMPLES * 2],
+        vec![[0.0f32, 1.0, 0.0]; SWORD_TRAIL_KNOTS * 2],
     );
     trail_mesh.insert_attribute(
         Mesh::ATTRIBUTE_UV_0,
-        vec![[0.0f32, 0.0]; SWORD_TRAIL_SAMPLES * 2],
+        vec![[0.0f32, 0.0]; SWORD_TRAIL_KNOTS * 2],
     );
-    let mut trail_idx = Vec::with_capacity((SWORD_TRAIL_SAMPLES - 1) * 12);
-    for i in 0..(SWORD_TRAIL_SAMPLES - 1) as u32 {
+    let mut trail_idx = Vec::with_capacity(SWORD_TRAIL_SEGMENTS * 12);
+    for i in 0..SWORD_TRAIL_SEGMENTS as u32 {
         let b = i * 2;
         trail_idx.extend_from_slice(&[b, b + 1, b + 3, b, b + 3, b + 2]);
         trail_idx.extend_from_slice(&[b, b + 3, b + 1, b, b + 2, b + 3]);
@@ -830,6 +843,7 @@ pub fn wuxia_fresnel_shell_mat(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn drain_and_spawn_vfx(
     mut commands: Commands,
     mut sim_res: ResMut<crate::SimRes>,
@@ -837,17 +851,43 @@ pub fn drain_and_spawn_vfx(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut wuxia_mats: ResMut<Assets<WuxiaVfxMaterial>>,
     assets: Res<VfxAssets>,
+    mut sota_bridge: Option<ResMut<crate::sota_vfx::SotaVfxBridge>>,
+    active_flash_q: Query<&FlashPointLight>,
 ) {
     let sim = &mut sim_res.0;
     let events: Vec<SimVfxEvent> = sim.vfx_queue.drain(..).collect();
+    let sota_active = sota_bridge.is_some();
+    let mut live_flash_lights = active_flash_q.iter().count();
     for ev in events {
         let pos = Vec3::new(m(ev.x_mm), m(ev.y_mm), m(ev.z_mm));
         let rot = sim_yaw_quat(ev.yaw_u16);
         let yaw_rad = -(f32::from(ev.yaw_u16) / 65_536.0) * std::f32::consts::TAU;
         let r = m(ev.radius_mm).max(0.6);
         particles.burst_for_vfx(ev.kind, pos, yaw_rad, r, ev.charge_stage);
-        // M35 Hyperbolic Mythological Radiance Flash: illuminate nearby carved stone, armor & water!
-        if let Some(myth) = crate::wuxia_mythos::manifestation_for_vfx(ev.kind) {
+        let stage_boost =
+            1.15 + f32::from(ev.charge_stage) * 0.34 + if ev.empowered { 0.48 } else { 0.0 };
+        let h = [
+            ev.hdr_rgb[0] * stage_boost,
+            ev.hdr_rgb[1] * stage_boost,
+            ev.hdr_rgb[2] * stage_boost,
+        ];
+        if let Some(bridge) = sota_bridge.as_deref_mut() {
+            bridge
+                .pending_requests
+                .push(crate::sota_vfx::SotaVfxRequest {
+                    kind: ev.kind,
+                    pos,
+                    yaw_rad,
+                    radius_m: r,
+                    hdr_rgb: h,
+                    charge_stage: ev.charge_stage,
+                });
+        }
+        // M35 Hyperbolic Mythological Radiance Flash (capped inside the `<= 20` active PointLight budget!)
+        if !sota_active
+            && live_flash_lights < 2
+            && let Some(myth) = crate::wuxia_mythos::manifestation_for_vfx(ev.kind)
+        {
             let max_c = myth.core_hdr[0]
                 .max(myth.core_hdr[1])
                 .max(myth.core_hdr[2])
@@ -873,18 +913,15 @@ pub fn drain_and_spawn_vfx(
                     peak_intensity: myth_lumens,
                 },
             ));
+            live_flash_lights += 1;
         }
-        let stage_boost =
-            1.15 + f32::from(ev.charge_stage) * 0.34 + if ev.empowered { 0.48 } else { 0.0 };
-        let h = [
-            ev.hdr_rgb[0] * stage_boost,
-            ev.hdr_rgb[1] * stage_boost,
-            ev.hdr_rgb[2] * stage_boost,
-        ];
         let core_mat = hdr_mat(&mut materials, ev.color_rgb, h, 0.94, true);
 
         match ev.kind {
             SimVfxKind::BladeArcWave => {
+                if sota_active {
+                    continue;
+                }
                 // 5-layer chromatic calligraphic cleave: dark sumi rim + saturated teal-jade body + razor glint
                 let brush_mat = wuxia_brush_mat(
                     &mut wuxia_mats,
@@ -970,6 +1007,9 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::WhirlwindVortex => {
+                if sota_active {
+                    continue;
+                }
                 // Strict 5-layer MFF chromatic AgX stack — preserves crisp negative space and rich
                 // emerald-jade pigment (zero full-disc additive overlay or flat neutral-white fill).
                 let emerald_brush = wuxia_brush_mat(
@@ -1114,6 +1154,9 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::FireMeteorLotus => {
+                if sota_active {
+                    continue;
+                }
                 // Organic painted curl-warped roaring flame plume eruption over obsidian magma fissure + Bagua fire ring
                 let gold_mat = hdr_mat(
                     &mut materials,
@@ -1220,6 +1263,9 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::FrostSpikeFan => {
+                if sota_active {
+                    continue;
+                }
                 // Chromatic cobalt-cerulean frost spears over dry-brush sumi-frost sweep (zero white wash)
                 let ice_bright = hdr_mat(
                     &mut materials,
@@ -1324,6 +1370,9 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::ThunderSkyBolt => {
+                if sota_active {
+                    continue;
+                }
                 let thunder_ring = wuxia_brush_mat(
                     &mut wuxia_mats,
                     [4.2, 3.1, 9.8],
@@ -1479,6 +1528,9 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::MeridianPierceCone => {
+                if sota_active {
+                    continue;
+                }
                 commands
                     .spawn((
                         Transform::from_translation(pos).with_rotation(rot),
@@ -1534,6 +1586,9 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::SnareNetBurst => {
+                if sota_active {
+                    continue;
+                }
                 commands
                     .spawn((
                         Transform::from_translation(pos).with_scale(Vec3::splat(0.35)),
@@ -1581,6 +1636,9 @@ pub fn drain_and_spawn_vfx(
                     });
             }
             SimVfxKind::QiEmpowerDome => {
+                if sota_active {
+                    continue;
+                }
                 let qi_ring = wuxia_brush_mat(
                     &mut wuxia_mats,
                     [7.2, 5.6, 1.8],
@@ -1677,6 +1735,9 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::DashAfterimage => {
+                if sota_active {
+                    continue;
+                }
                 let ghost = hdr_mat(
                     &mut materials,
                     ev.color_rgb,
@@ -1716,6 +1777,9 @@ pub fn drain_and_spawn_vfx(
                     });
             }
             SimVfxKind::ChargeStageGlint | SimVfxKind::DeflectRing => {
+                if sota_active {
+                    continue;
+                }
                 commands
                     .spawn((
                         Transform::from_translation(pos).with_scale(Vec3::splat(0.35)),
@@ -1755,6 +1819,9 @@ pub fn drain_and_spawn_vfx(
                 spawn_flash(&mut commands, pos, ev.color_rgb, 190_000.0, 10.0, 0.22);
             }
             SimVfxKind::HitSpark => {
+                if sota_active {
+                    continue;
+                }
                 commands
                     .spawn((
                         Transform::from_translation(pos)
@@ -1792,6 +1859,9 @@ pub fn drain_and_spawn_vfx(
                     });
             }
             SimVfxKind::PropShatterPuff => {
+                if sota_active {
+                    continue;
+                }
                 let puff_shell = wuxia_fresnel_shell_mat(
                     &mut wuxia_mats,
                     if ev.empowered {
@@ -1847,6 +1917,9 @@ pub fn drain_and_spawn_vfx(
                     });
             }
             SimVfxKind::SwordRainUltimate => {
+                if sota_active {
+                    continue;
+                }
                 // Page I `绝学` · 万剑归宗 dry-brush emerald sumi-ink & antique-gold sword-array shockwave
                 let ult_brush = wuxia_brush_mat(
                     &mut wuxia_mats,
@@ -1938,6 +2011,9 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::MagmaCalderaUltimate => {
+                if sota_active {
+                    continue;
+                }
                 // Page II `绝学` · 九阳焚天阵 expanding obsidian-lava fissure burst
                 let crimson = hdr_mat(
                     &mut materials,
@@ -2004,6 +2080,9 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::StormJudgementUltimate => {
+                if sota_active {
+                    continue;
+                }
                 // Page III `绝学` · 九霄引雷劫 overhead violet judgement shockwave
                 let violet = hdr_mat(
                     &mut materials,
@@ -2057,6 +2136,9 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::MeltReactionBurst => {
+                if sota_active {
+                    continue;
+                }
                 // Distinct dual-tone thermal detonation (vermilion ember petals + sharp ice-azure ring)
                 let fire_mat = hdr_mat(
                     &mut materials,
@@ -2121,6 +2203,9 @@ pub fn drain_and_spawn_vfx(
                 spawn_flash(&mut commands, pos, [1.0, 0.54, 0.22], 220_000.0, 12.0, 0.32);
             }
             SimVfxKind::SuperconductChain => {
+                if sota_active {
+                    continue;
+                }
                 let arc_mat = hdr_mat(
                     &mut materials,
                     [0.58, 0.78, 1.0],
@@ -2161,6 +2246,9 @@ pub fn drain_and_spawn_vfx(
                     });
             }
             SimVfxKind::CancelFlash => {
+                if sota_active {
+                    continue;
+                }
                 // Sleek jade-gold delay-cancel (`dc`) snap ring around the hero
                 let dc_mat = hdr_mat(
                     &mut materials,
@@ -2275,6 +2363,9 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::QinggongLeapRing => {
+                if sota_active {
+                    continue;
+                }
                 // Crisp trait-tinted silk-wind cloud-step ring + rising inner qi ring beneath hero's boots
                 let ring_outer = hdr_mat(&mut materials, ev.color_rgb, h, 0.90, true);
                 let ring_inner = hdr_mat(
@@ -2635,6 +2726,9 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::LiumaiWaveCast => {
+                if sota_active {
+                    continue;
+                }
                 // Crisp high-tempo cyan finger-Qi muzzle flash ring
                 let muzzle_mat = hdr_mat(
                     &mut materials,
@@ -2767,6 +2861,9 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::ShaoshangControlPulse => {
+                if sota_active {
+                    continue;
+                }
                 // SLEEK, LOW-PROFILE `大理天龙 · 少商剑 · 绝脉寒波`:
                 // Razor-clean ground-hugging indigo-cyan tactical control pulse (zero vertical clutter!)
                 let ground_p = Vec3::new(pos.x, pos.y + 0.04, pos.z);
@@ -2899,6 +2996,9 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::LingboMirageRing => {
+                if sota_active {
+                    continue;
+                }
                 // `逍遥派 · 凌波洛神阵`: 5 luminous jade-ink mirage clones + twin sweeping lotus waves
                 let jade_core = hdr_mat(
                     &mut materials,
@@ -3341,6 +3441,9 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::SubstanceReactionBurst => {
+                if sota_active {
+                    continue;
+                }
                 // Mode-6 volumetric fire/frost/lightning/jade plume + shockwave ring
                 let ground = Vec3::new(
                     pos.x,
@@ -3440,6 +3543,9 @@ pub fn drain_and_spawn_vfx(
                 ));
             }
             SimVfxKind::PerilousWarningSeal => {
+                if sota_active && sim.combat_physics_v2_enabled {
+                    continue;
+                }
                 // M80 Sekiro crimson-gold sculpted 3D `危` Perilous attack crest flaring overhead!
                 let warn_ring = hdr_mat(
                     &mut materials,
@@ -3544,6 +3650,9 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::SeeThroughCounterFlash => {
+                if sota_active && sim.combat_physics_v2_enabled {
+                    continue;
+                }
                 // M80 Black Myth: Wukong `识破重击` / Mikiri Crimson-Gold Counter Shockwave!
                 let see_gold = hdr_mat(
                     &mut materials,
@@ -3584,6 +3693,9 @@ pub fn drain_and_spawn_vfx(
                 spawn_flash(&mut commands, pos, [1.0, 0.62, 0.18], 165_000.0, 14.0, 0.42);
             }
             SimVfxKind::ShadowCloneDecoy => {
+                if sota_active && sim.combat_physics_v2_enabled {
+                    continue;
+                }
                 // M80 Black Myth: Wukong `聚形散气` Golden Phantom Decoy Burst!
                 let ghost_gold = hdr_mat(
                     &mut materials,
@@ -3621,6 +3733,9 @@ pub fn drain_and_spawn_vfx(
                 ));
             }
             SimVfxKind::DeathblowExecution => {
+                if sota_active && sim.combat_physics_v2_enabled {
+                    continue;
+                }
                 // M80 Sekiro/Wuxia `破防绝杀` Cinematic Crimson-Gold Deathblow Finisher Cross!
                 let db_crimson = hdr_mat(
                     &mut materials,
@@ -3735,6 +3850,7 @@ pub fn tick_vfx_and_pools(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut wuxia_mats: ResMut<Assets<WuxiaVfxMaterial>>,
     dt_step: Res<crate::FrameSimDelta>,
+    sota_bridge: Option<Res<crate::sota_vfx::SotaVfxBridge>>,
     mut vfx_q: Query<(Entity, &mut ActiveVfx, &mut Transform)>,
     mut field_q: Query<
         (&SkillFieldVisual, &mut Transform),
@@ -3917,8 +4033,15 @@ pub fn tick_vfx_and_pools(
         }
     }
 
-    // Sync bounded debris pool
+    let sota_debris_active = sota_bridge.as_deref().is_some_and(|b| b.sota_debris_active);
+    let sota_decals_active = sota_bridge.as_deref().is_some_and(|b| b.sota_decals_active);
+
+    // Sync bounded debris pool (Wave U4: hidden when 1-draw AVX2 XPBD sculpted debris is active!)
     for (slot, mut tf, mut vis, mut mat_h) in &mut debris_q {
+        if sota_debris_active {
+            *vis = Visibility::Hidden;
+            continue;
+        }
         let Some(d) = sim.debris.get(slot.idx) else {
             continue;
         };
@@ -3952,36 +4075,42 @@ pub fn tick_vfx_and_pools(
         }
     }
 
-    // Sync persistent aftermath floor decals
-    let live_ids: Vec<u32> = sim.decals.iter().map(|d| d.id).collect();
-    assets.spawned_decals.retain(|id, ent| {
-        if live_ids.contains(id) {
-            true
-        } else {
-            commands.entity(*ent).try_despawn();
-            false
+    // Sync persistent aftermath floor decals (Wave U4: delegated to 1-draw `ShaderBuffer` POM decals!)
+    if sota_decals_active {
+        for (_, ent) in assets.spawned_decals.drain() {
+            commands.entity(ent).try_despawn();
         }
-    });
-    for (order, dec) in sim.decals.iter().enumerate() {
-        if assets.spawned_decals.contains_key(&dec.id) {
-            continue;
+    } else {
+        let live_ids: Vec<u32> = sim.decals.iter().map(|d| d.id).collect();
+        assets.spawned_decals.retain(|id, ent| {
+            if live_ids.contains(id) {
+                true
+            } else {
+                commands.entity(*ent).try_despawn();
+                false
+            }
+        });
+        for (order, dec) in sim.decals.iter().enumerate() {
+            if assets.spawned_decals.contains_key(&dec.id) {
+                continue;
+            }
+            let Some(mat) = assets.decal_mats.get(&(dec.kind as u8)) else {
+                continue;
+            };
+            let r = m(dec.radius_mm);
+            let y = m(dec.y_mm) + (order as f32 % 16.0) * 0.0012;
+            let ent = commands
+                .spawn((
+                    Mesh3d(assets.decal_quad.clone()),
+                    MeshMaterial3d(mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(m(dec.x_mm), y, m(dec.z_mm))
+                        .with_rotation(sim_yaw_quat(dec.yaw_u16))
+                        .with_scale(Vec3::new(r, 1.0, r)),
+                ))
+                .id();
+            assets.spawned_decals.insert(dec.id, ent);
         }
-        let Some(mat) = assets.decal_mats.get(&(dec.kind as u8)) else {
-            continue;
-        };
-        let r = m(dec.radius_mm);
-        let y = m(dec.y_mm) + (order as f32 % 16.0) * 0.0012;
-        let ent = commands
-            .spawn((
-                Mesh3d(assets.decal_quad.clone()),
-                MeshMaterial3d(mat.clone()),
-                NotShadowCaster,
-                Transform::from_xyz(m(dec.x_mm), y, m(dec.z_mm))
-                    .with_rotation(sim_yaw_quat(dec.yaw_u16))
-                    .with_scale(Vec3::new(r, 1.0, r)),
-            ))
-            .id();
-        assets.spawned_decals.insert(dec.id, ent);
     }
 
     // Sync independent lingering `SimSkillField` formations (`dc` fields + `绝学` domains)
@@ -4030,6 +4159,16 @@ pub fn tick_vfx_and_pools(
                 let _ = vis.radius;
                 tf.scale = Vec3::splat(fade);
             }
+            continue;
+        }
+        if sim.combat_physics_v2_enabled
+            && matches!(
+                f.kind,
+                SkillFieldKind::FlameCaldera
+                    | SkillFieldKind::FrostStorm
+                    | SkillFieldKind::ThunderArray
+            )
+        {
             continue;
         }
         let r = m(f.radius_mm).max(1.2);
@@ -4686,22 +4825,43 @@ pub fn sync_boss_telegraphs(
     }
 }
 
-/// Continuously sweeps a silky UV-scrolling calligraphic ink-and-element wake ribbon behind the
-/// hero's bone-socketed `forearm_r` Qi *jian* during attacks, dashes, and `绝学` ultimates.
-#[allow(clippy::too_many_arguments)]
+/// Continuously sweeps a silky 36-segment Catmull-Rom cubic spline Masked-WPO calligraphic
+/// ink-and-element wake ribbon behind the hero's bone-socketed `forearm_r` Qi *jian*.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sync_hero_sword_trail(
+    mut commands: Commands,
     sim_res: Res<crate::SimRes>,
     dt_step: Res<crate::FrameSimDelta>,
     mut trail: ResMut<HeroSwordTrailState>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut wuxia_mats: ResMut<Assets<WuxiaVfxMaterial>>,
+    sota_bridge: Option<Res<crate::sota_vfx::SotaVfxBridge>>,
+    mut wpo_mats: Option<ResMut<Assets<crate::sota_vfx::WuxiaMaskedWpoMaterial>>>,
     hilt_q: Query<&GlobalTransform, (With<HeroBladeHilt>, Without<HeroBladeTip>)>,
     tip_q: Query<&GlobalTransform, (With<HeroBladeTip>, Without<HeroBladeHilt>)>,
-    mut vis_q: Query<&mut Visibility, With<HeroSwordTrailVisual>>,
+    mut vis_q: Query<
+        (
+            Entity,
+            &mut Visibility,
+            Option<&MeshMaterial3d<crate::sota_vfx::WuxiaMaskedWpoMaterial>>,
+        ),
+        With<HeroSwordTrailVisual>,
+    >,
 ) {
-    let Ok(mut vis) = vis_q.single_mut() else {
+    let Ok((trail_ent, mut vis, has_wpo)) = vis_q.single_mut() else {
         return;
     };
+    let wpo_mat_handle = sota_bridge
+        .as_deref()
+        .and_then(|b| b.hero_trail_wpo_mat.clone());
+    if has_wpo.is_none()
+        && let Some(ref wpo_h) = wpo_mat_handle
+    {
+        commands
+            .entity(trail_ent)
+            .remove::<MeshMaterial3d<WuxiaVfxMaterial>>()
+            .insert(MeshMaterial3d(wpo_h.clone()));
+    }
     let (Ok(hilt_gt), Ok(tip_gt)) = (hilt_q.single(), tip_q.single()) else {
         *vis = Visibility::Hidden;
         return;
@@ -4747,29 +4907,59 @@ pub fn sync_hero_sword_trail(
     }
     *vis = Visibility::Visible;
     let n = trail.samples.len();
+    let last_idx = n - 1;
     if let Some(mut mesh) = meshes.get_mut(&trail.mesh) {
-        let mut pos_buf = Vec::with_capacity(SWORD_TRAIL_SAMPLES * 2);
-        let mut uv_buf = Vec::with_capacity(SWORD_TRAIL_SAMPLES * 2);
-        for i in 0..SWORD_TRAIL_SAMPLES {
-            let src = i.min(n - 1);
-            let (h_p, t_p, age) = trail.samples[src];
-            let u = i as f32 / (n.saturating_sub(1).max(1)) as f32;
+        let mut pos_buf = Vec::with_capacity(SWORD_TRAIL_KNOTS * 2);
+        let mut uv_buf = Vec::with_capacity(SWORD_TRAIL_KNOTS * 2);
+        for k in 0..SWORD_TRAIL_KNOTS {
+            let u = k as f32 / SWORD_TRAIL_SEGMENTS as f32;
+            let f_idx = u * last_idx as f32;
+            let i1 = (f_idx.floor() as usize).min(last_idx);
+            let i2 = (i1 + 1).min(last_idx);
+            let i0 = i1.saturating_sub(1);
+            let i3 = (i2 + 1).min(last_idx);
+            let local_t = (f_idx - i1 as f32).clamp(0.0, 1.0);
+
+            let h_p = catmull_rom_vec3(
+                trail.samples[i0].0,
+                trail.samples[i1].0,
+                trail.samples[i2].0,
+                trail.samples[i3].0,
+                local_t,
+            );
+            let t_p = catmull_rom_vec3(
+                trail.samples[i0].1,
+                trail.samples[i1].1,
+                trail.samples[i2].1,
+                trail.samples[i3].1,
+                local_t,
+            );
+            let age = trail.samples[i1].2 + (trail.samples[i2].2 - trail.samples[i1].2) * local_t;
             let taper = (1.0 - age / 0.28).clamp(0.0, 1.0);
             let mid = h_p.lerp(t_p, 0.52);
             let h_out = mid.lerp(h_p, 0.35 + 0.65 * taper);
             let t_out = mid.lerp(t_p, 0.45 + 0.55 * taper);
             pos_buf.push(h_out.to_array());
             pos_buf.push(t_out.to_array());
-            uv_buf.push([u.clamp(0.0, 1.0), 0.0]);
-            uv_buf.push([u.clamp(0.0, 1.0), 1.0]);
+            uv_buf.push([u, 0.0]);
+            uv_buf.push([u, 1.0]);
         }
         mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos_buf);
         mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv_buf);
     }
-    if let Some(mut mat) = wuxia_mats.get_mut(&trail.mat) {
-        let h = sim.deck.active_skill().hdr_rgb;
+    let sim_time = sim.tick as f32 / 60.0;
+    let h = sim.deck.active_skill().hdr_rgb;
+    if let (Some(wpo_h), Some(mats)) = (wpo_mat_handle, wpo_mats.as_deref_mut())
+        && let Some(mut mat) = mats.get_mut(&wpo_h)
+    {
+        let cal = calibrate_vfx_hdr_rgb([h[0] * 0.55, h[1] * 0.62, h[2] * 0.64], 1.65);
+        mat.fx.core_hdr = Vec4::new(cal[0], cal[1], cal[2], 1.0);
+        mat.fx.wpo_params.w = sim_time;
+        // Diegetic forged-steel leading-edge specular weight peaks during active strike apex (`RK-06`)
+        mat.fx.water_cfg.x = if p.action_ticks > 0 { 0.95 } else { 0.45 };
+    } else if let Some(mut mat) = wuxia_mats.get_mut(&trail.mat) {
         mat.fx.core_hdr = Vec4::new(h[0] * 0.92, h[1] * 0.92, h[2] * 0.92, 0.88);
-        mat.fx.scroll_params.w = sim.tick as f32 / 60.0;
+        mat.fx.scroll_params.w = sim_time;
     }
 }
 
@@ -4836,6 +5026,15 @@ pub fn sync_substance_pools(
     mut wuxia_mats: ResMut<Assets<WuxiaVfxMaterial>>,
 ) {
     let sim = &sim_res.0;
+    // Wave `U4`: When SOTA combat VFX (`combat_physics_v2_enabled`) is active, skip legacy giant
+    // flat opaque `SubstancePool` floor slabs so crisp `wuxia_pom_decal.wesl` fissures, wet pools,
+    // 6-way elemental plumes, and weathered Song floors shine with zero `FLAT_SURFACE` washout!
+    if sim.combat_physics_v2_enabled {
+        for (_, (ent, _, _, _)) in assets.spawned_pools.drain() {
+            commands.entity(ent).try_despawn();
+        }
+        return;
+    }
     let t = sim.tick as f32 / 60.0;
     let active_ids: Vec<(u32, SubstancePoolKind)> =
         sim.substance_pools.iter().map(|p| (p.id, p.kind)).collect();

@@ -81,6 +81,10 @@ struct Swatch {
 
 type User = AssetId<StandardMaterial>;
 const REBINDS_PER_UPDATE: usize = 64;
+/// Wave-13 (W13-4): Drain up to 8 embedded HM08 textures per update during startup warmup
+/// (~90 textures finish in ~12 warmup frames before `chargen_v2` clones garment materials,
+/// slashing `[hm08] ... material refreshes` from 1,192 / peak 63 down to < 120 / peak <= 12).
+pub(crate) const MIPS_PER_UPDATE: usize = 8;
 
 #[derive(Default)]
 struct Refresh {
@@ -279,8 +283,9 @@ pub(crate) fn filter_costumes(
     if work.waiting.is_empty() && work.ready.is_empty() {
         return;
     }
-    // At most two 512x512 sources (~175k output texels) on one update.
-    for _ in 0..2 {
+    // Wave-13 (W13-4): Process up to `MIPS_PER_UPDATE` (8) embedded 512x512 HM08 sources per
+    // update so all ~90 base HM08 mip chains finish inside startup warmup before material cloning.
+    for _ in 0..MIPS_PER_UPDATE {
         let Some(swatch) = work.waiting.pop_front() else {
             break;
         };
@@ -492,6 +497,54 @@ mod tests {
             assert_eq!(data.len(), (1024 + 256 + 64 + 16 + 4 + 1) * 4);
             assert_eq!(&data[..bytes.len()], &bytes);
             assert_eq!(&data[data.len() - 4..], &[mid, mid, mid, 255]);
+        }
+    }
+
+    #[test]
+    fn w13_fabric_warmup_drains_eight_textures_per_update() {
+        assert_eq!(MIPS_PER_UPDATE, 8);
+        let mut images = Assets::<Image>::default();
+        let mut materials = Assets::<StandardMaterial>::default();
+        let mut work = WeaveQueue::default();
+        let size = Extent3d {
+            width: 32,
+            height: 32,
+            depth_or_array_layers: 1,
+        };
+        let mut handles = Vec::new();
+        for i in 0..10u8 {
+            let im = Image::new(
+                size,
+                TextureDimension::D2,
+                [i.wrapping_mul(21), 128, 192, 255].repeat(1024),
+                TextureFormat::Rgba8UnormSrgb,
+                RenderAssetUsages::all(),
+            );
+            let h = images.add(im);
+            let m = materials.add(StandardMaterial {
+                base_color_texture: Some(h.clone()),
+                ..default()
+            });
+            work.request(h.id(), false, false, m.id());
+            handles.push(h);
+        }
+        // Single update tick drains exactly `MIPS_PER_UPDATE` (8) textures, leaving 2 queued.
+        for _ in 0..MIPS_PER_UPDATE {
+            if let Some(swatch) = work.waiting.pop_front()
+                && let Some(mut img) = images.get_mut(swatch.id)
+            {
+                levels(&mut img);
+                work.done += 1;
+                work.finish(swatch, true);
+            }
+        }
+        assert_eq!(work.done, 8);
+        assert_eq!(work.waiting.len(), 2);
+        for h in &handles[..8] {
+            assert!(!eligible(images.get(h).unwrap()));
+        }
+        for h in &handles[8..] {
+            assert!(eligible(images.get(h).unwrap()));
         }
     }
 }

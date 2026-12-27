@@ -289,7 +289,18 @@ pub fn spawn_wave2_single_region(
     let cypress_canopy_h = meshes.add(cypress_canopy);
     let tuft_mesh_h = meshes.add(build_understory_tuft_mesh());
 
+    let tree_well_curb_mat =
+        tex.cinema_cliff_granite
+            .to_material(materials, Color::srgb(0.62, 0.63, 0.61), 0.84, 0.0);
+    let tree_well_coping_mat =
+        tex.limestone
+            .to_material(materials, Color::srgb(0.66, 0.65, 0.61), 0.82, 0.0);
+    let tree_well_soil_mat =
+        tex.garden_mulch
+            .to_material(materials, Color::srgb(0.24, 0.19, 0.14), 0.94, 0.0);
+
     let spawn_tree = |commands: &mut Commands,
+                      meshes: &mut Assets<Mesh>,
                       reg: WorldRegionId,
                       x: f32,
                       y: f32,
@@ -305,13 +316,32 @@ pub fn spawn_wave2_single_region(
         ) {
             return;
         }
+        let on_plaza = crate::botaniq_flora::is_on_outer_macro_plaza(reg, x, z);
+        let tree_y = if on_plaza {
+            let base_y =
+                crate::botaniq_flora::outer_macro_city_center(reg).map_or(y, |(_, cy, _)| cy);
+            crate::macro_streaming::macro_interior_render::spawn_standalone_granite_tree_well(
+                commands,
+                meshes,
+                tree_well_curb_mat.clone(),
+                tree_well_coping_mat.clone(),
+                tree_well_soil_mat.clone(),
+                Some(reg),
+                Vec3::new(x, base_y, z),
+                1.12,
+                1.12,
+            );
+            base_y + crate::botaniq_flora::TREE_WELL_ROOT_LIFT_M
+        } else {
+            y
+        };
         let (th, ch, lm) = match kind {
             0 => (&willow_trunk_h, &willow_canopy_h, &willow_leaf_mat),
             1 => (&peach_trunk_h, &peach_canopy_h, &peach_leaf_mat),
             2 => (&pine_trunk_h, &pine_canopy_h, &pine_leaf_mat),
             _ => (&cypress_trunk_h, &cypress_canopy_h, &pine_leaf_mat),
         };
-        let tf = Transform::from_xyz(x, y, z)
+        let tf = Transform::from_xyz(x, tree_y, z)
             .with_rotation(Quat::from_rotation_y(yaw))
             .with_scale(Vec3::splat(scale));
         commands.spawn((
@@ -577,7 +607,17 @@ pub fn spawn_wave2_single_region(
 
         // Mature Song willows, peach trees, pines & lush understory tufts framing Yi River & gardens
         for &(tx, tz, kind, sc, yaw) in LUOYANG_TREES {
-            spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
+            spawn_tree(
+                commands,
+                meshes,
+                reg,
+                cx + tx,
+                cy - 0.04,
+                cz + tz,
+                kind,
+                sc,
+                yaw,
+            );
         }
         for i in 0..24usize {
             let ang = (i as f32) * 0.261_799;
@@ -855,7 +895,17 @@ pub fn spawn_wave2_single_region(
 
         // Iconic Yangzhou weeping willows & peach blossoms lining the Grand Canal embankments!
         for &(tx, tz, kind, sc, yaw) in YANGZHOU_TREES {
-            spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
+            spawn_tree(
+                commands,
+                meshes,
+                reg,
+                cx + tx,
+                cy - 0.04,
+                cz + tz,
+                kind,
+                sc,
+                yaw,
+            );
         }
         for i in 0..22usize {
             let side = if i % 2 == 0 { -1.0 } else { 1.0 };
@@ -1095,7 +1145,17 @@ pub fn spawn_wave2_single_region(
 
         // Hardy Northern alpine pines, cliff cypresses & golden-dry steppe grass tufts (dense frontier ecology!)
         for &(tx, tz, kind, sc, yaw) in YANYUN_TREES {
-            spawn_tree(commands, reg, cx + tx, cy - 0.04, cz + tz, kind, sc, yaw);
+            spawn_tree(
+                commands,
+                meshes,
+                reg,
+                cx + tx,
+                cy - 0.04,
+                cz + tz,
+                kind,
+                sc,
+                yaw,
+            );
         }
         for i in 0..24usize {
             let ang = (i as f32) * 0.261_799;

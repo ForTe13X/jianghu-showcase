@@ -271,7 +271,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
         // Tangent-space perturbed crack normal transformed to world space
         let n_ts_raw = textureSampleGrad(normal_tex, decal_sampler, hit_uv, uv_dx, uv_dy).rgb * 2.0 - vec3<f32>(1.0);
-        let n_ts = normalize(vec3<f32>(n_ts_raw.x * 1.35, n_ts_raw.y * 1.35, max(n_ts_raw.z, 0.22)));
+        let n_ts = normalize(vec3<f32>(n_ts_raw.x * 1.55, n_ts_raw.y * 1.55, max(n_ts_raw.z, 0.20)));
         pbr.N = normalize(T * n_ts.x + B * n_ts.y + N_base * n_ts.z);
 
         let outer_mask = hit_tex.a * (1.0 - smoothstep(0.86, 0.99, radial_r));
@@ -280,9 +280,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let deep_canyon = smoothstep(0.42, 0.88, crack_depth);
         let crack_glow = clamp(hit_tex.g * (0.48 + 0.72 * deep_canyon), 0.0, 1.0);
         let scorch_mask = smoothstep(0.08, 0.70, hit_tex.b);
+        // High-frequency PCG rubble & charred splinter micro-grain breaks up flat regions on wooden floorboards
+        let rubble_grain = vnoise(hit_uv * 28.0) * 0.62 + vnoise(hit_uv * 64.0) * 0.38;
 
         if rec.kind == 5u {
-            // Mode 5: Anisotropic Blade Gouge / Stone Chip Scar (crisp linear furrow chipped into flagstones)
+            // Mode 5: Anisotropic Blade Gouge / Stone Chip Scar (crisp linear furrow chipped into flagstones/wood)
             let gouge_len = 1.0 - smoothstep(0.55, 0.92, abs(centered.x));
             let gouge_w = 1.0 - smoothstep(0.03, 0.14 + 0.06 * crack_depth, abs(centered.y + (hit_h - 0.5) * 0.08));
             let chip_rim = (1.0 - smoothstep(0.10, 0.28, abs(centered.y))) * gouge_len * (0.45 + 0.55 * scorch_mask);
@@ -290,8 +292,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             if alpha < 0.025 {
                 discard;
             }
-            let stone_chip = vec3<f32>(0.045, 0.048, 0.055) * (0.45 + 0.55 * self_shadow);
-            let deep_furrow = vec3<f32>(0.008, 0.009, 0.011) * (0.25 + 0.75 * self_shadow);
+            let stone_chip = vec3<f32>(0.022, 0.020, 0.022) * (0.55 + 0.85 * rubble_grain) * (0.42 + 0.58 * self_shadow);
+            let deep_furrow = vec3<f32>(0.004, 0.0045, 0.0055) * (0.25 + 0.75 * self_shadow);
             pbr.material.base_color = vec4<f32>(mix(stone_chip, deep_furrow, gouge_w), alpha);
             pbr.material.perceptual_roughness = mix(0.76, 0.42, gouge_w);
             pbr.material.metallic = 0.08 * gouge_w;
@@ -330,9 +332,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
                 discard;
             }
 
-            // Deep charred-basalt canyon walls darkened strongly by 4-step sun self-shadowing (`self_shadow`)
-            let basalt_rim = vec3<f32>(0.015, 0.016, 0.019) * (0.35 + 0.65 * self_shadow);
-            let abyss_wall = vec3<f32>(0.003, 0.0035, 0.0045) * (0.20 + 0.80 * self_shadow);
+            // Deep charred-basalt canyon walls with rubble micro-contrast + 4-step sun self-shadowing (`self_shadow`)
+            let basalt_rim = vec3<f32>(0.011, 0.010, 0.011) * (0.58 + 0.84 * rubble_grain) * (0.32 + 0.68 * self_shadow);
+            let abyss_wall = vec3<f32>(0.0018, 0.0020, 0.0026) * (0.20 + 0.80 * self_shadow);
             let base_col = mix(basalt_rim, abyss_wall, clamp(scorch_mask * 0.65 + crack_mask * 0.85, 0.0, 1.0));
 
             // Confine rich saturated incandescent magma / electric Qi glow strictly inside deep canyon crevices

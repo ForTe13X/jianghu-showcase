@@ -1363,7 +1363,7 @@ pub fn spawn_raid_zones_and_chests(
                 root.spawn((
                     RaidChestLid { idx },
                     Transform::from_xyz(-0.42, 0.66, 0.0),
-                    Visibility::Visible,
+                    Visibility::Inherited,
                 ))
                 .with_children(|lid| {
                     lid.spawn((
@@ -1383,7 +1383,7 @@ pub fn spawn_raid_zones_and_chests(
                 let start_vis = if building_id.is_some() {
                     Visibility::Hidden
                 } else {
-                    Visibility::Visible
+                    Visibility::Inherited
                 };
                 // M42: Inside peaceful town interiors (`building_id.is_some() && !ch.is_imperial`),
                 // replace tall ceiling-piercing cyan arcade beams with a subtle low-profile gilded floor
@@ -1439,7 +1439,7 @@ pub fn spawn_raid_zones_and_chests(
                     root.spawn((
                         RaidVaultSeal { idx },
                         Transform::from_xyz(0.0, 0.88, 0.0),
-                        Visibility::Visible,
+                        Visibility::Inherited,
                     ))
                     .with_children(|sl| {
                         sl.spawn((
@@ -1506,7 +1506,7 @@ pub fn spawn_raid_zones_and_chests(
                         building_id: lv.building_id,
                     },
                     Transform::from_xyz(0.0, 0.62, 0.0).with_rotation(Quat::from_rotation_z(0.55)),
-                    Visibility::Visible,
+                    Visibility::Inherited,
                 ))
                 .with_children(|arm| {
                     arm.spawn((
@@ -1848,7 +1848,7 @@ pub fn sync_raid_zones_and_chests(
         if opened || occluded_by_roof {
             *vis = Visibility::Hidden;
         } else {
-            *vis = Visibility::Visible;
+            *vis = Visibility::Inherited;
             let pulse = 0.90 + 0.14 * (t * 4.2 + bc.idx as f32).sin();
             tf.scale = Vec3::new(pulse, 1.0, pulse);
             tf.rotation = Quat::from_rotation_y(t * 1.4);
@@ -1856,7 +1856,7 @@ pub fn sync_raid_zones_and_chests(
     }
     for (seal, mut tf, mut vis) in &mut seal_q {
         if sim.is_chest_vault_sealed(seal.idx) {
-            *vis = Visibility::Visible;
+            *vis = Visibility::Inherited;
             tf.rotation = Quat::from_rotation_y(-t * 1.85);
             tf.translation.y = 0.88 + (t * 3.1 + seal.idx as f32).sin() * 0.08;
         } else {
@@ -1878,7 +1878,7 @@ pub fn sync_raid_zones_and_chests(
     for (bs, mut tf, mut vis) in &mut brazier_seal_q {
         let lit = (sim.tomb_braziers_lit & (1u8 << bs.bit)) != 0;
         if lit && inside_tomb {
-            *vis = Visibility::Visible;
+            *vis = Visibility::Inherited;
             let pulse = 1.05 + 0.16 * (t * 5.2 + f32::from(bs.bit)).sin();
             tf.scale = Vec3::new(pulse, 1.0, pulse);
             tf.rotation = Quat::from_rotation_y(t * 1.9);
@@ -1960,7 +1960,7 @@ pub fn sync_maze_mechanisms(
         let visible_here =
             arm.building_id == 250 || sim.player.active_building == Some(arm.building_id);
         *vis = if visible_here {
-            Visibility::Visible
+            Visibility::Inherited
         } else {
             Visibility::Hidden
         };
@@ -1973,7 +1973,7 @@ pub fn sync_maze_mechanisms(
             orb.building_id == 250 || sim.player.active_building == Some(orb.building_id);
         let pulled = (sim.maze_levers_pulled & (1u8 << orb.id)) != 0;
         if visible_here && pulled == orb.show_when_pulled {
-            *vis = Visibility::Visible;
+            *vis = Visibility::Inherited;
             let bob = (t * 3.4 + f32::from(orb.id) * 1.4).sin() * 0.08;
             tf.translation.y = 1.85 + bob;
             let sc = 0.92 + 0.14 * (t * 4.5).sin();

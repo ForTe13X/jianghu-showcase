@@ -7,7 +7,7 @@ use jianghu_sim::SimWorld;
 use std::{
     fs,
     sync::atomic::{AtomicU64, Ordering},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 struct Scratch(PathBuf);

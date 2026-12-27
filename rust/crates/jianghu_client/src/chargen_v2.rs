@@ -76,6 +76,88 @@ pub const NEAR_CAMERA_ACTOR_HIDE_DIST_M: f32 = 0.90;
 /// Hysteresis restore distance (meters) preventing visibility chatter when walking past the `[F10]` lens.
 pub const NEAR_CAMERA_ACTOR_RESTORE_DIST_M: f32 = 0.98;
 
+/// Wave-12 (`M120`): Far-only GPU `VisibilityRange` culling band (`110..145 m`) applied to all
+/// skinned `HM08`/`72J` actor meshes (`start_margin: 0.0..0.0` guarantees ZERO near-camera Bayer
+/// stippling while cutting distant skinned vertex/shadow load in `Horizon Odyssey`!).
+pub const ACTOR_FAR_VIS_START_M: f32 = 110.0;
+pub const ACTOR_FAR_VIS_END_M: f32 = 145.0;
+/// Wave-12 (`M120`): Distance (meters) beyond which actor meshes receive `NotShadowCaster` (with
+/// `±3 m` hysteresis: hide `> 58 m`, restore `< 52 m`).
+pub const ACTOR_SHADOW_CUTOFF_M: f32 = 55.0;
+const ACTOR_SHADOW_HIDE_DIST_M: f32 = ACTOR_SHADOW_CUTOFF_M + 3.0;
+const ACTOR_SHADOW_RESTORE_DIST_M: f32 = ACTOR_SHADOW_CUTOFF_M - 3.0;
+/// Wave-12 (`M120`): Active CPU animation / `ZeroClip` / `NpcRoot` visibility cutoff (`140 m`).
+pub const ACTOR_ACTIVE_CUTOFF_M: f32 = 140.0;
+
+/// Wave-12 (`M120`): Far-only GPU `VisibilityRange` (`start_margin == 0.0..0.0`, zero near-lens
+/// Bayer dithering) that hard-culls distant skinned `HM08`/`72J` meshes beyond `110..145 m`.
+#[inline]
+#[must_use]
+pub const fn actor_far_visibility_range() -> VisibilityRange {
+    VisibilityRange {
+        start_margin: 0.0..0.0,
+        end_margin: ACTOR_FAR_VIS_START_M..ACTOR_FAR_VIS_END_M,
+        use_aabb: true,
+    }
+}
+
+/// Wave-12 (`M120`): Gates `SleepRestRecline` strictly to residents actually resting on an indoor
+/// `PropKind::InnBed` (Qinghe) or indoor rest room (outer macro cities). Commuters heading home
+/// at midnight (`子时`) who pause/yield outdoors stay standing in `Commuting` (`NeutralIdle`)
+/// instead of flopping flat on their backs on outdoor streets or training yards (`living_17.png`).
+#[inline]
+#[must_use]
+pub const fn resolve_effective_72j_activity_goal(
+    raw_goal: LiveActivityGoal,
+    can_recline_on_bed: bool,
+) -> LiveActivityGoal {
+    if matches!(
+        raw_goal,
+        LiveActivityGoal::SleepingIndoors | LiveActivityGoal::InnLodging
+    ) && !can_recline_on_bed
+    {
+        LiveActivityGoal::Commuting
+    } else {
+        raw_goal
+    }
+}
+
+/// Wave-12 (`M120`): Resolves an actor's authoritative world-space position so child `Hm08NpcRig`
+/// entities (whose local `Transform` is `(0, 0, 0)` relative to `NpcRoot` or
+/// `MountainTrialBossRoot`) never measure distance from the world origin `(0, 0, 0)`!
+#[inline]
+#[must_use]
+pub fn resolve_actor_world_pos(
+    sim: &jianghu_sim::SimWorld,
+    maybe_rig: Option<&Hm08NpcRig>,
+    maybe_npc_root: Option<&NpcRoot>,
+    maybe_tf: Option<&Transform>,
+    maybe_gtf: Option<&GlobalTransform>,
+) -> Option<Vec3> {
+    if let Some(agent_idx) = maybe_rig
+        .map(|r| r.sim_idx)
+        .filter(|&i| i < sim.agents.tier0_count)
+        .or_else(|| {
+            maybe_npc_root
+                .map(|n| n.idx)
+                .filter(|&i| i < sim.agents.tier0_count)
+        })
+    {
+        return Some(Vec3::new(
+            sim.agents.rel_x_mm[agent_idx] as f32 * 0.001,
+            sim.agents.agent_elevation_mm(agent_idx) as f32 * 0.001,
+            sim.agents.rel_z_mm[agent_idx] as f32 * 0.001,
+        ));
+    }
+    if let Some(gtf) = maybe_gtf {
+        let g = gtf.translation();
+        if g.is_finite() && (maybe_tf.is_none() || g.length_squared() > 1e-6) {
+            return Some(g);
+        }
+    }
+    maybe_tf.map(|tf| tf.translation)
+}
+
 /// Shared GPU `VisibilityRange` applied to spawned actor meshes so close-up back-of-head geometry
 /// fades out smoothly near the `[F10]` perspective lens while remaining 100% visible in isometric play.
 #[allow(dead_code)]
@@ -172,6 +254,8 @@ pub struct Live72JBoneRig {
     pub robe_hem_front: Option<Entity>,
     pub robe_hem_back: Option<Entity>,
     pub sash: Option<Entity>,
+    /// 6th Northern Song garment/hair bone (`TopknotHair` from `SONG_RIG_72_SCHEMA`, Wave `U3`).
+    pub topknot_hair: Option<Entity>,
 }
 
 impl Default for Live72JBoneRig {
@@ -205,6 +289,7 @@ impl Default for Live72JBoneRig {
             robe_hem_front: None,
             robe_hem_back: None,
             sash: None,
+            topknot_hair: None,
         }
     }
 }
@@ -218,6 +303,21 @@ impl Live72JBoneRig {
             || self.arm_r.is_some()
             || self.thigh_l.is_some()
             || self.shin_l.is_some()
+    }
+
+    /// Returns all 6 Song garment & coiffure bones from `SONG_RIG_72_SCHEMA`
+    /// (`SleeveDrapeL`, `SleeveDrapeR`, `RobeHemFront`, `RobeHemBack`, `SashTail`, `TopknotHair`).
+    #[inline]
+    #[must_use]
+    pub fn garment_bone_entities(&self) -> [Option<Entity>; 6] {
+        [
+            self.sleeve_l,
+            self.sleeve_r,
+            self.robe_hem_front,
+            self.robe_hem_back,
+            self.sash,
+            self.topknot_hair,
+        ]
     }
 
     pub fn all_bone_entities(&self) -> [Option<Entity>; 26] {
@@ -568,6 +668,7 @@ pub struct Live72JFullPose {
     pub robe_hem_front_x: f32,
     pub robe_hem_back_x: f32,
     pub sash_x: f32,
+    pub topknot_hair_x: f32,
 }
 
 #[inline]
@@ -1104,6 +1205,7 @@ pub fn eval_full_72j_biomech_pose(
     let robe_hem_front_x = -fwd_knee_kick * 0.55 - breeze.abs() * 0.4;
     let robe_hem_back_x = aft_leg_trail * 0.48 + breeze * 0.5;
     let sash_x = breeze * 0.8 + phi_l.sin() * 0.09 * env;
+    let topknot_hair_x = breeze * 0.65 - target_pitch * 0.35;
 
     Live72JFullPose {
         pelvis_offset,
@@ -1135,6 +1237,7 @@ pub fn eval_full_72j_biomech_pose(
         robe_hem_front_x,
         robe_hem_back_x,
         sash_x,
+        topknot_hair_x,
     }
 }
 
@@ -1313,6 +1416,12 @@ pub struct ResidentDnaComponent {
     pub sole_clearance_mm: f32,
     pub applied_visuals: bool,
     pub seasonal_attire: SeasonalAttireMode,
+    /// Wave-12 (`M120`): Tracks whether `NotShadowCaster` has been applied to descendant meshes
+    /// (`> 58 m` hide / `< 52 m` restore) with zero per-frame command churn.
+    pub shadow_culled: bool,
+    /// Wave-12 (`M120`): Cached modular `CharGenHeadgearAccent` entity so hats hide cleanly when
+    /// a resident reclines in `SleepRestRecline`.
+    pub headgear_entity: Option<Entity>,
     last_window: Option<u64>,
 }
 
@@ -1339,6 +1448,8 @@ impl ResidentDnaComponent {
             sole_clearance_mm: biomech.min_sole_y_mm,
             applied_visuals: false,
             seasonal_attire: SeasonalAttireMode::Standard,
+            shadow_culled: false,
+            headgear_entity: None,
             last_window: None,
         }
     }
@@ -1504,6 +1615,30 @@ impl CharGenMorphWeights {
             .iter()
             .all(|w| w.is_finite() && (0.0..=1.0).contains(w))
     }
+}
+
+/// Report-79 (`LWR-06`) Live `soma_weights` Non-Morphing Wardrobe Guard:
+/// prevents body volume morph channels (`shoulder_broad`, `waist_full`) from poking through
+/// non-morphing modular Song robes while preserving all 4 live FACS expression channels (`4..8`)!
+pub const NON_MORPHING_WARDROBE_SOMA_CAP: f32 = 0.25;
+
+#[inline]
+#[must_use]
+pub fn guard_soma_weights_for_non_morphing_wardrobe(
+    morph: &CharGenMorphWeights,
+    has_non_morphing_wardrobe: bool,
+) -> CharGenMorphWeights {
+    if !has_non_morphing_wardrobe {
+        return *morph;
+    }
+    let mut guarded = *morph;
+    // Zero broad-shoulder & full-waist expansion on non-morphing robes (Report 79 v51 fix);
+    // keep mild stature/stoop bounded safely and preserve all 4 FACS channels untouched!
+    guarded.weights[0] = guarded.weights[0].clamp(0.0, NON_MORPHING_WARDROBE_SOMA_CAP);
+    guarded.weights[1] = 0.0;
+    guarded.weights[2] = 0.0;
+    guarded.weights[3] = guarded.weights[3].clamp(0.0, NON_MORPHING_WARDROBE_SOMA_CAP);
+    guarded
 }
 
 /// Applies deterministic 8-channel `CharGenMorphWeights` onto a Bevy `MorphWeights` slice when
@@ -2448,22 +2583,35 @@ pub struct CharGenSyncCache {
     pub styled_materials: StyledMaterialCache,
 }
 
+/// Wave-13 (W13-4): Quantized garment material cache key using 4-level sRGB bins (`>> 2`,
+/// `<= 1.2%` visually indistinguishable delta) and `5%` roughness/metallic/reflectance bins,
+/// collapsing continuous DNA jitter into shared handles (`~5-6x` fewer unique HM08 materials!).
+#[inline]
+pub(crate) fn styled_material_cache_key(
+    orig_id: AssetId<StandardMaterial>,
+    styled: &StandardMaterial,
+) -> (AssetId<StandardMaterial>, u8, u8, u8, u8, u8, u8) {
+    let c = styled.base_color.to_srgba();
+    let q_srgb = |v: f32| -> u8 { ((v.clamp(0.0, 1.0) * 255.0).round() as u8) >> 2 };
+    let q_5pct = |v: f32| -> u8 { (v.clamp(0.0, 1.0) * 20.0).round() as u8 };
+    (
+        orig_id,
+        q_srgb(c.red),
+        q_srgb(c.green),
+        q_srgb(c.blue),
+        q_5pct(styled.perceptual_roughness),
+        q_5pct(styled.metallic),
+        q_5pct(styled.reflectance),
+    )
+}
+
 fn cache_or_insert_styled_material(
     styled_materials: &mut StyledMaterialCache,
     materials: &mut Assets<StandardMaterial>,
     orig_id: AssetId<StandardMaterial>,
     styled: StandardMaterial,
 ) -> Handle<StandardMaterial> {
-    let c = styled.base_color.to_srgba();
-    let key = (
-        orig_id,
-        (c.red.clamp(0.0, 1.0) * 255.0).round() as u8,
-        (c.green.clamp(0.0, 1.0) * 255.0).round() as u8,
-        (c.blue.clamp(0.0, 1.0) * 255.0).round() as u8,
-        (styled.perceptual_roughness.clamp(0.0, 1.0) * 100.0).round() as u8,
-        (styled.metallic.clamp(0.0, 1.0) * 100.0).round() as u8,
-        (styled.reflectance.clamp(0.0, 1.0) * 100.0).round() as u8,
-    );
+    let key = styled_material_cache_key(orig_id, &styled);
     styled_materials
         .entry(key)
         .or_insert_with(|| materials.add(styled))
@@ -2538,7 +2686,7 @@ pub fn sync_chargen_v2_residents(
             Option<&crate::open_road_render::RoadTravelerVis>,
             Option<&NpcRoot>,
         ),
-        Option<&Transform>,
+        (Option<&Transform>, Option<&GlobalTransform>),
         Option<&mut Visibility>,
         Has<NearCameraActorCulled>,
         Has<LiveSong72JRigSpawned>,
@@ -2555,6 +2703,16 @@ pub fn sync_chargen_v2_residents(
     tinted_q: (
         Query<(Has<CharGenWardrobeTinted>, Option<&CharGenGarmentSlot>)>,
         Query<Has<PreservedActorPropChild>>,
+        Query<
+            &mut Visibility,
+            (
+                With<CharGenHeadgearAccent>,
+                Without<ResidentDnaComponent>,
+                Without<NpcRoot>,
+                Without<Wave1RegionalCitizenVis>,
+                Without<Hm08NpcRig>,
+            ),
+        >,
     ),
     mut mat_q: Query<&mut MeshMaterial3d<StandardMaterial>>,
     mut morph_q: Query<(Entity, &mut MorphWeights)>,
@@ -2575,7 +2733,7 @@ pub fn sync_chargen_v2_residents(
     let (mut meshes, mut materials, mut images) = assets;
     let (asset_server, override_72j_handle, cam_q, sku_anim) = runtime_env;
     let (children_q, name_q, parents, world_asset_q) = hierarchy;
-    let (tinted_q, preserved_prop_q) = tinted_q;
+    let (tinted_q, preserved_prop_q, mut headgear_vis_q) = tinted_q;
     let sim = &sim_res.0;
     let seed = sim.rng.root_seed();
     let t = sim.tick as f32 / 60.0;
@@ -2616,6 +2774,10 @@ pub fn sync_chargen_v2_residents(
         });
     let styled_materials = &mut sync_cache.styled_materials;
 
+    let player_xz = Vec2::new(
+        sim.player.x_mm as f32 * 0.001,
+        sim.player.z_mm as f32 * 0.001,
+    );
     let confectioner = sim.confectioner().map(|r| r.agent_idx);
     // 1. Bind all newly spawned regional citizens (`Wave1RegionalCitizenVis`, up to 132 across 31 regions)
     //    and live-swap non-principal regional citizens onto `song_citizen_72j_base.glb` (safe HM08 fallback!).
@@ -2793,7 +2955,7 @@ pub fn sync_chargen_v2_residents(
         maybe_rig,
         maybe_bio,
         (maybe_regional, maybe_traveler, maybe_npc_root),
-        maybe_tf,
+        (maybe_tf, maybe_gtf),
         maybe_vis,
         is_near_culled,
         is_live_72j,
@@ -2825,10 +2987,16 @@ pub fn sync_chargen_v2_residents(
         if comp.a_pose_45.is_valid_45deg_calibration() {
             active_apose45_calibrated += 1;
         }
+        let actor_world_pos =
+            resolve_actor_world_pos(sim, maybe_rig, maybe_npc_root, maybe_tf, maybe_gtf);
+        let dist_to_player_m =
+            actor_world_pos.map_or(0.0, |p| Vec2::new(p.x, p.z).distance(player_xz));
+        let is_far_actor = dist_to_player_m > ACTOR_ACTIVE_CUTOFF_M;
+
         // [F10] ArchViz perspective near-camera actor occlusion guard (`VIS-10`)
-        if let (Some(tf), Some(mut vis)) = (maybe_tf, maybe_vis) {
+        if !is_far_actor && let (Some(world_pos), Some(mut vis)) = (actor_world_pos, maybe_vis) {
             let hide = cam_perspective_pos.is_some_and(|cam_p| {
-                should_hide_near_perspective_actor(cam_p, tf.translation, true, is_near_culled)
+                should_hide_near_perspective_actor(cam_p, world_pos, true, is_near_culled)
             });
             if hide && !is_near_culled {
                 *vis = Visibility::Hidden;
@@ -2901,9 +3069,15 @@ pub fn sync_chargen_v2_residents(
         };
 
         let seller = maybe_rig.is_some_and(|r| Some(r.sim_idx) == confectioner);
-        // One-time modular garment pigment + micro-PBR weave tinting + GPU VisibilityRange + calibrated headgear accent
+        // One-time modular garment pigment + micro-PBR weave tinting + far-only GPU VisibilityRange + calibrated headgear accent
+        let want_shadow_cull = if comp.shadow_culled {
+            dist_to_player_m >= ACTOR_SHADOW_RESTORE_DIST_M
+        } else {
+            dist_to_player_m > ACTOR_SHADOW_HIDE_DIST_M
+        };
         if !comp.applied_visuals {
             let mut tinted_any = false;
+            let mut saw_any_tinted = false;
             let mut has_builtin_hat = false;
             let mut slot_idx = 0usize;
             let mut head_bone: Option<Entity> = None;
@@ -2927,10 +3101,21 @@ pub fn sync_chargen_v2_residents(
                 let is_organic =
                     parent_organic || desc_name.is_some_and(is_organic_non_garment_mesh_name);
                 if let Ok(mut mesh_mat) = mat_q.get_mut(desc) {
-                    // Wave-11 (`V1`): Do NOT attach GPU `VisibilityRange` Bayer-dithering to skinned
-                    // actor meshes (caused ghostly stippled silhouettes at 3–12 m); deterministic CPU
-                    // `should_hide_near_perspective_actor` handles close lens occlusion cleanly.
+                    // Wave-12 (`M120`): Attach far-only GPU `VisibilityRange` (`start_margin: 0..0`,
+                    // `end_margin: 110..145 m`) to EVERY skinned actor mesh (both cloth & body) for
+                    // ZERO near-lens Bayer stippling AND hard far culling on Horizon Odyssey!
+                    commands.entity(desc).insert(actor_far_visibility_range());
+                    if want_shadow_cull {
+                        commands.entity(desc).insert(bevy::light::NotShadowCaster);
+                    } else if comp.shadow_culled {
+                        commands
+                            .entity(desc)
+                            .remove::<bevy::light::NotShadowCaster>();
+                    }
                     let already_tinted = tinted_q.get(desc).is_ok_and(|(t, _)| t);
+                    if already_tinted {
+                        saw_any_tinted = true;
+                    }
                     if !is_organic
                         && !already_tinted
                         && let Some(base_mat) = materials.get(&mesh_mat.0).cloned()
@@ -2972,6 +3157,10 @@ pub fn sync_chargen_v2_residents(
             if tinted_any {
                 comp.applied_visuals = true;
                 comp.seasonal_attire = desired_attire;
+                comp.shadow_culled = want_shadow_cull;
+                if let Some(old_hg) = comp.headgear_entity.take() {
+                    commands.entity(old_hg).try_despawn();
+                }
                 // Spawn calibrated modular Song headgear locked squarely onto the live `Head` bone
                 // ONLY when the base HM08 rig does not already carry a sculpted woven Song hat
                 // (prevents double-hat clipping through `RuanjiaoFutou` / `DongpoJin` / `FutouCrown`).
@@ -3021,49 +3210,87 @@ pub fn sync_chargen_v2_residents(
                         };
                         (root_ent, fallback_tf)
                     };
+                    let mut spawned_hg: Option<Entity> = None;
                     commands.entity(attach_ent).with_children(|parent| {
-                        parent.spawn((
+                        let mut hg_cmd = parent.spawn((
                             CharGenHeadgearAccent { headgear_id: hg },
                             CharGenWardrobeTinted,
+                            actor_far_visibility_range(),
                             Mesh3d(mesh_h),
                             MeshMaterial3d(hg_mat),
                             local_tf,
-                            Visibility::Visible,
+                            Visibility::Inherited,
                         ));
+                        if want_shadow_cull {
+                            hg_cmd.insert(bevy::light::NotShadowCaster);
+                        }
+                        spawned_hg = Some(hg_cmd.id());
                     });
+                    comp.headgear_entity = spawned_hg;
                 }
+            } else if saw_any_tinted && (!is_live_72j || maybe_72j_bones.is_some()) {
+                // All meshes under this bound actor were already tinted on an earlier pass
+                // (e.g. after 72J bone-bind re-check); close the `!applied_visuals` loop so
+                // shadow-cull hysteresis and far-actor posing skip activate cleanly!
+                comp.applied_visuals = true;
+                comp.shadow_culled = want_shadow_cull;
             }
-        } else if !seller && comp.seasonal_attire != desired_attire {
-            // Live seasonal attire re-tint (`VAR-4` + Wave-11 deduplicated handle swap): preserves
-            // `PreservedActorPropChild` & `seller` garments while reusing cached handles.
-            let mut stack = vec![root_ent];
-            while let Some(desc) = stack.pop() {
-                if desc != root_ent && preserved_prop_q.get(desc).unwrap_or(false) {
-                    continue;
+        } else {
+            if want_shadow_cull != comp.shadow_culled {
+                for desc in children_q.iter_descendants(root_ent) {
+                    if preserved_prop_q.get(desc).unwrap_or(false) {
+                        continue;
+                    }
+                    if mat_q.contains(desc) {
+                        if want_shadow_cull {
+                            commands.entity(desc).insert(bevy::light::NotShadowCaster);
+                        } else {
+                            commands
+                                .entity(desc)
+                                .remove::<bevy::light::NotShadowCaster>();
+                        }
+                    }
                 }
-                if let Ok((_, Some(slot))) = tinted_q.get(desc)
-                    && let Ok(mut mesh_mat) = mat_q.get_mut(desc)
-                    && let Some(base_mat) = materials.get(&slot.base_mat).cloned()
-                {
-                    let styled = blend_seasonal_garment_material(
-                        &base_mat,
-                        &comp.dna,
-                        &comp.wardrobe,
-                        desired_attire,
-                        slot.is_trim,
-                    );
-                    mesh_mat.0 = cache_or_insert_styled_material(
-                        styled_materials,
-                        &mut materials,
-                        slot.base_mat.id(),
-                        styled,
-                    );
-                }
-                if let Ok(kids) = children_q.get(desc) {
-                    stack.extend(kids.iter());
-                }
+                comp.shadow_culled = want_shadow_cull;
             }
-            comp.seasonal_attire = desired_attire;
+            if !seller && comp.seasonal_attire != desired_attire {
+                // Live seasonal attire re-tint (`VAR-4` + Wave-11 deduplicated handle swap): preserves
+                // `PreservedActorPropChild` & `seller` garments while reusing cached handles.
+                let mut stack = vec![root_ent];
+                while let Some(desc) = stack.pop() {
+                    if desc != root_ent && preserved_prop_q.get(desc).unwrap_or(false) {
+                        continue;
+                    }
+                    if let Ok((_, Some(slot))) = tinted_q.get(desc)
+                        && let Ok(mut mesh_mat) = mat_q.get_mut(desc)
+                        && let Some(base_mat) = materials.get(&slot.base_mat).cloned()
+                    {
+                        let styled = blend_seasonal_garment_material(
+                            &base_mat,
+                            &comp.dna,
+                            &comp.wardrobe,
+                            desired_attire,
+                            slot.is_trim,
+                        );
+                        mesh_mat.0 = cache_or_insert_styled_material(
+                            styled_materials,
+                            &mut materials,
+                            slot.base_mat.id(),
+                            styled,
+                        );
+                    }
+                    if let Ok(kids) = children_q.get(desc) {
+                        stack.extend(kids.iter());
+                    }
+                }
+                comp.seasonal_attire = desired_attire;
+            }
+        }
+
+        // Wave-12 (`M120`): Skip per-frame 72-bone posing for far off-horizon actors (`> 140 m`)
+        // once their visuals are bound, slashing CPU transform writes on Horizon Odyssey!
+        if is_far_actor && comp.applied_visuals {
+            continue;
         }
 
         // Bind & drive live `APoseCalibration45` + full-body displacement-integrated biomechanics
@@ -3108,6 +3335,7 @@ pub fn sync_chargen_v2_residents(
                         "RobeHemFront" => found.robe_hem_front = Some(desc),
                         "RobeHemBack" => found.robe_hem_back = Some(desc),
                         "SashTail" => found.sash = Some(desc),
+                        "TopknotHair" => found.topknot_hair = Some(desc),
                         _ => {}
                     }
                 }
@@ -3115,7 +3343,7 @@ pub fn sync_chargen_v2_residents(
                     for b in found
                         .all_bone_entities()
                         .into_iter()
-                        .chain(std::iter::once(found.sash))
+                        .chain(found.garment_bone_entities())
                         .flatten()
                     {
                         commands.entity(b).insert(Live72JBonePart);
@@ -3146,11 +3374,25 @@ pub fn sync_chargen_v2_residents(
                             } else {
                                 0.0
                             };
-                            (rc.goal, load)
+                            let is_indoors_rc =
+                                sim.scene.building_containing(rc.x_mm, rc.z_mm).is_some()
+                                    || sim.scene.macro_interiors.iter().any(|mi| {
+                                        mi.region == rc.region
+                                            && rc.x_mm >= mi.footprint_min_x_mm
+                                            && rc.x_mm <= mi.footprint_max_x_mm
+                                            && rc.z_mm >= mi.footprint_min_z_mm
+                                            && rc.z_mm <= mi.footprint_max_z_mm
+                                    });
+                            let eff_goal =
+                                resolve_effective_72j_activity_goal(rc.goal, is_indoors_rc);
+                            (eff_goal, load)
                         },
                     )
                 } else if let Some(tr_vis) = maybe_traveler {
-                    let g = activity_goal_for_road_role(tr_vis.role);
+                    let g = resolve_effective_72j_activity_goal(
+                        activity_goal_for_road_role(tr_vis.role),
+                        false,
+                    );
                     let load = if matches!(tr_vis.role, RoadRole::Peddler) {
                         0.65
                     } else {
@@ -3158,7 +3400,9 @@ pub fn sync_chargen_v2_residents(
                     };
                     (g, load)
                 } else if let Some(npc) = maybe_npc_root {
-                    let g = sim.agents.agent_activity_goal(npc.idx);
+                    let raw_g = sim.agents.agent_activity_goal(npc.idx);
+                    let on_bed = sim.life_sim.resident_is_sleeping_on_bed(npc.idx);
+                    let g = resolve_effective_72j_activity_goal(raw_g, on_bed);
                     let p = sim.agents.agent_carried_prop(npc.idx);
                     let load = if p != jianghu_sim::CarriedPropKind::None
                         || matches!(
@@ -3177,6 +3421,21 @@ pub fn sync_chargen_v2_residents(
                 } else {
                     (LiveActivityGoal::WorkingCraft, 0.0)
                 };
+
+                // Wave-12 (`M120`): Hide modular headgear accents while actively reclining on a bed
+                // so sleepers never wear bamboo hats/scholar caps in bed (`living_17.png`).
+                if let Some(hg_ent) = comp.headgear_entity
+                    && let Ok(mut hg_vis) = headgear_vis_q.get_mut(hg_ent)
+                {
+                    let want_vis = if Song72JGestureClass::from_activity_goal(goal)
+                        == Song72JGestureClass::SleepRestRecline
+                    {
+                        Visibility::Hidden
+                    } else {
+                        Visibility::Inherited
+                    };
+                    hg_vis.set_if_neq(want_vis);
+                }
 
                 let gait_snapshot = match maybe_72j_gait.as_deref_mut() {
                     Some(g) => {
@@ -3220,6 +3479,88 @@ pub fn sync_chargen_v2_residents(
 
                 let mut pose =
                     eval_full_72j_biomech_pose(&comp.a_pose_45, &comp.dna, &gait_snapshot, goal, t);
+
+                // Wave `U3`: Shared 8-Pose 6-Weapon `CombatPoseLib` on live 0-clip 72J combatants!
+                let combat_snap = sim.combat_physics_snapshot();
+                let live_combat_duelist = maybe_npc_root.and_then(|npc| {
+                    combat_snap
+                        .duelists
+                        .iter()
+                        .take(combat_snap.active_duelist_count as usize)
+                        .find(|d| d.active && d.agent_idx == npc.idx as i32)
+                        .copied()
+                });
+                let fallback_npc_fighting = maybe_npc_root.is_some_and(|npc| {
+                    npc.idx < sim.agents.tier0_count
+                        && matches!(
+                            sim.agents.anim_state[npc.idx],
+                            jianghu_sim::ANIM_ATTACK | jianghu_sim::ANIM_GUARD
+                        )
+                });
+                if let Some(ds) = live_combat_duelist {
+                    let pk =
+                        crate::actors::combat_pose::CombatPoseKind::from_guard_v2(ds.guard_stance);
+                    let ph = (f32::from(ds.attack_phase_bps) / 10_000.0).clamp(0.0, 1.0);
+                    let telegraph =
+                        crate::actors::combat_pose::classify_telegraph_from_snapshot(&ds, ph);
+                    let ov = crate::actors::combat_pose::eval_72j_martial_pose_overlay_with_intent(
+                        &comp.a_pose_45,
+                        ds.weapon,
+                        pk,
+                        ds.compound_technique,
+                        telegraph,
+                        ph,
+                        ds.in_bind,
+                    );
+                    pose.pelvis_offset = pose.pelvis_offset.lerp(ov.pelvis_offset, 0.85);
+                    pose.pelvis_rot = pose.pelvis_rot.slerp(ov.pelvis_rot, 0.85);
+                    pose.spine01_rot = ov.spine01_rot;
+                    pose.spine02_rot = ov.spine02_rot;
+                    pose.spine03_rot = ov.spine03_rot;
+                    pose.clavicle_l_z = ov.clavicle_l_z;
+                    pose.clavicle_r_z = ov.clavicle_r_z;
+                    pose.arm_l_rot = ov.arm_l_rot;
+                    pose.arm_r_rot = ov.arm_r_rot;
+                    pose.fore_l_rot = ov.fore_l_rot;
+                    pose.fore_r_rot = ov.fore_r_rot;
+                    pose.hand_l_rot = ov.hand_l_rot;
+                    pose.hand_r_rot = ov.hand_r_rot;
+                    pose.sleeve_l_x = ov.sleeve_l_x;
+                    pose.sleeve_r_x = ov.sleeve_r_x;
+                    pose.topknot_hair_x = ov.topknot_hair_x;
+                } else if fallback_npc_fighting {
+                    let is_guard = maybe_npc_root.is_some_and(|npc| {
+                        sim.agents.anim_state[npc.idx] == jianghu_sim::ANIM_GUARD
+                    });
+                    let pk = if is_guard {
+                        crate::actors::combat_pose::CombatPoseKind::BindYield
+                    } else {
+                        crate::actors::combat_pose::CombatPoseKind::CutApex
+                    };
+                    let ph = (t * 2.2).fract();
+                    let ov = crate::actors::combat_pose::eval_72j_martial_pose_overlay(
+                        &comp.a_pose_45,
+                        jianghu_core::WeaponClass::Jian,
+                        pk,
+                        jianghu_sim::sim::CompoundTechniqueKind::None,
+                        ph,
+                        is_guard,
+                    );
+                    pose.pelvis_offset = pose.pelvis_offset.lerp(ov.pelvis_offset, 0.70);
+                    pose.pelvis_rot = pose.pelvis_rot.slerp(ov.pelvis_rot, 0.70);
+                    pose.spine01_rot = pose.spine01_rot.slerp(ov.spine01_rot, 0.85);
+                    pose.spine02_rot = pose.spine02_rot.slerp(ov.spine02_rot, 0.85);
+                    pose.spine03_rot = pose.spine03_rot.slerp(ov.spine03_rot, 0.85);
+                    pose.clavicle_l_z = ov.clavicle_l_z;
+                    pose.clavicle_r_z = ov.clavicle_r_z;
+                    pose.arm_l_rot = ov.arm_l_rot;
+                    pose.arm_r_rot = ov.arm_r_rot;
+                    pose.fore_l_rot = ov.fore_l_rot;
+                    pose.fore_r_rot = ov.fore_r_rot;
+                    pose.hand_l_rot = ov.hand_l_rot;
+                    pose.hand_r_rot = ov.hand_r_rot;
+                    pose.topknot_hair_x = ov.topknot_hair_x;
+                }
                 if let Some((sku_act, sku_prog, sku_env)) = active_sku {
                     // Wave-10 (`M118`) Per-SKU 72J upper-body kinematic blend (pelvis & legs untouched!).
                     let sp =
@@ -3441,6 +3782,11 @@ pub fn sync_chargen_v2_residents(
                 {
                     btf.rotation = Quat::from_rotation_x(pose.sash_x);
                 }
+                if let Some(e) = b.topknot_hair
+                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                {
+                    btf.rotation = Quat::from_rotation_x(pose.topknot_hair_x);
+                }
             }
         }
 
@@ -3505,6 +3851,23 @@ pub fn sync_chargen_v2_residents(
         };
 
         if facs_updated || new_component || arriving.contains(&root_ent) {
+            // Report-79 live `soma_weights` non-morphing wardrobe guard (`LWR-06`):
+            // detect whether this character wears any non-morphing modular robe mesh (tinted
+            // garment child lacking `MorphWeights`) and clamp body volume morphs safely!
+            let mut has_non_morphing_wardrobe = false;
+            let mut scan = vec![root_ent];
+            while let Some(desc) = scan.pop() {
+                if tinted_q.get(desc).is_ok_and(|(t, _)| t) && morph_q.get(desc).is_err() {
+                    has_non_morphing_wardrobe = true;
+                    break;
+                }
+                if let Ok(kids) = children_q.get(desc) {
+                    scan.extend(kids.iter());
+                }
+            }
+            let guarded_cmw =
+                guard_soma_weights_for_non_morphing_wardrobe(&cmw, has_non_morphing_wardrobe);
+
             let mut stack = vec![root_ent];
             while let Some(desc) = stack.pop() {
                 if let Ok((_, mut mw)) = morph_q.get_mut(desc) {
@@ -3512,7 +3875,7 @@ pub fn sync_chargen_v2_residents(
                     if slice.len() >= FACS_24_CHANNEL_COUNT {
                         apply_facs_24_to_morph_weights(&comp.facs_24, slice);
                     } else if slice.len() == CHARGEN_MORPH_TARGET_COUNT {
-                        let _ = apply_chargen_morph_weights(&cmw, slice);
+                        let _ = apply_chargen_morph_weights(&guarded_cmw, slice);
                     }
                 }
                 if let Ok(kids) = children_q.get(desc) {
@@ -5059,9 +5422,21 @@ mod tests {
             !world.entity(root).contains::<WorldAssetRoot>(),
             "promoted 72J NpcRoot with child WorldAssetRoot must not get a duplicate parent WorldAssetRoot"
         );
-        assert!(
-            !world.entity(robe_mesh).contains::<VisibilityRange>(),
-            "skinned 72J garment mesh must NOT carry GPU VisibilityRange Bayer dithering"
+        // Wave-12 (`M120`): Skinned 72J garment mesh carries far-only VisibilityRange
+        // (`start_margin == 0.0..0.0` => zero near-lens Bayer dithering; `end_margin == 110..145 m`).
+        let vr = world
+            .entity(robe_mesh)
+            .get::<VisibilityRange>()
+            .expect("skinned 72J garment mesh must carry far-only VisibilityRange");
+        assert_eq!(
+            vr.start_margin,
+            0.0..0.0,
+            "skinned 72J garment mesh must have zero near-lens Bayer dithering (start_margin == 0..0)"
+        );
+        assert_eq!(
+            vr.end_margin,
+            ACTOR_FAR_VIS_START_M..ACTOR_FAR_VIS_END_M,
+            "skinned 72J garment mesh must far-cull cleanly at 110..145 m"
         );
         assert!(
             world.entity(robe_mesh).contains::<CharGenWardrobeTinted>(),
@@ -5076,5 +5451,431 @@ mod tests {
             white_mat,
             "72J garment mesh must receive dyed Song PBR material instead of untinted white"
         );
+    }
+
+    #[test]
+    fn chargen_v2_243_extreme_somatotype_fit_stress_zero_inversion_and_safe_wardrobe_clearance() {
+        // Report 79 (`LWR-06`): exhaustively stress all 3^5 = 243 extreme somatotype corners
+        // (`[-127, 0, +127]^5`) mapped across stature, shoulder width, waist fullness, posture
+        // stoop, and age cohort!
+        let levels: [i8; 3] = [-127, 0, 127];
+        let base_dna =
+            derive_dna_for_regional_citizen(777, 0, 0, 0, LiveActivityGoal::WorkingCraft);
+        let mut tested = 0usize;
+
+        for &s_h in &levels {
+            for &s_sh in &levels {
+                for &s_w in &levels {
+                    for &s_st in &levels {
+                        for &s_age in &levels {
+                            let mut dna = base_dna;
+                            dna.height_mm = match s_h {
+                                -127 => 1_460,
+                                0 => 1_710,
+                                _ => 1_960,
+                            };
+                            dna.shoulder_bps = match s_sh {
+                                -127 => 8_200,
+                                0 => 10_200,
+                                _ => 12_200,
+                            };
+                            dna.waist_bps = match s_w {
+                                -127 => 8_000,
+                                0 => 10_250,
+                                _ => 12_500,
+                            };
+                            dna.posture_stoop_bps = match s_st {
+                                -127 => -600,
+                                0 => 600,
+                                _ => 1_800,
+                            };
+                            dna.age_years = match s_age {
+                                -127 => 14,
+                                0 => 42,
+                                _ => 88,
+                            };
+
+                            // 1. Somatotype scale must stay strictly positive, finite, non-inverted.
+                            let scale = compute_somatotype_scale(&dna, Vec3::ONE);
+                            assert!(
+                                scale.is_finite()
+                                    && scale.x > 0.75
+                                    && scale.y > 0.75
+                                    && scale.z > 0.75
+                                    && scale.x < 1.45
+                                    && scale.y < 1.45
+                                    && scale.z < 1.45,
+                                "extreme ({s_h},{s_sh},{s_w},{s_st},{s_age}) scale out of bounds: {scale:?}"
+                            );
+
+                            // 2. Non-morphing wardrobe guard must zero poke-through body volume
+                            //    morphs while preserving live FACS facial channels untouched!
+                            let mut facs = Facs24Targets::default();
+                            facs.weights_bps[16] = 6_500; // jaw_open
+                            facs.weights_bps[17] = 5_000; // smile_l
+                            let raw_mw = CharGenMorphWeights::from_dna_and_facs(&dna, &facs);
+                            let guarded =
+                                guard_soma_weights_for_non_morphing_wardrobe(&raw_mw, true);
+                            assert!(guarded.is_finite_and_bounded());
+                            assert_eq!(guarded.weights[1], 0.0, "shoulder_broad must clamp to 0");
+                            assert_eq!(guarded.weights[2], 0.0, "waist_full must clamp to 0");
+                            assert!(guarded.weights[0] <= NON_MORPHING_WARDROBE_SOMA_CAP);
+                            assert!(guarded.weights[3] <= NON_MORPHING_WARDROBE_SOMA_CAP);
+                            assert!((guarded.weights[7] - raw_mw.weights[7]).abs() < 1e-6);
+
+                            // 3. Full 72J biomech + APose45 + 6-garment pose + stepped sole guard!
+                            let apose = APoseCalibration45::for_dna(&dna);
+                            let gait = Live72JGaitState::with_seed_and_load(dna.dna_hash, 0.35);
+                            let pose = eval_full_72j_biomech_pose(
+                                &apose,
+                                &dna,
+                                &gait,
+                                LiveActivityGoal::StreetPatrol,
+                                1.5,
+                            );
+                            assert!(
+                                pose.pelvis_offset.is_finite()
+                                    && pose.arm_l_rot.is_finite()
+                                    && pose.arm_r_rot.is_finite()
+                                    && pose.topknot_hair_x.is_finite()
+                            );
+                            let grounded =
+                                crate::actors::footing::resolve_plaza_grounded_y_from_sample(
+                                    0.0,
+                                    Some(0.0),
+                                );
+                            assert!(
+                                grounded
+                                    >= crate::actors::footing::STEPPED_COURTYARD_SOLE_GUARD_M
+                                        - 1e-6
+                            );
+                            let (min_sole_mm, max_pen_mm) =
+                                audit_dna_biomech_clearance(&dna, 1.3, 4);
+                            assert!(min_sole_mm >= 0.45, "sole sunk ({min_sole_mm} mm)");
+                            assert!(max_pen_mm <= 0.10, "capsule clip ({max_pen_mm} mm)");
+                            tested += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            tested, 243,
+            "must test all 3^5 = 243 extreme somatotype corners"
+        );
+    }
+
+    #[test]
+    fn w12_far_visibility_range_bed_only_recline_headgear_hide_and_shadow_cull() {
+        // 1. Far-only VisibilityRange invariant: zero near-lens Bayer stipple + 110..145 m far cull.
+        let vr = actor_far_visibility_range();
+        assert_eq!(vr.start_margin, 0.0..0.0);
+        assert_eq!(vr.end_margin, 110.0..145.0);
+        assert!(vr.use_aabb);
+
+        // 2. Bed-only SleepRestRecline gate prevents outdoor midnight floor-sleepers (`living_17.png`).
+        assert_eq!(
+            resolve_effective_72j_activity_goal(LiveActivityGoal::SleepingIndoors, false),
+            LiveActivityGoal::Commuting
+        );
+        assert_eq!(
+            resolve_effective_72j_activity_goal(LiveActivityGoal::InnLodging, false),
+            LiveActivityGoal::Commuting
+        );
+        assert_eq!(
+            resolve_effective_72j_activity_goal(LiveActivityGoal::SleepingIndoors, true),
+            LiveActivityGoal::SleepingIndoors
+        );
+        assert_eq!(
+            resolve_effective_72j_activity_goal(LiveActivityGoal::InnLodging, true),
+            LiveActivityGoal::InnLodging
+        );
+
+        // 3. Live ECS verification: outdoor `SleepingIndoors` commuter stays upright with visible hat;
+        //    snapped `InnBed` sleeper reclines & hides headgear; far (`> 140 m`) actor gets `NotShadowCaster`.
+        let mut world = World::new();
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = jianghu_sim::SimWorld::new(42, 64, 8, &content);
+        let res_idx = sim.life_sim.residents[0].agent_idx;
+        sim.life_sim.residents[0].goal = LiveActivityGoal::SleepingIndoors;
+        sim.life_sim.residents[0].target_venue = jianghu_sim::life_sim::TownVenue::HousingEast;
+        // Mid-commute outdoors (`wp_idx < wp_len`) behind Six Doors training dummy!
+        sim.life_sim.residents[0].wp_idx = 0;
+        sim.life_sim.residents[0].wp_len = 3;
+        sim.agents.set_agent_activity(
+            res_idx,
+            LiveActivityGoal::SleepingIndoors,
+            jianghu_sim::CarriedPropKind::None,
+        );
+        sim.player.x_mm = 20_490;
+        sim.player.z_mm = -11_550;
+        world.insert_resource(SimRes(sim));
+        world.insert_resource(Assets::<Mesh>::default());
+        let base_mat = {
+            let mut mats = Assets::<StandardMaterial>::default();
+            let h = mats.add(StandardMaterial::default());
+            world.insert_resource(mats);
+            h
+        };
+        world.insert_resource(Assets::<Image>::default());
+        world.insert_resource(CharGenV2Telemetry::default());
+        let dummy_scene = Handle::<WorldAsset>::default();
+        world.insert_resource(Song72JRigSceneHandle(dummy_scene.clone()));
+
+        let dna = derive_dna_for_regional_citizen(42, 0, 0, 0, LiveActivityGoal::SleepingIndoors);
+        let mut comp = ResidentDnaComponent::from_dna(dna, Vec3::ONE);
+        comp.wardrobe.headgear_id = 1; // BambooDouli accent guaranteed
+        let root = world
+            .spawn((
+                NpcRoot {
+                    idx: res_idx,
+                    is_wildling: false,
+                    base_scale: 1.0,
+                },
+                LiveSong72JRigSpawned,
+                comp,
+                Transform::from_xyz(18.6, 0.0, -14.2),
+                Visibility::Visible,
+            ))
+            .id();
+        let child_scene = world
+            .spawn((
+                ChildOf(root),
+                WorldAssetRoot(dummy_scene),
+                Transform::IDENTITY,
+            ))
+            .id();
+        let robe_mesh = world
+            .spawn((
+                ChildOf(child_scene),
+                Name::new("SongRobeOuter"),
+                MeshMaterial3d(base_mat),
+            ))
+            .id();
+        let pelvis = world
+            .spawn((
+                ChildOf(child_scene),
+                Name::new("Pelvis"),
+                Transform::from_xyz(0.0, 0.90, 0.0),
+            ))
+            .id();
+        let head = world
+            .spawn((ChildOf(child_scene), Name::new("Head"), Transform::IDENTITY))
+            .id();
+        let _ = head;
+
+        let mut sched = Schedule::default();
+        sched.add_systems(sync_chargen_v2_residents);
+        sched.run(&mut world);
+        sched.run(&mut world);
+
+        let pelvis_outdoor = world.get::<Transform>(pelvis).unwrap();
+        let (rx_out, _, _) = pelvis_outdoor.rotation.to_euler(EulerRot::XYZ);
+        assert!(
+            rx_out.abs() < 0.35,
+            "outdoor mid-commute SleepingIndoors resident must stay upright (not supine!), got pitch={rx_out:.3}"
+        );
+        let hg_ent = world
+            .get::<ResidentDnaComponent>(root)
+            .unwrap()
+            .headgear_entity
+            .expect("modular headgear accent must spawn");
+        assert_eq!(
+            *world.get::<Visibility>(hg_ent).unwrap(),
+            Visibility::Inherited,
+            "standing outdoor resident must keep headgear Visibility::Inherited so parent culling hides it"
+        );
+        assert!(
+            !world
+                .entity(robe_mesh)
+                .contains::<bevy::light::NotShadowCaster>(),
+            "near actor (<= 55 m) must cast shadows"
+        );
+
+        // Now complete arrival onto real `InnBed` (`wp_idx >= wp_len`) -> reclines & hides headgear!
+        {
+            let mut s = world.resource_mut::<SimRes>();
+            s.0.life_sim.residents[0].wp_idx = s.0.life_sim.residents[0].wp_len;
+        }
+        sched.run(&mut world);
+        let pelvis_bed = world.get::<Transform>(pelvis).unwrap();
+        let (rx_bed, _, _) = pelvis_bed.rotation.to_euler(EulerRot::XYZ);
+        assert!(
+            rx_bed < -1.10,
+            "arrived InnBed sleeper must recline supine (~-1.46 rad), got pitch={rx_bed:.3}"
+        );
+        assert_eq!(
+            *world.get::<Visibility>(hg_ent).unwrap(),
+            Visibility::Hidden,
+            "reclining InnBed sleeper must hide modular headgear accent"
+        );
+
+        // Move player 220 m down the Odyssey highway -> NotShadowCaster applied (`shadow_culled == true`)!
+        {
+            let mut s = world.resource_mut::<SimRes>();
+            s.0.player.z_mm = 220_000;
+        }
+        sched.run(&mut world);
+        assert!(
+            world
+                .get::<ResidentDnaComponent>(root)
+                .unwrap()
+                .shadow_culled,
+            "actor > 58 m from player must enable shadow_culled"
+        );
+        assert!(
+            world
+                .entity(robe_mesh)
+                .contains::<bevy::light::NotShadowCaster>(),
+            "actor > 58 m from player must carry NotShadowCaster on garment meshes"
+        );
+
+        // Verify child `Hm08NpcRig` entities (local `Transform::ZERO` under `NpcRoot` or
+        // `MountainTrialBossRoot`) resolve authoritative world XZ instead of world origin `(0, 0)`:
+        // (a) Tier-0 NPC child rig standing 2 m from a player at `(250 m, -180 m)`
+        // (b) Mountain Trial Grandmaster child rig (`sim_idx == usize::MAX`) at `(3400 m, 120 m, -1500 m)`
+        {
+            let mut s = world.resource_mut::<SimRes>();
+            s.0.player.x_mm = 250_000;
+            s.0.player.z_mm = -180_000;
+            s.0.agents.rel_x_mm[res_idx] = 252_000;
+            s.0.agents.rel_z_mm[res_idx] = -180_000;
+        }
+        let child_hm08_mat = world
+            .resource_mut::<Assets<StandardMaterial>>()
+            .add(StandardMaterial::default());
+        let child_hm08 = world
+            .spawn((
+                Hm08NpcRig {
+                    sim_idx: res_idx,
+                    archetype: 2,
+                    mood: 0,
+                    active_clip: 0,
+                    clip_time: 0.0,
+                    seed_phase: 0.0,
+                },
+                Transform::IDENTITY,
+                GlobalTransform::default(),
+                Visibility::Inherited,
+            ))
+            .id();
+        let child_hm08_mesh = world
+            .spawn((
+                ChildOf(child_hm08),
+                Name::new("SongRobeOuter"),
+                MeshMaterial3d(child_hm08_mat),
+            ))
+            .id();
+        sched.run(&mut world);
+        sched.run(&mut world);
+        assert!(
+            !world
+                .get::<ResidentDnaComponent>(child_hm08)
+                .unwrap()
+                .shadow_culled,
+            "child Hm08NpcRig 2 m from far player must NOT be falsely shadow-culled via local Transform::ZERO"
+        );
+        assert!(
+            !world
+                .entity(child_hm08_mesh)
+                .contains::<bevy::light::NotShadowCaster>(),
+            "child Hm08NpcRig 2 m from far player must keep shadows enabled"
+        );
+
+        // Mountain Trial Grandmaster (`sim_idx == usize::MAX`) at `(3400, 120, -1500)` via GlobalTransform
+        {
+            let mut s = world.resource_mut::<SimRes>();
+            s.0.player.x_mm = 3_403_000;
+            s.0.player.elevation_mm = 120_000;
+            s.0.player.z_mm = -1_500_000;
+        }
+        let boss_mat = world
+            .resource_mut::<Assets<StandardMaterial>>()
+            .add(StandardMaterial::default());
+        let boss_hm08 = world
+            .spawn((
+                Hm08NpcRig {
+                    sim_idx: usize::MAX,
+                    archetype: 4,
+                    mood: 2,
+                    active_clip: 0,
+                    clip_time: 0.0,
+                    seed_phase: 0.0,
+                },
+                Transform::IDENTITY,
+                GlobalTransform::from_xyz(3400.0, 120.0, -1500.0),
+                Visibility::Inherited,
+            ))
+            .id();
+        let boss_mesh = world
+            .spawn((
+                ChildOf(boss_hm08),
+                Name::new("SongRobeOuter"),
+                MeshMaterial3d(boss_mat),
+            ))
+            .id();
+        sched.run(&mut world);
+        sched.run(&mut world);
+        assert!(
+            !world
+                .get::<ResidentDnaComponent>(boss_hm08)
+                .unwrap()
+                .shadow_culled,
+            "MountainTrialBoss child Hm08NpcRig 3 m from player at (3400,-1500) must NOT be falsely shadow-culled"
+        );
+        assert!(
+            !world
+                .entity(boss_mesh)
+                .contains::<bevy::light::NotShadowCaster>(),
+            "MountainTrialBoss child Hm08NpcRig 3 m from player must cast shadows"
+        );
+    }
+
+    #[test]
+    fn w13_styled_material_cache_quantizes_4level_srgb_and_5pct_roughness() {
+        let mut materials = Assets::<StandardMaterial>::default();
+        let base_h = materials.add(StandardMaterial::default());
+        let orig_id = base_h.id();
+        let mut cache = StyledMaterialCache::default();
+
+        // Two nearly identical DNA tints within the same 4-level sRGB bin (`128..131`) & 5%
+        // roughness bin (`0.79..0.81 -> bin 16`) MUST share a single deduplicated handle!
+        let m1 = StandardMaterial {
+            base_color: Color::srgb_u8(128, 96, 64),
+            perceptual_roughness: 0.79,
+            metallic: 0.0,
+            reflectance: 0.20,
+            ..default()
+        };
+        let m2 = StandardMaterial {
+            base_color: Color::srgb_u8(131, 99, 67),
+            perceptual_roughness: 0.81,
+            metallic: 0.01,
+            reflectance: 0.21,
+            ..default()
+        };
+        // A visually distinct Song dye (`indigo` vs `ochre`) MUST receive a separate handle!
+        let m3 = StandardMaterial {
+            base_color: Color::srgb_u8(48, 76, 118),
+            perceptual_roughness: 0.80,
+            metallic: 0.0,
+            reflectance: 0.20,
+            ..default()
+        };
+        let h1 = cache_or_insert_styled_material(&mut cache, &mut materials, orig_id, m1);
+        let h2 = cache_or_insert_styled_material(&mut cache, &mut materials, orig_id, m2);
+        let h3 = cache_or_insert_styled_material(&mut cache, &mut materials, orig_id, m3);
+
+        assert_eq!(
+            h1.id(),
+            h2.id(),
+            "nearby DNA jitter within 4-level sRGB + 5% roughness bin must deduplicate"
+        );
+        assert_ne!(
+            h1.id(),
+            h3.id(),
+            "distinct Song mineral pigment hues must remain separate handles"
+        );
+        assert_eq!(cache.len(), 2);
     }
 }

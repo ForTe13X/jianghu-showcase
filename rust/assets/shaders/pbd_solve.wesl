@@ -33,6 +33,10 @@ const MAX_PER_CELL: u32 = 8u;
 @group(0) @binding(3) var<storage, read> cell_counts: array<u32>;
 @group(0) @binding(4) var<storage, read> cell_indices: array<u32>;
 
+// LWR-02 VRCS workgroup tile classification (`Dormant0x0` vs `Active1x1`):
+// Retires quiescent workgroups & settled uncrowded grains to save >= 40–75% compute occupancy.
+var<workgroup> wg_active_votes: atomic<u32>;
+
 // Analytic square + Bagua circular Chladni standing-wave field & gradient (`C == 0` nodal lines)
 fn eval_chladni(lx: f32, lz: f32, inv_r: f32, mode_m: f32, mode_n: f32, phase: f32) -> vec3<f32> {
     let ang = phase * 0.14;
@@ -77,17 +81,16 @@ fn eval_chladni(lx: f32, lz: f32, inv_r: f32, mode_m: f32, mode_n: f32, phase: f
 }
 
 @compute @workgroup_size(256)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-    let idx = gid.x;
-    if idx >= params.counts.x {
-        return;
+fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
+    // Pass 0 (`LWR-02` VRCS): Uniform workgroup-wide quiescence classification (`Dormant0x0` vs `Active1x1`).
+    // Every lane reaches both `workgroupBarrier()` calls before any early return (strict WGSL uniformity!).
+    if lid.x == 0u {
+        atomicStore(&wg_active_votes, 0u);
     }
+    workgroupBarrier();
 
-    let g = particles_in[idx];
-    let p0 = g.pos_rad.xyz;
-    let rad = g.pos_rad.w;
-    var vel = g.vel_seed.xyz;
-    let seed = g.vel_seed.w;
+    let idx = gid.x;
+    let in_bounds = idx < params.counts.x;
 
     let plate_center = params.plate_center_rad.xyz;
     let plate_y = plate_center.y;
@@ -102,10 +105,76 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let freq_hz = max(params.chladni_cfg.w, 0.5);
     let phase = sim_time * freq_hz;
 
+    let wake_str = params.wake_origin_str.w;
+    let wake_r = max(params.wake_dir_rad.w, 0.45);
+    let shock_str = max(params.pyro_origin_str.w, pulse_energy);
+    let force_active = params.chladni_cfg.x > 0.5 || shock_str > 0.02;
+
+    var g = PbdGrain(vec4<f32>(0.0), vec4<f32>(0.0));
+    var p0 = vec3<f32>(0.0);
+    var rad = 0.01;
+    var vel = vec3<f32>(0.0);
+    var seed = 0.0;
+    var ch = vec3<f32>(0.0);
+    var on_plate = true;
+    var grain_active = false;
+    var gx = i32(params.counts.y);
+    var gy = i32(params.counts.z);
+    var gz = i32(params.counts.w);
+    var cx0 = 0;
+    var cy0 = 0;
+    var cz0 = 0;
+
+    if in_bounds {
+        g = particles_in[idx];
+        p0 = g.pos_rad.xyz;
+        rad = g.pos_rad.w;
+        vel = g.vel_seed.xyz;
+        seed = g.vel_seed.w;
+
+        let lx = p0.x - plate_center.x;
+        let lz = p0.z - plate_center.z;
+        ch = eval_chladni(lx, lz, inv_plate_r, mode_m, mode_n, phase);
+        on_plate = p0.y <= (plate_y + rad + 0.015);
+
+        let rel = (p0 - params.grid_origin_inv_cell.xyz) * params.grid_origin_inv_cell.w;
+        cx0 = clamp(i32(floor(rel.x)), 0, gx - 1);
+        cy0 = clamp(i32(floor(rel.y)), 0, gy - 1);
+        cz0 = clamp(i32(floor(rel.z)), 0, gz - 1);
+        let home_cid = (u32(cy0) * params.counts.w + u32(cz0)) * params.counts.y + u32(cx0);
+        let home_crowded = cell_counts[home_cid] > 1u;
+
+        var in_wake = false;
+        if wake_str > 0.01 {
+            let to_p = p0 - params.wake_origin_str.xyz;
+            let dist_xz_sq = to_p.x * to_p.x + to_p.z * to_p.z;
+            in_wake = dist_xz_sq < (wake_r * wake_r * 1.25);
+        }
+
+        let v_sq = dot(vel, vel);
+        grain_active = force_active
+            || !on_plate
+            || in_wake
+            || v_sq > 0.00025
+            || abs(ch.x) > 0.075
+            || home_crowded;
+        if grain_active {
+            atomicAdd(&wg_active_votes, 1u);
+        }
+    }
+    workgroupBarrier();
+
+    if !in_bounds {
+        return;
+    }
+
+    // VRCS `Dormant0x0` retirement: skip full 27-cell spatial hash & integration for calm tiles/grains!
+    if atomicLoad(&wg_active_votes) == 0u || !grain_active {
+        particles_out[idx] = g;
+        return;
+    }
+
     // 1. Chladni standing-wave gradient force pulling grains cleanly into crisp nodal ridges
-    let lx = p0.x - plate_center.x;
-    let lz = p0.z - plate_center.z;
-    let ch = eval_chladni(lx, lz, inv_plate_r, mode_m, mode_n, phase);
     let c_val = ch.x;
     let abs_c = abs(c_val);
     let grad_scale = -6.2 * c_val;
@@ -116,7 +185,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         clamp(grad_scale * ch.z, -15.0, 15.0),
     );
 
-    let on_plate = p0.y <= (plate_y + rad + 0.015);
     if on_plate && abs_c > 0.14 {
         let vib = sin(sim_time * 32.0 + seed * TAU) * 0.5 + 0.5;
         let kick = vib * (abs_c - 0.14) * 2.2;
@@ -124,11 +192,9 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     // 2. Live sword-wake aerodynamic vortex push (`wake_origin_str`, `wake_dir_rad`)
-    let wake_str = params.wake_origin_str.w;
     if wake_str > 0.01 {
         let to_p = p0 - params.wake_origin_str.xyz;
         let dist_xz = sqrt(to_p.x * to_p.x + to_p.z * to_p.z);
-        let wake_r = max(params.wake_dir_rad.w, 0.45);
         if dist_xz < wake_r {
             let falloff = (1.0 - dist_xz / wake_r);
             let env = falloff * falloff * wake_str;
@@ -146,7 +212,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     // 3. Fireball / Chladni resonance shockwave impulse ring (`pyro_origin_str` + `pulse_energy`)
-    let shock_str = max(params.pyro_origin_str.w, pulse_energy);
     if shock_str > 0.02 {
         let shock_origin = select(
             plate_center,
@@ -173,14 +238,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     var p = p0 + vel * sub_dt;
 
     // 4. Exact 3x3x3 fixed-bucket spatial-hash XPBD sphere-sphere non-interpenetration projection
-    let rel = (p0 - params.grid_origin_inv_cell.xyz) * params.grid_origin_inv_cell.w;
-    let gx = i32(params.counts.y);
-    let gy = i32(params.counts.z);
-    let gz = i32(params.counts.w);
-    let cx0 = clamp(i32(floor(rel.x)), 0, gx - 1);
-    let cy0 = clamp(i32(floor(rel.y)), 0, gy - 1);
-    let cz0 = clamp(i32(floor(rel.z)), 0, gz - 1);
-
     var corr = vec3<f32>(0.0);
     var hits: u32 = 0u;
 

@@ -20,7 +20,7 @@
     },
     {
       "file": "m90_song_celadon_banquet_tureen.glb",
-      "bytes": 1595360,
+      "bytes": 1595268,
       "triangles": 3552,
       "has_tangents": true,
       "y_min": 0.0,
@@ -30,7 +30,7 @@
         0.928
       ],
       "description": "Imperial Ru-Ware Sky-Blue Celadon Lotus Banquet Tureen & Lacquered Tasting Table",
-      "elapsed_s": 9.09
+      "elapsed_s": 6.14
     }
   ]
 }

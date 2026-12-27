@@ -16,8 +16,11 @@ import bevy_pbr::render::{
 };
 
 @if(PREPASS_PIPELINE)
-import bevy_pbr::prepass::io as prepass_io;
-@else
+import bevy_pbr::{
+    prepass::io as prepass_io,
+    render::pbr_prepass_functions,
+};
+@if(!PREPASS_PIPELINE)
 import bevy_pbr::render::{
     forward_io::{Vertex, VertexOutput, FragmentOutput, decompress_vertex},
     mesh_view_bindings::lights,
@@ -118,12 +121,11 @@ fn blackbody_wuxia(temp: f32) -> vec3<f32> {
 }
 
 // Deterministic local-space WPO evaluated identically in Forward, DepthPrepass, NormalPrepass,
-// and ShadowMap passes (zero dependence on `vertex.normal` which is stripped in depth-only prepass).
-fn eval_wuxia_wpo(local_pos: vec3<f32>, uv: vec2<f32>) -> WpoResult {
+// MotionVectorPrepass (at `t_prev = t - 1/60`), and ShadowMap passes (zero dependence on `vertex.normal`).
+fn eval_wuxia_wpo_at(local_pos: vec3<f32>, uv: vec2<f32>, t: f32) -> WpoResult {
     let freq = fx.wpo_params.x;
     let spd = fx.wpo_params.y;
     let amp = fx.wpo_params.z;
-    let t = fx.wpo_params.w;
     let mode = fx.mask_params.y;
 
     if amp <= 1e-5 {
@@ -176,6 +178,10 @@ fn eval_wuxia_wpo(local_pos: vec3<f32>, uv: vec2<f32>) -> WpoResult {
     return WpoResult(displaced, n_perturb);
 }
 
+fn eval_wuxia_wpo(local_pos: vec3<f32>, uv: vec2<f32>) -> WpoResult {
+    return eval_wuxia_wpo_at(local_pos, uv, fx.wpo_params.w);
+}
+
 @if(PREPASS_PIPELINE)
 @vertex
 fn vertex(vertex_no_morph: prepass_io::Vertex) -> prepass_io::VertexOutput {
@@ -215,7 +221,13 @@ fn vertex(vertex_no_morph: prepass_io::Vertex) -> prepass_io::VertexOutput {
     );
 }
 @if(MOTION_VECTOR_PREPASS) {
-    out.previous_world_position = out.world_position;
+    let prev_model = mesh_functions::get_previous_world_from_local(vertex_no_morph.instance_index);
+    let prev_t = max(fx.wpo_params.w - (1.0 / 60.0), 0.0);
+    let prev_wpo = eval_wuxia_wpo_at(vertex.position, uv_a, prev_t);
+    out.previous_world_position = mesh_functions::mesh_position_local_to_world(
+        prev_model,
+        vec4<f32>(prev_wpo.pos, 1.0),
+    );
 }
 @if(VERTEX_OUTPUT_INSTANCE_INDEX)
     out.instance_index = vertex_no_morph.instance_index;
@@ -383,7 +395,10 @@ fn fragment(in: prepass_io::VertexOutput, @builtin(front_facing) is_front: bool)
     out.normal = vec4<f32>(facing_n * 0.5 + vec3<f32>(0.5), 1.0);
 }
 @if(MOTION_VECTOR_PREPASS) {
-    out.motion_vector = vec2<f32>(0.0, 0.0);
+    out.motion_vector = pbr_prepass_functions::calculate_motion_vector(
+        in.world_position,
+        in.previous_world_position,
+    );
 }
 @if(UNCLIPPED_DEPTH_ORTHO_EMULATION) {
     out.frag_depth = in.unclipped_depth;
@@ -487,10 +502,21 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let sky_reflect = mix(vec3<f32>(0.03, 0.10, 0.20), vec3<f32>(0.76, 0.90, 1.02), fresnel);
         let foam_tint = vec3<f32>(0.94, 1.00, 1.06);
 
+        // Diegetic forged-steel specular highlight cue riding the razor leading edge at strike apex
+        // (natural cold metallic sheen supporting U5 zero-parry-glint readability — zero yellow UI!).
+        let apex_env = smoothstep(0.68, 0.94, uv.y)
+            * smoothstep(0.46, 0.92, sin(clamp(uv.x, 0.0, 1.0) * 3.14159265));
+        let steel_glint = (pow(max(dot(n_water, half_v), 0.0), 140.0) * 1.45
+            + pow(rdotl, 42.0) * 0.65
+            + fresnel * 0.42)
+            * apex_env
+            * max(fx.water_cfg.x, 0.35);
+
         let water_body = mix(deep_indigo_jade, shallow_teal, clamp(0.16 + 0.58 * ms.detail + 0.26 * uv.y, 0.0, 1.0));
         let lit_water = mix(water_body, sky_reflect, fresnel * 0.54)
             + caustic_rgb * vec3<f32>(0.42, 0.88, 1.10) * 0.72
-            + vec3<f32>(1.04, 1.08, 1.15) * spec_dot * 0.82;
+            + vec3<f32>(1.04, 1.08, 1.15) * spec_dot * 0.82
+            + vec3<f32>(1.28, 1.42, 1.56) * steel_glint * 0.52;
         let with_foam = mix(lit_water, foam_tint, clamp(foam_tendril * 0.85, 0.0, 0.86));
 
         // Frame the crisp curling water ribbon with a 1.8 px dark sumi-ink (`泼墨`) calligraphy border

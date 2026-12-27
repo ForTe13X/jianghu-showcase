@@ -179,11 +179,18 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     );
     let curl_detail = mix(flow_s0.b, flow_s1.b, frac);
 
-    // Smooth circular safety feather + crisp sculpted volumetric cloud edge (no fuzzy cotton-candy halo)
+    // Curl-warped organic radial feather eliminates circular disc rims on WaterMist/FrostVapor
+    // while keeping sculpted billowing silhouettes on Pyro & InkDust volumes!
     let centered = (uv - vec2<f32>(0.5, 0.5)) * 2.0;
-    let radial_feather = 1.0 - smoothstep(0.78, 0.99, length(centered));
+    let r_warped = length(centered) + (curl_detail - 0.5) * 0.24;
+    let is_cool_env = step(pyro.emissive_cfg.r + 0.05, pyro.emissive_cfg.b);
+    let soft_radial = 1.0 - smoothstep(0.30, 0.88, r_warped);
+    let pyro_radial = 1.0 - smoothstep(0.54, 0.95, r_warped);
+    let radial_feather = mix(pyro_radial, soft_radial * soft_radial, is_cool_env);
     let life_fade = clamp(1.0 - pyro.volume_cfg.z, 0.0, 1.0);
-    let sculpted_alpha = smoothstep(0.10, 0.44, lm_pos.a * (0.84 + 0.32 * curl_detail));
+    let alpha_lo = mix(0.10, 0.16, is_cool_env);
+    let alpha_hi = mix(0.44, 0.54, is_cool_env);
+    let sculpted_alpha = smoothstep(alpha_lo, alpha_hi, lm_pos.a * (0.82 + 0.34 * curl_detail));
 
     // 2. Soft-particle DepthPrepass intersection fade (`song_volumetric_shaft.wesl:62` exact view-Z sign)
     var depth_fade = 1.0;
@@ -256,20 +263,28 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     let smoke_albedo = pyro.smoke_tint.rgb * (0.64 + 0.56 * curl_detail);
     let smoke_lit = smoke_albedo * (sun_rgb * sun_sculpt + sky_hemi + local_lit);
 
-    // 5. Strictly Localized Incandescent Blackbody Core (`lm_neg.a`):
-    //    Outer ~65-70% of smoke plume stays pure 6-way lit dark billowing smoke (`core_mask == 0.0`);
-    //    only the hottest deep inner crevices (`temp_raw > 0.44`) erupt with saturated crimson -> molten amber!
+    // 5. Strictly Localized Incandescent Core (`lm_neg.a`):
+    //    - Pyro Burst (`emissive_cfg.r >= emissive_cfg.b`): blackbody soot-crimson -> amber -> white-gold
+    //    - Water Mist / Frost Vapor (`emissive_cfg.b > emissive_cfg.r + 0.05`): cool translucent glacial/jade core
+    //    - Sumi-Ink / Dust Plume (`emissive_cfg.a == 0.0`): zero emission (pure 6-way sculpted relief!)
     let temp_raw = clamp(lm_neg.a * (0.70 + 0.46 * curl_detail), 0.0, 1.0);
     let core_mask = smoothstep(0.44, 0.78, temp_raw);
     let core_temp = pow(max(core_mask, 1e-4), max(pyro.volume_cfg.y * 0.65, 1.15));
-    let flame_emit = blackbody_pyro_volumetric(core_temp)
-        * core_mask
-        * pyro.emissive_cfg.rgb
-        * pyro.emissive_cfg.a;
+    let is_cool = step(pyro.emissive_cfg.r + 0.05, pyro.emissive_cfg.b);
+    let warm_core = blackbody_pyro_volumetric(core_temp) * pyro.emissive_cfg.rgb;
+    let cool_core = pyro.emissive_cfg.rgb * (0.42 + 0.85 * core_temp);
+    let flame_emit = mix(warm_core, cool_core, is_cool) * core_mask * pyro.emissive_cfg.a;
 
-    // Deep crimson subsurface fire scatter warms ONLY shadowed smoke crevices bordering the hot core
+    // Subsurface volume scatter warms shadowed crevices cleanly using the active elemental tint
+    // (crimson for Pyro Burst, cool glacial cyan for Frost Vapor, subtle jade for Water Mist, 0 for Ink/Dust)
     let scatter_mask = smoothstep(0.30, 0.68, temp_raw) * (1.0 - sun_6way * 0.48);
-    let internal_scatter = vec3<f32>(0.92, 0.16, 0.018) * scatter_mask * (0.35 + 0.65 * lm_neg.b) * 0.48;
+    let scatter_weight = clamp(pyro.emissive_cfg.a, 0.0, 1.0);
+    let scatter_tint = mix(
+        vec3<f32>(0.92, 0.16, 0.018) * pyro.emissive_cfg.rgb,
+        pyro.emissive_cfg.rgb * vec3<f32>(0.22, 0.48, 0.72),
+        is_cool,
+    );
+    let internal_scatter = scatter_tint * scatter_mask * (0.35 + 0.65 * lm_neg.b) * 0.48 * scatter_weight;
 
     let combined_hdr = lake_return(smoke_lit + internal_scatter + flame_emit, 0.50, 1.32);
 

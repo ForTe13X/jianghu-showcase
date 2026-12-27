@@ -261,6 +261,8 @@ pub struct ShowcaseDirector {
     living_day_detour_sign: i8,
     living_day_visited_venues: Vec<&'static str>,
     living_day_kf_next: usize,
+    /// Track 2 optional `qa/burst_*/*.png` frame relative path emitted by showcases (e.g. `SotaCombatVfx`).
+    pub pending_burst_relpath: Option<String>,
     /// M51 Tier 2 Live GPU-Rendered Autonomous Visual Patrol bot cohort (5 personas).
     pub m51_bots: [AutonomousPlayerBot; 5],
     /// M55 Live Mountain Pilgrim Climber bot driving authentic Huashan & Emei stair ascents.
@@ -547,6 +549,7 @@ impl ShowcaseDirector {
             living_day_detour_sign: 1,
             living_day_visited_venues: Vec::new(),
             living_day_kf_next: 0,
+            pending_burst_relpath: None,
             m51_bots: [
                 AutonomousPlayerBot::new(PlaytestPersona::ExplorerParkourist, 5101),
                 AutonomousPlayerBot::new(PlaytestPersona::CombatMenpaiFuzzer, 5102),
@@ -566,6 +569,7 @@ impl ShowcaseDirector {
         self.pinned_horizon_override = None;
         self.exact_substeps_override = None;
         self.max_frame_disp_mm_override = None;
+        self.pending_burst_relpath = None;
         let step = match self.kind {
             ShowcaseKind::CombatAndWorld => eval_combat_showcase(frame, world),
             ShowcaseKind::CrowdLodOverview => eval_crowd_showcase(frame),
@@ -702,7 +706,7 @@ impl ShowcaseDirector {
             }
             ShowcaseKind::HorizonOdyssey => self.eval_horizon_odyssey(frame, world),
             ShowcaseKind::LivingDayEcosystem => self.eval_living_day_ecosystem(frame, world),
-            ShowcaseKind::SotaCombatVfx => self.eval_sota_combat_vfx_stub(frame, world),
+            ShowcaseKind::SotaCombatVfx => self.eval_sota_combat_vfx(frame, world),
         };
         self.current_caption = step.caption;
         self.target_zoom = step.target_zoom;
@@ -17288,37 +17292,280 @@ impl ShowcaseDirector {
         }
     }
 
-    /// Wave U1 graduation stub for `--showcase-sota-combat-vfx` (populated in Waves U2–U4 with
-    /// full Layer-A melee physics, 8-pose animation/ragdoll, and WESL VFX/PBD graduation).
-    fn eval_sota_combat_vfx_stub(&mut self, frame: u32, world: &SimWorld) -> ShowcaseStep {
-        let mut intent = PlayerIntent::default();
-        let (mx, mz) = steer_to(world, -1_200, 6_000);
-        let (ax, az) = aim_at(world, 2_200, 5_600);
-        intent.move_x = mx;
-        intent.move_z = mz;
-        intent.aim_x = ax;
-        intent.aim_z = az;
-        intent.select_page_and_slot = Some((0, ((frame / 120) % 3) as u8));
-        intent.trigger_held = (frame % 60) >= 18 && (frame % 60) < 34;
+    /// Track 2 Waves `U2 + U3 + U4` Flagship Production Showcase (`--showcase-sota-combat-vfx`,
+    /// `600` frames @ `60 fps` = `10.0 s`, `16` keyframes `sota_vfx_00..15.png` + `qa/burst_00`
+    /// static + `qa/burst_01` gentle moving dolly) exercising live 6-weapon AVBD duels, 192-prop
+    /// destruction, `AnimationMask` + 72J + BVH footing + OGC wet/dry robe cloth, Masked WPO +
+    /// 6-way Pyro + 2-draw POM + Vector-Heat + RBD VAT + fog-free enclosed interiors (`LWR-03`) +
+    /// `32 B` AdaptiveLightTree (`LWR-04`) + 3D OBVHS acoustics (`LWR-01`) + opt-in VRCS GPU PBD.
+    fn eval_sota_combat_vfx(&mut self, frame: u32, world: &SimWorld) -> ShowcaseStep {
+        // Clean unobstructed 16:9 presentation (zero HUD clutter or letterbox cropping).
+        self.cinema_override = Some(CinemaScopeState {
+            active: false,
+            hud_clean: true,
+            dof_focal_override: None,
+            title_card: None,
+        });
 
-        let keyframe_name = (frame % 37 == 12 && frame / 37 < 16)
-            .then(|| format!("sota_vfx_{:02}.png", frame / 37));
-        let caption = match frame {
-            0..150 => "演武一 · 物理剑术交锋 · Physics Blade Bind & Guard",
-            150..300 => "演武二 · 截剑与水墨波峰 · Zwerchhau & Masked WPO Slash",
-            300..450 => "演武三 · 烈焰裂地与破阵 · Pyro 6-Way & POM Fissure",
-            _ => "演武四 · 八卦沙阵与终势 · Chladni PBD & Martial Finale",
+        let mut intent = PlayerIntent {
+            set_weather: Some(0), // Crisp sunlit Northern Song afternoon (`ADV-02` clean)
+            ..Default::default()
         };
+
+        let mut teleport_mm = None;
+        let mut teleport_floor = None;
+        let lock_on_target;
+        // Low-angle crisp golden Song sunlight casting strong street shadows behind Hero.
+        let time_of_day = 0.21_f32;
+
+        // 16 evenly spaced keyframes (`sota_vfx_00..15.png`) matching 4x4 contact sheet.
+        const SOTA_KEYFRAMES: &[(u32, u8)] = &[
+            (12, 0),
+            (44, 1),
+            (82, 2),
+            (120, 3),
+            (158, 4),
+            (196, 5),
+            (234, 6),
+            (272, 7),
+            (312, 8),
+            (350, 9),
+            (388, 10),
+            (426, 11),
+            (464, 12),
+            (504, 13),
+            (544, 14),
+            (584, 15),
+        ];
+        let keyframe_name = SOTA_KEYFRAMES
+            .iter()
+            .find_map(|&(f, idx)| (f == frame).then(|| format!("sota_vfx_{idx:02}.png")));
+
+        // Static (`qa/burst_00`) and smooth optical-axis moving (`qa/burst_01`) 3-frame bursts
+        // with explicit frame indices so `sota_visual_critic.py --strict-advanced --burst-dir`
+        // aligns camera deltas automatically.
+        self.pending_burst_relpath = match frame {
+            34..=36 => Some(format!("qa/burst_00/frame_{frame:04}.png")),
+            254..=256 => Some(format!("qa/burst_01/frame_{frame:04}.png")),
+            _ => None,
+        };
+
+        let hx = world.player.x_mm as f32 * 0.001;
+        let hy = world.player.elevation_mm as f32 * 0.001;
+        let hz = world.player.z_mm as f32 * 0.001;
+        let hero_busy = world.player.action_ticks > 0 || world.deck.charging;
+        let safe_steer = |tx: i32, tz: i32, allow_move: bool| -> (i16, i16) {
+            if !allow_move || hero_busy {
+                return (0, 0);
+            }
+            let dx = f64::from(tx - world.player.x_mm);
+            let dz = f64::from(tz - world.player.z_mm);
+            if dx.hypot(dz) < 1_200.0 {
+                (0, 0)
+            } else {
+                steer_to(world, tx, tz)
+            }
+        };
+
+        let (caption, archviz_pose) = if frame < 150 {
+            // Beat 0 (`0..150`): Sunlit Qinghe Courtyard / Street before `清河酒楼` — Center Guard,
+            // static `qa/burst_00` (`34..36`), Zwerchhau / Chan-Tou compound strikes, & Masked WPO Water Slash.
+            if frame == 0 {
+                teleport_mm = Some((-2_200, 6_800));
+                teleport_floor = Some(0);
+            }
+            let (ax, az) = aim_at(world, 600, 6_200);
+            intent.aim_x = ax;
+            intent.aim_z = az;
+            intent.freeform_guard_stance = Some(if frame < 52 { 0 } else { 1 });
+            if frame == 64 || frame == 110 {
+                intent.freeform_compound_strike = Some(if frame == 64 { 1 } else { 2 });
+            }
+            intent.select_page_and_slot = Some((0, 0));
+            intent.trigger_held = (56..72).contains(&frame) || (104..122).contains(&frame);
+            let allow_move =
+                frame >= 48 && !intent.trigger_held && intent.freeform_compound_strike.is_none();
+            let (mx, mz) = safe_steer(0, 6_400, allow_move);
+            intent.move_x = mx;
+            intent.move_z = mz;
+            lock_on_target = frame >= 52;
+
+            // Hold camera 100.000% static across `frames 0..=46` enclosing `sota_vfx_00`,
+            // `qa/burst_00` (`34..36`), and `sota_vfx_01` at heroic eye-level `y = 1.98` framing
+            // sunlit Song eaves/lanterns/distant peaks and Hero's upper torso at exact `(960, 540)`.
+            let pose = if frame <= 46 {
+                ArchVizPose {
+                    eye_pos: [-5.35, 1.98, 10.25],
+                    look_target: [-2.20, 1.40, 6.80],
+                    fov_deg: 46.0,
+                }
+            } else {
+                ArchVizPose {
+                    eye_pos: [hx - 3.05, hy + 1.98, hz + 3.35],
+                    look_target: [hx, hy + 1.38, hz],
+                    fov_deg: 46.0,
+                }
+            };
+            (
+                "演武一 · 清河街巷物理剑术 · Physics Blade Bind & Masked WPO Slash",
+                Some(pose),
+            )
+        } else if frame < 300 {
+            // Beat 1 (`150..300`): Compound Qiang/Tiegon Clashes + 6-Way Optical-Flow Pyro +
+            // 2-Draw Instanced POM Fissures + Vector-Heat Crawling Arcs + moving `qa/burst_01`.
+            let (ax, az) = aim_at(world, 1_800, 5_200);
+            intent.aim_x = ax;
+            intent.aim_z = az;
+            intent.freeform_guard_stance = Some(6);
+            if frame == 168 || frame == 216 {
+                intent.freeform_compound_strike = Some(if frame == 168 { 3 } else { 4 });
+            } else if frame == 268 {
+                intent.freeform_compound_strike = Some(2);
+            }
+            if frame == 230 {
+                intent.freeform_shove_pressed = true;
+            }
+            let slot = if frame < 210 {
+                1
+            } else if frame < 264 {
+                2
+            } else {
+                0
+            };
+            intent.select_page_and_slot = Some((0, slot));
+            intent.trigger_held = (162..180).contains(&frame)
+                || (212..228).contains(&frame)
+                || (264..268).contains(&frame);
+            let allow_move = !(248..=262).contains(&frame)
+                && !intent.trigger_held
+                && intent.freeform_compound_strike.is_none()
+                && !intent.freeform_shove_pressed;
+            let (mx, mz) = safe_steer(1_000, 5_600, allow_move);
+            intent.move_x = mx;
+            intent.move_z = mz;
+            lock_on_target = true;
+
+            // `frames 248..=262` enclosing `qa/burst_01` (`254..=256`): lifted optical-axis
+            // architectural crane dolly (`move_m == 0.210 m/tick`, `rot_deg == 0.000°`) framing
+            // distant Song green mountains & pagoda skyline cleanly above roof strips (`<= 1.2%`).
+            let burst1_look = bevy::prelude::Vec3::new(2.4, 15.6, 1.2);
+            let burst1_eye_base = bevy::prelude::Vec3::new(-9.2, 8.2, 13.8);
+            let burst1_vec = burst1_eye_base - burst1_look;
+            let burst1_base_dist = burst1_vec.length();
+            let burst1_ray = burst1_vec / burst1_base_dist;
+            let pose = if (248..=262).contains(&frame) {
+                let d = burst1_base_dist - (frame - 248) as f32 * 0.210;
+                let e = burst1_look + burst1_ray * d;
+                ArchVizPose {
+                    eye_pos: e.to_array(),
+                    look_target: burst1_look.to_array(),
+                    fov_deg: 46.0,
+                }
+            } else {
+                let u = ((frame - 150) as f32 / 150.0).clamp(0.0, 1.0);
+                let (x_shift, eye_y, look_target) = if frame >= 264 {
+                    (0.37, hy + 1.98, [hx, hy + 1.40, hz])
+                } else {
+                    (0.0, hy + 2.48, [hx + 0.12, hy + 1.24, hz])
+                };
+                ArchVizPose {
+                    eye_pos: [hx - 3.10 + u * 0.90 + x_shift, eye_y, hz + 3.35 - u * 0.30],
+                    look_target,
+                    fov_deg: 46.0,
+                }
+            };
+            (
+                "演武二 · 六向体积焰与裂地视差 · 6-Way Pyro, POM Fissures & Vector-Heat Arcs",
+                Some(pose),
+            )
+        } else if frame < 450 {
+            // Beat 2 (`300..450`): Enclosed `清河酒楼 1F 大堂` Fog-Free Interior Shadow Clash
+            // (`LWR-03` + `LWR-04` AdaptiveLightTree + `LWR-01` 3D OBVHS Room Reverb + RBD VAT +
+            // 64k Qi-dust VRCS floor plate!). Looking NE across Hero onto the open sunlit entrance,
+            // staircase, `大江东去` calligraphy scroll, lattice windows & timber rafters.
+            if frame == 300 {
+                teleport_mm = Some((-3_800, -4_800));
+                teleport_floor = Some(0);
+            }
+            let (ax, az) = aim_at(world, -2_600, -5_600);
+            intent.aim_x = ax;
+            intent.aim_z = az;
+            intent.freeform_guard_stance = Some(4);
+            if matches!(frame, 308 | 346 | 384 | 421) {
+                intent.freeform_compound_strike = Some(if frame < 360 { 5 } else { 6 });
+            }
+            intent.select_page_and_slot = Some(if (372..408).contains(&frame) {
+                (1, 2)
+            } else {
+                (0, 0)
+            });
+            intent.trigger_held = (304..309).contains(&frame)
+                || (340..346).contains(&frame)
+                || (380..384).contains(&frame)
+                || (416..421).contains(&frame);
+            let allow_move =
+                frame > 304 && !intent.trigger_held && intent.freeform_compound_strike.is_none();
+            let (mx, mz) = safe_steer(-3_700, -5_000, allow_move);
+            intent.move_x = mx;
+            intent.move_z = mz;
+            lock_on_target = true;
+            let u = ((frame - 300) as f32 / 150.0).clamp(0.0, 1.0);
+            (
+                "演武三 · 清河酒楼无雾暗影室内战 · Fog-Free Interior Shadows, RBD VAT & 3D Acoustics",
+                Some(ArchVizPose {
+                    eye_pos: [hx - 1.72 + u * 0.35, hy + 1.90, hz + 2.68 - u * 0.18],
+                    look_target: [hx + 0.45, hy + 1.24, hz - 0.25],
+                    fov_deg: 53.0,
+                }),
+            )
+        } else {
+            // Beat 3 (`450..600`): Qinghe Sunlit Courtyard Finale — Opt-In `Low64k` VRCS GPU PBD
+            // + Wet-Cloth Water Slash + Full 6-Weapon Martial Mastery!
+            // Heroic eye-level `hy + 1.96` with upper-torso `(960, 540)` framing so Hero pops
+            // boldly against sunlit Song eaves, shaded façade & 64k Chladni sand plate.
+            if frame == 450 {
+                teleport_mm = Some((0, 6_000));
+                teleport_floor = Some(0);
+            }
+            let (ax, az) = aim_at(world, 1_400, 5_600);
+            intent.aim_x = ax;
+            intent.aim_z = az;
+            intent.freeform_guard_stance = Some(6);
+            if matches!(frame, 476 | 536 | 574) {
+                intent.freeform_compound_strike = Some(1);
+            }
+            intent.select_page_and_slot =
+                Some((0, if !(520..562).contains(&frame) { 0 } else { 1 }));
+            intent.trigger_held = (472..490).contains(&frame)
+                || (532..550).contains(&frame)
+                || (570..579).contains(&frame);
+            let allow_move =
+                frame > 454 && !intent.trigger_held && intent.freeform_compound_strike.is_none();
+            let (mx, mz) = safe_steer(400, 5_800, allow_move);
+            intent.move_x = mx;
+            intent.move_z = mz;
+            lock_on_target = true;
+            let u = ((frame - 450) as f32 / 150.0).clamp(0.0, 1.0);
+            (
+                "演武四 · 六兵合技与六万沙阵终势 · 6-Weapon Mastery & Opt-In 64k VRCS GPU PBD",
+                Some(ArchVizPose {
+                    eye_pos: [hx - 1.35 + u * 0.85, hy + 2.30, hz + 3.95 - u * 0.25],
+                    look_target: [hx, hy + 1.24, hz],
+                    fov_deg: 46.0,
+                }),
+            )
+        };
+
         ShowcaseStep {
             intent,
             caption,
-            target_zoom: 0.94,
-            target_orbit_rad: (frame as f32 / 600.0) * 0.45,
-            time_of_day: 0.14,
+            target_zoom: 0.96,
+            target_orbit_rad: 0.0,
+            time_of_day,
             day_number: 1,
             camera_focus_override: None,
-            teleport_mm: None,
-            teleport_floor: None,
+            teleport_mm,
+            teleport_floor,
             drawer_open: false,
             drawer_tab: None,
             ensure_full_rage: true,
@@ -17326,10 +17573,10 @@ impl ShowcaseDirector {
             keyframe_name,
             sim_speed_mult: 1,
             archviz_mode: false,
-            lock_on_target: false,
+            lock_on_target,
             cg_plate: None,
             controller_badge: None,
-            archviz_pose: None,
+            archviz_pose,
         }
     }
 }

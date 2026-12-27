@@ -5,7 +5,7 @@
 import bevy_pbr::{
     render::{
         forward_io::{FragmentOutput, VertexOutput},
-        mesh_view_bindings::{globals, view},
+        mesh_view_bindings::{globals, lights, view},
         pbr_fragment::pbr_input_from_standard_material,
         pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
         view_transformations::{frag_coord_to_ndc, position_ndc_to_world, depth_ndc_to_view_z},
@@ -205,6 +205,13 @@ fn reflect_near(origin: vec3<f32>, dir: vec3<f32>) -> vec4<f32> {
     return vec4(min(radiance,vec3(3.5)),confidence);
 }
 
+// Wave U4 (`LWR-03`): Dual-lobe Henyey-Greenstein underwater phase function (0 extra texture taps!)
+fn hg_phase(cos_theta: f32, g: f32) -> f32 {
+    let g2 = g * g;
+    let denom = max(1.0 + g2 - 2.0 * g * cos_theta, 0.04);
+    return (1.0 - g2) / (12.5663706 * denom * sqrt(denom));
+}
+
 // The sun reflection can cover an entire landing in the bright end
 // of the water BRDF. Keep the ripples and the bow's low response.
 // A scalar shoulder in exposed linear light preserves chromaticity,
@@ -281,17 +288,38 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Effective shore depth smoothly reaches 0.0 right at sloped banks and straight stone quays
     let shore_depth = select(water_depth, min(water_depth, edge_d * 0.48), use_z_bounds);
 
-    // Beer-Lambert jade/silt volume absorption: red attenuates fast, jade-teal lingers cleanly
+    // Wave U4 (`LWR-03`): Snell slant-path refracted optical column length (`eta = n_air/n_water = 0.75`)
+    // + Beer-Lambert RGB extinction + dual-lobe Henyey-Greenstein underwater in-scattering (`<= 3` taps, 0 extra tex reads)
+    let cos_theta_v = clamp(dot(world_n, pbr.V), 0.12, 1.0);
+    let sin_theta_v_sq = max(1.0 - cos_theta_v * cos_theta_v, 0.0);
+    let cos_theta_t = sqrt(max(1.0 - 0.5625 * sin_theta_v_sq, 0.20));
+    let slant_depth = min(water_depth / max(cos_theta_t, 0.35), water_depth * 2.25);
+
     let absorb_scale = select(1.0, water.deep_color.a, water.deep_color.a > 0.05);
     let sigma = vec3(0.46, 0.17, 0.10) * absorb_scale;
-    let transmittance = exp(-water_depth * sigma);
+    let transmittance = exp(-slant_depth * sigma);
     let swirl = value_noise(xz * 0.52 + flow_dir * (t * 0.34));
     let swirl_fine = value_noise(xz * 1.95 - flow_dir * (t * 0.56));
+
+    // Live sun direction for dual-lobe Henyey-Greenstein underwater in-scattering & wave-crest sparkle
+    var sun_dir = normalize(vec3(0.52, 0.78, 0.34));
+    if lights.n_directional_lights > 0u {
+        sun_dir = normalize(lights.directional_lights[0].direction_to_light);
+    }
+    let refr_v_raw = refract(-pbr.V, world_n, 0.75);
+    let refr_v = select(-pbr.V, normalize(refr_v_raw), dot(refr_v_raw, refr_v_raw) > 1e-4);
+    let refr_l_raw = refract(-sun_dir, vec3(0.0, 1.0, 0.0), 0.75);
+    let refr_l = select(-sun_dir, normalize(refr_l_raw), dot(refr_l_raw, refr_l_raw) > 1e-4);
+    let cos_hg = clamp(dot(refr_v, refr_l), -1.0, 1.0);
+    let hg_dual = mix(hg_phase(cos_hg, -0.25), hg_phase(cos_hg, 0.72), 0.62);
+    let hg_sun_gate = smoothstep(0.04, 0.38, sun_dir.y);
+    let hg_boost = mix(1.0, clamp(0.84 + hg_dual * 1.15, 0.80, 1.32), hg_sun_gate * (1.0 - transmittance.g));
+
     let volume_scatter = mix(
         water.deep_color.rgb,
         water.shallow_color.rgb,
-        clamp(exp(-water_depth * 0.58) * 0.82 + swirl_fine * 0.16, 0.0, 1.0),
-    );
+        clamp(exp(-slant_depth * 0.54) * 0.82 + swirl_fine * 0.16, 0.0, 1.0),
+    ) * hg_boost;
 
     // Shallow underwater bed refraction via `view_transmission_texture` when enabled, or organic silt bed
     let caustic = pow(clamp(1.0 - abs(n_ts.x - n_ts.y) * 2.35, 0.0, 1.0), 4.5)
@@ -355,7 +383,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let foam = select(clamp(shore_foam + lacy_collar + rapids_foam, 0.0, 1.0), 0.0, is_pool);
 
     // Subtle sunlit specular sparkle riding wave crests (faded at shoreline contact)
-    let sun_dir = normalize(vec3(0.52, 0.78, 0.34));
     let half_v = normalize(sun_dir + pbr.V);
     let spec_spark = pow(max(dot(world_n, half_v), 0.0), 120.0) * 1.45 * (1.0 - foam * 0.85) * contact_fade;
 

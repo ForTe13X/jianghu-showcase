@@ -1,0 +1,276 @@
+{
+  "schema_version": 1,
+  "asset_id": "bamboo_clump_rbd",
+  "prop_id": "bamboo_clump",
+  "baker_mode": "python_numpy_voronoi_rbd_v3_off_d_fallback",
+  "glb_rel_path": "models/rbd_vat/bamboo_clump_rbd_base.glb",
+  "pos_tex_rel_path": "models/rbd_vat/bamboo_clump_rbd_pos.png",
+  "rot_tex_rel_path": "models/rbd_vat/bamboo_clump_rbd_rot.png",
+  "texture_format": "RGBA8_PNG_LINEAR",
+  "is_srgb": false,
+  "sampler_filter": "nearest_for_textureLoad",
+  "piece_count": 34,
+  "tex_width": 64,
+  "tex_height": 64,
+  "pivot_row": 0,
+  "frame_row_start": 1,
+  "frame_count": 63,
+  "fps": 60,
+  "duration_sec": 1.0333,
+  "pivot_min": [
+    -0.441817,
+    0.072993,
+    -0.319785
+  ],
+  "pivot_max": [
+    0.466476,
+    2.071645,
+    0.318749
+  ],
+  "pos_min": [
+    -1.083605,
+    -1.763137,
+    -0.976429
+  ],
+  "pos_max": [
+    2.863812,
+    0.328025,
+    1.672394
+  ],
+  "bounds_rest_min": [
+    -0.50999,
+    0.0,
+    -0.45956
+  ],
+  "bounds_rest_max": [
+    0.5031,
+    2.35798,
+    0.4599
+  ],
+  "bounds_sim_min": [
+    -1.42985,
+    0.0711,
+    -1.20751
+  ],
+  "bounds_sim_max": [
+    3.1043,
+    2.25571,
+    1.85771
+  ],
+  "vertex_count": 816,
+  "triangle_count": 408,
+  "vram_rgba8_bytes": 32768,
+  "vram_rgba32f_bytes": 69088,
+  "uv_channel": "TEXCOORD_1",
+  "uv_layout": {
+    "u": "(piece_idx + 0.5) / 64.0  -> piece_idx = i32(floor(uv_b.x * 64.0))",
+    "v": "0.5 / 64.0  (row 0 pivot texel center)"
+  },
+  "color_attribute": {
+    "attribute": "COLOR_0",
+    "rgb": "linear PBR albedo (exterior vs fresh fracture interior)",
+    "a": "surface perceptual roughness hint"
+  },
+  "decode_formula": {
+    "piece_idx": "clamp(i32(floor(vertex.uv_b.x * f32(tex_width))), 0, 33)",
+    "pivot": "mix(pivot_min, pivot_max, textureLoad(pos_tex, vec2<i32>(piece_idx, 0), 0).rgb)",
+    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 62.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 62); t = fract(f)",
+    "delta_pos": "mix(mix(pos_min, pos_max, p0.rgb), mix(pos_min, pos_max, p1.rgb), t) where pK = textureLoad(pos_tex, vec2<i32>(piece_idx, 1 + fK), 0)",
+    "quat_nlerp": "q0 = normalize(r0 * 2.0 - 1.0); q1 = normalize(r1 * 2.0 - 1.0); q = normalize(mix(q0, select(q1, -q1, dot(q0, q1) < 0.0), t))",
+    "world_local_pos": "quat_rotate(q, vertex.position - pivot) + pivot + delta_pos",
+    "world_local_normal": "quat_rotate(q, vertex.normal)"
+  },
+  "dihedral_curvature_ao": {
+    "quant_mm": 0.1,
+    "range": [
+      0.6,
+      1.0
+    ],
+    "min": 0.7698,
+    "mean": 0.9602,
+    "max": 1.0,
+    "shared_edges": 612
+  },
+  "piece_pivots_xyz": [
+    [
+      2e-05,
+      0.38035,
+      0.00164
+    ],
+    [
+      -0.00145,
+      0.94415,
+      -0.00145
+    ],
+    [
+      0.00134,
+      1.50759,
+      0.00026
+    ],
+    [
+      -0.00034,
+      2.06665,
+      0.00047
+    ],
+    [
+      0.21951,
+      0.3537,
+      0.14056
+    ],
+    [
+      0.24664,
+      0.8555,
+      0.15548
+    ],
+    [
+      0.27432,
+      1.36111,
+      0.17375
+    ],
+    [
+      0.30063,
+      1.86823,
+      0.18966
+    ],
+    [
+      -0.23948,
+      0.34021,
+      0.15879
+    ],
+    [
+      -0.26923,
+      0.8306,
+      0.18011
+    ],
+    [
+      -0.30011,
+      1.31018,
+      0.19732
+    ],
+    [
+      -0.32611,
+      1.79546,
+      0.21937
+    ],
+    [
+      0.17886,
+      0.3272,
+      -0.22063
+    ],
+    [
+      0.2008,
+      0.7812,
+      -0.24684
+    ],
+    [
+      0.22236,
+      1.23925,
+      -0.27372
+    ],
+    [
+      0.24423,
+      1.69379,
+      -0.30003
+    ],
+    [
+      -0.20235,
+      0.35921,
+      -0.19934
+    ],
+    [
+      -0.2239,
+      0.88844,
+      -0.22299
+    ],
+    [
+      -0.24573,
+      1.41165,
+      -0.24775
+    ],
+    [
+      -0.27064,
+      1.93479,
+      -0.27188
+    ],
+    [
+      0.33941,
+      0.30437,
+      -0.04108
+    ],
+    [
+      0.38213,
+      0.71599,
+      -0.04474
+    ],
+    [
+      0.42243,
+      1.1266,
+      -0.04924
+    ],
+    [
+      0.46148,
+      1.52829,
+      -0.0525
+    ],
+    [
+      -0.3199,
+      0.30947,
+      0.01826
+    ],
+    [
+      -0.35825,
+      0.73648,
+      0.02263
+    ],
+    [
+      -0.39701,
+      1.16296,
+      0.02436
+    ],
+    [
+      -0.43682,
+      1.58957,
+      0.02832
+    ],
+    [
+      0.36028,
+      0.07957,
+      0.00076
+    ],
+    [
+      0.17859,
+      0.07799,
+      0.31375
+    ],
+    [
+      -0.17863,
+      0.08083,
+      0.31251
+    ],
+    [
+      -0.36068,
+      0.0797,
+      0.00043
+    ],
+    [
+      -0.18261,
+      0.07985,
+      -0.31479
+    ],
+    [
+      0.17575,
+      0.07986,
+      -0.31425
+    ]
+  ],
+  "files_bytes": {
+    "glb": 52148,
+    "pos_png": 2921,
+    "rot_png": 3898
+  },
+  "sha256": {
+    "glb": "ea8e5f2ea72beecc05554c8047c02cf8a3e3f5fc949491b8b0c4630c0e97c2f7",
+    "pos_png": "146f3c5cfe99133311e5321a7d9053cf37c3b0bc4cabacb10ea387073b2b0c58",
+    "rot_png": "c4f4d09989d9b1d27dd16ec9ab0eec9e71e2a07cd55a7eca521fc6942c3f076b"
+  }
+}

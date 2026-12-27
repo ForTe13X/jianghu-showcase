@@ -1468,6 +1468,7 @@ pub struct ShowcaseAudioRecorder {
     events: Vec<(u64, SimAudioEvent)>,
     sku_events: Vec<(u64, jianghu_core::sku_fx::SkuSfxClass, f32, f32)>,
     last_sku_seq: u64,
+    combat_acoustic_events: Vec<(u64, jianghu_sim::sim::SimAcousticCombatEvent)>,
     themes: Vec<(u64, ZoneTheme)>,
     soundscapes: Vec<(u64, M78BiomeSoundscape)>,
     wildlife_cues: Vec<(u64, M78WildlifeCue)>,
@@ -1483,6 +1484,7 @@ impl ShowcaseAudioRecorder {
             events: Vec::with_capacity(512),
             sku_events: Vec::with_capacity(256),
             last_sku_seq: 0,
+            combat_acoustic_events: Vec::with_capacity(256),
             themes: Vec::with_capacity(64),
             soundscapes: Vec::with_capacity(64),
             wildlife_cues: Vec::with_capacity(128),
@@ -1535,6 +1537,22 @@ impl ShowcaseAudioRecorder {
                 self.sku_events.push(entry);
                 per_tick += 1;
             }
+        }
+    }
+
+    /// Records Track 2 (`LWR-01`) Layer-A 3D OBVHS combat acoustic events strictly read-only
+    /// for Woodworth ITD/ILD + 6-room BFS + 4-ch Hadamard FDN mixing during offscreen WAV export.
+    pub fn record_combat_acoustics(&mut self, current_tick: u64, sim: &SimWorld) {
+        let evs = sim.acoustic_combat_events();
+        if evs.is_empty() {
+            return;
+        }
+        let base = *self.base_tick.get_or_insert(current_tick.saturating_sub(2));
+        let rel_now = current_tick.saturating_sub(base);
+        self.max_rel_tick = self.max_rel_tick.max(rel_now);
+        for &ev in evs {
+            let rel = ev.tick.saturating_sub(base);
+            self.combat_acoustic_events.push((rel, ev));
         }
     }
 
@@ -1715,14 +1733,28 @@ impl ShowcaseAudioRecorder {
             );
         }
 
-        // 3. M18/M62 Studio Stereo Velvet-Noise Reverb + Analog tanh Limiter
+        // 2d. Track 2 (`LWR-01`) 3D OBVHS Woodworth ITD/ILD + 6-Room BFS + 4-ch Hadamard FDN combat bus
+        if !self.combat_acoustic_events.is_empty() {
+            crate::acoustics_3d::mix_acoustic_combat_events_48khz(
+                &self.combat_acoustic_events,
+                &mut buf_l,
+                &mut buf_r,
+            );
+        }
+
+        // 3. M18/M62 Studio Stereo Velvet-Noise Reverb + Analog tanh Limiter + LWR-09 2-Pass -9.0 dBFS 0-Clip Gate
         apply_stereo_shimmer(&mut buf_l, &mut buf_r);
+        let _broadcast_stats =
+            jianghu_capture::normalize_broadcast_2pass_neg9_dbfs(&mut buf_l, &mut buf_r);
         let wav = encode_wav_bytes(&buf_l, &buf_r);
         let file = File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut w = BufWriter::new(file);
         w.write_all(&wav).map_err(|e| e.to_string())?;
         w.flush().map_err(|e| e.to_string())?;
-        Ok(self.events.len() + self.wildlife_cues.len() + self.sku_events.len())
+        Ok(self.events.len()
+            + self.wildlife_cues.len()
+            + self.sku_events.len()
+            + self.combat_acoustic_events.len())
     }
 }
 
@@ -3705,6 +3737,47 @@ mod tests {
                 .resource::<crate::sku_anim_sfx::LiveSkuAudioCursor>()
                 .total_dispatched,
             1 + crate::sku_anim_sfx::MAX_NPC_SKU_SFX_PER_TICK as u64
+        );
+    }
+
+    #[test]
+    fn offscreen_wav_export_enforces_2pass_neg9_dbfs_zero_clip() {
+        let mut rec = ShowcaseAudioRecorder::new();
+        rec.record_theme(0, ZoneTheme::CombatFrenzy);
+        rec.record(
+            4,
+            [SimAudioEvent {
+                tick: 4,
+                kind: SimAudioKind::BladeArc,
+                pan: 0.35,
+                gain: 1.0,
+            }],
+        );
+        let tmp_wav = std::env::temp_dir().join(format!(
+            "jianghu_lwr09_neg9_dbfs_test_{}.wav",
+            std::process::id()
+        ));
+        rec.write_wav(&tmp_wav, 0.5)
+            .expect("2-pass -9.0 dBFS WAV export must succeed");
+        let bytes = std::fs::read(&tmp_wav).expect("read exported WAV");
+        let _ = std::fs::remove_file(&tmp_wav);
+        assert!(bytes.starts_with(b"RIFF") && bytes.len() > 44);
+        let mut peak_i16 = 0i32;
+        let mut clips = 0usize;
+        for chunk in bytes[44..].chunks_exact(2) {
+            let s = i16::from_le_bytes([chunk[0], chunk[1]]);
+            let a = i32::from(s).abs();
+            if a >= i32::from(i16::MAX) {
+                clips += 1;
+            }
+            peak_i16 = peak_i16.max(a);
+        }
+        let peak_lin = peak_i16 as f32 / f32::from(i16::MAX);
+        let peak_dbfs = 20.0 * peak_lin.max(1e-6).log10();
+        assert_eq!(clips, 0, "WAV export must have 0 clipped samples");
+        assert!(
+            peak_dbfs <= jianghu_capture::BROADCAST_TARGET_PEAK_DBFS + 0.1,
+            "WAV export peak {peak_dbfs:.2} dBFS exceeds -9.0 dBFS broadcast ceiling"
         );
     }
 }

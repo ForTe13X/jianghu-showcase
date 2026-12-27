@@ -6,12 +6,35 @@ pub mod confection;
 mod interaction;
 pub use interaction::StreetCue;
 mod arrival;
-mod combat_physics;
-mod destructibles;
+pub mod combat_physics;
+pub mod destructibles;
+pub mod parity_ai;
+pub use combat_physics::{
+    CombatBodyIntent, CombatPhysicsAuditReport, CombatPhysicsV2State, CombatVfxEventKind,
+    CompoundTechniqueKind, DuelistCombatSnapshot, ElevationDatumReceipt, GuardStanceV2,
+    KineticImpactKind, MAX_ACTIVE_DUELISTS, MENPAI_SKILL_COUNT, ParryOutcomeKind,
+    SimAcousticCombatEvent, SimAcousticEventKind, SimCombatPhysicsSnapshot, SimCombatVfxEvent,
+    ValidatedCombatCommand, WEAPON_MENPAI_COMBO_COUNT, WeaponMenpaiMoveSpec, ZmpBalanceEventKind,
+    lookup_weapon_menpai_move, verify_66_weapon_menpai_matrix,
+};
+pub use destructibles::{
+    DestructibleAuditReport, DestructibleBubble192, DestructiblePropKind, DestructiblePropSnap,
+    SimDestructibleBreakEvent, SimDestructibleSnapshot, Xar,
+};
+pub use parity_ai::{
+    AiSkillTier, AttackTokenDirector, EmotionalBlackboard, MAX_ACTIVE_ATTACK_TOKENS,
+    MIN_HUMAN_DELAY_TICKS, PERCEPTUAL_RING_LEN, ParityAiAuditReport, ParityAiController,
+    ParityAiRoster16, PerceptualDelayBuffer, PerceptualSnapshot, TacticalAction, TokenCandidate,
+    run_u5_parity_ai_audit,
+};
 #[cfg(test)]
 mod interaction_tests;
 mod market;
 pub mod save_v2;
+pub use save_v2::{
+    MERKLE_SHARD_COUNT, MerkleSaveArchive, MerkleSoakAuditReport, MerkleTamperError,
+    run_u5_merkle_save_soak_audit,
+};
 
 use crate::{
     agents::{
@@ -1174,6 +1197,14 @@ pub struct PlayerIntent {
     pub pin_horizon_landmark: Option<Option<WorldRegionId>>,
     /// B8: Toggle autonomous overland waypoint pursuit (`pathfollow_engaged`) toward `horizon_nav.active_target`.
     pub toggle_horizon_pathfollow: bool,
+    /// Wave `U2`: Optional explicit freeform martial guard stance (`0..=10` -> `GuardStanceV2`).
+    pub freeform_guard_stance: Option<u8>,
+    /// Wave `U2`: Optional explicit simultaneous offense+defense compound strike (`1..=6` -> `CompoundTechniqueKind`).
+    pub freeform_compound_strike: Option<u8>,
+    /// Wave `U2`: Physical shoulder/pommel shove impulse edge (ZMP slip-step / stair dismount).
+    pub freeform_shove_pressed: bool,
+    /// Wave `U2`: Mid-windup feint cancel edge (cancels committed swing into center guard).
+    pub freeform_feint_cancel: bool,
 }
 
 impl PlayerIntent {
@@ -2073,6 +2104,8 @@ pub struct SimWorld {
     /// M80/M81 bitmask ensuring each lair's vanguard-clear Legend Boss auto-awaken fires cleanly once.
     pub lair_vanguard_boss_triggered_mask: u8,
     aegis_wall_boxes: Vec<crate::aegis_crowd::SolidBox2dMm>,
+    scene_collision_accel: SceneCollisionAccel,
+    prop_hit_flash_ticks: u8,
     market_walks: Vec<market::Walk>,
     prev_tier0_pos: Vec<(i32, i32)>,
     query_scratch: Vec<u32>,
@@ -2081,6 +2114,19 @@ pub struct SimWorld {
     pub skills_loaded_count: usize,
     pub tiles_loaded_count: usize,
     pub items_loaded_count: usize,
+    /// Wave `U2` RK-01 rollback switch (`false` by default for 100% bit-identical M0–M120 &
+    /// `ShowcaseM97` replays; enabled for live SOTA physics combat & `ShowcaseKind::SotaCombatVfx`).
+    pub combat_physics_v2_enabled: bool,
+    combat_physics_v2: CombatPhysicsV2State,
+    parity_ai_v2: ParityAiRoster16,
+    destructibles_v2: DestructibleBubble192,
+    destructibles_v2_snap: SimDestructibleSnapshot,
+    destructible_break_events_v2: Vec<SimDestructibleBreakEvent>,
+    destructible_break_history: Xar<SimDestructibleBreakEvent>,
+    acoustic_router_v2: crate::living_campaign::AcousticOcclusionRouter,
+    acoustic_combat_events_v2: Vec<SimAcousticCombatEvent>,
+    elevation_datum_receipts_v2: Vec<ElevationDatumReceipt>,
+    pending_validated_cmd: Option<ValidatedCombatCommand>,
 }
 
 impl SimWorld {
@@ -2266,6 +2312,7 @@ impl SimWorld {
         let open_road = crate::open_road::OpenRoadWorldState::new();
         let player_needs =
             crate::character_kernel::CharacterNeeds::from_travel_survival(&open_road.survival);
+        let scene_collision_accel = SceneCollisionAccel::build(&scene, &aegis_wall_boxes);
         let mut world = Self {
             tick: 0,
             rng,
@@ -2434,6 +2481,8 @@ impl SimWorld {
             horizon_nav_stuck_ticks: 0,
             horizon_nav_last_pos: (start_x, start_z),
             lair_vanguard_boss_triggered_mask: 0,
+            scene_collision_accel,
+            prop_hit_flash_ticks: 0,
             aegis_wall_boxes,
             market_walks: Vec::with_capacity(48),
             prev_tier0_pos: Vec::with_capacity(visible_crowd_target.max(96)),
@@ -2443,6 +2492,17 @@ impl SimWorld {
             skills_loaded_count: content.skills.len(),
             tiles_loaded_count: content.tiles.len(),
             items_loaded_count: content.items.len(),
+            combat_physics_v2_enabled: false,
+            combat_physics_v2: CombatPhysicsV2State::new(),
+            parity_ai_v2: ParityAiRoster16::new(),
+            destructibles_v2: DestructibleBubble192::empty(),
+            destructibles_v2_snap: SimDestructibleSnapshot::default(),
+            destructible_break_events_v2: Vec::new(),
+            destructible_break_history: Xar::new(),
+            acoustic_router_v2: crate::living_campaign::AcousticOcclusionRouter::new(),
+            acoustic_combat_events_v2: Vec::new(),
+            elevation_datum_receipts_v2: Vec::new(),
+            pending_validated_cmd: None,
         };
         world.open_road.sync_ground_elevations(&world.scene);
         world.place_market_residents();
@@ -2459,6 +2519,76 @@ impl SimWorld {
 
     pub fn is_porter(&self, agent_idx: usize) -> bool {
         self.supply_porters.iter().any(|&(idx, _)| idx == agent_idx)
+    }
+
+    /// Wave `U2`: Toggle deterministic Layer-A AVBD melee physics, lazy 192-prop destructibles,
+    /// `StageDag` elevation datum receipts, and pure-integer 3D combat acoustic routing (`RK-01`).
+    pub fn set_combat_physics_v2_enabled(&mut self, enabled: bool) {
+        let was_enabled = self.combat_physics_v2_enabled;
+        self.combat_physics_v2_enabled = enabled;
+        self.combat_physics_v2.snapshot.enabled = enabled;
+        if enabled && !was_enabled {
+            self.elevation_datum_receipts_v2 =
+                combat_physics::compute_elevation_datum_receipts(&self.scene);
+            self.combat_physics_v2.snapshot.elevation_datum_hash =
+                combat_physics::fold_elevation_datum_hash(&self.elevation_datum_receipts_v2);
+            self.acoustic_router_v2 = self.build_acoustic_router_from_scene();
+            self.sync_destructibles_v2_from_scene();
+        }
+    }
+
+    /// Wave `U2`: One-way read-only Layer-A melee physics snapshot (`<= 16` Tier-0 duelists).
+    #[inline]
+    pub fn combat_physics_snapshot(&self) -> &SimCombatPhysicsSnapshot {
+        &self.combat_physics_v2.snapshot
+    }
+
+    /// Wave `U2`: One-way read-only combat & destructible VFX events emitted on the latest tick.
+    #[inline]
+    pub fn combat_vfx_events(&self) -> &[SimCombatVfxEvent] {
+        &self.combat_physics_v2.vfx_events
+    }
+
+    /// Wave `U2`: One-way read-only snapshot of the lazy 192-body 6-DoF AVBD destructible bubble.
+    #[inline]
+    pub fn destructibles_snapshot(&self) -> &SimDestructibleSnapshot {
+        &self.destructibles_v2_snap
+    }
+
+    /// Wave `U2`: One-way read-only directional shatter events emitted on the latest tick.
+    #[inline]
+    pub fn destructible_break_events(&self) -> &[SimDestructibleBreakEvent] {
+        &self.destructible_break_events_v2
+    }
+
+    /// Wave `U5` (`LWR-12`): Zero-realloc `Xar<T>` cumulative destructible break history slab.
+    #[inline]
+    pub fn destructible_break_history(&self) -> &Xar<SimDestructibleBreakEvent> {
+        &self.destructible_break_history
+    }
+
+    /// Wave `U5` (`PARITY-4`): Read-only handle to the 16-slot symmetrical human-bounded AI roster.
+    #[inline]
+    pub fn parity_ai_roster(&self) -> &ParityAiRoster16 {
+        &self.parity_ai_v2
+    }
+
+    /// Wave `U2`: One-way read-only pure-integer 3D spatial combat audio events (`< 0.04 ms`).
+    #[inline]
+    pub fn acoustic_combat_events(&self) -> &[SimAcousticCombatEvent] {
+        &self.acoustic_combat_events_v2
+    }
+
+    /// Wave `U2`: `StageDag`-style `64-bit` BLAKE3 elevation datum receipts (`0 cm` drift proof).
+    #[inline]
+    pub fn elevation_datum_receipts(&self) -> &[ElevationDatumReceipt] {
+        &self.elevation_datum_receipts_v2
+    }
+
+    /// Wave `U2`: Enqueue a Law-3 compile-time validated combat command for the next sim tick.
+    #[inline]
+    pub fn submit_validated_combat_command(&mut self, cmd: ValidatedCombatCommand) {
+        self.pending_validated_cmd = Some(cmd);
     }
 
     /// M35 Controller Target Lock-On (`R3`): returns nearest living hostile Boss, Tomb Guard,
@@ -3080,8 +3210,11 @@ impl SimWorld {
                 self.player.combo_hits = 0;
             }
         }
-        for p in &mut self.scene.props {
-            p.hit_flash = p.hit_flash.saturating_sub(1);
+        if self.prop_hit_flash_ticks > 0 {
+            self.prop_hit_flash_ticks -= 1;
+            for p in &mut self.scene.props {
+                p.hit_flash = p.hit_flash.saturating_sub(1);
+            }
         }
 
         // --- Deterministic cultivation / gear / uniform toggles (zero P2W) ---
@@ -5634,6 +5767,12 @@ impl SimWorld {
             self.push_journal(line, rgb);
         }
 
+        // Wave `U2`: Authoritative pure-integer Layer-A melee AVBD, lazy 192-prop destructibles,
+        // and pure-integer 3D spatial combat acoustics (frozen cleanly during `hitstop_ticks > 0`!).
+        if self.combat_physics_v2_enabled {
+            self.step_combat_physics_v2_tick(&intent);
+        }
+
         self.last_step_us = t0.elapsed().as_micros() as u32;
     }
 
@@ -5884,8 +6023,8 @@ impl SimWorld {
         let px = self.player.x_mm;
         let pz = self.player.z_mm;
         let pr2 = 1_450i64 * 1_450i64;
-        let plates = self.scene.pressure_plates.clone();
-        for pl in plates {
+        for pi in 0..self.scene.pressure_plates.len() {
+            let pl = self.scene.pressure_plates[pi];
             let bit = 1u8 << (pl.id & 7);
             if (self.pressure_plates_active & bit) != 0 {
                 continue;
@@ -5923,8 +6062,8 @@ impl SimWorld {
             }
         }
         if self.active_region == WorldRegionId::WindcliffCitadel {
-            let turrets = self.scene.wall_turrets.clone();
-            for tur in turrets {
+            for ti in 0..self.scene.wall_turrets.len() {
+                let tur = self.scene.wall_turrets[ti];
                 if (self.maze_levers_pulled & (1u8 << (tur.disable_lever_id & 7))) != 0 {
                     continue;
                 }
@@ -8836,8 +8975,11 @@ impl SimWorld {
         }
         self.player.dc_flash_ticks = self.player.dc_flash_ticks.saturating_sub(1);
         self.player.window_breach_flash = self.player.window_breach_flash.saturating_sub(1);
-        for p in &mut self.scene.props {
-            p.hit_flash = p.hit_flash.saturating_sub(1);
+        if self.prop_hit_flash_ticks > 0 {
+            self.prop_hit_flash_ticks -= 1;
+            for p in &mut self.scene.props {
+                p.hit_flash = p.hit_flash.saturating_sub(1);
+            }
         }
         self.step_debris();
     }
@@ -11649,7 +11791,13 @@ impl SimWorld {
                             && self.player.dash_ticks == 0
                             && self.player.ultimate_iframe_ticks == 0
                         {
-                            if self.player.guard_ticks > 0 && self.player.guard_ticks <= 14 {
+                            let phys_bind_deflect = self.combat_physics_v2_enabled
+                                && self.combat_physics_v2.snapshot.bind_active
+                                && self.combat_physics_v2.snapshot.parry_outcome
+                                    != ParryOutcomeKind::None;
+                            if phys_bind_deflect
+                                || (self.player.guard_ticks > 0 && self.player.guard_ticks <= 14)
+                            {
                                 deflected = true;
                                 self.agents.stun_ticks[i] = 45;
                                 self.agents.vel_x_mm[i] = -(cos_bps(yaw_to_p) * 7_500) / 10_000;
@@ -11879,20 +12027,12 @@ impl SimWorld {
                 min_z_mm: 0,
                 max_z_mm: 0,
             }; crate::aegis_crowd::RESERVED_WALL_SLOTS];
-            let mut wall_len = 0usize;
-            for w in &self.aegis_wall_boxes {
-                if wall_len >= near_walls.len() {
-                    break;
-                }
-                if ax >= w.min_x_mm - 1_500
-                    && ax <= w.max_x_mm + 1_500
-                    && az >= w.min_z_mm - 1_500
-                    && az <= w.max_z_mm + 1_500
-                {
-                    near_walls[wall_len] = *w;
-                    wall_len += 1;
-                }
-            }
+            let wall_len = self.scene_collision_accel.query_aegis_walls(
+                ax,
+                az,
+                &self.aegis_wall_boxes,
+                &mut near_walls,
+            );
             let max_spd = if self.agents.anim_state[i] == ANIM_RUN {
                 4_200
             } else if cavalry_near {
@@ -12094,22 +12234,16 @@ impl SimWorld {
                     min_z_mm: 0,
                     max_z_mm: 0,
                 }; crate::aegis_crowd::RESERVED_WALL_SLOTS];
-                let mut wall_len = 0usize;
-                if my_floor == 0 {
-                    for w in &self.aegis_wall_boxes {
-                        if wall_len >= near_walls.len() {
-                            break;
-                        }
-                        if ax >= w.min_x_mm - 1_500
-                            && ax <= w.max_x_mm + 1_500
-                            && az >= w.min_z_mm - 1_500
-                            && az <= w.max_z_mm + 1_500
-                        {
-                            near_walls[wall_len] = *w;
-                            wall_len += 1;
-                        }
-                    }
-                }
+                let wall_len = if my_floor == 0 {
+                    self.scene_collision_accel.query_aegis_walls(
+                        ax,
+                        az,
+                        &self.aegis_wall_boxes,
+                        &mut near_walls,
+                    )
+                } else {
+                    0
+                };
                 let in_canal_band = my_floor == 0 && (10_800..=20_600).contains(&az);
                 let in_doorway = r.nav_path.near_doorway() || in_canal_band;
                 let max_spd = if cavalry_near { 3_600 } else { 3_400 };
@@ -12297,7 +12431,7 @@ impl SimWorld {
                         update_locomotion_gait: is_walking_gait,
                         run_speed_threshold_mm_s: 2_800,
                     };
-                    let outcome = crate::character_kernel::step_character_body(
+                    let outcome = self.scene_collision_accel.step_tier0_character_body(
                         &mut body,
                         move_intent,
                         &self.scene,
@@ -13503,6 +13637,15 @@ impl SimWorld {
         if self.horizon_nav.active_target.is_some() {
             self.horizon_nav.hash_into(&mut h);
         }
+        // Wave `U2` + `U5`: Conditionally hash V2/U5 physics/AI/destructibles/acoustics ONLY when
+        // enabled (guarantees 100% bit-identical M0–M120 & ShowcaseM97 state hashes when disabled!).
+        if self.combat_physics_v2_enabled {
+            self.combat_physics_v2.hash_into(&mut h);
+            self.parity_ai_v2.hash_into(&mut h);
+            self.destructibles_v2.hash_into(&mut h);
+            h.u32(self.destructible_break_history.len() as u32);
+            h.u32(self.acoustic_combat_events_v2.len() as u32);
+        }
         h.u8(self.lair_vanguard_boss_triggered_mask);
         h.u64(self.aegis_metrics.cbf_interventions_total)
             .u64(self.aegis_metrics.rvo_yields_total)
@@ -13639,6 +13782,641 @@ fn push_wildling_out_of_buildings(
         }
     }
     pushed
+}
+
+/// Wave `U5` bit-exact read-only static CSR spatial index accelerating Tier-0 `step_character_body`
+/// & AEGIS wall lookups inside the Qinghe hub (`[-288 m, +288 m]`) by ~100× with ZERO `StateHash`
+/// or behavioral divergence!
+const ACCEL_MIN_MM: i32 = -288_000;
+const ACCEL_CELL_MM: i32 = 8_000;
+const ACCEL_DIM: usize = 72;
+const ACCEL_CELLS: usize = ACCEL_DIM * ACCEL_DIM;
+const ACCEL_PAD_MM: i32 = 1_600;
+
+#[derive(Clone, Debug)]
+struct CsrGridU16 {
+    ranges: Vec<(u32, u16)>,
+    indices: Vec<u16>,
+}
+
+impl CsrGridU16 {
+    fn build<F>(count: usize, mut bounds_fn: F) -> Self
+    where
+        F: FnMut(usize) -> Option<(i32, i32, i32, i32)>,
+    {
+        let mut buckets: Vec<Vec<u16>> = vec![Vec::new(); ACCEL_CELLS];
+        for idx in 0..count {
+            let Some((raw_min_x, raw_max_x, raw_min_z, raw_max_z)) = bounds_fn(idx) else {
+                continue;
+            };
+            let (min_x, max_x) = if raw_min_x <= raw_max_x {
+                (raw_min_x, raw_max_x)
+            } else {
+                (raw_max_x, raw_min_x)
+            };
+            let (min_z, max_z) = if raw_min_z <= raw_max_z {
+                (raw_min_z, raw_max_z)
+            } else {
+                (raw_max_z, raw_min_z)
+            };
+            let cx0 = ((min_x - ACCEL_MIN_MM).div_euclid(ACCEL_CELL_MM))
+                .clamp(0, (ACCEL_DIM - 1) as i32) as usize;
+            let cx1 = ((max_x - ACCEL_MIN_MM).div_euclid(ACCEL_CELL_MM))
+                .clamp(0, (ACCEL_DIM - 1) as i32) as usize;
+            let cz0 = ((min_z - ACCEL_MIN_MM).div_euclid(ACCEL_CELL_MM))
+                .clamp(0, (ACCEL_DIM - 1) as i32) as usize;
+            let cz1 = ((max_z - ACCEL_MIN_MM).div_euclid(ACCEL_CELL_MM))
+                .clamp(0, (ACCEL_DIM - 1) as i32) as usize;
+            let id_u16 = idx as u16;
+            for cz in cz0..=cz1 {
+                let row = cz * ACCEL_DIM;
+                for cx in cx0..=cx1 {
+                    buckets[row + cx].push(id_u16);
+                }
+            }
+        }
+        let total: usize = buckets.iter().map(Vec::len).sum();
+        let mut ranges = Vec::with_capacity(ACCEL_CELLS);
+        let mut indices = Vec::with_capacity(total);
+        for b in buckets {
+            let off = indices.len() as u32;
+            let len = b.len() as u16;
+            indices.extend_from_slice(&b);
+            ranges.push((off, len));
+        }
+        Self { ranges, indices }
+    }
+
+    #[inline]
+    fn cell_idx(x_mm: i32, z_mm: i32) -> Option<usize> {
+        let rx = x_mm - ACCEL_MIN_MM;
+        let rz = z_mm - ACCEL_MIN_MM;
+        if rx < 0 || rz < 0 {
+            return None;
+        }
+        let cx = (rx / ACCEL_CELL_MM) as usize;
+        let cz = (rz / ACCEL_CELL_MM) as usize;
+        if cx >= ACCEL_DIM || cz >= ACCEL_DIM {
+            return None;
+        }
+        Some(cz * ACCEL_DIM + cx)
+    }
+
+    #[inline]
+    fn slice_at(&self, cell: usize) -> &[u16] {
+        let (off, len) = self.ranges[cell];
+        let start = off as usize;
+        &self.indices[start..(start + usize::from(len))]
+    }
+}
+
+#[inline]
+fn push_circle_out_of_aabb_exact(
+    cx: &mut i32,
+    cz: &mut i32,
+    r: i32,
+    min_x: i32,
+    max_x: i32,
+    min_z: i32,
+    max_z: i32,
+) {
+    let qx = (*cx).clamp(min_x, max_x);
+    let qz = (*cz).clamp(min_z, max_z);
+    let dx = *cx - qx;
+    let dz = *cz - qz;
+    let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
+    let r2 = i64::from(r) * i64::from(r);
+    if d2 >= r2 {
+        return;
+    }
+    if d2 > 0 {
+        let d = isqrt_u64(d2 as u64) as i32;
+        let push = r - d;
+        *cx += (dx * push) / d;
+        *cz += (dz * push) / d;
+    } else {
+        let dl = (*cx - min_x).abs();
+        let dr = (max_x - *cx).abs();
+        let dt = (*cz - min_z).abs();
+        let db = (max_z - *cz).abs();
+        let m = dl.min(dr).min(dt).min(db);
+        if m == dl {
+            *cx = min_x - r;
+        } else if m == dr {
+            *cx = max_x + r;
+        } else if m == dt {
+            *cz = min_z - r;
+        } else {
+            *cz = max_z + r;
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct SceneCollisionAccel {
+    enabled: bool,
+    aegis_all_in_grid: bool,
+    aegis_walls: CsrGridU16,
+    floor0_walls: CsrGridU16,
+    floor0_props: CsrGridU16,
+    watchtowers: CsrGridU16,
+    farmhouses: CsrGridU16,
+    creeks: CsrGridU16,
+    buildings: CsrGridU16,
+    ramps: CsrGridU16,
+    platforms: CsrGridU16,
+}
+
+impl SceneCollisionAccel {
+    fn build(
+        scene: &SettlementScene,
+        aegis_wall_boxes: &[crate::aegis_crowd::SolidBox2dMm],
+    ) -> Self {
+        let has_hub_macro_interiors = scene.macro_interiors.iter().any(|m| {
+            m.footprint_min_x_mm <= 300_000
+                && m.footprint_max_x_mm >= -300_000
+                && m.footprint_min_z_mm <= 300_000
+                && m.footprint_max_z_mm >= -300_000
+        });
+        let fits_u16 = scene.walls.len() < u16::MAX as usize
+            && scene.props.len() < u16::MAX as usize
+            && aegis_wall_boxes.len() < u16::MAX as usize
+            && scene.watchtowers.len() < u16::MAX as usize
+            && scene.rural_farmhouses.len() < u16::MAX as usize
+            && scene.woodland_creeks.len() < u16::MAX as usize
+            && scene.buildings.len() < u16::MAX as usize
+            && scene.terrain_ramps.len() < u16::MAX as usize
+            && scene.terrain_platforms.len() < u16::MAX as usize;
+        let max_lim = -ACCEL_MIN_MM - 1_600;
+        let aegis_all_in_grid = fits_u16
+            && aegis_wall_boxes.iter().all(|w| {
+                w.min_x_mm >= -max_lim
+                    && w.max_x_mm <= max_lim
+                    && w.min_z_mm >= -max_lim
+                    && w.max_z_mm <= max_lim
+            });
+        let aegis_walls = CsrGridU16::build(aegis_wall_boxes.len(), |i| {
+            let w = aegis_wall_boxes[i];
+            Some((
+                w.min_x_mm - 1_500,
+                w.max_x_mm + 1_500,
+                w.min_z_mm - 1_500,
+                w.max_z_mm + 1_500,
+            ))
+        });
+        let floor0_walls = CsrGridU16::build(scene.walls.len(), |i| {
+            let w = &scene.walls[i];
+            (w.floor_level == 0).then_some((
+                w.min_x - ACCEL_PAD_MM,
+                w.max_x + ACCEL_PAD_MM,
+                w.min_z - ACCEL_PAD_MM,
+                w.max_z + ACCEL_PAD_MM,
+            ))
+        });
+        let floor0_props = CsrGridU16::build(scene.props.len(), |i| {
+            let p = &scene.props[i];
+            if !p.kind.is_solid() || p.floor_level != 0 {
+                return None;
+            }
+            let market_owned = p.building_id.is_none()
+                && (-16_000..=26_000).contains(&p.x_mm)
+                && (1_000..=11_800).contains(&p.z_mm)
+                && p.y_mm < 400;
+            if market_owned {
+                return None;
+            }
+            if p.kind == PropKind::DoorLeaf {
+                let hw = p.width_mm / 2 + ACCEL_PAD_MM;
+                let hd = p.depth_mm / 2 + 120 + ACCEL_PAD_MM;
+                Some((p.x_mm - hw, p.x_mm + hw, p.z_mm - hd, p.z_mm + hd))
+            } else if p.y_mm <= 400 {
+                let r = p.kind.radius_mm() + ACCEL_PAD_MM;
+                Some((p.x_mm - r, p.x_mm + r, p.z_mm - r, p.z_mm + r))
+            } else {
+                None
+            }
+        });
+        let watchtowers = CsrGridU16::build(scene.watchtowers.len(), |i| {
+            let wt = &scene.watchtowers[i];
+            let s = wt.half_span_mm + ACCEL_PAD_MM;
+            Some((wt.x_mm - s, wt.x_mm + s, wt.z_mm - s, wt.z_mm + s))
+        });
+        let farmhouses = CsrGridU16::build(scene.rural_farmhouses.len(), |i| {
+            let fh = &scene.rural_farmhouses[i];
+            let hw = fh.width_mm / 2 + ACCEL_PAD_MM;
+            let hd = fh.depth_mm / 2 + ACCEL_PAD_MM;
+            Some((fh.x_mm - hw, fh.x_mm + hw, fh.z_mm - hd, fh.z_mm + hd))
+        });
+        let creeks = CsrGridU16::build(scene.woodland_creeks.len(), |i| {
+            let ck = &scene.woodland_creeks[i];
+            Some((
+                ck.min_x - ACCEL_PAD_MM,
+                ck.max_x + ACCEL_PAD_MM,
+                ck.min_z - ACCEL_PAD_MM,
+                ck.max_z + ACCEL_PAD_MM,
+            ))
+        });
+        let buildings = CsrGridU16::build(scene.buildings.len(), |i| {
+            let b = &scene.buildings[i];
+            (!b.is_background_shell).then_some((
+                b.min_x - (ACCEL_PAD_MM + 400),
+                b.max_x + (ACCEL_PAD_MM + 400),
+                b.min_z - (ACCEL_PAD_MM + 400),
+                b.max_z + (ACCEL_PAD_MM + 1_000),
+            ))
+        });
+        let ramps = CsrGridU16::build(scene.terrain_ramps.len(), |i| {
+            let r = &scene.terrain_ramps[i];
+            Some((
+                r.min_x - ACCEL_PAD_MM,
+                r.max_x + ACCEL_PAD_MM,
+                r.min_z - ACCEL_PAD_MM,
+                r.max_z + ACCEL_PAD_MM,
+            ))
+        });
+        let platforms = CsrGridU16::build(scene.terrain_platforms.len(), |i| {
+            let p = &scene.terrain_platforms[i];
+            Some((
+                p.min_x - ACCEL_PAD_MM,
+                p.max_x + ACCEL_PAD_MM,
+                p.min_z - ACCEL_PAD_MM,
+                p.max_z + ACCEL_PAD_MM,
+            ))
+        });
+        Self {
+            enabled: fits_u16 && !has_hub_macro_interiors,
+            aegis_all_in_grid,
+            aegis_walls,
+            floor0_walls,
+            floor0_props,
+            watchtowers,
+            farmhouses,
+            creeks,
+            buildings,
+            ramps,
+            platforms,
+        }
+    }
+
+    #[inline]
+    fn query_aegis_walls(
+        &self,
+        ax: i32,
+        az: i32,
+        walls: &[crate::aegis_crowd::SolidBox2dMm],
+        out: &mut [crate::aegis_crowd::SolidBox2dMm; crate::aegis_crowd::RESERVED_WALL_SLOTS],
+    ) -> usize {
+        if !self.aegis_all_in_grid {
+            let mut n = 0usize;
+            for w in walls {
+                if n >= out.len() {
+                    break;
+                }
+                if ax >= w.min_x_mm - 1_500
+                    && ax <= w.max_x_mm + 1_500
+                    && az >= w.min_z_mm - 1_500
+                    && az <= w.max_z_mm + 1_500
+                {
+                    out[n] = *w;
+                    n += 1;
+                }
+            }
+            return n;
+        }
+        let Some(cell) = CsrGridU16::cell_idx(ax, az) else {
+            return 0;
+        };
+        let mut n = 0usize;
+        for &wi in self.aegis_walls.slice_at(cell) {
+            if n >= out.len() {
+                break;
+            }
+            let w = walls[usize::from(wi)];
+            if ax >= w.min_x_mm - 1_500
+                && ax <= w.max_x_mm + 1_500
+                && az >= w.min_z_mm - 1_500
+                && az <= w.max_z_mm + 1_500
+            {
+                out[n] = w;
+                n += 1;
+            }
+        }
+        n
+    }
+
+    fn step_tier0_character_body(
+        &self,
+        body: &mut crate::character_kernel::CharacterBody,
+        intent: crate::character_kernel::CharacterMoveIntent,
+        scene: &SettlementScene,
+        prev_xz: (i32, i32),
+    ) -> crate::character_kernel::CharacterStepOutcome {
+        let start_x = body.x_mm;
+        let start_z = body.z_mm;
+        let in_market_margin =
+            (-19_000..=30_000).contains(&start_x) && (-1_000..=14_200).contains(&start_z);
+        if !self.enabled
+            || body.floor_level != 0
+            || body.active_building.is_some()
+            || !intent.position_pre_integrated
+            || intent.enforce_building_exclusion
+            || intent.target_yaw_u16.is_some()
+            || body.radius_mm > 420
+            || start_x.abs() > 246_000
+            || start_z.abs() > 246_000
+            || in_market_margin
+        {
+            return crate::character_kernel::step_character_body(body, intent, scene, prev_xz);
+        }
+        let Some(cell) = CsrGridU16::cell_idx(start_x, start_z) else {
+            return crate::character_kernel::step_character_body(body, intent, scene, prev_xz);
+        };
+
+        let r = body.radius_mm;
+        let prev_elev = body.elevation_mm;
+        let intended_xz = (start_x, start_z);
+        let mut x = start_x;
+        let mut z = start_z;
+
+        // 1. Canal & lotus pond checks (fast range-guarded; mirrors `settlement.rs:5175` &
+        //    `character_kernel.rs:444` `p.max_z - r` predicate bit-for-bit!).
+        let near_canal = z > scene.canal_min_z - r - 600 && z < scene.canal_max_z + r + 600;
+        let mut intended_in_qinghe_water = false;
+        if near_canal {
+            let on_bridge = scene
+                .bridges
+                .iter()
+                .any(|b| x >= b.min_x + r && x <= b.max_x - r);
+            let on_pier = scene.piers.iter().any(|p| {
+                x >= p.min_x + r && x <= p.max_x - r && z >= p.min_z - r && z <= p.max_z - r
+            });
+            if !on_bridge && !on_pier && x.abs() <= SettlementScene::CANAL_HALF_LENGTH_MM {
+                let water_top = scene.canal_min_z - r;
+                let water_bot = scene.canal_max_z + r;
+                if z > water_top && z < water_bot {
+                    intended_in_qinghe_water = intent.enforce_water_guard;
+                    if (z - water_top) <= (water_bot - z) {
+                        z = water_top;
+                    } else {
+                        z = water_bot;
+                    }
+                    if (z - start_z).abs() > 900 {
+                        return crate::character_kernel::step_character_body(
+                            body, intent, scene, prev_xz,
+                        );
+                    }
+                }
+            }
+        }
+
+        if x >= scene.pond.min_x - r - 600
+            && x <= scene.pond.max_x + r + 600
+            && z >= scene.pond.min_z - r - 600
+            && z <= scene.pond.max_z + r + 600
+        {
+            let on_causeway = x >= 18_100 + r && x <= 20_900 - r;
+            let gdx = i64::from(x - 19_500);
+            let gdz = i64::from(z - 34_000);
+            let on_gazebo = gdx * gdx + gdz * gdz <= 3_150 * 3_150;
+            if !on_causeway && !on_gazebo {
+                push_circle_out_of_aabb_exact(
+                    &mut x,
+                    &mut z,
+                    r,
+                    scene.pond.min_x,
+                    scene.pond.max_x,
+                    scene.pond.min_z,
+                    scene.pond.max_z,
+                );
+                if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
+                    return crate::character_kernel::step_character_body(
+                        body, intent, scene, prev_xz,
+                    );
+                }
+            }
+        }
+
+        // 2. Cell-indexed watchtowers, farmhouses, woodland creeks, floor-0 walls, and floor-0 props.
+        //    Every pass checks immediate `<= 900 mm` excursion (`900 + 420 = 1_320 << 1_600` pad) so
+        //    even transient push-out-then-push-back sequences can NEVER miss a neighbor-cell collider!
+        for &wi in self.watchtowers.slice_at(cell) {
+            let wt = &scene.watchtowers[usize::from(wi)];
+            push_circle_out_of_aabb_exact(
+                &mut x,
+                &mut z,
+                r,
+                wt.x_mm - wt.half_span_mm,
+                wt.x_mm + wt.half_span_mm,
+                wt.z_mm - wt.half_span_mm,
+                wt.z_mm + wt.half_span_mm,
+            );
+            if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
+                return crate::character_kernel::step_character_body(body, intent, scene, prev_xz);
+            }
+        }
+        for &fi in self.farmhouses.slice_at(cell) {
+            let fh = &scene.rural_farmhouses[usize::from(fi)];
+            let hw = fh.width_mm / 2;
+            let hd = fh.depth_mm / 2;
+            push_circle_out_of_aabb_exact(
+                &mut x,
+                &mut z,
+                r,
+                fh.x_mm - hw,
+                fh.x_mm + hw,
+                fh.z_mm - hd,
+                fh.z_mm + hd,
+            );
+            if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
+                return crate::character_kernel::step_character_body(body, intent, scene, prev_xz);
+            }
+        }
+        for &ci in self.creeks.slice_at(cell) {
+            let ck = &scene.woodland_creeks[usize::from(ci)];
+            let on_creek_bridge = x >= ck.bridge_min_x + r && x <= ck.bridge_max_x - r;
+            if !on_creek_bridge && x >= ck.min_x && x <= ck.max_x {
+                push_circle_out_of_aabb_exact(
+                    &mut x, &mut z, r, ck.min_x, ck.max_x, ck.min_z, ck.max_z,
+                );
+                if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
+                    return crate::character_kernel::step_character_body(
+                        body, intent, scene, prev_xz,
+                    );
+                }
+            }
+        }
+        for &wi in self.floor0_walls.slice_at(cell) {
+            let w = &scene.walls[usize::from(wi)];
+            push_circle_out_of_aabb_exact(&mut x, &mut z, r, w.min_x, w.max_x, w.min_z, w.max_z);
+            if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
+                return crate::character_kernel::step_character_body(body, intent, scene, prev_xz);
+            }
+        }
+
+        let mut bumped_door = None;
+        for &pi in self.floor0_props.slice_at(cell) {
+            let idx = usize::from(pi);
+            let p = &scene.props[idx];
+            if p.is_destroyed {
+                continue;
+            }
+            if p.kind == PropKind::DoorLeaf {
+                let hw = p.width_mm / 2;
+                let hd = p.depth_mm / 2 + 120;
+                if x + r > p.x_mm - hw
+                    && x - r < p.x_mm + hw
+                    && z + r > p.z_mm - hd
+                    && z - r < p.z_mm + hd
+                {
+                    bumped_door = Some(idx);
+                    if !intent.allow_smooth_door {
+                        push_circle_out_of_aabb_exact(
+                            &mut x,
+                            &mut z,
+                            r,
+                            p.x_mm - hw,
+                            p.x_mm + hw,
+                            p.z_mm - p.depth_mm / 2,
+                            p.z_mm + p.depth_mm / 2,
+                        );
+                        if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
+                            return crate::character_kernel::step_character_body(
+                                body, intent, scene, prev_xz,
+                            );
+                        }
+                    }
+                }
+                continue;
+            }
+            let pr = p.kind.radius_mm();
+            let dx = x - p.x_mm;
+            let dz = z - p.z_mm;
+            let min_d = r + pr;
+            let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
+            let min_d2 = i64::from(min_d) * i64::from(min_d);
+            if d2 < min_d2 {
+                let d = isqrt_u64(d2 as u64) as i32;
+                let push = min_d - d;
+                if d > 0 {
+                    x += (dx * push) / d;
+                    z += (dz * push) / d;
+                } else {
+                    x += push;
+                }
+                if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
+                    return crate::character_kernel::step_character_body(
+                        body, intent, scene, prev_xz,
+                    );
+                }
+            }
+        }
+
+        // Defensive safety guard: if any extreme push exceeded our padded cell envelope or entered
+        // the market recovery band, fall back to full `step_character_body` from `(start_x, start_z)`!
+        if x.abs() > 248_000
+            || z.abs() > 248_000
+            || ((-18_500..=29_500).contains(&x) && (-600..=13_800).contains(&z))
+        {
+            return crate::character_kernel::step_character_body(body, intent, scene, prev_xz);
+        }
+        let Some(cell_post) = CsrGridU16::cell_idx(x, z) else {
+            return crate::character_kernel::step_character_body(body, intent, scene, prev_xz);
+        };
+
+        body.x_mm = x;
+        body.z_mm = z;
+        let water_blocked = intended_in_qinghe_water && (x, z) != intended_xz;
+
+        // 3. Exact hub `terrain_height_at` using post-collision cell-indexed ramps & platforms.
+        let mut best_y = if let Some(gy) = scene.geo_field.sample_height_mm(x, z) {
+            gy
+        } else if (-7_000..=-1_800).contains(&x) && (11_250..=20_150).contains(&z) {
+            let dy = i64::from(z - 15_700).abs().min(4_450);
+            let span = 4_450i64;
+            let num = (span * span - dy * dy) * 1_560;
+            115 + (num / (span * span)) as i32
+        } else {
+            scene.creek_bridge_height_mm(x, z).unwrap_or_default()
+        };
+        let mut terrain_label: Option<&'static str> = None;
+        for &ri in self.ramps.slice_at(cell_post) {
+            let rm = &scene.terrain_ramps[usize::from(ri)];
+            if x >= rm.min_x && x <= rm.max_x && z >= rm.min_z && z <= rm.max_z {
+                let sx = (rm.max_x - rm.min_x).max(1);
+                let sz = (rm.max_z - rm.min_z).max(1);
+                let t_bps: i64 = match rm.ascend_axis {
+                    0 => i64::from(x - rm.min_x) * 10_000 / i64::from(sx),
+                    1 => i64::from(rm.max_x - x) * 10_000 / i64::from(sx),
+                    2 => i64::from(z - rm.min_z) * 10_000 / i64::from(sz),
+                    _ => i64::from(rm.max_z - z) * 10_000 / i64::from(sz),
+                }
+                .clamp(0, 10_000);
+                let y = rm.base_y_mm
+                    + ((i64::from(rm.top_y_mm - rm.base_y_mm) * t_bps) / 10_000) as i32;
+                if y <= prev_elev + 1_100 && y >= best_y {
+                    best_y = y;
+                    terrain_label = Some("青石登仙台阶");
+                }
+            }
+        }
+        for &pi in self.platforms.slice_at(cell_post) {
+            let pl = &scene.terrain_platforms[usize::from(pi)];
+            if x >= pl.min_x
+                && x <= pl.max_x
+                && z >= pl.min_z
+                && z <= pl.max_z
+                && pl.top_y_mm <= prev_elev + 950
+                && pl.top_y_mm >= best_y
+            {
+                best_y = pl.top_y_mm;
+                terrain_label = Some(pl.name_zh);
+            }
+        }
+
+        // 4. Exact post-collision cell-indexed `building_containing` + stair/storey resolution.
+        let cur_b = self.buildings.slice_at(cell_post).iter().find_map(|&bi| {
+            let b = &scene.buildings[usize::from(bi)];
+            b.contains_cutaway(x, z).then_some(b.id)
+        });
+        body.active_building = cur_b;
+        let mut on_stair = false;
+        let mut stair_floor_changed = false;
+        if let Some(bid) = cur_b {
+            let (new_floor, stair_elev_mm, st_flag) =
+                scene.sample_stair_and_elevation(Some(bid), x, z, 0);
+            on_stair = st_flag;
+            stair_floor_changed = new_floor != 0;
+            body.floor_level = new_floor;
+            body.elevation_mm = if new_floor > 0 || st_flag {
+                stair_elev_mm
+            } else {
+                scene.building_base_y_mm(bid).max(best_y)
+            };
+        } else {
+            body.floor_level = 0;
+            body.elevation_mm = best_y;
+        }
+        body.is_indoors = cur_b.is_some();
+
+        let (actual_ds_mm, eff_speed_mm_s, wall_blocked) = body.apply_post_collision_gait(
+            prev_xz,
+            intended_xz,
+            intent.stride_phase_per_mm,
+            intent.stride_phase_max_inc,
+            intent.run_speed_threshold_mm_s,
+            intent.update_locomotion_gait,
+        );
+        crate::character_kernel::CharacterStepOutcome {
+            bumped_door,
+            water_blocked,
+            wall_blocked,
+            on_stair,
+            stair_floor_changed,
+            actual_ds_mm,
+            eff_speed_mm_s,
+            terrain_label,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -19751,5 +20529,328 @@ mod tests {
             yangzhou_outer >= 1,
             "YangzhouCanal outer citizens must emit local SKU FX when player visits YangzhouCanal"
         );
+    }
+
+    #[test]
+    fn u2_combat_physics_v2_preserves_legacy_hashes_and_exercises_live_world_pipeline() {
+        let content = ContentRegistry::default();
+        // 1. Legacy mode (`combat_physics_v2_enabled == false`) must remain 100% bit-identical across replays.
+        let mut w_a = SimWorld::new(777, 128, 32, &content);
+        let mut w_b = SimWorld::new(777, 128, 32, &content);
+        assert!(!w_a.combat_physics_v2_enabled);
+        for t in 0..30u32 {
+            let intent = PlayerIntent {
+                move_x: 600,
+                trigger_held: t % 12 < 6,
+                ..Default::default()
+            };
+            w_a.step(intent);
+            w_b.step(intent);
+        }
+        assert_eq!(w_a.state_hash(), w_b.state_hash());
+
+        // 2. Live V2 mode enables Layer-A AVBD, 192-prop bubble, elevation receipts (0 mm drift),
+        //    Law-3 validated commands, and pure-integer 3D acoustic routing cleanly!
+        let mut w_v2 = SimWorld::new(777, 128, 32, &content);
+        w_v2.set_combat_physics_v2_enabled(true);
+        assert!(!w_v2.elevation_datum_receipts().is_empty());
+        assert!(
+            w_v2.elevation_datum_receipts()
+                .iter()
+                .all(|r| r.drift_mm == 0)
+        );
+        let cmd = ValidatedCombatCommand::validate(
+            0,
+            CombatBodyIntent {
+                guard_stance: GuardStanceV2::ZwerchhauCrossCut,
+                compound_technique: CompoundTechniqueKind::ZwerchhauJieJian,
+                commit_mask_u8: CombatBodyIntent::COMMIT_BIT,
+                posture_effort_bps: 9_200,
+                ..Default::default()
+            },
+            jianghu_core::WeaponClass::Jian,
+            w_v2.player.qi_x10,
+            false,
+        );
+        w_v2.submit_validated_combat_command(cmd);
+        for t in 0..45u32 {
+            w_v2.step(PlayerIntent {
+                freeform_guard_stance: Some(if t % 20 < 10 { 1 } else { 6 }),
+                freeform_compound_strike: (t % 20 == 10).then_some(1),
+                freeform_shove_pressed: t == 25,
+                ..Default::default()
+            });
+        }
+        assert!(w_v2.combat_physics_snapshot().enabled);
+        assert!(w_v2.combat_physics_snapshot().active_duelist_count >= 1);
+        assert_eq!(w_v2.destructibles_snapshot().tunnels_detected, 0);
+        // Deterministic replay of V2 world!
+        let mut w_v2_b = SimWorld::new(777, 128, 32, &content);
+        w_v2_b.set_combat_physics_v2_enabled(true);
+        w_v2_b.submit_validated_combat_command(cmd);
+        for t in 0..45u32 {
+            w_v2_b.step(PlayerIntent {
+                freeform_guard_stance: Some(if t % 20 < 10 { 1 } else { 6 }),
+                freeform_compound_strike: (t % 20 == 10).then_some(1),
+                freeform_shove_pressed: t == 25,
+                ..Default::default()
+            });
+        }
+        assert_eq!(w_v2.state_hash(), w_v2_b.state_hash());
+    }
+
+    #[test]
+    fn u5_live_simworld_parity_ai_tokens_and_zero_legacy_hash_diff() {
+        let content = ContentRegistry::default();
+        let mut legacy_a = SimWorld::new(808, 128, 32, &content);
+        let mut legacy_b = SimWorld::new(808, 128, 32, &content);
+        for t in 0..30u32 {
+            let intent = PlayerIntent {
+                move_x: if t < 15 { 600 } else { -600 },
+                trigger_held: t % 6 < 3,
+                ..Default::default()
+            };
+            legacy_a.step(intent);
+            legacy_b.step(intent);
+        }
+        assert!(!legacy_a.combat_physics_v2_enabled);
+        assert_eq!(legacy_a.parity_ai_roster().total_decisions, 0);
+        assert_eq!(legacy_a.state_hash(), legacy_b.state_hash());
+
+        let mut live_a = SimWorld::new(808, 128, 32, &content);
+        live_a.set_combat_physics_v2_enabled(true);
+        let _ = live_a
+            .wuxia_gauntlet
+            .start_duel(crate::wuxia_boss_gauntlet::WuxiaLegendBossId::ShenTanhua);
+        for t in 0..45u32 {
+            live_a.step(PlayerIntent {
+                freeform_guard_stance: Some(if t % 16 < 8 { 1 } else { 6 }),
+                freeform_feint_cancel: t % 16 == 5,
+                freeform_compound_strike: (t % 16 == 10).then_some(1),
+                ..Default::default()
+            });
+        }
+        assert!(live_a.parity_ai_roster().total_decisions > 0);
+        assert_eq!(live_a.parity_ai_roster().total_cheats_lt150ms, 0);
+        assert!(live_a.parity_ai_roster().max_tokens_observed <= MAX_ACTIVE_ATTACK_TOKENS);
+
+        let mut live_b = SimWorld::new(808, 128, 32, &content);
+        live_b.set_combat_physics_v2_enabled(true);
+        let _ = live_b
+            .wuxia_gauntlet
+            .start_duel(crate::wuxia_boss_gauntlet::WuxiaLegendBossId::ShenTanhua);
+        for t in 0..45u32 {
+            live_b.step(PlayerIntent {
+                freeform_guard_stance: Some(if t % 16 < 8 { 1 } else { 6 }),
+                freeform_feint_cancel: t % 16 == 5,
+                freeform_compound_strike: (t % 16 == 10).then_some(1),
+                ..Default::default()
+            });
+        }
+        assert_eq!(live_a.state_hash(), live_b.state_hash());
+    }
+
+    #[test]
+    fn u5_scene_collision_accel_matches_full_resolution_bit_exact() {
+        let content = ContentRegistry::default();
+        let w = SimWorld::new(42, 256, 120, &content);
+        assert!(w.scene_collision_accel.enabled);
+        assert!(w.scene_collision_accel.aegis_all_in_grid);
+
+        // 1. Verify `query_aegis_walls` matches linear `aegis_wall_boxes` scan bit-for-bit across
+        //    all Tier-0 positions + 1,000 hub grid samples!
+        let mut probes: Vec<(i32, i32)> = (0..w.agents.tier0_count)
+            .map(|i| (w.agents.rel_x_mm[i], w.agents.rel_z_mm[i]))
+            .collect();
+        for gx in -24..=24 {
+            for gz in -24..=24 {
+                probes.push((gx * 9_500 + 1_234, gz * 9_500 - 2_345));
+            }
+        }
+        // Regression probe right on South Fishery pier south-edge band (`p.max_z - r < z <= p.max_z + r`).
+        probes.push((50_628, 19_805));
+        for &(ax, az) in &probes {
+            let mut fast_w = [crate::aegis_crowd::SolidBox2dMm {
+                min_x_mm: 0,
+                max_x_mm: 0,
+                min_z_mm: 0,
+                max_z_mm: 0,
+            }; crate::aegis_crowd::RESERVED_WALL_SLOTS];
+            let fast_n =
+                w.scene_collision_accel
+                    .query_aegis_walls(ax, az, &w.aegis_wall_boxes, &mut fast_w);
+            let mut ref_w = [crate::aegis_crowd::SolidBox2dMm {
+                min_x_mm: 0,
+                max_x_mm: 0,
+                min_z_mm: 0,
+                max_z_mm: 0,
+            }; crate::aegis_crowd::RESERVED_WALL_SLOTS];
+            let mut ref_n = 0usize;
+            for bw in &w.aegis_wall_boxes {
+                if ref_n >= ref_w.len() {
+                    break;
+                }
+                if ax >= bw.min_x_mm - 1_500
+                    && ax <= bw.max_x_mm + 1_500
+                    && az >= bw.min_z_mm - 1_500
+                    && az <= bw.max_z_mm + 1_500
+                {
+                    ref_w[ref_n] = *bw;
+                    ref_n += 1;
+                }
+            }
+            assert_eq!(fast_n, ref_n, "aegis wall count mismatch at ({ax}, {az})");
+            assert_eq!(
+                &fast_w[..fast_n],
+                &ref_w[..ref_n],
+                "aegis wall slice mismatch at ({ax}, {az})"
+            );
+        }
+
+        // 2. Verify `step_tier0_character_body` matches `step_character_body` bit-for-bit across
+        //    all Tier-0 agents + hub sweep points!
+        for &(ax, az) in &probes {
+            let base_body = crate::character_kernel::CharacterBody {
+                x_mm: ax + 45,
+                z_mm: az - 35,
+                elevation_mm: w.scene.ground_height_mm(ax, az),
+                vx_mm: 2_700,
+                vz_mm: -2_100,
+                yaw_u16: 4_096,
+                floor_level: 0,
+                active_building: None,
+                is_indoors: false,
+                anim_state: ANIM_WALK,
+                anim_phase: 1_234,
+                radius_mm: AGENT_RADIUS_MM,
+            };
+            let intent = crate::character_kernel::CharacterMoveIntent {
+                desire_vx_mm: 2_700,
+                desire_vz_mm: -2_100,
+                target_yaw_u16: None,
+                turn_cap_u16: 0,
+                allow_smooth_door: false,
+                enforce_water_guard: true,
+                enforce_building_exclusion: false,
+                position_pre_integrated: true,
+                outer_region: Some(WorldRegionId::QingheTown),
+                stride_phase_per_mm: 32,
+                stride_phase_max_inc: 2_800,
+                update_locomotion_gait: true,
+                run_speed_threshold_mm_s: 2_800,
+            };
+            let mut b_fast = base_body;
+            let mut b_ref = base_body;
+            let o_fast = w.scene_collision_accel.step_tier0_character_body(
+                &mut b_fast,
+                intent,
+                &w.scene,
+                (ax, az),
+            );
+            let o_ref = crate::character_kernel::step_character_body(
+                &mut b_ref,
+                intent,
+                &w.scene,
+                (ax, az),
+            );
+            assert_eq!(
+                b_fast, b_ref,
+                "body mismatch at ({ax}, {az}): fast={b_fast:?} ref={b_ref:?}"
+            );
+            assert_eq!(
+                o_fast, o_ref,
+                "outcome mismatch at ({ax}, {az}): fast={o_fast:?} ref={o_ref:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn u5_180tick_bench_trace_matches_unaccelerated_simworld_bit_exact() {
+        let content = ContentRegistry::load_or_empty(&PathBuf::from("../.."));
+        let mut w_accel = SimWorld::new(42, 512, 120, &content);
+        let mut w_ref = SimWorld::new(42, 512, 120, &content);
+        w_ref.scene_collision_accel.enabled = false;
+        w_ref.scene_collision_accel.aegis_all_in_grid = false;
+
+        for t in 0..180u32 {
+            let intent = PlayerIntent {
+                move_x: if (t / 45).is_multiple_of(2) {
+                    800
+                } else {
+                    -600
+                },
+                move_z: -250,
+                aim_x: 1_000,
+                aim_z: 0,
+                trigger_held: (t % 30) < 22,
+                page_delta: i8::from(t > 0 && t.is_multiple_of(60)),
+                dash_pressed: t % 55 == 10,
+                ..Default::default()
+            };
+            w_accel.step(intent);
+            w_ref.step(intent);
+            assert!(
+                w_accel
+                    .scene
+                    .props
+                    .iter()
+                    .all(|p| p.hit_flash <= w_accel.prop_hit_flash_ticks),
+                "prop_hit_flash_ticks invariant broken at tick {t}"
+            );
+            if w_accel.state_hash() != w_ref.state_hash() {
+                let first_diff_agent = (0..w_accel.agents.tier0_count).find(|&i| {
+                    w_accel.agents.rel_x_mm[i] != w_ref.agents.rel_x_mm[i]
+                        || w_accel.agents.rel_z_mm[i] != w_ref.agents.rel_z_mm[i]
+                        || w_accel.agents.elevation_mm[i] != w_ref.agents.elevation_mm[i]
+                        || w_accel.agents.floor_level[i] != w_ref.agents.floor_level[i]
+                        || w_accel.agents.is_indoors[i] != w_ref.agents.is_indoors[i]
+                        || w_accel.agents.vel_x_mm[i] != w_ref.agents.vel_x_mm[i]
+                        || w_accel.agents.vel_z_mm[i] != w_ref.agents.vel_z_mm[i]
+                        || w_accel.agents.ai_state[i] != w_ref.agents.ai_state[i]
+                });
+                let mut lh_a = StateHash::builder();
+                w_accel.life_sim.write_hash(&mut lh_a);
+                let mut lh_r = StateHash::builder();
+                w_ref.life_sim.write_hash(&mut lh_r);
+                let mut nh_a = StateHash::builder();
+                w_accel.npc_nav.hash_into(&mut nh_a);
+                let mut nh_r = StateHash::builder();
+                w_ref.npc_nav.hash_into(&mut nh_r);
+                panic!(
+                    "SceneCollisionAccel diverged at tick {t}: accel={} ref={} | player=({},{}) vs ({},{}) | aegis_rvo={} vs {} | life_sim={} vs {} | npc_nav={} vs {} | first_diff_agent={:?} ({:?} vs {:?})",
+                    w_accel.state_hash().short_hex(),
+                    w_ref.state_hash().short_hex(),
+                    w_accel.player.x_mm,
+                    w_accel.player.z_mm,
+                    w_ref.player.x_mm,
+                    w_ref.player.z_mm,
+                    w_accel.aegis_metrics.rvo_yields_total,
+                    w_ref.aegis_metrics.rvo_yields_total,
+                    lh_a.finish().short_hex(),
+                    lh_r.finish().short_hex(),
+                    nh_a.finish().short_hex(),
+                    nh_r.finish().short_hex(),
+                    first_diff_agent,
+                    first_diff_agent.map(|i| (
+                        w_accel.agents.rel_x_mm[i],
+                        w_accel.agents.rel_z_mm[i],
+                        w_accel.agents.elevation_mm[i],
+                        w_accel.agents.floor_level[i],
+                        w_accel.agents.is_indoors[i],
+                        w_accel.agents.vel_x_mm[i],
+                        w_accel.agents.vel_z_mm[i],
+                    )),
+                    first_diff_agent.map(|i| (
+                        w_ref.agents.rel_x_mm[i],
+                        w_ref.agents.rel_z_mm[i],
+                        w_ref.agents.elevation_mm[i],
+                        w_ref.agents.floor_level[i],
+                        w_ref.agents.is_indoors[i],
+                        w_ref.agents.vel_x_mm[i],
+                        w_ref.agents.vel_z_mm[i],
+                    )),
+                );
+            }
+        }
     }
 }

@@ -427,6 +427,12 @@ pub fn spawn_wave1_single_region(
         perceptual_roughness: 0.84,
         ..default()
     });
+    let tree_well_curb_mat =
+        tex.cinema_cliff_granite
+            .to_material(materials, Color::srgb(0.62, 0.63, 0.61), 0.84, 0.0);
+    let tree_well_soil_mat =
+        tex.garden_mulch
+            .to_material(materials, Color::srgb(0.24, 0.19, 0.14), 0.94, 0.0);
     let timber_pier_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.64, 0.50, 0.36),
         base_color_texture: Some(tex.weathered_plank.diffuse.clone()),
@@ -1030,12 +1036,22 @@ pub fn spawn_wave1_single_region(
         ));
 
         // 7. Lush Multi-Tiered Wangjiang Emerald Bamboo Groves (`望江翠竹`) + Hibiscus/Peach Trees
+        //    Wave-13 (`M121`): Automatically seat plaza-interior groves & trees in flush-joint
+        //    dressed-granite tree-well planters (`0.38 m` curb + dark loam soil, `NotShadowCaster`)!
         for &(glx, glz) in CHENGDU_BAMBOO_GROVES {
             let gx = cx + glx;
             let gz = cz + glz;
+            let on_plaza = crate::botaniq_flora::is_on_outer_macro_plaza(reg, gx, gz);
+            let mut spawned_any_culm = false;
+            let root_lift = if on_plaza {
+                crate::botaniq_flora::TREE_WELL_ROOT_LIFT_M
+            } else {
+                0.0
+            };
             for k in 0..7usize {
                 let ang = k as f32 * 0.90 + (gx * 0.13);
-                let rad = 0.65 + (k % 3) as f32 * 0.62;
+                let raw_rad = 0.65 + (k % 3) as f32 * 0.62;
+                let rad = if on_plaza { raw_rad.min(1.18) } else { raw_rad };
                 let bx = gx + ang.cos() * rad;
                 let bz = gz + ang.sin() * rad;
                 if crate::botaniq_flora::flora_blocked_by_macro_interior(
@@ -1046,13 +1062,14 @@ pub fn spawn_wave1_single_region(
                 ) {
                     continue;
                 }
+                spawned_any_culm = true;
                 let h_sc = 0.88 + (k % 4) as f32 * 0.14;
                 commands.spawn((
                     OverworldGroundSlab,
                     RegionEntityScope(reg),
                     Mesh3d(bamboo_culm_h.clone()),
                     MeshMaterial3d(bamboo_culm_mat.clone()),
-                    Transform::from_xyz(bx, cy + 3.8 * h_sc, bz)
+                    Transform::from_xyz(bx, cy + root_lift + 3.8 * h_sc, bz)
                         .with_rotation(Quat::from_euler(
                             EulerRot::XYZ,
                             ang.sin() * 0.06,
@@ -1075,11 +1092,24 @@ pub fn spawn_wave1_single_region(
                         RegionEntityScope(reg),
                         Mesh3d(bamboo_spray_h.clone()),
                         MeshMaterial3d(bamboo_leaf_mat.clone()),
-                        Transform::from_xyz(bx, cy + hy * h_sc, bz)
+                        Transform::from_xyz(bx, cy + root_lift + hy * h_sc, bz)
                             .with_rotation(Quat::from_rotation_y(ang * 1.7 + r_off + tier as f32))
                             .with_scale(Vec3::splat(lsc)),
                     ));
                 }
+            }
+            if on_plaza && spawned_any_culm {
+                crate::macro_streaming::macro_interior_render::spawn_standalone_granite_tree_well(
+                    commands,
+                    meshes,
+                    tree_well_curb_mat.clone(),
+                    curb_stone_mat.clone(),
+                    tree_well_soil_mat.clone(),
+                    Some(reg),
+                    Vec3::new(gx, cy, gz),
+                    1.62,
+                    1.62,
+                );
             }
         }
         // Dense mature 9-11m Sichuan basin trees framing Jiaozi Bureau, brocade looms & riverside (`芙蓉城`)
@@ -1094,6 +1124,23 @@ pub fn spawn_wave1_single_region(
             ) {
                 continue;
             }
+            let on_plaza = crate::botaniq_flora::is_on_outer_macro_plaza(reg, tx, tz);
+            let tree_y = if on_plaza {
+                crate::macro_streaming::macro_interior_render::spawn_standalone_granite_tree_well(
+                    commands,
+                    meshes,
+                    tree_well_curb_mat.clone(),
+                    curb_stone_mat.clone(),
+                    tree_well_soil_mat.clone(),
+                    Some(reg),
+                    Vec3::new(tx, cy, tz),
+                    1.12,
+                    1.12,
+                );
+                cy + crate::botaniq_flora::TREE_WELL_ROOT_LIFT_M
+            } else {
+                cy
+            };
             let (bm, lm, lmat) = match sp {
                 1 => (
                     peach_bark_h.clone(),
@@ -1116,7 +1163,7 @@ pub fn spawn_wave1_single_region(
                     willow_leaf_mat.clone(),
                 ),
             };
-            let tf = Transform::from_xyz(tx, cy, tz)
+            let tf = Transform::from_xyz(tx, tree_y, tz)
                 .with_rotation(Quat::from_rotation_y(yaw))
                 .with_scale(Vec3::splat(sc));
             commands.spawn((
@@ -1381,7 +1428,24 @@ pub fn spawn_wave1_single_region(
             ) {
                 continue;
             }
-            let tf = Transform::from_xyz(tx, cy, tz)
+            let on_plaza = crate::botaniq_flora::is_on_outer_macro_plaza(reg, tx, tz);
+            let tree_y = if on_plaza {
+                crate::macro_streaming::macro_interior_render::spawn_standalone_granite_tree_well(
+                    commands,
+                    meshes,
+                    tree_well_curb_mat.clone(),
+                    curb_stone_mat.clone(),
+                    tree_well_soil_mat.clone(),
+                    Some(reg),
+                    Vec3::new(tx, cy, tz),
+                    1.12,
+                    1.12,
+                );
+                cy + crate::botaniq_flora::TREE_WELL_ROOT_LIFT_M
+            } else {
+                cy
+            };
+            let tf = Transform::from_xyz(tx, tree_y, tz)
                 .with_rotation(Quat::from_rotation_y(yaw))
                 .with_scale(Vec3::splat(sc));
             commands.spawn((

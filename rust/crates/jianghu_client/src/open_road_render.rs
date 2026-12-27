@@ -762,7 +762,7 @@ pub fn spawn_open_road_world(
                     p.spawn((
                         CoachWheelVis { coach_id: coach.id },
                         Transform::from_xyz(wx, COACH_WHEEL_RADIUS_M, wz),
-                        Visibility::Visible,
+                        Visibility::Inherited,
                     ))
                     .with_children(|w| {
                         w.spawn((

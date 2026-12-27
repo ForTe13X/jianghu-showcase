@@ -148,6 +148,32 @@ pub struct OuterCryptPropVis {
     pub kind: PropKind,
 }
 
+/// Wave-13 (`M121`, `tour_15.png`): Container wrapping ALL subterranean M106 outer crypt geometry,
+/// recessed basalt bedrock apron, Taihu cavern rocks, and subterranean `PointLight`s so they start
+/// `Visibility::Hidden` above ground (preventing underground blue light bleed onto sunlit plazas!)
+/// and flip to `Visibility::Inherited` ONLY while exploring an M106 subterranean outer crypt!
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OuterCryptSubterraneanVis {
+    pub region: WorldRegionId,
+}
+
+/// Wave-13 (`M121`, `tour_15.png`): Recessed UV-tiled subterranean basalt/quarry bedrock apron
+/// slab (`floor_y - 0.14 m`, `+28 m` perimeter margin, `NotShadowCaster`) surrounding M106 outer
+/// secret crypt rooms so isometric cutaway vistas never show pitch-black `ClearColor` voids!
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OuterCryptBedrockApronVis {
+    pub region: WorldRegionId,
+}
+
+/// Recessed vertical offset (m) placing `OuterCryptBedrockApronVis` top at `floor_y - 0.14 m`.
+pub const OUTER_CRYPT_BEDROCK_RECESS_M: f32 = 0.14;
+/// Vertical slab thickness (m) of `OuterCryptBedrockApronVis`.
+pub const OUTER_CRYPT_BEDROCK_THICKNESS_M: f32 = 0.50;
+/// Horizontal perimeter margin (m) expanding `OuterCryptBedrockApronVis` beyond all crypt rooms.
+pub const OUTER_CRYPT_BEDROCK_MARGIN_M: f32 = 28.0;
+/// Clamped perimeter bounce light range (m) for subterranean M106 bedrock rim fills (`<= 20 m`).
+pub const OUTER_CRYPT_PERIMETER_LIGHT_RANGE_M: f32 = 20.0;
+
 /// Resolved 3D world-space room footprint inside an M106 `OuterCryptLayout`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OuterCryptRoomLayout {
@@ -639,6 +665,7 @@ pub struct OuterCryptMaterials {
     pub wall_mat: Handle<StandardMaterial>,
     pub rib_stone_mat: Handle<StandardMaterial>,
     pub pillar_mat: Handle<StandardMaterial>,
+    pub bedrock_apron_mat: Handle<StandardMaterial>,
     pub bronze_mat: Handle<StandardMaterial>,
     pub fire_mat: Handle<StandardMaterial>,
     pub trigger_jade_mat: Handle<StandardMaterial>,
@@ -707,6 +734,17 @@ impl OuterCryptMaterials {
                 0.74,
                 0.06,
             ),
+            bedrock_apron_mat: materials.add(StandardMaterial {
+                base_color: Color::srgb(0.32, 0.36, 0.42),
+                base_color_texture: Some(tex.cinema_cliff_granite.diffuse.clone()),
+                normal_map_texture: Some(tex.cinema_cliff_granite.normal.clone()),
+                occlusion_texture: Some(tex.cinema_cliff_granite.arm.clone()),
+                metallic_roughness_texture: Some(tex.cinema_cliff_granite.arm.clone()),
+                emissive: LinearRgba::new(0.068, 0.088, 0.112, 1.0),
+                perceptual_roughness: 0.90,
+                metallic: 0.0,
+                ..default()
+            }),
             bronze_mat: tex
                 .brass
                 .to_material(materials, Color::srgb(0.76, 0.56, 0.24), 0.34, 0.78),
@@ -761,6 +799,7 @@ impl OuterCryptMaterials {
             wall_mat: solid(0.32, 0.35, 0.40, 0.86),
             rib_stone_mat: solid(0.28, 0.31, 0.36, 0.82),
             pillar_mat: solid(0.42, 0.44, 0.46, 0.74),
+            bedrock_apron_mat: solid(0.26, 0.30, 0.36, 0.90),
             bronze_mat: solid(0.76, 0.56, 0.24, 0.34),
             fire_mat,
             trigger_jade_mat: solid(0.32, 0.86, 0.76, 0.30),
@@ -873,7 +912,7 @@ fn spawn_outer_crypt_layout_with_props(
                     trigger: layout.trigger,
                 },
                 Transform::from_xyz(ex, surf_y, ez),
-                Visibility::Visible,
+                Visibility::Inherited,
             ))
             .with_children(|ent| {
                 if let Some(t) = tex {
@@ -908,277 +947,389 @@ fn spawn_outer_crypt_layout_with_props(
                 ));
             });
 
-            // 2. Subterranean chambers with vaulted stone arch ribs & fluted octagonal stone pillars
-            for room in &layout.rooms {
-                rooms_spawned += 1;
-                let cx = m(room.center_x_mm());
-                let cz = m(room.center_z_mm());
-                let rw = m(room.span_x_mm());
-                let rd = m(room.span_z_mm());
-                let ceil_h = m(room.ceiling_mm).max(3.4);
-                let spring_y = ceil_h - 1.35;
-                let rise_m = (rw * 0.22).clamp(0.95, 1.95);
-
-                let fmat = if room.role == CryptRoomRole::ReliquaryBossSanctum {
-                    mats.sanctum_floor_mat.clone()
-                } else {
-                    mats.floor_mat.clone()
-                };
-                let floor_mesh = meshes.add(tiled_box_mesh(rw + 0.6, 0.70, rd + 0.6, 1.8));
-                root.spawn((
-                    OuterCryptRoomVis {
-                        region,
-                        room_id: room.room_id,
-                        role: room.role,
-                    },
-                    Mesh3d(floor_mesh),
-                    MeshMaterial3d(fmat),
-                    Transform::from_xyz(cx, floor_y - 0.35, cz),
+            // 2..6. Subterranean Crypt Container (`OuterCryptSubterraneanVis`): starts `Hidden`
+            //       above ground so zero subterranean lights bleed up onto sunlit plazas (`tour_13`/`17`)
+            //       and flips to `Visibility::Inherited` ONLY when underground in an M106 outer crypt!
+            root.spawn((
+                OuterCryptSubterraneanVis { region },
+                Transform::IDENTITY,
+                Visibility::Hidden,
+            ))
+            .with_children(|sub| {
+                // 0. Wave-13 (`M121`, `tour_15.png`): Recessed UV-tiled subterranean basalt/quarry
+                //    bedrock apron slab (`floor_y - 0.14 m`, `+28 m` margin, `NotShadowCaster`) plus
+                //    perimeter Taihu basalt rock ledges & soft cool-slate rim bounce fills (`range <= 20 m`).
+                let mut min_x = f32::INFINITY;
+                let mut max_x = f32::NEG_INFINITY;
+                let mut min_z = f32::INFINITY;
+                let mut max_z = f32::NEG_INFINITY;
+                for r in &layout.rooms {
+                    min_x = min_x.min(m(r.min_x_mm));
+                    max_x = max_x.max(m(r.max_x_mm));
+                    min_z = min_z.min(m(r.min_z_mm));
+                    max_z = max_z.max(m(r.max_z_mm));
+                }
+                for c in &layout.corridors {
+                    min_x = min_x.min(m(c.min_x_mm));
+                    max_x = max_x.max(m(c.max_x_mm));
+                    min_z = min_z.min(m(c.min_z_mm));
+                    max_z = max_z.max(m(c.max_z_mm));
+                }
+                if !min_x.is_finite() {
+                    let ex0 = m(layout.entrance_x_mm);
+                    let ez0 = m(layout.entrance_z_mm);
+                    min_x = ex0 - 12.0;
+                    max_x = ex0 + 12.0;
+                    min_z = ez0 - 12.0;
+                    max_z = ez0 + 12.0;
+                }
+                let apron_cx = (min_x + max_x) * 0.5;
+                let apron_cz = (min_z + max_z) * 0.5;
+                let apron_w = (max_x - min_x) + OUTER_CRYPT_BEDROCK_MARGIN_M * 2.0;
+                let apron_d = (max_z - min_z) + OUTER_CRYPT_BEDROCK_MARGIN_M * 2.0;
+                let apron_top_y = floor_y - OUTER_CRYPT_BEDROCK_RECESS_M;
+                let apron_mesh = meshes.add(tiled_box_mesh(
+                    apron_w,
+                    OUTER_CRYPT_BEDROCK_THICKNESS_M,
+                    apron_d,
+                    2.6,
                 ));
-
-                // North & Side cutaway ashlar walls (South kept low cutaway for isometric sightline)
-                let wall_t = 0.64f32;
-                let north_wall = meshes.add(tiled_box_mesh(rw + wall_t * 2.0, ceil_h, wall_t, 2.0));
-                root.spawn((
-                    Mesh3d(north_wall),
-                    MeshMaterial3d(mats.wall_mat.clone()),
+                sub.spawn((
+                    OuterCryptBedrockApronVis { region },
+                    Mesh3d(apron_mesh),
+                    MeshMaterial3d(mats.bedrock_apron_mat.clone()),
+                    NotShadowCaster,
                     Transform::from_xyz(
-                        cx,
-                        floor_y + ceil_h * 0.5,
-                        m(room.min_z_mm) - wall_t * 0.5,
+                        apron_cx,
+                        apron_top_y - OUTER_CRYPT_BEDROCK_THICKNESS_M * 0.5,
+                        apron_cz,
                     ),
                 ));
-                for side in [-1.0f32, 1.0] {
-                    let side_wall = meshes.add(tiled_box_mesh(wall_t, ceil_h, rd + 0.4, 2.0));
-                    root.spawn((
-                        Mesh3d(side_wall),
-                        MeshMaterial3d(mats.wall_mat.clone()),
-                        Transform::from_xyz(
-                            cx + side * (rw * 0.5 + wall_t * 0.5),
-                            floor_y + ceil_h * 0.5,
-                            cz,
-                        ),
-                    ));
-                }
-
-                // Overhead curved stone vaulted arch ribs (`拱券石肋`) — 3 ribs per chamber
-                let rib_mesh = meshes.add(build_vaulted_arch_rib_mesh(
-                    rw + 0.5,
-                    spring_y,
-                    rise_m,
-                    0.42,
-                    0.54,
-                    12,
-                ));
-                for &z_frac in &[-0.32f32, 0.0, 0.32] {
-                    arch_ribs_spawned += 1;
-                    root.spawn((
-                        OuterCryptArchRibVis {
-                            region,
-                            room_id: room.room_id,
-                        },
-                        Mesh3d(rib_mesh.clone()),
-                        MeshMaterial3d(mats.rib_stone_mat.clone()),
-                        Transform::from_xyz(cx, floor_y, cz + rd * z_frac),
-                    ));
-                }
-
-                // Carved octagonal stone pillars supporting the vaulted arch ribs at room bays
-                let pillar_mesh = meshes.add(build_carved_crypt_pillar_mesh(spring_y + 0.25, 0.34));
-                for &(sx, sz) in &[(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-                    pillars_spawned += 1;
-                    root.spawn((
-                        OuterCryptPillarVis {
-                            region,
-                            room_id: room.room_id,
-                        },
-                        Mesh3d(pillar_mesh.clone()),
-                        MeshMaterial3d(mats.pillar_mat.clone()),
-                        Transform::from_xyz(cx + sx * (rw * 0.44), floor_y, cz + sz * (rd * 0.34)),
-                    ));
-                }
-
-                // Cool deep-vault keystone fill so vaulted stone ribs & corners stay legible above crushed black (`RC-3`)
-                root.spawn((
-                    PointLight {
-                        color: if room.role == CryptRoomRole::ReliquaryBossSanctum {
-                            Color::srgb(0.56, 0.78, 0.90)
-                        } else {
-                            Color::srgb(0.54, 0.70, 0.84)
-                        },
-                        intensity: 74_000.0,
-                        range: (rw.max(rd) * 1.75).clamp(18.0, 28.0),
-                        shadow_maps_enabled: false,
-                        ..default()
-                    },
-                    Transform::from_xyz(cx, floor_y + spring_y + rise_m * 0.6, cz),
-                ));
-            }
-
-            // 3. Vaulted connecting stone corridors between rooms (zero flat bare cuboid strips!)
-            for corr in &layout.corridors {
-                corridors_spawned += 1;
-                let cx = m((corr.min_x_mm + corr.max_x_mm) / 2);
-                let cz = m((corr.min_z_mm + corr.max_z_mm) / 2);
-                let cw = m(corr.max_x_mm - corr.min_x_mm).max(2.4);
-                let cd = m(corr.max_z_mm - corr.min_z_mm).max(2.4);
-                let ch = m(corr.ceiling_mm).max(3.4);
-                let cfloor = meshes.add(tiled_box_mesh(cw + 0.4, 0.64, cd + 0.4, 1.6));
-                root.spawn((
-                    Mesh3d(cfloor),
-                    MeshMaterial3d(mats.floor_mat.clone()),
-                    Transform::from_xyz(cx, floor_y - 0.32, cz),
-                ));
-                let span = cw.min(cd);
-                let rib = meshes.add(build_vaulted_arch_rib_mesh(
-                    span + 0.3,
-                    ch - 1.0,
-                    0.92,
-                    0.34,
-                    0.44,
-                    10,
-                ));
-                let yaw = if cw > cd {
-                    std::f32::consts::FRAC_PI_2
-                } else {
-                    0.0
-                };
-                for &t_off in &[-0.28f32, 0.28] {
-                    arch_ribs_spawned += 1;
-                    let (rx, rz) = if cw > cd {
-                        (cx + cw * t_off, cz)
-                    } else {
-                        (cx, cz + cd * t_off)
-                    };
-                    root.spawn((
-                        OuterCryptArchRibVis {
-                            region,
-                            room_id: corr.from_room_id,
-                        },
-                        Mesh3d(rib.clone()),
-                        MeshMaterial3d(mats.rib_stone_mat.clone()),
-                        Transform::from_xyz(rx, floor_y, rz)
-                            .with_rotation(Quat::from_rotation_y(yaw)),
-                    ));
-                }
-            }
-
-            // 4. Warm torch / sculpted bronze floor brazier pools creating dramatic chiaroscuro
-            for spot in &layout.braziers {
-                braziers_spawned += 1;
-                let bx = m(spot.x_mm);
-                let bz = m(spot.z_mm);
-                root.spawn((
-                    OuterCryptBrazierVis {
-                        region,
-                        room_id: spot.room_id,
-                    },
-                    Transform::from_xyz(bx, floor_y, bz),
-                    Visibility::Visible,
-                ))
-                .with_children(|br| {
-                    if let Some(t) = tex {
-                        br.spawn((
-                            WorldAssetRoot(t.glb_m87_palace_floor_brazier.clone()),
-                            Transform::from_scale(Vec3::splat(0.95)),
-                        ));
-                    } else {
-                        br.spawn((
-                            Mesh3d(cyl_m.clone()),
-                            MeshMaterial3d(mats.bronze_mat.clone()),
-                            Transform::from_xyz(0.0, 0.56, 0.0)
-                                .with_scale(Vec3::new(0.76, 1.12, 0.76)),
+                if let Some(t) = tex {
+                    let span_x = (max_x - min_x) * 0.5;
+                    let span_z = (max_z - min_z) * 0.5;
+                    for k in 0..16i32 {
+                        let ang = (k as f32 / 16.0) * std::f32::consts::TAU + 0.18;
+                        let rx = apron_cx + ang.cos() * (span_x + 6.5 + (k % 3) as f32 * 3.4);
+                        let rz = apron_cz + ang.sin() * (span_z + 6.5 + ((k + 1) % 3) as f32 * 3.2);
+                        let inside_chamber = layout.rooms.iter().any(|r| {
+                            rx >= m(r.min_x_mm) - 2.4
+                                && rx <= m(r.max_x_mm) + 2.4
+                                && rz >= m(r.min_z_mm) - 2.4
+                                && rz <= m(r.max_z_mm) + 2.4
+                        }) || layout.corridors.iter().any(|c| {
+                            rx >= m(c.min_x_mm) - 2.0
+                                && rx <= m(c.max_x_mm) + 2.0
+                                && rz >= m(c.min_z_mm) - 2.0
+                                && rz <= m(c.max_z_mm) + 2.0
+                        });
+                        if inside_chamber {
+                            continue;
+                        }
+                        sub.spawn((
+                            WorldAssetRoot(t.glb_taihu_rock.clone()),
+                            NotShadowCaster,
+                            Transform::from_xyz(rx, apron_top_y - 0.12, rz)
+                                .with_rotation(Quat::from_rotation_y(ang * 1.3))
+                                .with_scale(Vec3::splat(1.15 + (k % 3) as f32 * 0.35)),
                         ));
                     }
-                    br.spawn((
-                        Mesh3d(flame_m.clone()),
-                        MeshMaterial3d(mats.fire_mat.clone()),
-                        NotShadowCaster,
-                        Transform::from_xyz(0.0, 1.04, 0.0),
-                    ));
-                    br.spawn((
+                }
+                // Soft cool-slate subterranean perimeter bounce fills (`range <= 20 m`, hidden above ground!)
+                for &(sx, sz) in &[(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+                    let lx = apron_cx + sx * ((max_x - min_x) * 0.5 + 8.5);
+                    let lz = apron_cz + sz * ((max_z - min_z) * 0.5 + 8.5);
+                    sub.spawn((
                         PointLight {
-                            color: Color::srgb(1.0, 0.76, 0.44),
-                            intensity: if spot.is_sanctum { 108_000.0 } else { 84_000.0 },
-                            range: if spot.is_sanctum { 19.0 } else { 16.5 },
+                            color: Color::srgb(0.46, 0.62, 0.78),
+                            intensity: 44_000.0,
+                            range: OUTER_CRYPT_PERIMETER_LIGHT_RANGE_M,
                             shadow_maps_enabled: false,
                             ..default()
                         },
-                        Transform::from_xyz(0.0, 1.42, 0.0),
-                    ));
-                });
-            }
-
-            // 5. Destructible subterranean substance props (`DestructibleCryptProp`)
-            for prop in &layout.props {
-                props_spawned += 1;
-                let px = m(prop.x_mm);
-                let pz = m(prop.z_mm);
-                if let Some(sp) = street_props
-                    && uses_sculpted_street_prop(prop.kind)
-                {
-                    root.spawn((
-                        OuterCryptPropVis {
-                            region,
-                            prop_id: prop.prop_id,
-                            kind: prop.kind,
-                        },
-                        Transform::from_xyz(px, floor_y, pz).with_scale(Vec3::splat(1.04)),
-                        Visibility::Visible,
-                    ))
-                    .with_children(|p| match prop.kind {
-                        PropKind::WaterCistern => spawn_water_cistern(p, sp),
-                        PropKind::OilPressVat => spawn_oil_press_vat(p, sp),
-                        PropKind::CargoBale => spawn_cargo_cask(p, sp),
-                        _ => {}
-                    });
-                } else if let Some(t) = tex {
-                    let glb = match prop.kind {
-                        PropKind::IncenseCenser => t.glb_m87_bronze_incense_censer.clone(),
-                        PropKind::WineJar => t.glb_wine_jar.clone(),
-                        PropKind::WineVat => t.glb_wine_vat.clone(),
-                        PropKind::TimberCrate => t.prop_market_crates.clone(),
-                        _ => t.glb_bronze_ding.clone(),
-                    };
-                    root.spawn((
-                        OuterCryptPropVis {
-                            region,
-                            prop_id: prop.prop_id,
-                            kind: prop.kind,
-                        },
-                        WorldAssetRoot(glb),
-                        Transform::from_xyz(px, floor_y, pz).with_scale(Vec3::splat(1.05)),
-                    ));
-                } else {
-                    root.spawn((
-                        OuterCryptPropVis {
-                            region,
-                            prop_id: prop.prop_id,
-                            kind: prop.kind,
-                        },
-                        Mesh3d(cube_m.clone()),
-                        MeshMaterial3d(mats.prop_mat.clone()),
-                        Transform::from_xyz(px, floor_y + 0.45, pz)
-                            .with_scale(Vec3::new(0.85, 0.90, 0.85)),
+                        Transform::from_xyz(lx, floor_y + 4.4, lz),
                     ));
                 }
-            }
 
-            // 6. Guaranteed Elden Ring-style exit shortcut shrine (`归途石龛`)
-            let sx = m(layout.shortcut_x_mm);
-            let sz = m(layout.shortcut_z_mm);
-            if let Some(t) = tex {
-                root.spawn((
-                    WorldAssetRoot(t.glb_stone_stupa_brazier.clone()),
-                    Transform::from_xyz(sx, floor_y, sz).with_scale(Vec3::splat(1.08)),
-                ));
-            } else {
-                root.spawn((
-                    Mesh3d(cyl_m.clone()),
-                    MeshMaterial3d(mats.trigger_jade_mat.clone()),
-                    Transform::from_xyz(sx, floor_y + 0.9, sz).with_scale(Vec3::new(0.8, 1.8, 0.8)),
-                ));
-            }
+                // 2. Subterranean chambers with vaulted stone arch ribs & fluted octagonal stone pillars
+                for room in &layout.rooms {
+                    rooms_spawned += 1;
+                    let cx = m(room.center_x_mm());
+                    let cz = m(room.center_z_mm());
+                    let rw = m(room.span_x_mm());
+                    let rd = m(room.span_z_mm());
+                    let ceil_h = m(room.ceiling_mm).max(3.4);
+                    let spring_y = ceil_h - 1.35;
+                    let rise_m = (rw * 0.22).clamp(0.95, 1.95);
+
+                    let fmat = if room.role == CryptRoomRole::ReliquaryBossSanctum {
+                        mats.sanctum_floor_mat.clone()
+                    } else {
+                        mats.floor_mat.clone()
+                    };
+                    let floor_mesh = meshes.add(tiled_box_mesh(rw + 0.6, 0.70, rd + 0.6, 1.8));
+                    sub.spawn((
+                        OuterCryptRoomVis {
+                            region,
+                            room_id: room.room_id,
+                            role: room.role,
+                        },
+                        Mesh3d(floor_mesh),
+                        MeshMaterial3d(fmat),
+                        Transform::from_xyz(cx, floor_y - 0.35, cz),
+                    ));
+
+                    // North & Side cutaway ashlar walls (South kept low cutaway for isometric sightline)
+                    let wall_t = 0.64f32;
+                    let north_wall =
+                        meshes.add(tiled_box_mesh(rw + wall_t * 2.0, ceil_h, wall_t, 2.0));
+                    sub.spawn((
+                        Mesh3d(north_wall),
+                        MeshMaterial3d(mats.wall_mat.clone()),
+                        Transform::from_xyz(
+                            cx,
+                            floor_y + ceil_h * 0.5,
+                            m(room.min_z_mm) - wall_t * 0.5,
+                        ),
+                    ));
+                    for side in [-1.0f32, 1.0] {
+                        let side_wall = meshes.add(tiled_box_mesh(wall_t, ceil_h, rd + 0.4, 2.0));
+                        sub.spawn((
+                            Mesh3d(side_wall),
+                            MeshMaterial3d(mats.wall_mat.clone()),
+                            Transform::from_xyz(
+                                cx + side * (rw * 0.5 + wall_t * 0.5),
+                                floor_y + ceil_h * 0.5,
+                                cz,
+                            ),
+                        ));
+                    }
+
+                    // Overhead curved stone vaulted arch ribs (`拱券石肋`) — 3 ribs per chamber
+                    let rib_mesh = meshes.add(build_vaulted_arch_rib_mesh(
+                        rw + 0.5,
+                        spring_y,
+                        rise_m,
+                        0.42,
+                        0.54,
+                        12,
+                    ));
+                    for &z_frac in &[-0.32f32, 0.0, 0.32] {
+                        arch_ribs_spawned += 1;
+                        sub.spawn((
+                            OuterCryptArchRibVis {
+                                region,
+                                room_id: room.room_id,
+                            },
+                            Mesh3d(rib_mesh.clone()),
+                            MeshMaterial3d(mats.rib_stone_mat.clone()),
+                            Transform::from_xyz(cx, floor_y, cz + rd * z_frac),
+                        ));
+                    }
+
+                    // Carved octagonal stone pillars supporting the vaulted arch ribs at room bays
+                    let pillar_mesh =
+                        meshes.add(build_carved_crypt_pillar_mesh(spring_y + 0.25, 0.34));
+                    for &(sx, sz) in &[(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+                        pillars_spawned += 1;
+                        sub.spawn((
+                            OuterCryptPillarVis {
+                                region,
+                                room_id: room.room_id,
+                            },
+                            Mesh3d(pillar_mesh.clone()),
+                            MeshMaterial3d(mats.pillar_mat.clone()),
+                            Transform::from_xyz(
+                                cx + sx * (rw * 0.44),
+                                floor_y,
+                                cz + sz * (rd * 0.34),
+                            ),
+                        ));
+                    }
+
+                    // Cool deep-vault keystone fill so vaulted stone ribs & corners stay legible above crushed black (`RC-3`)
+                    sub.spawn((
+                        PointLight {
+                            color: if room.role == CryptRoomRole::ReliquaryBossSanctum {
+                                Color::srgb(0.56, 0.78, 0.90)
+                            } else {
+                                Color::srgb(0.54, 0.70, 0.84)
+                            },
+                            intensity: 74_000.0,
+                            range: (rw.max(rd) * 1.75).clamp(18.0, 28.0),
+                            shadow_maps_enabled: false,
+                            ..default()
+                        },
+                        Transform::from_xyz(cx, floor_y + spring_y + rise_m * 0.6, cz),
+                    ));
+                }
+
+                // 3. Vaulted connecting stone corridors between rooms (zero flat bare cuboid strips!)
+                for corr in &layout.corridors {
+                    corridors_spawned += 1;
+                    let cx = m((corr.min_x_mm + corr.max_x_mm) / 2);
+                    let cz = m((corr.min_z_mm + corr.max_z_mm) / 2);
+                    let cw = m(corr.max_x_mm - corr.min_x_mm).max(2.4);
+                    let cd = m(corr.max_z_mm - corr.min_z_mm).max(2.4);
+                    let ch = m(corr.ceiling_mm).max(3.4);
+                    let cfloor = meshes.add(tiled_box_mesh(cw + 0.4, 0.64, cd + 0.4, 1.6));
+                    sub.spawn((
+                        Mesh3d(cfloor),
+                        MeshMaterial3d(mats.floor_mat.clone()),
+                        Transform::from_xyz(cx, floor_y - 0.32, cz),
+                    ));
+                    let span = cw.min(cd);
+                    let rib = meshes.add(build_vaulted_arch_rib_mesh(
+                        span + 0.3,
+                        ch - 1.0,
+                        0.92,
+                        0.34,
+                        0.44,
+                        10,
+                    ));
+                    let yaw = if cw > cd {
+                        std::f32::consts::FRAC_PI_2
+                    } else {
+                        0.0
+                    };
+                    for &t_off in &[-0.28f32, 0.28] {
+                        arch_ribs_spawned += 1;
+                        let (rx, rz) = if cw > cd {
+                            (cx + cw * t_off, cz)
+                        } else {
+                            (cx, cz + cd * t_off)
+                        };
+                        sub.spawn((
+                            OuterCryptArchRibVis {
+                                region,
+                                room_id: corr.from_room_id,
+                            },
+                            Mesh3d(rib.clone()),
+                            MeshMaterial3d(mats.rib_stone_mat.clone()),
+                            Transform::from_xyz(rx, floor_y, rz)
+                                .with_rotation(Quat::from_rotation_y(yaw)),
+                        ));
+                    }
+                }
+
+                // 4. Warm torch / sculpted bronze floor brazier pools creating dramatic chiaroscuro
+                for spot in &layout.braziers {
+                    braziers_spawned += 1;
+                    let bx = m(spot.x_mm);
+                    let bz = m(spot.z_mm);
+                    sub.spawn((
+                        OuterCryptBrazierVis {
+                            region,
+                            room_id: spot.room_id,
+                        },
+                        Transform::from_xyz(bx, floor_y, bz),
+                        Visibility::Inherited,
+                    ))
+                    .with_children(|br| {
+                        if let Some(t) = tex {
+                            br.spawn((
+                                WorldAssetRoot(t.glb_m87_palace_floor_brazier.clone()),
+                                Transform::from_scale(Vec3::splat(0.95)),
+                            ));
+                        } else {
+                            br.spawn((
+                                Mesh3d(cyl_m.clone()),
+                                MeshMaterial3d(mats.bronze_mat.clone()),
+                                Transform::from_xyz(0.0, 0.56, 0.0)
+                                    .with_scale(Vec3::new(0.76, 1.12, 0.76)),
+                            ));
+                        }
+                        br.spawn((
+                            Mesh3d(flame_m.clone()),
+                            MeshMaterial3d(mats.fire_mat.clone()),
+                            NotShadowCaster,
+                            Transform::from_xyz(0.0, 1.04, 0.0),
+                        ));
+                        br.spawn((
+                            PointLight {
+                                color: Color::srgb(1.0, 0.76, 0.44),
+                                intensity: if spot.is_sanctum { 108_000.0 } else { 84_000.0 },
+                                range: if spot.is_sanctum { 19.0 } else { 16.5 },
+                                shadow_maps_enabled: false,
+                                ..default()
+                            },
+                            Transform::from_xyz(0.0, 1.42, 0.0),
+                        ));
+                    });
+                }
+
+                // 5. Destructible subterranean substance props (`DestructibleCryptProp`)
+                for prop in &layout.props {
+                    props_spawned += 1;
+                    let px = m(prop.x_mm);
+                    let pz = m(prop.z_mm);
+                    if let Some(sp) = street_props
+                        && uses_sculpted_street_prop(prop.kind)
+                    {
+                        sub.spawn((
+                            OuterCryptPropVis {
+                                region,
+                                prop_id: prop.prop_id,
+                                kind: prop.kind,
+                            },
+                            Transform::from_xyz(px, floor_y, pz).with_scale(Vec3::splat(1.04)),
+                            Visibility::Inherited,
+                        ))
+                        .with_children(|p| match prop.kind {
+                            PropKind::WaterCistern => spawn_water_cistern(p, sp),
+                            PropKind::OilPressVat => spawn_oil_press_vat(p, sp),
+                            PropKind::CargoBale => spawn_cargo_cask(p, sp),
+                            _ => {}
+                        });
+                    } else if let Some(t) = tex {
+                        let glb = match prop.kind {
+                            PropKind::IncenseCenser => t.glb_m87_bronze_incense_censer.clone(),
+                            PropKind::WineJar => t.glb_wine_jar.clone(),
+                            PropKind::WineVat => t.glb_wine_vat.clone(),
+                            PropKind::TimberCrate => t.prop_market_crates.clone(),
+                            _ => t.glb_bronze_ding.clone(),
+                        };
+                        sub.spawn((
+                            OuterCryptPropVis {
+                                region,
+                                prop_id: prop.prop_id,
+                                kind: prop.kind,
+                            },
+                            WorldAssetRoot(glb),
+                            Transform::from_xyz(px, floor_y, pz).with_scale(Vec3::splat(1.05)),
+                        ));
+                    } else {
+                        sub.spawn((
+                            OuterCryptPropVis {
+                                region,
+                                prop_id: prop.prop_id,
+                                kind: prop.kind,
+                            },
+                            Mesh3d(cube_m.clone()),
+                            MeshMaterial3d(mats.prop_mat.clone()),
+                            Transform::from_xyz(px, floor_y + 0.45, pz)
+                                .with_scale(Vec3::new(0.85, 0.90, 0.85)),
+                        ));
+                    }
+                }
+
+                // 6. Guaranteed Elden Ring-style exit shortcut shrine (`归途石龛`)
+                let sx = m(layout.shortcut_x_mm);
+                let sz = m(layout.shortcut_z_mm);
+                if let Some(t) = tex {
+                    sub.spawn((
+                        WorldAssetRoot(t.glb_stone_stupa_brazier.clone()),
+                        Transform::from_xyz(sx, floor_y, sz).with_scale(Vec3::splat(1.08)),
+                    ));
+                } else {
+                    sub.spawn((
+                        Mesh3d(cyl_m.clone()),
+                        MeshMaterial3d(mats.trigger_jade_mat.clone()),
+                        Transform::from_xyz(sx, floor_y + 0.9, sz)
+                            .with_scale(Vec3::new(0.8, 1.8, 0.8)),
+                    ));
+                }
+            });
         })
         .id();
 
@@ -2131,7 +2282,7 @@ pub fn sync_tomb_dungeon_scene(
                         WorldAssetRoot(tex.glb_m88_bronze_mirror_stand.clone()),
                         Transform::from_xyz(m(mir.x_mm), floor_y, m(mir.z_mm))
                             .with_rotation(Quat::from_rotation_y(yaw_rad)),
-                        Visibility::Visible,
+                        Visibility::Inherited,
                     ));
                 }
                 // Sculpted Imperial Jade Sun-Seal Pedestal (`m88_jade_sun_seal_pedestal.glb`)
@@ -2140,7 +2291,7 @@ pub fn sync_tomb_dungeon_scene(
                 root.spawn((
                     WorldAssetRoot(tex.glb_m88_jade_sun_seal_pedestal.clone()),
                     Transform::from_xyz(seal_x, floor_y, seal_z),
-                    Visibility::Visible,
+                    Visibility::Inherited,
                 ));
                 // Glowing Relic Seal Activation Halo & Vertical Cyan-Gold Beam when puzzle solved!
                 let seal_shaft_mat = optical.shaft_mats.add(ExtendedMaterial {
@@ -2163,7 +2314,7 @@ pub fn sync_tomb_dungeon_scene(
                     TombJadeSealHaloVis,
                     Transform::from_xyz(seal_x, floor_y + 0.08, seal_z),
                     if lp.seal_unlocked {
-                        Visibility::Visible
+                        Visibility::Inherited
                     } else {
                         Visibility::Hidden
                     },
@@ -2268,7 +2419,7 @@ pub fn sync_tomb_dungeon_scene(
                             Transform::from_xyz(m(prop.x_mm), floor_y, m(prop.z_mm))
                                 .with_rotation(sim_yaw_quat(prop.yaw_u16))
                                 .with_scale(Vec3::splat(1.08)),
-                            Visibility::Visible,
+                            Visibility::Inherited,
                         ))
                         .with_children(|p| match prop.kind {
                             PropKind::WaterCistern => spawn_water_cistern(p, &street_props),
@@ -2298,7 +2449,7 @@ pub fn sync_tomb_dungeon_scene(
                         TombGuardVis { idx: gi },
                         Transform::from_xyz(m(g.x_mm), floor_y, m(g.z_mm))
                             .with_scale(Vec3::splat(sc)),
-                        Visibility::Visible,
+                        Visibility::Inherited,
                     ))
                     .with_children(|gp| {
                         gp.spawn((
@@ -2326,7 +2477,7 @@ pub fn sync_tomb_dungeon_scene(
                     TombBossVis { kind: b.kind },
                     Transform::from_xyz(m(b.x_mm), floor_y, m(b.z_mm))
                         .with_rotation(sim_yaw_quat(b.yaw_u16)),
-                    Visibility::Visible,
+                    Visibility::Inherited,
                 ))
                 .with_children(|bp| {
                     match b.kind {
@@ -2446,7 +2597,7 @@ pub fn sync_tomb_dungeon_scene(
             *vis = Visibility::Hidden;
             tf.translation.y = gv.base_y - 3.6;
         } else {
-            *vis = Visibility::Visible;
+            *vis = Visibility::Inherited;
             tf.translation.y = gv.base_y;
         }
     }
@@ -2481,7 +2632,7 @@ pub fn sync_tomb_dungeon_scene(
         *vis = if broken {
             Visibility::Hidden
         } else {
-            Visibility::Visible
+            Visibility::Inherited
         };
     }
     for (gv, mut tf, mut vis) in &mut guard_q {
@@ -2489,7 +2640,7 @@ pub fn sync_tomb_dungeon_scene(
             if !g.alive {
                 *vis = Visibility::Hidden;
             } else {
-                *vis = Visibility::Visible;
+                *vis = Visibility::Inherited;
                 let ph = (f32::from(g.anim_phase) / 65_536.0) * std::f32::consts::TAU;
                 tf.translation = Vec3::new(m(g.x_mm), floor_y + ph.sin().abs() * 0.08, m(g.z_mm));
                 tf.rotation = sim_yaw_quat(g.yaw_u16);
@@ -2501,7 +2652,7 @@ pub fn sync_tomb_dungeon_scene(
         if !b.alive {
             *vis = Visibility::Hidden;
         } else {
-            *vis = Visibility::Visible;
+            *vis = Visibility::Inherited;
             let ph = (f32::from(b.anim_phase) / 65_536.0) * std::f32::consts::TAU;
             let hover = if bv.kind == TombBossKind::CinderWyrmSovereign {
                 0.35 + (t * 2.4).sin() * 0.18
@@ -2535,7 +2686,7 @@ pub fn sync_tomb_dungeon_scene(
             *vis = Visibility::Hidden;
             continue;
         }
-        *vis = Visibility::Visible;
+        *vis = Visibility::Inherited;
         if bv.seg_idx == 0 {
             // Vertical cyan skylight oculus core descending directly onto Mirror 0 disc (`y = +1.16..+6.8 m`)
             let mx = m(seg.x1_mm);
@@ -2557,7 +2708,7 @@ pub fn sync_tomb_dungeon_scene(
     }
     for (_, mut tf, mut vis) in &mut optical.seal_halo_q {
         if lp.seal_unlocked {
-            *vis = Visibility::Visible;
+            *vis = Visibility::Inherited;
             tf.rotation = Quat::from_rotation_y(t * 0.95);
         } else {
             *vis = Visibility::Hidden;
@@ -2960,6 +3111,134 @@ mod tests {
                 "Overworld surface entrance for {reg:?} must carry OverworldGroundSlab"
             );
             world.despawn(summary.root_entity);
+        }
+    }
+
+    #[test]
+    fn w13_outer_crypt_spawns_recessed_bedrock_apron_and_zero_child_visibility_visible() {
+        use jianghu_world::OUTER_WAVE4_5B_REGIONS;
+
+        let mut world = World::new();
+        world.insert_resource(Assets::<Mesh>::default());
+        world.insert_resource(Assets::<StandardMaterial>::default());
+        let mats = {
+            let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
+            OuterCryptMaterials::headless_default(&mut materials)
+        };
+
+        for &reg in &OUTER_WAVE4_5B_REGIONS {
+            let spec = secret_crypt_entrance_for_region(reg).unwrap();
+            let layout = build_outer_crypt_layout(&spec);
+            let floor_y = m(layout.floor_elev_mm);
+            let summary = world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+                let mut q = bevy::ecs::world::CommandQueue::default();
+                let sum = {
+                    let mut commands = Commands::new(&mut q, world);
+                    spawn_outer_crypt_layout(&layout, &mut commands, &mut meshes, &mats, None)
+                };
+                q.apply(world);
+                sum
+            });
+
+            // 1. Subterranean container starts Hidden above ground (zero blue light bleed onto
+            //    sunlit plazas!) and holds the recessed basalt bedrock apron (`floor_y - 0.14 m`)!
+            let sub_containers: Vec<(Entity, Visibility)> = world
+                .query::<(Entity, &OuterCryptSubterraneanVis, &Visibility)>()
+                .iter(&world)
+                .filter(|(_, s, _)| s.region == reg)
+                .map(|(e, _, &v)| (e, v))
+                .collect();
+            assert_eq!(
+                sub_containers.len(),
+                1,
+                "{reg:?} must wrap all subterranean crypt geometry & lights in 1 OuterCryptSubterraneanVis"
+            );
+            assert_eq!(
+                sub_containers[0].1,
+                Visibility::Hidden,
+                "{reg:?} OuterCryptSubterraneanVis must start Hidden above ground"
+            );
+            const {
+                assert!(OUTER_CRYPT_PERIMETER_LIGHT_RANGE_M <= 20.0);
+            }
+
+            let aprons: Vec<(Entity, Vec3)> = world
+                .query::<(Entity, &OuterCryptBedrockApronVis, &Transform)>()
+                .iter(&world)
+                .filter(|(_, a, _)| a.region == reg)
+                .map(|(e, _, tf)| (e, tf.translation))
+                .collect();
+            assert_eq!(
+                aprons.len(),
+                1,
+                "{reg:?} outer crypt must spawn exactly 1 OuterCryptBedrockApronVis slab"
+            );
+            let (apron_ent, apron_pos) = aprons[0];
+            assert!(
+                world.entity(apron_ent).contains::<NotShadowCaster>(),
+                "{reg:?} OuterCryptBedrockApronVis must carry NotShadowCaster"
+            );
+            let expected_center_y =
+                floor_y - OUTER_CRYPT_BEDROCK_RECESS_M - OUTER_CRYPT_BEDROCK_THICKNESS_M * 0.5;
+            assert!(
+                (apron_pos.y - expected_center_y).abs() < 1e-4,
+                "{reg:?} bedrock apron top must sit at floor_y - 0.14 m (expected center y={expected_center_y:.3}, got {:.3})",
+                apron_pos.y
+            );
+
+            // 2. ZERO children/descendants of `OuterCryptRoot` use `Visibility::Visible`!
+            let mut stack: Vec<Entity> = world
+                .get::<Children>(summary.root_entity)
+                .expect("outer crypt root children")
+                .iter()
+                .collect();
+            while let Some(kid) = stack.pop() {
+                if let Some(vis) = world.get::<Visibility>(kid) {
+                    assert_ne!(
+                        *vis,
+                        Visibility::Visible,
+                        "{reg:?} OuterCrypt descendant must use Visibility::Inherited or Hidden (never Visibility::Visible)"
+                    );
+                }
+                if let Some(ch) = world.get::<Children>(kid) {
+                    stack.extend(ch.iter());
+                }
+            }
+            world.despawn(summary.root_entity);
+        }
+
+        // 3. Static audit across ALL 6 W13-3 owned files: zero child-builder `.spawn((..., Visibility::Visible))`!
+        let src_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        for rel in [
+            "macro_interior_render.rs",
+            "tomb_render.rs",
+            "chunk_stream.rs",
+            "raid_render.rs",
+            "open_road_render.rs",
+            "world_render.rs",
+        ] {
+            let text = std::fs::read_to_string(src_dir.join(rel))
+                .unwrap_or_else(|e| panic!("failed reading {rel}: {e}"));
+            let lines: Vec<&str> = text.lines().collect();
+            for (idx, line) in lines.iter().enumerate() {
+                if !line.contains("Visibility::Visible") || line.trim_start().starts_with("//") {
+                    continue;
+                }
+                // Check recent preceding 12 lines for child-builder `.spawn(` (not `commands.spawn(`!)
+                let start = idx.saturating_sub(12);
+                let window = lines[start..=idx].join("\n");
+                let has_child_spawn = ["root.spawn(", "p.spawn(", "b.spawn(", "ent.spawn("]
+                    .iter()
+                    .any(|pat| window.contains(pat));
+                let has_cmd_spawn = window.contains("commands.spawn(");
+                if has_child_spawn && !has_cmd_spawn {
+                    panic!(
+                        "child Visibility::Visible trap detected in {rel}:{} -> {}",
+                        idx + 1,
+                        line.trim()
+                    );
+                }
+            }
         }
     }
 }

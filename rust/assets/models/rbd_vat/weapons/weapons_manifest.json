@@ -14,7 +14,7 @@
   },
   "weapon_count_core": 6,
   "glb_count_total": 7,
-  "total_disk_bytes": 704564,
+  "total_disk_bytes": 705432,
   "total_gpu_mesh_bytes": 671376,
   "total_texture_vram_bytes": 0,
   "weapons": [
@@ -42,7 +42,7 @@
       "tip_alignment_err_mm": 0.0,
       "embedded_textures": 0,
       "texture_vram_bytes": 0,
-      "file_bytes": 76132,
+      "file_bytes": 76256,
       "gpu_mesh_bytes": 71568,
       "unique_vertex_count": 1291,
       "primitive_count": 4,
@@ -52,7 +52,7 @@
         "SongIndigoSilkCord",
         "SongCrimsonTasselSilk"
       ],
-      "sha256": "2cba155dd879fadf4f8bd39e0f65ee6c41852faa9dffa7448b72f1617a0ebf9c"
+      "sha256": "6e57b740df265ef8d8111e7d337f5082cb09c18e79437ed762bc5e870c97d3e5"
     },
     {
       "weapon_id": "dadao",
@@ -78,7 +78,7 @@
       "tip_alignment_err_mm": 0.0,
       "embedded_textures": 0,
       "texture_vram_bytes": 0,
-      "file_bytes": 125616,
+      "file_bytes": 125740,
       "gpu_mesh_bytes": 121008,
       "unique_vertex_count": 2211,
       "primitive_count": 4,
@@ -88,7 +88,7 @@
         "SongCrimsonLeatherWrap",
         "SongCrimsonTasselSilk"
       ],
-      "sha256": "32023095337fc98baa07be234b4801b5219db871116d1a54e38658ad1f96a2ad"
+      "sha256": "5fac9b06872a10291a92616e889f26089d5bd356070c6fd4315b2c2cfd70a6c5"
     },
     {
       "weapon_id": "qiang",
@@ -114,7 +114,7 @@
       "tip_alignment_err_mm": 0.0,
       "embedded_textures": 0,
       "texture_vram_bytes": 0,
-      "file_bytes": 85476,
+      "file_bytes": 85600,
       "gpu_mesh_bytes": 78768,
       "unique_vertex_count": 1341,
       "primitive_count": 6,
@@ -126,7 +126,7 @@
         "SongCrimsonTasselSilk",
         "SongForgedSteel"
       ],
-      "sha256": "8b5271bfe7df72cdbf26ac61ba81e23370318e64bdb70767efe9d2918988cf3e"
+      "sha256": "77e7ff47cc12a689174b364376e7398631055b4220df5ff08db0f50ac66aa6a1"
     },
     {
       "weapon_id": "tiegon",
@@ -152,7 +152,7 @@
       "tip_alignment_err_mm": 0.0,
       "embedded_textures": 0,
       "texture_vram_bytes": 0,
-      "file_bytes": 117744,
+      "file_bytes": 117868,
       "gpu_mesh_bytes": 113136,
       "unique_vertex_count": 2041,
       "primitive_count": 4,
@@ -162,7 +162,7 @@
         "SongDarkIronwood",
         "SongCrimsonLeatherWrap"
       ],
-      "sha256": "a0fb43eb62b94ebdcb15427410409b734b606c2e68e53bbb02b6ad7c5fad4d8e"
+      "sha256": "4773a43b7e903d18237385ef6ae9eefb89f6ad5917b07bb62c2c0d33fdd3635e"
     },
     {
       "weapon_id": "tieshan",
@@ -189,7 +189,7 @@
       "tip_alignment_err_mm": 0.0153,
       "embedded_textures": 0,
       "texture_vram_bytes": 0,
-      "file_bytes": 161888,
+      "file_bytes": 162012,
       "gpu_mesh_bytes": 156240,
       "unique_vertex_count": 2963,
       "primitive_count": 5,
@@ -200,7 +200,7 @@
         "SongForgedSteel",
         "SongXuanInkFanLeaf"
       ],
-      "sha256": "7fa22a5a95619429e63779ac094c4b40e6de19a1cc4073d95c5854d45008bfda"
+      "sha256": "040d80387bcc2c051c2b25879ca384e971b38507ad54410df63757fd21a863ac"
     },
     {
       "weapon_id": "shuangbi",
@@ -227,7 +227,7 @@
       "tip_alignment_err_mm": 0.0,
       "embedded_textures": 0,
       "texture_vram_bytes": 0,
-      "file_bytes": 68840,
+      "file_bytes": 68964,
       "gpu_mesh_bytes": 65328,
       "unique_vertex_count": 1194,
       "primitive_count": 3,
@@ -236,7 +236,7 @@
         "SongAntiqueBronze",
         "SongIndigoSilkCord"
       ],
-      "sha256": "9803a280a7485d96b1119d719aa09946b3027dab57884769c30f439398e80d29"
+      "sha256": "e70fc4efed6c244dd95de9011a2aca582a3a879e55c0809b5669ab08a159d660"
     },
     {
       "weapon_id": "shuangbi_offhand",
@@ -263,7 +263,7 @@
       "tip_alignment_err_mm": 0.0,
       "embedded_textures": 0,
       "texture_vram_bytes": 0,
-      "file_bytes": 68868,
+      "file_bytes": 68992,
       "gpu_mesh_bytes": 65328,
       "unique_vertex_count": 1194,
       "primitive_count": 3,
@@ -272,7 +272,7 @@
         "SongAntiqueBronze",
         "SongCrimsonLeatherWrap"
       ],
-      "sha256": "773c3986f902dec2772f5029e3b04b9cc35ce85d8c019ecceef31c5096dacc90"
+      "sha256": "a167fe32176dbc45b3af82cf789c0db7caae4fee5a7494d63a90304223b94b72"
     }
   ],
   "r4_vram_audit": {
@@ -295,5 +295,99 @@
     "headroom_for_gpu_pbd_all_with_mips_mib": 9.7396,
     "projected_r4_total_runtime_with_64k_pbd_mib": 15.9271,
     "projected_r4_total_all_mips_with_64k_pbd_mib": 20.2604
+  },
+  "dihedral_curvature_ao": {
+    "quant_mm": 0.1,
+    "range": [
+      0.6,
+      1.0
+    ],
+    "idempotent": true,
+    "files": [
+      {
+        "file": "dadao.glb",
+        "status": "idempotent_skip",
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "ao_min": 0.76,
+        "ao_mean": 0.9538,
+        "shared_edges": 1860
+      },
+      {
+        "file": "jian.glb",
+        "status": "idempotent_skip",
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "ao_min": 0.76,
+        "ao_mean": 0.956,
+        "shared_edges": 1200
+      },
+      {
+        "file": "qiang.glb",
+        "status": "idempotent_skip",
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "ao_min": 0.76,
+        "ao_mean": 0.9642,
+        "shared_edges": 1746
+      },
+      {
+        "file": "shuangbi.glb",
+        "status": "idempotent_skip",
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "ao_min": 0.76,
+        "ao_mean": 0.9612,
+        "shared_edges": 1002
+      },
+      {
+        "file": "shuangbi_offhand.glb",
+        "status": "idempotent_skip",
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "ao_min": 0.76,
+        "ao_mean": 0.9612,
+        "shared_edges": 1002
+      },
+      {
+        "file": "tiegon.glb",
+        "status": "idempotent_skip",
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "ao_min": 0.76,
+        "ao_mean": 0.9553,
+        "shared_edges": 1896
+      },
+      {
+        "file": "tieshan.glb",
+        "status": "idempotent_skip",
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "ao_min": 0.76,
+        "ao_mean": 0.9504,
+        "shared_edges": 1704
+      }
+    ]
   }
 }

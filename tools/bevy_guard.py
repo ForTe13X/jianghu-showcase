@@ -412,10 +412,17 @@ def command(tool: str, args: list[str]) -> list[str]:
                 raise FileNotFoundError("recording/capture requires ffmpeg and ffprobe")
             require_executable(Path(ff))
             require_executable(Path(fp))
-        if "--record" in args:
+        if "--record" in args or "--qa-probe-fast" in args:
             # Avoid probing multiple graphics backends for unattended captures.
-            # Respect an explicit user selection. Interactive Play is unchanged.
-            os.environ.setdefault("WGPU_BACKEND", "vulkan")
+            # LWR-14 hard guardrail: NEVER run large wgpu compute/capture on AMD 8060S
+            # over Windows Vulkan 26.11.2 LLPC (pin strictly to DX12).
+            adapter_lower = os.environ.get("WGPU_ADAPTER_NAME", "").lower()
+            if "8060s" in adapter_lower:
+                os.environ["WGPU_BACKEND"] = "dx12"
+            else:
+                os.environ.setdefault("WGPU_BACKEND", "vulkan")
+        elif "8060s" in os.environ.get("WGPU_ADAPTER_NAME", "").lower():
+            os.environ["WGPU_BACKEND"] = "dx12"
         return [str(cargo_exe), *args]
     if tool == "python":
         return [str(require_executable(Path(sys.executable))), "-B", "-s", "-X", "utf8", *args]
@@ -455,12 +462,26 @@ def main(timeout: str, memory: str, adapter: str, tool: str, *args: str) -> int:
     from bevy_windows_job import run
 
     logical_cpus = 1
-    if tool.startswith("--logical-cpus="):
-        logical_cpus = int(tool.split("=", 1)[1])
-        if not args or not 1 <= logical_cpus <= 4:
-            raise ValueError("require a tool and a CPU budget from 1 to 4")
+    wgpu_backend: str | None = None
+    while tool.startswith("--"):
+        if tool.startswith("--logical-cpus="):
+            logical_cpus = int(tool.split("=", 1)[1])
+            if not args or not 1 <= logical_cpus <= 4:
+                raise ValueError("require a tool and a CPU budget from 1 to 4")
+        elif tool.startswith("--wgpu-backend="):
+            wgpu_backend = tool.split("=", 1)[1].strip().lower()
+            if wgpu_backend not in ("vulkan", "dx12"):
+                raise ValueError(f"unsupported wgpu backend {wgpu_backend!r}")
+            if not args:
+                raise ValueError("require a tool after --wgpu-backend")
+        else:
+            raise ValueError(f"unknown guard option {tool!r}")
         tool, *args = args
     configure(adapter)
+    if wgpu_backend is not None:
+        os.environ["WGPU_BACKEND"] = wgpu_backend
+    if "8060s" in adapter.lower():
+        os.environ["WGPU_BACKEND"] = "dx12"
     helper: Path | None = None
     if tool == "cargo":
         vc_root = os.environ.get("VCToolsInstallDir", "").strip()

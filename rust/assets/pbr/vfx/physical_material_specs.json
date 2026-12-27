@@ -1,0 +1,629 @@
+{
+  "schema_version": 1,
+  "ontology": "LWR-08_Unified_Visual_Acoustic_Fracture_PhysicalMaterialSpec",
+  "material_count": 10,
+  "openpbr_wet_cloth_note": "silk_linen porosity_01=0.78, fuzz_sheen_01=0.62, cloth_wet_mass_mul=1.68, cloth_wet_drag_mul=1.85",
+  "deferred_ssr_note": "wet_puddle_roughness=0.018 on stone/basalt/ceramic/mud/water for Vulkan Deferred SSR",
+  "prop_kind_default_material": {
+    "StoneGuardianLion": "song_basalt_stone",
+    "StoneLantern": "song_basalt_stone",
+    "StoneWell": "song_basalt_stone",
+    "WatermillStone": "song_basalt_stone",
+    "StoneStupaBrazier": "song_weathered_limestone",
+    "HorseHitchingPost": "song_weathered_limestone",
+    "JadeDisplayPedestal": "song_weathered_limestone",
+    "TeaTable": "song_timber_lacquer",
+    "BanquetTable": "song_timber_lacquer",
+    "DoorLeaf": "song_timber_lacquer",
+    "InkScreen": "song_timber_lacquer",
+    "BronzeBellStand": "song_timber_lacquer",
+    "WoodBench": "song_aged_wood",
+    "TimberCrate": "song_aged_wood",
+    "ServingCounter": "song_aged_wood",
+    "StallTable": "song_aged_wood",
+    "WeaponRack": "song_aged_wood",
+    "WineJar": "song_glazed_ceramic",
+    "WineVat": "song_glazed_ceramic",
+    "AmphoraCluster": "song_glazed_ceramic",
+    "TeaKettleStove": "song_glazed_ceramic",
+    "BambooClump": "song_bamboo",
+    "HerbDryingRack": "song_bamboo",
+    "MarketParasol": "song_bamboo",
+    "BronzeBrazier": "song_bronze_steel",
+    "ForgeAnvil": "song_bronze_steel",
+    "AlchemyFurnace": "song_bronze_steel",
+    "WaterCistern": "song_water",
+    "WashBasinStand": "song_water",
+    "BathSteamTub": "song_water",
+    "ClothBoltRack": "song_silk_linen",
+    "InnBed": "song_silk_linen"
+  },
+  "materials": [
+    {
+      "id": "song_basalt_stone",
+      "display_name": "Northern Song Carved Basalt / Bluestone",
+      "substance_kind": "CarvedStone",
+      "song_acoustic_material": "StoneWall",
+      "prop_kinds": [
+        "StoneGuardianLion",
+        "StoneLantern",
+        "StoneWell",
+        "WatermillStone"
+      ],
+      "optical_pbr": {
+        "albedo_linear_rgb": [
+          0.0835,
+          0.0946,
+          0.1128
+        ],
+        "roughness_dry": 0.72,
+        "roughness_wet": 0.16,
+        "wet_puddle_roughness": 0.018,
+        "metallic": 0.02,
+        "reflectance": 0.42,
+        "porosity_01": 0.46,
+        "fuzz_sheen_01": 0.04,
+        "wet_albedo_darkening_mul": 0.56,
+        "cloth_wet_mass_mul": 1.0,
+        "cloth_wet_drag_mul": 1.0
+      },
+      "acoustic": {
+        "acoustic_class": "heavy_masonry",
+        "sabine_absorption_bands_hz": {
+          "125": 0.02,
+          "500": 0.03,
+          "2000": 0.05,
+          "4000": 0.07
+        },
+        "sabine_alpha_mean": 0.0425,
+        "wall_transmission_loss_db": 24.0,
+        "wall_transmission_loss_cb": 2400,
+        "lpf_cutoff_hz": 620,
+        "scattering_coeff": 0.28,
+        "impact_timbre_class": "stone_thud",
+        "impact_peak_freq_hz": 410,
+        "impact_ring_decay_ms": 95
+      },
+      "fracture": {
+        "fracture_class": "brittle_masonry",
+        "debris_shard_archetype": "limestone",
+        "rbd_vat_prop_ids": [
+          "stone_guardian_lion"
+        ],
+        "density_kg_m3": 2680,
+        "restitution": 0.2,
+        "friction_dynamic": 0.72,
+        "break_impulse_n_s": 1450,
+        "pom_decal_mode": "scorch_crater"
+      }
+    },
+    {
+      "id": "song_weathered_limestone",
+      "display_name": "Northern Song Quarry Limestone & Brick Plinth",
+      "substance_kind": "CarvedStone",
+      "song_acoustic_material": "StoneWall",
+      "prop_kinds": [
+        "StoneStupaBrazier",
+        "HorseHitchingPost",
+        "JadeDisplayPedestal"
+      ],
+      "optical_pbr": {
+        "albedo_linear_rgb": [
+          0.1789,
+          0.1706,
+          0.1473
+        ],
+        "roughness_dry": 0.8,
+        "roughness_wet": 0.24,
+        "wet_puddle_roughness": 0.018,
+        "metallic": 0.01,
+        "reflectance": 0.36,
+        "porosity_01": 0.62,
+        "fuzz_sheen_01": 0.06,
+        "wet_albedo_darkening_mul": 0.5,
+        "cloth_wet_mass_mul": 1.0,
+        "cloth_wet_drag_mul": 1.0
+      },
+      "acoustic": {
+        "acoustic_class": "porous_masonry",
+        "sabine_absorption_bands_hz": {
+          "125": 0.03,
+          "500": 0.04,
+          "2000": 0.07,
+          "4000": 0.1
+        },
+        "sabine_alpha_mean": 0.06,
+        "wall_transmission_loss_db": 22.5,
+        "wall_transmission_loss_cb": 2250,
+        "lpf_cutoff_hz": 680,
+        "scattering_coeff": 0.36,
+        "impact_timbre_class": "stone_thud",
+        "impact_peak_freq_hz": 360,
+        "impact_ring_decay_ms": 80
+      },
+      "fracture": {
+        "fracture_class": "brittle_masonry",
+        "debris_shard_archetype": "limestone",
+        "rbd_vat_prop_ids": [
+          "stone_guardian_lion"
+        ],
+        "density_kg_m3": 2350,
+        "restitution": 0.18,
+        "friction_dynamic": 0.75,
+        "break_impulse_n_s": 1180,
+        "pom_decal_mode": "scorch_crater"
+      }
+    },
+    {
+      "id": "song_timber_lacquer",
+      "display_name": "Yingzao Fashi Cinnabar Lacquer Timber",
+      "substance_kind": "SeasonedTimber",
+      "song_acoustic_material": "TimberPartition",
+      "prop_kinds": [
+        "TeaTable",
+        "BanquetTable",
+        "DoorLeaf",
+        "InkScreen",
+        "BronzeBellStand"
+      ],
+      "optical_pbr": {
+        "albedo_linear_rgb": [
+          0.1789,
+          0.0196,
+          0.0116
+        ],
+        "roughness_dry": 0.42,
+        "roughness_wet": 0.12,
+        "wet_puddle_roughness": 0.025,
+        "metallic": 0.02,
+        "reflectance": 0.52,
+        "porosity_01": 0.18,
+        "fuzz_sheen_01": 0.02,
+        "wet_albedo_darkening_mul": 0.78,
+        "cloth_wet_mass_mul": 1.0,
+        "cloth_wet_drag_mul": 1.0
+      },
+      "acoustic": {
+        "acoustic_class": "lacquered_timber",
+        "sabine_absorption_bands_hz": {
+          "125": 0.14,
+          "500": 0.1,
+          "2000": 0.07,
+          "4000": 0.06
+        },
+        "sabine_alpha_mean": 0.0925,
+        "wall_transmission_loss_db": 15.5,
+        "wall_transmission_loss_cb": 1550,
+        "lpf_cutoff_hz": 1150,
+        "scattering_coeff": 0.22,
+        "impact_timbre_class": "wood_hollow",
+        "impact_peak_freq_hz": 540,
+        "impact_ring_decay_ms": 145
+      },
+      "fracture": {
+        "fracture_class": "splinter_lacquer",
+        "debris_shard_archetype": "lacquer_plank",
+        "rbd_vat_prop_ids": [
+          "tea_table",
+          "banquet_table",
+          "door_leaf",
+          "ink_screen",
+          "bronze_bell_stand"
+        ],
+        "density_kg_m3": 740,
+        "restitution": 0.28,
+        "friction_dynamic": 0.54,
+        "break_impulse_n_s": 420,
+        "pom_decal_mode": "splinter_gouge"
+      }
+    },
+    {
+      "id": "song_aged_wood",
+      "display_name": "Seasoned Northern Song Elm & Cedar Timber",
+      "substance_kind": "SeasonedTimber",
+      "song_acoustic_material": "TimberPartition",
+      "prop_kinds": [
+        "WoodBench",
+        "TimberCrate",
+        "ServingCounter",
+        "StallTable",
+        "WeaponRack"
+      ],
+      "optical_pbr": {
+        "albedo_linear_rgb": [
+          0.1473,
+          0.0732,
+          0.0301
+        ],
+        "roughness_dry": 0.68,
+        "roughness_wet": 0.28,
+        "wet_puddle_roughness": 0.032,
+        "metallic": 0.01,
+        "reflectance": 0.38,
+        "porosity_01": 0.58,
+        "fuzz_sheen_01": 0.08,
+        "wet_albedo_darkening_mul": 0.54,
+        "cloth_wet_mass_mul": 1.0,
+        "cloth_wet_drag_mul": 1.0
+      },
+      "acoustic": {
+        "acoustic_class": "raw_timber",
+        "sabine_absorption_bands_hz": {
+          "125": 0.16,
+          "500": 0.12,
+          "2000": 0.1,
+          "4000": 0.09
+        },
+        "sabine_alpha_mean": 0.1175,
+        "wall_transmission_loss_db": 14.0,
+        "wall_transmission_loss_cb": 1400,
+        "lpf_cutoff_hz": 1280,
+        "scattering_coeff": 0.32,
+        "impact_timbre_class": "wood_hollow",
+        "impact_peak_freq_hz": 470,
+        "impact_ring_decay_ms": 130
+      },
+      "fracture": {
+        "fracture_class": "splinter_wood",
+        "debris_shard_archetype": "wood_dowel",
+        "rbd_vat_prop_ids": [
+          "wood_bench"
+        ],
+        "density_kg_m3": 660,
+        "restitution": 0.25,
+        "friction_dynamic": 0.62,
+        "break_impulse_n_s": 360,
+        "pom_decal_mode": "splinter_gouge"
+      }
+    },
+    {
+      "id": "song_glazed_ceramic",
+      "display_name": "Northern Song Kiln Stoneware & Qingbai Porcelain",
+      "substance_kind": "GlazedCeramic",
+      "song_acoustic_material": "CourtyardScreen",
+      "prop_kinds": [
+        "WineJar",
+        "WineVat",
+        "AmphoraCluster",
+        "TeaKettleStove"
+      ],
+      "optical_pbr": {
+        "albedo_linear_rgb": [
+          0.1706,
+          0.0783,
+          0.0331
+        ],
+        "roughness_dry": 0.34,
+        "roughness_wet": 0.08,
+        "wet_puddle_roughness": 0.018,
+        "metallic": 0.03,
+        "reflectance": 0.56,
+        "porosity_01": 0.12,
+        "fuzz_sheen_01": 0.0,
+        "wet_albedo_darkening_mul": 0.84,
+        "cloth_wet_mass_mul": 1.0,
+        "cloth_wet_drag_mul": 1.0
+      },
+      "acoustic": {
+        "acoustic_class": "glazed_ceramic",
+        "sabine_absorption_bands_hz": {
+          "125": 0.02,
+          "500": 0.02,
+          "2000": 0.03,
+          "4000": 0.04
+        },
+        "sabine_alpha_mean": 0.0275,
+        "wall_transmission_loss_db": 12.0,
+        "wall_transmission_loss_cb": 1200,
+        "lpf_cutoff_hz": 1850,
+        "scattering_coeff": 0.16,
+        "impact_timbre_class": "ceramic_shatter",
+        "impact_peak_freq_hz": 2450,
+        "impact_ring_decay_ms": 185
+      },
+      "fracture": {
+        "fracture_class": "brittle_ceramic",
+        "debris_shard_archetype": "ceramic",
+        "rbd_vat_prop_ids": [
+          "wine_jar",
+          "wine_vat"
+        ],
+        "density_kg_m3": 2280,
+        "restitution": 0.3,
+        "friction_dynamic": 0.58,
+        "break_impulse_n_s": 165,
+        "pom_decal_mode": "wet_meniscus"
+      }
+    },
+    {
+      "id": "song_bamboo",
+      "display_name": "Jiangnan Hollow Green Bamboo Culm",
+      "substance_kind": "SeasonedTimber",
+      "song_acoustic_material": "CourtyardScreen",
+      "prop_kinds": [
+        "BambooClump",
+        "HerbDryingRack",
+        "MarketParasol"
+      ],
+      "optical_pbr": {
+        "albedo_linear_rgb": [
+          0.0835,
+          0.1626,
+          0.047
+        ],
+        "roughness_dry": 0.48,
+        "roughness_wet": 0.16,
+        "wet_puddle_roughness": 0.028,
+        "metallic": 0.01,
+        "reflectance": 0.46,
+        "porosity_01": 0.24,
+        "fuzz_sheen_01": 0.05,
+        "wet_albedo_darkening_mul": 0.72,
+        "cloth_wet_mass_mul": 1.0,
+        "cloth_wet_drag_mul": 1.0
+      },
+      "acoustic": {
+        "acoustic_class": "hollow_reed_bamboo",
+        "sabine_absorption_bands_hz": {
+          "125": 0.08,
+          "500": 0.1,
+          "2000": 0.14,
+          "4000": 0.18
+        },
+        "sabine_alpha_mean": 0.125,
+        "wall_transmission_loss_db": 9.5,
+        "wall_transmission_loss_cb": 950,
+        "lpf_cutoff_hz": 1750,
+        "scattering_coeff": 0.42,
+        "impact_timbre_class": "bamboo_clack",
+        "impact_peak_freq_hz": 1180,
+        "impact_ring_decay_ms": 110
+      },
+      "fracture": {
+        "fracture_class": "fibrous_bamboo",
+        "debris_shard_archetype": "bamboo",
+        "rbd_vat_prop_ids": [
+          "bamboo_clump"
+        ],
+        "density_kg_m3": 540,
+        "restitution": 0.36,
+        "friction_dynamic": 0.48,
+        "break_impulse_n_s": 210,
+        "pom_decal_mode": "splinter_gouge"
+      }
+    },
+    {
+      "id": "song_bronze_steel",
+      "display_name": "Cast Song Temple Bronze & Quenched Forged Steel",
+      "substance_kind": "CastBronze",
+      "song_acoustic_material": "StoneWall",
+      "prop_kinds": [
+        "BronzeBrazier",
+        "BronzeBellStand",
+        "ForgeAnvil",
+        "AlchemyFurnace"
+      ],
+      "optical_pbr": {
+        "albedo_linear_rgb": [
+          0.42,
+          0.2738,
+          0.0946
+        ],
+        "roughness_dry": 0.28,
+        "roughness_wet": 0.1,
+        "wet_puddle_roughness": 0.02,
+        "metallic": 0.88,
+        "reflectance": 0.72,
+        "porosity_01": 0.03,
+        "fuzz_sheen_01": 0.0,
+        "wet_albedo_darkening_mul": 0.94,
+        "cloth_wet_mass_mul": 1.0,
+        "cloth_wet_drag_mul": 1.0
+      },
+      "acoustic": {
+        "acoustic_class": "resonant_metal",
+        "sabine_absorption_bands_hz": {
+          "125": 0.01,
+          "500": 0.01,
+          "2000": 0.02,
+          "4000": 0.02
+        },
+        "sabine_alpha_mean": 0.015,
+        "wall_transmission_loss_db": 28.0,
+        "wall_transmission_loss_cb": 2800,
+        "lpf_cutoff_hz": 520,
+        "scattering_coeff": 0.12,
+        "impact_timbre_class": "metal_ring",
+        "impact_peak_freq_hz": 3280,
+        "impact_ring_decay_ms": 620
+      },
+      "fracture": {
+        "fracture_class": "ductile_metal",
+        "debris_shard_archetype": "bronze",
+        "rbd_vat_prop_ids": [
+          "bronze_brazier",
+          "bronze_bell_stand"
+        ],
+        "density_kg_m3": 8150,
+        "restitution": 0.42,
+        "friction_dynamic": 0.44,
+        "break_impulse_n_s": 1320,
+        "pom_decal_mode": "scorch_crater"
+      }
+    },
+    {
+      "id": "song_water",
+      "display_name": "West Lake / Jiangnan Canal & Basin Water",
+      "substance_kind": "PureWater",
+      "song_acoustic_material": "CanalArchway",
+      "prop_kinds": [
+        "WaterCistern",
+        "WashBasinStand",
+        "BathSteamTub"
+      ],
+      "optical_pbr": {
+        "albedo_linear_rgb": [
+          0.0072,
+          0.047,
+          0.055
+        ],
+        "roughness_dry": 0.02,
+        "roughness_wet": 0.018,
+        "wet_puddle_roughness": 0.018,
+        "metallic": 0.0,
+        "reflectance": 0.5,
+        "porosity_01": 0.0,
+        "fuzz_sheen_01": 0.0,
+        "wet_albedo_darkening_mul": 1.0,
+        "cloth_wet_mass_mul": 1.0,
+        "cloth_wet_drag_mul": 1.0,
+        "snell_ior": 1.333,
+        "beer_lambert_extinction_rgb": [
+          0.42,
+          0.16,
+          0.11
+        ],
+        "hg_phase_g_forward": 0.72,
+        "hg_phase_g_back": -0.22
+      },
+      "acoustic": {
+        "acoustic_class": "open_water_surface",
+        "sabine_absorption_bands_hz": {
+          "125": 0.01,
+          "500": 0.01,
+          "2000": 0.02,
+          "4000": 0.03
+        },
+        "sabine_alpha_mean": 0.0175,
+        "wall_transmission_loss_db": 4.5,
+        "wall_transmission_loss_cb": 450,
+        "lpf_cutoff_hz": 3600,
+        "scattering_coeff": 0.08,
+        "impact_timbre_class": "water_splash",
+        "impact_peak_freq_hz": 920,
+        "impact_ring_decay_ms": 240
+      },
+      "fracture": {
+        "fracture_class": "fluid",
+        "debris_shard_archetype": null,
+        "rbd_vat_prop_ids": [],
+        "density_kg_m3": 1000,
+        "restitution": 0.05,
+        "friction_dynamic": 0.04,
+        "break_impulse_n_s": 0,
+        "pom_decal_mode": "wet_meniscus"
+      }
+    },
+    {
+      "id": "song_wet_mud",
+      "display_name": "Jiangnan Rain-Slick Earth & Riverbank Mud",
+      "substance_kind": "CarvedStone",
+      "song_acoustic_material": "CanalArchway",
+      "prop_kinds": [],
+      "optical_pbr": {
+        "albedo_linear_rgb": [
+          0.0637,
+          0.0432,
+          0.0272
+        ],
+        "roughness_dry": 0.88,
+        "roughness_wet": 0.14,
+        "wet_puddle_roughness": 0.018,
+        "metallic": 0.0,
+        "reflectance": 0.34,
+        "porosity_01": 0.86,
+        "fuzz_sheen_01": 0.1,
+        "wet_albedo_darkening_mul": 0.42,
+        "cloth_wet_mass_mul": 1.0,
+        "cloth_wet_drag_mul": 1.0
+      },
+      "acoustic": {
+        "acoustic_class": "damped_earth_mud",
+        "sabine_absorption_bands_hz": {
+          "125": 0.28,
+          "500": 0.44,
+          "2000": 0.56,
+          "4000": 0.64
+        },
+        "sabine_alpha_mean": 0.48,
+        "wall_transmission_loss_db": 18.0,
+        "wall_transmission_loss_cb": 1800,
+        "lpf_cutoff_hz": 780,
+        "scattering_coeff": 0.62,
+        "impact_timbre_class": "mud_squelch",
+        "impact_peak_freq_hz": 240,
+        "impact_ring_decay_ms": 65
+      },
+      "fracture": {
+        "fracture_class": "plastic_granular",
+        "debris_shard_archetype": null,
+        "rbd_vat_prop_ids": [],
+        "density_kg_m3": 1720,
+        "restitution": 0.04,
+        "friction_dynamic": 0.84,
+        "break_impulse_n_s": 0,
+        "pom_decal_mode": "wet_meniscus"
+      }
+    },
+    {
+      "id": "song_silk_linen",
+      "display_name": "Northern Song Martial Silk, Linen & Xuan Cloth",
+      "substance_kind": "WovenSilk",
+      "song_acoustic_material": "SilkCurtain",
+      "prop_kinds": [
+        "ClothBoltRack",
+        "InkScreen",
+        "MarketParasol",
+        "InnBed"
+      ],
+      "optical_pbr": {
+        "albedo_linear_rgb": [
+          0.047,
+          0.0835,
+          0.1193
+        ],
+        "roughness_dry": 0.74,
+        "roughness_wet": 0.34,
+        "wet_puddle_roughness": 0.08,
+        "metallic": 0.01,
+        "reflectance": 0.32,
+        "porosity_01": 0.78,
+        "fuzz_sheen_01": 0.62,
+        "wet_albedo_darkening_mul": 0.48,
+        "cloth_wet_mass_mul": 1.68,
+        "cloth_wet_drag_mul": 1.85
+      },
+      "acoustic": {
+        "acoustic_class": "woven_drapery",
+        "sabine_absorption_bands_hz": {
+          "125": 0.12,
+          "500": 0.36,
+          "2000": 0.58,
+          "4000": 0.68
+        },
+        "sabine_alpha_mean": 0.435,
+        "wall_transmission_loss_db": 7.5,
+        "wall_transmission_loss_cb": 750,
+        "lpf_cutoff_hz": 2200,
+        "scattering_coeff": 0.54,
+        "impact_timbre_class": "cloth_whoosh",
+        "impact_peak_freq_hz": 680,
+        "impact_ring_decay_ms": 90
+      },
+      "fracture": {
+        "fracture_class": "tearable_cloth",
+        "debris_shard_archetype": null,
+        "rbd_vat_prop_ids": [
+          "ink_screen"
+        ],
+        "density_kg_m3": 280,
+        "restitution": 0.06,
+        "friction_dynamic": 0.64,
+        "break_impulse_n_s": 120,
+        "pom_decal_mode": "wet_meniscus"
+      }
+    }
+  ],
+  "content_blake3": "9513b0506d4fe557ea90f9aa6ef68873ef4d00729f4db2f53b813501aff755ce",
+  "content_sha256": "ca7e81c78713eaffa72bc1914acee7f13356da9902501108803548c6153d3bfb"
+}

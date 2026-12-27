@@ -186,9 +186,183 @@
       "gpu_vram_base_bytes": 1048576
     },
     {
-      "file": "pyro_6way_pos.png",
-      "asset_rel_path": "pbr/vfx/pyro_6way_pos.png",
-      "src_png": "E:\\tmp\\jianghu\\vfx_src\\pyro_6way_pos.png",
+      "file": "frost_vapor_6way_flow.png",
+      "asset_rel_path": "pbr/vfx/frost_vapor_6way_flow.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\frost_vapor_6way_flow.png",
+      "width": 256,
+      "height": 256,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "clamp_to_edge",
+      "address_v": "clamp_to_edge",
+      "grid": [
+        4,
+        4
+      ],
+      "frame_count": 16,
+      "bytes": 23877,
+      "sha256": "e66717b4ecdd3761cd3558f32ac259af08d099226e4e330eb5136f33ee69fe23",
+      "channels": {
+        "R": "flow +U / 0.14",
+        "G": "flow +V / 0.14",
+        "B": "curl micro-detail",
+        "A": "255"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      },
+      "gpu_vram_base_bytes": 262144
+    },
+    {
+      "file": "frost_vapor_6way_neg.png",
+      "asset_rel_path": "pbr/vfx/frost_vapor_6way_neg.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\frost_vapor_6way_neg.png",
+      "width": 256,
+      "height": 256,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "clamp_to_edge",
+      "address_v": "clamp_to_edge",
+      "grid": [
+        4,
+        4
+      ],
+      "frame_count": 16,
+      "bytes": 42687,
+      "sha256": "e42487ce1e8ba8eb2139b0469c7be0dba3c4cdf79649994f2b144f3f6f0ff6a3",
+      "channels": {
+        "R": "-X transmittance",
+        "G": "-Y transmittance",
+        "B": "-Z transmittance",
+        "A": "frost_vapor core energy/temperature"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      },
+      "gpu_vram_base_bytes": 262144
+    },
+    {
+      "file": "frost_vapor_6way_pos.png",
+      "asset_rel_path": "pbr/vfx/frost_vapor_6way_pos.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\frost_vapor_6way_pos.png",
+      "width": 256,
+      "height": 256,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "clamp_to_edge",
+      "address_v": "clamp_to_edge",
+      "grid": [
+        4,
+        4
+      ],
+      "frame_count": 16,
+      "bytes": 42365,
+      "sha256": "aef575644a6a5bab98d1b7b8b6b33f3e6148101f004e8196dffd82b4dc43dbf4",
+      "channels": {
+        "R": "+X transmittance",
+        "G": "+Y transmittance",
+        "B": "+Z transmittance",
+        "A": "optical density (0 border bleed)"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      },
+      "gpu_vram_base_bytes": 262144
+    },
+    {
+      "file": "ink_dust_6way_flow.png",
+      "asset_rel_path": "pbr/vfx/ink_dust_6way_flow.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\ink_dust_6way_flow.png",
+      "width": 256,
+      "height": 256,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "clamp_to_edge",
+      "address_v": "clamp_to_edge",
+      "grid": [
+        4,
+        4
+      ],
+      "frame_count": 16,
+      "bytes": 31412,
+      "sha256": "d301073d55c950d1cae28a9e45d1229be5705be0abef82ceca7c50ea81639370",
+      "channels": {
+        "R": "flow +U / 0.16",
+        "G": "flow +V / 0.16",
+        "B": "curl micro-detail",
+        "A": "255"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      },
+      "gpu_vram_base_bytes": 262144
+    },
+    {
+      "file": "ink_dust_6way_neg.png",
+      "asset_rel_path": "pbr/vfx/ink_dust_6way_neg.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\ink_dust_6way_neg.png",
+      "width": 256,
+      "height": 256,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "clamp_to_edge",
+      "address_v": "clamp_to_edge",
+      "grid": [
+        4,
+        4
+      ],
+      "frame_count": 16,
+      "bytes": 27661,
+      "sha256": "961b5a07e366ac2e171234c90c002ee502207e85719d93ee1391638ac1a30e85",
+      "channels": {
+        "R": "-X transmittance",
+        "G": "-Y transmittance",
+        "B": "-Z transmittance",
+        "A": "ink_dust core energy/temperature"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      },
+      "gpu_vram_base_bytes": 262144
+    },
+    {
+      "file": "ink_dust_6way_pos.png",
+      "asset_rel_path": "pbr/vfx/ink_dust_6way_pos.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\ink_dust_6way_pos.png",
+      "width": 256,
+      "height": 256,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "clamp_to_edge",
+      "address_v": "clamp_to_edge",
+      "grid": [
+        4,
+        4
+      ],
+      "frame_count": 16,
+      "bytes": 57389,
+      "sha256": "cc3ed0a5cb2b478c3cd679094df1c69cf42ccb0208d883fb19c40513fd635fa7",
+      "channels": {
+        "R": "+X transmittance",
+        "G": "+Y transmittance",
+        "B": "+Z transmittance",
+        "A": "optical density (0 border bleed)"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      },
+      "gpu_vram_base_bytes": 262144
+    },
+    {
+      "file": "pyro_6way_flow.png",
+      "asset_rel_path": "pbr/vfx/pyro_6way_flow.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\pyro_6way_flow.png",
       "width": 512,
       "height": 512,
       "format": "RGBA8_PNG",
@@ -200,13 +374,13 @@
         8
       ],
       "frame_count": 64,
-      "bytes": 242649,
-      "sha256": "cfa73e02eeafed26e615f880bef63ba529d9c3d02079b3ae1c3dad52d680b50d",
+      "bytes": 152009,
+      "sha256": "a335620dbd33fb1381b83f81406db73196fe4cf9b7d7ffa1bce2bcc959b8f1de",
       "channels": {
-        "R": "+X (billboard right) directional scattered transmittance [0..1]",
-        "G": "+Y (billboard up / sky) directional scattered transmittance [0..1]",
-        "B": "+Z (billboard front / camera-side) directional scattered transmittance [0..1]",
-        "A": "volumetric optical density alpha [0..1] (zero cell-border clipping)"
+        "R": "flow +U / 0.14",
+        "G": "flow +V / 0.14",
+        "B": "curl micro-detail",
+        "A": "255"
       },
       "ktx2_status": {
         "cooked": false,
@@ -232,10 +406,10 @@
       "bytes": 238051,
       "sha256": "84b999e8293e47a18662297c034ae840f36657046f9ce4cce6e36b2a6862bac1",
       "channels": {
-        "R": "-X (billboard left) directional scattered transmittance [0..1]",
-        "G": "-Y (billboard bottom / ground bounce) directional scattered transmittance [0..1]",
-        "B": "-Z (billboard back / rim translucency) directional scattered transmittance [0..1]",
-        "A": "self-occluded incandescent blackbody core temperature [0..1]"
+        "R": "-X transmittance",
+        "G": "-Y transmittance",
+        "B": "-Z transmittance",
+        "A": "pyro core energy/temperature"
       },
       "ktx2_status": {
         "cooked": false,
@@ -244,9 +418,9 @@
       "gpu_vram_base_bytes": 1048576
     },
     {
-      "file": "pyro_6way_flow.png",
-      "asset_rel_path": "pbr/vfx/pyro_6way_flow.png",
-      "src_png": "E:\\tmp\\jianghu\\vfx_src\\pyro_6way_flow.png",
+      "file": "pyro_6way_pos.png",
+      "asset_rel_path": "pbr/vfx/pyro_6way_pos.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\pyro_6way_pos.png",
       "width": 512,
       "height": 512,
       "format": "RGBA8_PNG",
@@ -258,43 +432,206 @@
         8
       ],
       "frame_count": 64,
-      "bytes": 152009,
-      "sha256": "a335620dbd33fb1381b83f81406db73196fe4cf9b7d7ffa1bce2bcc959b8f1de",
+      "bytes": 242649,
+      "sha256": "cfa73e02eeafed26e615f880bef63ba529d9c3d02079b3ae1c3dad52d680b50d",
       "channels": {
-        "R": "optical-flow +U velocity encoded 0.5 + 0.5 * clamp(du_cell / 0.14, -1, 1)",
-        "G": "optical-flow +V velocity encoded 0.5 + 0.5 * clamp(dv_cell / 0.14, -1, 1)",
-        "B": "high-frequency turbulent curl detail mask [0..1]",
-        "A": "255 opaque"
+        "R": "+X transmittance",
+        "G": "+Y transmittance",
+        "B": "+Z transmittance",
+        "A": "optical density (0 border bleed)"
       },
       "ktx2_status": {
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
       },
       "gpu_vram_base_bytes": 1048576
+    },
+    {
+      "file": "water_mist_6way_flow.png",
+      "asset_rel_path": "pbr/vfx/water_mist_6way_flow.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\water_mist_6way_flow.png",
+      "width": 256,
+      "height": 256,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "clamp_to_edge",
+      "address_v": "clamp_to_edge",
+      "grid": [
+        4,
+        4
+      ],
+      "frame_count": 16,
+      "bytes": 25473,
+      "sha256": "4e5aa81297e7f552c251e4d0f762c0bba7009ddc8c3873e33f8690718dfcdcf0",
+      "channels": {
+        "R": "flow +U / 0.18",
+        "G": "flow +V / 0.18",
+        "B": "curl micro-detail",
+        "A": "255"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      },
+      "gpu_vram_base_bytes": 262144
+    },
+    {
+      "file": "water_mist_6way_neg.png",
+      "asset_rel_path": "pbr/vfx/water_mist_6way_neg.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\water_mist_6way_neg.png",
+      "width": 256,
+      "height": 256,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "clamp_to_edge",
+      "address_v": "clamp_to_edge",
+      "grid": [
+        4,
+        4
+      ],
+      "frame_count": 16,
+      "bytes": 43395,
+      "sha256": "f2a74f8ab28f75df10c975e443e92c61211d2738f8fc80364809f84465f9c059",
+      "channels": {
+        "R": "-X transmittance",
+        "G": "-Y transmittance",
+        "B": "-Z transmittance",
+        "A": "water_mist core energy/temperature"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      },
+      "gpu_vram_base_bytes": 262144
+    },
+    {
+      "file": "water_mist_6way_pos.png",
+      "asset_rel_path": "pbr/vfx/water_mist_6way_pos.png",
+      "src_png": "E:\\tmp\\jianghu\\vfx_src\\water_mist_6way_pos.png",
+      "width": 256,
+      "height": 256,
+      "format": "RGBA8_PNG",
+      "is_srgb": false,
+      "address_u": "clamp_to_edge",
+      "address_v": "clamp_to_edge",
+      "grid": [
+        4,
+        4
+      ],
+      "frame_count": 16,
+      "bytes": 45749,
+      "sha256": "c7767d98b1e3c6c601b3ddb84a2d80e73a5bb9b99431cb3ad30f8e68e0b3fca6",
+      "channels": {
+        "R": "+X transmittance",
+        "G": "+Y transmittance",
+        "B": "+Z transmittance",
+        "A": "optical density (0 border bleed)"
+      },
+      "ktx2_status": {
+        "cooked": false,
+        "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
+      },
+      "gpu_vram_base_bytes": 262144
     }
   ],
   "pyro_6way": {
     "baker_mode": "volumetric_3d_raymarch_6way_off_d_fallback",
-    "grid": [
-      8,
-      8
-    ],
-    "frame_count": 64,
-    "cell_size": 64,
-    "atlas_size": 512,
     "basis_convention": "Right-handed billboard tangent space: +X=right, +Y=up, +Z=toward_camera (front), -Z=back_transmission",
-    "flow_scale_cell": 0.14,
-    "flow_scale_atlas": 0.0175,
-    "total_png_bytes": 632709,
-    "total_png_mib": 0.603,
-    "decode_hint": {
-      "light_6way": "dot(pos.rgb, max(l_ts, 0.0)) + dot(neg.rgb, max(-l_ts, 0.0))",
-      "alpha": "pos.a",
-      "temperature": "neg.a",
-      "flow_uv_warp_a": "uv_a - (flow_a.rg * 2.0 - 1.0) * frac * 0.0175",
-      "flow_uv_warp_b": "uv_b + (flow_b.rg * 2.0 - 1.0) * (1.0 - frac) * 0.0175"
+    "archetype_count": 4,
+    "combined_4atlas_vram_base_mib": 5.25,
+    "combined_4atlas_vram_with_mips_mib": 7.0,
+    "combined_4atlas_budget_mib": 10.8,
+    "archetypes": {
+      "pyro": {
+        "prefix": "pyro_6way",
+        "display_name": "Pyro Burst (Combustion & Blackbody Fireball)",
+        "reused_existing": true,
+        "grid": [
+          8,
+          8
+        ],
+        "frame_count": 64,
+        "cell_size": 64,
+        "atlas_size": 512,
+        "flow_scale_cell": 0.14,
+        "flow_scale_atlas": 0.0175,
+        "vram_base_mib": 3.0,
+        "vram_with_mips_mib": 4.0,
+        "disk_bytes": 632709,
+        "files": {
+          "pos": "pbr/vfx/pyro_6way_pos.png",
+          "neg": "pbr/vfx/pyro_6way_neg.png",
+          "flow": "pbr/vfx/pyro_6way_flow.png"
+        }
+      },
+      "ink_dust": {
+        "prefix": "ink_dust_6way",
+        "display_name": "Sumi-Ink / Courtyard Dust Impact Plume",
+        "reused_existing": false,
+        "grid": [
+          4,
+          4
+        ],
+        "frame_count": 16,
+        "cell_size": 64,
+        "atlas_size": 256,
+        "flow_scale_cell": 0.16,
+        "flow_scale_atlas": 0.04,
+        "vram_base_mib": 0.75,
+        "vram_with_mips_mib": 1.0,
+        "disk_bytes": 116462,
+        "files": {
+          "pos": "pbr/vfx/ink_dust_6way_pos.png",
+          "neg": "pbr/vfx/ink_dust_6way_neg.png",
+          "flow": "pbr/vfx/ink_dust_6way_flow.png"
+        }
+      },
+      "water_mist": {
+        "prefix": "water_mist_6way",
+        "display_name": "Water Mist / Jiangnan Liquid Spray Plume",
+        "reused_existing": false,
+        "grid": [
+          4,
+          4
+        ],
+        "frame_count": 16,
+        "cell_size": 64,
+        "atlas_size": 256,
+        "flow_scale_cell": 0.18,
+        "flow_scale_atlas": 0.045,
+        "vram_base_mib": 0.75,
+        "vram_with_mips_mib": 1.0,
+        "disk_bytes": 114617,
+        "files": {
+          "pos": "pbr/vfx/water_mist_6way_pos.png",
+          "neg": "pbr/vfx/water_mist_6way_neg.png",
+          "flow": "pbr/vfx/water_mist_6way_flow.png"
+        }
+      },
+      "frost_vapor": {
+        "prefix": "frost_vapor_6way",
+        "display_name": "Frost Vapor / Heavy Sinking Cryo Plume",
+        "reused_existing": false,
+        "grid": [
+          4,
+          4
+        ],
+        "frame_count": 16,
+        "cell_size": 64,
+        "atlas_size": 256,
+        "flow_scale_cell": 0.14,
+        "flow_scale_atlas": 0.035,
+        "vram_base_mib": 0.75,
+        "vram_with_mips_mib": 1.0,
+        "disk_bytes": 108929,
+        "files": {
+          "pos": "pbr/vfx/frost_vapor_6way_pos.png",
+          "neg": "pbr/vfx/frost_vapor_6way_neg.png",
+          "flow": "pbr/vfx/frost_vapor_6way_flow.png"
+        }
+      }
     },
-    "elapsed_sec": 7.744
+    "elapsed_sec": 5.009
   },
   "total_vfx_vram_mib": 10.0312,
   "total_vfx_vram_with_mips_mib": 13.375,
@@ -430,5 +767,25 @@
     "headroom_for_gpu_pbd_all_with_mips_mib": 9.7396,
     "projected_r4_total_runtime_with_64k_pbd_mib": 15.9271,
     "projected_r4_total_all_mips_with_64k_pbd_mib": 20.2604
-  }
+  },
+  "u4_vram_audit": {
+    "vfx_png_count": 19,
+    "vfx_all_base_mib": 12.25,
+    "vfx_all_with_mips_mib": 16.3333,
+    "pyro_4element_base_mib": 5.25,
+    "pyro_4element_with_mips_mib": 7.0,
+    "pyro_4element_budget_mib": 10.8,
+    "rbd_vat_prop_count": 11,
+    "rbd_vat_r3_4prop_mib": 0.2868,
+    "rbd_vat_11prop_rgba32f_mib": 0.7364,
+    "rbd_vat_budget_mib": 1.2,
+    "weapons_texture_vram_mib": 0.0,
+    "weapons_vbo_ibo_mib": 0.6403,
+    "total_pre_pbd_base_mib": 12.9864,
+    "total_pre_pbd_with_mips_mib": 17.0697,
+    "projected_total_with_64k_pbd_base_mib": 18.9864,
+    "projected_total_with_64k_pbd_mips_mib": 23.0697,
+    "u4_budget_mib": 24.0
+  },
+  "physical_material_specs": "pbr/vfx/physical_material_specs.json"
 }

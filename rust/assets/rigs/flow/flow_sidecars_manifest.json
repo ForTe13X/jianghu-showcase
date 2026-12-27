@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "policy": "Vector-Heat parallel-transport sidecars (<= 80 KiB/rig; ZERO gltfpack on skinned GLBs)",
+  "sidecars": [
+    {
+      "rig_id": "hm08_27j",
+      "glb_rel_path": "models/m38_chars/song_hero_xingzhe_27j_fit.glb",
+      "sidecar_rel_path": "rigs/flow/hm08_surface_flow.json",
+      "sidecar_bytes": 76279,
+      "sidecar_kib": 74.49,
+      "node_count": 512,
+      "joint_count": 27,
+      "stalled_walkers": 0,
+      "sidecar_sha256": "8bb8b096e999ba630d09f79c0a9c1e9ebc80d6e4024cd400e9349e9ae7d6c830",
+      "gltfpack_forbidden": true
+    },
+    {
+      "rig_id": "citizen_72j",
+      "glb_rel_path": "models/chargen_v2/song_citizen_72j_base.glb",
+      "sidecar_rel_path": "rigs/flow/citizen_72j_surface_flow.json",
+      "sidecar_bytes": 76088,
+      "sidecar_kib": 74.3,
+      "node_count": 512,
+      "joint_count": 72,
+      "stalled_walkers": 0,
+      "sidecar_sha256": "99f10d336865ded32dd00601c2312a99c053cf0c1ee911dacb64af26297d67dc",
+      "gltfpack_forbidden": true
+    }
+  ]
+}

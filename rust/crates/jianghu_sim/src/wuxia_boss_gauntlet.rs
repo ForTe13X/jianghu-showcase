@@ -69,6 +69,23 @@ impl PerilousKind {
     pub const fn is_perilous(self) -> bool {
         !matches!(self, Self::None)
     }
+
+    /// Wave `U2`: maps each Perilous attack to its physical martial counter-intercept (without
+    /// requiring arcade yellow parry glints!) returning `(preferred_compound_u8, counter_label_zh)`.
+    #[inline]
+    pub const fn physical_counter_technique(self) -> (u8, &'static str) {
+        match self {
+            Self::None => (0, ""),
+            // Thrust -> Mikiri blade-step / Na-Zha spiral bind (`3`) or Zwerchhau cross-cut (`1`)
+            Self::Thrust => (1, "截剑看破 · PHYSICAL MIKIRI"),
+            // Sweep -> Low-line aerial vault / Tiegon vault sweep (`4`)
+            Self::Sweep => (4, "踏空破扫 · PHYSICAL VAULT"),
+            // Grab -> Close-in slip-shear / Tieshan wrist-fold (`5`) or Shuangbi slip (`6`)
+            Self::Grab => (6, "贴身滑步破擒 · PHYSICAL SLIP"),
+            // Tri-Element Burst -> Simultaneous offense+defense Chan-Tou / Zwerchhau see-through (`2`)
+            Self::TriElementBurst => (2, "缠头破元 · PHYSICAL SEE-THROUGH"),
+        }
+    }
 }
 
 /// Literary lineage & archetype inspiration for cultural/martial-arts auditing.
@@ -227,6 +244,21 @@ impl WuxiaLegendBossId {
         match self {
             Self::ShenTanhua | Self::LiuGuyun | Self::XiaoBeifeng => 2,
             Self::MurongQinglian | Self::NieBuTwinTempest | Self::XiongZhenShanhe => 3,
+        }
+    }
+
+    /// Wave `U5` (`PARITY-4`): maps all 6 tiered Wuxia Legend Bosses onto escalating human-bounded
+    /// cognitive/emotional profiles `(tier_u8, reflex_bps, perception_bps, fear_bps, aggression_bps)`,
+    /// strictly preserving the `>= 150 ms` (`>= 9 ticks`) Hick-Hyman reaction floor!
+    #[inline]
+    pub const fn parity_ai_profile(self) -> (u8, u16, u16, u16, u16) {
+        match self {
+            Self::ShenTanhua => (1, 6_800, 7_000, 1_800, 6_400),
+            Self::LiuGuyun => (2, 8_200, 8_400, 1_400, 7_000),
+            Self::XiaoBeifeng => (2, 8_600, 8_700, 1_100, 7_600),
+            Self::MurongQinglian => (2, 9_000, 9_100, 1_000, 8_000),
+            Self::NieBuTwinTempest => (2, 9_300, 9_400, 800, 8_400),
+            Self::XiongZhenShanhe => (2, 9_600, 9_600, 500, 9_000),
         }
     }
 
@@ -1249,6 +1281,75 @@ impl WuxiaBossGauntletState {
         out
     }
 
+    /// Wave `U2`: Evaluates a physical Layer-A martial stance / compound technique intercept against
+    /// an incoming boss `PerilousKind` without requiring mandatory arcade yellow parry glints.
+    /// Returns `(intercepted, counter_label_zh)` and awards posture damage + focus when matched!
+    pub fn evaluate_physical_counter_intercept(
+        &mut self,
+        perilous: PerilousKind,
+        guard_stance_u8: u8,
+        compound_technique_u8: u8,
+    ) -> (bool, &'static str) {
+        if !perilous.is_perilous() {
+            return (false, "");
+        }
+        let Some(idx) = self.active_idx else {
+            return (false, "");
+        };
+        let b = &mut self.bosses[idx];
+        if !b.engaged || !b.in_perilous_counter_window() {
+            return (false, "");
+        }
+        let matched = match perilous {
+            // Thrust intercepted physically by ZwerchhauCrossCut (6), Thrust bind (7), or Jian/Qiang compound (1/3)
+            PerilousKind::Thrust => {
+                matches!(guard_stance_u8, 6 | 7) || matches!(compound_technique_u8, 1 | 3)
+            }
+            // Sweep intercepted physically by high VomTag (1), ShoveImpulse (9), or Tiegon/Dadao compound (2/4)
+            PerilousKind::Sweep => {
+                matches!(guard_stance_u8, 1 | 6 | 9) || matches!(compound_technique_u8, 2 | 4)
+            }
+            // Grab intercepted physically by ShoveImpulse (9) or Tieshan/Shuangbi close slip (5/6)
+            PerilousKind::Grab => {
+                matches!(guard_stance_u8, 6 | 9) || matches!(compound_technique_u8, 5 | 6)
+            }
+            // TriElementBurst intercepted by any active simultaneous offense+defense compound technique!
+            PerilousKind::TriElementBurst => compound_technique_u8 >= 1,
+            PerilousKind::None => false,
+        };
+        if !matched {
+            return (false, "");
+        }
+        let (_, label) = perilous.physical_counter_technique();
+        b.active_windup_ticks = 0;
+        b.active_perilous = PerilousKind::None;
+        b.poise = (b.poise - 180).max(0);
+        b.stagger_ticks = b.stagger_ticks.max(36);
+        b.hit_flash = 12;
+        if b.poise == 0 && b.deathblow_window_ticks == 0 {
+            b.deathblow_window_ticks = 120;
+        }
+        self.act.grant_focus_bps(8_500);
+        self.act.last_counter_flash_ticks = 45;
+        self.act.last_counter_zh = label;
+        match perilous {
+            PerilousKind::Thrust => {
+                self.act.mikiri_counters_total = self.act.mikiri_counters_total.saturating_add(1);
+            }
+            PerilousKind::Sweep => {
+                self.act.sweep_vaults_total = self.act.sweep_vaults_total.saturating_add(1);
+            }
+            PerilousKind::Grab => {
+                self.act.shadow_clones_total = self.act.shadow_clones_total.saturating_add(1);
+            }
+            PerilousKind::TriElementBurst => {
+                self.act.see_throughs_total = self.act.see_throughs_total.saturating_add(1);
+            }
+            PerilousKind::None => {}
+        }
+        (true, label)
+    }
+
     pub fn hash_into(&self, h: &mut StateHasher) {
         h.u8(self.active_idx.map_or(255, |i| i as u8))
             .u8(self.defeated_mask)
@@ -1566,6 +1667,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn u5_all_six_wuxia_bosses_have_monotonic_parity_ai_profiles_with_human_reaction_floor() {
+        let mut prev_reflex = 0u16;
+        let mut prev_perc = 0u16;
+        let mut prev_aggr = 0u16;
+        for boss in WuxiaLegendBossId::ALL {
+            let (tier_u8, reflex, perc, fear, aggr) = boss.parity_ai_profile();
+            assert!((1..=2).contains(&tier_u8));
+            assert!(reflex > prev_reflex, "reflex must escalate monotonically");
+            assert!(perc > prev_perc, "perception must escalate monotonically");
+            assert!(aggr > prev_aggr, "aggression must escalate monotonically");
+            let delay =
+                crate::sim::parity_ai::compute_hick_hyman_delay_ticks(reflex, fear, 4, false);
+            assert!(
+                delay >= crate::sim::parity_ai::MIN_HUMAN_DELAY_TICKS,
+                "boss {} violated 150ms Hick-Hyman floor: {delay} ticks",
+                boss.name_zh()
+            );
+            prev_reflex = reflex;
+            prev_perc = perc;
+            prev_aggr = aggr;
+        }
+    }
+
+    #[test]
     fn m80_six_tiered_wuxia_bosses_difficulty_curve_and_sekiro_wukong_act_mechanics_are_deterministic()
      {
         let r1 = evaluate_m80_boss_gauntlet_critic();
@@ -1680,5 +1805,26 @@ mod tests {
             "floating-point sqrt() forbidden in live jianghu_sim modules (use u64::isqrt()):\n{}",
             violations.join("\n")
         );
+    }
+
+    #[test]
+    fn u2_physical_counter_intercept_resolves_perilous_triad_without_yellow_glints() {
+        let mut g = WuxiaBossGauntletState::new();
+        let _ = g.start_duel(WuxiaLegendBossId::ShenTanhua);
+        for (perilous, guard_u8, compound_u8) in [
+            (PerilousKind::Thrust, 6, 1),
+            (PerilousKind::Sweep, 1, 4),
+            (PerilousKind::Grab, 9, 6),
+            (PerilousKind::TriElementBurst, 6, 2),
+        ] {
+            let b = &mut g.bosses[0];
+            b.active_perilous = perilous;
+            b.active_windup_ticks = 10;
+            b.active_windup_total = 28;
+            let (ok, label) =
+                g.evaluate_physical_counter_intercept(perilous, guard_u8, compound_u8);
+            assert!(ok, "expected physical intercept for {perilous:?}");
+            assert!(!label.is_empty());
+        }
     }
 }

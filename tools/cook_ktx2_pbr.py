@@ -40,7 +40,10 @@ from PIL import Image
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from tools.art.bake_physical_materials import blake3_hex
 from tools.art.tool_paths import find_ktx_tool, resolve_temp_dir
+
+SLSYNTH1_CACHE_VERSION = "SLSYNTH1"
 from tools.settle_slope_props import run_slope_sweep_and_negative_controls
 from tools.upgrade_wave1_4_hero_glbs import (
     WAVE1_4_BEFORE_BASELINE,
@@ -375,6 +378,11 @@ def cook_single_image_to_ktx2(
         "status": "PLAN_ONLY_NO_ENCODER",
     }
 
+    img_sig_payload = arr.tobytes() + f"|{cook_w}x{cook_h}|{target_vk}".encode("ascii")
+    source_blake3 = blake3_hex(img_sig_payload)
+    entry["source_blake3"] = source_blake3
+    entry["cache_hit"] = False
+
     if not encoders["available"]:
         entry["cook_command_plan"] = (
             f"toktx --t2 --encode uastc --uastc_quality 2 "
@@ -391,22 +399,33 @@ def cook_single_image_to_ktx2(
     src_png = tmp_dir / f"{stem}.png"
     tmp_uastc = tmp_dir / f"{stem}.uastc.ktx2"
     out_ktx2 = cook_dir / f"{stem}.{target_bc}.ktx2"
-    sig_file = cook_dir / f"{stem}.{target_bc}.sha256"
+    sig_file = cook_dir / f"{stem}.{target_bc}.slsynth1.blake3"
+    legacy_sig_file = cook_dir / f"{stem}.{target_bc}.sha256"
 
-    img_sig = hashlib.sha256(arr.tobytes() + f"|{cook_w}x{cook_h}|{target_vk}".encode("ascii")).hexdigest()
-    if (
-        not force_cook
-        and out_ktx2.is_file()
-        and sig_file.is_file()
-        and sig_file.read_text(encoding="ascii").strip() == img_sig
-    ):
+    img_sig = hashlib.sha256(img_sig_payload).hexdigest()
+    cached_ok = False
+    if not force_cook and out_ktx2.is_file():
+        if sig_file.is_file():
+            parts = sig_file.read_text(encoding="ascii").strip().split()
+            if len(parts) >= 3 and parts[0] == SLSYNTH1_CACHE_VERSION and parts[1] == source_blake3:
+                out_b3 = blake3_hex(out_ktx2.read_bytes())
+                if out_b3 == parts[2]:
+                    cached_ok = True
+        elif legacy_sig_file.is_file() and legacy_sig_file.read_text(encoding="ascii").strip() == img_sig:
+            cached_ok = True
+
+    if cached_ok:
         hdr = parse_ktx2_header(out_ktx2)
         if hdr["vk_format"] == target_vk and hdr["has_full_mipchain"]:
+            out_b3 = blake3_hex(out_ktx2.read_bytes())
+            sig_file.write_text(f"{SLSYNTH1_CACHE_VERSION} {source_blake3} {out_b3}\n", encoding="ascii")
             entry["cooked"] = True
+            entry["cache_hit"] = True
+            entry["output_blake3"] = out_b3
             entry["ktx2_path"] = str(out_ktx2)
             entry["ktx2_bytes"] = hdr["bytes"]
             entry["ktx2_header"] = hdr
-            entry["status"] = "COOKED_BC5_ZSTD" if is_normal else ("COOKED_BC7_ZSTD_RESAMPLED_POT" if not pot else "COOKED_BC7_ZSTD")
+            entry["status"] = "CACHE_HIT_BLAKE3_SKIP"
             return entry
 
     work_img = rgb_img if pot else rgb_img.resize((cook_w, cook_h), Image.Resampling.LANCZOS)
@@ -452,10 +471,13 @@ def cook_single_image_to_ktx2(
 
     tmp_uastc.unlink(missing_ok=True)
     src_png.unlink(missing_ok=True)
-    sig_file.write_text(img_sig + "\n", encoding="ascii")
+    out_b3 = blake3_hex(out_ktx2.read_bytes())
+    sig_file.write_text(f"{SLSYNTH1_CACHE_VERSION} {source_blake3} {out_b3}\n", encoding="ascii")
+    legacy_sig_file.write_text(img_sig + "\n", encoding="ascii")
 
     hdr = parse_ktx2_header(out_ktx2)
     entry["cooked"] = True
+    entry["output_blake3"] = out_b3
     entry["ktx2_path"] = str(out_ktx2)
     entry["ktx2_bytes"] = hdr["bytes"]
     entry["ktx2_header"] = hdr
@@ -669,6 +691,148 @@ def validate_wave5_ktx2_pack(
     }
 
 
+def cook_wave1_4_bulk_ktx2(
+    *,
+    cook_dir: Path,
+    encoders: dict[str, Any],
+    force_cook: bool = False,
+) -> dict[str, Any]:
+    """Wave U4 / LWR-08 Wave 1-4 bulk KTX2 cooker with BLAKE3 SLSYNTH1 skip-if-cached hashing."""
+    slsynth_path = cook_dir / "slsynth1_cache_manifest.json"
+    prior_cache: dict[str, dict[str, Any]] = {}
+    if slsynth_path.is_file() and not force_cook:
+        try:
+            old_doc = json.loads(slsynth_path.read_text(encoding="utf-8"))
+            if old_doc.get("magic") == SLSYNTH1_CACHE_VERSION:
+                prior_cache = {e["source_blake3"]: e for e in old_doc.get("entries", []) if "source_blake3" in e}
+        except Exception:
+            prior_cache = {}
+
+    seen: dict[str, dict[str, Any]] = {}
+    entries: list[dict[str, Any]] = []
+    total_refs = 0
+    cache_hits = 0
+    cooked_now = 0
+    plan_only = 0
+
+    for fn, base in sorted(WAVE1_4_BEFORE_BASELINE.items()):
+        glb_path = REPO_ROOT / base["rel_path"]
+        doc, bin_blob, _ = read_glb_chunks(glb_path)
+        roles = _classify_glb_images(doc)
+        bvs = doc.get("bufferViews", [])
+        for img_idx, im_meta in enumerate(doc.get("images", [])):
+            total_refs += 1
+            bv = bvs[im_meta["bufferView"]]
+            off = int(bv.get("byteOffset", 0))
+            ln = int(bv["byteLength"])
+            raw_img = bin_blob[off : off + ln]
+            b3_raw = blake3_hex(raw_img)
+            if b3_raw in seen:
+                seen[b3_raw]["used_by_glbs"].append(fn)
+                continue
+            role = roles.get(img_idx, "albedo")
+            im_name = str(im_meta.get("name", f"img_{img_idx}")).replace("/", "_").replace("\\", "_")
+            stem = f"wave1_4_{im_name}_{b3_raw[:10]}"
+            with Image.open(io.BytesIO(raw_img)) as im:
+                rec = cook_single_image_to_ktx2(
+                    im,
+                    stem=stem,
+                    role=role,
+                    cook_dir=cook_dir / "wave1_4_glb_pbr",
+                    encoders=encoders,
+                    force_cook=force_cook,
+                )
+            rec["raw_image_blake3"] = b3_raw
+            rec["source_bytes"] = ln
+            rec["used_by_glbs"] = [fn]
+            # Check SLSYNTH1 cache parity even in encoder-absent audit mode
+            if not encoders["available"] and rec["source_blake3"] in prior_cache:
+                prev = prior_cache[rec["source_blake3"]]
+                if prev.get("status") == rec["status"]:
+                    rec["cache_hit"] = True
+            if rec["cache_hit"]:
+                cache_hits += 1
+            elif rec["cooked"]:
+                cooked_now += 1
+            else:
+                plan_only += 1
+            seen[b3_raw] = rec
+            entries.append(rec)
+
+    # Also record BLAKE3 digests of all committed on-disk rust/assets/pbr/**/*.ktx2 files (O(1) verify!)
+    committed_ktx2: list[dict[str, Any]] = []
+    if PBR_KTX2_DIR.is_dir():
+        for kp in sorted(PBR_KTX2_DIR.rglob("*.ktx2")):
+            try:
+                hdr = parse_ktx2_header(kp)
+                raw_k = kp.read_bytes()
+                committed_ktx2.append(
+                    {
+                        "rel_path": kp.relative_to(REPO_ROOT).as_posix(),
+                        "blake3": blake3_hex(raw_k),
+                        "bytes": hdr["bytes"],
+                        "vk_format": hdr["vk_format"],
+                        "width": hdr["width"],
+                        "height": hdr["height"],
+                        "level_count": hdr["level_count"],
+                        "valid": bool(hdr["is_pot"] and hdr["has_full_mipchain"]),
+                    }
+                )
+            except Exception:
+                continue
+
+    cook_dir.mkdir(parents=True, exist_ok=True)
+    slsynth_doc = {
+        "magic": SLSYNTH1_CACHE_VERSION,
+        "schema_version": 1,
+        "encoder_mode": encoders["mode"],
+        "wave1_4_unique_textures": len(entries),
+        "wave1_4_total_refs": total_refs,
+        "cache_hits": cache_hits,
+        "cooked_now": cooked_now,
+        "plan_only": plan_only,
+        "committed_pbr_ktx2_verified": len(committed_ktx2),
+        "entries": [
+            {
+                "stem": e["stem"],
+                "role": e["role"],
+                "src_size": e["src_size"],
+                "target_vk_format": e["target_vk_format"],
+                "source_blake3": e["source_blake3"],
+                "output_blake3": e.get("output_blake3"),
+                "status": e["status"],
+                "cache_hit": e["cache_hit"],
+                "cooked": e["cooked"],
+                "vram_rgba8_bytes": e["vram_rgba8_bytes"],
+                "vram_bc_bytes": e["vram_bc_bytes"],
+            }
+            for e in entries
+        ],
+        "committed_pbr_ktx2": committed_ktx2,
+    }
+    slsynth_path.write_text(json.dumps(slsynth_doc, indent=2) + "\n", encoding="utf-8")
+    return {
+        "slsynth1_manifest_path": str(slsynth_path),
+        "magic": SLSYNTH1_CACHE_VERSION,
+        "unique_textures": len(entries),
+        "total_refs": total_refs,
+        "cache_hits": cache_hits,
+        "cooked_now": cooked_now,
+        "plan_only": plan_only,
+        "committed_pbr_ktx2_verified": len(committed_ktx2),
+        "pot_pass": sum(1 for e in entries if e["is_pot"]),
+        "anti_clay_pass": sum(1 for e in entries if e["sobel"]["anti_clay_pass"]),
+        "normals_total": sum(1 for e in entries if e["role"] == "normal"),
+        "normals_pass": sum(1 for e in entries if e["role"] == "normal" and e["normal_check"]["normal_valid"]),
+        "all_pass": bool(
+            len(entries) > 0
+            and all(e["is_pot"] for e in entries)
+            and all(e["sobel"]["anti_clay_pass"] for e in entries)
+            and all(e["normal_check"]["normal_valid"] for e in entries if e["role"] == "normal")
+        ),
+    }
+
+
 def _audit_wave1_4_embedded_textures() -> dict[str, Any]:
     """Audit all embedded PBR textures inside the 16 upgraded Wave 1-4 landmark GLBs."""
     seen: dict[str, dict[str, Any]] = {}
@@ -833,10 +997,10 @@ def run_full_ktx2_and_pbr_audit(
             except Exception:
                 pass
 
-    # 5. Audit committed M107 Wave-5 BC7/BC5 KTX2 pack (`rust/assets/pbr/wave5/`) & Wave 1-4 Hero GLBs
+    # 5. Audit committed M107 Wave-5 BC7/BC5 KTX2 pack (`rust/assets/pbr/wave5/`) & Wave 1-4 Hero GLBs + BLAKE3 SLSYNTH1 cook
     wave5_ktx2_pack = validate_wave5_ktx2_pack(WAVE5_KTX2_DIR, WAVE5_KTX2_MANIFEST)
     wave1_4_glbs = audit_all_wave1_4_glbs()
-    wave1_4_tex_summary = _audit_wave1_4_embedded_textures()
+    wave1_4_tex_summary = cook_wave1_4_bulk_ktx2(cook_dir=cook_dir, encoders=encoders, force_cook=force_cook)
 
     # 6. Run offline 6-DoF alpine slope prop-settling audit
     slope_report = run_slope_sweep_and_negative_controls()
@@ -881,6 +1045,8 @@ def run_full_ktx2_and_pbr_audit(
             "wave1_4_before_tris_total": sum(r["before"]["tris"] for r in wave1_4_glbs),
             "wave1_4_after_tris_total": sum(r["tris"] for r in wave1_4_glbs),
             "wave1_4_textures_all_pass": wave1_4_tex_summary["all_pass"],
+            "slsynth1_cache_hits": wave1_4_tex_summary.get("cache_hits", 0),
+            "slsynth1_committed_ktx2_verified": wave1_4_tex_summary.get("committed_pbr_ktx2_verified", 0),
             "standalone_textures_total": len(standalone_entries),
             "standalone_pot_ready": len(standalone_entries) - len(non_pot_standalone),
             "standalone_non_pot_flagged": len(non_pot_standalone),

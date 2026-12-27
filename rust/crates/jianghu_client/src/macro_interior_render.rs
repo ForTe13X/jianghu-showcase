@@ -108,6 +108,16 @@ pub struct MacroCutawayPlanterVis {
     pub planter_id: u8,
 }
 
+/// Marker on Wave-13 (`M121`) dressed-granite tree-well planters automatically seating bare-plaza
+/// outer-city Botaniq trees, bamboo groves & shrubs (`tour_17.png`, `tour_13.png`) in recessed dark
+/// loam soil without disturbing `MacroCutawayPropVis` or `MacroCutawayPlanterVis` parity.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)]
+pub struct MacroTreeWellPlanterVis {
+    pub region: WorldRegionId,
+    pub well_idx: u16,
+}
+
 /// Dressed granite curb wall height (`0.42 m`), wall thickness (`0.16 m`), coping lip (`+0.04 m`),
 /// recessed dark loam soil elevation (`+0.30 m`), and minimum flora inset (`0.28 m`) for W12 planters.
 pub const PLANTER_CURB_HEIGHT_M: f32 = 0.42;
@@ -115,6 +125,22 @@ pub const PLANTER_CURB_THICKNESS_M: f32 = 0.16;
 pub const PLANTER_COPING_LIP_HEIGHT_M: f32 = 0.04;
 pub const PLANTER_SOIL_ELEVATION_M: f32 = 0.30;
 pub const PLANTER_MIN_FLORA_INSET_M: f32 = 0.28;
+
+/// Wave-13 (`M121`) flush-joint dressed-granite tree-well curb dimensions (`0.38 m` curb, `0.14 m`
+/// wall thickness, `+0.035 m` coping lip with `0.000 m` 4-corner overlap, `+0.26 m` dark loam soil).
+pub const TREE_WELL_CURB_HEIGHT_M: f32 = 0.38;
+pub const TREE_WELL_CURB_THICKNESS_M: f32 = 0.14;
+pub const TREE_WELL_COPING_HEIGHT_M: f32 = 0.035;
+pub const TREE_WELL_COPING_OVERHANG_M: f32 = 0.04;
+pub const TREE_WELL_SOIL_ELEVATION_M: f32 = 0.26;
+
+/// Wave-13 (`M121`, `tour_13.png` D3): Vertical clearance separating the north cutaway timber
+/// cornice beam top (`+Y`) by `+24 mm` (`>= 22 mm`) above the white plaster wall top (`+Y`) to
+/// eliminate coplanar Z-fighting, while seating the curved Song roof bracket frieze bottom (`-Y`,
+/// `base_y - 0.16` in `foliage_arch::spawn_curved_song_roof`) FLUSH onto the cornice top
+/// (`max_roof_y + 0.024` -> `0 mm` floating air gap; opposite normals never Z-fight!).
+pub const NORTH_CORNICE_CAP_OFFSET_M: f32 = 0.024;
+pub const NORTH_ROOF_BASE_OFFSET_M: f32 = 0.16 + NORTH_CORNICE_CAP_OFFSET_M;
 
 /// Returns `true` when `room_id` inside `spec` already owns a sculpted `PropKind::HangingLantern`
 /// (`ODY-V1` guard preventing yellow fallback spheres from clipping sculpted hanging lanterns).
@@ -892,12 +918,20 @@ pub(crate) fn spawn_macro_city_interior_spec_with_props(
                             .with_scale(Vec3::new(0.26, col_h, 0.26)),
                     ));
                 }
-                // North cornice beam
+                // North cornice beam (`+24 mm` cap offset above plaster wall top prevents coplanar Z-fight)
                 root.spawn((
                     Mesh3d(cube_m.clone()),
                     MeshMaterial3d(mats.timber_column.clone()),
-                    Transform::from_xyz(rcx, floor_y + ceil_h - 0.12, rz0 - wall_t * 0.5)
-                        .with_scale(Vec3::new(rw + wall_t * 2.0, 0.24, wall_t + 0.08)),
+                    Transform::from_xyz(
+                        rcx,
+                        floor_y + ceil_h - 0.11 + NORTH_CORNICE_CAP_OFFSET_M,
+                        rz0 - wall_t * 0.5,
+                    )
+                    .with_scale(Vec3::new(
+                        rw + wall_t * 2.0,
+                        0.22,
+                        wall_t + 0.08,
+                    )),
                 ));
 
                 // Warm interior hanging silk lanterns + warm PointLight pools (`>= 2` per room).
@@ -912,7 +946,7 @@ pub(crate) fn spawn_macro_city_interior_spec_with_props(
                             room_id: room.room_id,
                         },
                         Transform::from_translation(lamp_pos),
-                        Visibility::Visible,
+                        Visibility::Inherited,
                     ))
                     .with_children(|lamp| {
                         if !room_has_lantern_prop {
@@ -1033,11 +1067,13 @@ pub(crate) fn spawn_macro_city_interior_spec_with_props(
 
             // 4. North cutaway closed-soffit 4-rafter Northern Song eaves collar (uses `foliage_arch::tiles`!)
             //    Covers only the rear North strip so isometric camera maintains unobstructed cutaway sightlines.
+            //    Wave-13 (`D3` / `tour_13.png`): Lift roof `base_y` by `NORTH_ROOF_BASE_OFFSET_M` so the
+            //    bracket frieze clears the north wall cornice beam by `>= 22 mm` (zero coplanar Z-fight!).
             let eave_depth = (fp_d * 0.34).clamp(2.8, 4.4);
             let eave_cz = fp_min_z + eave_depth * 0.42;
             root.spawn((
                 Transform::from_xyz(fp_cx, 0.0, eave_cz),
-                Visibility::Visible,
+                Visibility::Inherited,
             ))
             .with_children(|roof_parent| {
                 spawn_curved_song_roof(
@@ -1051,7 +1087,7 @@ pub(crate) fn spawn_macro_city_interior_spec_with_props(
                     mats.roof_finial.clone(),
                     fp_w + 1.4,
                     eave_depth + 1.2,
-                    max_roof_y,
+                    max_roof_y + NORTH_ROOF_BASE_OFFSET_M,
                     1.55,
                     true,
                 );
@@ -1083,6 +1119,35 @@ pub(crate) fn spawn_macro_city_interior_spec_with_props(
                     root, meshes, &cube_m, &cyl_m, mats, tex, region, planter,
                 );
             }
+
+            // 7. Wave-13 (`M121`): Flush-joint dressed-granite tree-well planters (`0.38 m` curb,
+            //    recessed dark loam soil, `NotShadowCaster`) automatically seating ALL bare-plaza
+            //    outer-city Botaniq trees, bamboo groves & shrubs (`tour_17.png`, `tour_13.png`)!
+            for (well_idx, well) in crate::botaniq_flora::outer_macro_plaza_tree_wells(region)
+                .into_iter()
+                .enumerate()
+            {
+                let overlaps_existing_planter = spec.courtyard_planters.iter().any(|p| {
+                    let dx = well.x - m(p.x_mm);
+                    let dz = well.z - m(p.z_mm);
+                    dx * dx + dz * dz < 1.44
+                });
+                if overlaps_existing_planter {
+                    continue;
+                }
+                spawn_granite_tree_well_curb_child(
+                    root,
+                    meshes,
+                    mats.plinth_stone.clone(),
+                    mats.prop_stone.clone(),
+                    mats.planter_soil.clone(),
+                    region,
+                    well_idx as u16,
+                    Vec3::new(well.x, well.y, well.z),
+                    well.half_w,
+                    well.half_d,
+                );
+            }
         })
         .id();
 
@@ -1095,6 +1160,137 @@ pub(crate) fn spawn_macro_city_interior_spec_with_props(
         props_spawned,
         lamps_spawned,
     }
+}
+
+/// Spawns the 4 flush-joint dressed-granite tree-well curb walls, beveled coping strips
+/// (`0.000 m` 4-corner overlap — zero coplanar Z-fight!), and recessed dark loam soil bed
+/// (`base + 0.26 m`, `NotShadowCaster`) as children of `parent`.
+fn spawn_granite_tree_well_parts(
+    parent: &mut ChildSpawnerCommands,
+    meshes: &mut Assets<Mesh>,
+    curb_mat: Handle<StandardMaterial>,
+    coping_mat: Handle<StandardMaterial>,
+    soil_mat: Handle<StandardMaterial>,
+    half_w: f32,
+    half_d: f32,
+) {
+    let hw = half_w.max(0.68);
+    let hd = half_d.max(0.68);
+    let curb_h = TREE_WELL_CURB_HEIGHT_M;
+    let wall_t = TREE_WELL_CURB_THICKNESS_M;
+    let coping_h = TREE_WELL_COPING_HEIGHT_M;
+    let overhang = TREE_WELL_COPING_OVERHANG_M;
+    let soil_y = TREE_WELL_SOIL_ELEVATION_M;
+    let inner_hw = (hw - wall_t).max(0.32);
+    let inner_hd = (hd - wall_t).max(0.32);
+
+    let ns_wall_m = meshes.add(tiled_box_mesh(hw * 2.0, curb_h, wall_t, 1.2));
+    let ew_wall_m = meshes.add(tiled_box_mesh(
+        wall_t,
+        curb_h,
+        (hd * 2.0 - wall_t * 2.0).max(0.24),
+        1.2,
+    ));
+    let ns_cope_m = meshes.add(tiled_box_mesh(
+        hw * 2.0 + overhang,
+        coping_h,
+        wall_t + overhang,
+        1.2,
+    ));
+    let ew_cope_m = meshes.add(tiled_box_mesh(
+        wall_t + overhang,
+        coping_h,
+        (hd * 2.0 - wall_t * 2.0 - overhang).max(0.20),
+        1.2,
+    ));
+    let soil_m = meshes.add(tiled_box_mesh(inner_hw * 2.0, soil_y, inner_hd * 2.0, 1.4));
+
+    for side in [-1.0f32, 1.0] {
+        let cz = side * (hd - wall_t * 0.5);
+        parent.spawn((
+            Mesh3d(ns_wall_m.clone()),
+            MeshMaterial3d(curb_mat.clone()),
+            Transform::from_xyz(0.0, curb_h * 0.5, cz),
+            NotShadowCaster,
+        ));
+        parent.spawn((
+            Mesh3d(ns_cope_m.clone()),
+            MeshMaterial3d(coping_mat.clone()),
+            Transform::from_xyz(0.0, curb_h + coping_h * 0.5, cz),
+            NotShadowCaster,
+        ));
+        let cx = side * (hw - wall_t * 0.5);
+        parent.spawn((
+            Mesh3d(ew_wall_m.clone()),
+            MeshMaterial3d(curb_mat.clone()),
+            Transform::from_xyz(cx, curb_h * 0.5, 0.0),
+            NotShadowCaster,
+        ));
+        parent.spawn((
+            Mesh3d(ew_cope_m.clone()),
+            MeshMaterial3d(coping_mat.clone()),
+            Transform::from_xyz(cx, curb_h + coping_h * 0.5, 0.0),
+            NotShadowCaster,
+        ));
+    }
+    parent.spawn((
+        Mesh3d(soil_m),
+        MeshMaterial3d(soil_mat),
+        Transform::from_xyz(0.0, soil_y * 0.5, 0.0),
+        NotShadowCaster,
+    ));
+}
+
+/// Wave-13 (`M121`): Spawns a child dressed-granite tree-well planter under an M102 region root.
+#[allow(clippy::too_many_arguments)]
+fn spawn_granite_tree_well_curb_child(
+    root: &mut ChildSpawnerCommands,
+    meshes: &mut Assets<Mesh>,
+    curb_mat: Handle<StandardMaterial>,
+    coping_mat: Handle<StandardMaterial>,
+    soil_mat: Handle<StandardMaterial>,
+    region: WorldRegionId,
+    well_idx: u16,
+    pos: Vec3,
+    half_w: f32,
+    half_d: f32,
+) {
+    root.spawn((
+        MacroTreeWellPlanterVis { region, well_idx },
+        Transform::from_translation(pos),
+        Visibility::Inherited,
+    ))
+    .with_children(|p| {
+        spawn_granite_tree_well_parts(p, meshes, curb_mat, coping_mat, soil_mat, half_w, half_d);
+    });
+}
+
+/// Wave-13 (`M121`): Spawns a standalone dressed-granite tree-well planter curb for bare-plaza
+/// trees & bamboo groves in `wave1_render.rs`, `wave2_render.rs`, `wave3_render.rs`, and
+/// `world_render.rs` (tagged `OverworldGroundSlab` + optional `RegionEntityScope`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn spawn_standalone_granite_tree_well(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    curb_mat: Handle<StandardMaterial>,
+    coping_mat: Handle<StandardMaterial>,
+    soil_mat: Handle<StandardMaterial>,
+    scope: Option<WorldRegionId>,
+    pos: Vec3,
+    half_w: f32,
+    half_d: f32,
+) {
+    let mut ent = commands.spawn((
+        OverworldGroundSlab,
+        Transform::from_translation(pos),
+        Visibility::Visible,
+    ));
+    if let Some(reg) = scope {
+        ent.insert(RegionEntityScope(reg));
+    }
+    ent.with_children(|p| {
+        spawn_granite_tree_well_parts(p, meshes, curb_mat, coping_mat, soil_mat, half_w, half_d);
+    });
 }
 
 /// Wave-12 (`M120`): Spawns a dressed granite Song courtyard planter bed (`CourtyardPlanterBed`)
@@ -1153,7 +1349,7 @@ fn spawn_courtyard_planter_bed(
             planter_id: planter.planter_id,
         },
         Transform::from_xyz(px, py, pz).with_rotation(yaw),
-        Visibility::Visible,
+        Visibility::Inherited,
     ))
     .with_children(|p| {
         // 4 dressed granite perimeter curb walls + beveled top coping lips
@@ -1515,7 +1711,7 @@ pub(crate) fn sync_macro_interior_cutaway(
 
     for (wall, mut vis) in &mut wall_q {
         if !is_archviz || wall.region != active_region {
-            *vis = Visibility::Visible;
+            *vis = Visibility::Inherited;
             continue;
         }
         let hide = cam_pos.is_some_and(|cp| {
@@ -1524,7 +1720,7 @@ pub(crate) fn sync_macro_interior_cutaway(
         *vis = if hide {
             Visibility::Hidden
         } else {
-            Visibility::Visible
+            Visibility::Inherited
         };
     }
 
@@ -1543,7 +1739,7 @@ pub(crate) fn sync_macro_interior_cutaway(
         *vis = if cam_clips_ceiling {
             Visibility::Hidden
         } else {
-            Visibility::Visible
+            Visibility::Inherited
         };
     }
 }
@@ -1573,7 +1769,7 @@ fn spawn_doorway_frame(
             doorway_id: dw.doorway_id,
         },
         Transform::from_xyz(cx, fy, cz).with_rotation(Quat::from_rotation_y(yaw)),
-        Visibility::Visible,
+        Visibility::Inherited,
     ))
     .with_children(|frame| {
         // Left & right lacquered door jambs strictly outside the clear `width_mm` opening
@@ -1712,7 +1908,7 @@ pub(crate) fn spawn_macro_civic_annexes_spec(
                                     .with_scale(Vec3::new(0.20, eave_h, 0.20)),
                             ));
                         }
-                        root.spawn((Transform::from_xyz(cx, 0.0, cz), Visibility::Visible))
+                        root.spawn((Transform::from_xyz(cx, 0.0, cz), Visibility::Inherited))
                             .with_children(|rp| {
                                 spawn_curved_song_roof(
                                     rp,
@@ -1752,7 +1948,7 @@ pub(crate) fn spawn_macro_civic_annexes_spec(
                                     .with_scale(Vec3::new(0.22, eave_h, 0.22)),
                             ));
                         }
-                        root.spawn((Transform::from_xyz(cx, 0.0, cz), Visibility::Visible))
+                        root.spawn((Transform::from_xyz(cx, 0.0, cz), Visibility::Inherited))
                             .with_children(|rp| {
                                 spawn_curved_song_roof(
                                     rp,
@@ -1795,7 +1991,7 @@ pub(crate) fn spawn_macro_civic_annexes_spec(
                         }
                         let roof_d = d * 0.56;
                         let roof_cz = cz - d * 0.22;
-                        root.spawn((Transform::from_xyz(cx, 0.0, roof_cz), Visibility::Visible))
+                        root.spawn((Transform::from_xyz(cx, 0.0, roof_cz), Visibility::Inherited))
                             .with_children(|rp| {
                                 spawn_curved_song_roof(
                                     rp,
@@ -1896,7 +2092,7 @@ fn spawn_annex_prop(
                 kind: prop.kind,
             },
             Transform::from_xyz(px, py, pz).with_rotation(rot),
-            Visibility::Visible,
+            Visibility::Inherited,
         ))
         .with_children(|p| {
             let _ = spawn_civic_fixture_prop(p, prop.kind, cf);
@@ -1913,7 +2109,7 @@ fn spawn_annex_prop(
                 kind: prop.kind,
             },
             Transform::from_xyz(px, py, pz).with_rotation(rot),
-            Visibility::Visible,
+            Visibility::Inherited,
         ))
         .with_children(|p| match prop.kind {
             PropKind::WaterCistern => spawn_water_cistern(p, sp),
@@ -1936,7 +2132,7 @@ fn spawn_annex_prop(
             Transform::from_xyz(px, py, pz)
                 .with_rotation(rot)
                 .with_scale(Vec3::splat(sc)),
-            Visibility::Visible,
+            Visibility::Inherited,
         ));
         return;
     }
@@ -1948,7 +2144,7 @@ fn spawn_annex_prop(
             kind: prop.kind,
         },
         Transform::from_xyz(px, py, pz).with_rotation(rot),
-        Visibility::Visible,
+        Visibility::Inherited,
     ))
     .with_children(|p| {
         spawn_fallback_prop_mesh(p, cube_m, cyl_m, mats, prop.kind, r, r);
@@ -1985,7 +2181,7 @@ fn spawn_interior_prop(
                 kind: prop.kind,
             },
             Transform::from_xyz(px, py, pz).with_rotation(rot),
-            Visibility::Visible,
+            Visibility::Inherited,
         ))
         .with_children(|p| {
             let _ = spawn_civic_fixture_prop(p, prop.kind, cf);
@@ -2004,7 +2200,7 @@ fn spawn_interior_prop(
                 kind: prop.kind,
             },
             Transform::from_xyz(px, py, pz).with_rotation(rot),
-            Visibility::Visible,
+            Visibility::Inherited,
         ))
         .with_children(|p| match prop.kind {
             PropKind::WaterCistern => spawn_water_cistern(p, sp),
@@ -2028,7 +2224,7 @@ fn spawn_interior_prop(
             Transform::from_xyz(px, py, pz)
                 .with_rotation(rot)
                 .with_scale(Vec3::splat(sc)),
-            Visibility::Visible,
+            Visibility::Inherited,
         ));
         return;
     }
@@ -2041,7 +2237,7 @@ fn spawn_interior_prop(
             kind: prop.kind,
         },
         Transform::from_xyz(px, py, pz).with_rotation(rot),
-        Visibility::Visible,
+        Visibility::Inherited,
     ))
     .with_children(|p| {
         spawn_fallback_prop_mesh(p, cube_m, cyl_m, mats, prop.kind, w, d);
@@ -2505,5 +2701,110 @@ mod tests {
             total_planters >= 36,
             "all 18 outer macro cities must spawn dressed granite courtyard planters (total={total_planters})"
         );
+    }
+
+    #[test]
+    fn w13_north_roof_frieze_clears_wall_cap_and_tree_wells_have_flush_coping() {
+        // 1. North cornice beam top (+Y) sits >= 22 mm above white plaster wall top (+Y), while
+        //    the curved Song roof bracket frieze bottom (-Y = base_y - 0.16) seats FLUSH atop the
+        //    cornice beam (`0.000 m` floating daylight slit, zero `+Y/+Y` coplanar Z-fight!).
+        const {
+            assert!(NORTH_CORNICE_CAP_OFFSET_M >= 0.022);
+        }
+        let frieze_bottom_offset = NORTH_ROOF_BASE_OFFSET_M - 0.16;
+        assert!(
+            frieze_bottom_offset >= 0.022,
+            "roof bracket frieze bottom ({frieze_bottom_offset:.4} m) must clear plaster wall top by >= 22 mm"
+        );
+        assert!(
+            (frieze_bottom_offset - NORTH_CORNICE_CAP_OFFSET_M).abs() < 1e-5,
+            "roof bracket frieze bottom ({frieze_bottom_offset:.4} m) must seat flush onto cornice top ({:.4} m) with 0 mm floating gap",
+            NORTH_CORNICE_CAP_OFFSET_M
+        );
+
+        // 2. Tree-well EW coping butts flush against NS coping inner face (`0.000 m` 4-corner overlap!).
+        let sample_hd = 1.28f32;
+        let ns_inner_z = sample_hd - TREE_WELL_CURB_THICKNESS_M - TREE_WELL_COPING_OVERHANG_M * 0.5;
+        let ew_half_z =
+            (sample_hd * 2.0 - TREE_WELL_CURB_THICKNESS_M * 2.0 - TREE_WELL_COPING_OVERHANG_M)
+                * 0.5;
+        assert!(
+            (ew_half_z - ns_inner_z).abs() < 1e-5,
+            "tree-well EW coping half-Z ({ew_half_z:.5}) must butt flush with NS inner face ({ns_inner_z:.5})"
+        );
+
+        // 3. Headless spawn of Jingdezhen M102 interior verifies:
+        //    - `MacroTreeWellPlanterVis` spawned at `(-28, 8)` -> `(3572.0, 4.6, 2408.0)`
+        //    - All tree-well mesh children carry `NotShadowCaster`
+        //    - `props_spawned == spec.props.len()` and `MacroCutawayPlanterVis == spec.courtyard_planters.len()`
+        //    - ZERO direct children of `summary.root_entity` use `Visibility::Visible`!
+        let mut world = World::new();
+        let mut meshes = Assets::<Mesh>::default();
+        let mut materials = Assets::<StandardMaterial>::default();
+        let mats = MacroInteriorMaterials::headless_default(&mut materials);
+
+        let reg = WorldRegionId::JingdezhenKiln;
+        let spec = build_macro_city_interior(reg).expect("Jingdezhen M102 interior");
+        let mut q = bevy::ecs::world::CommandQueue::default();
+        let summary = {
+            let mut commands = Commands::new(&mut q, &world);
+            spawn_macro_city_interior_spec(&spec, &mut commands, &mut meshes, &mats, None)
+        };
+        q.apply(&mut world);
+
+        assert_eq!(summary.props_spawned, spec.props.len());
+        let courtyard_planters = world
+            .query::<&MacroCutawayPlanterVis>()
+            .iter(&world)
+            .filter(|p| p.region == reg)
+            .count();
+        assert_eq!(courtyard_planters, spec.courtyard_planters.len());
+
+        let tree_wells: Vec<(Entity, Vec3)> = world
+            .query::<(Entity, &MacroTreeWellPlanterVis, &Transform)>()
+            .iter(&world)
+            .filter(|(_, w, _)| w.region == reg)
+            .map(|(e, _, tf)| (e, tf.translation))
+            .collect();
+        assert!(
+            tree_wells
+                .iter()
+                .any(|(_, p)| (p.x - 3_572.0).abs() < 1e-3 && (p.z - 2_408.0).abs() < 1e-3),
+            "Jingdezhen (-28, 8) bamboo grove must have a spawned MacroTreeWellPlanterVis"
+        );
+        for &(well_ent, _) in &tree_wells {
+            let kids: Vec<Entity> = world
+                .get::<Children>(well_ent)
+                .expect("tree-well mesh children")
+                .iter()
+                .collect();
+            assert_eq!(
+                kids.len(),
+                9,
+                "4 walls + 4 flush copings + 1 soil bed = 9 parts"
+            );
+            for kid in kids {
+                assert!(
+                    world.entity(kid).contains::<NotShadowCaster>(),
+                    "tree-well part must carry NotShadowCaster"
+                );
+            }
+        }
+
+        let root_children: Vec<Entity> = world
+            .get::<Children>(summary.root_entity)
+            .expect("M102 root children")
+            .iter()
+            .collect();
+        for child in root_children {
+            if let Some(vis) = world.get::<Visibility>(child) {
+                assert_ne!(
+                    *vis,
+                    Visibility::Visible,
+                    "M102 child entity must use Visibility::Inherited (or Hidden), never Visibility::Visible!"
+                );
+            }
+        }
+        world.despawn(summary.root_entity);
     }
 }

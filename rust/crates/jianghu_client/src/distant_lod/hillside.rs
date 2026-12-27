@@ -206,18 +206,25 @@ fn cell_hash01(mut x: u32) -> f32 {
     (x & 0x00FF_FFFF) as f32 / 16_777_216.0
 }
 
+/// Maximum `slope.length_squared()` (`~36.5°` gentle forested shoulder) allowed for continental
+/// Ring-2 woodland copses so sheer Song granite cliff faces stay clean and bare.
+const CONTINENTAL_MAX_SLOPE_SQ: f32 = 0.55;
+/// Vista clearance skirt (`+75 m`) added outside every outer macro-city's `bounds_half_mm` so
+/// immediate city skylines & cliff silhouettes stay crisp and uncluttered.
+const CONTINENTAL_MACRO_VISTA_SKIRT_M: f32 = 75.0;
+
 #[inline]
 fn clears_continental_forest_exclusions(wx: f32, wz: f32) -> bool {
     // 1. Keep handcrafted Qinghe hero hub (`±272 m`) clear
     if wx.abs() <= 272.0 && wz.abs() <= 272.0 {
         return false;
     }
-    // 2. Keep all 18 outer macro-city leveled pads (+32 m vista skirt) clear
+    // 2. Keep all 18 outer macro-city leveled pads (+75 m vista skirt) clear
     for desc in &EXPANSION_MACRO_DESCRIPTORS {
         let ax = desc.anchor_mm.0 as f32 * 0.001;
         let az = desc.anchor_mm.1 as f32 * 0.001;
-        let hx = desc.bounds_half_mm.0 as f32 * 0.001 + 32.0;
-        let hz = desc.bounds_half_mm.1 as f32 * 0.001 + 32.0;
+        let hx = desc.bounds_half_mm.0 as f32 * 0.001 + CONTINENTAL_MACRO_VISTA_SKIRT_M;
+        let hz = desc.bounds_half_mm.1 as f32 * 0.001 + CONTINENTAL_MACRO_VISTA_SKIRT_M;
         if (wx - ax).abs() <= hx && (wz - az).abs() <= hz {
             return false;
         }
@@ -226,57 +233,102 @@ fn clears_continental_forest_exclusions(wx: f32, wz: f32) -> bool {
     sample_imperial_road(wx, wz).0 >= 14.5
 }
 
-/// Wave-12 (`M120`): Populates Ring-2 distant hillside forest stands across ALL forested
-/// continental slopes outside Lin'an (`BambooHighland`, `JiangnanAlluvial`, `SubalpineConifer`),
-/// strictly clearing hero hub, macro-city pads, and imperial highway corridors within a lean
-/// triangle budget (`<= 680` tris/cell).
+/// Wave-12 (`M120`): Populates Ring-2 distant hillside woodland copses across forested continental
+/// shoulders outside Lin'an (`BambooHighland`, `JiangnanAlluvial`, `SubalpineConifer`), keeping
+/// sheer cliff faces (`slope^2 >= 0.55`) bare Song granite and grouping `3–5` tightly overlapping
+/// smaller `3.0..5.0 m` crowns (`3.6..5.4 m` spacing) with `2–3` taller tiered `grove.pine`
+/// conifers (matching Lin'an's `COPSES` aesthetic within `<= 680` tris/cell).
 fn continental_stand(
     origin: IVec2,
     heights: &[f32],
     biomes: &[SongMacroBiome],
 ) -> Option<(Mesh, usize)> {
     const MAX_CELL_TRIS: usize = 680;
-    const GRID: i32 = 6;
+    const COPSE_SLOTS: i32 = 3;
     let span = LodRing::Ring2.cell_size_m() as f32;
-    let cell_step = span / GRID as f32;
     let mut grove = Grove::default();
 
-    for gz in 0..GRID {
-        for gx in 0..GRID {
-            if grove.triangles.len() / 3 >= MAX_CELL_TRIS - 36 {
+    for ci in 0..COPSE_SLOTS {
+        if grove.triangles.len() / 3 >= MAX_CELL_TRIS - 120 {
+            break;
+        }
+        let c_seed = (origin.x as u32).wrapping_mul(73_856_093)
+            ^ (origin.y as u32).wrapping_mul(19_349_663)
+            ^ ((ci as u32 + 1).wrapping_mul(374_761_393));
+        // Leave natural open ridges/saddles between woodland copses
+        if cell_hash01(c_seed) < 0.24 {
+            continue;
+        }
+        let cx = 14.0 + cell_hash01(c_seed + 1) * (span - 28.0);
+        let cz = 14.0 + cell_hash01(c_seed + 2) * (span - 28.0);
+        let center = Vec2::new(cx, cz);
+        let chord_angle = cell_hash01(c_seed + 3) * std::f32::consts::TAU;
+        let dir = Vec2::from_angle(chord_angle);
+        let perp = dir.perp();
+
+        // 3–5 tightly overlapping smaller crowns (`3.0..5.0 m` tall, `3.6..5.4 m` apart)
+        let crown_count = 3usize + ((c_seed >> 8) as usize % 3);
+        let spacing = 3.6 + cell_hash01(c_seed + 4) * 1.8;
+        let mut planted_in_copse = 0usize;
+        let mut last_valid_pt = center;
+
+        for k in 0..crown_count {
+            if grove.triangles.len() / 3 > MAX_CELL_TRIS - 24 {
                 break;
             }
-            let h_seed = (origin.x as u32).wrapping_mul(73_856_093)
-                ^ (origin.y as u32).wrapping_mul(19_349_663)
-                ^ ((gx as u32) * 374_761_393)
-                ^ ((gz as u32) * 668_265_263);
-            // Organic clumping leaves exposed Song granite ridges & saddles between stands
-            if cell_hash01(h_seed) < 0.36 {
-                continue;
-            }
-            let lx = (gx as f32 + 0.18 + cell_hash01(h_seed + 1) * 0.64) * cell_step;
-            let lz = (gz as f32 + 0.18 + cell_hash01(h_seed + 2) * 0.64) * cell_step;
-            let at = Vec2::new(lx, lz);
-            let wx = origin.x as f32 + lx;
-            let wz = origin.y as f32 + lz;
+            let k_seed = c_seed.wrapping_add((k as u32 + 1).wrapping_mul(668_265_263));
+            let along = (k as f32 - (crown_count as f32 - 1.0) * 0.5) * spacing;
+            let lateral = (cell_hash01(k_seed) * 2.0 - 1.0) * 2.4;
+            let at = center + dir * along + perp * lateral;
+            let wx = origin.x as f32 + at.x;
+            let wz = origin.y as f32 + at.y;
             if !clears_continental_forest_exclusions(wx, wz) {
                 continue;
             }
             let Some((base, slope)) = sample(at, heights, biomes) else {
                 continue;
             };
-            let phase = cell_hash01(h_seed + 3) * std::f32::consts::TAU;
-            let height = 5.2 + cell_hash01(h_seed + 4) * 4.4;
+            if base <= 11.0 || slope.length_squared() >= CONTINENTAL_MAX_SLOPE_SQ {
+                continue;
+            }
+            let phase = cell_hash01(k_seed + 1) * std::f32::consts::TAU;
+            // Taper outer shoulders naturally like Lin'an's `COPSES`
+            let edge_taper = if k == 0 || k + 1 == crown_count {
+                0.86
+            } else {
+                1.0
+            };
+            let height = (3.0 + cell_hash01(k_seed + 2) * 2.0) * edge_taper;
             grove.crown(at, base, slope, height, phase);
-            if (gx + gz * 3) % 4 == 1 && grove.triangles.len() / 3 <= MAX_CELL_TRIS - 28 {
-                let foot = at + 2.4 * Vec2::from_angle(phase + 1.1);
+            planted_in_copse += 1;
+            last_valid_pt = at;
+        }
+
+        // Pair 2–3 taller multi-tiered Song ridge conifers (`grove.pine`) within every active copse
+        if planted_in_copse > 0 {
+            let pine_count = 2usize + ((c_seed >> 12) as usize % 2);
+            for p in 0..pine_count {
+                if grove.triangles.len() / 3 > MAX_CELL_TRIS - 30 {
+                    break;
+                }
+                let p_seed = c_seed.wrapping_add((p as u32 + 7).wrapping_mul(224_682_251));
+                let p_ang = chord_angle + (p as f32) * 2.1 + cell_hash01(p_seed) * 0.9;
+                let p_rad = 1.8 + cell_hash01(p_seed + 1) * 3.8;
+                let foot = last_valid_pt + Vec2::from_angle(p_ang) * p_rad;
                 let fwx = origin.x as f32 + foot.x;
                 let fwz = origin.y as f32 + foot.y;
-                if clears_continental_forest_exclusions(fwx, fwz)
-                    && let Some((ground, _)) = sample(foot, heights, biomes)
-                {
-                    grove.pine(foot, ground, height * (1.06 + 0.10 * phase.sin()), phase);
+                if !clears_continental_forest_exclusions(fwx, fwz) {
+                    continue;
                 }
+                let Some((ground, slope)) = sample(foot, heights, biomes) else {
+                    continue;
+                };
+                if ground <= 11.0 || slope.length_squared() >= CONTINENTAL_MAX_SLOPE_SQ {
+                    continue;
+                }
+                let phase = cell_hash01(p_seed + 2) * std::f32::consts::TAU;
+                let pine_h = 5.4 + cell_hash01(p_seed + 3) * 2.8;
+                grove.pine(foot, ground, pine_h, phase);
             }
         }
     }
@@ -467,6 +519,7 @@ mod tests {
         ];
         let mut forested_cells = 0usize;
         let mut total_tris = 0usize;
+        let mut total_pines = 0usize;
         for (ax, az) in probe_anchors {
             let base_cx = ax.div_euclid(span);
             let base_cz = az.div_euclid(span);
@@ -486,9 +539,24 @@ mod tests {
                     if let Some(wood) = cell.woodland {
                         let tris = wood.indices().unwrap().len() / 3;
                         assert!(
-                            tris > 0 && tris <= 720,
-                            "continental hillside cell tris {tris} must be positive and within lean cap"
+                            tris > 0 && tris <= 680,
+                            "continental hillside cell tris {tris} must be positive and within 680-tri cap"
                         );
+                        let VertexAttributeValues::Float32x3(pts) =
+                            wood.attribute(Mesh::ATTRIBUTE_POSITION).unwrap()
+                        else {
+                            panic!("missing continental woodland positions");
+                        };
+                        let n = pts.len();
+                        let crowns = (22 * tris - 30 * n) / 108;
+                        let pines = (24 * n - 14 * tris) / 108;
+                        assert_eq!(14 * crowns + 22 * pines, n);
+                        assert_eq!(24 * crowns + 30 * pines, tris);
+                        assert!(
+                            crowns >= 1,
+                            "continental copse must emit clustered broadleaf crowns"
+                        );
+                        total_pines += pines;
                         forested_cells += 1;
                         total_tris += tris;
                     }
@@ -496,8 +564,34 @@ mod tests {
             }
         }
         assert!(
-            forested_cells >= 24 && total_tris >= 2_500,
-            "continental Ring-2 hillside forests must populate distant mountains outside Lin'an (cells={forested_cells}, tris={total_tris})"
+            forested_cells >= 16 && total_tris >= 1_800 && total_pines >= 16,
+            "continental Ring-2 hillside forests must populate clustered multi-tree + tiered pine copses outside Lin'an (cells={forested_cells}, tris={total_tris}, pines={total_pines})"
+        );
+
+        // Steep sheer cliffs (`slope^2 >= 0.55`, e.g. 45° granite escarpment) must remain clean bare rock!
+        let mut steep_heights = [0.0f32; 81];
+        for r in 0..9usize {
+            for c in 0..9usize {
+                steep_heights[r * 9 + c] = 16.0 + c as f32 * 12.0; // slope = 1.0 (45°), slope^2 = 1.0 >= 0.55
+            }
+        }
+        let lush_biomes = [SongMacroBiome::BambooHighland; 81];
+        assert!(
+            continental_stand(IVec2::new(4_800, 4_800), &steep_heights, &lush_biomes).is_none(),
+            "sheer 45° cliff faces must NOT receive continental woodland domes"
+        );
+
+        // Verify macro-city +75 m vista skirt exclusion clears immediate Wuchang skyline flanks
+        let wuchang = EXPANSION_MACRO_DESCRIPTORS
+            .iter()
+            .find(|d| d.world_region == Some(jianghu_world::WorldRegionId::WuchangYellowCrane))
+            .expect("Wuchang descriptor");
+        let wx = wuchang.anchor_mm.0 as f32 * 0.001;
+        let wz = wuchang.anchor_mm.1 as f32 * 0.001;
+        let hx = wuchang.bounds_half_mm.0 as f32 * 0.001;
+        assert!(
+            !clears_continental_forest_exclusions(wx + hx + 55.0, wz),
+            "Wuchang +55 m immediate skyline flank must stay inside +75 m vista clearance"
         );
     }
 }

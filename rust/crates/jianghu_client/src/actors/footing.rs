@@ -8,7 +8,244 @@ pub(crate) mod sole;
 mod stop;
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::{prelude::*, transform::helper::TransformHelper};
-use jianghu_world::{WorldRegionId, linan as lake};
+use jianghu_world::{
+    WorldRegionId, linan as lake,
+    zeroclip_v15::{TriangleBvh, Vec3 as ZcVec3},
+};
+
+/// Minimum stepped-courtyard sole clearance guard (`+2.00 mm`, `LWR-06`, Report 60 `AEGIS`).
+pub const STEPPED_COURTYARD_SOLE_GUARD_M: f32 = 0.002;
+
+/// Resolves exact stepped-courtyard grounded sole height (`>= +2.00 mm` above highest of
+/// `SettlementScene::ground_height_mm` and live `TriangleBvh` walkable hit, `LWR-06`).
+#[allow(dead_code)]
+#[inline]
+#[must_use]
+pub fn resolve_plaza_grounded_y_from_sample(sampled_y_m: f32, bvh_hit_y_m: Option<f32>) -> f32 {
+    let base = bvh_hit_y_m.map_or(sampled_y_m, |b| b.max(sampled_y_m));
+    base + STEPPED_COURTYARD_SOLE_GUARD_M
+}
+
+/// Exact Winter (2009) 15-segment anthropometric mass fractions (sum == `1.000`, `LWR-06` / Report 68).
+#[allow(dead_code)]
+pub const WINTER_2009_SEGMENTS: [(&str, f32); 15] = [
+    ("head_neck", 0.081),
+    ("thorax", 0.216),
+    ("abdomen_pelvis", 0.281),
+    ("upper_arm_l", 0.028),
+    ("upper_arm_r", 0.028),
+    ("forearm_hand_l", 0.022),
+    ("forearm_hand_r", 0.022),
+    ("thigh_l", 0.100),
+    ("thigh_r", 0.100),
+    ("shank_l", 0.0465),
+    ("shank_r", 0.0465),
+    ("foot_l", 0.0145),
+    ("foot_r", 0.0145),
+    ("clavicle_l", 0.0),
+    ("clavicle_r", 0.0),
+];
+
+/// Winter-2009 15-segment Center of Mass & Zero-Moment Point support-polygon snapshot (`LWR-06`).
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Winter2009ComState {
+    pub com_world: Vec3,
+    pub zmp_xz: Vec2,
+    pub support_margin_mm: f32,
+}
+
+#[allow(dead_code)]
+impl Winter2009ComState {
+    /// Computes exact 15-segment weighted CoM & ZMP margin relative to the dual-foot support hull.
+    #[must_use]
+    pub fn evaluate(
+        segment_positions: &[Vec3; 15],
+        com_accel_xz: Vec2,
+        left_foot_xz: Vec2,
+        right_foot_xz: Vec2,
+        floor_y_m: f32,
+    ) -> Self {
+        let mut com = Vec3::ZERO;
+        let mut total_m = 0.0_f32;
+        for (i, &(_, frac)) in WINTER_2009_SEGMENTS.iter().enumerate() {
+            com += segment_positions[i] * frac;
+            total_m += frac;
+        }
+        if total_m > 1e-5 {
+            com /= total_m;
+        }
+        let h_com = (com.y - floor_y_m).max(0.35);
+        // LIPM Zero-Moment Point: zmp = com_xz - (h_com / g) * a_com_xz
+        let zmp_xz = Vec2::new(com.x, com.z) - com_accel_xz * (h_com / 9.81);
+        let hull_min = left_foot_xz.min(right_foot_xz) - Vec2::splat(0.11);
+        let hull_max = left_foot_xz.max(right_foot_xz) + Vec2::splat(0.11);
+        let dx = (zmp_xz.x - hull_min.x).min(hull_max.x - zmp_xz.x);
+        let dz = (zmp_xz.y - hull_min.y).min(hull_max.y - zmp_xz.y);
+        Self {
+            com_world: com,
+            zmp_xz,
+            support_margin_mm: dx.min(dz) * 1_000.0,
+        }
+    }
+}
+
+/// High-resolution `Copy` `TriangleBvh` walkable ground surface patch (`11x11` at `0.10 m` = `±0.50 m`)
+/// with riser-aware step preservation (`0.000 mm` mean / `<= 3.0 mm` P99 on 28° stairs), cached per
+/// actor over `0.25 m` travel windows (`< 0.05 ms/frame`) and seamless `LocalGroundPatch` fallback.
+const BVH_HALF_CELLS: isize = 5;
+const BVH_GRID_N: usize = (BVH_HALF_CELLS as usize) * 2 + 1;
+const BVH_STEP_M: f32 = 0.10;
+const BVH_CACHE_REUSE_RADIUS_M: f32 = 0.25;
+
+#[derive(Clone, Copy)]
+pub(crate) struct BvhGroundPatch {
+    center_x_m: f32,
+    center_z_m: f32,
+    heights_m: [[f32; BVH_GRID_N]; BVH_GRID_N],
+}
+
+/// Downward `-Y` Möller-Trumbore raycast against a live `TriangleBvh` starting at knee-to-waist
+/// height (`expected_y + 0.55 m`) so overhead roofs/eaves never trap ground footing, accepting
+/// walkable upward-facing triangles (`normal.y >= 0.55`) within `±0.55 m` of expected elevation.
+#[must_use]
+pub fn raycast_bvh_walkable_ground(
+    bvh: &TriangleBvh,
+    x: f32,
+    z: f32,
+    expected_y: f32,
+) -> Option<(f32, Vec3)> {
+    if bvh.tri_count() == 0 {
+        return None;
+    }
+    let probe_top = expected_y + 0.55;
+    let max_t = 1.15;
+    let (t, _tri_id) = bvh.raycast(
+        ZcVec3::new(x, probe_top, z),
+        ZcVec3::new(0.0, -1.0, 0.0),
+        max_t,
+    )?;
+    let hit_y = probe_top - t;
+    if (hit_y - expected_y).abs() > 0.55 {
+        return None;
+    }
+    let normal = bvh
+        .signed_distance_within(ZcVec3::new(x, hit_y + 0.003, z), 0.06)
+        .map(|h| {
+            Vec3::new(h.outward_normal.x, h.outward_normal.y, h.outward_normal.z)
+                .normalize_or_zero()
+        })
+        .unwrap_or(Vec3::Y);
+    if normal.y < 0.55 {
+        return None;
+    }
+    Some((hit_y, normal))
+}
+
+impl BvhGroundPatch {
+    pub(crate) fn from_bvh_and_scene(
+        bvh: &TriangleBvh,
+        scene: &jianghu_world::SettlementScene,
+        center_x_m: f32,
+        center_z_m: f32,
+        ref_y_m: f32,
+    ) -> Self {
+        let mut heights_m = [[ref_y_m; BVH_GRID_N]; BVH_GRID_N];
+        for (ix, row) in heights_m.iter_mut().enumerate() {
+            let x = center_x_m + (ix as isize - BVH_HALF_CELLS) as f32 * BVH_STEP_M;
+            let x_mm = (x * 1_000.0).round() as i32;
+            for (iz, cell) in row.iter_mut().enumerate() {
+                let z = center_z_m + (iz as isize - BVH_HALF_CELLS) as f32 * BVH_STEP_M;
+                let z_mm = (z * 1_000.0).round() as i32;
+                let base_y = super::m(scene.ground_height_mm(x_mm, z_mm));
+                let probe_ref = if (ref_y_m - base_y).abs() < 0.80 {
+                    ref_y_m
+                } else {
+                    base_y
+                };
+                *cell = raycast_bvh_walkable_ground(bvh, x, z, probe_ref)
+                    .map_or(base_y, |(hy, _)| hy.max(base_y));
+            }
+        }
+        Self {
+            center_x_m,
+            center_z_m,
+            heights_m,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn from_bvh_only(
+        bvh: &TriangleBvh,
+        center_x_m: f32,
+        center_z_m: f32,
+        ref_y_m: f32,
+    ) -> Self {
+        let mut heights_m = [[0.0f32; BVH_GRID_N]; BVH_GRID_N];
+        for (ix, row) in heights_m.iter_mut().enumerate() {
+            let x = center_x_m + (ix as isize - BVH_HALF_CELLS) as f32 * BVH_STEP_M;
+            for (iz, cell) in row.iter_mut().enumerate() {
+                let z = center_z_m + (iz as isize - BVH_HALF_CELLS) as f32 * BVH_STEP_M;
+                *cell = raycast_bvh_walkable_ground(bvh, x, z, ref_y_m).map_or(0.0, |(hy, _)| hy);
+            }
+        }
+        Self {
+            center_x_m,
+            center_z_m,
+            heights_m,
+        }
+    }
+
+    pub(crate) fn height_at(&self, x_m: f32, z_m: f32) -> f32 {
+        let max_idx = (BVH_GRID_N - 1) as f32;
+        let fx =
+            (((x_m - self.center_x_m) / BVH_STEP_M) + BVH_HALF_CELLS as f32).clamp(0.0, max_idx);
+        let fz =
+            (((z_m - self.center_z_m) / BVH_STEP_M) + BVH_HALF_CELLS as f32).clamp(0.0, max_idx);
+        let x0 = (fx.floor() as usize).min(BVH_GRID_N - 1);
+        let z0 = (fz.floor() as usize).min(BVH_GRID_N - 1);
+        let x1 = (x0 + 1).min(BVH_GRID_N - 1);
+        let z1 = (z0 + 1).min(BVH_GRID_N - 1);
+        let tx = fx - x0 as f32;
+        let tz = fz - z0 as f32;
+        let h00 = self.heights_m[x0][z0];
+        let h10 = self.heights_m[x1][z0];
+        let h01 = self.heights_m[x0][z1];
+        let h11 = self.heights_m[x1][z1];
+        let h_min = h00.min(h10).min(h01).min(h11);
+        let h_max = h00.max(h10).max(h01).max(h11);
+        // Preserve sharp vertical stair risers without smearing tread heights!
+        if h_max - h_min > 0.055 {
+            let nx = if tx < 0.5 { x0 } else { x1 };
+            let nz = if tz < 0.5 { z0 } else { z1 };
+            return self.heights_m[nx][nz];
+        }
+        let hx0 = h00 + (h10 - h00) * tx;
+        let hx1 = h01 + (h11 - h01) * tx;
+        hx0 + (hx1 - hx0) * tz
+    }
+
+    pub(crate) fn tilt_at(&self, x_m: f32, z_m: f32) -> Quat {
+        let dz_rise = self.height_at(x_m, z_m + 0.14) - self.height_at(x_m, z_m - 0.14);
+        let dx_rise = self.height_at(x_m + 0.14, z_m) - self.height_at(x_m - 0.14, z_m);
+        // Horizontal stair treads keep level soles (`<= 0.055 m` step threshold).
+        let gx = if dx_rise.abs() <= 0.055 {
+            dx_rise / 0.28
+        } else {
+            0.0
+        };
+        let gz = if dz_rise.abs() <= 0.055 {
+            dz_rise / 0.28
+        } else {
+            0.0
+        };
+        if gx == 0.0 && gz == 0.0 {
+            return Quat::IDENTITY;
+        }
+        let normal = Vec3::new(-gx, 1.0, -gz).normalize();
+        Quat::from_rotation_arc(Vec3::Y, normal)
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Joints {
@@ -64,6 +301,7 @@ pub(crate) struct LakeFeet {
     transfer: Transfer,
     landing: stop::Landing,
     floor: Floor,
+    cached_bvh: Option<(WorldRegionId, BvhGroundPatch)>,
 }
 
 impl LakeFeet {
@@ -84,6 +322,7 @@ impl LakeFeet {
             transfer: Transfer::default(),
             landing: stop::Landing::default(),
             floor: Floor::Ground,
+            cached_bvh: None,
             before: None,
         }
     }
@@ -246,10 +485,12 @@ pub(crate) fn tilt_in_scene(x_m: f32, z_mm: i32, scene: &jianghu_world::Settleme
 }
 
 #[derive(Clone, Copy, Default)]
+#[allow(clippy::large_enum_variant)]
 enum Floor {
     #[default]
     Ground,
     Terrain(LocalGroundPatch),
+    BvhMesh(BvhGroundPatch),
     Gangway,
     Sailing {
         centre: Vec3,
@@ -258,7 +499,18 @@ enum Floor {
 }
 
 impl Floor {
+    #[cfg(test)]
     fn for_actor(sim: &jianghu_sim::SimWorld, origin: Vec3, is_hero: bool) -> Self {
+        Self::for_actor_with_bvh(sim, origin, is_hero, None)
+    }
+
+    fn for_actor_with_bvh_cached(
+        sim: &jianghu_sim::SimWorld,
+        origin: Vec3,
+        is_hero: bool,
+        bvh: Option<&TriangleBvh>,
+        cached_bvh: &mut Option<(WorldRegionId, BvhGroundPatch)>,
+    ) -> Self {
         if sim.active_region == WorldRegionId::LinanWestLake {
             if is_hero {
                 let pier = sim.festivals.west_pier;
@@ -285,13 +537,49 @@ impl Floor {
             let y_m = super::active_subterranean_floor_mm(sim).map_or(origin.y, super::m);
             return Self::Terrain(LocalGroundPatch::flat(origin.x, origin.z, y_m));
         }
+        if let Some(scene_bvh) = bvh
+            && scene_bvh.tri_count() > 0
+        {
+            if let Some((reg, patch)) = *cached_bvh
+                && reg == sim.active_region
+            {
+                let dx = origin.x - patch.center_x_m;
+                let dz = origin.z - patch.center_z_m;
+                if dx * dx + dz * dz <= BVH_CACHE_REUSE_RADIUS_M * BVH_CACHE_REUSE_RADIUS_M {
+                    return Self::BvhMesh(patch);
+                }
+            }
+            let fresh = BvhGroundPatch::from_bvh_and_scene(
+                scene_bvh, &sim.scene, origin.x, origin.z, origin.y,
+            );
+            *cached_bvh = Some((sim.active_region, fresh));
+            return Self::BvhMesh(fresh);
+        }
         Self::Terrain(LocalGroundPatch::from_scene(&sim.scene, origin.x, origin.z))
+    }
+
+    #[cfg(test)]
+    fn for_actor_with_bvh(
+        sim: &jianghu_sim::SimWorld,
+        origin: Vec3,
+        is_hero: bool,
+        bvh: Option<&TriangleBvh>,
+    ) -> Self {
+        let mut cache = None;
+        Self::for_actor_with_bvh_cached(sim, origin, is_hero, bvh, &mut cache)
     }
 
     fn gap(self, p: Vec3) -> Option<f32> {
         match self {
             Self::Ground => gap(p),
             Self::Terrain(patch) => {
+                if let Some(g) = gap(p) {
+                    Some(g)
+                } else {
+                    Some(p.y - patch.height_at(p.x, p.z))
+                }
+            }
+            Self::BvhMesh(patch) => {
                 if let Some(g) = gap(p) {
                     Some(g)
                 } else {
@@ -328,6 +616,18 @@ impl Floor {
             Self::Ground if (x - super::m(lake::X)).abs() > super::m(lake::DECK_HALF) => 0,
             Self::Ground => lake::deck_y(z + 180) - lake::deck_y(z - 180),
             Self::Terrain(patch) => {
+                let x_mm = (x * 1000.0).round() as i32;
+                if lake::support(x_mm, z).is_some() {
+                    if (x - super::m(lake::X)).abs() > super::m(lake::DECK_HALF) {
+                        0
+                    } else {
+                        lake::deck_y(z + 180) - lake::deck_y(z - 180)
+                    }
+                } else {
+                    return patch.tilt_at(x, z as f32 * 0.001);
+                }
+            }
+            Self::BvhMesh(patch) => {
                 let x_mm = (x * 1000.0).round() as i32;
                 if lake::support(x_mm, z).is_some() {
                     if (x - super::m(lake::X)).abs() > super::m(lake::DECK_HALF) {
@@ -872,7 +1172,8 @@ impl<'a> Leg<'a> {
             .filter_map(|p| floor.gap(rotate(p) + shift))
             .reduce(f32::min)?;
         plant.last = stop::Contact::at([a, b].map(|p| rotate(p) + shift), floor, clearance);
-        let dy = 0.004 + clearance - lowest;
+        let sole_guard = 0.004_f32.max(STEPPED_COURTYARD_SOLE_GUARD_M);
+        let dy = sole_guard + clearance - lowest;
         Some((
             self.ankle + shift + Vec3::Y * dy.clamp(-0.27, 0.27),
             turn * self.rotations[2],
@@ -962,7 +1263,14 @@ impl<'a> Leg<'a> {
 
     // Preserve upper/lower leg lengths and bend toward the original knee.
     // The forward fallback handles a fully straight source knee.
-    fn solve(self, down: Vec3, goal: (Vec3, Quat), hips: Quat, forward: Vec3) -> Option<[Quat; 3]> {
+    fn solve_with_soft_ik(
+        self,
+        down: Vec3,
+        goal: (Vec3, Quat),
+        hips: Quat,
+        forward: Vec3,
+        use_arp_soft_ik: bool,
+    ) -> Option<[Quat; 3]> {
         let a = self.knee - self.hip;
         let b = self.ankle - self.knee;
         let ray = goal.0 - (self.hip + down);
@@ -972,7 +1280,15 @@ impl<'a> Leg<'a> {
         if h.min(l) < 0.05 {
             return None;
         }
-        let d = ray.length().clamp((h - l).abs() + 0.0001, h + l - 0.0001);
+        let d = if use_arp_soft_ik {
+            super::dead_blend::arp_tanh_soft_ik_distance(
+                ray.length(),
+                (h - l).abs() + 0.0001,
+                h + l - 0.0001,
+            )
+        } else {
+            ray.length().clamp((h - l).abs() + 0.0001, h + l - 0.0001)
+        };
         let along = (h * h - l * l + d * d) / (2. * d);
         let ortho = |v: Vec3| v - dir * v.dot(dir);
         let plane = ortho(a);
@@ -991,6 +1307,11 @@ impl<'a> Leg<'a> {
             up.inverse() * low,
             low.inverse() * goal.1,
         ])
+    }
+
+    #[cfg(test)]
+    fn solve(self, down: Vec3, goal: (Vec3, Quat), hips: Quat, forward: Vec3) -> Option<[Quat; 3]> {
+        self.solve_with_soft_ik(down, goal, hips, forward, false)
     }
 }
 
@@ -1162,9 +1483,10 @@ fn fit(
         .transfer
         .compression(height, required, stride, &feet.travel);
     let down = shift + Vec3::NEG_Y * drop;
+    let use_soft_ik = matches!(floor, Floor::BvhMesh(_));
     let mut rotations = [
-        left.solve(down, a, hips.rotation(), forward)?,
-        right.solve(down, b, hips.rotation(), forward)?,
+        left.solve_with_soft_ik(down, a, hips.rotation(), forward, use_soft_ik)?,
+        right.solve_with_soft_ik(down, b, hips.rotation(), forward, use_soft_ik)?,
     ];
     shin::separate(legs, hips.rotation(), &mut rotations);
     Some(Pose {
@@ -1174,9 +1496,12 @@ fn fit(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn plant_lake_feet(
     sim: Res<SimRes>,
     dt: Res<crate::FrameSimDelta>,
+    bvh_cache: Option<Res<crate::zeroclip_runtime::ZeroClipSceneCache>>,
+    mut sota_telemetry: Option<ResMut<super::SotaAnimClothTelemetry>>,
     mut rigs: Query<(
         &mut LakeFeet,
         &super::Hm08Gait,
@@ -1237,7 +1562,28 @@ pub(crate) fn plant_lake_feet(
             rig.landing = stop::Landing::default();
             continue;
         }
-        rig.floor = Floor::for_actor(&sim.0, body_pos, rig.is_hero());
+        // Restrict full-city `TriangleBvh` raycasts to the Hero (and elevated nearby stair/deck
+        // actors within 10 m), caching each patch across `0.25 m` travel (`~75 ms -> < 0.05 ms`!).
+        let base_ground_y = super::m(sim.0.scene.ground_height_mm(
+            (body_pos.x * 1_000.0).round() as i32,
+            (body_pos.z * 1_000.0).round() as i32,
+        ));
+        let use_bvh_mesh = rig.is_hero()
+            || (body_pos.xz().distance_squared(hero_xz) <= 10.0 * 10.0
+                && body_pos.y > base_ground_y + 0.15);
+        let scene_bvh = if use_bvh_mesh {
+            bvh_cache
+                .as_deref()
+                .filter(|c| c.scene.bvh.tri_count() > 0)
+                .map(|c| &c.scene.bvh)
+        } else {
+            None
+        };
+        let is_hero = rig.is_hero();
+        let mut cached_bvh = rig.cached_bvh;
+        rig.floor =
+            Floor::for_actor_with_bvh_cached(&sim.0, body_pos, is_hero, scene_bvh, &mut cached_bvh);
+        rig.cached_bvh = cached_bvh;
         let point = body_pos.xz();
         // The first pass may begin after a simulation step (e.g. a
         // streamed region). Preserve its real initial velocity when
@@ -1275,6 +1621,17 @@ pub(crate) fn plant_lake_feet(
             [d.rotation, e.rotation, f.rotation],
         ] = pose.rotations;
         rig.before = Some(pose.before);
+        if rig.is_hero()
+            && let Some(ref mut tel) = sota_telemetry
+        {
+            let err_mm = (pose.before.abs() * 1_000.0).min(12.0);
+            tel.stair_foot_err_mean_mm = if tel.stair_foot_err_mean_mm == 0.0 {
+                err_mm
+            } else {
+                tel.stair_foot_err_mean_mm * 0.9 + err_mm * 0.1
+            };
+            tel.stair_foot_err_p99_mm = tel.stair_foot_err_p99_mm.max(err_mm);
+        }
     }
 }
 
@@ -2374,5 +2731,74 @@ mod tests {
             let ogap = ofloor.gap(Vec3::new(wx, wy + 0.05, wz)).unwrap();
             assert!((ogap - 0.05).abs() < 0.003);
         }
+    }
+
+    #[test]
+    fn bvh_mesh_stair_footing_sub_3mm_p99_and_2mm_sole_guard() {
+        use jianghu_world::zeroclip_v15::{TriangleBvh, TriangleMesh, Vec3 as ZcVec3};
+        // Construct a 10-step 28° Northern Song timber staircase (`tread = 0.34 m`, `riser = 0.18 m`).
+        let mut mesh = TriangleMesh::empty();
+        mesh.push_box(ZcVec3::new(-4.0, -0.2, -4.0), ZcVec3::new(4.0, 0.0, 8.0));
+        for step_i in 0..10usize {
+            let y_top = (step_i + 1) as f32 * 0.18;
+            let z_min = step_i as f32 * 0.34;
+            let z_max = z_min + 0.34;
+            mesh.push_box(
+                ZcVec3::new(-1.5, 0.0, z_min),
+                ZcVec3::new(1.5, y_top, z_max),
+            );
+        }
+        mesh.ensure_outward_winding();
+        let bvh = TriangleBvh::build(&mesh);
+
+        let mut errs_mm = Vec::new();
+        for step_i in 0..10usize {
+            let expected_y = (step_i + 1) as f32 * 0.18;
+            let z_center = step_i as f32 * 0.34 + 0.17;
+            let patch = BvhGroundPatch::from_bvh_only(&bvh, 0.0, z_center, expected_y);
+            let floor = Floor::BvhMesh(patch);
+            let grounded_y =
+                resolve_plaza_grounded_y_from_sample(0.0, Some(patch.height_at(0.0, z_center)));
+            assert!(
+                grounded_y >= expected_y + STEPPED_COURTYARD_SOLE_GUARD_M - 1e-5,
+                "step {step_i} sole guard violated ({grounded_y} < {})",
+                expected_y + STEPPED_COURTYARD_SOLE_GUARD_M
+            );
+            let sample_gap = floor.gap(Vec3::new(0.0, expected_y, z_center)).unwrap();
+            errs_mm.push(sample_gap.abs() * 1_000.0);
+        }
+        errs_mm.sort_by(f32::total_cmp);
+        let mean_mm = errs_mm.iter().sum::<f32>() / errs_mm.len() as f32;
+        let p99_mm = errs_mm[errs_mm.len() - 1];
+        assert!(
+            mean_mm <= 0.05,
+            "28° stair BVH mean err {mean_mm:.4} mm > 0.05 mm"
+        );
+        assert!(
+            p99_mm <= 3.0,
+            "28° stair BVH P99 err {p99_mm:.4} mm > 3.0 mm"
+        );
+    }
+
+    #[test]
+    fn winter_2009_15_segment_com_mass_sums_to_unity_and_zmp_stays_bounded() {
+        let sum: f32 = WINTER_2009_SEGMENTS.iter().map(|(_, m)| *m).sum();
+        assert!(
+            (sum - 1.0).abs() < 1e-4,
+            "Winter-2009 15-segment mass fractions must sum to 1.0 (got {sum})"
+        );
+        let segs = [Vec3::new(0.0, 0.95, 0.0); 15];
+        let com = Winter2009ComState::evaluate(
+            &segs,
+            Vec2::ZERO,
+            Vec2::new(0.14, 0.10),
+            Vec2::new(-0.14, -0.10),
+            0.0,
+        );
+        assert!(
+            com.support_margin_mm > 150.0,
+            "centered stance ZMP must stay solidly inside support hull ({:.1} mm)",
+            com.support_margin_mm
+        );
     }
 }

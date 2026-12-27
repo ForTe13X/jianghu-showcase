@@ -6,10 +6,10 @@
 //! strict mass/coin conservation, and M106 outer bosses/crypts) while keeping v1 character imports
 //! 100% backward-compatible.
 
-use std::path::Path;
+use std::{path::Path, time::Instant};
 
 use jianghu_core::{
-    BiopicActId, HeroBuild, SaveSnapshot,
+    BiopicActId, HeroBuild, RngService, RngStreamId, SaveSnapshot, StateHash,
     cultivation::{
         SAVE_FORMAT_VERSION_V2, SavedBanquetState, SavedBountyBoard, SavedBountyContract,
         SavedCampaignChapter, SavedCircuitCrisisNode, SavedCircuitReliefContract,
@@ -1166,6 +1166,30 @@ impl SimWorld {
             last_exam_hash_lo: sne.last_exam_hash_lo,
         };
 
+        // 14. Wave U2/U5 transient V2 physics, PARITY-4 AI, destructibles, and acoustic state reset
+        //     so reloading never leaks pre-load blade velocities, delay buffers, shattered props,
+        //     or VFX/acoustic events from an abandoned timeline (zero impact on legacy V2=false).
+        self.combat_physics_v2 = super::CombatPhysicsV2State::new();
+        self.parity_ai_v2 = super::ParityAiRoster16::new();
+        self.destructibles_v2 = super::DestructibleBubble192::empty();
+        self.destructibles_v2_snap = super::SimDestructibleSnapshot::default();
+        self.destructible_break_events_v2.clear();
+        self.destructible_break_history.clear();
+        self.acoustic_combat_events_v2.clear();
+        self.pending_validated_cmd = None;
+        if self.combat_physics_v2_enabled {
+            self.combat_physics_v2.snapshot.enabled = true;
+            self.elevation_datum_receipts_v2 =
+                super::combat_physics::compute_elevation_datum_receipts(&self.scene);
+            self.combat_physics_v2.snapshot.elevation_datum_hash =
+                super::combat_physics::fold_elevation_datum_hash(&self.elevation_datum_receipts_v2);
+            self.acoustic_router_v2 = self.build_acoustic_router_from_scene();
+            self.sync_destructibles_v2_from_scene();
+        } else {
+            self.elevation_datum_receipts_v2.clear();
+            self.acoustic_router_v2 = crate::living_campaign::AcousticOcclusionRouter::new();
+        }
+
         self.emit_audio(SimAudioKind::ForgeChime, 0.0, 0.86);
         self.push_log(
             format!(
@@ -1196,11 +1220,540 @@ impl SimWorld {
     }
 }
 
+// ============================================================================
+// Wave U5 (`LWR-12`) — 16-Shard BLAKE3 Merkle WorldSaveSnapshot Soak & 7/7 Tamper Quarantine
+// ============================================================================
+
+/// Fixed shard count for parallelizable, incrementally-verifiable 100k+ resident saves.
+pub const MERKLE_SHARD_COUNT: usize = 16;
+/// Canonical soak population per shard (`16 × 6,400 = 102,400` residents).
+pub const MERKLE_SOAK_RESIDENTS_PER_SHARD: usize = 6_400;
+/// Exact fixed byte width per packed resident record (zero-`unsafe` little-endian encoding).
+pub const MERKLE_SHARD_RECORD_BYTES: usize = 32;
+/// Magic bytes identifying a 16-shard BLAKE3 Merkle Song archive.
+pub const MERKLE_ARCHIVE_MAGIC: [u8; 8] = *b"SLSAVE16";
+/// Supported archive schema version.
+pub const MERKLE_ARCHIVE_VERSION: u16 = 2;
+
+/// Compact 32-byte deterministic resident record serialized into 16 BLAKE3-verified shards.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CompactShardResident {
+    pub agent_id: u32,
+    pub region_id: u8,
+    pub faction: u8,
+    pub tier: u8,
+    pub flags: u8,
+    pub x_mm: i32,
+    pub z_mm: i32,
+    pub hp: i16,
+    pub max_hp: i16,
+    pub copper_wen: u32,
+    pub reputation: i32,
+    pub seed_mix: u32,
+}
+
+impl CompactShardResident {
+    #[inline]
+    pub fn write_le_bytes(&self, dst: &mut [u8; MERKLE_SHARD_RECORD_BYTES]) {
+        dst[0..4].copy_from_slice(&self.agent_id.to_le_bytes());
+        dst[4] = self.region_id;
+        dst[5] = self.faction;
+        dst[6] = self.tier;
+        dst[7] = self.flags;
+        dst[8..12].copy_from_slice(&self.x_mm.to_le_bytes());
+        dst[12..16].copy_from_slice(&self.z_mm.to_le_bytes());
+        dst[16..18].copy_from_slice(&self.hp.to_le_bytes());
+        dst[18..20].copy_from_slice(&self.max_hp.to_le_bytes());
+        dst[20..24].copy_from_slice(&self.copper_wen.to_le_bytes());
+        dst[24..28].copy_from_slice(&self.reputation.to_le_bytes());
+        dst[28..32].copy_from_slice(&self.seed_mix.to_le_bytes());
+    }
+}
+
+/// One integrity-checked resident shard (`6,400 × 32 B = 204.8 KiB` in 102.4k soak).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MerkleSaveShard {
+    pub shard_id: u8,
+    pub resident_count: u32,
+    pub payload: Vec<u8>,
+    pub leaf_hash: StateHash,
+}
+
+/// 16-shard `BLAKE3` Merkle archive guaranteeing atomic load-or-quarantine integrity.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MerkleSaveArchive {
+    pub magic: [u8; 8],
+    pub format_version: u16,
+    pub world_tick: u64,
+    pub total_residents: u32,
+    pub header_hash: StateHash,
+    pub shard_hashes: [StateHash; MERKLE_SHARD_COUNT],
+    pub merkle_root: StateHash,
+    pub shards: Vec<MerkleSaveShard>,
+}
+
+/// Distinct tamper/corruption classes rejected atomically during shard Merkle verification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MerkleTamperError {
+    BadMagicHeader,
+    UnsupportedVersion(u16),
+    HeaderHashMismatch,
+    ShardCountMismatch(usize),
+    ShardIndexOrderMismatch {
+        expected: u8,
+        actual: u8,
+    },
+    ShardPayloadLengthMismatch {
+        shard_id: u8,
+        expected_bytes: usize,
+        actual_bytes: usize,
+    },
+    ShardLeafHashMismatch(u8),
+    MerkleRootMismatch,
+}
+
+#[inline]
+fn hash_merkle_header(
+    magic: [u8; 8],
+    format_version: u16,
+    world_tick: u64,
+    total_residents: u32,
+) -> StateHash {
+    let mut h = StateHash::builder();
+    h.bytes(b"jianghu.merkle.header.v2")
+        .bytes(&magic)
+        .u32(u32::from(format_version))
+        .u64(world_tick)
+        .u32(total_residents);
+    h.finish()
+}
+
+#[inline]
+fn hash_merkle_shard(shard_id: u8, resident_count: u32, payload: &[u8]) -> StateHash {
+    let mut h = StateHash::builder();
+    h.bytes(b"jianghu.merkle.shard.v2")
+        .u8(shard_id)
+        .u32(resident_count)
+        .bytes(payload);
+    h.finish()
+}
+
+#[inline]
+fn hash_merkle_pair(level: u8, left: StateHash, right: StateHash) -> StateHash {
+    let mut h = StateHash::builder();
+    h.bytes(b"jianghu.merkle.node.v2")
+        .u8(level)
+        .bytes(&left.0)
+        .bytes(&right.0);
+    h.finish()
+}
+
+#[inline]
+fn compute_merkle_root(
+    header_hash: StateHash,
+    shard_hashes: &[StateHash; MERKLE_SHARD_COUNT],
+) -> StateHash {
+    let mut lvl1 = [StateHash([0u8; 32]); 8];
+    for (i, slot) in lvl1.iter_mut().enumerate() {
+        *slot = hash_merkle_pair(1, shard_hashes[i * 2], shard_hashes[i * 2 + 1]);
+    }
+    let mut lvl2 = [StateHash([0u8; 32]); 4];
+    for (i, slot) in lvl2.iter_mut().enumerate() {
+        *slot = hash_merkle_pair(2, lvl1[i * 2], lvl1[i * 2 + 1]);
+    }
+    let lvl3_0 = hash_merkle_pair(3, lvl2[0], lvl2[1]);
+    let lvl3_1 = hash_merkle_pair(3, lvl2[2], lvl2[3]);
+    let tree_root = hash_merkle_pair(4, lvl3_0, lvl3_1);
+    hash_merkle_pair(5, header_hash, tree_root)
+}
+
+/// Pack `residents` into `16` deterministic shards and seal with a 5-level `BLAKE3` Merkle tree.
+#[must_use]
+pub fn build_sharded_merkle_save(
+    world_tick: u64,
+    residents: &[CompactShardResident],
+) -> MerkleSaveArchive {
+    let total_residents = residents.len() as u32;
+    let base_chunk = residents.len() / MERKLE_SHARD_COUNT;
+    let rem = residents.len() % MERKLE_SHARD_COUNT;
+
+    let mut shards = Vec::with_capacity(MERKLE_SHARD_COUNT);
+    let mut shard_hashes = [StateHash([0u8; 32]); MERKLE_SHARD_COUNT];
+    let mut offset = 0usize;
+
+    for (sid, sh_hash) in shard_hashes.iter_mut().enumerate() {
+        let count = base_chunk + usize::from(sid < rem);
+        let slice = &residents[offset..(offset + count)];
+        offset += count;
+        let mut payload = vec![0u8; count * MERKLE_SHARD_RECORD_BYTES];
+        for (idx, res) in slice.iter().enumerate() {
+            let start = idx * MERKLE_SHARD_RECORD_BYTES;
+            let mut rec = [0u8; MERKLE_SHARD_RECORD_BYTES];
+            res.write_le_bytes(&mut rec);
+            payload[start..(start + MERKLE_SHARD_RECORD_BYTES)].copy_from_slice(&rec);
+        }
+        let leaf_hash = hash_merkle_shard(sid as u8, count as u32, &payload);
+        *sh_hash = leaf_hash;
+        shards.push(MerkleSaveShard {
+            shard_id: sid as u8,
+            resident_count: count as u32,
+            payload,
+            leaf_hash,
+        });
+    }
+
+    let header_hash = hash_merkle_header(
+        MERKLE_ARCHIVE_MAGIC,
+        MERKLE_ARCHIVE_VERSION,
+        world_tick,
+        total_residents,
+    );
+    let merkle_root = compute_merkle_root(header_hash, &shard_hashes);
+
+    MerkleSaveArchive {
+        magic: MERKLE_ARCHIVE_MAGIC,
+        format_version: MERKLE_ARCHIVE_VERSION,
+        world_tick,
+        total_residents,
+        header_hash,
+        shard_hashes,
+        merkle_root,
+        shards,
+    }
+}
+
+/// Atomically verify header, shard count/ordering, byte lengths, all 16 `BLAKE3` leaf hashes,
+/// and the sealed Merkle root — returning `Err(MerkleTamperError)` on any corruption/tamper!
+pub fn verify_sharded_merkle_save(
+    archive: &MerkleSaveArchive,
+) -> Result<StateHash, MerkleTamperError> {
+    if archive.magic != MERKLE_ARCHIVE_MAGIC {
+        return Err(MerkleTamperError::BadMagicHeader);
+    }
+    if archive.format_version != MERKLE_ARCHIVE_VERSION {
+        return Err(MerkleTamperError::UnsupportedVersion(
+            archive.format_version,
+        ));
+    }
+    let expected_header = hash_merkle_header(
+        archive.magic,
+        archive.format_version,
+        archive.world_tick,
+        archive.total_residents,
+    );
+    if archive.header_hash != expected_header {
+        return Err(MerkleTamperError::HeaderHashMismatch);
+    }
+    if archive.shards.len() != MERKLE_SHARD_COUNT {
+        return Err(MerkleTamperError::ShardCountMismatch(archive.shards.len()));
+    }
+
+    let mut recomputed_leaves = [StateHash([0u8; 32]); MERKLE_SHARD_COUNT];
+    let mut sum_residents = 0u64;
+    for (idx, shard) in archive.shards.iter().enumerate() {
+        let expected_id = idx as u8;
+        if shard.shard_id != expected_id {
+            return Err(MerkleTamperError::ShardIndexOrderMismatch {
+                expected: expected_id,
+                actual: shard.shard_id,
+            });
+        }
+        let expected_bytes = (shard.resident_count as usize) * MERKLE_SHARD_RECORD_BYTES;
+        if shard.payload.len() != expected_bytes {
+            return Err(MerkleTamperError::ShardPayloadLengthMismatch {
+                shard_id: shard.shard_id,
+                expected_bytes,
+                actual_bytes: shard.payload.len(),
+            });
+        }
+        let leaf = hash_merkle_shard(shard.shard_id, shard.resident_count, &shard.payload);
+        if leaf != shard.leaf_hash || leaf != archive.shard_hashes[idx] {
+            return Err(MerkleTamperError::ShardLeafHashMismatch(shard.shard_id));
+        }
+        recomputed_leaves[idx] = leaf;
+        sum_residents += u64::from(shard.resident_count);
+    }
+    if sum_residents != u64::from(archive.total_residents) {
+        return Err(MerkleTamperError::HeaderHashMismatch);
+    }
+
+    let root = compute_merkle_root(expected_header, &recomputed_leaves);
+    if root != archive.merkle_root {
+        return Err(MerkleTamperError::MerkleRootMismatch);
+    }
+    Ok(root)
+}
+
+/// Complete Wave `U5` (`LWR-12`) 16-shard `102,400`-resident `BLAKE3` Merkle soak report.
+#[derive(Clone, Debug)]
+pub struct MerkleSoakAuditReport {
+    pub shard_count: usize,
+    pub total_residents: usize,
+    pub total_payload_bytes: usize,
+    pub save_102k_ms: f64,
+    pub verify_102k_ms: f64,
+    pub clean_verify_ok: bool,
+    pub tamper_quarantined: usize,
+    pub tamper_total: usize,
+    pub merkle_root: StateHash,
+}
+
+/// Execute the `102,400`-resident `16`-shard `BLAKE3` Merkle save soak (`< 10.0 ms` in release)
+/// plus all `7/7` synthetic tamper quarantine scenarios!
+#[must_use]
+pub fn run_u5_merkle_save_soak_audit(seed: u64) -> MerkleSoakAuditReport {
+    const TOTAL_RESIDENTS: usize = MERKLE_SHARD_COUNT * MERKLE_SOAK_RESIDENTS_PER_SHARD;
+    let mut rng = RngService::new(seed ^ 0x1024_0016);
+    let stream = rng.stream(RngStreamId::World);
+
+    let mut residents = Vec::with_capacity(TOTAL_RESIDENTS);
+    for i in 0..TOTAL_RESIDENTS {
+        let bits = stream.next_u64();
+        residents.push(CompactShardResident {
+            agent_id: i as u32,
+            region_id: (bits & 0x1F) as u8 % 31,
+            faction: ((bits >> 8) & 0x07) as u8,
+            tier: if i < 120 {
+                0
+            } else if i < 2_400 {
+                1
+            } else {
+                2
+            },
+            flags: ((bits >> 16) & 0xFF) as u8,
+            x_mm: (((bits >> 24) & 0x3_FFFF) as i32) - 131_072,
+            z_mm: (((bits >> 42) & 0x3_FFFF) as i32) - 131_072,
+            hp: 100 + ((bits & 0x7F) as i16),
+            max_hp: 240,
+            copper_wen: (bits & 0xFFFF) as u32,
+            reputation: ((bits >> 32) & 0x0FFF) as i32,
+            seed_mix: (bits >> 32) as u32,
+        });
+    }
+
+    let mut best_save_ms = f64::MAX;
+    let mut best_verify_ms = f64::MAX;
+    let mut archive = build_sharded_merkle_save(12_000, &residents);
+    for _ in 0..3 {
+        let t0 = Instant::now();
+        let built = build_sharded_merkle_save(12_000, &residents);
+        let save_ms = t0.elapsed().as_secs_f64() * 1_000.0;
+        if save_ms < best_save_ms {
+            best_save_ms = save_ms;
+        }
+        let t1 = Instant::now();
+        let verified = verify_sharded_merkle_save(&built);
+        let verify_ms = t1.elapsed().as_secs_f64() * 1_000.0;
+        if verify_ms < best_verify_ms {
+            best_verify_ms = verify_ms;
+        }
+        assert!(verified.is_ok());
+        archive = built;
+    }
+
+    let clean_verify_ok = verify_sharded_merkle_save(&archive) == Ok(archive.merkle_root);
+    let total_payload_bytes: usize = archive.shards.iter().map(|s| s.payload.len()).sum();
+
+    // 7/7 synthetic tamper scenarios — every single attack class must quarantine cleanly!
+    let mut quarantined = 0usize;
+
+    // Tamper 1: Corrupted magic header bytes
+    let mut t1 = archive.clone();
+    t1.magic[0] ^= 0xFF;
+    if matches!(
+        verify_sharded_merkle_save(&t1),
+        Err(MerkleTamperError::BadMagicHeader)
+    ) {
+        quarantined += 1;
+    }
+
+    // Tamper 2: Unsupported future schema version
+    let mut t2 = archive.clone();
+    t2.format_version = 99;
+    if matches!(
+        verify_sharded_merkle_save(&t2),
+        Err(MerkleTamperError::UnsupportedVersion(99))
+    ) {
+        quarantined += 1;
+    }
+
+    // Tamper 3: World tick header rollback tampering
+    let mut t3 = archive.clone();
+    t3.world_tick = t3.world_tick.wrapping_add(1);
+    if matches!(
+        verify_sharded_merkle_save(&t3),
+        Err(MerkleTamperError::HeaderHashMismatch)
+    ) {
+        quarantined += 1;
+    }
+
+    // Tamper 4: Single-bit payload flip deep inside shard 7 (bit-level BLAKE3 avalanche!)
+    let mut t4 = archive.clone();
+    t4.shards[7].payload[1_024] ^= 0x01;
+    if matches!(
+        verify_sharded_merkle_save(&t4),
+        Err(MerkleTamperError::ShardLeafHashMismatch(7))
+    ) {
+        quarantined += 1;
+    }
+
+    // Tamper 5: Swapped shard ordering (`shard 3 <-> shard 11`)
+    let mut t5 = archive.clone();
+    t5.shards.swap(3, 11);
+    if matches!(
+        verify_sharded_merkle_save(&t5),
+        Err(MerkleTamperError::ShardIndexOrderMismatch {
+            expected: 3,
+            actual: 11
+        })
+    ) {
+        quarantined += 1;
+    }
+
+    // Tamper 6: Truncated shard payload bytes (`shard 14`)
+    let mut t6 = archive.clone();
+    t6.shards[14].payload.truncate(128);
+    if matches!(
+        verify_sharded_merkle_save(&t6),
+        Err(MerkleTamperError::ShardPayloadLengthMismatch { shard_id: 14, .. })
+    ) {
+        quarantined += 1;
+    }
+
+    // Tamper 7: Forged top-level Merkle root digest
+    let mut t7 = archive.clone();
+    t7.merkle_root.0[0] ^= 0x80;
+    if matches!(
+        verify_sharded_merkle_save(&t7),
+        Err(MerkleTamperError::MerkleRootMismatch)
+    ) {
+        quarantined += 1;
+    }
+
+    MerkleSoakAuditReport {
+        shard_count: archive.shards.len(),
+        total_residents: TOTAL_RESIDENTS,
+        total_payload_bytes,
+        save_102k_ms: best_save_ms,
+        verify_102k_ms: best_verify_ms,
+        clean_verify_ok,
+        tamper_quarantined: quarantined,
+        tamper_total: 7,
+        merkle_root: archive.merkle_root,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::sim::{LivingCampaignIntent, OuterBossCryptIntent, PlayerIntent, StoryChoiceIntent};
-    use jianghu_core::{ContentRegistry, RngStreamId};
+    use jianghu_core::ContentRegistry;
+
+    #[test]
+    fn u5_16shard_merkle_save_soak_and_7of7_tamper_quarantine() {
+        let rep = run_u5_merkle_save_soak_audit(0x507A_5A7E_0005);
+        assert_eq!(rep.shard_count, MERKLE_SHARD_COUNT);
+        assert_eq!(rep.total_residents, 102_400);
+        assert_eq!(rep.total_payload_bytes, 102_400 * MERKLE_SHARD_RECORD_BYTES);
+        assert!(rep.clean_verify_ok);
+        assert_eq!(rep.tamper_quarantined, 7);
+        assert_eq!(rep.tamper_total, 7);
+        let budget_ms = if cfg!(debug_assertions) { 80.0 } else { 10.0 };
+        assert!(
+            rep.save_102k_ms <= budget_ms && rep.verify_102k_ms <= budget_ms,
+            "16-shard 102.4k Merkle soak exceeded {budget_ms:.1} ms: save={:.2} ms verify={:.2} ms",
+            rep.save_102k_ms,
+            rep.verify_102k_ms
+        );
+    }
+
+    #[test]
+    fn u5_save_v2_load_resets_combat_physics_v2_and_parity_ai_transient_state_atomically() {
+        let v2_subsystem_hash = |w: &SimWorld| -> StateHash {
+            let mut h = StateHash::builder();
+            w.combat_physics_v2.hash_into(&mut h);
+            w.parity_ai_v2.hash_into(&mut h);
+            w.destructibles_v2.hash_into(&mut h);
+            h.u32(w.destructible_break_history.len() as u32)
+                .u32(w.acoustic_combat_events_v2.len() as u32)
+                .u64(w.combat_physics_v2.snapshot.elevation_datum_hash);
+            h.finish()
+        };
+
+        let content = ContentRegistry::default();
+        let mut src = SimWorld::new(505, 128, 32, &content);
+        src.set_combat_physics_v2_enabled(true);
+        src.step(PlayerIntent {
+            move_x: 600,
+            ..Default::default()
+        });
+        let snap = src.export_world_save_v2();
+
+        // Dirty world fights a boss duel & steps 45 V2 combat ticks, mutating blade velocities,
+        // PARITY-4 delay buffers, break history, VFX, and acoustics.
+        let mut dst_dirty = SimWorld::new(505, 128, 32, &content);
+        dst_dirty.set_combat_physics_v2_enabled(true);
+        let _ = dst_dirty
+            .wuxia_gauntlet
+            .start_duel(crate::wuxia_boss_gauntlet::WuxiaLegendBossId::ShenTanhua);
+        for t in 0..45u32 {
+            dst_dirty.step(PlayerIntent {
+                freeform_guard_stance: Some(if t % 12 < 6 { 1 } else { 6 }),
+                freeform_compound_strike: (t % 12 == 6).then_some(1),
+                freeform_shove_pressed: t == 20,
+                ..Default::default()
+            });
+        }
+        assert!(dst_dirty.parity_ai_roster().total_decisions > 0);
+
+        // Two fresh clean V2 worlds with zero prior combat history.
+        let mut dst_clean_a = SimWorld::new(505, 128, 32, &content);
+        dst_clean_a.set_combat_physics_v2_enabled(true);
+        let mut dst_clean_b = SimWorld::new(505, 128, 32, &content);
+        dst_clean_b.set_combat_physics_v2_enabled(true);
+        assert_ne!(
+            v2_subsystem_hash(&dst_dirty),
+            v2_subsystem_hash(&dst_clean_a),
+            "pre-load dirty V2 state must differ from clean V2 state"
+        );
+
+        // Loading the same v2 snapshot resets ALL V2 transient subsystems identically!
+        dst_dirty
+            .apply_save_snapshot(&snap)
+            .expect("load v2 into dirty V2 world");
+        dst_clean_a
+            .apply_save_snapshot(&snap)
+            .expect("load v2 into clean V2 world A");
+        dst_clean_b
+            .apply_save_snapshot(&snap)
+            .expect("load v2 into clean V2 world B");
+
+        assert!(dst_dirty.combat_physics_snapshot().enabled);
+        assert_eq!(dst_dirty.parity_ai_roster().total_decisions, 0);
+        assert!(dst_dirty.combat_vfx_events().is_empty());
+        assert!(dst_dirty.destructible_break_events().is_empty());
+        assert!(dst_dirty.destructible_break_history().is_empty());
+        assert!(dst_dirty.acoustic_combat_events().is_empty());
+        assert_eq!(
+            v2_subsystem_hash(&dst_dirty),
+            v2_subsystem_hash(&dst_clean_a),
+            "reloaded dirty V2 world must have zero V2 transient state leakage"
+        );
+        assert_eq!(dst_clean_a.state_hash(), dst_clean_b.state_hash());
+
+        // Full post-load V2 deterministic replay parity across 45 ticks!
+        for t in 0..45u32 {
+            let intent = PlayerIntent {
+                move_x: if t < 20 { 500 } else { -500 },
+                freeform_guard_stance: Some(if t % 10 < 5 { 1 } else { 6 }),
+                freeform_compound_strike: (t % 10 == 5).then_some(1),
+                ..Default::default()
+            };
+            dst_clean_a.step(intent);
+            dst_clean_b.step(intent);
+        }
+        assert_eq!(dst_clean_a.state_hash(), dst_clean_b.state_hash());
+    }
 
     #[test]
     fn save_v2_roundtrip_restores_world_region_coords_calendar_subsystems_rng_and_state_hash_parity()

@@ -864,7 +864,7 @@ fn spawn_chunk_entity(
                 let brot = Quat::from_rotation_y(-br.yaw_rad);
                 root.spawn((
                     Transform::from_xyz(bx, by, bz).with_rotation(brot),
-                    Visibility::Visible,
+                    Visibility::Inherited,
                 ))
                 .with_children(|b| {
                     // Main flagstone bridge roadway deck & cambered stone arch voussoir girder
@@ -939,7 +939,7 @@ fn spawn_chunk_entity(
                             Transform::from_xyz(lx, ly, lz)
                                 .with_rotation(rot)
                                 .with_scale(Vec3::splat(s.scale)),
-                            Visibility::Visible,
+                            Visibility::Inherited,
                         ))
                         .with_children(|b| {
                             // Stone foundation plinth extending underground so slopes never float
@@ -991,7 +991,7 @@ fn spawn_chunk_entity(
                             Transform::from_xyz(lx, ly, lz)
                                 .with_rotation(rot)
                                 .with_scale(Vec3::splat(s.scale)),
-                            Visibility::Visible,
+                            Visibility::Inherited,
                         ))
                         .with_children(|t| {
                             t.spawn((
@@ -1056,7 +1056,7 @@ fn spawn_chunk_entity(
                             Transform::from_xyz(lx, ly, lz)
                                 .with_rotation(rot)
                                 .with_scale(Vec3::splat(s.scale)),
-                            Visibility::Visible,
+                            Visibility::Inherited,
                         ))
                         .with_children(|tm| {
                             tm.spawn((
@@ -1083,7 +1083,7 @@ fn spawn_chunk_entity(
                             Transform::from_xyz(lx, ly, lz)
                                 .with_rotation(rot)
                                 .with_scale(Vec3::splat(s.scale)),
-                            Visibility::Visible,
+                            Visibility::Inherited,
                         ))
                         .with_children(|w| {
                             w.spawn((
@@ -1113,7 +1113,7 @@ fn spawn_chunk_entity(
                     ChunkStructureKind::StoneMilestone => {
                         root.spawn((
                             Transform::from_xyz(lx, ly, lz).with_rotation(rot),
-                            Visibility::Visible,
+                            Visibility::Inherited,
                         ))
                         .with_children(|m| {
                             m.spawn((

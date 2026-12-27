@@ -34,6 +34,7 @@ use bevy::{
     anti_alias::{
         contrast_adaptive_sharpening::ContrastAdaptiveSharpening,
         smaa::{Smaa, SmaaPreset},
+        taa::TemporalAntiAliasing,
     },
     app::ScheduleRunnerPlugin,
     audio::AudioPlugin,
@@ -61,7 +62,10 @@ use bevy::{
 };
 use combat_physics::CombatPhysicsPlugin;
 use gpu_pbd_compute::GpuPbdComputePlugin;
-use jianghu_capture::{CaptureStepDelta, OffscreenCapture, verify_adapter};
+use jianghu_capture::{
+    CapturePipelineState, CaptureStepDelta, FastProbePlan, OffscreenCapture, ReadbackJob,
+    verify_adapter,
+};
 use jianghu_core::user_options::GpuPbdTier;
 use poc_anim::PocAnimPlugin;
 use poc_cloth_ogc::PocClothOgcPlugin;
@@ -92,6 +96,7 @@ struct PocLaunchConfig {
     bench_scenario: Option<PocScenario>,
     bench_out: Option<PathBuf>,
     record_mp4: Option<PathBuf>,
+    qa_probe_fast: bool,
     record_fps: u32,
     width: u32,
     height: u32,
@@ -119,6 +124,7 @@ impl PocLaunchConfig {
             bench_scenario: None,
             bench_out: None,
             record_mp4: None,
+            qa_probe_fast: false,
             record_fps: 60,
             width: 1280,
             height: 720,
@@ -170,6 +176,9 @@ impl PocLaunchConfig {
                         cfg.record_mp4 = Some(PathBuf::from(v));
                     }
                 }
+                "--qa-probe-fast" => {
+                    cfg.qa_probe_fast = true;
+                }
                 "--record-fps" => {
                     if let Some(v) = args.next().and_then(|s| s.parse::<u32>().ok()) {
                         cfg.record_fps = v.clamp(15, 60);
@@ -208,7 +217,7 @@ impl PocLaunchConfig {
     }
 
     fn offscreen(&self) -> bool {
-        self.record_mp4.is_some()
+        self.record_mp4.is_some() || self.qa_probe_fast
     }
 }
 
@@ -500,9 +509,14 @@ fn main() -> AppExit {
             PostUpdate,
             (
                 jianghu_capture::sync_animation_time.before(bevy::app::AnimationSystems),
+                prepare_poc_capture_camera
+                    .before(bevy::camera::CameraUpdateSystems)
+                    .before(bevy::render::camera::camera_system)
+                    .before(bevy::camera::visibility::VisibilitySystems::CheckVisibility),
                 (record_poc_track_frame, request_poc_capture_frame)
                     .chain()
-                    .after(bevy::transform::TransformSystems::Propagate),
+                    .after(bevy::transform::TransformSystems::Propagate)
+                    .after(bevy::camera::visibility::VisibilitySystems::CheckVisibility),
             ),
         );
     }
@@ -531,7 +545,38 @@ fn setup_poc_camera_and_lighting(
         );
     }
 
-    let render_target = if let Some(mp4) = &cfg.record_mp4 {
+    let render_target = if cfg.qa_probe_fast {
+        let mut cap = OffscreenCapture::start_fast_probe(
+            &mut images,
+            cfg.frames_dir.clone(),
+            cfg.width,
+            cfg.height,
+            cfg.record_fps,
+            POC_R0_TOTAL_FRAMES,
+            PocAudioSynth::new(),
+        )
+        .expect("initialize jianghu_poc --qa-probe-fast capture");
+        cap.warmup_frames = 48;
+        let handle = cap.target.clone();
+        let poc_keyframes: Vec<u32> = (0..POC_R0_TOTAL_FRAMES)
+            .filter(|&f| {
+                keyframe_stem_for_frame(f).is_some() || burst_relpath_for_frame(f).is_some()
+            })
+            .collect();
+        let plan = FastProbePlan::build(POC_R0_TOTAL_FRAMES, &poc_keyframes, &cfg.frames_dir);
+        let pipe = CapturePipelineState::new_fast_probe(
+            &mut images,
+            handle.clone(),
+            cfg.width,
+            cfg.height,
+            &cfg.frames_dir,
+            plan,
+        )
+        .expect("initialize jianghu_poc --qa-probe-fast pipeline");
+        commands.insert_resource(cap);
+        commands.insert_resource(pipe);
+        RenderTarget::Image(handle.into())
+    } else if let Some(mp4) = &cfg.record_mp4 {
         let mut cap = OffscreenCapture::start(
             &mut images,
             mp4.clone(),
@@ -545,7 +590,15 @@ fn setup_poc_camera_and_lighting(
         .expect("initialize jianghu_poc offscreen capture");
         cap.warmup_frames = 48;
         let handle = cap.target.clone();
+        let pipe = CapturePipelineState::new_mp4(
+            &mut images,
+            handle.clone(),
+            cfg.width,
+            cfg.height,
+            &cfg.frames_dir,
+        );
         commands.insert_resource(cap);
+        commands.insert_resource(pipe);
         RenderTarget::Image(handle.into())
     } else {
         RenderTarget::default()
@@ -835,24 +888,32 @@ fn spawn_minimal_hud(mut commands: Commands) {
 
 fn step_poc_capture_gate(
     mut cap: Option<ResMut<PocOffscreenCapture>>,
+    mut pipe_opt: Option<ResMut<CapturePipelineState>>,
     mut step: ResMut<PocStepControl>,
     mut cap_delta: ResMut<CaptureStepDelta>,
     mut clock: ResMut<PocFrameClock>,
 ) {
     if let Some(ref mut c) = cap {
-        if c.in_flight.is_some()
-            || c.finished
-            || !c.scene_ready
-            || c.waiting_for_view()
-            || c.warmup_frames > 0
-        {
+        let can_step = match pipe_opt.as_deref() {
+            Some(pipe) => pipe.can_step_sim(c),
+            None => {
+                c.in_flight.is_none()
+                    && !c.finished
+                    && c.scene_ready
+                    && !c.waiting_for_view()
+                    && c.warmup_frames == 0
+            }
+        };
+        if !can_step {
             step.advance_sim = false;
             step.step_seconds = 0.0;
             cap_delta.seconds = 0.0;
             return;
         }
         clock.frame_work_start = Instant::now();
-        let frame = c.captured_frames;
+        let frame = pipe_opt
+            .as_deref()
+            .map_or(c.captured_frames, CapturePipelineState::next_sim_frame);
         let dt = 1.0 / c.fps.max(1) as f32;
         step.advance_sim = true;
         step.step_seconds = dt;
@@ -860,6 +921,9 @@ fn step_poc_capture_gate(
         c.pending_keyframe =
             keyframe_stem_for_frame(frame).map(|stem| (format!("{stem}.png"), frame));
         c.pending_burst_frame = burst_relpath_for_frame(frame).map(|rel| (rel.to_owned(), frame));
+        if let Some(ref mut pipe) = pipe_opt {
+            pipe.mark_frame_stepped(frame);
+        }
     } else {
         clock.frame_work_start = Instant::now();
         let dt = 1.0 / 60.0;
@@ -1160,6 +1224,7 @@ fn record_poc_track_frame(
     anim_tel: Res<PocAnimTelemetry>,
     clock: Res<PocFrameClock>,
     mut cap: Option<ResMut<PocOffscreenCapture>>,
+    pipe_opt: Option<Res<CapturePipelineState>>,
     cam_q: Query<(&Camera, &GlobalTransform), With<PocMainCamera>>,
     mut recorder: Option<ResMut<PocTrackRecorder>>,
     mut exit: MessageWriter<AppExit>,
@@ -1170,7 +1235,11 @@ fn record_poc_track_frame(
     if !step.advance_sim || cap.as_ref().is_some_and(|c| c.finished) {
         return;
     }
-    let frame = cap.as_ref().map_or(0, |c| c.captured_frames);
+    let frame = match (pipe_opt.as_deref(), cap.as_deref()) {
+        (Some(pipe), Some(c)) => pipe.last_stepped_frame(c),
+        (None, Some(c)) => c.captured_frames,
+        _ => 0,
+    };
     let fps = cap.as_ref().map_or(60, |c| c.fps);
     let width = cfg.width;
     let height = cfg.height;
@@ -1206,59 +1275,92 @@ fn record_poc_track_frame(
     }
 }
 
+#[allow(clippy::type_complexity)]
+fn prepare_poc_capture_camera(
+    cameras: Query<
+        (
+            &mut Camera,
+            &mut RenderTarget,
+            &Projection,
+            Option<&mut TemporalAntiAliasing>,
+        ),
+        With<PocMainCamera>,
+    >,
+    cap: ResMut<PocOffscreenCapture>,
+    pipe_opt: Option<ResMut<CapturePipelineState>>,
+) {
+    jianghu_capture::prepare_capture_camera_for(cameras, cap, pipe_opt);
+}
+
+#[allow(clippy::too_many_arguments)]
 fn request_poc_capture_frame(
     mut commands: Commands,
+    cameras: Query<&Projection, With<PocMainCamera>>,
     mut cap: ResMut<PocOffscreenCapture>,
+    mut pipe_opt: Option<ResMut<CapturePipelineState>>,
+    mut track_opt: Option<ResMut<PocTrackRecorder>>,
     arena_assets: Option<Res<PocArenaAssets>>,
     asset_server: Res<AssetServer>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    if cap.finished {
-        return;
+    let critical_assets_ready = arena_assets
+        .as_deref()
+        .is_none_or(|assets| assets.all_loaded(&asset_server));
+    let camera_perspective = cameras
+        .single()
+        .ok()
+        .map(|p| matches!(p, Projection::Perspective(_)));
+    let (readback_req, exit_code) = jianghu_capture::submit_capture_tick(
+        &mut cap,
+        pipe_opt.as_deref_mut(),
+        critical_assets_ready,
+        camera_perspective,
+        |frames| {
+            if let Some(tr) = track_opt.as_deref_mut() {
+                tr.finish_capture(frames)
+            } else {
+                Ok(())
+            }
+        },
+    );
+    if let Some((target, job)) = readback_req {
+        commands
+            .spawn((ReadbackOnce::texture(target), job))
+            .observe(on_poc_readback_complete);
     }
-    if let Err(error) = cap.check_frame_deadlines() {
-        exit.write(cap.abort(&error));
-        return;
+    if let Some(code) = exit_code {
+        exit.write(code);
     }
-    if cap.in_flight.is_some() {
-        return;
-    }
-    if !cap.scene_ready {
-        if let Some(assets) = arena_assets.as_deref()
-            && !assets.all_loaded(&asset_server)
-        {
-            return;
-        }
-        if !cap.drain_startup_warmup() {
-            return;
-        }
-    }
-    cap.in_flight = Some(Instant::now());
-    commands
-        .spawn(ReadbackOnce::texture(cap.target.clone()))
-        .observe(on_poc_readback_complete);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn on_poc_readback_complete(
     mut event: On<ReadbackComplete>,
+    jobs: Query<&ReadbackJob>,
     mut cap: ResMut<PocOffscreenCapture>,
-    mut track: ResMut<PocTrackRecorder>,
+    mut pipe_opt: Option<ResMut<CapturePipelineState>>,
+    mut track_opt: Option<ResMut<PocTrackRecorder>>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
 ) {
+    let job = jobs.get(event.entity).cloned().ok();
     commands.entity(event.entity).try_despawn();
-    if cap.finished {
-        return;
-    }
-    match cap.accept(std::mem::take(&mut event.data), |frames| {
-        track.finish_capture(frames)
-    }) {
-        Err(err) => {
-            exit.write(cap.abort(&err));
-        }
-        Ok(()) if cap.finished => {
-            exit.write(AppExit::Success);
-        }
-        Ok(()) => {}
+    let data = std::mem::take(&mut event.data);
+    if let Some(code) = jianghu_capture::handle_readback_complete(
+        data,
+        job,
+        &mut cap,
+        pipe_opt.as_deref_mut(),
+        |frames, require_track| {
+            if let Some(tr) = track_opt.as_deref_mut() {
+                tr.finish_capture(frames)
+            } else if require_track {
+                Err("missing PocTrackRecorder for single-slot accept".into())
+            } else {
+                Ok(())
+            }
+        },
+    ) {
+        exit.write(code);
     }
 }

@@ -1,14 +1,20 @@
-// M62 / M64 Real-Time Macro Ground Aging + Bimodal Patchy Rain Puddles & Animated Raindrop Ripples
-// Adapted from `survival-lab-audit` Report 48 (Layer 3 & §5.1) and upgraded in M64 with permanent
-// world-space surface weathering (dry OR wet!) so wide Northern Song flagstones (`青石板`),
-// temple courtyards, bridges, and harbor piers NEVER look sterile, immaculate, or UV-tiled:
+// M62 / M64 / Wave U4 (`LWR-03`) Real-Time Macro Ground Aging + Deferred SSR-Ready Rain Puddles
+// Adapted from `survival-lab-audit` Report 48 (Layer 3 & §5.1) + `living-worlds-research` (`LWR-03`):
 //   * Always-on macro mineral staining (8–18 m FBM), road-dust/silt packed into mortar crevices,
 //     damp olive-moss/lichen creep, and pedestrian-polished wear lanes (`roughness` contrast)
-//   * Live weather bimodal patchy rain puddles (~28% mirror `roughness -> 0.022`, ~72% damp stone)
-//     with concentric animated raindrop ripples and warm Song lantern Fresnel reflection!
+//   * Live weather bimodal patchy rain puddles (~28% Deferred SSR mirror `roughness -> 0.018`,
+//     ~72% damp rough stone crowns) with concentric animated raindrop ripples (strictly guarded
+//     out of `PREPASS_PIPELINE` so Deferred GBuffer / SSR stay 100% temporally rock-solid!).
+import bevy_pbr::render::pbr_fragment::pbr_input_from_standard_material;
+
+@if(PREPASS_PIPELINE)
+import bevy_pbr::{
+    prepass::io::{FragmentOutput, VertexOutput},
+    deferred::functions::deferred_output,
+};
+@else
 import bevy_pbr::render::{
     forward_io::{FragmentOutput, VertexOutput},
-    pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 };
 
@@ -79,9 +85,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var pbr = pbr_input_from_standard_material(in, is_front);
 
     let wetness = clamp(wet_cfg.weather_params.x, 0.0, 1.0);
-    let rain_rate = clamp(wet_cfg.weather_params.y, 0.0, 1.0);
-    let t_sec = wet_cfg.weather_params.z;
-    let night_glow = clamp(wet_cfg.weather_params.w, 0.0, 1.0);
     let p_scale = max(wet_cfg.puddle_tint.w, 0.25);
 
     let wp = in.world_position.xz;
@@ -117,40 +120,52 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         0.96,
     );
 
-    // --- M62 Report-48 Live Bimodal Patchy Rain Puddles & Animated Raindrop Ripples ---
+    // --- M62 / Wave U4 (`LWR-03`) Deferred SSR-Ready Bimodal Rain Puddles (`0.018` roughness) ---
     if wetness > 0.01 {
         let macro_basin = fbm3(wp * (0.14 * p_scale) + vec2(4.2, -3.1));
         let micro_basin = vnoise(wp * (0.62 * p_scale) + vec2(-9.4, 5.8));
         let puddle_field = macro_basin * 0.64 + micro_basin * 0.16 + stone_valley * 0.28 + (wetness - 0.55) * 0.34;
 
-        // Report 48 bimodal puddle mask: ~28% crisp mirror puddles, ~72% damp rough stone crowns
+        // Report 48 / LWR-03 bimodal puddle mask: ~28% Deferred SSR mirror puddles (`0.018`), ~72% damp stone crowns
         let puddle = smoothstep(0.56, 0.72, puddle_field) * smoothstep(0.18, 0.55, wetness) * up_facing;
         let damp = wetness * up_facing;
 
-        // 1. Porous darkening: damp stone darkens 0.74x, submerged puddle absorbs water down to 0.44x
+        // 1. Porous darkening: damp stone darkens 0.76x, submerged puddle absorbs water down to 0.44x
         let damp_darken = mix(1.0, 0.76, damp * 0.85);
         let puddle_darken = mix(damp_darken, 0.44, puddle);
         pbr.material.base_color = vec4(pbr.material.base_color.rgb * puddle_darken, pbr.material.base_color.a);
 
-        // 2. Bimodal roughness: damp stone stays tactile (0.32..0.72), puddles snap to crisp mirror (0.022)
+        // 2. Bimodal roughness: damp stone stays tactile (0.28..0.64), puddles snap to crisp SSR mirror (`0.018`)
         let base_r = pbr.material.perceptual_roughness;
         let damp_r = mix(base_r, clamp(base_r * 0.58, 0.28, 0.64), damp);
-        pbr.material.perceptual_roughness = mix(damp_r, 0.022, puddle);
+        pbr.material.perceptual_roughness = mix(damp_r, 0.018, puddle);
 
-        // 3. Water meniscus specular reflectance + flattened normal + active raindrop ripples!
-        pbr.material.reflectance = mix(pbr.material.reflectance, vec3<f32>(0.96), puddle);
+        // 3. Water meniscus specular reflectance + flattened normal (guard animated ripples & time out of `PREPASS_PIPELINE`!)
+        pbr.material.reflectance = mix(pbr.material.reflectance, vec3<f32>(0.98), puddle);
+@if(!PREPASS_PIPELINE) {
+        let rain_rate = clamp(wet_cfg.weather_params.y, 0.0, 1.0);
+        let t_sec = wet_cfg.weather_params.z;
+        let night_glow = clamp(wet_cfg.weather_params.w, 0.0, 1.0);
         let ripple = rain_ripple_normal(wp, t_sec) * rain_rate * puddle;
         let meniscus_n = normalize(vec3<f32>(ripple.x, 1.0, ripple.y));
         pbr.N = normalize(mix(pbr.N, meniscus_n, puddle * 0.94));
 
-        // 4. Subtle grazing sky / warm Song lantern Fresnel reflection sheen inside puddles
+        // 4. Grazing sky / warm Song lantern Fresnel mirror sheen inside puddles
         let ndotv = clamp(dot(pbr.N, normalize(pbr.V)), 0.0, 1.0);
-        let fresnel = pow(1.0 - ndotv, 4.0);
+        let fresnel = pow(max(1.0 - ndotv, 1e-4), 4.0);
         let glint_rgb = wet_cfg.puddle_tint.rgb * (0.28 + night_glow * 0.85);
-        pbr.material.emissive += vec4(glint_rgb * fresnel * puddle * 0.36, 0.0);
+        pbr.material.emissive += vec4(glint_rgb * fresnel * puddle * 0.34, 0.0);
+} @else {
+        // Deferred GBuffer / Prepass writes temporally rock-solid mirror meniscus normal (`0.018` SSR ready, zero time flicker)
+        pbr.N = normalize(mix(pbr.N, vec3<f32>(0.0, 1.0, 0.0), puddle * 0.94));
+}
     }
 
+@if(PREPASS_PIPELINE) {
+    return deferred_output(in, pbr);
+} @else {
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(pbr, apply_pbr_lighting(pbr));
     return out;
+}
 }

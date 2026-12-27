@@ -463,14 +463,57 @@ impl QingheLawnExclusions {
         false
     }
 
+    /// Returns `true` for every hard paved street, brick alley (`百工坊巷`), stone courtyard,
+    /// wooden plank/bridge deck, tile floor, gravel garden, or packed footpath slab.
+    #[inline]
+    pub fn is_hard_paved_floor(style: jianghu_world::FloorStyle) -> bool {
+        use jianghu_world::FloorStyle;
+        matches!(
+            style,
+            FloorStyle::FlagstoneStreet
+                | FloorStyle::CourtyardStone
+                | FloorStyle::ClaySettsLane
+                | FloorStyle::WarmPinePlank
+                | FloorStyle::OakParlorPlank
+                | FloorStyle::CeladonParlorTile
+                | FloorStyle::ConstableSlate
+                | FloorStyle::ForgeBrick
+                | FloorStyle::BridgeStone
+                | FloorStyle::BridgeTimber
+                | FloorStyle::GravelGarden
+                | FloorStyle::RiverApron
+                | FloorStyle::DirtTrail
+                | FloorStyle::FortressAshlar
+                | FloorStyle::QuarryHallStone
+                | FloorStyle::ImperialParquet
+                | FloorStyle::JadeMarbleDais
+                | FloorStyle::MossyPlazaFlagstone
+        )
+    }
+
+    #[inline]
+    fn on_hard_paved_slab(scene: &SettlementScene, x_mm: i32, z_mm: i32, pad_mm: i32) -> bool {
+        scene.floors.iter().any(|f| {
+            f.building_id.is_none()
+                && f.floor_level == 0
+                && Self::is_hard_paved_floor(f.style)
+                && x_mm >= f.min_x - pad_mm
+                && x_mm <= f.max_x + pad_mm
+                && z_mm >= f.min_z - pad_mm
+                && z_mm <= f.max_z + pad_mm
+        })
+    }
+
     /// Strict lawn exclusion query: guarantees ZERO overlap with buildings (`+0.35 m`), walls
-    /// (`+0.25 m`), stalls (`+0.35 m`), bridges, piers, solid props, paved lanes, carriageway +
-    /// gravel shoulder (`< 5.6 m`), or water channels.
+    /// (`+0.25 m`), stalls (`+0.35 m`), bridges, piers, solid props, paved lanes/alleys (`百工坊巷`),
+    /// carriageway + gravel shoulder (`< 5.6 m`), or water channels.
     #[must_use]
     pub fn is_blocked_for_lawn(&self, scene: &SettlementScene, x_m: f32, z_m: f32) -> bool {
         let x_mm = (x_m * 1000.0).round() as i32;
         let z_mm = (z_m * 1000.0).round() as i32;
-        if scene.is_qinghe_paved_or_interior_mm(x_mm, z_mm) {
+        if scene.is_qinghe_paved_or_interior_mm(x_mm, z_mm)
+            || Self::on_hard_paved_slab(scene, x_mm, z_mm, 300)
+        {
             return true;
         }
         if self.blocked_by_road_or_water(x_m, z_m) {
@@ -494,7 +537,7 @@ impl QingheLawnExclusions {
 
     /// Validates an outboard plinth moss/sedge point (`0.22..0.48 m` outside a building footprint):
     /// must remain strictly outside every raw building footprint (+ `0.18 m` wall skin), paved
-    /// street/courtyard slab, road shoulder, water, stall, and solid prop.
+    /// street/alley/courtyard slab, road shoulder, water, stall, and solid prop.
     #[must_use]
     pub fn is_valid_plinth_skirt_point(&self, scene: &SettlementScene, x_m: f32, z_m: f32) -> bool {
         if self.blocked_by_road_or_water(x_m, z_m) {
@@ -517,24 +560,7 @@ impl QingheLawnExclusions {
         if (-18_000..=29_000).contains(&x_mm) && (4_200..=11_400).contains(&z_mm) {
             return false;
         }
-        let on_pavement = scene.floors.iter().any(|f| {
-            f.building_id.is_none()
-                && f.floor_level == 0
-                && matches!(
-                    f.style,
-                    jianghu_world::FloorStyle::FlagstoneStreet
-                        | jianghu_world::FloorStyle::ClaySettsLane
-                        | jianghu_world::FloorStyle::CourtyardStone
-                        | jianghu_world::FloorStyle::ConstableSlate
-                        | jianghu_world::FloorStyle::BridgeTimber
-                        | jianghu_world::FloorStyle::RiverApron
-                )
-                && x_mm >= f.min_x - 180
-                && x_mm <= f.max_x + 180
-                && z_mm >= f.min_z - 180
-                && z_mm <= f.max_z + 180
-        });
-        if on_pavement {
+        if Self::on_hard_paved_slab(scene, x_mm, z_mm, 220) {
             return false;
         }
         !self.solid_props.iter().any(|&(px, pz, r2)| {
@@ -543,6 +569,34 @@ impl QingheLawnExclusions {
             dx * dx + dz * dz < r2
         })
     }
+}
+
+/// True soil/garden/park beds inside Qinghe town + perimeter greenbanks (replaces the old
+/// blanket `-38..38, -24..44` wipe while honoring exact obstacle exclusions!).
+pub(crate) const QINGHE_MANICURED_ZONES: [(f32, f32, f32, f32, usize, usize, u32); 7] = [
+    // Qixia Lotus Garden interior & scholar manicured lawns
+    (6.4, 35.6, 22.8, 42.0, 260, 75, 0x120A_0001),
+    (2.2, 56.0, 21.4, 58.0, 220, 65, 0x120A_0002),
+    // Southern meadow terrace lawn (beside south post-road)
+    (-34.0, -5.8, 21.2, 48.0, 210, 60, 0x120A_0003),
+    // Huichun Apothecary medicinal herb garden
+    (21.5, 44.5, -29.0, -13.8, 120, 45, 0x120A_0004),
+    // Canal greenbank grass ribbons (north & south embankments outside stone aprons)
+    (-64.0, 64.0, 8.2, 11.4, 150, 35, 0x120A_0005),
+    (-64.0, 64.0, 19.6, 22.6, 150, 35, 0x120A_0006),
+    // West & Northeast woodland/park aprons framing Qinghe
+    (-68.0, -14.0, -44.0, 6.0, 220, 65, 0x120A_0007),
+];
+
+/// Returns `true` when world `(x_m, z_m)` falls inside one of Qinghe's curated low-mown
+/// `QINGHE_MANICURED_ZONES` so outer wild meadow carpets (`botaniq_flora.rs`) avoid double-stacking
+/// tall wild blades atop manicured courtyard lawns after retiring the legacy `-38..38` wipe.
+#[inline]
+#[must_use]
+pub fn is_inside_qinghe_manicured_zone(x_m: f32, z_m: f32) -> bool {
+    QINGHE_MANICURED_ZONES
+        .iter()
+        .any(|&(x0, x1, z0, z1, _, _, _)| x_m >= x0 && x_m <= x1 && z_m >= z0 && z_m <= z1)
 }
 
 /// Generates Qinghe Core Hub manicured curved multi-blade lawns (Qixia Lotus Garden, scholar lawns,
@@ -558,27 +612,10 @@ pub fn generate_qinghe_manicured_lawns_and_skirts(
     // Near-white warm/ivory/cool tints preserve painted gold, white & sky-blue wildflower petals.
     let flower_palette = [[1.00, 0.96, 0.88], [0.98, 0.96, 0.95], [0.92, 0.95, 1.00]];
 
-    // True soil/garden/park beds inside Qinghe town + perimeter greenbanks (replaces the old
-    // blanket `-38..38, -24..44` wipe while honoring exact obstacle exclusions!).
-    const MANICURED_ZONES: [(f32, f32, f32, f32, usize, usize, u32); 7] = [
-        // Qixia Lotus Garden interior & scholar manicured lawns
-        (6.4, 35.6, 22.8, 42.0, 260, 75, 0x120A_0001),
-        (2.2, 56.0, 21.4, 58.0, 220, 65, 0x120A_0002),
-        // Southern meadow terrace lawn (beside south post-road)
-        (-34.0, -5.8, 21.2, 48.0, 210, 60, 0x120A_0003),
-        // Huichun Apothecary medicinal herb garden
-        (21.5, 44.5, -29.0, -13.8, 120, 45, 0x120A_0004),
-        // Canal greenbank grass ribbons (north & south embankments outside stone aprons)
-        (-64.0, 64.0, 8.2, 11.4, 150, 35, 0x120A_0005),
-        (-64.0, 64.0, 19.6, 22.6, 150, 35, 0x120A_0006),
-        // West & Northeast woodland/park aprons framing Qinghe
-        (-68.0, -14.0, -44.0, 6.0, 220, 65, 0x120A_0007),
-    ];
-
     let mut grass = Vec::with_capacity(1650);
     let mut flowers = Vec::with_capacity(420);
 
-    for &(x0, x1, z0, z1, g_target, f_target, salt) in &MANICURED_ZONES {
+    for &(x0, x1, z0, z1, g_target, f_target, salt) in &QINGHE_MANICURED_ZONES {
         let mut placed = 0usize;
         for att in 0..(g_target as u32 * 5) {
             if placed >= g_target {

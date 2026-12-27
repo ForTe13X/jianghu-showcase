@@ -310,6 +310,12 @@ fn resolve_macro_civic_annex_props(
     pushed
 }
 
+/// Canonical boundary (`305 m` outside Qinghe's `±248 m` hero hub) beyond which zero hub
+/// `walls`, `props`, `buildings`, `watchtowers`, `rural_farmhouses`, `woodland_creeks`,
+/// `terrain_ramps`, or `terrain_platforms` exist — enabling a 100% bit-exact outer-continent
+/// fast path inside [`step_character_body`].
+pub const HUB_COLLIDER_BOUND_MM: i32 = 305_000;
+
 /// Single pure-integer locomotion, collision, water-guard, 3D storey/elevation, `is_indoors`,
 /// and `MOT-01` post-collision stride kernel shared across all 4 live character classes.
 pub fn step_character_body(
@@ -336,6 +342,90 @@ pub fn step_character_body(
     }
 
     let intended_xz = (body.x_mm, body.z_mm);
+
+    // Wave `U5` bit-exact outer-continent fast path (`|x| > 305 m || |z| > 305 m`):
+    // Skips scanning Qinghe's `~2,100` hub-only walls/props/buildings/ramps/platforms AND avoids
+    // a redundant second `ground_height_mm` sample when macro-city collision didn't move `(x, z)`!
+    if prev_floor == 0
+        && prev_b.is_none()
+        && body.radius_mm <= 4_000
+        && (intended_xz.0.abs() > HUB_COLLIDER_BOUND_MM
+            || intended_xz.1.abs() > HUB_COLLIDER_BOUND_MM)
+    {
+        let limit = scene.continent_half_extent_mm - body.radius_mm;
+        let mut ox = body.x_mm.clamp(-limit, limit);
+        let mut oz = body.z_mm.clamp(-limit, limit);
+        scene.resolve_continent_overland_collision(&mut ox, &mut oz, body.radius_mm);
+        let elev0 = scene.ground_height_mm(ox, oz);
+        let pre_macro_xz = (ox, oz);
+        scene.resolve_macro_interior_collision(&mut ox, &mut oz, body.radius_mm, elev0);
+        let _ = resolve_macro_civic_annex_props(
+            &mut ox,
+            &mut oz,
+            body.radius_mm,
+            intent.outer_region,
+            scene,
+        );
+        let mut water_blocked = false;
+        if intent.enforce_water_guard && (ox.abs() > 300_000 || oz.abs() > 300_000) {
+            if linan::SITE.contains(ox, oz) {
+                if linan::support(ox, oz).is_none() {
+                    let constrained = linan::constrain_step(prev_xz, (ox, oz), body.radius_mm);
+                    if linan::support(constrained.0, constrained.1).is_some() {
+                        (ox, oz) = constrained;
+                    } else {
+                        (ox, oz) = prev_xz;
+                    }
+                    water_blocked = true;
+                }
+            } else {
+                let water_margin = body.radius_mm.max(OUTER_WATER_CLEARANCE_MM);
+                for &(wx0, wx1, wz0, wz1) in &macro_city_water_boxes_mm()[1..] {
+                    if push_out_of_aabb_2d(&mut ox, &mut oz, wx0, wx1, wz0, wz1, water_margin) {
+                        water_blocked = true;
+                    }
+                }
+            }
+        }
+        // Only commit fast path if post-collision point remains strictly outside Qinghe hub bounds.
+        if ox.abs() > 290_000 || oz.abs() > 290_000 {
+            body.x_mm = ox;
+            body.z_mm = oz;
+            let (terr_y, terrain_label) = if linan::SITE.contains(ox, oz) {
+                if let Some(floor) = linan::support(ox, oz) {
+                    (floor.y_mm, Some(floor.surface.label()))
+                } else {
+                    (scene.ground_height_mm(ox, oz), None)
+                }
+            } else if (ox, oz) == pre_macro_xz {
+                (elev0, None)
+            } else {
+                (scene.ground_height_mm(ox, oz), None)
+            };
+            body.active_building = None;
+            body.floor_level = 0;
+            body.elevation_mm = terr_y;
+            body.is_indoors = scene.macro_interior_room_at(ox, oz).is_some();
+            let (actual_ds_mm, eff_speed_mm_s, wall_blocked) = body.apply_post_collision_gait(
+                prev_xz,
+                intended_xz,
+                intent.stride_phase_per_mm,
+                intent.stride_phase_max_inc,
+                intent.run_speed_threshold_mm_s,
+                intent.update_locomotion_gait,
+            );
+            return CharacterStepOutcome {
+                bumped_door: None,
+                water_blocked,
+                wall_blocked,
+                on_stair: false,
+                stair_floor_changed: false,
+                actual_ds_mm,
+                eff_speed_mm_s,
+                terrain_label,
+            };
+        }
+    }
 
     // Track whether the intended point fell into Qinghe's canal/pond off-bridge so we can report
     // `water_blocked` uniformly alongside outer macro-city water boxes and Lin'an West Lake.
@@ -1690,4 +1780,310 @@ pub fn execute_civic_action(
     }
 
     out
+}
+
+#[cfg(test)]
+mod u5_outer_fast_path_tests {
+    use super::*;
+    use jianghu_core::RngService;
+
+    #[test]
+    fn u5_qinghe_hub_colliders_stay_strictly_inside_outer_fast_path_bound() {
+        let mut rng = RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+        const MAX_HUB: i32 = 285_000;
+        for w in &scene.walls {
+            assert!(
+                w.min_x.abs() <= MAX_HUB
+                    && w.max_x.abs() <= MAX_HUB
+                    && w.min_z.abs() <= MAX_HUB
+                    && w.max_z.abs() <= MAX_HUB,
+                "wall exceeded outer fast-path bound: {w:?}"
+            );
+        }
+        for p in &scene.props {
+            assert!(
+                p.x_mm.abs() <= MAX_HUB && p.z_mm.abs() <= MAX_HUB,
+                "prop exceeded outer fast-path bound: ({}, {})",
+                p.x_mm,
+                p.z_mm
+            );
+        }
+        for b in &scene.buildings {
+            assert!(
+                b.min_x.abs() <= MAX_HUB
+                    && b.max_x.abs() <= MAX_HUB
+                    && b.min_z.abs() <= MAX_HUB
+                    && b.max_z.abs() <= MAX_HUB,
+                "building exceeded outer fast-path bound"
+            );
+        }
+        for r in &scene.terrain_ramps {
+            assert!(
+                r.min_x.abs() <= MAX_HUB
+                    && r.max_x.abs() <= MAX_HUB
+                    && r.min_z.abs() <= MAX_HUB
+                    && r.max_z.abs() <= MAX_HUB
+            );
+        }
+        for pl in &scene.terrain_platforms {
+            assert!(
+                pl.min_x.abs() <= MAX_HUB
+                    && pl.max_x.abs() <= MAX_HUB
+                    && pl.min_z.abs() <= MAX_HUB
+                    && pl.max_z.abs() <= MAX_HUB
+            );
+        }
+        for wt in &scene.watchtowers {
+            assert!(wt.x_mm.abs() <= MAX_HUB && wt.z_mm.abs() <= MAX_HUB);
+        }
+        for fh in &scene.rural_farmhouses {
+            assert!(fh.x_mm.abs() <= MAX_HUB && fh.z_mm.abs() <= MAX_HUB);
+        }
+        for ck in &scene.woodland_creeks {
+            assert!(
+                ck.min_x.abs() <= MAX_HUB
+                    && ck.max_x.abs() <= MAX_HUB
+                    && ck.min_z.abs() <= MAX_HUB
+                    && ck.max_z.abs() <= MAX_HUB
+            );
+        }
+    }
+
+    fn step_character_body_full_ref(
+        body: &mut CharacterBody,
+        intent: CharacterMoveIntent,
+        scene: &SettlementScene,
+        prev_xz: (i32, i32),
+    ) -> CharacterStepOutcome {
+        let prev_b = body.active_building;
+        let prev_floor = body.floor_level;
+        let prev_elev = body.elevation_mm;
+
+        if let Some(target_yaw) = intent.target_yaw_u16
+            && intent.turn_cap_u16 > 0
+        {
+            body.yaw_u16 = turn_towards_u16(body.yaw_u16, target_yaw, intent.turn_cap_u16);
+        }
+        if !intent.position_pre_integrated {
+            body.vx_mm = intent.desire_vx_mm;
+            body.vz_mm = intent.desire_vz_mm;
+            body.x_mm = prev_xz.0 + ((body.vx_mm * DT_60HZ_Q16) >> 16);
+            body.z_mm = prev_xz.1 + ((body.vz_mm * DT_60HZ_Q16) >> 16);
+        }
+        let intended_xz = (body.x_mm, body.z_mm);
+        let intended_in_qinghe_water = if intent.enforce_water_guard
+            && prev_floor == 0
+            && intended_xz.0.abs() <= SettlementScene::CANAL_HALF_LENGTH_MM
+            && intended_xz.1 > scene.canal_min_z - body.radius_mm
+            && intended_xz.1 < scene.canal_max_z + body.radius_mm
+        {
+            let on_bridge = scene.bridges.iter().any(|b| {
+                intended_xz.0 >= b.min_x + body.radius_mm
+                    && intended_xz.0 <= b.max_x - body.radius_mm
+            });
+            let on_pier = scene.piers.iter().any(|p| {
+                intended_xz.0 >= p.min_x + body.radius_mm
+                    && intended_xz.0 <= p.max_x - body.radius_mm
+                    && intended_xz.1 >= p.min_z - body.radius_mm
+                    && intended_xz.1 <= p.max_z - body.radius_mm
+            });
+            !on_bridge && !on_pier
+        } else {
+            false
+        };
+        let bumped_door = scene.resolve_circle_collision_at_floor(
+            &mut body.x_mm,
+            &mut body.z_mm,
+            body.radius_mm,
+            intent.allow_smooth_door,
+            prev_floor,
+            prev_b,
+        );
+        if prev_floor > 0 && prev_b.is_none() {
+            scene.resolve_macro_interior_collision(
+                &mut body.x_mm,
+                &mut body.z_mm,
+                body.radius_mm,
+                prev_elev,
+            );
+        }
+        if prev_floor == 0 {
+            let _ = resolve_macro_civic_annex_props(
+                &mut body.x_mm,
+                &mut body.z_mm,
+                body.radius_mm,
+                intent.outer_region,
+                scene,
+            );
+        }
+        if intent.enforce_building_exclusion {
+            for b in &scene.buildings {
+                if body.x_mm >= b.min_x - body.radius_mm
+                    && body.x_mm <= b.max_x + body.radius_mm
+                    && body.z_mm >= b.min_z - body.radius_mm
+                    && body.z_mm <= b.max_z + body.radius_mm
+                {
+                    let _ = push_out_of_aabb_2d(
+                        &mut body.x_mm,
+                        &mut body.z_mm,
+                        b.min_x,
+                        b.max_x,
+                        b.min_z,
+                        b.max_z,
+                        body.radius_mm,
+                    );
+                }
+            }
+        }
+        let mut water_blocked = intended_in_qinghe_water && (body.x_mm, body.z_mm) != intended_xz;
+        if intent.enforce_water_guard
+            && prev_floor == 0
+            && (body.x_mm.abs() > 300_000 || body.z_mm.abs() > 300_000)
+        {
+            if linan::SITE.contains(body.x_mm, body.z_mm) {
+                if linan::support(body.x_mm, body.z_mm).is_none() {
+                    let constrained =
+                        linan::constrain_step(prev_xz, (body.x_mm, body.z_mm), body.radius_mm);
+                    if linan::support(constrained.0, constrained.1).is_some() {
+                        (body.x_mm, body.z_mm) = constrained;
+                    } else {
+                        (body.x_mm, body.z_mm) = prev_xz;
+                    }
+                    water_blocked = true;
+                }
+            } else {
+                let water_margin = body.radius_mm.max(OUTER_WATER_CLEARANCE_MM);
+                for &(wx0, wx1, wz0, wz1) in &macro_city_water_boxes_mm()[1..] {
+                    if push_out_of_aabb_2d(
+                        &mut body.x_mm,
+                        &mut body.z_mm,
+                        wx0,
+                        wx1,
+                        wz0,
+                        wz1,
+                        water_margin,
+                    ) {
+                        water_blocked = true;
+                    }
+                }
+            }
+        }
+        let (terr_y, terrain_label) =
+            scene.terrain_height_at(body.x_mm, body.z_mm, prev_elev.max(body.elevation_mm));
+        let cur_b = scene
+            .building_containing(body.x_mm, body.z_mm)
+            .map(|b| b.id);
+        body.active_building = cur_b;
+        let mut on_stair = false;
+        let mut stair_floor_changed = false;
+        if let Some(bid) = cur_b {
+            let start_floor = if prev_b == Some(bid) { prev_floor } else { 0 };
+            let (new_floor, stair_elev_mm, st_flag) =
+                scene.sample_stair_and_elevation(Some(bid), body.x_mm, body.z_mm, start_floor);
+            on_stair = st_flag;
+            stair_floor_changed = new_floor != prev_floor;
+            body.floor_level = new_floor;
+            body.elevation_mm = if new_floor > 0 || st_flag {
+                stair_elev_mm
+            } else {
+                scene.building_base_y_mm(bid).max(terr_y)
+            };
+        } else {
+            body.floor_level = 0;
+            body.elevation_mm = terr_y;
+        }
+        body.is_indoors = body.active_building.is_some()
+            || scene.macro_interior_room_at(body.x_mm, body.z_mm).is_some();
+        let (actual_ds_mm, eff_speed_mm_s, wall_blocked) = body.apply_post_collision_gait(
+            prev_xz,
+            intended_xz,
+            intent.stride_phase_per_mm,
+            intent.stride_phase_max_inc,
+            intent.run_speed_threshold_mm_s,
+            intent.update_locomotion_gait,
+        );
+        CharacterStepOutcome {
+            bumped_door,
+            water_blocked,
+            wall_blocked,
+            on_stair,
+            stair_floor_changed,
+            actual_ds_mm,
+            eff_speed_mm_s,
+            terrain_label,
+        }
+    }
+
+    #[test]
+    fn u5_outer_fast_path_matches_full_step_across_outer_cities_and_boundary() {
+        let mut rng = RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+        let mut probes: Vec<(i32, i32, Option<WorldRegionId>)> = Vec::new();
+        for m in &scene.macro_interiors {
+            for dx in [-18_000, -4_000, 0, 4_000, 18_000] {
+                for dz in [-18_000, -4_000, 0, 4_000, 18_000] {
+                    probes.push((m.anchor_x_mm + dx, m.anchor_z_mm + dz, Some(m.region)));
+                }
+            }
+        }
+        for a in &scene.macro_civic_annexes {
+            probes.push((a.entry_x_mm, a.entry_z_mm, Some(a.region)));
+            probes.push((a.center_x_mm, a.center_z_mm, Some(a.region)));
+        }
+        for &(wx0, wx1, wz0, wz1) in macro_city_water_boxes_mm() {
+            probes.push(((wx0 + wx1) / 2, (wz0 + wz1) / 2, None));
+            probes.push((wx0 - 200, (wz0 + wz1) / 2, None));
+        }
+        for d in [285_000, 295_000, 305_001, 315_000, 350_000] {
+            probes.push((d, 0, None));
+            probes.push((-d, 15_000, None));
+            probes.push((0, d, None));
+            probes.push((15_000, -d, None));
+        }
+
+        for &(px, pz, reg) in &probes {
+            let base = CharacterBody {
+                x_mm: px + 28,
+                z_mm: pz - 19,
+                elevation_mm: scene.ground_height_mm(px, pz),
+                vx_mm: 1_680,
+                vz_mm: -1_140,
+                yaw_u16: 1_024,
+                floor_level: 0,
+                active_building: None,
+                is_indoors: false,
+                anim_state: ANIM_WALK,
+                anim_phase: 512,
+                radius_mm: 360,
+            };
+            let intent = CharacterMoveIntent {
+                desire_vx_mm: 1_680,
+                desire_vz_mm: -1_140,
+                target_yaw_u16: None,
+                turn_cap_u16: 0,
+                allow_smooth_door: true,
+                enforce_water_guard: true,
+                enforce_building_exclusion: true,
+                position_pre_integrated: true,
+                outer_region: reg,
+                stride_phase_per_mm: 46,
+                stride_phase_max_inc: 2_400,
+                update_locomotion_gait: true,
+                run_speed_threshold_mm_s: 2_800,
+            };
+            let mut b_fast = base;
+            let mut b_ref = base;
+            let o_fast = step_character_body(&mut b_fast, intent, &scene, (px, pz));
+            let o_ref = step_character_body_full_ref(&mut b_ref, intent, &scene, (px, pz));
+            assert_eq!(
+                b_fast, b_ref,
+                "outer fast-path body mismatch at ({px}, {pz}) reg={reg:?}"
+            );
+            assert_eq!(
+                o_fast, o_ref,
+                "outer fast-path outcome mismatch at ({px}, {pz}) reg={reg:?}"
+            );
+        }
+    }
 }

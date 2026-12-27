@@ -80,6 +80,17 @@
     "world_local_pos": "quat_rotate(q, vertex.position - pivot) + pivot + delta_pos",
     "world_local_normal": "quat_rotate(q, vertex.normal)"
   },
+  "dihedral_curvature_ao": {
+    "quant_mm": 0.1,
+    "range": [
+      0.6,
+      1.0
+    ],
+    "min": 0.7708,
+    "mean": 0.9736,
+    "max": 1.0,
+    "shared_edges": 648
+  },
   "piece_pivots_xyz": [
     [
       -0.50248,
@@ -268,7 +279,7 @@
     "rot_png": 4146
   },
   "sha256": {
-    "glb": "7d8ff93fdf9e91d8f6a14d054055fab42a48d27a90e192c81988550933572410",
+    "glb": "60bf30443f274a23e8f4581f59c8f47a43cf1b16cec09efd8cafa6adb819b61a",
     "pos_png": "2c836ac37dc33befb0afd0dfcf9501ad940d753cc52de0ef60a18ef32c760a12",
     "rot_png": "9a8e6c069df895d1661d64f24700d1d72681d6aabc24cd28f9a812f61a551531"
   }

@@ -63,6 +63,163 @@ pub const EMEI_CLOUD_PUFF_Y_LIFT_M: f32 = 4.0;
 /// Vertical squash factor flattening spherical cloud puffs into layered Song mountain mist strata (`V6c`).
 pub const EMEI_CLOUD_PUFF_Y_FLATTEN: f32 = 0.45;
 
+/// Wave-13 (`M121`, `tour_15.png`): Lifted subtle cavern slate `ClearColor` RGB eliminating
+/// pitch-black `SHADOW_CRUSH` void around subterranean M106 cutaway chambers while preserving
+/// cool-stone underground chiaroscuro depth.
+pub const SUBTERRANEAN_CRYPT_CLEAR_RGB: [f32; 3] = [0.11, 0.14, 0.18];
+
+/// Wave-13 (`M121`, `tour_07.png` D2): Minimum horizontal clearance (m) between any rendered
+/// `SettlementScene::trees` trunk and an exterior market `StallDef` or ground-level craft/market
+/// `PropDef` (e.g., Suzhou's `(-21.0, 160.0)` crimson Song maple colliding at `0.63 m` with
+/// `PropKind::SilkLoom` at `(-21.6, 159.8)`).
+pub(crate) const SCENE_TREE_OBSTACLE_CLEARANCE_M: f32 = 1.85;
+
+#[inline]
+fn is_paved_plaza_tree_well_floor(style: FloorStyle) -> bool {
+    matches!(
+        style,
+        FloorStyle::FlagstoneStreet
+            | FloorStyle::CourtyardStone
+            | FloorStyle::ClaySettsLane
+            | FloorStyle::QuarryHallStone
+            | FloorStyle::FortressAshlar
+            | FloorStyle::MossyPlazaFlagstone
+    )
+}
+
+/// Returns `true` when world `(tx, tz)` collides with any `StallDef`, ground-level exterior
+/// craft/market `PropDef`, or `BuildingDef` inside `scene`.
+#[must_use]
+pub(crate) fn scene_tree_collides_obstacle(scene: &SettlementScene, tx: f32, tz: f32) -> bool {
+    for st in &scene.stalls {
+        let sx = m(st.x_mm);
+        let sz = m(st.z_mm);
+        let hw = m(st.half_w_mm).max(0.8) + SCENE_TREE_OBSTACLE_CLEARANCE_M;
+        let hd = m(st.half_d_mm).max(0.8) + SCENE_TREE_OBSTACLE_CLEARANCE_M;
+        if (tx - sx).abs() < hw && (tz - sz).abs() < hd {
+            return true;
+        }
+    }
+    for p in &scene.props {
+        if p.is_destroyed || p.building_id.is_some() || p.floor_level != 0 {
+            continue;
+        }
+        if matches!(p.kind, PropKind::FruitOrchardTree) {
+            continue;
+        }
+        let px = m(p.x_mm);
+        let pz = m(p.z_mm);
+        let min_r = (m(p.kind.radius_mm()).max(0.75) + 1.05).max(SCENE_TREE_OBSTACLE_CLEARANCE_M);
+        let dx = tx - px;
+        let dz = tz - pz;
+        if dx * dx + dz * dz < min_r * min_r {
+            return true;
+        }
+    }
+    // Water channel, pond, creek, bridge & pier exclusion so relocated trees never hop into water!
+    if tx.abs() <= 125.0 && tz >= m(scene.canal_min_z) - 1.0 && tz <= m(scene.canal_max_z) + 1.0 {
+        return true;
+    }
+    if tx >= m(scene.pond.min_x) - 1.0
+        && tx <= m(scene.pond.max_x) + 1.0
+        && tz >= m(scene.pond.min_z) - 1.0
+        && tz <= m(scene.pond.max_z) + 1.0
+    {
+        return true;
+    }
+    for cr in &scene.woodland_creeks {
+        if tx >= m(cr.min_x) - 1.0
+            && tx <= m(cr.max_x) + 1.0
+            && tz >= m(cr.min_z) - 1.0
+            && tz <= m(cr.max_z) + 1.0
+        {
+            return true;
+        }
+    }
+    for br in &scene.bridges {
+        if tx >= m(br.min_x) - 1.2
+            && tx <= m(br.max_x) + 1.2
+            && tz >= m(scene.canal_min_z) - 2.6
+            && tz <= m(scene.canal_max_z) + 2.6
+        {
+            return true;
+        }
+    }
+    for pr in &scene.piers {
+        if tx >= m(pr.min_x) - 1.0
+            && tx <= m(pr.max_x) + 1.0
+            && tz >= m(pr.min_z) - 1.0
+            && tz <= m(pr.max_z) + 1.0
+        {
+            return true;
+        }
+    }
+    if scene
+        .terrain_height_at((tx * 1000.0) as i32, (tz * 1000.0) as i32, 30_000)
+        .0
+        < -150
+    {
+        return true;
+    }
+    for b in &scene.buildings {
+        let pad = 1.25;
+        if tx > m(b.min_x) - pad
+            && tx < m(b.max_x) + pad
+            && tz > m(b.min_z) - pad
+            && tz < m(b.max_z) + pad
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Resolves a `SettlementScene::trees` world `(tx, tz)` placement: relocates any non-canal tree
+/// colliding with a stall, craft loom/bench (`SilkLoom`), or building onto the nearest clear spot,
+/// and reports `(resolved_x, resolved_z, needs_granite_tree_well)`.
+#[must_use]
+pub(crate) fn resolve_scene_tree_placement(
+    scene: &SettlementScene,
+    tree: &jianghu_world::TreeDef,
+) -> Option<(f32, f32, bool)> {
+    let raw_x = m(tree.x_mm);
+    let raw_z = m(tree.z_mm);
+    let is_canal_cutaway_willow =
+        tree.kind == TreeKind::Willow && raw_x.abs() <= 54.0 && (4.0..=28.0).contains(&raw_z);
+    if is_canal_cutaway_willow {
+        return Some((raw_x, raw_z, false));
+    }
+    let (tx, tz) = if !scene_tree_collides_obstacle(scene, raw_x, raw_z) {
+        (raw_x, raw_z)
+    } else {
+        let mut found = None;
+        'search: for &rad in &[3.2f32, 4.4, 5.8, 7.2] {
+            for step in 0..12u32 {
+                let ang = std::f32::consts::PI + (step as f32) * (TAU / 12.0);
+                let cx = raw_x + ang.cos() * rad;
+                let cz = raw_z + ang.sin() * rad;
+                if !scene_tree_collides_obstacle(scene, cx, cz) {
+                    found = Some((cx, cz));
+                    break 'search;
+                }
+            }
+        }
+        found?
+    };
+    let x_mm = (tx * 1000.0).round() as i32;
+    let z_mm = (tz * 1000.0).round() as i32;
+    let on_paved_plaza = scene.floors.iter().any(|f| {
+        f.building_id.is_none()
+            && f.floor_level == 0
+            && is_paved_plaza_tree_well_floor(f.style)
+            && x_mm >= f.min_x
+            && x_mm <= f.max_x
+            && z_mm >= f.min_z
+            && z_mm <= f.max_z
+    });
+    Some((tx, tz, on_paved_plaza))
+}
+
 /// Delicate translucent 3D rain streak scale (`ODY-V12`) replacing thick unlit poles.
 pub(crate) const RAIN_STREAK_SCALE: Vec3 = Vec3::new(0.0045, 0.62, 0.0045);
 /// Subtle rain streak opacity (`ODY-V12`).
@@ -4286,7 +4443,20 @@ pub fn spawn_settlement(
             }
         });
 
+    let tree_well_curb_mat =
+        tex.cinema_cliff_granite
+            .to_material(materials, Color::srgb(0.62, 0.63, 0.61), 0.84, 0.0);
+    let tree_well_coping_mat =
+        tex.limestone
+            .to_material(materials, Color::srgb(0.66, 0.65, 0.61), 0.82, 0.0);
+    let tree_well_soil_mat =
+        tex.garden_mulch
+            .to_material(materials, Color::srgb(0.24, 0.19, 0.14), 0.94, 0.0);
+
     for tree in &scene.trees {
+        let Some((tx, tz, needs_tree_well)) = resolve_scene_tree_placement(scene, tree) else {
+            continue;
+        };
         let s = tree.scale_bps as f32 / 10_000.0;
         let is_birch = tree.kind == TreeKind::Birch;
         let (slot, cmat) = match tree.kind {
@@ -4305,9 +4475,25 @@ pub fn spawn_settlement(
         let variant = ((tree.x_mm.wrapping_mul(17) ^ tree.z_mm.wrapping_mul(31)).unsigned_abs()
             as usize)
             % TREE_SILHOUETTE_VARIANTS;
-        let tx = m(tree.x_mm);
-        let tz = m(tree.z_mm);
-        let ty = m(scene.terrain_height_at(tree.x_mm, tree.z_mm, 30_000).0);
+        let base_ty = m(scene
+            .terrain_height_at((tx * 1000.0) as i32, (tz * 1000.0) as i32, 30_000)
+            .0);
+        let ty = if needs_tree_well {
+            crate::macro_streaming::macro_interior_render::spawn_standalone_granite_tree_well(
+                commands,
+                meshes,
+                tree_well_curb_mat.clone(),
+                tree_well_coping_mat.clone(),
+                tree_well_soil_mat.clone(),
+                None,
+                Vec3::new(tx, base_ty, tz),
+                1.05,
+                1.05,
+            );
+            base_ty + crate::botaniq_flora::TREE_WELL_ROOT_LIFT_M
+        } else {
+            base_ty
+        };
         let is_canal_cutaway_willow =
             tree.kind == TreeKind::Willow && tx.abs() <= 54.0 && (4.0..=28.0).contains(&tz);
         let mut root_cmd = commands.spawn((
@@ -6377,7 +6563,7 @@ pub fn spawn_settlement(
                         Mesh3d(inner_mesh),
                         MeshMaterial3d(egret_mat.clone()),
                         Transform::from_xyz(0.02, 0.02, 0.02 * side),
-                        Visibility::Visible,
+                        Visibility::Inherited,
                     ))
                     .with_children(|inner| {
                         inner.spawn((
@@ -6925,7 +7111,7 @@ pub fn sync_m3_atmosphere_and_traffic(
             &mut AtmosphereEnvironmentMapLight,
             &mut DistanceFog,
             &mut Vignette,
-            &mut DepthOfField,
+            Option<&mut DepthOfField>,
         ),
         (
             With<Camera3d>,
@@ -6960,19 +7146,42 @@ pub fn sync_m3_atmosphere_and_traffic(
             Without<CruisingBoatVis>,
             Without<HarborJunkVis>,
             Without<OverworldGroundSlab>,
+            Without<crate::tomb_render::OuterCryptSubterraneanVis>,
         ),
     >,
-    mut slab_q: Query<&mut Visibility, With<OverworldGroundSlab>>,
+    mut slab_q: Query<
+        &mut Visibility,
+        (
+            With<OverworldGroundSlab>,
+            Without<crate::tomb_render::OuterCryptSubterraneanVis>,
+        ),
+    >,
+    mut crypt_sub_q: Query<
+        &mut Visibility,
+        (
+            With<crate::tomb_render::OuterCryptSubterraneanVis>,
+            Without<OverworldGroundSlab>,
+            Without<WeatherParticleVis>,
+        ),
+    >,
 ) {
     let sim = &sim_res.0;
     let t = sim.tick as f32 / 60.0;
     let p = tod.phase.clamp(0.0, 1.0);
     let in_tomb = crate::tomb_render::is_subterranean_active(sim);
+    let in_outer_crypt = sim.outer_bosses_crypts.active_crypt_idx.is_some();
     for mut vis in &mut slab_q {
         *vis = if in_tomb {
             Visibility::Hidden
         } else {
             Visibility::Visible
+        };
+    }
+    for mut vis in &mut crypt_sub_q {
+        *vis = if in_outer_crypt {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
         };
     }
 
@@ -6986,9 +7195,13 @@ pub fn sync_m3_atmosphere_and_traffic(
         };
         let gi_sky = gi_state.active_cube.sky_ceiling_bounce();
         let gi_warm = gi_state.active_cube.warm_floor_bounce();
-        // Wave-11 (`RC-3`): Lifted subterranean cool-stone cavern bounce eliminates `54.6%` crushed
-        // blacks in M106 outer secret crypts (`tour_15/16`) while keeping vaulted chiaroscuro depth!
-        clear.0 = Color::srgb(0.058, 0.076, 0.098);
+        // Wave-13 (`M121`, `tour_15.png`): Lifted subtle cavern slate clear & fog work alongside
+        // `OuterCryptBedrockApronVis` to eliminate `SHADOW_CRUSH` & `FLAT_SURFACE` around crypts!
+        clear.0 = Color::srgb(
+            SUBTERRANEAN_CRYPT_CLEAR_RGB[0],
+            SUBTERRANEAN_CRYPT_CLEAR_RGB[1],
+            SUBTERRANEAN_CRYPT_CLEAR_RGB[2],
+        );
         ambient.color = Color::srgb(
             (theme_rgb[0] * 0.95 + gi_warm.x * 0.32 + 0.22).clamp(0.36, 0.62),
             (theme_rgb[1] * 1.12 + gi_sky.y * 0.36 + 0.26).clamp(0.42, 0.70),
@@ -7000,7 +7213,7 @@ pub fn sync_m3_atmosphere_and_traffic(
             sun.illuminance = 13_500.0;
             *stf = Transform::from_xyz(26.0, 38.0, 20.0).looking_at(Vec3::ZERO, Vec3::Y);
         }
-        if let Ok((_, mut bloom, mut exposure, mut env_ibl, mut fog, mut vig, mut dof)) =
+        if let Ok((_, mut bloom, mut exposure, mut env_ibl, mut fog, mut vig, mut dof_opt)) =
             cam_fx_q.single_mut()
         {
             exposure.ev100 = (crate::interior_gi_m87::calibrated_chiaroscuro_ev100(
@@ -7013,10 +7226,12 @@ pub fn sync_m3_atmosphere_and_traffic(
                 .max(8.20);
             env_ibl.intensity = 1.35;
             bloom.intensity = 0.16;
-            fog.color = Color::srgba(0.040, 0.058, 0.078, 1.0);
+            fog.color = Color::srgba(0.075, 0.098, 0.125, 1.0);
             fog.directional_light_color = Color::srgba(0.36, 0.70, 0.88, 0.34);
             vig.intensity = if cinema.active { 0.22 } else { 0.14 };
-            dof.aperture_f_stops = 64.0;
+            if let Some(ref mut dof) = dof_opt {
+                dof.aperture_f_stops = 64.0;
+            }
         }
         for (_, _, mut wvis) in &mut weather_q {
             *wvis = Visibility::Hidden;
@@ -7087,7 +7302,7 @@ pub fn sync_m3_atmosphere_and_traffic(
         *stf = Transform::from_translation(pos).looking_at(Vec3::ZERO, Vec3::Y);
     }
     let mut cam_pos_world: Option<Vec3> = None;
-    if let Ok((cam_tf, mut bloom, mut exposure, mut env_ibl, mut fog, mut vig, mut dof)) =
+    if let Ok((cam_tf, mut bloom, mut exposure, mut env_ibl, mut fog, mut vig, mut dof_opt)) =
         cam_fx_q.single_mut()
     {
         cam_pos_world = Some(cam_tf.translation);
@@ -7129,37 +7344,39 @@ pub fn sync_m3_atmosphere_and_traffic(
         }
         // Only a directed focus pull may enter portrait range. Let the
         // interactive view retain its previous deep focus and safety floor.
-        if cinema.active && *cam_mode == CameraMode::ArchVizPerspective {
-            let hero_p = Vec3::new(
-                m(sim.player.x_mm),
-                m(sim.player.elevation_mm) + 1.25,
-                m(sim.player.z_mm),
-            );
-            let dist = if let Some(d) = cinema.dof_focal_override {
-                d.clamp(0.65, 65.0)
+        if let Some(ref mut dof) = dof_opt {
+            if cinema.active && *cam_mode == CameraMode::ArchVizPerspective {
+                let hero_p = Vec3::new(
+                    m(sim.player.x_mm),
+                    m(sim.player.elevation_mm) + 1.25,
+                    m(sim.player.z_mm),
+                );
+                let dist = if let Some(d) = cinema.dof_focal_override {
+                    d.clamp(0.65, 65.0)
+                } else {
+                    cam_tf.translation.distance(hero_p).clamp(4., 65.)
+                };
+                dof.mode = DepthOfFieldMode::Bokeh;
+                dof.focal_distance = dist;
+                dof.aperture_f_stops = if under_blind && dist > 1.2 {
+                    2.5
+                } else if dist < 3.5 {
+                    3.2
+                } else {
+                    8.0
+                };
+                dof.max_circle_of_confusion_diameter = if under_blind {
+                    12.
+                } else if dist < 3.5 {
+                    9.0
+                } else {
+                    4.5
+                };
+                dof.max_depth = 140.0;
             } else {
-                cam_tf.translation.distance(hero_p).clamp(4., 65.)
-            };
-            dof.mode = DepthOfFieldMode::Bokeh;
-            dof.focal_distance = dist;
-            dof.aperture_f_stops = if under_blind && dist > 1.2 {
-                2.5
-            } else if dist < 3.5 {
-                3.2
-            } else {
-                8.0
-            };
-            dof.max_circle_of_confusion_diameter = if under_blind {
-                12.
-            } else if dist < 3.5 {
-                9.0
-            } else {
-                4.5
-            };
-            dof.max_depth = 140.0;
-        } else {
-            dof.aperture_f_stops = 64.0;
-            dof.max_circle_of_confusion_diameter = 0.0;
+                dof.aperture_f_stops = 64.0;
+                dof.max_circle_of_confusion_diameter = 0.0;
+            }
         }
         fog.color = Color::srgba(
             ((0.68 + sunset * 0.16 - dusk_sq * 0.60) * w_fog_tint[0]).clamp(0.04, 1.0),
@@ -10507,8 +10724,8 @@ mod tests {
         );
         assert_eq!(
             *world.get::<Visibility>(far_wall).unwrap(),
-            Visibility::Visible,
-            "sync_macro_interior_cutaway must preserve far architectural M102 hall backdrop wall"
+            Visibility::Inherited,
+            "sync_macro_interior_cutaway must preserve far architectural M102 hall backdrop wall via Visibility::Inherited"
         );
     }
 
@@ -10580,6 +10797,76 @@ mod tests {
         assert!(
             (LANTERN_FLICKER_DISTANCE_M - 58.0).abs() < 1e-4,
             "lantern flicker per-frame intensity writes must be distance-gated to 58 m"
+        );
+    }
+
+    #[test]
+    fn w13_suzhou_market_trees_clear_all_stalls_and_subterranean_clear_lifted() {
+        // 1. Subterranean crypt clear color lifted to subtle cavern slate `[0.11, 0.14, 0.18]` (`tour_15.png`)!
+        assert_eq!(SUBTERRANEAN_CRYPT_CLEAR_RGB, [0.11, 0.14, 0.18]);
+
+        // 2. Suzhou's exact `tour_07.png` crimson Song maple at `(-21.0, 160.0)` collides with
+        //    `PropKind::SilkLoom` at `(-21.6, 159.8)`; verify `resolve_scene_tree_placement`
+        //    relocates it cleanly off the loom & stalls AND seats it in a granite tree-well!
+        let mut rng = jianghu_core::RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+        assert!(
+            scene_tree_collides_obstacle(&scene, -21.0, 160.0),
+            "raw Suzhou maple (-21.0, 160.0) must be detected as colliding with SilkLoom (-21.6, 159.8)"
+        );
+        // Water channel safety guard: Grand Canal & Qixia Lotus Pond must reject tree relocation!
+        assert!(
+            scene_tree_collides_obstacle(&scene, 0.0, 15.5),
+            "Grand Canal water channel must be blocked from tree relocation"
+        );
+        assert!(
+            scene_tree_collides_obstacle(
+                &scene,
+                m((scene.pond.min_x + scene.pond.max_x) / 2),
+                m((scene.pond.min_z + scene.pond.max_z) / 2),
+            ),
+            "Qixia Lotus Pond must be blocked from tree relocation"
+        );
+        let suzhou_maple = scene
+            .trees
+            .iter()
+            .find(|t| t.x_mm == -21_000 && t.z_mm == 160_000 && t.kind == TreeKind::Maple)
+            .expect("expected Suzhou (-21, 160) crimson Song maple in SettlementScene");
+        let (rx, rz, needs_well) = resolve_scene_tree_placement(&scene, suzhou_maple)
+            .expect("Suzhou crimson maple must resolve to a clear nearby placement");
+        assert!(
+            (rx - (-21.0)).hypot(rz - 160.0) >= 2.0,
+            "Suzhou crimson maple must relocate away from SilkLoom (-21.6, 159.8), got ({rx:.2}, {rz:.2})"
+        );
+        assert!(
+            !scene_tree_collides_obstacle(&scene, rx, rz),
+            "resolved Suzhou maple ({rx:.2}, {rz:.2}) must clear all stalls, looms & buildings"
+        );
+        assert!(
+            needs_well,
+            "resolved Suzhou maple ({rx:.2}, {rz:.2}) on flagstone market plaza must receive a granite tree-well"
+        );
+
+        // 3. Verify EVERY resolved non-canal tree across the entire SettlementScene clears ALL stalls & looms!
+        let mut resolved_count = 0usize;
+        for tree in &scene.trees {
+            let Some((tx, tz, _)) = resolve_scene_tree_placement(&scene, tree) else {
+                continue;
+            };
+            resolved_count += 1;
+            let is_canal_willow =
+                tree.kind == TreeKind::Willow && tx.abs() <= 54.0 && (4.0..=28.0).contains(&tz);
+            if !is_canal_willow {
+                assert!(
+                    !scene_tree_collides_obstacle(&scene, tx, tz),
+                    "resolved {:?} at ({tx:.2}, {tz:.2}) still collided with a stall/prop/building!",
+                    tree.kind
+                );
+            }
+        }
+        assert!(
+            resolved_count >= 100,
+            "expected healthy resolved tree population (resolved={resolved_count})"
         );
     }
 }

@@ -636,12 +636,16 @@ struct TrackFrameRecord<'a> {
     cam_zoom: f32,
     cam_orbit_rad: f32,
     fps: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    frame_time_us: Option<u64>,
     active_vfx: usize,
     active_projectiles: usize,
     boss_awake: bool,
     world_map_open: bool,
     state_hash_hex: String,
     keyframe: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hero_box: Option<[f32; 4]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     animation_dt_s: Option<f32>,
     #[serde(skip_serializing_if = "slice_empty")]
@@ -669,6 +673,8 @@ pub struct LifetimeTrackRecorder {
     pub log_path: PathBuf,
     pub ecology_path: PathBuf,
     pub frames_logged: u32,
+    pub frame_time_us: Option<u64>,
+    pub hero_box: Option<[f32; 4]>,
     pub anomaly_frames: u32,
     pub teleport_jumps: u32,
     pub regions_visited: BTreeSet<&'static str>,
@@ -726,6 +732,8 @@ impl LifetimeTrackRecorder {
             log_path,
             ecology_path,
             frames_logged: 0,
+            frame_time_us: None,
+            hero_box: None,
             anomaly_frames: 0,
             teleport_jumps: 0,
             regions_visited: BTreeSet::new(),
@@ -872,12 +880,14 @@ impl LifetimeTrackRecorder {
             cam_zoom: (cam_zoom * 1000.0).round() * 0.001,
             cam_orbit_rad: (cam_orbit_rad * 1000.0).round() * 0.001,
             fps: (fps * 10.0).round() * 0.1,
+            frame_time_us: self.frame_time_us,
             active_vfx: sim.skill_fields.len(),
             active_projectiles: sim.projectiles.len(),
             boss_awake: sim.nearest_awake_boss(40_000).is_some(),
             world_map_open,
             state_hash_hex: sim.state_hash().short_hex(),
             keyframe,
+            hero_box: self.hero_box,
             animation_dt_s: self.animation_dt_s,
             regional_animation: &self.regional_animation,
             crowd: self.crowd.as_ref(),
@@ -1109,5 +1119,58 @@ mod tests {
             (-400_000, 1_750_000),
             1_500
         ));
+    }
+
+    #[test]
+    fn track_frame_serializes_explicit_hero_box_only_when_present() {
+        let scratch = std::env::temp_dir().join(format!(
+            "jianghu-track-hero-box-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&scratch);
+        fs::create_dir_all(&scratch).unwrap();
+        let log_path = scratch.join("track_log.jsonl");
+        let sim = SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+        let mut rec = LifetimeTrackRecorder::open(log_path.clone(), &Default::default()).unwrap();
+        rec.hero_box = None;
+        rec.record_frame(
+            0,
+            &sim,
+            0.21,
+            Vec3::new(0.0, 2.5, 6.0),
+            1.0,
+            0.0,
+            60.0,
+            false,
+            false,
+            Some("sota_vfx_00"),
+        )
+        .unwrap();
+        rec.hero_box = Some([912.5, 480.0, 1007.5, 598.5]);
+        rec.record_frame(
+            1,
+            &sim,
+            0.21,
+            Vec3::new(0.0, 2.5, 6.0),
+            1.0,
+            0.0,
+            60.0,
+            false,
+            false,
+            Some("sota_vfx_01"),
+        )
+        .unwrap();
+        rec.finish_capture(2).unwrap();
+        let raw = fs::read_to_string(&log_path).unwrap();
+        let lines: Vec<&str> = raw.lines().collect();
+        assert_eq!(lines.len(), 2);
+        let r0: serde_json::Value = serde_json::from_str(lines[0]).unwrap();
+        let r1: serde_json::Value = serde_json::from_str(lines[1]).unwrap();
+        assert!(r0.get("hero_box").is_none());
+        assert_eq!(
+            r1["hero_box"],
+            serde_json::json!([912.5, 480.0, 1007.5, 598.5])
+        );
+        let _ = fs::remove_dir_all(&scratch);
     }
 }

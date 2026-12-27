@@ -1,4 +1,5 @@
-//! Pure encoder, GPU readback, readiness, and deterministic clock unit tests (zero `jianghu_sim` dep).
+//! Pure encoder, GPU readback, 3-slot ring buffer, `--qa-probe-fast`, readiness, and
+//! deterministic clock unit tests (zero `jianghu_sim` dep).
 use super::*;
 use std::{
     io::Write,
@@ -285,4 +286,350 @@ fn burst_frames_and_mux_publish_cleanly_in_standalone_capture_crate() {
         );
     }
     encoder::verify_test_streams(&scratch.output(), &scratch.0.join("decode.txt"), 4);
+}
+
+#[test]
+fn avx2_rgba8_to_rgb24_matches_scalar_bit_exact_across_sizes() {
+    for pixel_count in [
+        0usize,
+        1,
+        2,
+        3,
+        7,
+        8,
+        9,
+        15,
+        16,
+        17,
+        31,
+        32,
+        33,
+        1920 * 4 + 5,
+    ] {
+        let mut src = vec![0u8; pixel_count * 4];
+        for (i, b) in src.iter_mut().enumerate() {
+            *b = ((i.wrapping_mul(73).wrapping_add(19)) & 0xFF) as u8;
+        }
+        let mut dst_simd = vec![0xAAu8; pixel_count * 3];
+        let mut dst_scalar = vec![0x55u8; pixel_count * 3];
+        pack_rgba8_to_rgb24(&src, &mut dst_simd);
+        pack_rgba8_to_rgb24_scalar(&src, &mut dst_scalar);
+        assert_eq!(
+            dst_simd, dst_scalar,
+            "AVX2 RGBA8->RGB24 mismatch at {pixel_count} pixels"
+        );
+    }
+}
+
+#[test]
+fn discover_dxc_cached_is_idempotent_and_never_returns_d_drive() {
+    let first = discover_dxc_cached().map(Path::to_path_buf);
+    let second = discover_dxc_cached().map(Path::to_path_buf);
+    assert_eq!(first, second);
+    if let Some(p) = first {
+        let s = p.to_string_lossy();
+        assert!(
+            !s.to_ascii_lowercase().starts_with("d:"),
+            "DXC discovery must never probe or return D:: {s}"
+        );
+    }
+}
+
+#[test]
+fn broadcast_2pass_neg9_dbfs_guarantees_zero_clips_and_target_ceiling() {
+    let mut l = vec![0.0_f32; 4_800];
+    let mut r = vec![0.0_f32; 4_800];
+    for (i, (sl, sr)) in l.iter_mut().zip(r.iter_mut()).enumerate() {
+        let t = i as f32 / 48_000.0;
+        *sl = (t * 440.0 * std::f32::consts::TAU).sin() * 2.4;
+        *sr = (t * 660.0 * std::f32::consts::TAU).sin() * 1.8;
+    }
+    l[100] = f32::NAN;
+    r[200] = f32::INFINITY;
+    let stats = normalize_broadcast_2pass_neg9_dbfs(&mut l, &mut r);
+    assert_eq!(stats.clipped_samples, 0);
+    assert!(
+        (stats.normalized_peak_dbfs - BROADCAST_TARGET_PEAK_DBFS).abs() <= 0.05,
+        "expected ~-9.0 dBFS, got {:.3} dBFS",
+        stats.normalized_peak_dbfs
+    );
+    assert!(
+        l.iter()
+            .chain(r.iter())
+            .all(|v| v.is_finite() && v.abs() <= BROADCAST_TARGET_PEAK_LINEAR + 1e-5)
+    );
+}
+
+#[test]
+fn w13_fast_probe_plan_marks_keyframe_settle_windows_and_burst_triples() {
+    let scratch = Scratch::new();
+    let frames_dir = scratch.0.join("frames_guoman");
+    let keyframes: Vec<u32> = (0..18).map(|i| 65 + i * 95).collect();
+    let plan = FastProbePlan::build(1_800, &keyframes, &frames_dir);
+    plan.prepare_burst_dirs(&frames_dir).unwrap();
+
+    // 1. All 18 keyframes + 3x3 burst triples require readback, preceded by 6 TAA settle frames!
+    for &kf in &keyframes {
+        assert!(
+            matches!(
+                plan.action_for(kf, false),
+                FastProbeAction::RenderAndReadback { .. }
+            ),
+            "keyframe {kf} must be readback-enabled"
+        );
+        for settle in kf.saturating_sub(FAST_PROBE_TAA_SETTLE_FRAMES)..kf {
+            assert!(
+                !matches!(plan.action_for(settle, false), FastProbeAction::SkipGpu),
+                "settle frame {settle} before keyframe {kf} must activate GPU"
+            );
+        }
+    }
+    for (seg, f0) in [
+        ("burst_start_seg", 40u32),
+        ("burst_mid_seg", 900u32),
+        ("burst_end_seg", 1740u32),
+    ] {
+        let meta_path = scratch.0.join("qa").join(seg).join("burst_meta.json");
+        assert!(meta_path.is_file(), "must create {seg}/burst_meta.json");
+        for off in 0..3 {
+            let f = f0 + off;
+            match plan.action_for(f, false) {
+                FastProbeAction::RenderAndReadback {
+                    burst_path: Some(p),
+                } => {
+                    assert!(p.ends_with(format!("frame_{f:04}.png")));
+                }
+                other => panic!("burst frame {f} must request burst readback, got {other:?}"),
+            }
+        }
+    }
+    // 2. Total GPU renders must slash ~5,460 -> <= 165 (~35x-40x fewer GPU renders)!
+    let planned_gpu = plan.planned_gpu_render_frames();
+    assert!(
+        (120..=165).contains(&planned_gpu),
+        "1,800-frame fast-probe GPU renders must stay in 120..=165 (got {planned_gpu})"
+    );
+    // 3. Dynamic keyframe override always promotes a skipped frame to RenderAndReadback.
+    assert_eq!(plan.action_for(10, false), FastProbeAction::SkipGpu);
+    assert!(matches!(
+        plan.action_for(10, true),
+        FastProbeAction::RenderAndReadback { .. }
+    ));
+    // 4. Atomic staging dir under frames/ unwraps cleanly to canonical suite root.
+    let staged = frames_dir.join(".jianghu-run-abc123");
+    assert_eq!(resolve_suite_root(&staged), scratch.0);
+}
+
+#[test]
+fn w13_capture_pipeline_pauses_camera_while_in_flight_and_resets_taa_on_wake() {
+    let scratch = Scratch::new();
+    let frames_dir = scratch.0.join("frames_guoman");
+    let mut images = Assets::<Image>::default();
+    let mut cap = OffscreenCapture::start_fast_probe(
+        &mut images,
+        frames_dir.clone(),
+        640,
+        360,
+        30,
+        12,
+        SilentWavSink,
+    )
+    .unwrap();
+    let mut pipe =
+        CapturePipelineState::new_mp4(&mut images, cap.target.clone(), 640, 360, &frames_dir);
+    let mut cam = Camera::default();
+    let mut taa = TemporalAntiAliasing { reset: false };
+
+    // 1. Pausing camera while readback is in flight sets `is_active = false` & `camera_paused = true`
+    pipe.set_camera_active(&mut cam, Some(&mut taa), false);
+    assert!(!cam.is_active && pipe.camera_paused);
+    assert!(!taa.reset);
+
+    // 2. Resuming camera flips `is_active = true` AND sets `taa.reset = true` cleanly
+    pipe.set_camera_active(&mut cam, Some(&mut taa), true);
+    assert!(cam.is_active && !pipe.camera_paused);
+    assert!(taa.reset, "waking from camera pause must reset TAA history");
+
+    // 3. 3-slot ring buffer allows 3 concurrent in-flight frames with 0 stalls, then blocks on 4th
+    cap.scene_ready = true;
+    cap.warmup_frames = 0;
+    assert!(pipe.can_step_sim(&cap));
+    let s0 = pipe.alloc_slot(Instant::now()).unwrap();
+    let s1 = pipe.alloc_slot(Instant::now()).unwrap();
+    let s2 = pipe.alloc_slot(Instant::now()).unwrap();
+    assert_ne!(s0, s1);
+    assert_ne!(s1, s2);
+    assert_eq!(pipe.in_flight_slot_count(), 3);
+    assert!(!pipe.can_step_sim(&cap));
+    pipe.clear_slot_busy_for_test(s0);
+    assert!(pipe.can_step_sim(&cap));
+
+    // 4. Host-load telemetry writes schema-compatible `playtest_telemetry.json`
+    let load = compute_host_load_window(
+        SystemCpuTicks {
+            idle: 100,
+            total: 200,
+        },
+        0,
+        SystemCpuTicks {
+            idle: 130,
+            total: 300,
+        },
+        2,
+    );
+    assert!((load.host_cpu_pct - 70.0).abs() < 0.2);
+    assert_eq!(load.concurrent_rustc_count, 2);
+    assert!(load.host_contended);
+
+    pipe.rendered_gpu_frames = 12;
+    pipe.readback_frames = 12;
+    pipe.frame_times_us = vec![12_000, 14_000, 16_000, 42_000];
+    pipe.write_playtest_telemetry(&cap).unwrap();
+    let tel_path = scratch.0.join("playtest_telemetry.json");
+    let raw = fs::read_to_string(&tel_path).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(v["rendered_gpu_frames"].as_u64(), Some(12));
+    assert_eq!(v["frame_time_p95_us"].as_u64(), Some(42_000));
+    assert!(v["host_cpu_pct"].is_number());
+    assert!(v["concurrent_rustc_count"].is_number());
+    assert!(v["host_contended"].is_boolean());
+}
+
+#[test]
+fn w13_fast_probe_executes_without_ffmpeg_and_writes_keyframes_bursts_and_telemetry() {
+    let scratch = Scratch::new();
+    let frames_dir = scratch.0.join("frames_guoman");
+    let mut images = Assets::<Image>::default();
+    let mut cap = OffscreenCapture::start_fast_probe(
+        &mut images,
+        frames_dir.clone(),
+        640,
+        360,
+        30,
+        10,
+        SilentWavSink,
+    )
+    .unwrap();
+    cap.scene_ready = true;
+    cap.warmup_frames = 0;
+    let plan = FastProbePlan::build(10, &[2, 9], &frames_dir);
+    let mut pipe = CapturePipelineState::new_fast_probe(
+        &mut images,
+        cap.target.clone(),
+        640,
+        360,
+        &frames_dir,
+        plan,
+    )
+    .unwrap();
+
+    let rgba = vec![180u8; 640 * 360 * 4];
+    // Feed frames 0..10 (including out-of-order readback arrival for 9 before 8)
+    for f in [0u32, 1, 2, 3, 4, 5, 6, 7, 9, 8] {
+        let kf = if f == 2 {
+            Some("living_01.png".to_owned())
+        } else if f == 9 {
+            Some("living_02.png".to_owned())
+        } else {
+            None
+        };
+        let burst_path = pipe
+            .fast_probe
+            .as_ref()
+            .and_then(|p| p.burst_path_for(f))
+            .map(Path::to_path_buf);
+        if kf.is_some() || burst_path.is_some() {
+            pipe.completed_frames.insert(
+                f,
+                CompletedCaptureFrame {
+                    data: Some(rgba.clone()),
+                    keyframe: kf,
+                    burst_path,
+                    extra_burst_path: None,
+                },
+            );
+        } else {
+            pipe.completed_frames
+                .insert(f, CompletedCaptureFrame::skipped());
+        }
+    }
+    pipe.drain_completed(&mut cap, |_| Ok(())).unwrap();
+    assert!(cap.finished);
+    assert_eq!(cap.captured_frames, 10);
+    assert!(frames_dir.join("living_01.png").is_file());
+    assert!(frames_dir.join("living_02.png").is_file());
+    assert!(scratch.0.join("playtest_telemetry.json").is_file());
+}
+
+#[test]
+fn w13_three_slot_mp4_preserves_pending_burst_frames_and_out_of_order_drain() {
+    let scratch = Scratch::new();
+    let frames_dir = scratch.0.join("frames");
+    let mut images = Assets::<Image>::default();
+    let mut cap = OffscreenCapture::start_fast_probe(
+        &mut images,
+        frames_dir.clone(),
+        640,
+        360,
+        60,
+        3,
+        SilentWavSink,
+    )
+    .unwrap();
+    cap.scene_ready = true;
+    cap.warmup_frames = 0;
+
+    let mut pipe =
+        CapturePipelineState::new_mp4(&mut images, cap.target.clone(), 640, 360, &frames_dir);
+    let mut jobs = Vec::new();
+    for frame in 0..3u32 {
+        pipe.mark_frame_stepped(frame);
+        if frame == 0 {
+            cap.pending_keyframe = Some(("sota_vfx_00.png".to_owned(), frame));
+        }
+        cap.pending_burst_frame = Some((format!("qa/burst_00/frame_{frame:04}.png"), frame));
+        let slot = pipe.free_slot_index().expect("3-slot ring must have room");
+        pipe.prepared_tick = Some(PreparedCaptureTick::RenderAndReadback {
+            frame_idx: frame,
+            slot,
+            burst_path: None,
+        });
+        let (req, exit_code) =
+            submit_capture_tick(&mut cap, Some(&mut pipe), true, Some(true), |_| Ok(()));
+        assert!(exit_code.is_none());
+        let (_, job) = req.expect("RenderAndReadback must emit ReadbackJob");
+        jobs.push(job);
+    }
+    assert_eq!(pipe.in_flight_slot_count(), 3);
+    assert!(cap.pending_burst_frame.is_none());
+
+    // Switch pipe into fast-probe drain mode just to verify PNG output & out-of-order ordering
+    // without spawning FFmpeg in unit test; all 3 burst_path values came from `pending_burst_frame`!
+    pipe.fast_probe = Some(FastProbePlan::build(3, &[], &frames_dir));
+    let rgba = pixels(640, 360);
+    let mut final_exit = None;
+    for idx in [2usize, 0, 1] {
+        let code = handle_readback_complete(
+            rgba.clone(),
+            Some(jobs[idx].clone()),
+            &mut cap,
+            Some(&mut pipe),
+            |_, _| Ok(()),
+        );
+        if code.is_some() {
+            final_exit = code;
+        }
+    }
+    assert_eq!(final_exit, Some(AppExit::Success));
+    assert!(cap.finished);
+    assert_eq!(cap.captured_frames, 3);
+    assert!(frames_dir.join("sota_vfx_00.png").is_file());
+    for f in 0..3u32 {
+        assert!(
+            frames_dir
+                .join(format!("qa/burst_00/frame_{f:04}.png"))
+                .is_file(),
+            "3-slot pipelined capture must publish qa/burst_00/frame_{f:04}.png"
+        );
+    }
 }

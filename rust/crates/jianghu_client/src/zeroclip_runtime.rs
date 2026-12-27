@@ -471,9 +471,19 @@ pub fn sync_live_crowd_zeroclip(
         here
     };
 
+    let player_xz = sim_ref.map(|s| Vec2::new(crate::m(s.player.x_mm), crate::m(s.player.z_mm)));
+    let far_cull_sq =
+        crate::chargen_v2::ACTOR_ACTIVE_CUTOFF_M * crate::chargen_v2::ACTOR_ACTIVE_CUTOFF_M;
+    let is_too_far = |at: Vec3| -> bool {
+        player_xz.is_some_and(|p| Vec2::new(at.x, at.z).distance_squared(p) > far_cull_sq)
+    };
+
     // 2. Gather Wave1RegionalCitizenVis entities
     for (ent, vis, tf, bio, hint) in &regional_q {
-        if !tf.translation.is_finite() || !in_region(ent, tf.translation) {
+        if !tf.translation.is_finite()
+            || !in_region(ent, tf.translation)
+            || is_too_far(tf.translation)
+        {
             continue;
         }
         let pos = to_zc_vec3(tf.translation);
@@ -534,7 +544,11 @@ pub fn sync_live_crowd_zeroclip(
 
     // 3. Gather human NpcRoot entities (incorporating child Hm08NpcRig & SongBiomechV11State if present)
     for (ent, root, tf, children, root_bio, hint) in &npc_root_q {
-        if root.is_wildling || !tf.translation.is_finite() || !in_region(ent, tf.translation) {
+        if root.is_wildling
+            || !tf.translation.is_finite()
+            || !in_region(ent, tf.translation)
+            || is_too_far(tf.translation)
+        {
             continue;
         }
         let mut child_hm08: Option<Entity> = None;
@@ -642,7 +656,11 @@ pub fn sync_live_crowd_zeroclip(
 
     // 4. Gather standalone world-space Hm08NpcRig entities (not already handled via parent NpcRoot)
     for (ent, rig, tf, child_of, bio, hint) in &hm08_q {
-        if child_of.is_some() || !tf.translation.is_finite() || !in_region(ent, tf.translation) {
+        if child_of.is_some()
+            || !tf.translation.is_finite()
+            || !in_region(ent, tf.translation)
+            || is_too_far(tf.translation)
+        {
             continue;
         }
         let pos = to_zc_vec3(tf.translation);
@@ -1683,5 +1701,61 @@ mod tests {
         for (e, p) in ents {
             assert_eq!(app.world().get::<Transform>(e).unwrap().translation, p);
         }
+    }
+
+    #[test]
+    fn w12_zeroclip_skips_far_highway_actors_without_inflating_off_region_roots() {
+        let mut app = build_qinghe_test_app();
+        // Move hero out onto the Horizon Odyssey highway (~950 m away) while staying in QingheTown
+        {
+            let mut sim = app.world_mut().resource_mut::<SimRes>();
+            sim.0.player.x_mm = -140_000;
+            sim.0.player.z_mm = 950_000;
+            sim.0.player.elevation_mm = 5_000;
+        }
+        // Far town-square actor (> 140 m away) must be skipped cleanly without inflating off_region_roots
+        let far_pos = Vec3::new(0.0, 0.0, 0.0);
+        let far_npc = app
+            .world_mut()
+            .spawn((
+                NpcRoot {
+                    idx: 1,
+                    is_wildling: false,
+                    base_scale: 1.0,
+                },
+                Transform::from_translation(far_pos),
+            ))
+            .id();
+        // Nearby highway actor (within 140 m) must still be evaluated normally
+        let near_pos = Vec3::new(-135.0, 5.0, 945.0);
+        let near_npc = app
+            .world_mut()
+            .spawn((
+                NpcRoot {
+                    idx: 2,
+                    is_wildling: false,
+                    base_scale: 1.0,
+                },
+                Transform::from_translation(near_pos),
+            ))
+            .id();
+
+        app.update();
+        let tel = app.world().resource::<ZeroClipRuntimeTelemetry>();
+        assert_eq!(
+            tel.total_crowd_actors, 1,
+            "only the nearby actor within 140 m should enter the ZeroClip solver"
+        );
+        assert_eq!(
+            tel.off_region_roots, 0,
+            "same-region far-culled actors must not inflate off_region_roots"
+        );
+        assert_eq!(
+            app.world().get::<Transform>(far_npc).unwrap().translation,
+            far_pos
+        );
+        let solver = app.world().resource::<ZeroClipSolverState>();
+        assert!(solver.targets_scratch.iter().any(|t| t.entity == near_npc));
+        assert!(!solver.targets_scratch.iter().any(|t| t.entity == far_npc));
     }
 }

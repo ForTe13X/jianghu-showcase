@@ -1,6 +1,7 @@
 ﻿param(
-    [ValidateSet('GuardCheck','MediaCheck','CaptureCheck','PocLab','PocBench','ContinuityM97','WestLakeReview','WestLakeResident','QinghePlay','QingheReview','QingheStudy','QingheReturn','Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','AnthroCriticM67','CityArchCriticM68','CombatCriticM80','GapAuditM97','ZeroClipAuditM99','AssetPbrAuditM100','ProgressUnifyM101','BlindPlaytestM101','MacroInteriorsM102','CharGenRigM103','SpecPlaneM104','UnifiedDashboardM104','LivingCampaignM105','OuterBossesCryptsM106','AssetPbrM107','PlaytestHuman','GuomanAssetsM110','GuomanShots','CriticM53','Play','PlayArchViz','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','ShowcaseM58','ShowcaseM61','ShowcaseM64','ShowcaseM66','ShowcaseM68','ShowcaseM69','ShowcaseM70','ShowcaseM71','ShowcaseM72','ShowcaseM73','ShowcaseM74','ShowcaseM75','ShowcaseM76','ShowcaseM77','ShowcaseM78','ShowcaseM79','ShowcaseM80','ShowcaseM81','ShowcaseM82','ShowcaseM83','ShowcaseM84','ShowcaseM85','ShowcaseM86','ShowcaseM87','ShowcaseM88','ShowcaseM89','ShowcaseM90','ShowcaseM91','ShowcaseM92','ShowcaseM93','ShowcaseM94','ShowcaseM95','ShowcaseM96','ShowcaseM97','WorldMapShot','CleanStale','DiskAudit')][string]$Action = 'Build',
+    [ValidateSet('GuardCheck','MediaCheck','CaptureCheck','QaProbeFast','PocLab','PocBench','SotaPhysicsAudit','ShowcaseSotaCombatVfx','ContinuityM97','WestLakeReview','WestLakeResident','QinghePlay','QingheReview','QingheStudy','QingheReturn','Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','AnthroCriticM67','CityArchCriticM68','CombatCriticM80','GapAuditM97','ZeroClipAuditM99','AssetPbrAuditM100','ProgressUnifyM101','BlindPlaytestM101','MacroInteriorsM102','CharGenRigM103','SpecPlaneM104','UnifiedDashboardM104','LivingCampaignM105','OuterBossesCryptsM106','AssetPbrM107','PlaytestHuman','GuomanAssetsM110','GuomanShots','CriticM53','Play','PlayArchViz','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','ShowcaseM58','ShowcaseM61','ShowcaseM64','ShowcaseM66','ShowcaseM68','ShowcaseM69','ShowcaseM70','ShowcaseM71','ShowcaseM72','ShowcaseM73','ShowcaseM74','ShowcaseM75','ShowcaseM76','ShowcaseM77','ShowcaseM78','ShowcaseM79','ShowcaseM80','ShowcaseM81','ShowcaseM82','ShowcaseM83','ShowcaseM84','ShowcaseM85','ShowcaseM86','ShowcaseM87','ShowcaseM88','ShowcaseM89','ShowcaseM90','ShowcaseM91','ShowcaseM92','ShowcaseM93','ShowcaseM94','ShowcaseM95','ShowcaseM96','ShowcaseM97','WorldMapShot','CleanStale','DiskAudit')][string]$Action = 'Build',
     [ValidateSet('r0','r1','r2','r3','r4')][string]$PocScenario = 'r0',
+    [ValidateSet('living-day','sota-combat-vfx')][string]$ProbeShowcase = 'living-day',
     [UInt64]$Seed = 42,
     [int]$Population = 100000,
     [int]$VisibleCrowd = 1600,
@@ -14,6 +15,7 @@
     [switch]$ShowHud,
     [switch]$ReviewControls,
     [ValidateNotNullOrEmpty()][string]$Adapter = 'NVIDIA GeForce RTX 4090',
+    [ValidateSet('default','rtx4090','8060s-dx12')][string]$GpuAdapter = 'default',
     [switch]$Release,
     [switch]$Online,
     [ValidateRange(1, 86400)][int]$TimeoutSeconds = 1800,
@@ -136,6 +138,14 @@ function Resolve-JianghuTemp {
     return Resolve-JianghuPath "$repoDrive\tmp\jianghu"
 }
 
+$wgpuBackendOverride = ''
+if ($GpuAdapter -eq '8060s-dx12') {
+    # LWR-14 hard guardrail: AMD Radeon 8060S MUST run strictly on DX12 (never Vulkan 26.11.2 LLPC).
+    $Adapter = '8060S'
+    $wgpuBackendOverride = 'dx12'
+} elseif ($GpuAdapter -eq 'rtx4090') {
+    $Adapter = 'NVIDIA GeForce RTX 4090'
+}
 $blenderExe = Resolve-JianghuBlender
 if ($blenderExe) { $env:BLENDER_EXE = $blenderExe }
 $runner = Resolve-JianghuPython $blenderExe
@@ -143,6 +153,7 @@ $jianghuTemp = Resolve-JianghuTemp
 $supervisor = Join-Path $PSScriptRoot 'bevy_guard.py'
 $guardOptions = @('-I', '-B', '-S', '-X', 'utf8', $supervisor, "$TimeoutSeconds", "$JobMemoryMiB", $Adapter)
 if ($LogicalCpus -gt 1) { $guardOptions += "--logical-cpus=$LogicalCpus" }
+if ($wgpuBackendOverride) { $guardOptions += "--wgpu-backend=$wgpuBackendOverride" }
 
 function Initialize-CaptureDirectories([string]$Video, [string]$Frames, [string]$Sheet) {
     foreach ($path in @($Video, $Frames, $Sheet)) {
@@ -181,10 +192,12 @@ $scenes = @{
 }
 $sceneReview = $scenes.ContainsKey($Action)
 $isPocAction = $Action -in @('PocLab', 'PocBench')
-if ($ReviewArtStyle -and -not $sceneReview -and -not $isPocAction) {
-    throw 'ReviewArtStyle applies only to West Lake, Qinghe scene reviews, PocLab, and PocBench.'
+$isSotaCombatAction = $Action -eq 'ShowcaseSotaCombatVfx'
+$isFastProbeAction = $Action -eq 'QaProbeFast'
+if ($ReviewArtStyle -and -not $sceneReview -and -not $isPocAction -and -not $isSotaCombatAction -and -not $isFastProbeAction) {
+    throw 'ReviewArtStyle applies only to West Lake, Qinghe scene reviews, PocLab, PocBench, ShowcaseSotaCombatVfx, and QaProbeFast.'
 }
-if ($Action -eq 'PocLab' -and -not $PSBoundParameters.ContainsKey('RecordFps')) {
+if (($Action -eq 'PocLab' -or $isSotaCombatAction -or ($isFastProbeAction -and $ProbeShowcase -eq 'sota-combat-vfx')) -and -not $PSBoundParameters.ContainsKey('RecordFps')) {
     $RecordFps = 60
 }
 if ($sceneReview) {
@@ -195,13 +208,13 @@ if ($sceneReview) {
     }
 }
 if ($ReviewDir) {
-    if (($Action -ne 'ShowcaseM97' -and -not $sceneReview -and -not $isPocAction) -or $RecordVideo -or $FramesDir -or $ContactSheet) {
-        throw 'ReviewDir replaces all output paths for a scene review, ShowcaseM97, PocLab, or PocBench.'
+    if (($Action -ne 'ShowcaseM97' -and -not $sceneReview -and -not $isPocAction -and -not $isSotaCombatAction -and -not $isFastProbeAction) -or $RecordVideo -or $FramesDir -or $ContactSheet) {
+        throw 'ReviewDir replaces all output paths for a scene review, ShowcaseM97, ShowcaseSotaCombatVfx, QaProbeFast, PocLab, or PocBench.'
     }
     $ReviewDir = Resolve-JianghuPath $ReviewDir
     if (Test-Path -LiteralPath $ReviewDir) { throw 'ReviewDir must be a new folder to preserve previous evidence.' }
-    $stem = if ($sceneReview) { $scenes[$Action].Stem } elseif ($isPocAction) { 'poc' } else { 'm97' }
-    $RecordVideo = Join-Path $ReviewDir "$stem.mp4"
+    $stem = if ($sceneReview) { $scenes[$Action].Stem } elseif ($isPocAction) { 'poc' } elseif ($isSotaCombatAction) { 'sota_vfx' } elseif ($isFastProbeAction) { 'fast_probe' } else { 'm97' }
+    if (-not $isFastProbeAction) { $RecordVideo = Join-Path $ReviewDir "$stem.mp4" }
     $FramesDir = Join-Path $ReviewDir 'frames'
     $ContactSheet = Join-Path $ReviewDir "${stem}_contact_sheet.jpg"
 }
@@ -294,6 +307,62 @@ try {
             Invoke-Cargo @('test', '-p', 'jianghu_capture', $optOff, '--', '--include-ignored', '--test-threads=1')
             Invoke-Cargo @('test', '-p', 'jianghu_client', $optOff, 'capture::', '--', '--include-ignored', '--test-threads=1')
         }
+        'QaProbeFast' {
+            $outRoot = if ($ReviewDir) { $ReviewDir } else { Resolve-JianghuPath (Join-Path $repoRoot "reports\raw\qa_probe_fast_$ProbeShowcase") }
+            $fdir = if ($FramesDir) { $FramesDir } else { Join-Path $outRoot 'frames' }
+            $null = Resolve-JianghuPath $outRoot
+            $null = Resolve-JianghuPath $fdir
+            $null = [IO.Directory]::CreateDirectory($fdir)
+            $trackLog = Join-Path $fdir 'track_log.jsonl'
+            $criticMd = Join-Path $outRoot 'critic.md'
+            $criticJson = Join-Path $outRoot 'critic.json'
+            $probeArt = if ($ReviewArtStyle) { $ReviewArtStyle.ToLowerInvariant() } elseif ($ProbeShowcase -eq 'living-day') { 'guoman_huijuan' } else { 'song_photoreal' }
+            $tourFlag = if ($ProbeShowcase -eq 'sota-combat-vfx') { '--showcase-sota-combat-vfx' } else { '--living-day-tour' }
+            $pattern = if ($ProbeShowcase -eq 'sota-combat-vfx') { 'sota_vfx_*.png' } else { 'living_*.png' }
+            $clientArgs = @(
+                'run', '--release', $optOff, '-p', 'jianghu_client', '--',
+                '--repo-root', $repoRoot,
+                '--seed', "$Seed",
+                '--population', "$Population",
+                '--qa-probe-fast',
+                $tourFlag,
+                '--art-style', $probeArt,
+                '--width', "$Width",
+                '--height', "$Height",
+                '--record-fps', "$RecordFps",
+                '--frames-dir', $fdir,
+                '--track-log', $trackLog
+            )
+            if ($ShowHud) { $clientArgs += '--show-hud' }
+            Invoke-Cargo $clientArgs
+            $criticArgs = @(
+                (Join-Path $repoRoot 'tools\sota_visual_critic.py'),
+                '--frames-dir', $fdir,
+                '--pattern', $pattern,
+                '--track-log', $trackLog,
+                '--art-style', $probeArt,
+                '--target-fps', "$RecordFps",
+                '--strict-advanced',
+                '--probe-host-load',
+                '--label', "QaProbeFast $ProbeShowcase ($probeArt)",
+                '--out-md', $criticMd,
+                '--out-json', $criticJson
+            )
+            $telJson = Join-Path $outRoot 'playtest_telemetry.json'
+            if (Test-Path -LiteralPath $telJson -PathType Leaf) {
+                $criticArgs += @('--perf-telemetry', $telJson)
+            }
+            foreach ($qaRoot in @((Join-Path $outRoot 'qa'), (Join-Path $fdir 'qa'))) {
+                if (Test-Path -LiteralPath $qaRoot -PathType Container) {
+                    foreach ($bdir in (Get-ChildItem -LiteralPath $qaRoot -Directory -Filter 'burst_*' | Sort-Object Name)) {
+                        $criticArgs += @('--burst-dir', $bdir.FullName)
+                    }
+                }
+            }
+            & $runner @guardOptions python @criticArgs
+            if ($LASTEXITCODE -ne 0) { throw "sota_visual_critic.py failed with exit code $LASTEXITCODE" }
+            Write-Host "[bevy_dev] QaProbeFast critic written: $criticMd"
+        }
         'PocBench' {
             $outRoot = if ($ReviewDir) { $ReviewDir } else { Resolve-JianghuPath (Join-Path $repoRoot "reports\raw\poc_$PocScenario") }
             $null = [IO.Directory]::CreateDirectory($outRoot)
@@ -352,6 +421,64 @@ try {
             & $runner @guardOptions python (Join-Path $repoRoot 'tools\check_poc_gates.py') --round $PocScenario --bench-json $benchJson --track-log $trackLog --critic-json $criticJson --out-json $gatesJson
             if ($LASTEXITCODE -ne 0) { throw "check_poc_gates.py failed for round $PocScenario (see $gatesJson)" }
             Write-Host "[bevy_dev] POC gates PASSED: $gatesJson"
+        }
+        'SotaPhysicsAudit' {
+            Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_bench', '--', '--repo-root', $repoRoot, '--population', "$Population", '--ticks', '180', '--sota-physics-audit')
+        }
+        'ShowcaseSotaCombatVfx' {
+            $mp4 = if ($RecordVideo) { $RecordVideo } else { Join-Path $repoRoot 'reports\bevy_showcase\jianghu_sota_combat_vfx.mp4' }
+            $fdir = if ($FramesDir) { $FramesDir } else { Join-Path $repoRoot 'reports\raw\bevy_showcase\sota_combat_vfx_frames' }
+            $sheet = if ($ContactSheet) { $ContactSheet } else { Join-Path $repoRoot 'reports\bevy_showcase\sota_vfx_contact_sheet.jpg' }
+            $outRoot = if ($ReviewDir) { $ReviewDir } else { [IO.Path]::GetDirectoryName($mp4) }
+            $criticMd = Join-Path $outRoot 'critic.md'
+            $criticJson = Join-Path $outRoot 'critic.json'
+            $trackLog = Join-Path $fdir 'track_log.jsonl'
+            $sotaArt = if ($ReviewArtStyle) { $ReviewArtStyle.ToLowerInvariant() } else { 'song_photoreal' }
+            Initialize-CaptureDirectories $mp4 $fdir $sheet
+            $clientArgs = @(
+                'run', '--release', $optOff, '-p', 'jianghu_client', '--',
+                '--repo-root', $repoRoot,
+                '--seed', "$Seed",
+                '--population', "$Population",
+                '--showcase-sota-combat-vfx',
+                '--art-style', $sotaArt,
+                '--width', "$Width",
+                '--height', "$Height",
+                '--record', $mp4,
+                '--record-fps', "$RecordFps",
+                '--frames-dir', $fdir,
+                '--track-log', $trackLog
+            )
+            if ($ShowHud) { $clientArgs += '--show-hud' }
+            Invoke-Cargo $clientArgs
+            Write-ContactSheet $fdir 'sota_vfx_%02d.png' 'scale=480:270:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=480:270:(ow-iw)/2:(oh-ih)/2:color=0x101418,tile=4x4:padding=4:margin=4:color=0x101418' $sheet
+            $criticArgs = @(
+                (Join-Path $repoRoot 'tools\sota_visual_critic.py'),
+                '--frames-dir', $fdir,
+                '--pattern', 'sota_vfx_*.png',
+                '--track-log', $trackLog,
+                '--video', $mp4,
+                '--art-style', $sotaArt,
+                '--target-fps', "$RecordFps",
+                '--strict-advanced',
+                '--probe-host-load',
+                '--label', "Track 2 U2-U5 ShowcaseSotaCombatVfx ($sotaArt)",
+                '--out-md', $criticMd,
+                '--out-json', $criticJson
+            )
+            $telJson = Join-Path $outRoot 'playtest_telemetry.json'
+            if (Test-Path -LiteralPath $telJson -PathType Leaf) {
+                $criticArgs += @('--perf-telemetry', $telJson)
+            }
+            $qaRoot = Join-Path $fdir 'qa'
+            if (Test-Path -LiteralPath $qaRoot -PathType Container) {
+                foreach ($bdir in (Get-ChildItem -LiteralPath $qaRoot -Directory -Filter 'burst_*' | Sort-Object Name)) {
+                    $criticArgs += @('--burst-dir', $bdir.FullName)
+                }
+            }
+            & $runner @guardOptions python @criticArgs
+            if ($LASTEXITCODE -ne 0) { throw "sota_visual_critic.py failed with exit code $LASTEXITCODE" }
+            Write-Host "[bevy_dev] ShowcaseSotaCombatVfx critic written: $criticMd"
         }
         'ContinuityM97' {
             if (-not $RecordVideo -or -not $FramesDir) { throw 'Supply both -RecordVideo and -FramesDir for the same M97 run.' }

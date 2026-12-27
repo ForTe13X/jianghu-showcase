@@ -1,19 +1,133 @@
 {
   "schema_version": 1,
   "baker_mode": "python_numpy_voronoi_rbd_v3_off_d_fallback",
-  "prop_count": 4,
-  "rbd_vat_rgba8_bytes": 131072,
-  "rbd_vat_rgba32f_bytes": 300736,
-  "rbd_vat_rgba8_mib": 0.125,
-  "rbd_vat_total_mib": 0.2868,
-  "rbd_vat_budget_mib": 0.8,
-  "vfx_maps_base_mib": 10.0,
-  "combined_vfx_and_vat_vram_mib": 10.2868,
-  "vfx_and_vat_budget_mib": 14.0,
-  "total_pack_disk_bytes": 489665,
+  "prop_count": 11,
+  "u4_core_propkind_count": 10,
+  "prop_kind_to_prop_id": {
+    "WineJar": "wine_jar",
+    "WineVat": "wine_vat",
+    "TeaTable": "tea_table",
+    "WoodBench": "wood_bench",
+    "BanquetTable": "banquet_table",
+    "InkScreen": "ink_screen",
+    "DoorLeaf": "door_leaf",
+    "BambooClump": "bamboo_clump",
+    "BronzeBrazier": "bronze_brazier",
+    "StoneGuardianLion": "stone_guardian_lion",
+    "BronzeBellStand": "bronze_bell_stand"
+  },
+  "r3_4prop_rbd_vat_mib": 0.2868,
+  "rbd_vat_rgba8_bytes": 360448,
+  "rbd_vat_rgba32f_bytes": 772160,
+  "rbd_vat_rgba8_mib": 0.3438,
+  "rbd_vat_total_mib": 0.7364,
+  "rbd_vat_budget_mib": 1.2,
+  "vfx_maps_base_mib": 12.25,
+  "combined_vfx_and_vat_vram_mib": 12.9864,
+  "vfx_and_vat_with_64k_pbd_budget_mib": 24.0,
+  "total_pack_disk_bytes": 894213,
+  "dihedral_curvature_ao_policy": {
+    "quant_mm": 0.1,
+    "range": [
+      0.6,
+      1.0
+    ],
+    "idempotent": true
+  },
+  "weapons_dihedral_ao": {
+    "applied": 7,
+    "skipped_already_baked": 0,
+    "files": [
+      {
+        "file": "dadao.glb",
+        "status": "baked",
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "ao_min": 0.76,
+        "ao_mean": 0.9538,
+        "shared_edges": 1860
+      },
+      {
+        "file": "jian.glb",
+        "status": "baked",
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "ao_min": 0.76,
+        "ao_mean": 0.956,
+        "shared_edges": 1200
+      },
+      {
+        "file": "qiang.glb",
+        "status": "baked",
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "ao_min": 0.76,
+        "ao_mean": 0.9642,
+        "shared_edges": 1746
+      },
+      {
+        "file": "shuangbi.glb",
+        "status": "baked",
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "ao_min": 0.76,
+        "ao_mean": 0.9612,
+        "shared_edges": 1002
+      },
+      {
+        "file": "shuangbi_offhand.glb",
+        "status": "baked",
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "ao_min": 0.76,
+        "ao_mean": 0.9612,
+        "shared_edges": 1002
+      },
+      {
+        "file": "tiegon.glb",
+        "status": "baked",
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "ao_min": 0.76,
+        "ao_mean": 0.9553,
+        "shared_edges": 1896
+      },
+      {
+        "file": "tieshan.glb",
+        "status": "baked",
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "ao_min": 0.76,
+        "ao_mean": 0.9504,
+        "shared_edges": 1704
+      }
+    ]
+  },
   "props": [
     {
       "prop_id": "wine_jar",
+      "prop_kind": "WineJar",
       "manifest_rel_path": "models/rbd_vat/wine_jar_rbd_manifest.json",
       "glb_rel_path": "models/rbd_vat/wine_jar_rbd_base.glb",
       "pos_tex_rel_path": "models/rbd_vat/wine_jar_rbd_pos.png",
@@ -45,10 +159,69 @@
         2.83232
       ],
       "vram_rgba8_bytes": 32768,
-      "vram_rgba32f_bytes": 81280
+      "vram_rgba32f_bytes": 81280,
+      "dihedral_curvature_ao": {
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "min": 0.7597,
+        "mean": 0.9375,
+        "max": 1.0,
+        "shared_edges": 2924
+      }
+    },
+    {
+      "prop_id": "wine_vat",
+      "prop_kind": "WineVat",
+      "manifest_rel_path": "models/rbd_vat/wine_vat_rbd_manifest.json",
+      "glb_rel_path": "models/rbd_vat/wine_vat_rbd_base.glb",
+      "pos_tex_rel_path": "models/rbd_vat/wine_vat_rbd_pos.png",
+      "rot_tex_rel_path": "models/rbd_vat/wine_vat_rbd_rot.png",
+      "piece_count": 36,
+      "frame_count": 63,
+      "tex_width": 64,
+      "tex_height": 64,
+      "vertex_count": 864,
+      "triangle_count": 432,
+      "pivot_min": [
+        -0.356794,
+        0.064086,
+        -0.365212
+      ],
+      "pivot_max": [
+        0.36383,
+        0.876259,
+        0.360038
+      ],
+      "pos_min": [
+        -0.697231,
+        -0.801492,
+        -0.674693
+      ],
+      "pos_max": [
+        3.006809,
+        0.723735,
+        2.34367
+      ],
+      "vram_rgba8_bytes": 32768,
+      "vram_rgba32f_bytes": 73152,
+      "dihedral_curvature_ao": {
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "min": 0.7683,
+        "mean": 0.9726,
+        "max": 1.0,
+        "shared_edges": 648
+      }
     },
     {
       "prop_id": "tea_table",
+      "prop_kind": "TeaTable",
       "manifest_rel_path": "models/rbd_vat/tea_table_rbd_manifest.json",
       "glb_rel_path": "models/rbd_vat/tea_table_rbd_base.glb",
       "pos_tex_rel_path": "models/rbd_vat/tea_table_rbd_pos.png",
@@ -80,10 +253,22 @@
         1.352493
       ],
       "vram_rgba8_bytes": 32768,
-      "vram_rgba32f_bytes": 73152
+      "vram_rgba32f_bytes": 73152,
+      "dihedral_curvature_ao": {
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "min": 0.7708,
+        "mean": 0.9736,
+        "max": 1.0,
+        "shared_edges": 648
+      }
     },
     {
       "prop_id": "wood_bench",
+      "prop_kind": "WoodBench",
       "manifest_rel_path": "models/rbd_vat/wood_bench_rbd_manifest.json",
       "glb_rel_path": "models/rbd_vat/wood_bench_rbd_base.glb",
       "pos_tex_rel_path": "models/rbd_vat/wood_bench_rbd_pos.png",
@@ -115,10 +300,257 @@
         2.08486
       ],
       "vram_rgba8_bytes": 32768,
-      "vram_rgba32f_bytes": 56896
+      "vram_rgba32f_bytes": 56896,
+      "dihedral_curvature_ao": {
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "min": 0.7716,
+        "mean": 0.9722,
+        "max": 1.0,
+        "shared_edges": 504
+      }
+    },
+    {
+      "prop_id": "banquet_table",
+      "prop_kind": "BanquetTable",
+      "manifest_rel_path": "models/rbd_vat/banquet_table_rbd_manifest.json",
+      "glb_rel_path": "models/rbd_vat/banquet_table_rbd_base.glb",
+      "pos_tex_rel_path": "models/rbd_vat/banquet_table_rbd_pos.png",
+      "rot_tex_rel_path": "models/rbd_vat/banquet_table_rbd_rot.png",
+      "piece_count": 40,
+      "frame_count": 63,
+      "tex_width": 64,
+      "tex_height": 64,
+      "vertex_count": 960,
+      "triangle_count": 480,
+      "pivot_min": [
+        -0.956485,
+        0.164164,
+        -0.416229
+      ],
+      "pivot_max": [
+        0.95767,
+        0.791516,
+        0.415969
+      ],
+      "pos_min": [
+        -0.659197,
+        -0.719635,
+        -0.613434
+      ],
+      "pos_max": [
+        2.189875,
+        0.572667,
+        1.500427
+      ],
+      "vram_rgba8_bytes": 32768,
+      "vram_rgba32f_bytes": 81280,
+      "dihedral_curvature_ao": {
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "min": 0.7718,
+        "mean": 0.9736,
+        "max": 1.0,
+        "shared_edges": 720
+      }
+    },
+    {
+      "prop_id": "ink_screen",
+      "prop_kind": "InkScreen",
+      "manifest_rel_path": "models/rbd_vat/ink_screen_rbd_manifest.json",
+      "glb_rel_path": "models/rbd_vat/ink_screen_rbd_base.glb",
+      "pos_tex_rel_path": "models/rbd_vat/ink_screen_rbd_pos.png",
+      "rot_tex_rel_path": "models/rbd_vat/ink_screen_rbd_rot.png",
+      "piece_count": 32,
+      "frame_count": 63,
+      "tex_width": 64,
+      "tex_height": 64,
+      "vertex_count": 768,
+      "triangle_count": 384,
+      "pivot_min": [
+        -0.825563,
+        0.053675,
+        -0.0057
+      ],
+      "pivot_max": [
+        0.826363,
+        1.704991,
+        0.086291
+      ],
+      "pos_min": [
+        -1.182063,
+        -1.624685,
+        -0.429558
+      ],
+      "pos_max": [
+        1.990842,
+        0.302267,
+        2.117821
+      ],
+      "vram_rgba8_bytes": 32768,
+      "vram_rgba32f_bytes": 65024,
+      "dihedral_curvature_ao": {
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "min": 0.7729,
+        "mean": 0.9603,
+        "max": 1.0,
+        "shared_edges": 576
+      }
+    },
+    {
+      "prop_id": "door_leaf",
+      "prop_kind": "DoorLeaf",
+      "manifest_rel_path": "models/rbd_vat/door_leaf_rbd_manifest.json",
+      "glb_rel_path": "models/rbd_vat/door_leaf_rbd_base.glb",
+      "pos_tex_rel_path": "models/rbd_vat/door_leaf_rbd_pos.png",
+      "rot_tex_rel_path": "models/rbd_vat/door_leaf_rbd_rot.png",
+      "piece_count": 30,
+      "frame_count": 63,
+      "tex_width": 64,
+      "tex_height": 64,
+      "vertex_count": 720,
+      "triangle_count": 360,
+      "pivot_min": [
+        -0.455417,
+        0.04425,
+        -0.060907
+      ],
+      "pivot_max": [
+        0.456075,
+        2.076602,
+        0.059103
+      ],
+      "pos_min": [
+        -1.197313,
+        -1.882627,
+        -0.126732
+      ],
+      "pos_max": [
+        2.050717,
+        0.644056,
+        3.46401
+      ],
+      "vram_rgba8_bytes": 32768,
+      "vram_rgba32f_bytes": 60960,
+      "dihedral_curvature_ao": {
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "min": 0.7715,
+        "mean": 0.9717,
+        "max": 1.0,
+        "shared_edges": 540
+      }
+    },
+    {
+      "prop_id": "bamboo_clump",
+      "prop_kind": "BambooClump",
+      "manifest_rel_path": "models/rbd_vat/bamboo_clump_rbd_manifest.json",
+      "glb_rel_path": "models/rbd_vat/bamboo_clump_rbd_base.glb",
+      "pos_tex_rel_path": "models/rbd_vat/bamboo_clump_rbd_pos.png",
+      "rot_tex_rel_path": "models/rbd_vat/bamboo_clump_rbd_rot.png",
+      "piece_count": 34,
+      "frame_count": 63,
+      "tex_width": 64,
+      "tex_height": 64,
+      "vertex_count": 816,
+      "triangle_count": 408,
+      "pivot_min": [
+        -0.441817,
+        0.072993,
+        -0.319785
+      ],
+      "pivot_max": [
+        0.466476,
+        2.071645,
+        0.318749
+      ],
+      "pos_min": [
+        -1.083605,
+        -1.763137,
+        -0.976429
+      ],
+      "pos_max": [
+        2.863812,
+        0.328025,
+        1.672394
+      ],
+      "vram_rgba8_bytes": 32768,
+      "vram_rgba32f_bytes": 69088,
+      "dihedral_curvature_ao": {
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "min": 0.7698,
+        "mean": 0.9602,
+        "max": 1.0,
+        "shared_edges": 612
+      }
+    },
+    {
+      "prop_id": "bronze_brazier",
+      "prop_kind": "BronzeBrazier",
+      "manifest_rel_path": "models/rbd_vat/bronze_brazier_rbd_manifest.json",
+      "glb_rel_path": "models/rbd_vat/bronze_brazier_rbd_base.glb",
+      "pos_tex_rel_path": "models/rbd_vat/bronze_brazier_rbd_pos.png",
+      "rot_tex_rel_path": "models/rbd_vat/bronze_brazier_rbd_rot.png",
+      "piece_count": 28,
+      "frame_count": 63,
+      "tex_width": 64,
+      "tex_height": 64,
+      "vertex_count": 672,
+      "triangle_count": 336,
+      "pivot_min": [
+        -0.284319,
+        0.103903,
+        -0.244409
+      ],
+      "pivot_max": [
+        0.284652,
+        0.896834,
+        0.222621
+      ],
+      "pos_min": [
+        -0.564272,
+        -0.795905,
+        -0.655516
+      ],
+      "pos_max": [
+        2.861666,
+        0.674789,
+        2.040559
+      ],
+      "vram_rgba8_bytes": 32768,
+      "vram_rgba32f_bytes": 56896,
+      "dihedral_curvature_ao": {
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "min": 0.7731,
+        "mean": 0.9743,
+        "max": 1.0,
+        "shared_edges": 504
+      }
     },
     {
       "prop_id": "stone_guardian_lion",
+      "prop_kind": "StoneGuardianLion",
       "manifest_rel_path": "models/rbd_vat/stone_guardian_lion_rbd_manifest.json",
       "glb_rel_path": "models/rbd_vat/stone_guardian_lion_rbd_base.glb",
       "pos_tex_rel_path": "models/rbd_vat/stone_guardian_lion_rbd_pos.png",
@@ -150,13 +582,71 @@
         1.791072
       ],
       "vram_rgba8_bytes": 32768,
-      "vram_rgba32f_bytes": 89408
+      "vram_rgba32f_bytes": 89408,
+      "dihedral_curvature_ao": {
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "min": 0.7711,
+        "mean": 0.9718,
+        "max": 1.0,
+        "shared_edges": 792
+      }
+    },
+    {
+      "prop_id": "bronze_bell_stand",
+      "prop_kind": "BronzeBellStand",
+      "manifest_rel_path": "models/rbd_vat/bronze_bell_stand_rbd_manifest.json",
+      "glb_rel_path": "models/rbd_vat/bronze_bell_stand_rbd_base.glb",
+      "pos_tex_rel_path": "models/rbd_vat/bronze_bell_stand_rbd_pos.png",
+      "rot_tex_rel_path": "models/rbd_vat/bronze_bell_stand_rbd_rot.png",
+      "piece_count": 32,
+      "frame_count": 63,
+      "tex_width": 64,
+      "tex_height": 64,
+      "vertex_count": 768,
+      "triangle_count": 384,
+      "pivot_min": [
+        -0.446444,
+        0.084023,
+        -0.198608
+      ],
+      "pivot_max": [
+        0.446376,
+        1.60457,
+        0.198364
+      ],
+      "pos_min": [
+        -0.882396,
+        -1.46641,
+        -0.537487
+      ],
+      "pos_max": [
+        2.42659,
+        0.588175,
+        1.709384
+      ],
+      "vram_rgba8_bytes": 32768,
+      "vram_rgba32f_bytes": 65024,
+      "dihedral_curvature_ao": {
+        "quant_mm": 0.1,
+        "range": [
+          0.6,
+          1.0
+        ],
+        "min": 0.771,
+        "mean": 0.9674,
+        "max": 1.0,
+        "shared_edges": 576
+      }
     }
   ],
   "debris_shards": {
     "json_rel_path": "models/rbd_vat/debris_shards.json",
     "glb_rel_path": "models/rbd_vat/debris_shards.glb",
-    "json_bytes": 70998,
+    "json_bytes": 70889,
     "glb_bytes": 21344,
     "archetypes": [
       "ceramic",

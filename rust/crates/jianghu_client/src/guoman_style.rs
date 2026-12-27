@@ -899,15 +899,26 @@ pub fn apply_art_style_preset(
             Option<&mut VolumetricFog>,
             Option<&mut AtmosphereEnvironmentMapLight>,
             Has<IsDefaultUiCamera>,
+            Has<bevy::anti_alias::taa::TemporalAntiAliasing>,
         ),
         With<Camera3d>,
     >,
     mut lantern_lights_q: Query<
-        (&LanternPointLight, &mut PointLight),
+        (
+            &LanternPointLight,
+            &mut PointLight,
+            Option<&GlobalTransform>,
+            Option<&Visibility>,
+        ),
         (Without<DuskLampLight>, Without<HeroRimLight>),
     >,
     mut dusk_lights_q: Query<
-        (&DuskLampLight, &mut PointLight),
+        (
+            &DuskLampLight,
+            &mut PointLight,
+            Option<&GlobalTransform>,
+            Option<&Visibility>,
+        ),
         (Without<LanternPointLight>, Without<HeroRimLight>),
     >,
     mut rim_lights_q: Query<
@@ -1032,6 +1043,7 @@ pub fn apply_art_style_preset(
         vfog_opt,
         ibl_opt,
         player_view,
+        has_taa,
     ) in &mut cam_q
     {
         let under_blind = under_blind && player_view;
@@ -1065,6 +1077,7 @@ pub fn apply_art_style_preset(
         }
         if let Some(mut cas) = cas_opt {
             cas.enabled = true;
+            cas.denoise = true;
             cas.sharpening_strength = lerp_f32(
                 bps_f32(photo.color_grading.cas_sharpening_bps),
                 bps_f32(guoman.color_grading.cas_sharpening_bps),
@@ -1072,6 +1085,10 @@ pub fn apply_art_style_preset(
             );
             if under_blind {
                 cas.sharpening_strength = cas.sharpening_strength.min(0.25);
+            } else if has_taa {
+                // Wave-12 (`M120`): Post-TAA brushwork crispness floor (`0.48`) preserves Song
+                // ink-wash edges on TAA cameras without altering non-TAA cameras or close portraits.
+                cas.sharpening_strength = cas.sharpening_strength.max(0.48);
             }
         }
         if let Some(mut vfog) = vfog_opt {
@@ -1384,12 +1401,32 @@ pub fn apply_art_style_preset(
     let lantern_rgb = calibrate_beeswax_lantern_rgb(raw_lantern_rgb);
     let lantern_color = Color::srgb(lantern_rgb.x, lantern_rgb.y, lantern_rgb.z);
     let sim_t = sim_opt.map_or(0.0, |s| s.tick as f32 / 60.0);
-    for (lp, mut pl) in &mut lantern_lights_q {
+    // Wave-12 (`M120`): Distance-gate & visibility-skip lantern/dusk PointLight writes (`<= 58 m`)
+    // so culled distant lamps never trigger redundant `Changed<PointLight>` cluster uploads!
+    const LANTERN_ACTIVE_RANGE_SQ: f32 = 58.0 * 58.0;
+    let light_focus = sim_opt.map(|s| {
+        Vec3::new(
+            s.player.x_mm as f32 * 0.001,
+            s.player.elevation_mm as f32 * 0.001 + 1.4,
+            s.player.z_mm as f32 * 0.001,
+        )
+    });
+    for (lp, mut pl, gtf_opt, vis_opt) in &mut lantern_lights_q {
+        if vis_opt.is_some_and(|v| *v == Visibility::Hidden) {
+            continue;
+        }
+        if let (Some(focus), Some(gtf)) = (light_focus, gtf_opt)
+            && gtf.translation().distance_squared(focus) > LANTERN_ACTIVE_RANGE_SQ
+        {
+            continue;
+        }
         let destroyed = sim_opt
             .and_then(|s| s.scene.props.get(lp.prop_idx))
             .is_some_and(|prop| prop.is_destroyed);
         if destroyed {
-            pl.intensity = 0.0;
+            if pl.intensity != 0.0 {
+                pl.intensity = 0.0;
+            }
         } else {
             let flicker = 1.0 + (sim_t * 7.3 + lp.prop_idx as f32 * 1.9).sin() * 0.07;
             pl.intensity =
@@ -1399,7 +1436,15 @@ pub fn apply_art_style_preset(
     }
     let lamp_mul =
         (0.34 + sunset * 1.9 + dusk_sq * 4.4) * 2.75 * lantern_warmth * (1.0 - day * 0.72);
-    for (dl, mut pl) in &mut dusk_lights_q {
+    for (dl, mut pl, gtf_opt, vis_opt) in &mut dusk_lights_q {
+        if vis_opt.is_some_and(|v| *v == Visibility::Hidden) {
+            continue;
+        }
+        if let (Some(focus), Some(gtf)) = (light_focus, gtf_opt)
+            && gtf.translation().distance_squared(focus) > LANTERN_ACTIVE_RANGE_SQ
+        {
+            continue;
+        }
         let flicker = 1.0 + (sim_t * 6.1 + dl.phase).sin() * 0.08;
         pl.intensity = (dl.base_intensity * lamp_mul * flicker).min(28_000.0);
         pl.color = lantern_color;
@@ -2889,6 +2934,105 @@ mod tests {
         assert!(
             cal.x >= cal.y && cal.y >= cal.z,
             "calibrated lantern RGB must preserve warm beeswax ordering: {cal:?}"
+        );
+    }
+
+    #[test]
+    fn w12_distant_and_hidden_lanterns_skip_point_light_mutation() {
+        use jianghu_sim::SimWorld;
+
+        let mut world = World::new();
+        let mut sim = SimWorld::new(42, 512, 96, &jianghu_core::ContentRegistry::default());
+        sim.player.x_mm = 0;
+        sim.player.z_mm = 0;
+        sim.player.elevation_mm = 0;
+        world.insert_resource(SimRes(sim));
+        world.insert_resource(GuomanArtStyleLibrary::default());
+        world.insert_resource(ActiveArtStyle::new(ArtStyleOption::GuomanHuijuan));
+        world.insert_resource(TimeOfDay {
+            phase: 1.0,
+            target_phase: 1.0,
+        });
+
+        let sentinel_intensity = 123.5_f32;
+        let near_visible = world
+            .spawn((
+                DuskLampLight {
+                    base_intensity: 100.0,
+                    phase: 0.0,
+                },
+                PointLight {
+                    intensity: sentinel_intensity,
+                    ..default()
+                },
+                GlobalTransform::from_translation(Vec3::new(12.0, 2.5, 8.0)),
+                Visibility::Visible,
+            ))
+            .id();
+        let far_visible = world
+            .spawn((
+                DuskLampLight {
+                    base_intensity: 100.0,
+                    phase: 0.0,
+                },
+                PointLight {
+                    intensity: sentinel_intensity,
+                    ..default()
+                },
+                GlobalTransform::from_translation(Vec3::new(90.0, 2.5, 0.0)),
+                Visibility::Visible,
+            ))
+            .id();
+        let near_hidden = world
+            .spawn((
+                DuskLampLight {
+                    base_intensity: 100.0,
+                    phase: 0.0,
+                },
+                PointLight {
+                    intensity: sentinel_intensity,
+                    ..default()
+                },
+                GlobalTransform::from_translation(Vec3::new(10.0, 2.5, 4.0)),
+                Visibility::Hidden,
+            ))
+            .id();
+        let taa_cam = world
+            .spawn((
+                Camera3d::default(),
+                bevy::anti_alias::taa::TemporalAntiAliasing::default(),
+                ContrastAdaptiveSharpening::default(),
+            ))
+            .id();
+
+        world.run_system_cached(apply_art_style_preset).unwrap();
+
+        let near_vis_intensity = world.get::<PointLight>(near_visible).unwrap().intensity;
+        let far_vis_intensity = world.get::<PointLight>(far_visible).unwrap().intensity;
+        let near_hid_intensity = world.get::<PointLight>(near_hidden).unwrap().intensity;
+        let taa_cas = world
+            .get::<ContrastAdaptiveSharpening>(taa_cam)
+            .unwrap()
+            .clone();
+
+        assert!(
+            (near_vis_intensity - sentinel_intensity).abs() > 10.0,
+            "near visible lantern within 58 m must receive live dusk modulation (got {near_vis_intensity})"
+        );
+        assert_eq!(
+            far_vis_intensity, sentinel_intensity,
+            "far lantern (> 58 m) must skip redundant PointLight mutation"
+        );
+        assert_eq!(
+            near_hid_intensity, sentinel_intensity,
+            "hidden lantern (Visibility::Hidden) must skip redundant PointLight mutation"
+        );
+        assert!(
+            taa_cas.enabled && taa_cas.denoise && taa_cas.sharpening_strength >= 0.48 - 1e-6,
+            "TAA camera must maintain post-TAA CAS brushwork floor >= 0.48 (enabled={}, denoise={}, strength={})",
+            taa_cas.enabled,
+            taa_cas.denoise,
+            taa_cas.sharpening_strength,
         );
     }
 }

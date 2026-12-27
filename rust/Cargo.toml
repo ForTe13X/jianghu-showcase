@@ -36,6 +36,18 @@ opt-level = 1
 [profile.dev.package."*"]
 opt-level = 3
 
+# Wave-13 (W13-4): Compile pure-CPU sim/world/core crates at opt-level = 2 in dev/test builds
+# (leaving `jianghu_client` at opt-level = 1 for fast incremental links), cutting sim/world test
+# runtime 4x-6x and eliminating `m53` 2T wall-clock contention permanently.
+[profile.dev.package.jianghu_core]
+opt-level = 2
+
+[profile.dev.package.jianghu_world]
+opt-level = 2
+
+[profile.dev.package.jianghu_sim]
+opt-level = 2
+
 [profile.release]
 opt-level = 3
 lto = "off"

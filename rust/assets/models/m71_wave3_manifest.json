@@ -20,11 +20,11 @@
     },
     {
       "file": "rust/assets/models/m71_wave3/m71_fanfang_bazaar_hall.glb",
-      "size_kib": 3254.2,
+      "size_kib": 3255.1,
       "triangles": 19782,
       "packed_images": 21,
       "bounds_y": [
-        0,
+        0.0,
         9.91
       ],
       "key": "m71_fanfang_bazaar_hall",
@@ -44,7 +44,7 @@
     },
     {
       "file": "rust/assets/models/m71_wave3/m71_taishan_nantianmen.glb",
-      "size_kib": 3050.4,
+      "size_kib": 3051.3,
       "triangles": 19066,
       "packed_images": 21,
       "bounds_y": [

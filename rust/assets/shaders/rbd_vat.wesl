@@ -17,8 +17,11 @@ import bevy_pbr::render::{
 };
 
 @if(PREPASS_PIPELINE)
-import bevy_pbr::prepass::io as prepass_io;
-@else
+import bevy_pbr::{
+    prepass::io as prepass_io,
+    render::pbr_prepass_functions,
+};
+@if(!PREPASS_PIPELINE)
 import bevy_pbr::render::{
     forward_io::{Vertex, VertexOutput, FragmentOutput, decompress_vertex},
     pbr_functions::{apply_pbr_lighting, calculate_view, main_pass_post_lighting_processing, prepare_world_normal},
@@ -56,7 +59,7 @@ fn quat_rotate(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
     return v + q.w * t + cross(q.xyz, t);
 }
 
-fn eval_rbd_chunk(uv_b_x: f32) -> RbdChunkTransform {
+fn eval_rbd_chunk_at(uv_b_x: f32, frame_in: f32) -> RbdChunkTransform {
     let piece_count = max(i32(round(vat.playback.y)), 1);
     let frame_count = max(i32(round(vat.playback.z)), 1);
     let max_piece = piece_count - 1;
@@ -65,7 +68,7 @@ fn eval_rbd_chunk(uv_b_x: f32) -> RbdChunkTransform {
     let uv_scale = max(vat.cfg.x, f32(piece_count));
     let piece_idx = clamp(i32(floor(uv_b_x * uv_scale)), 0, max_piece);
 
-    let f_clamped = clamp(vat.playback.x, 0.0, f32(max_frame));
+    let f_clamped = clamp(frame_in, 0.0, f32(max_frame));
     let f0 = clamp(i32(floor(f_clamped)), 0, max_frame);
     let f1 = min(f0 + 1, max_frame);
     let frac = fract(f_clamped);
@@ -84,6 +87,10 @@ fn eval_rbd_chunk(uv_b_x: f32) -> RbdChunkTransform {
     let q_unit = select(vec4<f32>(0.0, 0.0, 0.0, 1.0), q_mix * inverseSqrt(q_len_sq), q_len_sq > 1e-8);
 
     return RbdChunkTransform(pivot, delta_pos, q_unit);
+}
+
+fn eval_rbd_chunk(uv_b_x: f32) -> RbdChunkTransform {
+    return eval_rbd_chunk_at(uv_b_x, vat.playback.x);
 }
 
 @if(PREPASS_PIPELINE)
@@ -126,7 +133,22 @@ fn vertex(vertex_no_morph: prepass_io::Vertex) -> prepass_io::VertexOutput {
     );
 }
 @if(MOTION_VECTOR_PREPASS) {
-    out.previous_world_position = out.world_position;
+    let prev_model = mesh_functions::get_previous_world_from_local(vertex_no_morph.instance_index);
+    if vat.playback.x > 1e-4 {
+        let prev_xform = eval_rbd_chunk_at(piece_u, max(vat.playback.x - 1.0, 0.0));
+        let prev_local = quat_rotate(prev_xform.quat, vertex.position - prev_xform.pivot)
+            + prev_xform.pivot
+            + prev_xform.delta_pos;
+        out.previous_world_position = mesh_functions::mesh_position_local_to_world(
+            prev_model,
+            vec4<f32>(prev_local, 1.0),
+        );
+    } else {
+        out.previous_world_position = mesh_functions::mesh_position_local_to_world(
+            prev_model,
+            vec4<f32>(local_pos, 1.0),
+        );
+    }
 }
 @if(VERTEX_OUTPUT_INSTANCE_INDEX)
     out.instance_index = vertex_no_morph.instance_index;
@@ -259,5 +281,11 @@ fn fragment(in: prepass_io::VertexOutput) -> prepass_io::FragmentOutput {
     out.normal = vec4<f32>(normalize(in.world_normal) * 0.5 + vec3<f32>(0.5), 1.0);
 @if(UNCLIPPED_DEPTH_ORTHO_EMULATION)
     out.frag_depth = in.unclipped_depth;
+@if(MOTION_VECTOR_PREPASS) {
+    out.motion_vector = pbr_prepass_functions::calculate_motion_vector(
+        in.world_position,
+        in.previous_world_position,
+    );
+}
     return out;
 }

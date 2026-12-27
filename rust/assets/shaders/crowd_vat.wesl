@@ -15,7 +15,10 @@ import bevy_pbr::render::{
 };
 
 @if(PREPASS_PIPELINE)
-import bevy_pbr::prepass::io::{Vertex, VertexOutput, FragmentOutput, decompress_vertex};
+import bevy_pbr::{
+    prepass::io::{Vertex, VertexOutput, FragmentOutput, decompress_vertex},
+    render::pbr_prepass_functions,
+};
 @else
 import bevy_pbr::render::forward_io::{Vertex, VertexOutput, FragmentOutput, decompress_vertex};
 
@@ -105,6 +108,47 @@ fn rotate_y(v: vec3<f32>, yaw: f32) -> vec3<f32> {
     return vec3<f32>(v.x * c + v.z * s, v.y, -v.x * s + v.z * c);
 }
 
+// Wave U4 (`LWR-10`): Shortest-arc yaw delta wrapped strictly into `[-pi, pi]`
+fn shortest_arc_delta_yaw(delta_rad: f32) -> f32 {
+    let pi = 3.14159265359;
+    let tau = 6.28318530718;
+    let wrapped = delta_rad - tau * floor((delta_rad + pi) / tau);
+    return clamp(wrapped, -pi, pi);
+}
+
+// Wave U4 (`LWR-10`): Decodes optional `dt`/yaw-invariant VAT motion deltas (`[0, 2]` phase delta +
+// `[-pi, pi]` shortest-arc `delta_yaw`) when bit 31 of `flags_lod.x` is set, and returns exact zero
+// deltas when paused or using legacy `flags_lod` (eliminating paused/high-FPS ghosting completely!).
+fn decode_vat_motion_deltas(inst: CrowdInstance) -> vec2<f32> {
+    if (inst.flags_lod.x & 0x80000000u) == 0u {
+        return vec2<f32>(0.0, 0.0);
+    }
+    let packed = inst.flags_lod.w;
+    let phase_u16 = packed & 0xffffu;
+    let yaw_u16 = (packed >> 16u) & 0xffffu;
+    let phase_delta = clamp((f32(phase_u16) / 65535.0) * 2.0, 0.0, 2.0);
+    let yaw_norm = (f32(yaw_u16) / 65535.0) * 2.0 - 1.0;
+    let delta_yaw = shortest_arc_delta_yaw(yaw_norm * 3.14159265359);
+    return vec2<f32>(phase_delta, delta_yaw);
+}
+
+fn sample_vat_prev_local_pos(vat_u: f32, inst: CrowdInstance, phase_delta: f32) -> vec3<f32> {
+    let frames_per_clip = max(floor(vat_params.tex_info.y * 0.25), 1.0);
+    let clip_base = floor(inst.clip_frame_a / frames_per_clip) * frames_per_clip;
+    let cur_in_clip = (inst.clip_frame_a - clip_base) + clamp(inst.clip_blend, 0.0, 1.0);
+    let prev_in_clip = cur_in_clip - phase_delta
+        + frames_per_clip * select(0.0, 1.0, cur_in_clip < phase_delta);
+    let prev_wrapped = prev_in_clip - frames_per_clip * floor(prev_in_clip / frames_per_clip);
+    let pf0 = floor(prev_wrapped);
+    let pf1 = pf0 + 1.0 - frames_per_clip * select(0.0, 1.0, pf0 + 1.0 >= frames_per_clip);
+    let pblend = prev_wrapped - pf0;
+    return mix(
+        sample_vat_pos(vat_u, clip_base + pf0),
+        sample_vat_pos(vat_u, clip_base + pf1),
+        pblend,
+    );
+}
+
 @vertex
 fn vertex(vertex_no_morph: Vertex) -> VertexOutput {
     var out: VertexOutput;
@@ -145,7 +189,17 @@ fn vertex(vertex_no_morph: Vertex) -> VertexOutput {
     out.world_normal = normalize(rotate_y(safe_n, inst.yaw));
 }
 @if(MOTION_VECTOR_PREPASS) {
-    out.previous_world_position = out.world_position;
+    let mv_deltas = decode_vat_motion_deltas(inst);
+    let phase_delta = mv_deltas.x;
+    let delta_yaw = mv_deltas.y;
+    if phase_delta > 1e-5 || abs(delta_yaw) > 1e-5 {
+        let prev_local = sample_vat_prev_local_pos(vat_u, inst, phase_delta);
+        let prev_scaled = vec3<f32>(prev_local.x * xz_scale, prev_local.y * h_scale, prev_local.z * xz_scale);
+        let prev_world = rotate_y(prev_scaled, inst.yaw - delta_yaw) + inst.world_pos;
+        out.previous_world_position = vec4<f32>(prev_world, 1.0);
+    } else {
+        out.previous_world_position = out.world_position;
+    }
 }
 }
 @else {
@@ -212,6 +266,8 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     var out: FragmentOutput;
 @if(NORMAL_PREPASS)
     out.normal = vec4<f32>(in.world_normal * 0.5 + vec3<f32>(0.5), 1.0);
+@if(MOTION_VECTOR_PREPASS)
+    out.motion_vector = pbr_prepass_functions::calculate_motion_vector(in.world_position, in.previous_world_position);
 @if(UNCLIPPED_DEPTH_ORTHO_EMULATION)
     out.frag_depth = in.unclipped_depth;
     return out;

@@ -6,6 +6,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, ExitStatus, Stdio},
     sync::{
+        OnceLock,
         atomic::{AtomicU64, Ordering},
         mpsc::{SyncSender, sync_channel},
     },
@@ -18,6 +19,163 @@ const DRAIN_LIMIT: Duration = Duration::from_secs(60);
 const MUX_LIMIT: Duration = Duration::from_secs(120);
 const REAP_LIMIT: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::from_millis(15);
+
+static DXC_PATH_CACHE: OnceLock<Option<PathBuf>> = OnceLock::new();
+
+/// Cached Windows/host DXC (`dxc.exe`) executable discovery (`LWR-09` `OnceLock` cache).
+///
+/// Performs read-only `is_file()` checks once per process, strictly avoiding forbidden `D:`
+/// drive probes (Charter Law 10).
+pub fn discover_dxc_cached() -> Option<&'static Path> {
+    DXC_PATH_CACHE.get_or_init(discover_dxc_uncached).as_deref()
+}
+
+fn is_forbidden_d_drive(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        matches!(
+            path.components().next(),
+            Some(Component::Prefix(prefix))
+                if matches!(prefix.kind(), Prefix::Disk(b'D' | b'd'))
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+fn discover_dxc_uncached() -> Option<PathBuf> {
+    let exe_name = if cfg!(windows) { "dxc.exe" } else { "dxc" };
+    for env_key in ["JIANGHU_DXC", "DXC_EXE"] {
+        if let Some(raw) = std::env::var_os(env_key) {
+            let p = PathBuf::from(raw);
+            if !is_forbidden_d_drive(&p) && p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    if let Some(sdk) = std::env::var_os("VULKAN_SDK") {
+        let p = PathBuf::from(sdk).join("Bin").join(exe_name);
+        if !is_forbidden_d_drive(&p) && p.is_file() {
+            return Some(p);
+        }
+    }
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            if is_forbidden_d_drive(&dir) {
+                continue;
+            }
+            let cand = dir.join(exe_name);
+            if cand.is_file() {
+                return Some(cand);
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        for direct in [r"E:\Dev\dxc\bin\x64\dxc.exe", r"E:\Tools\dxc\dxc.exe"] {
+            let p = PathBuf::from(direct);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+        let kits_bin = Path::new(r"C:\Program Files (x86)\Windows Kits\10\bin");
+        if let Ok(entries) = fs::read_dir(kits_bin) {
+            let mut versions: Vec<PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_dir())
+                .collect();
+            versions.sort();
+            for ver_dir in versions.into_iter().rev() {
+                let cand = ver_dir.join("x64").join("dxc.exe");
+                if cand.is_file() {
+                    return Some(cand);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Bit-exact scalar `RGBA8 -> RGB24` compactor (strips alpha channel every 4 bytes).
+pub fn pack_rgba8_to_rgb24_scalar(src: &[u8], dst: &mut [u8]) {
+    assert_eq!(
+        src.len() % 4,
+        0,
+        "RGBA8 source length must be a multiple of 4"
+    );
+    assert_eq!(
+        dst.len(),
+        (src.len() / 4) * 3,
+        "RGB24 destination length mismatch"
+    );
+    for (rgba, rgb) in src.chunks_exact(4).zip(dst.chunks_exact_mut(3)) {
+        rgb[0] = rgba[0];
+        rgb[1] = rgba[1];
+        rgb[2] = rgba[2];
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn pack_rgba8_to_rgb24_avx2(src: &[u8], dst: &mut [u8]) {
+    use std::arch::x86_64::*;
+
+    // Compact `[R0,G0,B0,A0, R1,G1,B1,A1, R2,G2,B2,A2, R3,G3,B3,A3]` per 128-bit lane into
+    // `[R0,G0,B0, R1,G1,B1, R2,G2,B2, R3,G3,B3, 0,0,0,0]`.
+    let shuf = _mm256_setr_epi8(
+        0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, -1, -1, -1, -1, 0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13,
+        14, -1, -1, -1, -1,
+    );
+    let mut si = 0usize;
+    let mut di = 0usize;
+    // Each iteration loads 32 RGBA bytes (8 px) and stores two overlapping 16-byte stores
+    // covering `di..di+28` (`di..di+24` valid RGB24 + 4 tail bytes safely inside `dst`).
+    while si + 32 <= src.len() && di + 28 <= dst.len() {
+        // SAFETY: `si + 32 <= src.len()` and `di + 28 <= dst.len()` checked above.
+        unsafe {
+            let v = _mm256_loadu_si256(src.as_ptr().add(si).cast::<__m256i>());
+            let packed = _mm256_shuffle_epi8(v, shuf);
+            let lo = _mm256_castsi256_si128(packed);
+            let hi = _mm256_extracti128_si256::<1>(packed);
+            _mm_storeu_si128(dst.as_mut_ptr().add(di).cast::<__m128i>(), lo);
+            _mm_storeu_si128(dst.as_mut_ptr().add(di + 12).cast::<__m128i>(), hi);
+        }
+        si += 32;
+        di += 24;
+    }
+    if si < src.len() {
+        pack_rgba8_to_rgb24_scalar(&src[si..], &mut dst[di..]);
+    }
+}
+
+/// Packs `RGBA8` pixels into `RGB24` using AVX2 SIMD when supported on x86_64 (`LWR-09`),
+/// falling back bit-identically to [`pack_rgba8_to_rgb24_scalar`] on tails and other CPUs.
+pub fn pack_rgba8_to_rgb24(src: &[u8], dst: &mut [u8]) {
+    assert_eq!(
+        src.len() % 4,
+        0,
+        "RGBA8 source length must be a multiple of 4"
+    );
+    assert_eq!(
+        dst.len(),
+        (src.len() / 4) * 3,
+        "RGB24 destination length mismatch"
+    );
+    #[cfg(target_arch = "x86_64")]
+    {
+        if std::arch::is_x86_feature_detected!("avx2") {
+            // SAFETY: runtime AVX2 feature verified; slice lengths asserted above.
+            unsafe { pack_rgba8_to_rgb24_avx2(src, dst) };
+            return;
+        }
+    }
+    pack_rgba8_to_rgb24_scalar(src, dst);
+}
 
 pub fn executable() -> Result<PathBuf, String> {
     media_tool("JIANGHU_FFPROBE", "ffprobe")?;
@@ -335,7 +493,7 @@ impl Encoder {
                     "-f",
                     "rawvideo",
                     "-pixel_format",
-                    "rgba",
+                    "rgb24",
                     "-video_size",
                 ])
                 .arg(format!("{width}x{height}"))
@@ -376,10 +534,14 @@ impl Encoder {
     }
 
     pub fn write(&mut self, data: Vec<u8>) -> Result<(), String> {
-        if data.len() != self.spec.width as usize * self.spec.height as usize * 4 {
+        let pixels = self.spec.width as usize * self.spec.height as usize;
+        if data.len() != pixels * 4 {
             return Err(format!("bad RGBA frame length {}", data.len()));
         }
-        self.pipe.write(data, WRITE_LIMIT)?;
+        let mut rgb24 = vec![0u8; pixels * 3];
+        pack_rgba8_to_rgb24(&data, &mut rgb24);
+        drop(data);
+        self.pipe.write(rgb24, WRITE_LIMIT)?;
         self.written += 1;
         Ok(())
     }
