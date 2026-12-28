@@ -246,7 +246,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let n_a = unpack_normal_rg(textureSample(water_normal_map, water_normal_sampler, uv_a).rg);
     let n_b = unpack_normal_rg(textureSample(water_normal_map, water_normal_sampler, uv_b).rg);
     let n_c = unpack_normal_rg(textureSample(water_normal_map, water_normal_sampler, uv_c).rg);
-    let n_ts = normalize(vec3((n_a.xy * 0.56 + n_b.xy * 0.46 + n_c.xy * 0.28) * 0.68, max(n_a.z * n_b.z, 1e-3)));
+    // Band-limit fine ripple octave on non-lake canals so Act III bridge crane pans have zero sub-pixel shimmer
+    let fine_aa = select(1.0 - smoothstep(0.05, 0.22, max(length(dpdx(uv_c)), length(dpdy(uv_c)))), 1.0, lake);
+    let n_ts = normalize(vec3((n_a.xy * 0.56 + n_b.xy * 0.46 + n_c.xy * (0.28 * fine_aa)) * 0.68, max(n_a.z * n_b.z, 1e-3)));
 
     var wash = vec4(0.0);
     if water.speed_mps.w > 0.0 {
@@ -322,14 +324,16 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     ) * hg_boost;
 
     // Shallow underwater bed refraction via `view_transmission_texture` when enabled, or organic silt bed
-    let caustic = pow(clamp(1.0 - abs(n_ts.x - n_ts.y) * 2.35, 0.0, 1.0), 4.5)
+    let canal_caustic_boost = select(1.25, 1.0, lake);
+    let caustic = pow(clamp(1.0 - abs(n_ts.x - n_ts.y) * 2.35, 0.0, 1.0), 4.2)
         * (0.55 + 0.45 * swirl_fine)
-        * water.shallow_color.a;
+        * water.shallow_color.a
+        * canal_caustic_boost;
     var refracted_bed = mix(
         water.deep_color.rgb * 0.72,
         water.shallow_color.rgb * (0.86 + 0.18 * swirl),
         exp(-water_depth * 0.72),
-    ) + vec3(0.08, 0.22, 0.20) * caustic * exp(-water_depth * 0.45);
+    ) + vec3(0.08, 0.24, 0.22) * caustic * exp(-water_depth * 0.45);
 
     // Preserve the canal and oasis treatment on views that already
     // configured transmission. The lake transmits through the PBR path.

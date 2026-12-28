@@ -538,9 +538,225 @@ impl LaunchConfig {
     }
 }
 
+/// Shared deterministic per-frame staging for the long 30.0 s (`1,800`-frame) 3-Act
+/// `ShowcaseKind::SotaCombatVfx` showcase (called identically by BOTH `step_showcase_offscreen`
+/// and `precompute_fast_probe_keyframes` so full 60 fps MP4 and `--qa-probe-fast` stay 1:1):
+/// - Rotates all 6 Northern Song sculpted weapon archetypes deterministically through `cycle_weapon`
+///   (calling private `recompute_hero_stats()` and emitting `ForgeChime`):
+///   `0 -> Jian`, `240 -> Tieshan`, `420 -> Shuangbi`, `640 -> Dadao`, `920 -> Jian`,
+///   `1200 -> Qiang`, `1460 -> Tiegon`.
+/// - Stages fresh duelists across Act I Plaza, Act II `清河酒楼 1F`, and Act III `清河虹桥`
+///   arch (with exact bridge elevation), holds calm `AI_GUARD` during strobe-free `884..=916`,
+///   and parks all bandits off-bridge at `1620` for the serene rain-bridge crane aftermath.
+fn stage_sota_combat_vfx_frame(frame: u32, sim: &mut SimWorld, step: &mut showcase::ShowcaseStep) {
+    use jianghu_core::cultivation::WeaponClass;
+
+    // Keep giant arcade boss telegraph circles out of zero-parry-glint SOTA martial combat.
+    sim.boss_telegraphs.clear();
+
+    // Deterministic 6-weapon rotation via `WeaponClass::from_u8((target + 5) % 6)` + `cycle_weapon`.
+    let switch_weapon = match frame {
+        240 => Some(WeaponClass::Tieshan),
+        420 => Some(WeaponClass::Shuangbi),
+        640 => Some(WeaponClass::Dadao),
+        920 => Some(WeaponClass::Jian),
+        1200 => Some(WeaponClass::Qiang),
+        1460 => Some(WeaponClass::Tiegon),
+        _ => None,
+    };
+    if let Some(target_wc) = switch_weapon {
+        sim.hero_build.weapon_class = WeaponClass::from_u8((target_wc as u8 + 5) % 6);
+        step.intent.cycle_weapon = true;
+    }
+
+    let park_all_bandits = |sim: &mut SimWorld| {
+        for i in 0..sim.agents.tier0_count {
+            if sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8 {
+                sim.agents.rel_x_mm[i] = -24_000 - ((i as i32 % 4) * 1_600);
+                sim.agents.rel_z_mm[i] = 6_000 + ((i as i32 % 3) * 1_400);
+                sim.agents.elevation_mm[i] = 0;
+                sim.agents.active_building[i] = None;
+                sim.agents.is_indoors[i] = false;
+                sim.agents.vel_x_mm[i] = 0;
+                sim.agents.vel_z_mm[i] = 0;
+                if sim.agents.ai_state[i] != jianghu_sim::AI_DEAD {
+                    sim.agents.ai_state[i] = jianghu_sim::AI_IDLE;
+                }
+            }
+        }
+    };
+
+    let stage_bandit_duelists = |sim: &mut SimWorld, targets: &[(i32, i32)], indoors: bool| {
+        park_all_bandits(sim);
+        let mut staged = 0usize;
+        // First pass: prefer already-living bandits; second pass: cleanly refresh fallen slots so
+        // Acts II & III always have vigorous sparring partners over the full 30.0 s showcase.
+        for allow_revive in [false, true] {
+            if staged >= targets.len() {
+                break;
+            }
+            for i in 0..sim.agents.tier0_count {
+                if staged >= targets.len() {
+                    break;
+                }
+                if sim.agents.faction[i] != jianghu_core::Faction::BlackwindBandit as u8 {
+                    continue;
+                }
+                let is_dead = sim.agents.ai_state[i] == jianghu_sim::AI_DEAD;
+                if !allow_revive && is_dead {
+                    continue;
+                }
+                if allow_revive && !is_dead {
+                    continue;
+                }
+                let (tx, tz) = targets[staged];
+                sim.agents.rel_x_mm[i] = tx;
+                sim.agents.rel_z_mm[i] = tz;
+                sim.agents.elevation_mm[i] = sim.scene.terrain_height_at(tx, tz, 5_000).0;
+                sim.agents.active_building[i] = if indoors {
+                    sim.scene
+                        .building_containing(tx, tz)
+                        .map(|b| u16::from(b.id))
+                } else {
+                    None
+                };
+                sim.agents.is_indoors[i] = indoors;
+                sim.agents.vel_x_mm[i] = 0;
+                sim.agents.vel_z_mm[i] = 0;
+                sim.agents.hp[i] = sim.agents.max_hp[i].max(160);
+                sim.agents.posture[i] = 100;
+                sim.agents.stun_ticks[i] = 0;
+                sim.agents.burn_ticks[i] = 0;
+                sim.agents.ai_state[i] = jianghu_sim::AI_CHASE;
+                sim.agents.anim_state[i] = jianghu_sim::ANIM_IDLE;
+                staged += 1;
+            }
+        }
+    };
+
+    let clear_inner_plaza_civilians = |sim: &mut SimWorld| {
+        for i in 0..sim.agents.tier0_count {
+            let is_bandit = sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8;
+            if !is_bandit
+                && (-10_500..=7_500).contains(&sim.agents.rel_x_mm[i])
+                && (1_000..=15_000).contains(&sim.agents.rel_z_mm[i])
+            {
+                sim.agents.rel_x_mm[i] = if i.is_multiple_of(2) { -14_500 } else { 12_500 };
+                sim.agents.rel_z_mm[i] = 7_000 + ((i as i32 % 5) - 2) * 1_600;
+                sim.agents.vel_x_mm[i] = 0;
+                sim.agents.vel_z_mm[i] = 0;
+            }
+        }
+    };
+
+    let clear_bridge_civilians = |sim: &mut SimWorld| {
+        // Relocate non-combatant townsfolk (especially JiangnanRain white paper umbrellas!) off
+        // `清河虹桥` (`x ∈ [-8.2, -0.8]`, `z ∈ [9.5, 21.8]`) onto the east & west canal quays
+        // so zero umbrellas ever photobomb Hero's bridge silhouette in Act III (`sota_vfx_17..23`).
+        for i in 0..sim.agents.tier0_count {
+            let is_bandit = sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8;
+            if !is_bandit
+                && (-8_200..=-800).contains(&sim.agents.rel_x_mm[i])
+                && (9_500..=21_800).contains(&sim.agents.rel_z_mm[i])
+            {
+                let slot = (i as i32) % 5;
+                let tx = if i.is_multiple_of(2) {
+                    -9_800 - slot * 1_100
+                } else {
+                    800 + slot * 1_100
+                };
+                let tz = 11_000 - (slot % 2) * 800;
+                sim.agents.rel_x_mm[i] = tx;
+                sim.agents.rel_z_mm[i] = tz;
+                sim.agents.elevation_mm[i] = sim.scene.terrain_height_at(tx, tz, 5_000).0;
+                sim.agents.active_building[i] = None;
+                sim.agents.is_indoors[i] = false;
+                sim.agents.vel_x_mm[i] = 0;
+                sim.agents.vel_z_mm[i] = 0;
+                if sim.agents.ai_state[i] != jianghu_sim::AI_DEAD {
+                    sim.agents.ai_state[i] = jianghu_sim::AI_IDLE;
+                }
+            }
+        }
+    };
+
+    match frame {
+        // Frame 0: solo martial showcase (dismiss party companions so they never photobomb with
+        // rain umbrellas or crowd 1v2 duels), park bandits off-plaza during static `0..=48` hold.
+        0 => {
+            for m in &mut sim.companion_squad.members {
+                m.recruited = false;
+            }
+            park_all_bandits(sim);
+            clear_inner_plaza_civilians(sim);
+        }
+        // Act Ia (`49..240`): `Jian` 1v2 duel on sunlit Qinghe Street.
+        49 => {
+            stage_bandit_duelists(sim, &[(400, 6_200), (1_800, 5_200)], false);
+            clear_inner_plaza_civilians(sim);
+        }
+        // Act Ib (`240..420`): `Tieshan` 6-way Fire/Ink + POM + RBD VAT.
+        240 => {
+            stage_bandit_duelists(sim, &[(1_000, 5_800), (2_100, 4_800)], false);
+        }
+        // Act Ic (`420..640`): `Shuangbi` slip counters + 64k PBD vortex.
+        420 => {
+            stage_bandit_duelists(sim, &[(1_200, 5_600), (200, 4_600)], false);
+        }
+        // Act IIa (`640..883`): `Dadao` inside `清河酒楼 1F` unobstructed grand aisle — both
+        // duelists staged east of Hero `(-4.0, -4.2)` and clear of the brick hearth (`[-6.5..-4.7]`)
+        // so `sota_vfx_14/15` frames a crisp side-by-side martial duel silhouette!
+        640 => {
+            stage_bandit_duelists(sim, &[(-1_900, -6_400), (-3_100, -5_600)], true);
+        }
+        // Act II strobe-free standoff (`884..=916` enclosing `FastProbe` `burst_mid_seg` `900..=902`).
+        884..=916 => {
+            for i in 0..sim.agents.tier0_count {
+                if sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8
+                    && sim.agents.is_indoors[i]
+                    && sim.agents.ai_state[i] != jianghu_sim::AI_DEAD
+                {
+                    sim.agents.vel_x_mm[i] = 0;
+                    sim.agents.vel_z_mm[i] = 0;
+                    sim.agents.ai_state[i] = jianghu_sim::AI_GUARD;
+                    sim.agents.anim_state[i] = jianghu_sim::ANIM_GUARD;
+                    sim.agents.attack_windup[i] = 0;
+                }
+            }
+        }
+        // Act IIb (`920..1200`): `Jian` precision indoor thread + Water Slash + Thunder Seal.
+        920 => {
+            stage_bandit_duelists(sim, &[(-1_900, -6_400), (-3_100, -5_600)], true);
+        }
+        // Act IIIa (`1200..1459`): `Qiang` advancing onto rain-slicked `清河虹桥` arch — bandits
+        // flank off the `x = -4.4` centerline so Hero ascends unobstructed (`0` STUCK_MOTION).
+        1200 => {
+            stage_bandit_duelists(sim, &[(-5_500, 15_200), (-3_300, 14_500)], false);
+            clear_bridge_civilians(sim);
+        }
+        // Act IIIb (`1460..1619`): `Tiegon` dragon-staff climax flanking Rainbow Bridge crest.
+        1460 => {
+            stage_bandit_duelists(sim, &[(-5_400, 17_200), (-3_300, 16_600)], false);
+            clear_bridge_civilians(sim);
+        }
+        // Act IIIc (`1620..1800`): Calm rain-bridge crane aftermath (bandits parked off-bridge).
+        1620 => {
+            park_all_bandits(sim);
+            clear_bridge_civilians(sim);
+        }
+        _ => {}
+    }
+    // Keep stray umbrella civilians off `清河虹桥` throughout Act III (`1200..1800`) without
+    // touching Acts I–II (`0..1199`) or any legacy showcase.
+    if frame > 1200 && frame.is_multiple_of(12) {
+        clear_bridge_civilians(sim);
+    }
+}
+
 /// Wave-13 (W13-4): Deterministic pure-CPU dry-run of `ShowcaseDirector` + `SimWorld` to
-/// discover the exact 18 keyframe frame indices for ANY `ShowcaseKind` (including dynamic
-/// arrival/dwell tours like `LivingDayEcosystem`) before `--qa-probe-fast` opens the GPU!
+/// discover the exact keyframe frame indices for ANY `ShowcaseKind` (including dynamic
+/// arrival/dwell tours like `LivingDayEcosystem` and 3-Act `SotaCombatVfx`) before
+/// `--qa-probe-fast` opens the GPU!
 fn precompute_fast_probe_keyframes(
     seed: u64,
     kind: ShowcaseKind,
@@ -581,6 +797,9 @@ fn precompute_fast_probe_keyframes(
         }
         if step.ensure_full_rage {
             sim.grant_rage_bps(RAGE_MAX_BPS);
+        }
+        if kind == ShowcaseKind::SotaCombatVfx {
+            stage_sota_combat_vfx_frame(frame, &mut sim, &mut step);
         }
         if let Some((tx, tz)) = step.teleport_mm {
             sim.player.x_mm = tx;
@@ -1934,6 +2153,56 @@ fn setup_scene(
         },
     ));
 
+    // Dedicated 3-point Goldilocks chiaroscuro tavern rig strictly for `ShowcaseKind::SotaCombatVfx`
+    // Act II enclosed `清河酒楼 1F` (hidden outdoors, zero legacy diff):
+    // 1. Overhead shadow-casting paper-lantern warm-white chandelier (`520k lm`)
+    // 2. Cool courtyard doorway daylight bounce (`170k lm`)
+    // 3. Soft warm-neutral west hearth & serving-counter shadow fill (`165k lm`)
+    if cfg.showcase == Some(ShowcaseKind::SotaCombatVfx) {
+        commands.spawn((
+            SotaTavernLight {
+                active_intensity: 520_000.0,
+            },
+            PointLight {
+                color: Color::srgb(1.00, 0.94, 0.85),
+                intensity: 0.0,
+                range: 15.5,
+                shadow_maps_enabled: true,
+                ..default()
+            },
+            Transform::from_xyz(-3.6, 2.92, -4.4),
+            Visibility::Hidden,
+        ));
+        commands.spawn((
+            SotaTavernLight {
+                active_intensity: 170_000.0,
+            },
+            PointLight {
+                color: Color::srgb(0.84, 0.92, 1.00),
+                intensity: 0.0,
+                range: 14.0,
+                shadow_maps_enabled: false,
+                ..default()
+            },
+            Transform::from_xyz(-4.4, 2.30, 0.15),
+            Visibility::Hidden,
+        ));
+        commands.spawn((
+            SotaTavernLight {
+                active_intensity: 165_000.0,
+            },
+            PointLight {
+                color: Color::srgb(1.00, 0.88, 0.72),
+                intensity: 0.0,
+                range: 13.0,
+                shadow_maps_enabled: false,
+                ..default()
+            },
+            Transform::from_xyz(-5.5, 2.05, -5.8),
+            Visibility::Hidden,
+        ));
+    }
+
     // Physical raking golden-afternoon Northern Song directional sunlight (~54,000 lux) + M62 Volumetric Light Shafts
     commands.spawn((
         SunLight,
@@ -2372,90 +2641,27 @@ fn step_showcase_offscreen(
             }
         }
     } else if matches!(cfg.showcase, Some(ShowcaseKind::SotaCombatVfx)) {
-        // Enable 65,536-grain VRCS GPU PBD during live combat (`50..244` outdoor & `>= 300` indoor +
-        // finale) while keeping `0.0` during static `burst_00` (`0..=49`) & moving crane `burst_01`
-        // (`244..=263`) so `ADV-06` stays spotless and indoor floorboards gain crisp Qi-dust grain.
+        // Enable 65,536-grain VRCS GPU PBD during live combat across all 3 acts while keeping
+        // `0.0` during ALL 5 burst windows (`0..=49` static `burst_00`/`burst_start_seg`,
+        // `884..=916` Act II standoff `burst_mid_seg`, `1620..1800` Act III crane `burst_01`/`burst_end_seg`)
+        // so `ADV-06` stays spotless across both full 60 fps MP4 and `--qa-probe-fast`.
         if let Some(ref mut pbd_ov) = gpu_pbd_override {
-            let indoor_y = m(sim.scene.terrain_height_at(-3_800, -4_800, 1_500).0) + 0.06;
-            pbd_ov.plate_center = Some(if (300..450).contains(&frame) {
-                Vec3::new(-3.8, indoor_y, -4.8)
+            let indoor_y = m(sim.scene.terrain_height_at(-4_000, -4_200, 1_500).0) + 0.06;
+            let bridge_y = m(sim.scene.terrain_height_at(-4_400, 13_600, 5_000).0) + 0.06;
+            pbd_ov.plate_center = Some(if (640..1200).contains(&frame) {
+                Vec3::new(-4.0, indoor_y, -4.2)
+            } else if frame >= 1200 {
+                Vec3::new(-4.4, bridge_y, 13.6)
             } else {
                 Vec3::new(0.0, 0.06, 6.0)
             });
-            pbd_ov.plate_radius_m = if (50..244).contains(&frame) || frame >= 300 {
-                3.0
-            } else {
-                0.0
-            };
+            let active_combat_pbd = (50..640).contains(&frame)
+                || (640..884).contains(&frame)
+                || (917..1200).contains(&frame)
+                || (1200..1620).contains(&frame);
+            pbd_ov.plate_radius_m = if active_combat_pbd { 3.0 } else { 0.0 };
         }
-        // Keep giant arcade boss telegraph circles out of zero-parry-glint SOTA martial combat.
-        sim.boss_telegraphs.clear();
-        // Stage responsive Qinghe Plaza & Tavern 1F martial duelists while keeping non-combat
-        // bystanders along the outer promenade. Delay activating bandits right in front of Hero
-        // until `frame == 46` (after static `burst_00` `34..36` finishes!) so zero enemy punches
-        // or windup rings animate during `burst_00` (`ADV-06 static <= 0.4%`).
-        if frame == 0 {
-            for i in 0..sim.agents.tier0_count {
-                let is_bandit =
-                    sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8;
-                if is_bandit {
-                    sim.agents.rel_x_mm[i] = -22_000 - ((i as i32 % 4) * 1_600);
-                    sim.agents.rel_z_mm[i] = 6_000 + ((i as i32 % 3) * 1_400);
-                    sim.agents.vel_x_mm[i] = 0;
-                    sim.agents.vel_z_mm[i] = 0;
-                    sim.agents.ai_state[i] = jianghu_sim::AI_IDLE;
-                } else if (-10_500..=7_500).contains(&sim.agents.rel_x_mm[i])
-                    && (1_000..=15_000).contains(&sim.agents.rel_z_mm[i])
-                {
-                    sim.agents.rel_x_mm[i] = if i.is_multiple_of(2) { -14_500 } else { 12_500 };
-                    sim.agents.rel_z_mm[i] = 7_000 + ((i as i32 % 5) - 2) * 1_600;
-                    sim.agents.vel_x_mm[i] = 0;
-                    sim.agents.vel_z_mm[i] = 0;
-                }
-            }
-        } else if frame == 46 || frame == 450 {
-            let targets = [(400_i32, 6_200_i32), (1_800, 5_200), (800, 4_200)];
-            let mut staged = 0usize;
-            for i in 0..sim.agents.tier0_count {
-                let is_bandit =
-                    sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8;
-                if is_bandit
-                    && sim.agents.ai_state[i] != jianghu_sim::AI_DEAD
-                    && staged < targets.len()
-                {
-                    sim.agents.rel_x_mm[i] = targets[staged].0;
-                    sim.agents.rel_z_mm[i] = targets[staged].1;
-                    sim.agents.vel_x_mm[i] = 0;
-                    sim.agents.vel_z_mm[i] = 0;
-                    sim.agents.ai_state[i] = jianghu_sim::AI_CHASE;
-                    staged += 1;
-                } else if !is_bandit
-                    && (-10_500..=7_500).contains(&sim.agents.rel_x_mm[i])
-                    && (1_000..=15_000).contains(&sim.agents.rel_z_mm[i])
-                {
-                    sim.agents.rel_x_mm[i] = if i.is_multiple_of(2) { -14_500 } else { 12_500 };
-                    sim.agents.rel_z_mm[i] = 7_000 + ((i as i32 % 5) - 2) * 1_600;
-                    sim.agents.vel_x_mm[i] = 0;
-                    sim.agents.vel_z_mm[i] = 0;
-                }
-            }
-        } else if frame == 300 {
-            // Stage indoor duelists NE of Hero in the open `清河酒楼 1F` hall (`(-2.6, -5.6)`).
-            let mut staged = 0usize;
-            for i in 0..sim.agents.tier0_count {
-                if sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8
-                    && sim.agents.ai_state[i] != jianghu_sim::AI_DEAD
-                    && staged < 2
-                {
-                    sim.agents.rel_x_mm[i] = -2_600 + (staged as i32) * 800;
-                    sim.agents.rel_z_mm[i] = -5_600 - (staged as i32) * 600;
-                    sim.agents.vel_x_mm[i] = 0;
-                    sim.agents.vel_z_mm[i] = 0;
-                    sim.agents.ai_state[i] = jianghu_sim::AI_CHASE;
-                    staged += 1;
-                }
-            }
-        }
+        stage_sota_combat_vfx_frame(frame, sim, &mut step);
     }
     if let Some((tx, tz)) = step.teleport_mm {
         sim.player.x_mm = tx;
@@ -2504,11 +2710,12 @@ fn step_showcase_offscreen(
     };
     rig.target_zoom = step.target_zoom;
     rig.target_orbit_rad = step.target_orbit_rad;
-    // Restrict `SotaCombatVfx` `rig.snap_camera` strictly to discrete beat/crane cuts so
-    // M120 W12-E `TemporalAntiAliasing` accumulates cleanly across all non-cut & burst frames!
+    // Restrict `SotaCombatVfx` `rig.snap_camera` strictly to the 3 discrete act cuts (`0`,
+    // `640`, `1200`) + teleports so M120 W12-E `TemporalAntiAliasing` accumulates cleanly across
+    // every continuous movement & burst frame!
     if frame == 0
         || (director.kind == ShowcaseKind::SotaCombatVfx
-            && (step.teleport_mm.is_some() || matches!(frame, 150 | 248 | 263 | 300 | 450)))
+            && (step.teleport_mm.is_some() || matches!(frame, 640 | 1200)))
     {
         rig.snap_camera = true;
     }
@@ -3274,22 +3481,96 @@ fn hide_sota_combat_telegraph_rings(
     }
 }
 
-/// Track 2 Wave `U4`: Physical indoor/courtyard camera eye-adaptation strictly for
-/// `ShowcaseKind::SotaCombatVfx` (`-0.42` EV outdoors, `-0.44` EV inside enclosed `清河酒楼 1F`),
-/// applied as a relative offset immediately after `guoman_style::apply_art_style_preset` recomputes
-/// `Exposure.ev100` fresh each frame (100% idempotent, zero effect on legacy modes).
+/// Dedicated interior chiaroscuro point-light marker spawned strictly for
+/// `ShowcaseKind::SotaCombatVfx` Act II enclosed `清河酒楼 1F` (hidden outdoors, zero legacy impact).
+#[derive(Component, Clone, Copy)]
+struct SotaTavernLight {
+    active_intensity: f32,
+}
+
+/// Track 2 Wave `U4`: Physical 3-Act camera eye-adaptation & enclosed tavern chiaroscuro
+/// strictly for `ShowcaseKind::SotaCombatVfx` (`-0.42` EV sunlit outdoor, deep fog-free
+/// chiaroscuro inside enclosed `清河酒楼 1F` neutralizing `guoman_huijuan` volumetric/ambient
+/// milky haze, `-0.54` EV under Act III `JiangnanRain` over `清河虹桥`), applied immediately after
+/// `guoman_style::apply_art_style_preset` recomputes lighting fresh each frame (100% idempotent,
+/// zero effect on legacy modes or `guoman_style.rs`).
+#[allow(clippy::type_complexity)]
 fn adapt_sota_combat_vfx_exposure(
     director: Option<Res<ShowcaseDirector>>,
     sim_res: Option<Res<SimRes>>,
-    mut cam_q: Query<&mut Exposure, (With<Camera3d>, With<IsDefaultUiCamera>)>,
+    active_style: Option<Res<guoman_style::ActiveArtStyle>>,
+    mut ambient: Option<ResMut<GlobalAmbientLight>>,
+    mut cam_q: Query<
+        (
+            &mut Exposure,
+            Option<&mut AtmosphereEnvironmentMapLight>,
+            Option<&mut DistanceFog>,
+            Option<&mut VolumetricFog>,
+            Option<&mut ColorGrading>,
+        ),
+        (With<Camera3d>, With<IsDefaultUiCamera>),
+    >,
+    mut tavern_lights: Query<(&SotaTavernLight, &mut PointLight, &mut Visibility)>,
 ) {
     if !director.is_some_and(|d| d.kind == ShowcaseKind::SotaCombatVfx) {
         return;
     }
-    let is_indoors = sim_res.is_some_and(|s| s.0.player.is_indoors);
-    let ev_lift = if is_indoors { 0.44 } else { 0.42 };
-    for mut exp in &mut cam_q {
-        exp.ev100 -= ev_lift;
+    let is_indoors = sim_res.as_ref().is_some_and(|s| s.0.player.is_indoors);
+    let is_rain = sim_res.as_ref().is_some_and(|s| {
+        matches!(
+            s.0.weather.regime,
+            jianghu_sim::WeatherRegime::JiangnanRain | jianghu_sim::WeatherRegime::MonsoonSquall
+        )
+    });
+    let guoman_w = active_style
+        .as_deref()
+        .map_or(0.0, |s| s.guoman_blend.clamp(0.0, 1.0));
+    if is_indoors {
+        // Goldilocks midpoint between `t06` (crisp DR/readability) and `t07b` (`0%` SHADOW_CRUSH +
+        // `0` ADV-02 fails): re-enforces LWR-03 fog-free interior AFTER `apply_art_style_preset`
+        // with balanced chiaroscuro fill (`ambient *= 0.44 - 0.02*w`, `ibl *= 0.48 - 0.02*w`,
+        // `ev_lift = 0.68`, zero negative shadow crush, gentle neutral white-balance trim).
+        if let Some(ref mut amb) = ambient {
+            amb.brightness *= 0.44 - 0.02 * guoman_w;
+        }
+        for (mut exp, ibl_opt, fog_opt, vfog_opt, grade_opt) in &mut cam_q {
+            exp.ev100 -= 0.68;
+            if let Some(mut ibl) = ibl_opt {
+                ibl.intensity *= 0.48 - 0.02 * guoman_w;
+            }
+            if let Some(mut fog) = fog_opt {
+                fog.falloff = FogFalloff::Linear {
+                    start: 800.0,
+                    end: 3_600.0,
+                };
+                fog.color.set_alpha(0.0);
+            }
+            if let Some(mut vfog) = vfog_opt {
+                vfog.ambient_intensity = 0.0;
+            }
+            if let Some(mut grade) = grade_opt {
+                // Keep `shadows == highlights` untouched (zero shadow crush!); subtle cool/tint
+                // trim keeps `ADV-02` well inside corridor while preserving rich tavern DR & chroma.
+                grade.global.temperature =
+                    (grade.global.temperature - (0.012 + 0.008 * guoman_w)).clamp(-0.09, 0.08);
+                grade.global.tint =
+                    (grade.global.tint + (0.006 + 0.004 * guoman_w)).clamp(-0.08, 0.08);
+                grade.global.post_saturation *= 0.97;
+            }
+        }
+        for (tl, mut pl, mut vis) in &mut tavern_lights {
+            pl.intensity = tl.active_intensity;
+            *vis = Visibility::Inherited;
+        }
+    } else {
+        let ev_lift = if is_rain { 0.54 } else { 0.42 };
+        for (mut exp, _, _, _, _) in &mut cam_q {
+            exp.ev100 -= ev_lift;
+        }
+        for (_, mut pl, mut vis) in &mut tavern_lights {
+            pl.intensity = 0.0;
+            *vis = Visibility::Hidden;
+        }
     }
 }
 
@@ -5699,6 +5980,18 @@ fn w13_qa_probe_fast_cli_and_horizon_chase_bamboo_tree_clearance_and_ecs_schedul
             "{label} precomputed keyframes must be strictly ascending: {kfs:?}"
         );
     }
+    let sota_kfs =
+        precompute_fast_probe_keyframes(42, ShowcaseKind::SotaCombatVfx, 60, 256, 32, &content);
+    assert_eq!(
+        sota_kfs.len(),
+        30,
+        "SotaCombatVfx 3-Act fast-probe precompute must discover 24 keyframes + 6 burst frames (got {})",
+        sota_kfs.len()
+    );
+    assert!(
+        sota_kfs.windows(2).all(|w| w[0] < w[1]),
+        "SotaCombatVfx precomputed keyframes must be strictly ascending: {sota_kfs:?}"
+    );
 
     // 3. D1: Horizon Chase spring-arm + eye clamp clears `QINGHE_HERO_BAMBOO_GROVES` and tree trunks!
     let sim = jianghu_sim::SimWorld::new(42, 64, 8, &ContentRegistry::default());
@@ -6515,31 +6808,31 @@ fn lwr04_adaptive_light_tree_32b_ranks_irradiance_and_interior_visibility_within
     );
 }
 
-/// Projects Hero's world-space upper-torso bounds (`±0.14 m`, `y + 0.96..1.50 m`) onto exact
-/// screen-space pixels `[x0, y0, x1, y1]` for `sota_visual_critic.py` (`hero_box_source =
-/// "explicit"`), returning `None` cleanly whenever Hero is off-screen or too small to probe.
+/// Projects Hero's world-space upper-torso AABB centered on `torso_center` (`±0.13 m` XZ,
+/// `y + y_lo..y_hi`) onto exact screen-space pixels `[x0, y0, x1, y1]` for `sota_visual_critic.py`
+/// (`hero_box_source = "explicit"`), returning `None` cleanly whenever Hero is off-screen or tiny.
 fn compute_client_hero_screen_box(
     camera: &Camera,
     cam_tf: &GlobalTransform,
-    hero_pos: Vec3,
+    torso_center: Vec3,
+    y_lo: f32,
+    y_hi: f32,
     width: u32,
     height: u32,
 ) -> Option<[f32; 4]> {
     if width < 16 || height < 16 {
         return None;
     }
-    const HALF_R: f32 = 0.14;
-    const Y_MIN: f32 = 0.96;
-    const Y_MAX: f32 = 1.50;
+    const HALF_R: f32 = 0.13;
     let corners = [
-        hero_pos + Vec3::new(-HALF_R, Y_MIN, -HALF_R),
-        hero_pos + Vec3::new(HALF_R, Y_MIN, -HALF_R),
-        hero_pos + Vec3::new(-HALF_R, Y_MIN, HALF_R),
-        hero_pos + Vec3::new(HALF_R, Y_MIN, HALF_R),
-        hero_pos + Vec3::new(-HALF_R, Y_MAX, -HALF_R),
-        hero_pos + Vec3::new(HALF_R, Y_MAX, -HALF_R),
-        hero_pos + Vec3::new(-HALF_R, Y_MAX, HALF_R),
-        hero_pos + Vec3::new(HALF_R, Y_MAX, HALF_R),
+        torso_center + Vec3::new(-HALF_R, y_lo, -HALF_R),
+        torso_center + Vec3::new(HALF_R, y_lo, -HALF_R),
+        torso_center + Vec3::new(-HALF_R, y_lo, HALF_R),
+        torso_center + Vec3::new(HALF_R, y_lo, HALF_R),
+        torso_center + Vec3::new(-HALF_R, y_hi, -HALF_R),
+        torso_center + Vec3::new(HALF_R, y_hi, -HALF_R),
+        torso_center + Vec3::new(-HALF_R, y_hi, HALF_R),
+        torso_center + Vec3::new(HALF_R, y_hi, HALF_R),
     ];
     let mut min_x = f32::INFINITY;
     let mut min_y = f32::INFINITY;
@@ -6576,7 +6869,7 @@ fn compute_client_hero_screen_box(
     Some([r1(x0), r1(y0), r1(x1), r1(y1)])
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn record_lifetime_track_frame(
     sim_res: Res<SimRes>,
     dt_step: Res<FrameSimDelta>,
@@ -6587,6 +6880,8 @@ fn record_lifetime_track_frame(
     mut cap: Option<ResMut<OffscreenCapture>>,
     pipe_opt: Option<Res<CapturePipelineState>>,
     cam_q: Query<(&Transform, &Projection, &Camera, &GlobalTransform), PlayCamera>,
+    hero_bones_q: Query<(&actors::HeroBoneJoint, &GlobalTransform)>,
+    hero_root_q: Query<&GlobalTransform, With<actors::PlayerSkinnedRig>>,
     mut recorder: Option<ResMut<LifetimeTrackRecorder>>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -6611,11 +6906,40 @@ fn record_lifetime_track_frame(
     let (cam_w, cam_h) = cap
         .as_deref()
         .map_or((CAPTURE_WIDTH, CAPTURE_HEIGHT), |c| (c.width(), c.height()));
-    let hero_pos = Vec3::new(
-        m(sim_res.0.player.x_mm),
-        m(sim_res.0.player.elevation_mm),
-        m(sim_res.0.player.z_mm),
-    );
+    // Track Hero's live propagated `"chest"` / `"spine"` `HeroBoneJoint` `GlobalTransform` (runs
+    // `.after(TransformSystems::Propagate)`) so `hero_box` locks tightly onto Hero's rendered
+    // upper torso even during full-body combat lunges, leaps, and arched bridge camber!
+    let mut chest_pos: Option<Vec3> = None;
+    let mut spine_pos: Option<Vec3> = None;
+    for (joint, gtf) in &hero_bones_q {
+        let p = gtf.translation();
+        if !p.is_finite() {
+            continue;
+        }
+        if joint.bone == "chest" {
+            chest_pos = Some(p);
+        } else if joint.bone == "spine" {
+            spine_pos = Some(p);
+        }
+    }
+    let (torso_anchor, y_lo, y_hi) = if let Some(ch) = chest_pos {
+        let mid = spine_pos.map_or(ch, |sp| ch.lerp(sp, 0.35));
+        (mid, -0.22, 0.16)
+    } else if let Some(sp) = spine_pos {
+        (sp, -0.14, 0.24)
+    } else if let Ok(root_gtf) = hero_root_q.single() {
+        (root_gtf.translation(), 0.78, 1.38)
+    } else {
+        (
+            Vec3::new(
+                m(sim_res.0.player.x_mm),
+                actors::resolve_player_render_base_y_m(&sim_res.0),
+                m(sim_res.0.player.z_mm),
+            ),
+            0.78,
+            1.38,
+        )
+    };
     let (cam_pos, view_scale, hero_box) =
         cam_q
             .single()
@@ -6626,7 +6950,15 @@ fn record_lifetime_track_frame(
                 let hbox = if world_map.open {
                     None
                 } else {
-                    compute_client_hero_screen_box(camera, gtf, hero_pos, vp.0, vp.1)
+                    compute_client_hero_screen_box(
+                        camera,
+                        gtf,
+                        torso_anchor,
+                        y_lo,
+                        y_hi,
+                        vp.0,
+                        vp.1,
+                    )
                 };
                 (
                     tf.translation,

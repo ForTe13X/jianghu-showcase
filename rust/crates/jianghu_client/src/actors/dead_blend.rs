@@ -21,7 +21,10 @@ use crate::{
 use bevy::prelude::*;
 use jianghu_core::WeaponClass;
 use jianghu_sim::sim::{GuardStanceV2, ZmpBalanceEventKind};
-use jianghu_world::zeroclip_v15::{TriangleBvh, Vec3 as ZcVec3};
+use jianghu_world::{
+    PropKind, SettlementScene,
+    zeroclip_v15::{Aabb3, TriangleBvh, Vec3 as ZcVec3},
+};
 use std::f32::consts::{LN_2, PI};
 
 /// Longmire empirical Dead-Blend maximum duration ceiling (`200 ms` = `0.20 s`).
@@ -59,9 +62,7 @@ impl Plugin for SotaAnimClothPlugin {
             )
             .add_systems(
                 PostUpdate,
-                sync_character_garment_cloth
-                    .after(plant_lake_feet)
-                    .before(bevy::transform::TransformSystems::Propagate),
+                sync_character_garment_cloth.after(bevy::transform::TransformSystems::Propagate),
             )
             .add_systems(
                 PostUpdate,
@@ -615,6 +616,220 @@ impl Default for ActiveRagdollSim15 {
     }
 }
 
+/// Collects nearby street lantern poles, market stall posts, tavern pillars, and solid furniture
+/// `Aabb3`s within `search_radius_m` from both `ZeroClipSceneCache::scene.obstacle_aabbs` AND
+/// `SettlementScene::props` so neither active ragdolls nor fallen bandits clip through poles/posts.
+pub(crate) fn collect_nearby_pole_and_prop_aabbs(
+    origin: Vec3,
+    search_radius_m: f32,
+    bvh_cache: Option<&ZeroClipSceneCache>,
+    scene: &SettlementScene,
+    out: &mut Vec<Aabb3>,
+) {
+    out.clear();
+    let r = search_radius_m.max(1.0);
+    if let Some(cache) = bvh_cache {
+        for aabb in &cache.scene.obstacle_aabbs {
+            if origin.x >= aabb.min.x - r
+                && origin.x <= aabb.max.x + r
+                && origin.z >= aabb.min.z - r
+                && origin.z <= aabb.max.z + r
+                && origin.y + 1.8 >= aabb.min.y
+                && origin.y - 0.8 <= aabb.max.y
+            {
+                out.push(*aabb);
+                if out.len() >= 32 {
+                    break;
+                }
+            }
+        }
+    }
+    for prop in &scene.props {
+        if prop.is_destroyed {
+            continue;
+        }
+        let is_pole = matches!(
+            prop.kind,
+            PropKind::StreetLantern | PropKind::StoneLantern | PropKind::MarketParasol
+        );
+        let is_solid_prop = is_pole
+            || matches!(
+                prop.kind,
+                PropKind::StallTable
+                    | PropKind::TeaTable
+                    | PropKind::WoodBench
+                    | PropKind::ApothecaryCabinet
+                    | PropKind::WineJar
+                    | PropKind::TimberCrate
+            );
+        if !is_solid_prop {
+            continue;
+        }
+        let px = prop.x_mm as f32 * 0.001;
+        let py = prop.y_mm as f32 * 0.001;
+        let pz = prop.z_mm as f32 * 0.001;
+        if (px - origin.x).abs() > r || (pz - origin.z).abs() > r || (py - origin.y).abs() > 2.2 {
+            continue;
+        }
+        let min_half = if is_pole { 0.28 } else { 0.20 };
+        let hx = (prop.width_mm as f32 * 0.0005).max(min_half);
+        let hz = (prop.depth_mm as f32 * 0.0005).max(min_half);
+        let h_top = if is_pole { 3.20 } else { 1.15 };
+        out.push(Aabb3 {
+            min: ZcVec3::new(px - hx, py - 0.15, pz - hz),
+            max: ZcVec3::new(px + hx, py + h_top, pz + hz),
+        });
+        if out.len() >= 48 {
+            break;
+        }
+    }
+}
+
+/// Pushes a sphere `(pos, radius)` strictly outside an `Aabb3`, preferring clean horizontal XZ
+/// escape around tall vertical lantern poles / tavern pillars (`height > 0.95 m`).
+#[inline]
+pub(crate) fn push_sphere_clear_of_aabb(
+    pos: Vec3,
+    radius: f32,
+    aabb: &Aabb3,
+) -> Option<(Vec3, Vec3)> {
+    let min_x = aabb.min.x;
+    let max_x = aabb.max.x;
+    let min_y = aabb.min.y;
+    let max_y = aabb.max.y;
+    let min_z = aabb.min.z;
+    let max_z = aabb.max.z;
+    if pos.y + radius < min_y || pos.y - radius > max_y {
+        return None;
+    }
+    let cx = pos.x.clamp(min_x, max_x);
+    let cz = pos.z.clamp(min_z, max_z);
+    let dx = pos.x - cx;
+    let dz = pos.z - cz;
+    let dist_xz_sq = dx * dx + dz * dz;
+    if dist_xz_sq >= radius * radius {
+        return None;
+    }
+    let tall_pole = (max_y - min_y) > 0.95;
+    if !tall_pole && pos.y > max_y {
+        let dy = pos.y - max_y;
+        if dy * dy + dist_xz_sq >= radius * radius {
+            return None;
+        }
+    }
+    let (nx, nz, push_dist) = if dist_xz_sq > 1e-8 {
+        let d = dist_xz_sq.sqrt();
+        (dx / d, dz / d, radius - d + 0.004)
+    } else {
+        // Center is inside XZ footprint: push out along nearest horizontal face!
+        let to_min_x = (pos.x - min_x).abs();
+        let to_max_x = (max_x - pos.x).abs();
+        let to_min_z = (pos.z - min_z).abs();
+        let to_max_z = (max_z - pos.z).abs();
+        let m = to_min_x.min(to_max_x).min(to_min_z).min(to_max_z);
+        if (m - to_min_x).abs() < 1e-5 {
+            (-1.0, 0.0, to_min_x + radius + 0.004)
+        } else if (m - to_max_x).abs() < 1e-5 {
+            (1.0, 0.0, to_max_x + radius + 0.004)
+        } else if (m - to_min_z).abs() < 1e-5 {
+            (0.0, -1.0, to_min_z + radius + 0.004)
+        } else {
+            (0.0, 1.0, to_max_z + radius + 0.004)
+        }
+    };
+    let normal = Vec3::new(nx, 0.0, nz);
+    Some((
+        Vec3::new(pos.x + nx * push_dist, pos.y, pos.z + nz * push_dist),
+        normal,
+    ))
+}
+
+/// Strictly client-visual helper nudging a supine fallen NPC (`AI_DEAD` / `ANIM_DEAD`) cleanly
+/// clear of nearby street lantern poles, market stall posts, and tavern pillars (zero mutation
+/// back into `SimWorld`, capped `<= 1.35 m` slide so corpses stay right where they fell!).
+#[must_use]
+pub(crate) fn resolve_fallen_npc_clear_xz(
+    base_pos: Vec3,
+    yaw: f32,
+    bvh_cache: Option<&ZeroClipSceneCache>,
+    scene: &SettlementScene,
+) -> Vec3 {
+    let mut aabbs = Vec::with_capacity(24);
+    collect_nearby_pole_and_prop_aabbs(base_pos, 3.2, bvh_cache, scene, &mut aabbs);
+    resolve_fallen_npc_clear_xz_against(base_pos, yaw, &aabbs)
+}
+
+#[must_use]
+pub(crate) fn resolve_fallen_npc_clear_xz_against(
+    base_pos: Vec3,
+    yaw: f32,
+    aabbs: &[Aabb3],
+) -> Vec3 {
+    if aabbs.is_empty() {
+        return base_pos;
+    }
+    let body_axis_3 = Quat::from_rotation_y(yaw) * Vec3::Z;
+    let body_axis = Vec2::new(body_axis_3.x, body_axis_3.z).normalize_or(Vec2::Y);
+    let side_axis = Vec2::new(-body_axis.y, body_axis.x);
+    let body_samples = [-0.15_f32, 0.25, 0.65, 1.05, 1.45];
+    let body_r = 0.28_f32;
+    let mut out = base_pos;
+    for _iter in 0..6usize {
+        let mut shifted = false;
+        for &s in &body_samples {
+            let sample = Vec3::new(
+                out.x + body_axis.x * s,
+                out.y + 0.28,
+                out.z + body_axis.y * s,
+            );
+            for aabb in aabbs {
+                if let Some((pushed, nrm)) = push_sphere_clear_of_aabb(sample, body_r, aabb) {
+                    let push_xz = Vec2::new(pushed.x - sample.x, pushed.z - sample.z);
+                    let n_xz = Vec2::new(nrm.x, nrm.z);
+                    // When a supine body straddles a pole along its spine axis, push cleanly
+                    // perpendicular to `body_axis` so head/feet pushes never cancel out!
+                    if n_xz.dot(body_axis).abs() > 0.72 {
+                        let pole_c = Vec2::new(
+                            (aabb.min.x + aabb.max.x) * 0.5,
+                            (aabb.min.z + aabb.max.z) * 0.5,
+                        );
+                        let half_ext = Vec2::new(
+                            (aabb.max.x - aabb.min.x) * 0.5,
+                            (aabb.max.z - aabb.min.z) * 0.5,
+                        );
+                        let body_mid =
+                            Vec2::new(out.x + body_axis.x * 0.65, out.z + body_axis.y * 0.65);
+                        let rel = body_mid - pole_c;
+                        let side_sign = if rel.dot(side_axis) >= 0.0 { 1.0 } else { -1.0 };
+                        let proj_half =
+                            half_ext.x * side_axis.x.abs() + half_ext.y * side_axis.y.abs();
+                        let cur_lat =
+                            (Vec2::new(sample.x, sample.z) - pole_c).dot(side_axis * side_sign);
+                        let need = (proj_half + body_r + 0.01 - cur_lat).max(0.08);
+                        out.x += side_axis.x * side_sign * need;
+                        out.z += side_axis.y * side_sign * need;
+                    } else {
+                        out.x += push_xz.x;
+                        out.z += push_xz.y;
+                    }
+                    shifted = true;
+                }
+            }
+        }
+        let delta = Vec2::new(out.x - base_pos.x, out.z - base_pos.z);
+        if delta.length_squared() > 1.35 * 1.35 {
+            let clamped = delta.normalize() * 1.35;
+            out.x = base_pos.x + clamped.x;
+            out.z = base_pos.z + clamped.y;
+            break;
+        }
+        if !shifted {
+            break;
+        }
+    }
+    out
+}
+
 impl ActiveRagdollSim15 {
     pub fn trigger(&mut self, root_pos: Vec3, root_yaw: f32, impulse: Vec3) {
         self.phase = AutoRollPhase::ImpactLaunch;
@@ -658,13 +873,25 @@ impl ActiveRagdollSim15 {
         floor_fn: impl Fn(f32, f32) -> f32,
         bvh: Option<&TriangleBvh>,
     ) {
+        self.step_with_floor_and_obstacles(dt, floor_fn, bvh, &[]);
+    }
+
+    /// Steps the 15-body active ragdoll with strict floor, `TriangleBvh`, AND pole/post/pillar
+    /// `Aabb3` clearance (`0` lantern-pole or tavern-pillar penetrations!).
+    pub fn step_with_floor_and_obstacles(
+        &mut self,
+        dt: f32,
+        floor_fn: impl Fn(f32, f32) -> f32,
+        bvh: Option<&TriangleBvh>,
+        obstacles: &[Aabb3],
+    ) {
         if self.phase == AutoRollPhase::Inactive || dt <= 0.0 {
             return;
         }
         self.accumulator_s = (self.accumulator_s + dt.min(0.05)).min(0.10);
         while self.accumulator_s >= RAGDOLL_FIXED_SUBSTEP_S - 1e-7 {
             self.accumulator_s -= RAGDOLL_FIXED_SUBSTEP_S;
-            self.step_fixed_substep(RAGDOLL_FIXED_SUBSTEP_S, &floor_fn, bvh);
+            self.step_fixed_substep(RAGDOLL_FIXED_SUBSTEP_S, &floor_fn, bvh, obstacles);
         }
     }
 
@@ -673,6 +900,7 @@ impl ActiveRagdollSim15 {
         h: f32,
         floor_fn: &impl Fn(f32, f32) -> f32,
         bvh: Option<&TriangleBvh>,
+        obstacles: &[Aabb3],
     ) {
         self.elapsed_s += h;
         self.phase = if self.elapsed_s < 0.16 {
@@ -782,6 +1010,14 @@ impl ActiveRagdollSim15 {
                     .normalize_or(Vec3::Y);
                     b.pos += n * (b.radius - hit.signed_distance_m + 0.001);
                     contact_n = Some(n);
+                }
+                for aabb in obstacles {
+                    if let Some((pushed, n)) =
+                        push_sphere_clear_of_aabb(b.pos, b.radius + 0.05, aabb)
+                    {
+                        b.pos = pushed;
+                        contact_n = Some(n);
+                    }
                 }
                 if iter == 3
                     && let Some(n) = contact_n
@@ -1002,7 +1238,15 @@ pub fn sync_combat_pose_pd_and_dead_blend(
             .as_deref()
             .filter(|c| c.scene.bvh.tri_count() > 0)
             .map(|c| &c.scene.bvh);
-        ragdoll_ctrl.sim.step_with_floor(
+        let mut pole_aabbs = Vec::with_capacity(24);
+        collect_nearby_pole_and_prop_aabbs(
+            hero_pos,
+            4.5,
+            bvh_cache.as_deref(),
+            &sim.scene,
+            &mut pole_aabbs,
+        );
+        ragdoll_ctrl.sim.step_with_floor_and_obstacles(
             dt,
             |x, z| {
                 sim.scene
@@ -1011,6 +1255,7 @@ pub fn sync_combat_pose_pd_and_dead_blend(
                     * 0.001
             },
             scene_bvh,
+            &pole_aabbs,
         );
         if dismount_now {
             ragdoll_weight = if ragdoll_ctrl.sim.phase == AutoRollPhase::SmoothUprightGetUp {
@@ -1237,5 +1482,46 @@ mod tests {
             red_pct >= 40.0,
             "expected >= 40% windup reduction, got {red_pct:.1}%"
         );
+    }
+
+    #[test]
+    fn u5_ragdoll_and_fallen_body_zero_pole_pillar_penetration() {
+        let lantern_pole = Aabb3 {
+            min: ZcVec3::new(-0.28, -0.10, -0.28),
+            max: ZcVec3::new(0.28, 3.20, 0.28),
+        };
+        let obstacles = [lantern_pole];
+
+        // 1. Active 15-body ragdoll thrown directly into a red street lantern post must slide
+        //    cleanly around the shaft with ZERO sphere overlap!
+        let mut r = ActiveRagdollSim15::default();
+        r.trigger(Vec3::new(0.0, 0.2, -0.85), 0.0, Vec3::new(0.15, 0.6, 3.2));
+        for _ in 0..45 {
+            r.step_with_floor_and_obstacles(1.0 / 60.0, |_x, _z| 0.0, None, &obstacles);
+            for b in &r.bodies {
+                assert!(
+                    push_sphere_clear_of_aabb(b.pos, b.radius, &lantern_pole).is_none(),
+                    "ragdoll body penetrated lantern pole at {:?}",
+                    b.pos
+                );
+            }
+        }
+
+        // 2. Supine fallen NPC lying straight across the street lantern post must nudge clear!
+        let cleared =
+            resolve_fallen_npc_clear_xz_against(Vec3::new(0.0, 0.0, -0.5), 0.0, &obstacles);
+        assert!(cleared.distance(Vec3::new(0.0, 0.0, -0.5)) <= 1.36);
+        let body_axis = Vec3::Z;
+        for s in [-0.15_f32, 0.25, 0.65, 1.05, 1.45] {
+            let p = Vec3::new(
+                cleared.x + body_axis.x * s,
+                0.28,
+                cleared.z + body_axis.z * s,
+            );
+            assert!(
+                push_sphere_clear_of_aabb(p, 0.24, &lantern_pole).is_none(),
+                "fallen NPC body sample {s} still overlapped lantern pole at {p:?}"
+            );
+        }
     }
 }

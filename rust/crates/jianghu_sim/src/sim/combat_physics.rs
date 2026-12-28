@@ -2565,6 +2565,17 @@ pub struct CombatPhysicsV2State {
     free_swing_samples: u64,
     max_penetration_um: i32,
     acoustic_source_seq: u16,
+    /// Charter Law 3 V2 active melee/VFX clash beacon & witness flee/recoil ring state
+    /// (100% pure integer, reset atomically on save load, hashed ONLY when V2 is enabled!).
+    pub(super) witness_clash_x_mm: i32,
+    pub(super) witness_clash_z_mm: i32,
+    pub(super) witness_clash_floor: u8,
+    pub(super) witness_clash_indoors: bool,
+    pub(super) witness_clash_hold_ticks: u16,
+    pub(super) witness_recoil_ticks: Vec<u8>,
+    pub(super) witness_ring_triggers_total: u32,
+    /// Active GDC Attack-Token holder Tier-0 `agent_idx` slots (`-1` = vacant) shared with `step_tier0_agents`.
+    pub(super) active_token_agents: [i32; 2],
 }
 
 impl Default for CombatPhysicsV2State {
@@ -2585,6 +2596,14 @@ impl CombatPhysicsV2State {
             free_swing_samples: 0,
             max_penetration_um: 0,
             acoustic_source_seq: 1,
+            witness_clash_x_mm: 0,
+            witness_clash_z_mm: 0,
+            witness_clash_floor: 0,
+            witness_clash_indoors: false,
+            witness_clash_hold_ticks: 0,
+            witness_recoil_ticks: Vec::new(),
+            witness_ring_triggers_total: 0,
+            active_token_agents: [-1; 2],
         }
     }
 
@@ -2683,7 +2702,7 @@ impl CombatPhysicsV2State {
             c.active = false;
         }
 
-        if count >= 2 {
+        if count >= 2 && !targets[0].force_snap {
             let w0_idx = BODY_WEAPON;
             let prof0 = WeaponPhysicsProfile::for_weapon(targets[0].weapon);
             let a1_axis = quat_rotate_vec(self.bodies[w0_idx].quat_q30, [0, prof0.blade_len_mm, 0]);
@@ -2700,6 +2719,9 @@ impl CombatPhysicsV2State {
             for opp in 1..count {
                 if contact_slot >= self.contacts.len() {
                     break;
+                }
+                if targets[opp].force_snap {
+                    continue;
                 }
                 let wb_idx = opp * BODIES_PER_DUELIST + BODY_WEAPON;
                 let prof_b = WeaponPhysicsProfile::for_weapon(targets[opp].weapon);
@@ -2836,6 +2858,12 @@ impl CombatPhysicsV2State {
         for (d, ds) in self.snapshot.duelists.iter_mut().enumerate() {
             if d >= count {
                 ds.active = false;
+                ds.wall_clank_stun_ticks = 0;
+                ds.flat_slap_recovery_ticks = 0;
+                ds.in_ragdoll = false;
+                ds.zmp_event = ZmpBalanceEventKind::None;
+                ds.knockback_impulse_mm_s = [0, 0, 0];
+                ds.parry_outcome = ParryOutcomeKind::None;
                 continue;
             }
             let base = d * BODIES_PER_DUELIST;
@@ -2843,6 +2871,20 @@ impl CombatPhysicsV2State {
             let arm = &self.bodies[base + BODY_SWORD_ARM];
             let weapon = &self.bodies[base + BODY_WEAPON];
             let tgt = &targets[d];
+            let slot_reset = !ds.active || ds.agent_idx != tgt.agent_idx || tgt.force_snap;
+            if slot_reset {
+                ds.wall_clank_stun_ticks = 0;
+                ds.flat_slap_recovery_ticks = 0;
+                ds.in_ragdoll = false;
+                ds.zmp_event = ZmpBalanceEventKind::None;
+                ds.zmp_margin_mm = 240;
+                ds.knockback_impulse_mm_s = [0, 0, 0];
+                ds.parry_outcome = ParryOutcomeKind::None;
+            } else {
+                ds.wall_clank_stun_ticks = ds.wall_clank_stun_ticks.saturating_sub(1);
+                ds.flat_slap_recovery_ticks = ds.flat_slap_recovery_ticks.saturating_sub(1);
+                ds.zmp_event = ZmpBalanceEventKind::None;
+            }
             let prof = WeaponPhysicsProfile::for_weapon(tgt.weapon);
             let axis = quat_rotate_vec(weapon.quat_q30, [0, prof.blade_len_mm, 0]);
             let half = quat_rotate_vec(weapon.quat_q30, [prof.crossguard_half_mm, 0, 0]);
@@ -2930,7 +2972,9 @@ impl CombatPhysicsV2State {
             .u32(self.snapshot.zmp_slip_steps_total)
             .u32(self.snapshot.zmp_stair_dismounts_total)
             .u8(self.snapshot.weapons_exercised_mask)
-            .u64(self.snapshot.elevation_datum_hash);
+            .u64(self.snapshot.elevation_datum_hash)
+            .u32(u32::from(self.witness_clash_hold_ticks))
+            .u32(self.witness_ring_triggers_total);
         let n = usize::from(self.snapshot.active_duelist_count).min(MAX_ACTIVE_DUELISTS);
         for ds in &self.snapshot.duelists[..n] {
             h.i32(ds.agent_idx)
@@ -3046,7 +3090,7 @@ fn build_duelist_target_pose(
     let p = attack_phase_bps.min(10_000) as i64;
     let s = ((3 * p * p / 10_000) - (2 * p * p / 10_000 * p / 10_000)).clamp(0, 10_000) as i32;
 
-    let (twist, lean, hr, hu, hf, wy, wp, wr) = match guard {
+    let (mut twist, mut lean, mut hr, mut hu, mut hf, mut wy, mut wp, mut wr) = match guard {
         GuardStanceV2::CenterGuard => (120, 85, 110, 1_120, 390, -100, 960, -180),
         GuardStanceV2::VomTagHigh => (-180, -40, 210, 1_560, 220, 160, -240, 260),
         GuardStanceV2::AlberLow => (80, 120, 80, 820, 360, 0, 2_180, 0),
@@ -3095,6 +3139,55 @@ fn build_duelist_target_pose(
         ),
         GuardStanceV2::RagdollFalling => (0, 650, 160, 820, 200, 0, 1_750, 400),
     };
+
+    // Smooth pure-integer 6-Weapon × Compound Technique kinematic modulation during active strikes
+    // so Jian (Zwerchhau), Dadao (Chan-Tou wide wrap), Qiang (Na-Zha spiral reach), Tiegon (broad
+    // staff sweep), Tieshan (brisk fan wrist-fold), and Shuangbi (close slip-shear) read distinctly!
+    if matches!(
+        guard,
+        GuardStanceV2::DiagonalSlash | GuardStanceV2::ZwerchhauCrossCut | GuardStanceV2::Thrust
+    ) {
+        let sweep_c = s - 5_000; // centered [-5000, +5000]
+        match compound {
+            CompoundTechniqueKind::None | CompoundTechniqueKind::ZwerchhauJieJian => {}
+            CompoundTechniqueKind::ChanTouWrap => {
+                // Heavy Dadao overhead-to-horizontal wrap: broader horizontal sweep & deeper twist
+                twist += (120 * sweep_c) / 5_000;
+                hr += (-110 * sweep_c) / 5_000;
+                hu += 60;
+                wy += (-260 * sweep_c) / 5_000;
+                wr += 180;
+            }
+            CompoundTechniqueKind::NaZhaSpiral => {
+                // Spear Na-Zha spiral thrust: extended forward reach & spiral wrist roll
+                lean += 55;
+                hf += 140 + (90 * s) / 10_000;
+                wp = (wp * 3 + 1_520) / 4;
+                wr += (240 * s) / 10_000;
+            }
+            CompoundTechniqueKind::TiegonSweep => {
+                // Iron Staff wide low-to-high sweeping arc
+                hr += (-140 * sweep_c) / 5_000;
+                hu -= 70 - (120 * s) / 10_000;
+                wy += (-280 * sweep_c) / 5_000;
+                wp += 140 - (240 * s) / 10_000;
+            }
+            CompoundTechniqueKind::TieshanWristFold => {
+                // Iron Fan crisp close-guard wrist fold
+                lean -= 20;
+                hf -= 55;
+                wr += 280 - (460 * s) / 10_000;
+            }
+            CompoundTechniqueKind::ShuangbiSlipShear => {
+                // Twin Daggers crouched close-in slip-step shear
+                lean += 110;
+                hu -= 85;
+                hf += 65;
+                twist += (160 * sweep_c) / 5_000;
+                wr -= 220;
+            }
+        }
+    }
 
     DuelistTargetPose {
         agent_idx,
@@ -3624,15 +3717,37 @@ impl SimWorld {
             );
         }
     }
+}
 
+/// Decide whether Layer-A rigid bodies for a duelist slot must snap immediately (first active
+/// tick, slot reassigned to a different actor, or Act-cut teleport `> 2.5 m`) to avoid 25-tick
+/// cross-map weapon lag or phantom swept-CCD binds/wall-clanks.
+#[inline]
+fn should_snap_duelist_slot(
+    prev: &DuelistCombatSnapshot,
+    agent_idx: i32,
+    root_pos_mm: [i32; 3],
+    global_snap: bool,
+) -> bool {
+    if global_snap || !prev.active || prev.agent_idx != agent_idx {
+        return true;
+    }
+    let dx = i64::from(root_pos_mm[0] - prev.pos_mm[0]);
+    let dz = i64::from(root_pos_mm[2] - prev.pos_mm[2]);
+    let dy = i64::from(root_pos_mm[1] - prev.pos_mm[1]);
+    dx * dx + dz * dz + dy * dy > 2_500i64 * 2_500
+}
+
+impl SimWorld {
     /// Wave `U2`: mint `ValidatedCombatCommand` from `PlayerIntent` and advance the live 16-duelist
-    /// Layer-A AVBD melee solver, wall-clank checks, ZMP balance, 192-prop destructibles, and
+    /// Layer-A AVBD melee solver, wall/pillar clank checks, ZMP balance, 192-prop destructibles, and
     /// pure-integer 3D combat acoustics (automatically frozen whenever `hitstop_ticks > 0`!).
     pub(super) fn step_combat_physics_v2_tick(&mut self, intent: &PlayerIntent) {
         let t0 = Instant::now();
+        // Keep `vfx_events` scoped to Layer-A physics/shatter/cloth-wake cues (avoiding duplicate
+        // elemental spawns with legacy `sim.vfx_events`), while preserving `destructible_break_events_v2`
+        // and `acoustic_combat_events_v2` emitted earlier in this tick (cleared at start of `SimWorld::step`).
         self.combat_physics_v2.vfx_events.clear();
-        self.destructible_break_events_v2.clear();
-        self.acoustic_combat_events_v2.clear();
 
         // 1. Mint Law-3 `ValidatedCombatCommand` (or consume explicit queued validated command).
         let validated = if let Some(queued) = self.pending_validated_cmd.take() {
@@ -3708,13 +3823,20 @@ impl SimWorld {
 
         // 2. Populate up to `16` active duelists: slot 0 = Hero, slot 1 = active Wuxia Legend Boss
         //    (if engaged), remaining slots = nearest active Tier-0 hostile duelists within 18 m.
+        let hero_root = [self.player.x_mm, self.player.elevation_mm, self.player.z_mm];
+        let hero_snap = should_snap_duelist_slot(
+            &self.combat_physics_v2.snapshot.duelists[0],
+            -1,
+            hero_root,
+            force_snap,
+        );
         let mut targets = [DuelistTargetPose::default(); MAX_ACTIVE_DUELISTS];
         targets[0] = build_duelist_target_pose(
             -1,
             validated.weapon(),
             ci.guard_stance,
             ci.compound_technique,
-            [self.player.x_mm, self.player.elevation_mm, self.player.z_mm],
+            hero_root,
             [
                 self.player.vel_x_mm,
                 self.player.vel_y_mm,
@@ -3724,7 +3846,7 @@ impl SimWorld {
             hero_phase_bps,
             ci.posture_effort_bps,
             wetness,
-            force_snap,
+            hero_snap,
         );
         let mut active_count = 1usize;
 
@@ -3822,6 +3944,19 @@ impl SimWorld {
         self.parity_ai_v2.max_tokens_observed =
             self.parity_ai_v2.max_tokens_observed.max(active_tokens);
 
+        // Publish active Tier-0 token holder indices for `step_tier0_agents` 1vN attacker cap.
+        self.combat_physics_v2.active_token_agents = [-1; 2];
+        let mut tok_slot = 0usize;
+        for (k, &(_, idx)) in near_enemies.iter().take(max_tier0_slots).enumerate() {
+            if tok_slot >= 2 {
+                break;
+            }
+            if self.parity_ai_v2.director.holds_token((k + 1) as u16) {
+                self.combat_physics_v2.active_token_agents[tok_slot] = idx as i32;
+                tok_slot += 1;
+            }
+        }
+
         if let Some((
             b_kind,
             bx,
@@ -3884,9 +4019,18 @@ impl SimWorld {
             let b_phase = if b_windup_total > 0 && b_windup > 0 {
                 let done = b_windup_total.saturating_sub(b_windup);
                 ((u32::from(done) * 10_000) / u32::from(b_windup_total)).min(10_000) as u16
+            } else if (b_ai_intent.commit_mask_u8 & CombatBodyIntent::COMMIT_BIT) != 0 {
+                ((self.tick % 24) * 420).min(10_000) as u16
             } else {
                 0
             };
+            let b_root = [bx, belev, bz];
+            let b_snap = should_snap_duelist_slot(
+                &self.combat_physics_v2.snapshot.duelists[active_count],
+                -2,
+                b_root,
+                force_snap,
+            );
             targets[active_count] = build_duelist_target_pose(
                 -2,
                 b_weapon,
@@ -3896,13 +4040,13 @@ impl SimWorld {
                 } else {
                     CompoundTechniqueKind::for_weapon(b_weapon)
                 },
-                [bx, belev, bz],
+                b_root,
                 [0, 0, 0],
                 u16_to_mrad(byaw),
                 b_phase,
                 b_ai_intent.posture_effort_bps,
                 wetness,
-                force_snap,
+                b_snap,
             );
             active_count += 1;
 
@@ -3989,6 +4133,10 @@ impl SimWorld {
                 n2,
                 self.hitstop_ticks > 0,
             );
+            if self.agents.hit_flash[idx] > 0 {
+                self.parity_ai_v2
+                    .apply_combat_feedback(idx as i32, 1_400, false, false, false);
+            }
             let e_ai = e_cmd.intent();
             let e_guard = if self.agents.stun_ticks[idx] > 0 {
                 GuardStanceV2::BindRecoil
@@ -4001,9 +4149,27 @@ impl SimWorld {
                 (((16u16.saturating_sub(u16::from(self.agents.attack_windup[idx].min(16)))) as u32
                     * 10_000)
                     / 16) as u16
+            } else if holds_token
+                && dist_mm <= 4_200
+                && (e_ai.commit_mask_u8 & CombatBodyIntent::COMMIT_BIT) != 0
+            {
+                (((self.tick.wrapping_add((idx as u64) * 5)) % 24) * 420).min(10_000) as u16
+            } else if (e_ai.commit_mask_u8 & CombatBodyIntent::FEINT_CANCEL_BIT) != 0 {
+                (((self.tick.wrapping_add((idx as u64) * 3)) % 12) * 300).min(3_600) as u16
             } else {
                 0
             };
+            let e_root = [
+                self.agents.rel_x_mm[idx],
+                self.agents.elevation_mm[idx],
+                self.agents.rel_z_mm[idx],
+            ];
+            let e_snap = should_snap_duelist_slot(
+                &self.combat_physics_v2.snapshot.duelists[active_count],
+                idx as i32,
+                e_root,
+                force_snap,
+            );
             targets[active_count] = build_duelist_target_pose(
                 idx as i32,
                 e_weapon,
@@ -4013,17 +4179,13 @@ impl SimWorld {
                 } else {
                     CompoundTechniqueKind::for_weapon(e_weapon)
                 },
-                [
-                    self.agents.rel_x_mm[idx],
-                    self.agents.elevation_mm[idx],
-                    self.agents.rel_z_mm[idx],
-                ],
+                e_root,
                 [self.agents.vel_x_mm[idx], 0, self.agents.vel_z_mm[idx]],
                 u16_to_mrad(self.agents.yaw_u16[idx]),
                 e_phase,
                 e_ai.posture_effort_bps,
                 wetness,
-                force_snap,
+                e_snap,
             );
             active_count += 1;
         }
@@ -4034,13 +4196,32 @@ impl SimWorld {
         self.combat_physics_v2
             .step_duelists_avbd(self.tick, active_count, &targets, true, false);
 
-        // Emit live BladeBind / ParrySlide spark & 3D spatial acoustic cues!
+        // Sync `in_ragdoll` with live Tier-0 stun recovery so standing enemies never stay stuck in ragdoll.
+        for d in 1..active_count {
+            let a_idx = self.combat_physics_v2.snapshot.duelists[d].agent_idx;
+            if a_idx >= 0 && (a_idx as usize) < self.agents.tier0_count {
+                let ui = a_idx as usize;
+                if self.agents.ai_state[ui] != AI_DEAD && self.agents.stun_ticks[ui] == 0 {
+                    self.combat_physics_v2.snapshot.duelists[d].in_ragdoll = false;
+                }
+            }
+        }
+
+        // Emit live BladeBind / ParrySlide spark, PARITY-4 feedback & 3D spatial acoustic cues!
         if self.combat_physics_v2.snapshot.bind_active {
             let bp = self.combat_physics_v2.snapshot.bind_point_mm;
             let outcome = self.combat_physics_v2.snapshot.parry_outcome;
+            let hero_won = outcome == ParryOutcomeKind::CleanDeflect;
+            for d in 1..active_count {
+                if self.combat_physics_v2.snapshot.duelists[d].in_bind {
+                    let opp_idx = self.combat_physics_v2.snapshot.duelists[d].agent_idx;
+                    self.parity_ai_v2
+                        .apply_combat_feedback(opp_idx, 0, hero_won, !hero_won, false);
+                }
+            }
             self.push_combat_vfx_event(SimCombatVfxEvent {
                 tick: self.tick,
-                kind: if outcome == ParryOutcomeKind::CleanDeflect {
+                kind: if hero_won {
                     CombatVfxEventKind::BindLeveragePush
                 } else {
                     CombatVfxEventKind::BladeBindSpark
@@ -4066,13 +4247,91 @@ impl SimWorld {
             );
         }
 
-        // 4. Indoor Scene Wall Clank check for Hero blade sweep (`swept_blade_vs_wall_boxes_4x`)!
+        // Emit physics-driven sword-wake gust for OGC silk cloth & 64k PBD whenever blade sweeps fast.
+        let tip_vel0 = self.combat_physics_v2.snapshot.duelists[0].blade_vel_tip_mm_s;
+        let tip_spd0 = vec_len_mm(tip_vel0);
+        if !hero_snap && tip_spd0 >= 6_000 {
+            self.push_combat_vfx_event(SimCombatVfxEvent {
+                tick: self.tick,
+                kind: CombatVfxEventKind::ClothWakeGust,
+                pos_mm: self.combat_physics_v2.snapshot.duelists[0].blade_tip_mm,
+                dir_q16: vec_normalize_q16(tip_vel0),
+                normal_q16: [0, Q16_ONE, 0],
+                intensity_bps: (tip_spd0 / 2).clamp(4_500, 10_000) as u16,
+                radius_mm: 2_600,
+                weapon: validated.weapon(),
+                prop_kind: DestructiblePropKind::WineJar,
+                actor_idx: -1,
+            });
+        }
+
+        // 4. Indoor Scene Wall & Structural Column/Pillar Clank check for Hero blade sweep
+        //    (`swept_blade_vs_wall_boxes_4x` + `swept_blade_vs_pillars_4x` against `scene.columns`!).
         let cur_hilt0 = self.combat_physics_v2.snapshot.duelists[0].blade_hilt_mm;
         let cur_tip0 = self.combat_physics_v2.snapshot.duelists[0].blade_tip_mm;
         let prof0 = WeaponPhysicsProfile::for_weapon(validated.weapon());
         if (ci.commit_mask_u8 & CombatBodyIntent::COMMIT_BIT) != 0
-            && !force_snap
-            && let Some((clank_pt, clank_n)) = swept_blade_vs_wall_boxes_4x(
+            && !hero_snap
+            && self.combat_physics_v2.snapshot.duelists[0].wall_clank_stun_ticks == 0
+        {
+            let mut near_pillars = [[0i32; 4]; 16];
+            let mut pillar_len = 0usize;
+            for col in &self.scene.columns {
+                if pillar_len >= near_pillars.len() || col.floor_level != self.player.floor_level {
+                    continue;
+                }
+                let dx = col.x_mm - self.player.x_mm;
+                let dz = col.z_mm - self.player.z_mm;
+                if dx.abs() <= 3_500 && dz.abs() <= 3_500 {
+                    near_pillars[pillar_len] = [
+                        col.x_mm,
+                        col.z_mm,
+                        col.radius_mm,
+                        col.base_y_mm + col.height_mm,
+                    ];
+                    pillar_len += 1;
+                }
+            }
+            // Wide heavy blades (`Dadao` / `Qiang` / `Tiegon`) swinging indoors also clank heavy
+            // stone/bronze fixtures if swept directly across them, while nimble `Jian` threads cleanly!
+            let is_wide_indoor = self.player.is_indoors
+                && matches!(
+                    validated.weapon(),
+                    WeaponClass::Dadao | WeaponClass::Qiang | WeaponClass::Tiegon
+                );
+            if is_wide_indoor && pillar_len < near_pillars.len() {
+                for prop in &self.scene.props {
+                    if pillar_len >= near_pillars.len()
+                        || prop.is_destroyed
+                        || prop.floor_level != self.player.floor_level
+                    {
+                        continue;
+                    }
+                    if !matches!(
+                        prop.kind,
+                        PropKind::BronzeBrazier
+                            | PropKind::StoneGuardianLion
+                            | PropKind::StoneLantern
+                            | PropKind::BronzeBellStand
+                            | PropKind::ForgeAnvil
+                    ) {
+                        continue;
+                    }
+                    let dx = prop.x_mm - self.player.x_mm;
+                    let dz = prop.z_mm - self.player.z_mm;
+                    if dx.abs() <= 2_800 && dz.abs() <= 2_800 {
+                        near_pillars[pillar_len] = [
+                            prop.x_mm,
+                            prop.z_mm,
+                            prop.kind.radius_mm().max(260),
+                            prop.y_mm + 1_900,
+                        ];
+                        pillar_len += 1;
+                    }
+                }
+            }
+
+            let clank_hit = swept_blade_vs_wall_boxes_4x(
                 prev_hilt0,
                 prev_tip0,
                 cur_hilt0,
@@ -4080,41 +4339,138 @@ impl SimWorld {
                 prof0.blade_radius_mm,
                 &self.aegis_wall_boxes,
             )
-        {
-            self.combat_physics_v2.snapshot.wall_clank_events_total = self
-                .combat_physics_v2
-                .snapshot
-                .wall_clank_events_total
-                .saturating_add(1);
-            self.combat_physics_v2.snapshot.duelists[0].wall_clank_stun_ticks = 8;
-            self.combat_physics_v2.snapshot.duelists[0].recoil_dir_q16 = clank_n;
-            self.push_combat_vfx_event(SimCombatVfxEvent {
-                tick: self.tick,
-                kind: CombatVfxEventKind::WallClankSpark,
-                pos_mm: clank_pt,
-                dir_q16: clank_n,
-                normal_q16: clank_n,
-                intensity_bps: 8_800,
-                radius_mm: 1_200,
-                weapon: validated.weapon(),
-                prop_kind: DestructiblePropKind::StoneGuardianLion,
-                actor_idx: -1,
+            .or_else(|| {
+                if self.player.is_indoors
+                    && self.player.floor_level == 0
+                    && self.active_region == WorldRegionId::QingheTown
+                {
+                    swept_blade_vs_wall_boxes_4x(
+                        prev_hilt0,
+                        prev_tip0,
+                        cur_hilt0,
+                        cur_tip0,
+                        prof0.blade_radius_mm,
+                        &super::QINGHE_TAVERN_1F_SOLID_FIXTURES,
+                    )
+                } else {
+                    None
+                }
+            })
+            .or_else(|| {
+                if pillar_len > 0 {
+                    swept_blade_vs_pillars_4x(
+                        prev_hilt0,
+                        prev_tip0,
+                        cur_hilt0,
+                        cur_tip0,
+                        prof0.blade_radius_mm,
+                        &near_pillars[..pillar_len],
+                    )
+                    .map(|(_, pt, n)| (pt, n))
+                } else {
+                    None
+                }
             });
-            self.emit_acoustic_combat_event(SimAcousticEventKind::WallClank, clank_pt, 0, 8_900);
+
+            if let Some((clank_pt, clank_n)) = clank_hit {
+                self.combat_physics_v2.snapshot.wall_clank_events_total = self
+                    .combat_physics_v2
+                    .snapshot
+                    .wall_clank_events_total
+                    .saturating_add(1);
+                self.combat_physics_v2.snapshot.duelists[0].wall_clank_stun_ticks = 8;
+                self.combat_physics_v2.snapshot.duelists[0].recoil_dir_q16 = clank_n;
+                self.push_combat_vfx_event(SimCombatVfxEvent {
+                    tick: self.tick,
+                    kind: CombatVfxEventKind::WallClankSpark,
+                    pos_mm: clank_pt,
+                    dir_q16: clank_n,
+                    normal_q16: clank_n,
+                    intensity_bps: 8_800,
+                    radius_mm: 1_200,
+                    weapon: validated.weapon(),
+                    prop_kind: DestructiblePropKind::StoneGuardianLion,
+                    actor_idx: -1,
+                });
+                self.emit_acoustic_combat_event(
+                    SimAcousticEventKind::WallClank,
+                    clank_pt,
+                    0,
+                    8_900,
+                );
+            }
         }
 
-        // 5. ZMP balance coupling on shove impulse (`freeform_shove_pressed` -> `SlipStep` / `StairDismount`)!
+        // 5. ZMP balance coupling on shove impulse (`freeform_shove_pressed` -> `SlipStep` /
+        //    `StairDismount`, real Tier-0 knockback velocity + furniture collision shatter!).
         if intent.freeform_shove_pressed && active_count >= 2 {
             let fx = cos_bps(self.player.yaw_u16);
             let fz = sin_bps(self.player.yaw_u16);
             let shove = [(fx * 3_800) / 10_000, 900, (fz * 3_800) / 10_000];
             let opp_pos = self.combat_physics_v2.snapshot.duelists[1].pos_mm;
+            let opp_agent_idx = self.combat_physics_v2.snapshot.duelists[1].agent_idx;
             let ahead_y = self.scene.ground_height_mm(
                 opp_pos[0] + (fx * 1_200) / 10_000,
                 opp_pos[2] + (fz * 1_200) / 10_000,
             );
             let drop_mm = (opp_pos[1] - ahead_y).max(0);
-            let (margin_mm, zmp_ev) = evaluate_zmp_balance_mm(opp_pos, shove, 4_500, drop_mm);
+            let mut opp_posture_bps = 4_500i32;
+            if opp_agent_idx >= 0 && (opp_agent_idx as usize) < self.agents.tier0_count {
+                let ui = opp_agent_idx as usize;
+                self.agents.vel_x_mm[ui] = shove[0];
+                self.agents.vel_z_mm[ui] = shove[2];
+                self.agents.stun_ticks[ui] = self.agents.stun_ticks[ui].max(18);
+                self.agents.ai_state[ui] = AI_STUNNED;
+                opp_posture_bps = (i32::from(self.agents.posture[ui]) * 100).clamp(1_000, 8_000);
+                self.parity_ai_v2
+                    .apply_combat_feedback(opp_agent_idx, 1_200, true, false, false);
+            }
+            // Wake / shatter nearby tavern furniture behind the shoved enemy!
+            let impact_x = opp_pos[0] + (fx * 750) / 10_000;
+            let impact_z = opp_pos[2] + (fz * 750) / 10_000;
+            let mut shove_breaks = Vec::new();
+            self.destructibles_v2.apply_radial_shockwave(
+                self.tick,
+                impact_x,
+                opp_pos[1] + 550,
+                impact_z,
+                1_650,
+                4_600,
+                2_400,
+                false,
+                &mut shove_breaks,
+            );
+            let slammed_furniture = !shove_breaks.is_empty();
+            for brk in shove_breaks {
+                self.destructible_break_events_v2.push(brk);
+                self.destructible_break_history.push(brk);
+                self.push_combat_vfx_event(SimCombatVfxEvent {
+                    tick: self.tick,
+                    kind: brk.kind.vfx_shatter_kind(),
+                    pos_mm: brk.pos_mm,
+                    dir_q16: brk.shatter_dir_q16,
+                    normal_q16: brk.surface_normal_q16,
+                    intensity_bps: 8_800,
+                    radius_mm: 1_800,
+                    weapon: validated.weapon(),
+                    prop_kind: brk.kind,
+                    actor_idx: opp_agent_idx,
+                });
+                self.emit_acoustic_combat_event(
+                    brk.kind.acoustic_shatter_kind(),
+                    brk.pos_mm,
+                    brk.kind.acoustic_material_id(),
+                    8_400,
+                );
+            }
+            let (margin_mm, mut zmp_ev) =
+                evaluate_zmp_balance_mm(opp_pos, shove, opp_posture_bps, drop_mm);
+            if zmp_ev == ZmpBalanceEventKind::SlipStep
+                && slammed_furniture
+                && opp_posture_bps <= 3_500
+            {
+                zmp_ev = ZmpBalanceEventKind::StairDismount;
+            }
             self.combat_physics_v2.snapshot.duelists[1].zmp_margin_mm = margin_mm;
             self.combat_physics_v2.snapshot.duelists[1].zmp_event = zmp_ev;
             self.combat_physics_v2.snapshot.duelists[1].knockback_impulse_mm_s = shove;

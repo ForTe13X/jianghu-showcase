@@ -297,14 +297,118 @@ def resolve_temp_dir(subdir: str = "jianghu") -> Path:
     return Path(r"E:\tmp") / subdir if subdir else Path(r"E:\tmp")
 
 
+def find_houdini_executable(name: str = "hython") -> Path | None:
+    """Locate a SideFX Houdini CLI binary (`hython`, `hgpuinfo`, `hbatch`, etc.) read-only.
+
+    Priority:
+      1. Explicit env overrides: `JIANGHU_HYTHON` (when `name=="hython"`), `HOUDINI_BIN_DIR`, `HFS`.
+      2. Read-only Windows Registry (`HKLM\\SOFTWARE\\Side Effects Software\\Houdini`) newest version first.
+      3. Standard local `E:` / `C:` Side Effects Software installs.
+      4. `PATH` via `shutil.which`.
+
+    Always pair with `build_houdini_safe_env()` so Houdini writes ZERO temp/pref files to `C:` or install root.
+    """
+    ext = ".exe" if os.name == "nt" else ""
+    exe_name = name if (not ext or name.lower().endswith(ext)) else f"{name}{ext}"
+
+    def _ok_ro(cand: Path | str | None) -> Path | None:
+        if not cand:
+            return None
+        p = Path(cand)
+        try:
+            return p if p.is_file() else None
+        except OSError:
+            return None
+
+    # 1. Explicit env overrides
+    if name.lower() in ("hython", "hython.exe"):
+        hit = _ok_ro(os.environ.get("JIANGHU_HYTHON", "").strip())
+        if hit is not None:
+            return hit
+    for env_dir in (os.environ.get("HOUDINI_BIN_DIR", "").strip(),):
+        if env_dir:
+            hit = _ok_ro(Path(env_dir) / exe_name)
+            if hit is not None:
+                return hit
+    hfs = os.environ.get("HFS", "").strip()
+    if hfs:
+        hit = _ok_ro(Path(hfs) / "bin" / exe_name)
+        if hit is not None:
+            return hit
+
+    # 2. Read-only Windows Registry lookup (avoids hardcoding drive letters!)
+    if os.name == "nt":
+        try:
+            import winreg  # type: ignore
+
+            versions: list[tuple[tuple[int, ...], Path]] = []
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Side Effects Software\Houdini") as key:
+                idx = 0
+                while True:
+                    try:
+                        vname, vval, _ = winreg.EnumValue(key, idx)
+                        idx += 1
+                        if not isinstance(vval, str) or not vval.strip():
+                            continue
+                        ver_key = tuple(int(p) for p in vname.split(".") if p.isdigit())
+                        versions.append((ver_key, Path(vval.strip()) / "bin" / exe_name))
+                    except OSError:
+                        break
+            for _, cand in sorted(versions, key=lambda item: item[0], reverse=True):
+                hit = _ok_ro(cand)
+                if hit is not None:
+                    return hit
+        except OSError:
+            pass
+
+        # 3. Standard local E:/C: Side Effects Software installs
+        for base in (
+            Path(r"E:\Program Files\Side Effects Software"),
+            Path(r"C:\Program Files\Side Effects Software"),
+        ):
+            if base.is_dir():
+                for cand in sorted(base.glob(f"Houdini*/bin/{exe_name}"), reverse=True):
+                    hit = _ok_ro(cand)
+                    if hit is not None:
+                        return hit
+
+    # 4. PATH lookup
+    which_hit = shutil.which(exe_name) or shutil.which(name)
+    return _ok_ro(which_hit)
+
+
+def build_houdini_safe_env(
+    *,
+    base_env: dict[str, str] | None = None,
+    ocl_device: str = "CPU",
+    max_threads: int = 8,
+) -> dict[str, str]:
+    """Return an environment routing 100% of Houdini temp/cache/prefs onto `resolve_temp_dir('jianghu')`."""
+    env = dict(os.environ if base_env is None else base_env)
+    tmp_root = resolve_temp_dir("jianghu")
+    htmp = tmp_root / "houdini_tmp"
+    hpref_parent = tmp_root / "houdini_prefs"
+    htmp.mkdir(parents=True, exist_ok=True)
+    hpref_parent.mkdir(parents=True, exist_ok=True)
+    env["TEMP"] = str(htmp)
+    env["TMP"] = str(htmp)
+    env["HOUDINI_TEMP_DIR"] = str(htmp)
+    env["HOUDINI_USER_PREF_DIR"] = str(hpref_parent / "houdini__HVER__")
+    env.setdefault("HOUDINI_OCL_DEVICETYPE", ocl_device)
+    env.setdefault("HOUDINI_MAXTHREADS", str(max_threads))
+    return env
+
+
 def resolve_all_tools() -> dict[str, str | None]:
     """Return a JSON-serializable summary of all resolved host tools and kits."""
     ffmpeg, ffprobe = find_ffmpeg_pair()
     ktx = find_ktx_tools()
     blender = find_blender()
+    hython = find_houdini_executable("hython")
     pbr_source = find_pbr_source()
     return {
         "blender": str(blender) if blender else None,
+        "hython": str(hython) if hython else None,
         "toktx": str(ktx["toktx"]) if ktx["toktx"] else None,
         "ktx": str(ktx["ktx"]) if ktx["ktx"] else None,
         "ktx2check": str(ktx["ktx2check"]) if ktx["ktx2check"] else None,
@@ -319,7 +423,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", action="store_true", help="Emit resolved paths as JSON")
     ap.add_argument(
         "--get",
-        choices=("blender", "toktx", "ktx", "ktx2check", "ffmpeg", "ffprobe", "pbr_source"),
+        choices=("blender", "hython", "toktx", "ktx", "ktx2check", "ffmpeg", "ffprobe", "pbr_source"),
         help="Print a single resolved path (empty + exit 1 if unavailable)",
     )
     args = ap.parse_args(argv)

@@ -8,7 +8,7 @@ use bevy::{
     audio::{AudioSink, AudioSinkPlayback, AudioSource, PlaybackSettings, SpatialScale, Volume},
     prelude::*,
 };
-use jianghu_sim::{SimAudioEvent, SimAudioKind, SimWorld, SongSeason};
+use jianghu_sim::{SimAudioEvent, SimAudioKind, SimWorld, SongSeason, WeatherRegime};
 use jianghu_world::{PropMaterial, WorldRegionId};
 use std::{
     collections::HashMap,
@@ -772,6 +772,86 @@ fn mix_boat_water_lap_bed(l: &mut [f32], r: &mut [f32], start: usize, len: usize
     }
 }
 
+/// Mixes click-free stereo Jiangnan rain patter, delicate raindrop plinks on wet stone/water,
+/// and calm Qinghe Grand Canal arch murmur across `[start..start+len)` at `48 kHz` (`40 ms` Hermite
+/// fade edges so Act II -> Act III transitions produce `0` clicks).
+fn mix_jiangnan_rain_and_canal_bed(
+    l: &mut [f32],
+    r: &mut [f32],
+    start: usize,
+    len: usize,
+    rain_gain: f32,
+    canal_gain: f32,
+) {
+    let end = (start + len).min(l.len()).min(r.len());
+    if start >= end || (rain_gain <= 0.0005 && canal_gain <= 0.0005) {
+        return;
+    }
+    let seg_len = end - start;
+    let fade = 1_920usize.min(seg_len / 2); // 40 ms smoothstep fade-in/out
+    let mut seed_l = 0x5A1A_3177_9E37_79B9u64 ^ (start as u64).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    let mut seed_r = 0x94D0_49BB_1331_11EBu64 ^ (start as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let mut rain_lp_l = 0.0_f32;
+    let mut rain_lp_r = 0.0_f32;
+    let mut rain_hp_l = 0.0_f32;
+    let mut rain_hp_r = 0.0_f32;
+    let mut canal_lp_l = 0.0_f32;
+    let mut canal_lp_r = 0.0_f32;
+
+    for i in start..end {
+        let off = i - start;
+        let mut env = 1.0_f32;
+        if fade > 0 && off < fade {
+            let u = off as f32 / fade as f32;
+            env = u * u * (3.0 - 2.0 * u);
+        } else if fade > 0 && seg_len - 1 - off < fade {
+            let u = (seg_len - 1 - off) as f32 / fade as f32;
+            env = u * u * (3.0 - 2.0 * u);
+        }
+
+        let t = i as f32 / SAMPLE_RATE as f32;
+        let nl = fast_noise(&mut seed_l);
+        let nr = fast_noise(&mut seed_r);
+
+        let mut add_l = 0.0_f32;
+        let mut add_r = 0.0_f32;
+
+        if rain_gain > 0.0005 {
+            // Soft band-passed Jiangnan drizzle sheet (~700 Hz .. 4.5 kHz) with stereo breeze swell.
+            rain_lp_l += (nl - rain_lp_l) * 0.24;
+            rain_lp_r += (nr - rain_lp_r) * 0.24;
+            rain_hp_l += (rain_lp_l - rain_hp_l) * 0.032;
+            rain_hp_r += (rain_lp_r - rain_hp_r) * 0.032;
+            let bp_l = rain_lp_l - rain_hp_l;
+            let bp_r = rain_lp_r - rain_hp_r;
+            let swell = 0.84 + 0.16 * (t * 0.37 * TAU).sin();
+            // Occasional soft raindrop plink on wet bridge flagstones / canal surface (~3.1 Hz).
+            let drop_cyc = (t * 3.1).fract();
+            let plink = if drop_cyc < 0.045 {
+                let d_env = (drop_cyc / 0.008).min(1.0) * (-(drop_cyc * 58.0)).exp();
+                (t * (1_180.0 + (t * 0.7).sin() * 240.0) * TAU).sin() * d_env * 0.14
+            } else {
+                0.0
+            };
+            add_l += (bp_l * 0.44 * swell + plink * 0.85) * rain_gain;
+            add_r += (bp_r * 0.44 * (1.02 - 0.08 * swell) + plink * 0.65) * rain_gain;
+        }
+
+        if canal_gain > 0.0005 {
+            // Low gentle canal arch water flow beneath `清河虹桥`.
+            canal_lp_l += (nl - canal_lp_l) * 0.042;
+            canal_lp_r += (nr - canal_lp_r) * 0.040;
+            let flow_l = 0.65 + 0.35 * (t * 0.48 * TAU).sin();
+            let flow_r = 0.65 + 0.35 * (t * 0.61 * TAU + 1.2).sin();
+            add_l += canal_lp_l * 0.48 * flow_l * canal_gain;
+            add_r += canal_lp_r * 0.48 * flow_r * canal_gain;
+        }
+
+        l[i] += add_l * env;
+        r[i] += add_r * env;
+    }
+}
+
 /// Synthesizes a seamless `6.4 s @ 24 kHz` stereo wooden-hull water-lap ambient loop WAV (`T5`).
 #[must_use]
 pub fn synthesize_boat_water_lap_wav() -> Vec<u8> {
@@ -1473,6 +1553,9 @@ pub struct ShowcaseAudioRecorder {
     soundscapes: Vec<(u64, M78BiomeSoundscape)>,
     wildlife_cues: Vec<(u64, M78WildlifeCue)>,
     acoustics: Vec<(u64, bool, bool, f32)>,
+    /// Records stereo Jiangnan rain patter + Qinghe Rainbow Bridge canal-water ambience spans
+    /// `(rel_tick, rain_gain, canal_gain)` strictly read-only for 3-Act offscreen WAV export.
+    rain_canal: Vec<(u64, f32, f32)>,
     pub festival_bed_gain: f32,
     base_tick: Option<u64>,
     max_rel_tick: u64,
@@ -1489,6 +1572,7 @@ impl ShowcaseAudioRecorder {
             soundscapes: Vec::with_capacity(64),
             wildlife_cues: Vec::with_capacity(128),
             acoustics: Vec::with_capacity(64),
+            rain_canal: Vec::with_capacity(32),
             festival_bed_gain: 0.0,
             base_tick: None,
             max_rel_tick: 0,
@@ -1570,6 +1654,43 @@ impl ShowcaseAudioRecorder {
             .is_some_and(|&(_, i, s, g)| i == indoors && s == sub && (g - boat_gain).abs() < 0.02);
         if !same {
             self.acoustics.push((rel, indoors, sub, boat_gain));
+        }
+        let rain_gain = if sub {
+            0.0
+        } else {
+            match sim.weather.regime {
+                WeatherRegime::JiangnanRain => {
+                    if indoors {
+                        0.06
+                    } else {
+                        0.22
+                    }
+                }
+                WeatherRegime::MonsoonSquall => {
+                    if indoors {
+                        0.09
+                    } else {
+                        0.28
+                    }
+                }
+                _ => 0.0,
+            }
+        };
+        let canal_gain = if !indoors
+            && !sub
+            && sim.active_region == WorldRegionId::QingheTown
+            && (10_400..=21_000).contains(&sim.player.z_mm)
+            && sim.player.x_mm.abs() <= 78_000
+        {
+            0.14
+        } else {
+            0.0
+        };
+        let same_rc = self.rain_canal.last().is_some_and(|&(_, rg, cg)| {
+            (rg - rain_gain).abs() < 0.01 && (cg - canal_gain).abs() < 0.01
+        });
+        if !same_rc {
+            self.rain_canal.push((rel, rain_gain, canal_gain));
         }
     }
 
@@ -1682,6 +1803,32 @@ impl ShowcaseAudioRecorder {
                         seg_start,
                         seg_end - seg_start,
                         boat_gain,
+                    );
+                }
+            }
+        }
+
+        // 1e. 3-Act Jiangnan Rain & Qinghe Rainbow Bridge Canal-Water Spatial Ambience Bed
+        if !self.rain_canal.is_empty() {
+            for (idx, &(rel_tick, rain_gain, canal_gain)) in self.rain_canal.iter().enumerate() {
+                if rain_gain <= 0.001 && canal_gain <= 0.001 {
+                    continue;
+                }
+                let seg_start = (rel_tick as usize * SAMPLES_PER_SIM_TICK).min(total_frames);
+                let seg_end = self
+                    .rain_canal
+                    .get(idx + 1)
+                    .map_or(total_frames, |&(next_rt, _, _)| {
+                        (next_rt as usize * SAMPLES_PER_SIM_TICK).min(total_frames)
+                    });
+                if seg_start < seg_end {
+                    mix_jiangnan_rain_and_canal_bed(
+                        &mut buf_l,
+                        &mut buf_r,
+                        seg_start,
+                        seg_end - seg_start,
+                        rain_gain,
+                        canal_gain,
                     );
                 }
             }
@@ -3779,5 +3926,32 @@ mod tests {
             peak_dbfs <= jianghu_capture::BROADCAST_TARGET_PEAK_DBFS + 0.1,
             "WAV export peak {peak_dbfs:.2} dBFS exceeds -9.0 dBFS broadcast ceiling"
         );
+    }
+
+    #[test]
+    fn sota_3act_audio_rain_canal_and_tavern_reverb_zero_clip() {
+        let mut l = vec![0.0_f32; SAMPLE_RATE as usize * 3];
+        let mut r = vec![0.0_f32; SAMPLE_RATE as usize * 3];
+        // Act III (`2.0..3.0 s`): Jiangnan rain + Qinghe Rainbow Bridge canal ambience.
+        let s2 = SAMPLE_RATE as usize * 2;
+        mix_jiangnan_rain_and_canal_bed(&mut l, &mut r, s2, SAMPLE_RATE as usize, 0.22, 0.14);
+        let rms_act1: f32 = (l[..SAMPLE_RATE as usize].iter().map(|x| x * x).sum::<f32>()
+            / SAMPLE_RATE as f32)
+            .sqrt();
+        let rms_act3: f32 =
+            (l[s2..].iter().map(|x| x * x).sum::<f32>() / SAMPLE_RATE as f32).sqrt();
+        assert!(rms_act1 < 1e-6);
+        assert!(
+            rms_act3 > 0.008 && rms_act3 < 0.25,
+            "Act III rain+canal ambience RMS {rms_act3:.4} out of balanced range"
+        );
+        // Verify smooth edge fade produces zero step click at `s2`.
+        assert!(
+            (l[s2] - l[s2 - 1]).abs() < 0.005,
+            "Act II -> Act III rain/canal onset must be click-free"
+        );
+        let stats = jianghu_capture::normalize_broadcast_2pass_neg9_dbfs(&mut l, &mut r);
+        assert_eq!(stats.clipped_samples, 0);
+        assert!(stats.normalized_peak_dbfs <= jianghu_capture::BROADCAST_TARGET_PEAK_DBFS + 0.05);
     }
 }

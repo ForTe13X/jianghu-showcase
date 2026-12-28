@@ -88,6 +88,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let p_scale = max(wet_cfg.puddle_tint.w, 0.25);
 
     let wp = in.world_position.xz;
+    // STRICT WGSL UNIFORM CONTROL FLOW: compute screen-space footprint BEFORE any conditional branches!
+    let wp_rate = max(length(dpdx(wp)), length(dpdy(wp)));
+    let ripple_aa_fade = 1.0 - smoothstep(0.032, 0.11, wp_rate);
     let up_facing = smoothstep(0.55, 0.92, pbr.world_normal.y);
     // Estimate micro-crown height in perceptual sRGB space (`base_color.rgb` is linear!) so only true
     // mortar crevices & plank grooves classify as recessed valleys instead of entire mid-dark flagstones.
@@ -126,18 +129,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let micro_basin = vnoise(wp * (0.62 * p_scale) + vec2(-9.4, 5.8));
         let puddle_field = macro_basin * 0.64 + micro_basin * 0.16 + stone_valley * 0.28 + (wetness - 0.55) * 0.34;
 
-        // Report 48 / LWR-03 bimodal puddle mask: ~28% Deferred SSR mirror puddles (`0.018`), ~72% damp stone crowns
-        let puddle = smoothstep(0.56, 0.72, puddle_field) * smoothstep(0.18, 0.55, wetness) * up_facing;
+        // Report 48 / LWR-03 bimodal puddle mask: ~32% Deferred SSR mirror puddles (`0.018`), ~68% damp stone crowns
+        let puddle = smoothstep(0.52, 0.68, puddle_field) * smoothstep(0.16, 0.52, wetness) * up_facing;
         let damp = wetness * up_facing;
 
-        // 1. Porous darkening: damp stone darkens 0.76x, submerged puddle absorbs water down to 0.44x
-        let damp_darken = mix(1.0, 0.76, damp * 0.85);
-        let puddle_darken = mix(damp_darken, 0.44, puddle);
+        // 1. Porous darkening: damp basalt darkens 0.72x, submerged puddle absorbs water down to 0.42x
+        let damp_darken = mix(1.0, 0.72, damp * 0.88);
+        let puddle_darken = mix(damp_darken, 0.42, puddle);
         pbr.material.base_color = vec4(pbr.material.base_color.rgb * puddle_darken, pbr.material.base_color.a);
 
-        // 2. Bimodal roughness: damp stone stays tactile (0.28..0.64), puddles snap to crisp SSR mirror (`0.018`)
+        // 2. Bimodal roughness: damp stone stays tactile (0.26..0.60), puddles snap to crisp SSR mirror (`0.018`)
         let base_r = pbr.material.perceptual_roughness;
-        let damp_r = mix(base_r, clamp(base_r * 0.58, 0.28, 0.64), damp);
+        let damp_r = mix(base_r, clamp(base_r * 0.54, 0.26, 0.60), damp);
         pbr.material.perceptual_roughness = mix(damp_r, 0.018, puddle);
 
         // 3. Water meniscus specular reflectance + flattened normal (guard animated ripples & time out of `PREPASS_PIPELINE`!)
@@ -146,15 +149,17 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let rain_rate = clamp(wet_cfg.weather_params.y, 0.0, 1.0);
         let t_sec = wet_cfg.weather_params.z;
         let night_glow = clamp(wet_cfg.weather_params.w, 0.0, 1.0);
-        let ripple = rain_ripple_normal(wp, t_sec) * rain_rate * puddle;
+        // Band-limit animated raindrop rings by `ripple_aa_fade` so distant wet puddles NEVER alias under moving pans!
+        let ripple = rain_ripple_normal(wp, t_sec) * rain_rate * puddle * ripple_aa_fade;
         let meniscus_n = normalize(vec3<f32>(ripple.x, 1.0, ripple.y));
         pbr.N = normalize(mix(pbr.N, meniscus_n, puddle * 0.94));
 
-        // 4. Grazing sky / warm Song lantern Fresnel mirror sheen inside puddles
+        // 4. Grazing sky / warm Song lantern Fresnel mirror sheen inside wet basalt puddles
         let ndotv = clamp(dot(pbr.N, normalize(pbr.V)), 0.0, 1.0);
-        let fresnel = pow(max(1.0 - ndotv, 1e-4), 4.0);
-        let glint_rgb = wet_cfg.puddle_tint.rgb * (0.28 + night_glow * 0.85);
-        pbr.material.emissive += vec4(glint_rgb * fresnel * puddle * 0.34, 0.0);
+        let fresnel = 0.04 + 0.96 * pow(max(1.0 - ndotv, 1e-4), 4.0);
+        let sky_bounce = mix(vec3<f32>(0.16, 0.22, 0.28), wet_cfg.puddle_tint.rgb, 0.65);
+        let glint_rgb = sky_bounce * (0.36 + night_glow * 0.92);
+        pbr.material.emissive += vec4(glint_rgb * fresnel * puddle * 0.42, 0.0);
 } @else {
         // Deferred GBuffer / Prepass writes temporally rock-solid mirror meniscus normal (`0.018` SSR ready, zero time flicker)
         pbr.N = normalize(mix(pbr.N, vec3<f32>(0.0, 1.0, 0.0), puddle * 0.94));

@@ -341,7 +341,7 @@ impl ShowcaseDirector {
             ShowcaseKind::LongExplorationOdyssey => 1_800, // 60.0 s @ 30 fps continuous real-PlayerIntent 6-segment exploration tour
             ShowcaseKind::HorizonOdyssey => 1_800, // 60.0 s @ 30 fps 100% zero-cut, zero-teleport Qinghe -> Wuchang Yellow Crane Horizon Odyssey
             ShowcaseKind::LivingDayEcosystem => 1_800, // 60.0 s @ 30 fps 100% zero-cut, zero-teleport Qinghe Living-Day Civic Ecosystem Tour (`M115`)
-            ShowcaseKind::SotaCombatVfx => 600, // 10.0 s @ 60 fps SOTA physics combat & real-time VFX graduation stub (populated in U2–U4)
+            ShowcaseKind::SotaCombatVfx => 1_800, // 30.0 s @ 60 fps 3-Act SOTA physics combat & real-time VFX showcase
         };
         let initial_caption = match kind {
             ShowcaseKind::WeekLifeChronicle => "第一日 · 清河早市 · 虹桥晨烟",
@@ -17297,7 +17297,20 @@ impl ShowcaseDirector {
     /// static + `qa/burst_01` gentle moving dolly) exercising live 6-weapon AVBD duels, 192-prop
     /// destruction, `AnimationMask` + 72J + BVH footing + OGC wet/dry robe cloth, Masked WPO +
     /// 6-way Pyro + 2-draw POM + Vector-Heat + RBD VAT + fog-free enclosed interiors (`LWR-03`) +
-    /// `32 B` AdaptiveLightTree (`LWR-04`) + 3D OBVHS acoustics (`LWR-01`) + opt-in VRCS GPU PBD.
+    /// Long 30.0 s (`1,800` frames @ `60 fps`, `24` keyframes `sota_vfx_00..23.png` + `qa/burst_00`
+    /// + `qa/burst_01`) 3-Act SOTA Physical Martial Combat & Real-Time VFX Showcase:
+    /// - **Act I (`0..640`)**: Sunlit Qinghe Street & Plaza (`ClearSunlit`) — `Jian` 1v2 duel +
+    ///   `Tieshan` 6-way optical-flow Fire/Ink + POM + RBD VAT + `Shuangbi` slip counters & 64k PBD.
+    /// - **Act II (`640..1200`)**: Enclosed `清河酒楼 1F 大堂` (`ClearSunlit`) — wide NE dining-hall
+    ///   framing (`fov_deg: 53.0`), `Dadao` wall-clanks + furniture knockback + strobe-free standoff
+    ///   (`884..=916` enclosing `burst_mid_seg` `900..=902`) + `Jian` curling Water Slash & Thunder
+    ///   Seal (zero indoor `Blaze Lotus`).
+    /// - **Act III (`1200..1800`)**: Rain-Slicked `清河虹桥` Waterfront (`JiangnanRain`) — `Qiang`
+    ///   & `Tiegon` ascending the arched stone bridge over Qinghe Grand Canal (wet basalt SSR
+    ///   puddles + Snell/HG canal reflections + wet silk cape), culminating in a zero-cut,
+    ///   strobe-free optical-axis architectural crane aftermath (`1620..1800`) enclosing BOTH
+    ///   `qa/burst_01` (`1654..=1656`) and `FastProbe` `burst_end_seg` (`1740..=1742`).
+    #[allow(clippy::too_many_lines)]
     fn eval_sota_combat_vfx(&mut self, frame: u32, world: &SimWorld) -> ShowcaseStep {
         // Clean unobstructed 16:9 presentation (zero HUD clutter or letterbox cropping).
         self.cinema_override = Some(CinemaScopeState {
@@ -17307,46 +17320,63 @@ impl ShowcaseDirector {
             title_card: None,
         });
 
+        // Fire discrete weather switches ONCE on Act I (`frame 0 -> ClearSunlit`) and Act III
+        // (`frame 1200 -> JiangnanRain`, `1_800`-tick duration) without per-frame weather resets.
+        let set_weather = match frame {
+            0 => Some(0),
+            1200 => Some(2),
+            _ => None,
+        };
         let mut intent = PlayerIntent {
-            set_weather: Some(0), // Crisp sunlit Northern Song afternoon (`ADV-02` clean)
+            set_weather,
             ..Default::default()
         };
 
         let mut teleport_mm = None;
         let mut teleport_floor = None;
         let lock_on_target;
-        // Low-angle crisp golden Song sunlight casting strong street shadows behind Hero.
-        let time_of_day = 0.21_f32;
+        // Golden afternoon sun in Acts I–II; luminous silver-gold rain sheen in Act III.
+        let time_of_day = if frame < 1200 { 0.21_f32 } else { 0.23_f32 };
 
-        // 16 evenly spaced keyframes (`sota_vfx_00..15.png`) matching 4x4 contact sheet.
+        // 24 evenly distributed keyframes (`sota_vfx_00..23.png`) matching 6x4 contact sheet.
         const SOTA_KEYFRAMES: &[(u32, u8)] = &[
-            (12, 0),
-            (44, 1),
-            (82, 2),
-            (120, 3),
-            (158, 4),
-            (196, 5),
-            (234, 6),
-            (272, 7),
-            (312, 8),
-            (350, 9),
-            (388, 10),
-            (426, 11),
-            (464, 12),
-            (504, 13),
-            (544, 14),
-            (584, 15),
+            // Act I (`0..640`): Sunlit Qinghe Street & Plaza — Jian / Tieshan / Shuangbi
+            (14, 0),
+            (84, 1),
+            (156, 2),
+            (218, 3),
+            (284, 4),
+            (352, 5),
+            (406, 6),
+            (468, 7),
+            (534, 8),
+            (596, 9),
+            // Act II (`640..1200`): Enclosed `清河酒楼 1F 大堂` — Dadao / Jian
+            (672, 10),
+            (742, 11),
+            (816, 12),
+            (892, 13),
+            (962, 14),
+            (1048, 15),
+            (1128, 16),
+            // Act III (`1200..1800`): Rain-Slicked `清河虹桥` Waterfront — Qiang / Tiegon / Crane
+            (1270, 17),
+            (1350, 18),
+            (1422, 19),
+            (1504, 20),
+            (1574, 21),
+            (1676, 22),
+            (1764, 23),
         ];
         let keyframe_name = SOTA_KEYFRAMES
             .iter()
             .find_map(|&(f, idx)| (f == frame).then(|| format!("sota_vfx_{idx:02}.png")));
 
-        // Static (`qa/burst_00`) and smooth optical-axis moving (`qa/burst_01`) 3-frame bursts
-        // with explicit frame indices so `sota_visual_critic.py --strict-advanced --burst-dir`
-        // aligns camera deltas automatically.
+        // Static (`qa/burst_00` inside `0..=48` hold) and optical-axis moving (`qa/burst_01`
+        // inside strobe-free Act III crane `1648..=1662`) 3-frame bursts with explicit frame IDs.
         self.pending_burst_relpath = match frame {
             34..=36 => Some(format!("qa/burst_00/frame_{frame:04}.png")),
-            254..=256 => Some(format!("qa/burst_01/frame_{frame:04}.png")),
+            1654..=1656 => Some(format!("qa/burst_01/frame_{frame:04}.png")),
             _ => None,
         };
 
@@ -17358,6 +17388,10 @@ impl ShowcaseDirector {
             if !allow_move || hero_busy {
                 return (0, 0);
             }
+            // Never push forward into an engaged opponent's chest collider (`0` STUCK_MOTION).
+            if world.nearest_combat_target_mm(1_750).is_some() {
+                return (0, 0);
+            }
             let dx = f64::from(tx - world.player.x_mm);
             let dz = f64::from(tz - world.player.z_mm);
             if dx.hypot(dz) < 1_200.0 {
@@ -17367,192 +17401,280 @@ impl ShowcaseDirector {
             }
         };
 
-        let (caption, archviz_pose) = if frame < 150 {
-            // Beat 0 (`0..150`): Sunlit Qinghe Courtyard / Street before `清河酒楼` — Center Guard,
-            // static `qa/burst_00` (`34..36`), Zwerchhau / Chan-Tou compound strikes, & Masked WPO Water Slash.
+        let (caption, archviz_pose) = if frame < 640 {
+            // ================================================================================
+            // ACT I (`0..640`): Sunlit Qinghe Market Street & Plaza (`Jian` -> `Tieshan` -> `Shuangbi`)
+            // ================================================================================
             if frame == 0 {
                 teleport_mm = Some((-2_200, 6_800));
                 teleport_floor = Some(0);
             }
-            let (ax, az) = aim_at(world, 600, 6_200);
-            intent.aim_x = ax;
-            intent.aim_z = az;
-            intent.freeform_guard_stance = Some(if frame < 52 { 0 } else { 1 });
-            if frame == 64 || frame == 110 {
-                intent.freeform_compound_strike = Some(if frame == 64 { 1 } else { 2 });
+            if frame < 240 {
+                // Sub-beat Ia (`0..240`): Static hold `0..=48` (`qa/burst_00` `34..=36` + FastProbe
+                // `burst_start_seg` `40..=42`), then `Jian` 1v2 duel + curling Water Slash `(0, 0)`.
+                let (ax, az) = aim_at(world, 600, 6_200);
+                intent.aim_x = ax;
+                intent.aim_z = az;
+                intent.freeform_guard_stance = Some(if frame <= 48 { 0 } else { 1 });
+                if matches!(frame, 76 | 146 | 208) {
+                    intent.freeform_compound_strike = Some(if frame == 146 { 2 } else { 1 });
+                }
+                intent.select_page_and_slot = Some((0, 0));
+                intent.trigger_held = (68..80).contains(&frame)
+                    || (138..150).contains(&frame)
+                    || (204..216).contains(&frame);
+                let allow_move =
+                    frame > 48 && !intent.trigger_held && intent.freeform_compound_strike.is_none();
+                let (mx, mz) = safe_steer(0, 6_400, allow_move);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                lock_on_target = frame > 48;
+            } else if frame < 420 {
+                // Sub-beat Ib (`240..420`): `Tieshan` war-fan + 6-way optical-flow Fire/Ink `(1, 0)`
+                // + Thunder Seal `(1, 2)` POM fissures & crawling arcs + Whirlwind `(0, 1)` + RBD VAT.
+                let (ax, az) = aim_at(world, 1_400, 5_200);
+                intent.aim_x = ax;
+                intent.aim_z = az;
+                intent.freeform_guard_stance = Some(6);
+                if matches!(frame, 270 | 340 | 396) {
+                    intent.freeform_compound_strike = Some(if frame == 340 { 4 } else { 3 });
+                }
+                if frame == 392 {
+                    intent.freeform_shove_pressed = true;
+                }
+                intent.select_page_and_slot = Some(if frame < 320 {
+                    (1, 0) // Outdoor Blaze Lotus -> 6-way Pyro + FlameCaldera + POM + RBD VAT
+                } else if frame < 376 {
+                    (1, 2) // Thunder Seal -> cool lightning POM fissure + Vector-Heat arcs
+                } else {
+                    (0, 1) // 360 Whirlwind sweep
+                });
+                intent.trigger_held = (260..274).contains(&frame)
+                    || (330..344).contains(&frame)
+                    || (388..400).contains(&frame);
+                let allow_move = !intent.trigger_held
+                    && intent.freeform_compound_strike.is_none()
+                    && !intent.freeform_shove_pressed;
+                let (mx, mz) = safe_steer(1_000, 5_600, allow_move);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                lock_on_target = true;
+            } else {
+                // Sub-beat Ic (`420..640`): `Shuangbi` twin-dagger slip counters + Blade Fan `(0, 2)`
+                // + Water Slash `(0, 0)` + 64k VRCS GPU PBD sand vortex!
+                let (ax, az) = aim_at(world, 1_200, 5_400);
+                intent.aim_x = ax;
+                intent.aim_z = az;
+                intent.freeform_guard_stance = Some(6);
+                if matches!(frame, 462 | 520 | 572) {
+                    intent.freeform_compound_strike = Some(if frame == 520 { 2 } else { 1 });
+                }
+                intent.select_page_and_slot = Some(if frame < 550 { (0, 2) } else { (0, 0) });
+                intent.trigger_held = (456..466).contains(&frame)
+                    || (514..524).contains(&frame)
+                    || (566..576).contains(&frame);
+                let allow_move = !intent.trigger_held && intent.freeform_compound_strike.is_none();
+                let (mx, mz) = safe_steer(400, 5_800, allow_move);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                lock_on_target = true;
             }
-            intent.select_page_and_slot = Some((0, 0));
-            intent.trigger_held = (56..72).contains(&frame) || (104..122).contains(&frame);
-            let allow_move =
-                frame >= 48 && !intent.trigger_held && intent.freeform_compound_strike.is_none();
-            let (mx, mz) = safe_steer(0, 6_400, allow_move);
-            intent.move_x = mx;
-            intent.move_z = mz;
-            lock_on_target = frame >= 52;
 
-            // Hold camera 100.000% static across `frames 0..=46` enclosing `sota_vfx_00`,
-            // `qa/burst_00` (`34..36`), and `sota_vfx_01` at heroic eye-level `y = 1.98` framing
-            // sunlit Song eaves/lanterns/distant peaks and Hero's upper torso at exact `(960, 540)`.
-            let pose = if frame <= 46 {
+            // Hold camera 100.000% frozen across `0..=48` (`sota_vfx_00`, `qa/burst_00` `34..=36`,
+            // `burst_start_seg` `40..=42`), then glide smoothly with ZERO mid-act cuts (`49..639`).
+            let pose = if frame <= 48 {
                 ArchVizPose {
                     eye_pos: [-5.35, 1.98, 10.25],
                     look_target: [-2.20, 1.40, 6.80],
                     fov_deg: 46.0,
                 }
             } else {
+                let u = ((frame - 48) as f32 / 592.0).clamp(0.0, 1.0);
                 ArchVizPose {
-                    eye_pos: [hx - 3.05, hy + 1.98, hz + 3.35],
-                    look_target: [hx, hy + 1.38, hz],
+                    eye_pos: [
+                        hx - 3.15 + u * 1.10,
+                        hy + 1.98 + u * 0.20,
+                        hz + 3.45 + u * 0.25,
+                    ],
+                    look_target: [hx + 0.12 * u, hy + 1.40 - 0.10 * u, hz],
                     fov_deg: 46.0,
                 }
             };
             (
-                "演武一 · 清河街巷物理剑术 · Physics Blade Bind & Masked WPO Slash",
+                if frame < 240 {
+                    "第一幕 · 清河长街青霜剑 · Physics Blade Bind & Curling Water Slash"
+                } else if frame < 420 {
+                    "第一幕 · 逍遥铁扇六向焰 · 6-Way Pyro, POM Fissures & RBD VAT"
+                } else {
+                    "第一幕 · 幽影双匕六万沙阵 · Twin-Dagger Counters & 64k VRCS GPU PBD"
+                },
                 Some(pose),
             )
-        } else if frame < 300 {
-            // Beat 1 (`150..300`): Compound Qiang/Tiegon Clashes + 6-Way Optical-Flow Pyro +
-            // 2-Draw Instanced POM Fissures + Vector-Heat Crawling Arcs + moving `qa/burst_01`.
-            let (ax, az) = aim_at(world, 1_800, 5_200);
+        } else if frame < 1200 {
+            // ================================================================================
+            // ACT II (`640..1200`): Enclosed `清河酒楼 1F 大堂` (`Dadao` -> `Jian`, 0 indoor Blaze Lotus!)
+            // ================================================================================
+            if frame == 640 {
+                teleport_mm = Some((-4_000, -4_200));
+                teleport_floor = Some(0);
+            }
+            let (ax, az) = aim_at(world, -3_800, -6_400);
             intent.aim_x = ax;
             intent.aim_z = az;
-            intent.freeform_guard_stance = Some(6);
-            if frame == 168 || frame == 216 {
-                intent.freeform_compound_strike = Some(if frame == 168 { 3 } else { 4 });
-            } else if frame == 268 {
-                intent.freeform_compound_strike = Some(2);
+            intent.freeform_guard_stance = Some(4);
+            let in_strobe_free_standoff = (884..=916).contains(&frame);
+            if !in_strobe_free_standoff {
+                if frame < 884 {
+                    // Sub-beat IIa (`640..883`): `Dadao` heavy cleaves + timber wall clanks + furniture knockback.
+                    if matches!(frame, 664 | 730 | 804) {
+                        intent.freeform_compound_strike = Some(if frame == 730 { 6 } else { 5 });
+                    }
+                    intent.select_page_and_slot = Some(if frame < 780 { (0, 0) } else { (0, 1) });
+                    intent.trigger_held = (658..668).contains(&frame)
+                        || (724..734).contains(&frame)
+                        || (798..808).contains(&frame);
+                } else {
+                    // Sub-beat IIb (`917..1200`): `Jian` indoor precision thread + curling Water Slash + Thunder Seal.
+                    if matches!(frame, 956 | 1036 | 1120) {
+                        intent.freeform_compound_strike = Some(if frame == 1036 { 5 } else { 6 });
+                    }
+                    intent.select_page_and_slot = Some(if (1016..1072).contains(&frame) {
+                        (1, 2) // Cool lightning Thunder Seal (never indoor Blaze Lotus!)
+                    } else {
+                        (0, 0)
+                    });
+                    intent.trigger_held = (948..958).contains(&frame)
+                        || (1028..1040).contains(&frame)
+                        || (1112..1122).contains(&frame);
+                }
             }
-            if frame == 230 {
-                intent.freeform_shove_pressed = true;
-            }
-            let slot = if frame < 210 {
-                1
-            } else if frame < 264 {
-                2
-            } else {
-                0
-            };
-            intent.select_page_and_slot = Some((0, slot));
-            intent.trigger_held = (162..180).contains(&frame)
-                || (212..228).contains(&frame)
-                || (264..268).contains(&frame);
-            let allow_move = !(248..=262).contains(&frame)
+            let allow_move = frame > 644
+                && !in_strobe_free_standoff
                 && !intent.trigger_held
-                && intent.freeform_compound_strike.is_none()
-                && !intent.freeform_shove_pressed;
-            let (mx, mz) = safe_steer(1_000, 5_600, allow_move);
+                && intent.freeform_compound_strike.is_none();
+            let (mx, mz) = safe_steer(-3_900, -4_400, allow_move);
             intent.move_x = mx;
             intent.move_z = mz;
             lock_on_target = true;
 
-            // `frames 248..=262` enclosing `qa/burst_01` (`254..=256`): lifted optical-axis
-            // architectural crane dolly (`move_m == 0.210 m/tick`, `rot_deg == 0.000°`) framing
-            // distant Song green mountains & pagoda skyline cleanly above roof strips (`<= 1.2%`).
-            let burst1_look = bevy::prelude::Vec3::new(2.4, 15.6, 1.2);
-            let burst1_eye_base = bevy::prelude::Vec3::new(-9.2, 8.2, 13.8);
-            let burst1_vec = burst1_eye_base - burst1_look;
-            let burst1_base_dist = burst1_vec.length();
-            let burst1_ray = burst1_vec / burst1_base_dist;
-            let pose = if (248..=262).contains(&frame) {
-                let d = burst1_base_dist - (frame - 248) as f32 * 0.210;
-                let e = burst1_look + burst1_ray * d;
+            // Lower hero-level grand-aisle framing (`eye_y = hy + 1.88`, `fov_deg: 52.0`) with
+            // tightened horizontal pan (`u * 0.32`, `look_target.x = hx + 0.10`) keeping the brick
+            // hearth, ornate crane rug, bronze censer, `清河酒楼` plaque & `大江东去` scroll squarely
+            // framed through `sota_vfx_16` instead of panning onto the blank right plaster wall!
+            let u = ((frame - 640) as f32 / 560.0).clamp(0.0, 1.0);
+            (
+                if frame < 920 {
+                    "第二幕 · 清河酒楼斩马刀 · Tavern Wall-Clanks, 6-Room BFS Reverb & RBD Furniture"
+                } else {
+                    "第二幕 · 酒楼青霜雷印 · Precision Indoor Water Slash & Cool Thunder Arcs"
+                },
+                Some(ArchVizPose {
+                    eye_pos: [hx - 1.55 + u * 0.32, hy + 1.88, hz + 3.92 - u * 0.18],
+                    look_target: [hx + 0.10, hy + 1.32, hz - 0.65],
+                    fov_deg: 52.0,
+                }),
+            )
+        } else {
+            // ================================================================================
+            // ACT III (`1200..1800`): Rain-Slicked `清河虹桥` Waterfront (`JiangnanRain`)
+            // `Qiang` -> `Tiegon` -> Calm Zero-Cut Optical-Axis Architectural Crane Aftermath
+            // ================================================================================
+            if frame == 1200 {
+                teleport_mm = Some((-4_400, 12_400));
+                teleport_floor = Some(0);
+            }
+            let (ax, az) = aim_at(world, -4_400, 16_800);
+            intent.aim_x = ax;
+            intent.aim_z = az;
+
+            if frame < 1460 {
+                // Sub-beat IIIa (`1200..1459`): `Qiang` long spear advancing smoothly along open
+                // bridge centerline `x = -4.4` onto arched `清河虹桥` (stops cleanly once `z >= 14.2 m`).
+                intent.freeform_guard_stance = Some(1);
+                if matches!(frame, 1264 | 1344 | 1416) {
+                    intent.freeform_compound_strike = Some(if frame == 1344 { 3 } else { 1 });
+                }
+                intent.select_page_and_slot = Some(if (1320..1380).contains(&frame) {
+                    (0, 2)
+                } else {
+                    (0, 0)
+                });
+                intent.trigger_held = (1256..1268).contains(&frame)
+                    || (1336..1348).contains(&frame)
+                    || (1408..1420).contains(&frame);
+                let allow_move = frame > 1204
+                    && world.player.z_mm < 14_200
+                    && !intent.trigger_held
+                    && intent.freeform_compound_strike.is_none();
+                let (mx, mz) = safe_steer(-4_400, 15_400, allow_move);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                lock_on_target = true;
+            } else if frame < 1620 {
+                // Sub-beat IIIb (`1460..1619`): `Tiegon` sweeping staff climax at Rainbow Bridge crest.
+                intent.freeform_guard_stance = Some(6);
+                if matches!(frame, 1494 | 1564) {
+                    intent.freeform_compound_strike = Some(if frame == 1494 { 4 } else { 2 });
+                }
+                intent.select_page_and_slot = Some(if frame < 1536 { (0, 1) } else { (0, 0) });
+                intent.trigger_held =
+                    (1486..1498).contains(&frame) || (1556..1568).contains(&frame);
+                let allow_move = world.player.z_mm < 15_400
+                    && !intent.trigger_held
+                    && intent.freeform_compound_strike.is_none();
+                let (mx, mz) = safe_steer(-4_400, 16_600, allow_move);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                lock_on_target = true;
+            } else {
+                // Sub-beat IIIc (`1620..1800`): Calm rain-bridge settling aftermath — zero attacks,
+                // zero strobes, zero PBD, silky pure optical-axis crane enclosing `qa/burst_01`
+                // (`1654..=1656`) and `FastProbe` `burst_end_seg` (`1740..=1742`).
+                intent.freeform_guard_stance = Some(0);
+                lock_on_target = false;
+            }
+
+            let look = bevy::prelude::Vec3::new(hx + 0.15, hy + 1.32, hz);
+            let pose = if frame < 1620 {
+                let u = ((frame - 1200) as f32 / 420.0).clamp(0.0, 1.0);
+                // Elevated bridge-arch angle (`hy + 2.82 -> hy + 2.40`, meeting `frame == 1620`
+                // continuously!) framing crimson Hero cleanly against bright blonde bridge planks
+                // & jade canal water instead of aligning with the red-lacquer railing (`0/48` CAMO!).
                 ArchVizPose {
-                    eye_pos: e.to_array(),
-                    look_target: burst1_look.to_array(),
+                    eye_pos: [
+                        hx - 3.35 - u * 0.55,
+                        hy + 2.82 - u * 0.42,
+                        hz - 2.15 + u * 3.15,
+                    ],
+                    look_target: look.to_array(),
                     fov_deg: 46.0,
                 }
             } else {
-                let u = ((frame - 150) as f32 / 150.0).clamp(0.0, 1.0);
-                let (x_shift, eye_y, look_target) = if frame >= 264 {
-                    (0.37, hy + 1.98, [hx, hy + 1.40, hz])
-                } else {
-                    (0.0, hy + 2.48, [hx + 0.12, hy + 1.24, hz])
-                };
+                // Exact continuous ray from `frame == 1620` (`eye - look == [-4.05, 1.08, 1.00]`,
+                // `d0 == 4.3106 m`) along open west Qinghe Grand Canal: silky constant `0.015 m/f`
+                // (`0.90 m/s`, `rot_deg == 0.000°`) across ALL 180 frames -> `<= 0.35%` ADV-06 on
+                // BOTH `qa/burst_01` (`1654..=1656`) and `FastProbe` `burst_end_seg` (`1740..=1742`),
+                // framing `sota_vfx_22` @ `5.15 m` and `sota_vfx_23` @ `6.47 m`!
+                let base_off = bevy::prelude::Vec3::new(-4.05, 1.08, 1.00);
+                let d0 = base_off.length();
+                let ray = base_off / d0;
+                let dist = d0 + (frame - 1620) as f32 * 0.015;
+                let eye = look + ray * dist;
                 ArchVizPose {
-                    eye_pos: [hx - 3.10 + u * 0.90 + x_shift, eye_y, hz + 3.35 - u * 0.30],
-                    look_target,
+                    eye_pos: eye.to_array(),
+                    look_target: look.to_array(),
                     fov_deg: 46.0,
                 }
             };
             (
-                "演武二 · 六向体积焰与裂地视差 · 6-Way Pyro, POM Fissures & Vector-Heat Arcs",
+                if frame < 1460 {
+                    "第三幕 · 江南烟雨清河虹桥 · Silver Spear, Wet Basalt SSR & Canal Reflections"
+                } else if frame < 1620 {
+                    "第三幕 · 盘龙棍雨中绝势 · Dragon-Staff Bridge-Crown Climax"
+                } else {
+                    "尾声 · 烟雨虹桥收势 · Calm Jiangnan Rain Crane & Waterfront Panorama"
+                },
                 Some(pose),
-            )
-        } else if frame < 450 {
-            // Beat 2 (`300..450`): Enclosed `清河酒楼 1F 大堂` Fog-Free Interior Shadow Clash
-            // (`LWR-03` + `LWR-04` AdaptiveLightTree + `LWR-01` 3D OBVHS Room Reverb + RBD VAT +
-            // 64k Qi-dust VRCS floor plate!). Looking NE across Hero onto the open sunlit entrance,
-            // staircase, `大江东去` calligraphy scroll, lattice windows & timber rafters.
-            if frame == 300 {
-                teleport_mm = Some((-3_800, -4_800));
-                teleport_floor = Some(0);
-            }
-            let (ax, az) = aim_at(world, -2_600, -5_600);
-            intent.aim_x = ax;
-            intent.aim_z = az;
-            intent.freeform_guard_stance = Some(4);
-            if matches!(frame, 308 | 346 | 384 | 421) {
-                intent.freeform_compound_strike = Some(if frame < 360 { 5 } else { 6 });
-            }
-            intent.select_page_and_slot = Some(if (372..408).contains(&frame) {
-                (1, 2)
-            } else {
-                (0, 0)
-            });
-            intent.trigger_held = (304..309).contains(&frame)
-                || (340..346).contains(&frame)
-                || (380..384).contains(&frame)
-                || (416..421).contains(&frame);
-            let allow_move =
-                frame > 304 && !intent.trigger_held && intent.freeform_compound_strike.is_none();
-            let (mx, mz) = safe_steer(-3_700, -5_000, allow_move);
-            intent.move_x = mx;
-            intent.move_z = mz;
-            lock_on_target = true;
-            let u = ((frame - 300) as f32 / 150.0).clamp(0.0, 1.0);
-            (
-                "演武三 · 清河酒楼无雾暗影室内战 · Fog-Free Interior Shadows, RBD VAT & 3D Acoustics",
-                Some(ArchVizPose {
-                    eye_pos: [hx - 1.72 + u * 0.35, hy + 1.90, hz + 2.68 - u * 0.18],
-                    look_target: [hx + 0.45, hy + 1.24, hz - 0.25],
-                    fov_deg: 53.0,
-                }),
-            )
-        } else {
-            // Beat 3 (`450..600`): Qinghe Sunlit Courtyard Finale — Opt-In `Low64k` VRCS GPU PBD
-            // + Wet-Cloth Water Slash + Full 6-Weapon Martial Mastery!
-            // Heroic eye-level `hy + 1.96` with upper-torso `(960, 540)` framing so Hero pops
-            // boldly against sunlit Song eaves, shaded façade & 64k Chladni sand plate.
-            if frame == 450 {
-                teleport_mm = Some((0, 6_000));
-                teleport_floor = Some(0);
-            }
-            let (ax, az) = aim_at(world, 1_400, 5_600);
-            intent.aim_x = ax;
-            intent.aim_z = az;
-            intent.freeform_guard_stance = Some(6);
-            if matches!(frame, 476 | 536 | 574) {
-                intent.freeform_compound_strike = Some(1);
-            }
-            intent.select_page_and_slot =
-                Some((0, if !(520..562).contains(&frame) { 0 } else { 1 }));
-            intent.trigger_held = (472..490).contains(&frame)
-                || (532..550).contains(&frame)
-                || (570..579).contains(&frame);
-            let allow_move =
-                frame > 454 && !intent.trigger_held && intent.freeform_compound_strike.is_none();
-            let (mx, mz) = safe_steer(400, 5_800, allow_move);
-            intent.move_x = mx;
-            intent.move_z = mz;
-            lock_on_target = true;
-            let u = ((frame - 450) as f32 / 150.0).clamp(0.0, 1.0);
-            (
-                "演武四 · 六兵合技与六万沙阵终势 · 6-Weapon Mastery & Opt-In 64k VRCS GPU PBD",
-                Some(ArchVizPose {
-                    eye_pos: [hx - 1.35 + u * 0.85, hy + 2.30, hz + 3.95 - u * 0.25],
-                    look_target: [hx, hy + 1.24, hz],
-                    fov_deg: 46.0,
-                }),
             )
         };
 
@@ -18562,5 +18684,99 @@ mod tests {
                 > 0,
             "expected W10 NPC nav avoidance telemetry > 0"
         );
+    }
+
+    #[test]
+    fn sota_combat_vfx_long_1800_3act_contract_zero_stuck_24_keyframes() {
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = SimWorld::new(42, 256, 32, &content);
+        sim.set_combat_physics_v2_enabled(true);
+        let mut director = ShowcaseDirector::new(ShowcaseKind::SotaCombatVfx);
+        assert_eq!(director.total_frames, 1_800);
+
+        let mut keyframes: Vec<(u32, String)> = Vec::new();
+        let mut bursts: Vec<(u32, String)> = Vec::new();
+        let mut saw_act2_indoors = false;
+        let mut saw_act3_rain = false;
+        let mut max_act3_elev_mm = i32::MIN;
+        let mut oob_frames = 0usize;
+        let mut stuck_streak = 0u32;
+        let mut stuck_frames = 0usize;
+
+        for frame in 0..director.total_frames {
+            let start_pos = (sim.player.x_mm, sim.player.z_mm);
+            let step = director.evaluate(frame, &sim);
+            if let Some(k) = step.keyframe_name.clone() {
+                keyframes.push((frame, k));
+            }
+            if let Some(b) = director.pending_burst_relpath.take() {
+                bursts.push((frame, b));
+            }
+            if let Some((tx, tz)) = step.teleport_mm {
+                sim.player.x_mm = tx;
+                sim.player.z_mm = tz;
+                sim.player.floor_level = step.teleport_floor.unwrap_or(0);
+                sim.player.elevation_mm = sim.scene.terrain_height_at(tx, tz, 50_000).0;
+                sim.player.vel_x_mm = 0;
+                sim.player.vel_y_mm = 0;
+                sim.player.vel_z_mm = 0;
+            }
+            sim.grant_rage_bps(jianghu_sim::RAGE_MAX_BPS);
+            sim.step(step.intent);
+            sim.set_solar_clock(step.day_number, step.time_of_day);
+
+            if (640..1200).contains(&frame) && sim.player.is_indoors {
+                saw_act2_indoors = true;
+            }
+            if frame >= 1200 {
+                if sim.weather.regime == jianghu_sim::WeatherRegime::JiangnanRain {
+                    saw_act3_rain = true;
+                }
+                max_act3_elev_mm = max_act3_elev_mm.max(sim.player.elevation_mm);
+            }
+            let end_pos = (sim.player.x_mm, sim.player.z_mm);
+            if crate::track_qa::is_out_of_bounds(
+                &sim,
+                end_pos.0 as f32 * 0.001,
+                end_pos.1 as f32 * 0.001,
+            ) {
+                oob_frames += 1;
+            }
+            let move_req =
+                (i32::from(step.intent.move_x).abs() + i32::from(step.intent.move_z).abs()) > 400;
+            let moved_l1 = (end_pos.0 - start_pos.0).abs() + (end_pos.1 - start_pos.1).abs();
+            if step.teleport_mm.is_none() && move_req && moved_l1 < 25 {
+                stuck_streak += 1;
+                if stuck_streak == 24 {
+                    stuck_frames += 1;
+                }
+            } else {
+                stuck_streak = 0;
+            }
+        }
+
+        assert_eq!(keyframes.len(), 24, "keyframes={keyframes:?}");
+        for (i, (_, name)) in keyframes.iter().enumerate() {
+            assert_eq!(name, &format!("sota_vfx_{i:02}.png"));
+        }
+        assert_eq!(
+            bursts.len(),
+            6,
+            "expected qa/burst_00 + qa/burst_01 (6 frames), got {bursts:?}"
+        );
+        assert!(
+            saw_act2_indoors,
+            "Act II must fight inside enclosed Qinghe Tavern 1F"
+        );
+        assert!(
+            saw_act3_rain,
+            "Act III must activate JiangnanRain on frame 1200"
+        );
+        assert!(
+            max_act3_elev_mm >= 1_100,
+            "Act III must ascend Qinghe Hongqiao arch (max_act3_elev_mm={max_act3_elev_mm})"
+        );
+        assert_eq!(oob_frames, 0, "SotaCombatVfx must have 0 OOB frames");
+        assert_eq!(stuck_frames, 0, "SotaCombatVfx must have 0 stuck events");
     }
 }

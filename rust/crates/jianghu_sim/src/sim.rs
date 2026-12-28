@@ -2549,6 +2549,22 @@ impl SimWorld {
         &self.combat_physics_v2.vfx_events
     }
 
+    /// Charter Law 3 V2 telemetry: cumulative civilian witness flee/recoil ring triggers.
+    #[inline]
+    pub fn witness_ring_triggers_total(&self) -> u32 {
+        self.combat_physics_v2.witness_ring_triggers_total
+    }
+
+    /// Charter Law 3 V2 telemetry: live `(x_mm, z_mm)` centroid of an active melee/VFX clash, if any.
+    #[inline]
+    pub fn active_witness_clash_centroid_mm(&self) -> Option<(i32, i32)> {
+        (self.combat_physics_v2_enabled && self.combat_physics_v2.witness_clash_hold_ticks > 0)
+            .then_some((
+                self.combat_physics_v2.witness_clash_x_mm,
+                self.combat_physics_v2.witness_clash_z_mm,
+            ))
+    }
+
     /// Wave `U2`: One-way read-only snapshot of the lazy 192-body 6-DoF AVBD destructible bubble.
     #[inline]
     pub fn destructibles_snapshot(&self) -> &SimDestructibleSnapshot {
@@ -3131,6 +3147,10 @@ impl SimWorld {
         if intent.breaks_hitstop() {
             // Fast-travel, duel initiation, or citadel/festival interactive action breaks prior hitstop cleanly.
             self.hitstop_ticks = 0;
+        }
+        if self.combat_physics_v2_enabled {
+            self.destructible_break_events_v2.clear();
+            self.acoustic_combat_events_v2.clear();
         }
         if self.hitstop_ticks > 0 {
             self.counter = confection::Counter::default();
@@ -3766,6 +3786,28 @@ impl SimWorld {
             intent.cast_menpai_skill = None;
             intent.trigger_ultimate = false;
             intent.trigger_held = false;
+        } else if self.combat_physics_v2_enabled
+            && self.combat_physics_v2.witness_clash_hold_ticks > 0
+            && self.active_region == WorldRegionId::QingheTown
+        {
+            self.step_v2_companion_duel_perimeter();
+            self.companion_squad.constrain_with_scene(
+                &self.scene,
+                self.active_region,
+                self.player.floor_level,
+                self.player.elevation_mm,
+            );
+            for m in &mut self.companion_squad.members {
+                if m.recruited && m.floor_level == 0 {
+                    resolve_v2_qinghe_tavern_fixtures(
+                        &mut m.x_mm,
+                        &mut m.z_mm,
+                        &mut m.vx_mm,
+                        &mut m.vz_mm,
+                        AGENT_RADIUS_MM + 60,
+                    );
+                }
+            }
         } else {
             let mut advance = (self.player.vel_x_mm, self.player.vel_z_mm);
             if self.active_region == WorldRegionId::LinanWestLake && advance == (0, 0) {
@@ -3791,6 +3833,19 @@ impl SimWorld {
                 self.player.floor_level,
                 self.player.elevation_mm,
             );
+            if self.combat_physics_v2_enabled && self.active_region == WorldRegionId::QingheTown {
+                for m in &mut self.companion_squad.members {
+                    if m.recruited && m.floor_level == 0 {
+                        resolve_v2_qinghe_tavern_fixtures(
+                            &mut m.x_mm,
+                            &mut m.z_mm,
+                            &mut m.vx_mm,
+                            &mut m.vz_mm,
+                            AGENT_RADIUS_MM + 60,
+                        );
+                    }
+                }
+            }
         }
         // Keep boarded lantern-boat passenger glued smoothly to the cruising painted skiff deck!
         if let Some(b_idx) = self.festivals.boat_ride.boarded_boat_idx {
@@ -5229,6 +5284,21 @@ impl SimWorld {
                 }
             }
         }
+        if self.combat_physics_v2_enabled
+            && self.active_region == WorldRegionId::QingheTown
+            && self.player.floor_level == 0
+            && !self.player.on_rooftop
+            && !self.active_tomb.active_inside
+            && self.outer_bosses_crypts.active_crypt_idx.is_none()
+        {
+            resolve_v2_qinghe_tavern_fixtures(
+                &mut self.player.x_mm,
+                &mut self.player.z_mm,
+                &mut self.player.vel_x_mm,
+                &mut self.player.vel_z_mm,
+                PLAYER_RADIUS_MM + 40,
+            );
+        }
         // Unconditional post-movement spatial invariants across all branches (tomb, crypt, window breach, rooftop, indoors)
         if (self.player.is_indoors
             || self.player.active_building.is_some()
@@ -5746,6 +5816,9 @@ impl SimWorld {
 
         // --- Tier 0 / Tier 1 / Tier 2 100k Agent Simulation ---
         let tk = Instant::now();
+        if self.combat_physics_v2_enabled {
+            self.update_v2_witness_clash_beacon(&intent);
+        }
         self.step_tier0_agents((prev_x_mm, prev_z_mm), approach_velocity);
         self.service_step(order);
         self.agents.step_district(self.tick, Some(&self.scene));
@@ -11595,6 +11668,366 @@ impl SimWorld {
         self.query_scratch = caught;
     }
 
+    /// Charter Law 3 (`combat_physics_v2_enabled == true` ONLY — 0% legacy impact!):
+    /// Smoothly opens a wide `7.2–8.3 m` martial flank-watch perimeter for recruited companions
+    /// (`LinWan`, `SuShusheng`, `ZhanButou`) during live melee/VFX clashes so allies never stand
+    /// calmly `2.3 m` inside lethal swinging blades or photobomb the foreground camera!
+    fn step_v2_companion_duel_perimeter(&mut self) {
+        let cx = self.combat_physics_v2.witness_clash_x_mm;
+        let cz = self.combat_physics_v2.witness_clash_z_mm;
+        let tick = self.tick;
+        for m in &mut self.companion_squad.members {
+            m.combo_cooldown_ticks = m.combo_cooldown_ticks.saturating_sub(1);
+            m.active_combo_ticks = m.active_combo_ticks.saturating_sub(1);
+            if !m.recruited || m.active_combo_ticks > 0 {
+                continue;
+            }
+            let dx_c = m.x_mm - cx;
+            let dz_c = m.z_mm - cz;
+            let d2_c = i64::from(dx_c) * i64::from(dx_c) + i64::from(dz_c) * i64::from(dz_c);
+            let d_mm = isqrt_u64(d2_c as u64) as i32;
+            let ring_target_mm = 7_200 + (m.id as i32) * 550;
+            let (desire_vx, desire_vz) = if d_mm < ring_target_mm {
+                let on_corridor = !m.is_indoors
+                    && m.floor_level == 0
+                    && (-28_000..=28_000).contains(&m.x_mm)
+                    && (1_200..=10_600).contains(&m.z_mm);
+                let stalled = m.vx_mm.abs() + m.vz_mm.abs() < 1_100;
+                let escape_yaw = if on_corridor
+                    && (!(5_400..=8_000).contains(&m.z_mm) || stalled || d_mm < 5_500)
+                {
+                    let prefer_east = match m.id {
+                        crate::companion_squad::CompanionId::LinWan => false,
+                        crate::companion_squad::CompanionId::SuShusheng => true,
+                        crate::companion_squad::CompanionId::ZhanButou => dx_c >= 0,
+                    };
+                    let esc_dx = if prefer_east { 4_200 } else { -4_200 };
+                    let esc_dz = (6_600 - m.z_mm).clamp(-1_600, 1_600);
+                    atan2_u16(esc_dz, esc_dx)
+                } else {
+                    let base = atan2_u16(dz_c, dx_c);
+                    if stalled {
+                        let tangent: u16 = if (m.id as u8).is_multiple_of(2) {
+                            14_000
+                        } else {
+                            65_536u32.wrapping_sub(14_000) as u16
+                        };
+                        base.wrapping_add(tangent)
+                    } else {
+                        base
+                    }
+                };
+                let spd = if d_mm < 5_800 { 4_200 } else { 3_400 };
+                (
+                    (cos_bps(escape_yaw) * spd) / 10_000,
+                    (sin_bps(escape_yaw) * spd) / 10_000,
+                )
+            } else {
+                (0, 0)
+            };
+            let prev_vx = m.vx_mm;
+            let prev_vz = m.vz_mm;
+            m.vx_mm = (prev_vx * 45 + desire_vx * 55) / 100;
+            m.vz_mm = (prev_vz * 45 + desire_vz * 55) / 100;
+            // Inside Qinghe's commercial street, `finish_market_steps` integrates `m.market_step()`
+            // cleanly around stalls and pedestrians; outside it, integrate directly here.
+            if m.market_step().is_none() {
+                m.x_mm = m.x_mm.saturating_add(m.vx_mm / 60);
+                m.z_mm = m.z_mm.saturating_add(m.vz_mm / 60);
+                m.update_gait_at_tick(tick, cx, cz);
+            }
+        }
+    }
+
+    /// Charter Law 3 (`combat_physics_v2_enabled == true` ONLY — 0% legacy impact!):
+    /// Detects active melee/VFX clashes around Hero or nearby hostiles and immediately triggers
+    /// pure-integer recoil + flee steering for non-combatant Tier-0 civilians within `8.5 m`
+    /// (with M86 AEGIS wall/room LOS isolation) to form a credible `6.5–8.5 m` spectator/flee ring!
+    fn update_v2_witness_clash_beacon(&mut self, intent: &PlayerIntent) {
+        const CLASH_TRIGGER_RADIUS_MM: i64 = 8_500;
+        const CLASH_HOLD_TICKS: u16 = 90;
+        const WITNESS_RECOIL_TICKS: u8 = 8;
+
+        let t0 = self.agents.tier0_count;
+        if self.combat_physics_v2.witness_recoil_ticks.len() < t0 {
+            self.combat_physics_v2.witness_recoil_ticks.resize(t0, 0);
+        }
+
+        let px = self.player.x_mm;
+        let pz = self.player.z_mm;
+        let pfloor = self.player.floor_level;
+        let p_indoors = self.player.active_building.is_some();
+        let wanted = self.wanted_stars();
+
+        let hero_clashing = self.player.action_ticks > 0
+            || intent.freeform_compound_strike.is_some()
+            || intent.freeform_shove_pressed
+            || self.combat_physics_v2.snapshot.bind_active
+            || !self.destructible_break_events_v2.is_empty();
+
+        // Check nearest active hostile duelist engaging within `6.5 m` of Hero on the same floor.
+        let mut nearest_hostile: Option<(i64, i32, i32)> = None;
+        let mut hostile_engaging = false;
+        for i in 0..t0 {
+            if self.agents.ai_state[i] == AI_DEAD || self.agents.floor_level[i] != pfloor {
+                continue;
+            }
+            let fac = Faction::from_u8(self.agents.faction[i]);
+            let is_hostile = matches!(
+                fac,
+                Faction::BlackwindBandit
+                    | Faction::WildlingWolf
+                    | Faction::WildlingBoar
+                    | Faction::WildlingTiger
+            ) || (fac == Faction::SixDoorsConstable && wanted >= 1);
+            if !is_hostile {
+                continue;
+            }
+            let hx = self.agents.rel_x_mm[i];
+            let hz = self.agents.rel_z_mm[i];
+            let dx = i64::from(hx - px);
+            let dz = i64::from(hz - pz);
+            let d2 = dx * dx + dz * dz;
+            if d2 <= 8_000i64 * 8_000 && nearest_hostile.is_none_or(|(best, _, _)| d2 < best) {
+                nearest_hostile = Some((d2, hx, hz));
+            }
+            if d2 <= CLASH_TRIGGER_RADIUS_MM * CLASH_TRIGGER_RADIUS_MM
+                && (self.agents.attack_windup[i] > 0
+                    || self.agents.ai_state[i] == AI_ATTACK
+                    || (self.agents.ai_state[i] == AI_CHASE && d2 <= 2_600i64 * 2_600))
+            {
+                hostile_engaging = true;
+            }
+        }
+
+        if hero_clashing || hostile_engaging {
+            let (cx, cz) = if self.combat_physics_v2.snapshot.bind_active {
+                let bp = self.combat_physics_v2.snapshot.bind_point_mm;
+                ((px + bp[0]) / 2, (pz + bp[2]) / 2)
+            } else if let Some((_, ex, ez)) = nearest_hostile {
+                ((px * 2 + ex) / 3, (pz * 2 + ez) / 3)
+            } else {
+                (px, pz)
+            };
+            self.combat_physics_v2.witness_clash_x_mm = cx;
+            self.combat_physics_v2.witness_clash_z_mm = cz;
+            self.combat_physics_v2.witness_clash_floor = pfloor;
+            self.combat_physics_v2.witness_clash_indoors = p_indoors;
+            self.combat_physics_v2.witness_clash_hold_ticks = CLASH_HOLD_TICKS;
+        } else {
+            self.combat_physics_v2.witness_clash_hold_ticks = self
+                .combat_physics_v2
+                .witness_clash_hold_ticks
+                .saturating_sub(1);
+        }
+
+        if self.combat_physics_v2.witness_clash_hold_ticks == 0 {
+            return;
+        }
+
+        let cx = self.combat_physics_v2.witness_clash_x_mm;
+        let cz = self.combat_physics_v2.witness_clash_z_mm;
+        let cfloor = self.combat_physics_v2.witness_clash_floor;
+        let c_indoors = self.combat_physics_v2.witness_clash_indoors;
+        let r2 = CLASH_TRIGGER_RADIUS_MM * CLASH_TRIGGER_RADIUS_MM;
+
+        for i in 0..t0 {
+            if self.agents.ai_state[i] == AI_DEAD || self.agents.floor_level[i] != cfloor {
+                continue;
+            }
+            let fac = Faction::from_u8(self.agents.faction[i]);
+            if !matches!(
+                fac,
+                Faction::Civilian
+                    | Faction::Merchant
+                    | Faction::Scholar
+                    | Faction::Monk
+                    | Faction::WildlingDeer
+                    | Faction::WildlingCrane
+            ) {
+                continue;
+            }
+            if self.life_sim.resident_is_sleeping_on_bed(i) {
+                continue;
+            }
+            let ax = self.agents.rel_x_mm[i];
+            let az = self.agents.rel_z_mm[i];
+            let dx = i64::from(ax - cx);
+            let dz = i64::from(az - cz);
+            let d2 = dx * dx + dz * dz;
+            if d2 > r2 {
+                continue;
+            }
+            // M86 AEGIS wall/room isolation: outdoor pedestrians never panic through solid
+            // indoor masonry walls, and wall-occluded NPCs respect physical line-of-sight!
+            if self.agents.is_indoors[i] != c_indoors {
+                continue;
+            }
+            if d2 > 2_400i64 * 2_400
+                && !crate::aegis_crowd::has_clear_los_mm(ax, az, cx, cz, &self.aegis_wall_boxes)
+            {
+                continue;
+            }
+            if self.agents.ai_state[i] != AI_FLEE {
+                self.agents.ai_state[i] = AI_FLEE;
+                self.agents.morale[i] = self.agents.morale[i].saturating_sub(45);
+                self.combat_physics_v2.witness_recoil_ticks[i] = WITNESS_RECOIL_TICKS;
+                self.combat_physics_v2.witness_ring_triggers_total = self
+                    .combat_physics_v2
+                    .witness_ring_triggers_total
+                    .saturating_add(1);
+                if fac_is_human(self.agents.faction[i]) {
+                    let dist_mm = isqrt_u64(d2 as u64) as i32;
+                    self.aegis_metrics.los_verified_sightings =
+                        self.aegis_metrics.los_verified_sightings.saturating_add(1);
+                    self.sighting_ledger.record_verified_sighting(
+                        self.tick,
+                        i as u16,
+                        self.agents.faction[i],
+                        crate::aegis_crowd::SightingEventKind::StreetBrawl,
+                        cx,
+                        cz,
+                        dist_mm,
+                    );
+                }
+            }
+        }
+    }
+
+    /// Perf-R7 (`combat_physics_v2_enabled == true` ONLY — 0% legacy impact!):
+    /// Enforces pure-integer solid Hero-vs-Hostile melee separation (`>= 960 mm` center-to-center)
+    /// with wall/brick-hearth/bridge-safe tangential sandwich escape so standing duelists NEVER
+    /// overlap knees or stack behind Hero when backed into a wall or tavern hearth!
+    fn separate_v2_melee_duelist_from_hero(&mut self, i: usize, wanted: u8) {
+        const MIN_V2_MELEE_SEP_MM: i32 = 960;
+        const TANGENT_TRY_SEP_MM: i32 = 1_020;
+
+        if self.player.on_rooftop
+            || self.active_tomb.active_inside
+            || self.outer_bosses_crypts.active_crypt_idx.is_some()
+            || self.agents.floor_level[i] != self.player.floor_level
+        {
+            return;
+        }
+        let fac = Faction::from_u8(self.agents.faction[i]);
+        let is_hostile = matches!(
+            fac,
+            Faction::BlackwindBandit
+                | Faction::WildlingWolf
+                | Faction::WildlingBoar
+                | Faction::WildlingTiger
+        ) || (fac == Faction::SixDoorsConstable && wanted >= 1);
+        if !is_hostile {
+            return;
+        }
+
+        let px = self.player.x_mm;
+        let pz = self.player.z_mm;
+        let ax = self.agents.rel_x_mm[i];
+        let az = self.agents.rel_z_mm[i];
+        let dx = ax - px;
+        let dz = az - pz;
+        let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
+        let min_r2 = i64::from(MIN_V2_MELEE_SEP_MM) * i64::from(MIN_V2_MELEE_SEP_MM);
+        if d2 >= min_r2 {
+            return;
+        }
+
+        let my_floor = self.agents.floor_level[i];
+        let my_bldg = self.agents.active_building[i].map(|b| b as u8);
+        let in_qinghe_f0 = self.active_region == WorldRegionId::QingheTown && my_floor == 0;
+        let base_yaw = if d2 == 0 {
+            self.player.yaw_u16.wrapping_add(16_384)
+        } else {
+            atan2_u16(dz, dx)
+        };
+
+        let try_candidate = |yaw: u16, radius_mm: i32| -> Option<(i32, i32, i64)> {
+            let mut cx = px + (cos_bps(yaw) * radius_mm) / 10_000;
+            let mut cz = pz + (sin_bps(yaw) * radius_mm) / 10_000;
+            let mut dvx = 0i32;
+            let mut dvz = 0i32;
+            let _ = self.scene.resolve_circle_collision_at_floor(
+                &mut cx,
+                &mut cz,
+                AGENT_RADIUS_MM,
+                false,
+                my_floor,
+                my_bldg,
+            );
+            if in_qinghe_f0 {
+                resolve_v2_qinghe_tavern_fixtures(
+                    &mut cx,
+                    &mut cz,
+                    &mut dvx,
+                    &mut dvz,
+                    AGENT_RADIUS_MM + 60,
+                );
+                // Never eject a bridge duelist off `清河虹桥` into canal water!
+                let on_bridge =
+                    self.scene.bridges.iter().any(|br| {
+                        cx >= br.min_x + AGENT_RADIUS_MM && cx <= br.max_x - AGENT_RADIUS_MM
+                    });
+                if (11_000..=20_400).contains(&cz) && !on_bridge {
+                    return None;
+                }
+            }
+            let ndx = i64::from(cx - px);
+            let ndz = i64::from(cz - pz);
+            let nd2 = ndx * ndx + ndz * ndz;
+            Some((cx, cz, nd2))
+        };
+
+        // Try direct radial separation first; if sandwiched against a wall or brick hearth
+        // (`nd2 < 880^2`), fan tangentially (`±45°`, `±90°`, `±135°`, `180°`) and pick the clearest
+        // side-by-side dueling spot (breaking ties toward `+X` open east grand aisle!).
+        let mut best: Option<(i32, i32, i64)> = try_candidate(base_yaw, MIN_V2_MELEE_SEP_MM + 4);
+        if best.is_none_or(|(_, _, nd2)| nd2 < 880i64 * 880) {
+            const FAN_OFFSETS: [u16; 7] = [
+                16_384,
+                65_536u32.wrapping_sub(16_384) as u16,
+                8_192,
+                65_536u32.wrapping_sub(8_192) as u16,
+                24_576,
+                65_536u32.wrapping_sub(24_576) as u16,
+                32_768,
+            ];
+            for off in FAN_OFFSETS {
+                if let Some(cand) = try_candidate(base_yaw.wrapping_add(off), TANGENT_TRY_SEP_MM) {
+                    let beats = match best {
+                        None => true,
+                        Some((bx, _, bd2)) => {
+                            cand.2 > bd2 + 25_000 || (cand.2.abs_diff(bd2) <= 25_000 && cand.0 > bx)
+                        }
+                    };
+                    if beats {
+                        best = Some(cand);
+                    }
+                }
+            }
+        }
+
+        if let Some((nx, nz, nd2)) = best
+            && nd2 > d2
+        {
+            self.agents.rel_x_mm[i] = nx;
+            self.agents.rel_z_mm[i] = nz;
+            if my_floor == 0 {
+                self.agents.elevation_mm[i] = self.scene.terrain_height_at(nx, nz, 5_000).0;
+            }
+            // Remove inward velocity component toward Hero so fighters stay cleanly separated!
+            let sdx = i64::from(nx - px);
+            let sdz = i64::from(nz - pz);
+            let sd2 = (sdx * sdx + sdz * sdz).max(1);
+            let vn =
+                i64::from(self.agents.vel_x_mm[i]) * sdx + i64::from(self.agents.vel_z_mm[i]) * sdz;
+            if vn < 0 {
+                self.agents.vel_x_mm[i] -= ((vn * sdx) / sd2) as i32;
+                self.agents.vel_z_mm[i] -= ((vn * sdz) / sd2) as i32;
+            }
+        }
+    }
+
     fn step_tier0_agents(&mut self, player_start: (i32, i32), approach_velocity: (i32, i32)) {
         let t0 = self.agents.tier0_count;
         let px = self.player.x_mm;
@@ -11672,6 +12105,8 @@ impl SimWorld {
 
             let mut desire_vx = 0i32;
             let mut desire_vz = 0i32;
+            let mut witness_urgent_flee = false;
+            let mut witness_recoil_step = false;
 
             if is_hostile {
                 let is_boss = fac == Faction::BlackwindBandit
@@ -11811,13 +12246,30 @@ impl SimWorld {
                             }
                         }
                     } else if d2p < 1_850 * 1_850 {
-                        if self.agents.attack_cd[i] == 0 {
+                        let token_allowed = !self.combat_physics_v2_enabled
+                            || (self.combat_physics_v2.active_token_agents[0] == -1
+                                && self.combat_physics_v2.active_token_agents[1] == -1)
+                            || self
+                                .combat_physics_v2
+                                .active_token_agents
+                                .contains(&(i as i32));
+                        if self.agents.attack_cd[i] == 0 && token_allowed {
                             self.agents.attack_windup[i] = 16;
                             self.agents.attack_cd[i] = 74;
                             self.agents.ai_state[i] = AI_ATTACK;
                             self.agents.anim_state[i] = ANIM_ATTACK;
                         } else {
                             self.agents.anim_state[i] = ANIM_IDLE;
+                        }
+                        // Perf-R7 (V2-only): Maintain clean sword-fencing measure when Hero steps
+                        // inside 1.15 m so duelists smoothly back-step instead of overlapping knees!
+                        if self.combat_physics_v2_enabled && d2p < 1_150 * 1_150 {
+                            let away = atan2_u16(-dzp, -dxp);
+                            desire_vx = (cos_bps(away) * 2_400) / 10_000;
+                            desire_vz = (sin_bps(away) * 2_400) / 10_000;
+                            if self.agents.anim_state[i] == ANIM_IDLE {
+                                self.agents.anim_state[i] = ANIM_WALK;
+                            }
                         }
                     } else {
                         let spd = match fac {
@@ -11869,7 +12321,145 @@ impl SimWorld {
                     self.agents.anim_phase[i] = self.agents.anim_phase[i].wrapping_add(360);
                 }
             } else if self.agents.ai_state[i] == AI_FLEE {
-                if d2p < 24_000 * 24_000 {
+                if self.combat_physics_v2_enabled {
+                    let clash_live = self.combat_physics_v2.witness_clash_hold_ticks > 0
+                        && self.agents.floor_level[i] == self.combat_physics_v2.witness_clash_floor;
+                    let (ref_x, ref_z) = if clash_live {
+                        (
+                            self.combat_physics_v2.witness_clash_x_mm,
+                            self.combat_physics_v2.witness_clash_z_mm,
+                        )
+                    } else {
+                        (px, pz)
+                    };
+                    let dx_c = ax - ref_x;
+                    let dz_c = az - ref_z;
+                    let d2_c =
+                        i64::from(dx_c) * i64::from(dx_c) + i64::from(dz_c) * i64::from(dz_c);
+                    let d_mm = isqrt_u64(d2_c as u64) as i32;
+                    let recoil_left = self
+                        .combat_physics_v2
+                        .witness_recoil_ticks
+                        .get(i)
+                        .copied()
+                        .unwrap_or(0);
+                    if recoil_left > 0 {
+                        // Stage 1 (`0.20 s`): shocked back-step recoil while eyes lock onto clash!
+                        self.combat_physics_v2.witness_recoil_ticks[i] = recoil_left - 1;
+                        let toward = atan2_u16(-dz_c, -dx_c);
+                        let away = atan2_u16(dz_c, dx_c);
+                        self.agents.yaw_u16[i] = crate::life_sim::turn_towards_u16(
+                            self.agents.yaw_u16[i],
+                            toward,
+                            3_200,
+                        );
+                        desire_vx = (cos_bps(away) * 2_600) / 10_000;
+                        desire_vz = (sin_bps(away) * 2_600) / 10_000;
+                        self.agents.anim_state[i] = ANIM_WALK;
+                        witness_recoil_step = true;
+                    } else if clash_live {
+                        // Deterministic mix: half sprint away down the street, half form a credible
+                        // `6.8–8.6 m` frightened spectator ring facing the duel warily!
+                        let is_spectator = (self.agents.seed_id[i] & 1) == 1;
+                        let ring_target_mm = if is_spectator {
+                            6_800 + ((self.agents.seed_id[i] % 19) as i32) * 100
+                        } else {
+                            15_500
+                        };
+                        if d_mm < ring_target_mm {
+                            let on_corridor = !self.agents.is_indoors[i]
+                                && self.agents.floor_level[i] == 0
+                                && (-28_000..=28_000).contains(&ax)
+                                && (1_200..=10_600).contains(&az);
+                            let stalled = self.agents.vel_x_mm[i].abs()
+                                + self.agents.vel_z_mm[i].abs()
+                                < 1_100;
+                            let away = if on_corridor && (!(5_400..=8_000).contains(&az) || stalled)
+                            {
+                                // Slide briskly East/West down the open Qinghe Market Avenue instead
+                                // of getting pinned against north storefronts or south canal curbs!
+                                let esc_dx = if dx_c > 350 {
+                                    4_200
+                                } else if dx_c < -350 {
+                                    -4_200
+                                } else if (self.agents.seed_id[i] & 2) == 0 {
+                                    4_200
+                                } else {
+                                    -4_200
+                                };
+                                let esc_dz = (6_600 - az).clamp(-1_600, 1_600);
+                                atan2_u16(esc_dz, esc_dx)
+                            } else {
+                                let fan = (((self.agents.seed_id[i] % 5) as i32) - 2) * 1_400;
+                                let base = atan2_u16(dz_c, dx_c).wrapping_add(fan as u16);
+                                if stalled {
+                                    let tangent: u16 = if (self.agents.seed_id[i] & 2) == 0 {
+                                        14_000
+                                    } else {
+                                        65_536u32.wrapping_sub(14_000) as u16
+                                    };
+                                    base.wrapping_add(tangent)
+                                } else {
+                                    base
+                                }
+                            };
+                            let smooth_away = crate::life_sim::turn_towards_u16(
+                                self.agents.yaw_u16[i],
+                                away,
+                                2_400,
+                            );
+                            self.agents.yaw_u16[i] = smooth_away;
+                            let spd = if d_mm < 6_600 { 4_200 } else { 3_700 };
+                            desire_vx = (cos_bps(smooth_away) * spd) / 10_000;
+                            desire_vz = (sin_bps(smooth_away) * spd) / 10_000;
+                            self.agents.anim_state[i] = ANIM_RUN;
+                            witness_urgent_flee = true;
+                        } else if is_spectator && d_mm <= 9_800 {
+                            // Hold wary watch at `6.8–8.6 m` ring boundary facing the clash!
+                            let toward = atan2_u16(-dz_c, -dx_c);
+                            self.agents.yaw_u16[i] = crate::life_sim::turn_towards_u16(
+                                self.agents.yaw_u16[i],
+                                toward,
+                                1_200,
+                            );
+                            self.agents.anim_state[i] = ANIM_IDLE;
+                            self.agents.anim_phase[i] = self.agents.anim_phase[i].wrapping_add(480);
+                        } else if d_mm < 24_000 {
+                            let away = atan2_u16(dz_c, dx_c);
+                            let smooth_away = crate::life_sim::turn_towards_u16(
+                                self.agents.yaw_u16[i],
+                                away,
+                                1_480,
+                            );
+                            self.agents.yaw_u16[i] = smooth_away;
+                            desire_vx = (cos_bps(smooth_away) * 3_800) / 10_000;
+                            desire_vz = (sin_bps(smooth_away) * 3_800) / 10_000;
+                            self.agents.anim_state[i] = ANIM_RUN;
+                        } else {
+                            self.agents.ai_state[i] = AI_PATROL;
+                        }
+                    } else if self.crime_heat_bps >= 500 && d2p < 24_000 * 24_000 {
+                        let away = atan2_u16(-dzp, -dxp);
+                        let smooth_away =
+                            crate::life_sim::turn_towards_u16(self.agents.yaw_u16[i], away, 1_480);
+                        self.agents.yaw_u16[i] = smooth_away;
+                        desire_vx = (cos_bps(smooth_away) * 4_100) / 10_000;
+                        desire_vz = (sin_bps(smooth_away) * 4_100) / 10_000;
+                        self.agents.anim_state[i] = ANIM_RUN;
+                    } else if d_mm < 6_600 {
+                        let away = atan2_u16(dz_c, dx_c);
+                        let smooth_away =
+                            crate::life_sim::turn_towards_u16(self.agents.yaw_u16[i], away, 1_800);
+                        self.agents.yaw_u16[i] = smooth_away;
+                        desire_vx = (cos_bps(smooth_away) * 3_400) / 10_000;
+                        desire_vz = (sin_bps(smooth_away) * 3_400) / 10_000;
+                        self.agents.anim_state[i] = ANIM_RUN;
+                        witness_urgent_flee = true;
+                    } else {
+                        self.agents.ai_state[i] = AI_PATROL;
+                        self.agents.anim_state[i] = ANIM_IDLE;
+                    }
+                } else if d2p < 24_000 * 24_000 {
                     let away = atan2_u16(-dzp, -dxp);
                     let smooth_away =
                         crate::life_sim::turn_towards_u16(self.agents.yaw_u16[i], away, 1_480);
@@ -11997,7 +12587,13 @@ impl SimWorld {
                     z_mm: pz,
                     vx_mm: approach_velocity.0,
                     vz_mm: approach_velocity.1,
-                    extra_radius_mm: if hero_is_mounted { 1_080 } else { 260 },
+                    extra_radius_mm: if hero_is_mounted {
+                        1_080
+                    } else if witness_urgent_flee || witness_recoil_step {
+                        900
+                    } else {
+                        260
+                    },
                 };
                 nb_len = 1;
                 cavalry_near = hero_is_mounted;
@@ -12027,14 +12623,35 @@ impl SimWorld {
                 min_z_mm: 0,
                 max_z_mm: 0,
             }; crate::aegis_crowd::RESERVED_WALL_SLOTS];
-            let wall_len = self.scene_collision_accel.query_aegis_walls(
+            let mut wall_len = self.scene_collision_accel.query_aegis_walls(
                 ax,
                 az,
                 &self.aegis_wall_boxes,
                 &mut near_walls,
             );
+            if self.combat_physics_v2_enabled
+                && self.active_region == WorldRegionId::QingheTown
+                && my_floor == 0
+                && self.agents.is_indoors[i]
+            {
+                for fx in &QINGHE_TAVERN_1F_SOLID_FIXTURES {
+                    if wall_len >= near_walls.len() {
+                        break;
+                    }
+                    if ax >= fx.min_x_mm - 3_500
+                        && ax <= fx.max_x_mm + 3_500
+                        && az >= fx.min_z_mm - 3_500
+                        && az <= fx.max_z_mm + 3_500
+                    {
+                        near_walls[wall_len] = *fx;
+                        wall_len += 1;
+                    }
+                }
+            }
             let max_spd = if self.agents.anim_state[i] == ANIM_RUN {
                 4_200
+            } else if witness_recoil_step {
+                2_800
             } else if cavalry_near {
                 3_600
             } else {
@@ -12088,6 +12705,11 @@ impl SimWorld {
                         crate::life_sim::turn_towards_u16(self.agents.yaw_u16[i], step_yaw, 1_020);
                     self.agents.anim_state[i] = ANIM_WALK;
                 }
+            } else if witness_urgent_flee || witness_recoil_step {
+                self.agents.vel_x_mm[i] =
+                    (self.agents.vel_x_mm[i] * 45 + safe_v.vx_mm() * 55) / 100;
+                self.agents.vel_z_mm[i] =
+                    (self.agents.vel_z_mm[i] * 45 + safe_v.vz_mm() * 55) / 100;
             } else {
                 self.agents.vel_x_mm[i] =
                     (self.agents.vel_x_mm[i] * 80 + safe_v.vx_mm() * 20) / 100;
@@ -12379,10 +13001,14 @@ impl SimWorld {
             DT_60HZ_Q16,
         );
         self.finish_market_steps(player_start, approach_velocity);
-        let mut walkers = self.market_walks.iter().peekable();
+        let mut walker_idx = 0usize;
         for i in 0..t0 {
-            let is_market_walker = if walkers.peek().is_some_and(|w| w.slot == i) {
-                walkers.next();
+            let is_market_walker = if self
+                .market_walks
+                .get(walker_idx)
+                .is_some_and(|w| w.slot == i)
+            {
+                walker_idx += 1;
                 true
             } else {
                 false
@@ -12485,6 +13111,35 @@ impl SimWorld {
                             self.agents.anim_state[i] = ANIM_IDLE;
                         }
                     }
+                }
+            }
+            // Perf-R7 (V2-only): Enforce clean pure-integer solid Hero-vs-Hostile melee separation
+            // (`>= 960 mm` center-to-center) so standing sword duelists never stack onto the same
+            // pixel column or overlap knees even when sandwiched against walls or the brick hearth!
+            if self.combat_physics_v2_enabled && self.agents.ai_state[i] != AI_DEAD {
+                self.separate_v2_melee_duelist_from_hero(i, wanted);
+            }
+            // Perf-R6: Enforce Qinghe Tavern 1F brick hearth & vault clearance for BOTH living
+            // and fallen Tier-0 actors (strictly V2-gated so legacy determinism is 100% untouched!).
+            if self.combat_physics_v2_enabled
+                && self.active_region == WorldRegionId::QingheTown
+                && self.agents.floor_level[i] == 0
+            {
+                let mut hx = self.agents.rel_x_mm[i];
+                let mut hz = self.agents.rel_z_mm[i];
+                let mut hvx = self.agents.vel_x_mm[i];
+                let mut hvz = self.agents.vel_z_mm[i];
+                if resolve_v2_qinghe_tavern_fixtures(
+                    &mut hx,
+                    &mut hz,
+                    &mut hvx,
+                    &mut hvz,
+                    AGENT_RADIUS_MM + 60,
+                ) {
+                    self.agents.rel_x_mm[i] = hx;
+                    self.agents.rel_z_mm[i] = hz;
+                    self.agents.vel_x_mm[i] = hvx;
+                    self.agents.vel_z_mm[i] = hvz;
                 }
             }
         }
@@ -13692,6 +14347,117 @@ impl SimWorld {
 #[inline]
 fn fac_is_human(raw: u8) -> bool {
     !Faction::from_u8(raw).is_wildling()
+}
+
+/// Exact world-space 2D footprints (`floor_level == 0`, `QingheTown`) for M44 solid architectural
+/// fixtures inside `清河酒楼 1F` (`world_render.rs:2788` Dual-Wok Brick Hearth & `:2802` Viceroy
+/// Vault) so V2 indoor combat actors & blade sweeps never interpenetrate solid masonry/cabinetry.
+pub(super) const QINGHE_TAVERN_1F_SOLID_FIXTURES: [crate::aegis_crowd::SolidBox2dMm; 2] = [
+    // `御膳双灶铁釜` Imperial Dual-Wok Brick Hearth: world (-5.6, 0.0, -6.9), scale 0.88,
+    // GLB BrickBody ±0.96×±0.45 m + Grate/Chimney ±0.48 m -> padded half-extents 900×500 mm.
+    crate::aegis_crowd::SolidBox2dMm {
+        min_x_mm: -6_500,
+        max_x_mm: -4_700,
+        min_z_mm: -7_400,
+        max_z_mm: -6_400,
+    },
+    // `总督秘库珍器柜` Viceroy Treasure Vault: world (1.0, 0.0, -7.4), scale 0.86, ~780×440 mm.
+    crate::aegis_crowd::SolidBox2dMm {
+        min_x_mm: 220,
+        max_x_mm: 1_780,
+        min_z_mm: -7_840,
+        max_z_mm: -6_960,
+    },
+];
+
+/// Pure-integer circle-vs-AABB separation pushing any overlapping actor strictly clear of
+/// `[min_x..=max_x, min_z..=max_z]` by `radius_mm` and zeroing inward normal velocity.
+#[inline]
+fn resolve_circle_vs_aabb_mm(
+    x: &mut i32,
+    z: &mut i32,
+    vx: &mut i32,
+    vz: &mut i32,
+    radius_mm: i32,
+    box2d: crate::aegis_crowd::SolidBox2dMm,
+) -> bool {
+    if *x < box2d.min_x_mm - radius_mm
+        || *x > box2d.max_x_mm + radius_mm
+        || *z < box2d.min_z_mm - radius_mm
+        || *z > box2d.max_z_mm + radius_mm
+    {
+        return false;
+    }
+    let cx = (*x).clamp(box2d.min_x_mm, box2d.max_x_mm);
+    let cz = (*z).clamp(box2d.min_z_mm, box2d.max_z_mm);
+    let dx = *x - cx;
+    let dz = *z - cz;
+    if dx == 0 && dz == 0 {
+        // Center lies inside or on the AABB boundary: eject along shallowest face, breaking ties
+        // toward south (`+Z` open crane rug) then east (`+X` grand aisle).
+        let d_south = box2d.max_z_mm - *z;
+        let d_east = box2d.max_x_mm - *x;
+        let d_west = *x - box2d.min_x_mm;
+        let d_north = *z - box2d.min_z_mm;
+        if d_south <= d_east && d_south <= d_west && d_south <= d_north {
+            *z = box2d.max_z_mm + radius_mm;
+            if *vz < 0 {
+                *vz = 0;
+            }
+        } else if d_east <= d_west && d_east <= d_north {
+            *x = box2d.max_x_mm + radius_mm;
+            if *vx < 0 {
+                *vx = 0;
+            }
+        } else if d_west <= d_north {
+            *x = box2d.min_x_mm - radius_mm;
+            if *vx > 0 {
+                *vx = 0;
+            }
+        } else {
+            *z = box2d.min_z_mm - radius_mm;
+            if *vz > 0 {
+                *vz = 0;
+            }
+        }
+        return true;
+    }
+    let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
+    let r2 = i64::from(radius_mm) * i64::from(radius_mm);
+    if d2 >= r2 {
+        return false;
+    }
+    let d = (isqrt_u64(d2 as u64) as i64).max(1);
+    let push_r = i64::from(radius_mm) + 2;
+    *x = cx + ((i64::from(dx) * push_r) / d) as i32;
+    *z = cz + ((i64::from(dz) * push_r) / d) as i32;
+    let vn_num = i64::from(*vx) * i64::from(dx) + i64::from(*vz) * i64::from(dz);
+    if vn_num < 0 {
+        *vx -= ((vn_num * i64::from(dx)) / d2.max(1)) as i32;
+        *vz -= ((vn_num * i64::from(dz)) / d2.max(1)) as i32;
+    }
+    true
+}
+
+/// Push any floor-0 Qinghe actor strictly clear of the `清河酒楼 1F` Dual-Wok Brick Hearth & Vault.
+#[inline]
+fn resolve_v2_qinghe_tavern_fixtures(
+    x: &mut i32,
+    z: &mut i32,
+    vx: &mut i32,
+    vz: &mut i32,
+    radius_mm: i32,
+) -> bool {
+    if !(-7_600..=2_800).contains(x) || !(-8_800..=-5_400).contains(z) {
+        return false;
+    }
+    let mut pushed = false;
+    for fx in QINGHE_TAVERN_1F_SOLID_FIXTURES {
+        if resolve_circle_vs_aabb_mm(x, z, vx, vz, radius_mm, fx) {
+            pushed = true;
+        }
+    }
+    pushed
 }
 
 #[inline]
@@ -20852,5 +21618,432 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn u5_charter_law3_witness_flee_recoil_ring_clears_melee_and_preserves_legacy() {
+        let content = ContentRegistry::default();
+        // 1. Verify legacy mode (`combat_physics_v2_enabled == false`) is 100% untouched.
+        let mut legacy = SimWorld::new(42, 256, 120, &content);
+        assert!(!legacy.combat_physics_v2_enabled);
+        for _ in 0..30 {
+            legacy.step(PlayerIntent {
+                freeform_compound_strike: Some(1),
+                ..Default::default()
+            });
+        }
+        assert_eq!(legacy.witness_ring_triggers_total(), 0);
+        assert!(legacy.active_witness_clash_centroid_mm().is_none());
+
+        // 2. Live V2 mode: place two outdoor civilians 1.8 m & 2.6 m from Hero on Qinghe Market Street
+        //    plus an indoor civilian behind solid Qinghe Tavern masonry walls.
+        let run_witness_trace = || {
+            let mut w = SimWorld::new(42, 256, 120, &content);
+            w.set_combat_physics_v2_enabled(true);
+            w.player.x_mm = -2_200;
+            w.player.z_mm = 6_800;
+            w.player.floor_level = 0;
+            w.player.active_building = None;
+            w.player.is_indoors = false;
+
+            let mut civilians: Vec<usize> = (0..w.agents.tier0_count)
+                .filter(|&i| {
+                    w.agents.ai_state[i] != AI_DEAD
+                        && matches!(
+                            Faction::from_u8(w.agents.faction[i]),
+                            Faction::Civilian | Faction::Merchant | Faction::Scholar
+                        )
+                        && w.life_sim.resident_for_agent(i).is_none()
+                })
+                .take(3)
+                .collect();
+            assert_eq!(civilians.len(), 3);
+            let civ_a = civilians.remove(0); // Spectator-ring witness or runner
+            let civ_b = civilians.remove(0); // Close witness at 2.4 m
+            let civ_indoor = civilians.remove(0);
+
+            // Force one spectator (`seed_id & 1 == 1`) and one runner (`seed_id & 1 == 0`) for coverage.
+            w.agents.seed_id[civ_a] = 101;
+            w.agents.seed_id[civ_b] = 102;
+            w.agents.rel_x_mm[civ_a] = -400;
+            w.agents.rel_z_mm[civ_a] = 6_800;
+            w.agents.is_indoors[civ_a] = false;
+            w.agents.floor_level[civ_a] = 0;
+            w.agents.ai_state[civ_a] = AI_PATROL;
+
+            w.agents.rel_x_mm[civ_b] = -4_400;
+            w.agents.rel_z_mm[civ_b] = 6_800;
+            w.agents.is_indoors[civ_b] = false;
+            w.agents.floor_level[civ_b] = 0;
+            w.agents.ai_state[civ_b] = AI_PATROL;
+
+            // Park default street bandits well clear during Step 1 calm hold (matching
+            // `ShowcaseSotaCombatVfx` `frame == 0..=48` static establishing hold).
+            for i in 0..w.agents.tier0_count {
+                if Faction::from_u8(w.agents.faction[i]) == Faction::BlackwindBandit {
+                    w.agents.rel_x_mm[i] = -25_000 - ((i as i32 % 4) * 1_600);
+                    w.agents.rel_z_mm[i] = 6_000;
+                    w.agents.vel_x_mm[i] = 0;
+                    w.agents.vel_z_mm[i] = 0;
+                    w.agents.ai_state[i] = AI_IDLE;
+                }
+            }
+
+            // Place an indoor tavern guest inside `清河酒楼 1F` (`is_indoors = true`, `~6.0 m` north
+            // behind the solid south masonry wall) — must NOT panic through walls from street clash!
+            w.player.z_mm = 5_200;
+            w.agents.rel_x_mm[civ_a] = -400;
+            w.agents.rel_z_mm[civ_a] = 5_200;
+            w.agents.rel_x_mm[civ_b] = -4_400;
+            w.agents.rel_z_mm[civ_b] = 5_200;
+            w.agents.rel_x_mm[civ_indoor] = -2_200;
+            w.agents.rel_z_mm[civ_indoor] = -800;
+            w.agents.is_indoors[civ_indoor] = true;
+            w.agents.floor_level[civ_indoor] = 0;
+            w.agents.ai_state[civ_indoor] = AI_PATROL;
+
+            // Step 1: Calm hold (no swing/hostile) -> zero witness panic!
+            for _ in 0..8 {
+                w.step(PlayerIntent {
+                    freeform_guard_stance: Some(0),
+                    ..Default::default()
+                });
+            }
+            assert_eq!(w.witness_ring_triggers_total(), 0);
+
+            // Step 2: Active Zwerchhau street clash -> immediate recoil & flee outward past 6.5 m!
+            let mut saw_recoil = false;
+            for t in 0..170u32 {
+                w.step(PlayerIntent {
+                    freeform_guard_stance: Some(6),
+                    freeform_compound_strike: t.is_multiple_of(18).then_some(1),
+                    ..Default::default()
+                });
+                if t == 1
+                    && w.agents.ai_state[civ_a] == AI_FLEE
+                    && w.agents.ai_state[civ_b] == AI_FLEE
+                {
+                    saw_recoil = true;
+                }
+            }
+            assert!(
+                saw_recoil,
+                "civilians within 8.5 m must immediately trigger AI_FLEE"
+            );
+            assert!(w.witness_ring_triggers_total() >= 2);
+            assert!(w.active_witness_clash_centroid_mm().is_some());
+
+            let dist_mm = |idx: usize| -> i32 {
+                let dx = i64::from(w.agents.rel_x_mm[idx] - w.player.x_mm);
+                let dz = i64::from(w.agents.rel_z_mm[idx] - w.player.z_mm);
+                isqrt_u64((dx * dx + dz * dz) as u64) as i32
+            };
+            let da = dist_mm(civ_a);
+            let db = dist_mm(civ_b);
+            assert!(
+                (6_500..=9_800).contains(&da),
+                "spectator-ring civilian must hold credible 6.5-8.5+ m ring, got {da} mm"
+            );
+            assert!(
+                db >= 6_500,
+                "fleeing civilian must clear well past 6.5 m danger ring, got {db} mm"
+            );
+            // Recruited companions (`LinWan`, `SuShusheng`, `ZhanButou`) must also clear the 2.3 m
+            // foreground clash zone to give wide martial dueling room!
+            for m in &w.companion_squad.members {
+                if m.recruited {
+                    let cdx = i64::from(m.x_mm - w.player.x_mm);
+                    let cdz = i64::from(m.z_mm - w.player.z_mm);
+                    let cd = isqrt_u64((cdx * cdx + cdz * cdz) as u64) as i32;
+                    assert!(
+                        cd >= 5_800,
+                        "companion {:?} must clear foreground clash zone (>= 5.8 m), got {cd} mm",
+                        m.id
+                    );
+                }
+            }
+            assert_ne!(
+                w.agents.ai_state[civ_indoor], AI_FLEE,
+                "indoor tavern guest behind solid walls must not panic from outdoor street clash"
+            );
+            w.state_hash()
+        };
+
+        let h1 = run_witness_trace();
+        let h2 = run_witness_trace();
+        assert_eq!(
+            h1, h2,
+            "Charter Law 3 witness flee ring must be 100% deterministic"
+        );
+    }
+
+    #[test]
+    fn u5_long_3act_choreography_6weapons_pillar_clank_and_clean_act_cuts() {
+        let content = ContentRegistry::default();
+        let run_3act = || {
+            let mut w = SimWorld::new(42, 256, 120, &content);
+            w.set_combat_physics_v2_enabled(true);
+
+            // Find 2 living bandits for staging across Acts I, II, III.
+            let bandits: Vec<usize> = (0..w.agents.tier0_count)
+                .filter(|&i| {
+                    w.agents.ai_state[i] != AI_DEAD
+                        && Faction::from_u8(w.agents.faction[i]) == Faction::BlackwindBandit
+                })
+                .take(2)
+                .collect();
+            assert!(bandits.len() >= 2);
+            let b0 = bandits[0];
+            let b1 = bandits[1];
+
+            let mut saw_pillar_clank = false;
+            let mut act3_wetness_max = 0u16;
+
+            // Compressed deterministic 3-Act schedule exercising ALL 6 weapons, Act I->II->III
+            // teleport cuts, Dadao indoor pillar clank, shove knockback, and JiangnanRain wetness!
+            for frame in 0..360u32 {
+                if frame == 0 {
+                    w.player.x_mm = -2_200;
+                    w.player.z_mm = 6_800;
+                    w.player.floor_level = 0;
+                    w.player.elevation_mm = w.scene.terrain_height_at(-2_200, 6_800, 50_000).0;
+                    w.hero_build.weapon_class = jianghu_core::WeaponClass::Jian;
+                    w.recompute_hero_stats();
+                    w.agents.rel_x_mm[b0] = -800;
+                    w.agents.rel_z_mm[b0] = 6_600;
+                    w.agents.rel_x_mm[b1] = 200;
+                    w.agents.rel_z_mm[b1] = 6_000;
+                    w.agents.ai_state[b0] = AI_CHASE;
+                    w.agents.ai_state[b1] = AI_CHASE;
+                } else if frame == 40 {
+                    w.hero_build.weapon_class = jianghu_core::WeaponClass::Tieshan;
+                    w.recompute_hero_stats();
+                } else if frame == 80 {
+                    w.hero_build.weapon_class = jianghu_core::WeaponClass::Shuangbi;
+                    w.recompute_hero_stats();
+                } else if frame == 120 {
+                    // Act II cut: teleport into `清河酒楼 1F` facing the structural column at `(-2_600, 350)`
+                    w.player.x_mm = -2_600;
+                    w.player.z_mm = -650;
+                    w.player.floor_level = 0;
+                    w.player.is_indoors = true;
+                    w.player.active_building = Some(0);
+                    w.player.elevation_mm = w.scene.terrain_height_at(-2_600, -650, 50_000).0;
+                    w.player.yaw_u16 = 0;
+                    w.hero_build.weapon_class = jianghu_core::WeaponClass::Dadao;
+                    w.recompute_hero_stats();
+                    w.agents.hp[b0] = w.agents.max_hp[b0];
+                    w.agents.ai_state[b0] = AI_CHASE;
+                    w.agents.rel_x_mm[b0] = -1_800;
+                    w.agents.rel_z_mm[b0] = -1_400;
+                    w.agents.hp[b1] = w.agents.max_hp[b1];
+                    w.agents.ai_state[b1] = AI_CHASE;
+                    w.agents.rel_x_mm[b1] = -1_200;
+                    w.agents.rel_z_mm[b1] = -2_000;
+                } else if frame == 180 {
+                    w.player.x_mm = -3_800;
+                    w.player.z_mm = -4_800;
+                    w.hero_build.weapon_class = jianghu_core::WeaponClass::Jian;
+                    w.recompute_hero_stats();
+                } else if frame == 240 {
+                    // Act III cut: teleport onto Qinghe Canal Quay & Rainbow Bridge (`JiangnanRain`!)
+                    w.player.x_mm = -4_400;
+                    w.player.z_mm = 13_400;
+                    w.player.floor_level = 0;
+                    w.player.is_indoors = false;
+                    w.player.active_building = None;
+                    w.player.elevation_mm = w.scene.terrain_height_at(-4_400, 13_400, 50_000).0;
+                    w.hero_build.weapon_class = jianghu_core::WeaponClass::Qiang;
+                    w.recompute_hero_stats();
+                    w.agents.hp[b0] = w.agents.max_hp[b0];
+                    w.agents.ai_state[b0] = AI_CHASE;
+                    w.agents.rel_x_mm[b0] = -4_200;
+                    w.agents.rel_z_mm[b0] = 14_800;
+                } else if frame == 290 {
+                    w.hero_build.weapon_class = jianghu_core::WeaponClass::Tiegon;
+                    w.recompute_hero_stats();
+                }
+
+                let compound = match frame {
+                    12 | 24 | 195 => Some(1),
+                    48 | 60 => Some(5),
+                    88 | 100 => Some(6),
+                    124..=155 => Some(2), // Dadao wide sweep beside tavern column
+                    250 | 266 => Some(3),
+                    298 | 312 => Some(4),
+                    _ => None,
+                };
+                w.step(PlayerIntent {
+                    set_weather: Some(if frame >= 240 { 2 } else { 0 }),
+                    freeform_guard_stance: Some(if compound.is_some() { 6 } else { 0 }),
+                    freeform_compound_strike: compound,
+                    freeform_shove_pressed: frame == 165,
+                    ..Default::default()
+                });
+
+                // On Act cut frames (`120`, `240`), Layer-A Hero hilt must snap cleanly (< 1.5 m from Hero root)!
+                if frame == 120 || frame == 240 {
+                    let h0 = w.combat_physics_snapshot().duelists[0].blade_hilt_mm;
+                    let dx = (h0[0] - w.player.x_mm).abs();
+                    let dz = (h0[2] - w.player.z_mm).abs();
+                    assert!(
+                        dx <= 1_500 && dz <= 1_500,
+                        "frame {frame} Act cut must snap Layer-A blade cleanly, got offset=({dx},{dz}) mm"
+                    );
+                    assert_eq!(
+                        w.combat_physics_snapshot().duelists[0].wall_clank_stun_ticks,
+                        0,
+                        "frame {frame} Act cut must clear transient wall_clank_stun_ticks"
+                    );
+                }
+                if w.combat_physics_snapshot().wall_clank_events_total > 0 {
+                    saw_pillar_clank = true;
+                }
+                if frame >= 240 {
+                    act3_wetness_max =
+                        act3_wetness_max.max(w.combat_physics_snapshot().duelists[0].wetness_bps);
+                }
+            }
+
+            assert_eq!(
+                w.combat_physics_snapshot().weapons_exercised_mask,
+                0b11_1111,
+                "all 6 Northern Song weapons must be exercised across 3-Act choreography"
+            );
+            assert!(
+                saw_pillar_clank,
+                "Act II Dadao wide sweep beside Qinghe Tavern column must trigger live wall/pillar clank"
+            );
+            assert_eq!(
+                w.combat_physics_snapshot().duelists[0].wall_clank_stun_ticks,
+                0,
+                "wall_clank_stun_ticks must decay back to 0 cleanly after clank"
+            );
+            assert!(
+                act3_wetness_max >= 6_500,
+                "Act III JiangnanRain must propagate wetness_bps >= 6500 into Layer-A snapshot"
+            );
+            assert_eq!(w.parity_ai_roster().total_cheats_lt150ms, 0);
+            assert!(w.parity_ai_roster().max_tokens_observed <= MAX_ACTIVE_ATTACK_TOKENS);
+            w.state_hash()
+        };
+
+        let h1 = run_3act();
+        let h2 = run_3act();
+        assert_eq!(
+            h1, h2,
+            "3-Act choreography simulation must be 100% deterministic"
+        );
+    }
+
+    #[test]
+    fn u5_qinghe_tavern_1f_brick_hearth_blocks_bandits_hero_and_knockback() {
+        let content = ContentRegistry::default();
+        let hearth = QINGHE_TAVERN_1F_SOLID_FIXTURES[0];
+        let min_bandit_clear = AGENT_RADIUS_MM + 60;
+        let is_clear_of_hearth = |x: i32, z: i32, r: i32| -> bool {
+            let cx = x.clamp(hearth.min_x_mm, hearth.max_x_mm);
+            let cz = z.clamp(hearth.min_z_mm, hearth.max_z_mm);
+            let dx = i64::from(x - cx);
+            let dz = i64::from(z - cz);
+            dx * dx + dz * dz >= i64::from(r - 4) * i64::from(r - 4)
+        };
+
+        let run_case = || {
+            let mut w = SimWorld::new(42, 256, 120, &content);
+            w.set_combat_physics_v2_enabled(true);
+            w.player.x_mm = -3_900;
+            w.player.z_mm = -4_400;
+            w.player.floor_level = 0;
+            w.player.is_indoors = true;
+            w.player.active_building = Some(0);
+            w.player.elevation_mm = w.scene.terrain_height_at(-3_900, -4_400, 5_000).0;
+
+            let bandits: Vec<usize> = (0..w.agents.tier0_count)
+                .filter(|&i| {
+                    w.agents.ai_state[i] != AI_DEAD
+                        && Faction::from_u8(w.agents.faction[i]) == Faction::BlackwindBandit
+                })
+                .take(2)
+                .collect();
+            assert_eq!(bandits.len(), 2);
+            let b_live = bandits[0];
+            let b_dead = bandits[1];
+
+            // Place live bandit at exact Act II staging `(-5_400, -6_400)` on the hearth south face,
+            // and a dead/knocked-back bandit straight in the hearth center `(-5_600, -6_900)`!
+            w.agents.rel_x_mm[b_live] = -5_400;
+            w.agents.rel_z_mm[b_live] = -6_400;
+            w.agents.floor_level[b_live] = 0;
+            w.agents.is_indoors[b_live] = true;
+            w.agents.active_building[b_live] = Some(0);
+            w.agents.ai_state[b_live] = AI_CHASE;
+            w.agents.vel_x_mm[b_live] = 0;
+            w.agents.vel_z_mm[b_live] = -5_000; // Strong northward knockback straight into hearth!
+
+            w.agents.rel_x_mm[b_dead] = -5_600;
+            w.agents.rel_z_mm[b_dead] = -6_900;
+            w.agents.floor_level[b_dead] = 0;
+            w.agents.is_indoors[b_dead] = true;
+            w.agents.ai_state[b_dead] = AI_DEAD;
+
+            for t in 0..45u32 {
+                if t == 20 {
+                    // Explicitly reproduce the `t06` `sota_vfx_15` sandwich: Hero & bandit overlap
+                    // `< 250 mm` directly in front of the brick hearth south face!
+                    w.player.x_mm = -5_300;
+                    w.player.z_mm = -5_800;
+                    w.agents.rel_x_mm[b_live] = -5_350;
+                    w.agents.rel_z_mm[b_live] = -5_950;
+                }
+                w.step(PlayerIntent {
+                    move_x: -700,
+                    move_z: -700, // Hero tries lunging NW directly into brick hearth
+                    freeform_shove_pressed: t == 10,
+                    ..Default::default()
+                });
+                assert!(
+                    is_clear_of_hearth(
+                        w.agents.rel_x_mm[b_live],
+                        w.agents.rel_z_mm[b_live],
+                        min_bandit_clear
+                    ),
+                    "tick {t}: live tavern bandit clipped into brick hearth at ({}, {})",
+                    w.agents.rel_x_mm[b_live],
+                    w.agents.rel_z_mm[b_live]
+                );
+                let hdx = i64::from(w.agents.rel_x_mm[b_live] - w.player.x_mm);
+                let hdz = i64::from(w.agents.rel_z_mm[b_live] - w.player.z_mm);
+                let h_sep = isqrt_u64((hdx * hdx + hdz * hdz) as u64) as i32;
+                assert!(
+                    h_sep >= 780,
+                    "tick {t}: live bandit overlapped Hero legs (sep={h_sep} mm < 780 mm)"
+                );
+                assert!(
+                    is_clear_of_hearth(
+                        w.agents.rel_x_mm[b_dead],
+                        w.agents.rel_z_mm[b_dead],
+                        min_bandit_clear
+                    ),
+                    "tick {t}: fallen tavern bandit clipped into brick hearth at ({}, {})",
+                    w.agents.rel_x_mm[b_dead],
+                    w.agents.rel_z_mm[b_dead]
+                );
+                assert!(
+                    is_clear_of_hearth(w.player.x_mm, w.player.z_mm, PLAYER_RADIUS_MM + 40),
+                    "tick {t}: Hero clipped into brick hearth at ({}, {})",
+                    w.player.x_mm,
+                    w.player.z_mm
+                );
+            }
+            w.state_hash()
+        };
+
+        let h1 = run_case();
+        let h2 = run_case();
+        assert_eq!(
+            h1, h2,
+            "Qinghe Tavern 1F brick hearth collision must be 100% deterministic"
+        );
     }
 }

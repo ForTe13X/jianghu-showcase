@@ -824,6 +824,31 @@ impl ParityAiRoster16 {
         cmd
     }
 
+    /// Feed live steel-bind and hit-pressure events back into a bound actor's 4-axis
+    /// [`EmotionalBlackboard`] so 1vN `PARITY-4` duelists adapt fear & aggression organically
+    /// mid-bout while strictly preserving the `>= 150 ms` (`>= 9` tick) biological delay floor.
+    pub fn apply_combat_feedback(
+        &mut self,
+        agent_idx: i32,
+        dmg_bps: u16,
+        lost_bind: bool,
+        won_bind: bool,
+        opponent_staggered: bool,
+    ) {
+        if let Some(c) = self
+            .controllers
+            .iter_mut()
+            .find(|c| c.agent_idx == agent_idx)
+        {
+            if dmg_bps > 0 || lost_bind {
+                c.blackboard.on_pressure(dmg_bps, lost_bind, false);
+            }
+            if won_bind || opponent_staggered {
+                c.blackboard.on_advantage(won_bind, opponent_staggered);
+            }
+        }
+    }
+
     pub fn hash_into(&self, h: &mut StateHasher) {
         h.bytes(b"jianghu.sim.u5.parity_ai16.v1")
             .u8(self.director.active_count)

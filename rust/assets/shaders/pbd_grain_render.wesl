@@ -32,6 +32,8 @@ const SQRT3_HALF: f32 = 0.8660254;
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<uniform> params: PbdSimParams;
 @group(0) @binding(2) var<storage, read> particles: array<PbdGrain>;
+@if(COMBAT_GRAINS)
+@group(0) @binding(3) var<uniform> world_anchor: vec4<f32>;
 
 struct GrainVsOut {
     @builtin(position) clip_position: vec4<f32>,
@@ -119,7 +121,24 @@ fn vertex(
         phase,
     );
     let node = pow(max(1.0 - clamp(abs(c_val) * 2.8, 0.0, 1.0), 1e-4), 1.9);
-    let local_p = corners[face_corner_idx[vi]] * (rad * (0.46 + 0.58 * node));
+    // In the client, give a slash a local wake and an impact the expanding
+    // front used by the solver. Resting grains should leave the floor legible.
+    // The standalone resonance study uses full-size crystals throughout.
+    var activity = 1.0;
+    @if(COMBAT_GRAINS) {
+        let wake_d = distance(center.xz, params.wake_origin_str.xz);
+        let wake_r = max(0.1, params.wake_dir_rad.w);
+        let wake = params.wake_origin_str.w * (1.0 - smoothstep(0.0, wake_r, wake_d));
+        let shock = max(params.pyro_origin_str.w, params.time_and_style.z);
+        let impact = select(plate_center.xz, params.pyro_origin_str.xz, params.pyro_origin_str.w > 0.02);
+        let wave_r = clamp((1.65 - shock) * 2.45, 0.15, 3.2);
+        let front = abs(distance(center.xz, impact) - wave_r);
+        let ring = shock * (1.0 - smoothstep(0.05, 0.78, front));
+        let airborne = smoothstep(0.04, 0.34, center.y - plate_center.y - rad);
+        activity = max(airborne, smoothstep(0.0, 1.05, max(wake, ring)));
+    }
+    let scale = mix(0.19, 1.0, activity);
+    let local_p = corners[face_corner_idx[vi]] * (rad * (0.46 + 0.58 * node) * scale);
 
     // Smooth deterministic orientation anchored to grain seed + gentle rolling displacement
     let yaw = seed * TAU + (center.x + center.z) * 4.5;
@@ -136,10 +155,13 @@ fn vertex(
     let n_tx = vec3<f32>(local_n.x, local_n.y * ct - local_n.z * st, local_n.y * st + local_n.z * ct);
     let n_rot = normalize(vec3<f32>(n_tx.x * cy + n_tx.z * sy, n_tx.y, -n_tx.x * sy + n_tx.z * cy));
 
-    let world_pos = center + p_rot;
+    var world_pos = center + p_rot;
+    @if(COMBAT_GRAINS) {
+        world_pos += world_anchor.xyz;
+    }
 
     let style = params.time_and_style.w;
-    let pulse_glow = clamp(max(params.time_and_style.z, params.wake_origin_str.w) * 0.24, 0.0, 0.32);
+    let pulse_glow = activity * clamp(max(params.time_and_style.z, params.wake_origin_str.w) * 0.24, 0.0, 0.32);
 
     var albedo: vec3<f32>;
     if style >= 0.5 {

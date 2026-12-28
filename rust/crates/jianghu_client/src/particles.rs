@@ -57,6 +57,7 @@ struct ParticleSlot {
     swirl_omega: f32,
     curl_amp: f32,
     restitution: f32,
+    source_floor: Option<f32>,
     age: f32,
     lifetime: f32,
     size_start: Vec2,
@@ -80,6 +81,7 @@ impl Default for ParticleSlot {
             swirl_omega: 0.0,
             curl_amp: 0.0,
             restitution: 0.25,
+            source_floor: None,
             age: 0.0,
             lifetime: 0.5,
             size_start: Vec2::splat(0.4),
@@ -542,8 +544,140 @@ impl ParticlePool {
 
     /// Dispatches rich multi-layer particle bursts matched to each `SimVfxKind` + M35 hyperbolic
     /// mythological fine-scale curl-noise & bouncing micro-spark radiance bursts!
+    /// When `sota_physical` is true (`combat_physics_v2_enabled`), replaces oversized 4-point RPG
+    /// starbursts with razor-thin velocity-aligned forged-steel sparks, hot cinder flecks, and fine
+    /// water/ink droplets matching `@HKRealTimeVFX` & `@LongmireLocomotion`.
     #[allow(clippy::too_many_lines)]
-    pub fn burst_for_vfx(&mut self, kind: SimVfxKind, pos: Vec3, yaw_rad: f32, r: f32, stage: u8) {
+    pub fn burst_for_vfx(
+        &mut self,
+        kind: SimVfxKind,
+        pos: Vec3,
+        yaw_rad: f32,
+        r: f32,
+        stage: u8,
+        sota_physical: bool,
+    ) {
+        if sota_physical {
+            // Crisp physical forged-steel sparks (`0.18 m x 0.014 m`), fine hot cinders & ink-water droplets
+            let n_steel = match kind {
+                SimVfxKind::BladeArcWave
+                | SimVfxKind::WhirlwindVortex
+                | SimVfxKind::DeflectRing
+                | SimVfxKind::SeeThroughCounterFlash
+                | SimVfxKind::HitSpark => 18usize,
+                SimVfxKind::FireMeteorLotus
+                | SimVfxKind::MagmaCalderaUltimate
+                | SimVfxKind::ThunderSkyBolt
+                | SimVfxKind::StormJudgementUltimate => 22usize,
+                _ => 10usize,
+            };
+            let is_water_slash = matches!(
+                kind,
+                SimVfxKind::BladeArcWave
+                    | SimVfxKind::WhirlwindVortex
+                    | SimVfxKind::LiumaiWaveCast
+                    | SimVfxKind::SwordRainUltimate
+                    | SimVfxKind::LingboMirageRing
+                    | SimVfxKind::QinggongLeapRing
+            );
+            let is_fire = matches!(
+                kind,
+                SimVfxKind::FireMeteorLotus
+                    | SimVfxKind::MagmaCalderaUltimate
+                    | SimVfxKind::MeltReactionBurst
+                    | SimVfxKind::FeilongOrbitBurst
+            );
+            for i in 0..n_steel {
+                let a = yaw_rad + self.range(-1.55, 1.55);
+                let spd = self.range(5.8, 13.4) * (0.88 + f32::from(stage) * 0.12);
+                let dir = Vec3::new(a.cos(), 0.0, -a.sin());
+                let tang = Vec3::new(-dir.z, 0.0, dir.x);
+                let p = pos
+                    + dir * self.range(0.18, r.min(1.35) * 0.78)
+                    + Vec3::Y * self.range(0.45, 1.25);
+                let spark_kind = if is_fire && i % 2 == 0 {
+                    ParticleKind::EmberSpark
+                } else if i % 3 == 0 {
+                    ParticleKind::GoldFlare
+                } else {
+                    ParticleKind::WhiteHotCoreSpark
+                };
+                let slot = ParticleSlot {
+                    kind: spark_kind,
+                    pos: p,
+                    vel: tang * (spd * 0.65) + dir * (spd * 0.45) + Vec3::Y * self.range(1.2, 5.2),
+                    gravity: -14.2,
+                    drag: 0.955,
+                    curl_amp: 0.85,
+                    restitution: 0.54,
+                    lifetime: self.range(0.24, 0.56),
+                    size_start: if spark_kind == ParticleKind::GoldFlare
+                        || spark_kind == ParticleKind::EmberSpark
+                    {
+                        Vec2::new(self.range(0.16, 0.21), self.range(0.010, 0.013))
+                    } else {
+                        Vec2::new(self.range(0.15, 0.21), self.range(0.011, 0.015))
+                    },
+                    size_end: Vec2::new(0.045, 0.005),
+                    stretch_vel: true,
+                    ..Default::default()
+                };
+                self.emit(slot);
+            }
+            if is_water_slash {
+                // Fine physical ink-water spray droplets whipped off the curling water wave crest
+                for i in 0..16 {
+                    let a = yaw_rad + self.range(-1.45, 1.45);
+                    let dist = r.min(1.55) * self.range(0.35, 0.96);
+                    let dir = Vec3::new(a.cos(), 0.0, -a.sin());
+                    let tang = Vec3::new(-dir.z, 0.0, dir.x);
+                    let slot = ParticleSlot {
+                        kind: if i % 3 == 0 {
+                            ParticleKind::AzureDragonScale
+                        } else {
+                            ParticleKind::JadeSlashSpark
+                        },
+                        pos: pos + dir * dist + Vec3::Y * self.range(0.42, 1.32),
+                        vel: tang * self.range(4.2, 8.8)
+                            + dir * self.range(1.4, 3.8)
+                            + Vec3::Y * self.range(0.8, 3.2),
+                        gravity: -10.4,
+                        drag: 0.93,
+                        lifetime: self.range(0.22, 0.48),
+                        size_start: Vec2::new(self.range(0.055, 0.115), self.range(0.012, 0.022)),
+                        size_end: Vec2::new(0.022, 0.008),
+                        stretch_vel: true,
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            } else if is_fire {
+                // Fine drifting charcoal cinder flecks rising briefly above fiery impacts
+                for _ in 0..14 {
+                    let a = self.range(0.0, TAU);
+                    let rad = self.range(0.12, r.min(1.45) * 0.68);
+                    let slot = ParticleSlot {
+                        kind: ParticleKind::EmberSpark,
+                        pos: pos + Vec3::new(a.cos() * rad, self.range(0.22, 0.95), a.sin() * rad),
+                        vel: Vec3::new(
+                            a.cos() * self.range(0.8, 2.8),
+                            self.range(1.4, 4.2),
+                            a.sin() * self.range(0.8, 2.8),
+                        ),
+                        gravity: -2.4,
+                        drag: 0.94,
+                        curl_amp: 1.6,
+                        lifetime: self.range(0.35, 0.72),
+                        size_start: Vec2::new(self.range(0.11, 0.16), self.range(0.009, 0.012)),
+                        size_end: Vec2::new(0.042, 0.005),
+                        stretch_vel: true,
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+            }
+            return;
+        }
         if let Some(myth) = crate::wuxia_mythos::manifestation_for_vfx(kind) {
             // 1. Dazzling pinpoint bouncing white-hot core micro-sparks (high restitution ricochet!)
             for _ in 0..myth.fine_sparks {
@@ -1693,6 +1827,30 @@ impl ParticlePool {
         }
     }
 
+    // Persistent V2 flames stay on their source mesh. Only wind-carried
+    // cinders enter the particle pool. No camera-facing fire above the field.
+    fn emit_cinders(&mut self, center: Vec3, radius: f32, count: usize) {
+        for _ in 0..count {
+            let a = self.range(0., TAU);
+            let offset = Vec3::new(a.cos(), 0., a.sin());
+            let slot = ParticleSlot {
+                kind: ParticleKind::EmberSpark,
+                pos: center + offset * (radius * self.range(0.38, 0.92)) + Vec3::Y * 0.12,
+                vel: offset * self.range(-0.45, 0.68) + Vec3::Y * self.range(1.7, 4.3),
+                drag: 0.963,
+                gravity: -1.8,
+                curl_amp: 1.35,
+                source_floor: Some(center.y),
+                lifetime: self.range(0.28, 0.66),
+                size_start: Vec2::new(self.range(0.065, 0.15), 0.012),
+                size_end: Vec2::new(0.023, 0.003),
+                stretch_vel: true,
+                ..default()
+            };
+            self.emit(slot);
+        }
+    }
+
     fn emit_continuous_world(&mut self, sim: &jianghu_sim::SimWorld) {
         // 1. Continuous lively particles streaming inside every active lingering `SimSkillField`
         for f in &sim.skill_fields {
@@ -1746,6 +1904,13 @@ impl ParticlePool {
                     }
                 }
                 SkillFieldKind::FlameCaldera | SkillFieldKind::MagmaDomainUlt => {
+                    if sim.combat_physics_v2_enabled {
+                        if f.age_ticks < f.duration_ticks && f.radius_mm > 0 {
+                            let y = crate::vfx::field_floor(sim, f.x_mm, f.z_mm);
+                            self.emit_cinders(Vec3::new(cx, y, cz), m(f.radius_mm), 2);
+                        }
+                        continue;
+                    }
                     for _ in 0..3 {
                         let a = self.range(0.0, TAU);
                         let rad = r * self.range(0.12, 0.88);
@@ -1950,21 +2115,85 @@ impl ParticlePool {
         // 1b. M33 Continuous particles rising from active `SubstancePool`s & intact IncenseCensers / TeaKettleStoves
         for pool in &sim.substance_pools {
             let cx = m(pool.x_mm);
+            if sim.combat_physics_v2_enabled && pool.kind == jianghu_sim::SubstancePoolKind::FireSea
+            {
+                if pool.age_ticks < pool.duration_ticks && pool.radius_mm > 0 {
+                    self.emit_cinders(
+                        Vec3::new(cx, m(pool.y_mm), m(pool.z_mm)),
+                        m(pool.radius_mm),
+                        1,
+                    );
+                }
+                continue;
+            }
+            if sim.combat_physics_v2_enabled
+                && pool.kind == jianghu_sim::SubstancePoolKind::SteamCloud
+            {
+                // Restrained airy steam wisps rising off extinguished fire pools (never a thick
+                // opaque grey fog wall veiling Hero's legs or lowering Act I readability!).
+                if !sim.tick.is_multiple_of(5) {
+                    continue;
+                }
+                let cy = m(pool.y_mm.max(20));
+                let cz = m(pool.z_mm);
+                let pr = m(pool.radius_mm).clamp(0.8, 2.2);
+                let a = self.range(0.0, TAU);
+                let rad = pr * self.range(0.12, 0.84);
+                let slot = ParticleSlot {
+                    kind: ParticleKind::DustSmoke,
+                    pos: Vec3::new(cx + a.cos() * rad, cy + 0.14, cz + a.sin() * rad),
+                    vel: Vec3::new(
+                        self.range(-0.35, 0.35),
+                        self.range(1.0, 2.0),
+                        self.range(-0.35, 0.35),
+                    ),
+                    drag: 0.95,
+                    lifetime: self.range(0.32, 0.58),
+                    size_start: Vec2::splat(0.20),
+                    size_end: Vec2::splat(0.42),
+                    spin: self.range(-2.0, 2.0),
+                    ..Default::default()
+                };
+                self.emit(slot);
+                continue;
+            }
             let cy = m(pool.y_mm.max(20));
             let cz = m(pool.z_mm);
             let pr = m(pool.radius_mm).max(1.2);
             let (count, pkind, vy_lo, vy_hi) = match pool.kind {
                 jianghu_sim::SubstancePoolKind::FireSea => (4, ParticleKind::FlameTongue, 1.8, 4.4),
-                jianghu_sim::SubstancePoolKind::ElectrifiedWater => {
-                    (3, ParticleKind::VioletSpark, 0.8, 2.8)
-                }
-                jianghu_sim::SubstancePoolKind::IceSheet => (2, ParticleKind::FrostMist, 0.3, 1.1),
-                jianghu_sim::SubstancePoolKind::HerbalMist => {
-                    (3, ParticleKind::JadePetal, 0.6, 1.9)
-                }
-                jianghu_sim::SubstancePoolKind::CharcoalEmbers => {
-                    (2, ParticleKind::EmberSpark, 0.8, 2.4)
-                }
+                jianghu_sim::SubstancePoolKind::ElectrifiedWater => (
+                    if sim.combat_physics_v2_enabled { 1 } else { 3 },
+                    ParticleKind::VioletSpark,
+                    0.8,
+                    2.8,
+                ),
+                jianghu_sim::SubstancePoolKind::IceSheet => (
+                    if sim.combat_physics_v2_enabled {
+                        usize::from(sim.tick.is_multiple_of(2))
+                    } else {
+                        2
+                    },
+                    ParticleKind::FrostMist,
+                    0.3,
+                    1.1,
+                ),
+                jianghu_sim::SubstancePoolKind::HerbalMist => (
+                    if sim.combat_physics_v2_enabled {
+                        usize::from(sim.tick.is_multiple_of(2))
+                    } else {
+                        3
+                    },
+                    ParticleKind::JadePetal,
+                    0.6,
+                    1.9,
+                ),
+                jianghu_sim::SubstancePoolKind::CharcoalEmbers => (
+                    if sim.combat_physics_v2_enabled { 1 } else { 2 },
+                    ParticleKind::EmberSpark,
+                    0.8,
+                    2.4,
+                ),
                 jianghu_sim::SubstancePoolKind::SteamCloud => {
                     (4, ParticleKind::DustSmoke, 1.2, 2.8)
                 }
@@ -1978,6 +2207,8 @@ impl ParticlePool {
                 } else {
                     pkind
                 };
+                let is_v2_spark = sim.combat_physics_v2_enabled
+                    && matches!(pk, ParticleKind::EmberSpark | ParticleKind::VioletSpark);
                 let slot = ParticleSlot {
                     kind: pk,
                     pos: Vec3::new(cx + a.cos() * rad, cy + 0.16, cz + a.sin() * rad),
@@ -1988,16 +2219,25 @@ impl ParticlePool {
                     ),
                     drag: 0.95,
                     lifetime: self.range(0.45, 1.05),
-                    size_start: Vec2::splat(if pk == ParticleKind::DustSmoke {
-                        0.44
+                    size_start: if is_v2_spark {
+                        Vec2::new(0.15, 0.011)
                     } else {
-                        0.30
-                    }),
-                    size_end: Vec2::splat(if pk == ParticleKind::DustSmoke {
-                        0.92
+                        Vec2::splat(if pk == ParticleKind::DustSmoke {
+                            0.44
+                        } else {
+                            0.30
+                        })
+                    },
+                    size_end: if is_v2_spark {
+                        Vec2::new(0.04, 0.004)
                     } else {
-                        0.06
-                    }),
+                        Vec2::splat(if pk == ParticleKind::DustSmoke {
+                            0.92
+                        } else {
+                            0.06
+                        })
+                    },
+                    stretch_vel: is_v2_spark,
                     spin: self.range(-3.0, 3.0),
                     ..Default::default()
                 };
@@ -2056,9 +2296,18 @@ impl ParticlePool {
         if sim.deck.charging {
             let ratio = sim.deck.charge_ratio();
             let pkind = if sim.deck.charge_stage() >= 2 {
-                ParticleKind::GoldFlare
+                if sim.combat_physics_v2_enabled {
+                    ParticleKind::WhiteHotCoreSpark
+                } else {
+                    ParticleKind::GoldFlare
+                }
             } else {
                 ParticleKind::JadeSlashSpark
+            };
+            let spark_sz = if sim.combat_physics_v2_enabled {
+                Vec2::new(0.16, 0.014)
+            } else {
+                Vec2::new(0.55, 0.14)
             };
             for _ in 0..3 {
                 let a = self.range(0.0, TAU);
@@ -2076,9 +2325,14 @@ impl ParticlePool {
                         swirl_center: Vec2::new(px, pz),
                         swirl_omega: 5.5,
                         lifetime: self.range(0.24, 0.42),
-                        size_start: Vec2::new(0.55, 0.14),
-                        size_end: Vec2::splat(0.05),
-                        stretch_vel: pkind == ParticleKind::JadeSlashSpark,
+                        size_start: spark_sz,
+                        size_end: Vec2::splat(if sim.combat_physics_v2_enabled {
+                            0.01
+                        } else {
+                            0.05
+                        }),
+                        stretch_vel: sim.combat_physics_v2_enabled
+                            || pkind == ParticleKind::JadeSlashSpark,
                         ..Default::default()
                     };
                     self.emit(slot);
@@ -2088,8 +2342,9 @@ impl ParticlePool {
 
         // 3. Soft shimmering treasure motes drifting skyward off nearby unopened outdoor/imperial chests.
         //    M42: suppress bright floating spark diamonds inside quiet town buildings (e.g. 清河酒楼 1F)
-        //    so grounded Song interiors never have arcade-like lavender cubes hovering over chests.
-        if sim.tick.is_multiple_of(3) {
+        //    and during SOTA physical combat (`combat_physics_v2_enabled`) so grounded Song streets never
+        //    have arcade-like floating sparkle diamonds hovering over props.
+        if sim.tick.is_multiple_of(3) && !sim.combat_physics_v2_enabled {
             for (idx, ch) in sim.scene.chests.iter().enumerate() {
                 if sim.chest_opened.get(idx).copied().unwrap_or(true) {
                     continue;
@@ -2188,18 +2443,18 @@ pub fn init_particle_pool(
             [0.018, 0.024, 0.032, 0.78],
             false,
         ),
-        // 1: DustSmoke — warm Song plaster & earth puff for destructible props
+        // 1: DustSmoke — airy translucent Song plaster & steam wisp (never opaque grey mud!)
         mk(
             materials,
             tex.vfx_smoke_wisp.clone(),
-            [0.46, 0.36, 0.24, 0.64],
+            [0.44, 0.37, 0.28, 0.34],
             false,
         ),
-        // 2: FlameTongue — curl-warped roaring painted fire wisp (pre-colored flame ramp in texture)
+        // 2: FlameTongue — curl-warped calibrated painted fire wisp (zero neon oversat!)
         mk(
             materials,
             tex.vfx_flame_plume.clone(),
-            [2.95, 1.48, 0.38, 0.94],
+            [1.85, 0.92, 0.36, 0.80],
             false,
         ),
         // 3: EmberSpark — calibrated molten HDR needle streak (AgX RGB>245 safe!)
@@ -2209,11 +2464,11 @@ pub fn init_particle_pool(
             [2.95, 1.18, 0.16, 0.94],
             true,
         ),
-        // 4: JadeSlashSpark — vivid emerald-teal HDR slash ribbon streak
+        // 4: JadeSlashSpark — crisp ink-water spray streak
         mk(
             materials,
             tex.vfx_spark_streak.clone(),
-            [0.24, 2.75, 1.92, 0.94],
+            [0.34, 1.85, 2.08, 0.90],
             true,
         ),
         // 5: JadePetal — saturated emerald bamboo leaf / energy petal
@@ -2244,11 +2499,11 @@ pub fn init_particle_pool(
             [1.45, 0.92, 3.05, 0.94],
             true,
         ),
-        // 9: GoldFlare — radiant 4-point imperial-gold starburst firework glimmer
+        // 9: GoldFlare — crisp forged-steel hot cinder streak (zero 4-point RPG star sticker!)
         mk(
             materials,
-            tex.vfx_aura_flare.clone(),
-            [2.95, 1.94, 0.34, 0.92],
+            tex.vfx_spark_streak.clone(),
+            [2.45, 1.38, 0.42, 0.90],
             true,
         ),
         // 10: SwordRainStreak — celadon-silver descending atmospheric slash needle
@@ -2265,19 +2520,19 @@ pub fn init_particle_pool(
             [0.92, 0.78, 0.50, 0.86],
             false,
         ),
-        // 12: WhiteHotCoreSpark — calibrated bouncing incandescent micro-sparks (zero whiteout!)
+        // 12: WhiteHotCoreSpark — crisp forged-steel bouncing micro-sparks (zero whiteout!)
         mk(
             materials,
             tex.vfx_spark_streak.clone(),
-            [3.10, 2.62, 1.42, 0.96],
+            [2.85, 2.55, 1.95, 0.95],
             true,
         ),
-        // 13: AzureDragonScale — radiant celestial jade-gold iridescent scale motes
+        // 13: AzureDragonScale — fine ink-water spray droplet glint (zero 4-point RPG star sticker!)
         mk(
             materials,
-            tex.vfx_aura_flare.clone(),
-            [0.36, 2.95, 2.38, 0.94],
-            true,
+            tex.vfx_spark_streak.clone(),
+            [0.45, 1.25, 1.48, 0.78],
+            false,
         ),
         // 14: CrimsonPhoenixPlume — vibrant vermilion-gold swirling fire embers
         mk(
@@ -2286,11 +2541,11 @@ pub fn init_particle_pool(
             [3.05, 0.92, 0.16, 0.94],
             true,
         ),
-        // 15: StarlightRuneMote — crystalline celestial violet-gold astral dust
+        // 15: StarlightRuneMote — cold metallic steel-silver spark streak (zero 4-point RPG star sticker!)
         mk(
             materials,
-            tex.vfx_aura_flare.clone(),
-            [1.95, 1.52, 2.98, 0.92],
+            tex.vfx_spark_streak.clone(),
+            [1.55, 1.68, 2.05, 0.88],
             true,
         ),
     ];
@@ -2358,8 +2613,10 @@ pub fn tick_particle_pool(
                 s.pos.z = s.swirl_center.y + rx * sn + rz * c;
             }
             s.pos += s.vel * dt;
-            // Respect both overworld (`y = 0.08`) and subterranean PCG Tomb-City (`y = -17.92`) floors!
-            let floor_y = if s.pos.y < -5.0 { -17.92 } else { 0.08 };
+            // A cinder crossing a room height threshold still belongs to its source floor.
+            let floor_y = s
+                .source_floor
+                .unwrap_or(if s.pos.y < -5.0 { -17.92 } else { 0.08 });
             if s.pos.y < floor_y {
                 s.pos.y = floor_y;
                 s.vel.y = s.vel.y.abs() * s.restitution;
@@ -2379,6 +2636,15 @@ pub fn tick_particle_pool(
         .unwrap_or((Vec3::new(0.0, 12.0, 14.0), Quat::IDENTITY));
     let cam_fwd = (cam_rot * Vec3::Z).normalize_or_zero();
 
+    let sota_physical = sim_res.0.combat_physics_v2_enabled;
+    let min_cam_dist = if sim_res.0.player.is_indoors {
+        2.45
+    } else {
+        2.20
+    };
+    let global_sz_mul = if sota_physical { 1.0 } else { 1.48 };
+    let stretch_y_mul = if sota_physical { 0.70 } else { 1.55 };
+
     for (pe, mut tf, mut vis, mut mat_h) in &mut ent_q {
         let s = pool.slots[pe.0];
         if !s.active {
@@ -2386,19 +2652,37 @@ pub fn tick_particle_pool(
             continue;
         }
         let cam_dist = s.pos.distance(cam_pos);
-        // Smoothly shrink and hide translucent spark/smoke billboards within `2.2 m` of `PlayCamera`
+        // Smoothly shrink and hide translucent spark/smoke billboards approaching `PlayCamera`
         // so velocity-stretched particle cones never clip the near plane indoors!
-        if cam_dist <= 2.20 {
+        if cam_dist <= min_cam_dist {
             *vis = Visibility::Hidden;
             continue;
         }
-        let near_cam_scale = ((cam_dist - 2.20) / 0.55).clamp(0.0, 1.0);
+        let near_cam_scale = ((cam_dist - min_cam_dist) / 0.55).clamp(0.0, 1.0);
         let u = (s.age / s.lifetime).clamp(0.0, 1.0);
         let pop = (u / 0.14).min(1.0);
         let fade = (1.0 - ((u - 0.52).max(0.0) / 0.48)).clamp(0.0, 1.0);
-        let sz =
-            s.size_start.lerp(s.size_end, u) * (pop * (0.34 + 0.66 * fade) * near_cam_scale) * 1.48;
-        if sz.x < 0.015 || sz.y < 0.015 {
+        let sz = s.size_start.lerp(s.size_end, u)
+            * (pop * (0.34 + 0.66 * fade) * near_cam_scale)
+            * global_sz_mul;
+        if sz.x < 0.006 || sz.y < 0.004 {
+            *vis = Visibility::Hidden;
+            continue;
+        }
+        let is_needle_spark = sota_physical
+            && matches!(
+                s.kind,
+                ParticleKind::GoldFlare
+                    | ParticleKind::EmberSpark
+                    | ParticleKind::WhiteHotCoreSpark
+                    | ParticleKind::JadeSlashSpark
+                    | ParticleKind::VioletSpark
+                    | ParticleKind::SwordRainStreak
+                    | ParticleKind::AzureDragonScale
+                    | ParticleKind::StarlightRuneMote
+            );
+        if is_needle_spark && s.vel.length_squared() <= 0.25 {
+            // Hide stalled sparks cleanly so no near-zero-velocity spark falls back to a square diamond quad!
             *vis = Visibility::Hidden;
             continue;
         }
@@ -2407,7 +2691,7 @@ pub fn tick_particle_pool(
         if s.ground_flat {
             tf.rotation = Quat::from_rotation_y(s.roll) * Quat::from_rotation_x(-FRAC_PI_2);
             tf.scale = Vec3::new(sz.x, sz.y, 1.0);
-        } else if s.stretch_vel && s.vel.length_squared() > 0.25 {
+        } else if (s.stretch_vel || is_needle_spark) && s.vel.length_squared() > 0.25 {
             let axis_x = s.vel.normalize();
             let axis_y = cam_fwd.cross(axis_x).normalize_or_zero();
             let axis_z = axis_x.cross(axis_y).normalize_or_zero();
@@ -2416,8 +2700,15 @@ pub fn tick_particle_pool(
             } else {
                 tf.rotation = cam_rot * Quat::from_rotation_z(s.roll);
             }
-            let spd_stretch = (s.vel.length() * 0.14).clamp(1.05, 2.65);
-            tf.scale = Vec3::new(sz.x * spd_stretch, sz.y * 1.55, 1.0);
+            let spd_stretch = (s.vel.length() * 0.14).clamp(1.05, 2.35);
+            let scale_x = sz.x * spd_stretch;
+            let scale_y = if is_needle_spark {
+                // Strict >= 8.3:1 razor-thin forged-steel needle aspect (scale_y <= scale_x * 0.12 — zero diamond quads!)
+                (sz.y * stretch_y_mul).min(scale_x * 0.12)
+            } else {
+                sz.y * stretch_y_mul
+            };
+            tf.scale = Vec3::new(scale_x, scale_y, 1.0);
         } else {
             tf.rotation = cam_rot * Quat::from_rotation_z(s.roll);
             tf.scale = Vec3::new(sz.x, sz.y, 1.0);
@@ -2432,6 +2723,44 @@ pub fn tick_particle_pool(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ground_fire_cinders_stay_at_their_source_elevation() {
+        use jianghu_sim::{SimSubstancePool, SimWorld, SubstancePoolKind};
+        let mut sim = SimWorld::new(42, 256, 32, &jianghu_core::ContentRegistry::default());
+        sim.set_combat_physics_v2_enabled(true);
+        sim.substance_pools = vec![SimSubstancePool {
+            id: 1,
+            kind: SubstancePoolKind::FireSea,
+            x_mm: 0,
+            y_mm: -5000,
+            z_mm: 0,
+            radius_mm: 750,
+            age_ticks: 24,
+            duration_ticks: 90,
+        }];
+        let before = sim.state_hash();
+        let mut app = App::new();
+        app.insert_resource(SimRes(sim))
+            .insert_resource(FrameSimDelta {
+                seconds: 1.0 / 60.,
+                move_requested: false,
+            })
+            .insert_resource(ParticlePool::headless_default())
+            .add_systems(Update, tick_particle_pool);
+        app.update();
+        let pool = app.world().resource::<ParticlePool>();
+        let mut cinders = pool
+            .slots
+            .iter()
+            .filter(|s| s.active && s.source_floor == Some(-5.));
+        let cinder = cinders.next().expect("the burning pool must emit a cinder");
+        assert!(cinders.next().is_none());
+        assert!(matches!(cinder.kind, ParticleKind::EmberSpark));
+        assert!(cinder.stretch_vel && (-4.88..-4.80).contains(&cinder.pos.y));
+        assert!(cinder.pos.xz().length() < 0.75);
+        assert_eq!(app.world().resource::<SimRes>().0.state_hash(), before);
+    }
 
     #[test]
     fn w10_particle_pool_burst_for_all_14_sku_vfx_classes() {

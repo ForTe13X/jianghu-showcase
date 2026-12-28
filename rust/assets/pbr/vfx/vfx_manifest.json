@@ -15,20 +15,21 @@
       "is_srgb": false,
       "address_u": "repeat",
       "address_v": "clamp_to_edge",
-      "bytes": 381608,
-      "sha256": "2fb1b8e21aabb62ba834b361856670d7fb07af2f72e07a55f41ef0ac7b355f04",
-      "sobel_mean": 0.02211,
+      "bytes": 373319,
+      "sha256": "c5c628bf20008f8d3267e9ccaa8c75e1f7315ed40a9b0cfd2f980a1c4a6be618",
+      "sobel_mean": 0.01942,
       "channels": {
-        "R": "curl-warped directional water flow / wave height",
-        "G": "ridged whitewater foam tendrils",
-        "B": "normal-perturbation ridge field (dot-product reflection)",
-        "A": "sharp ink-water blade crescent mask"
+        "R": "anisotropic curl-warped hydrodynamic flow & liquid thickness ribbons",
+        "G": "frothy leading-edge whitewater foam pockets & whipped calligraphic foam tendrils",
+        "B": "swept wave-curl normal-perturbation ridge field (Dot-Product Reflection)",
+        "A": "carved ink-water wave silhouette w/ curling crest talons, tear windows & trailing droplets"
       },
       "ktx2_status": {
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
       },
-      "gpu_vram_base_bytes": 1048576
+      "gpu_vram_base_bytes": 1048576,
+      "baker_source": "houdini_22.0.508_copernicus"
     },
     {
       "file": "water_caustics.png",
@@ -40,8 +41,8 @@
       "is_srgb": false,
       "address_u": "repeat",
       "address_v": "repeat",
-      "bytes": 617459,
-      "sha256": "6258f26bbdaf04c9efeba2bbe428befcf4ec2b3386da894a13d1f56e2a3b9a50",
+      "bytes": 484033,
+      "sha256": "9ba62b1e1d8ed6157f9918a9f146a15cc54080a73734c0111e148bedc9278fc7",
       "sobel_mean": 0.05903,
       "channels": {
         "R": "refractive Voronoi caustic web (+chromatic offset)",
@@ -53,7 +54,8 @@
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
       },
-      "gpu_vram_base_bytes": 1048576
+      "gpu_vram_base_bytes": 1048576,
+      "baker_source": "houdini_22.0.508_copernicus"
     },
     {
       "file": "fire_arc_noise.png",
@@ -118,8 +120,8 @@
       "is_srgb": false,
       "address_u": "clamp_to_edge",
       "address_v": "clamp_to_edge",
-      "bytes": 197249,
-      "sha256": "88b200fb10e0f7e5b188412c90ef2f97b0915988a157f4ebc61c397da42d6645",
+      "bytes": 134198,
+      "sha256": "d83bb7946e0d60467c442f7415365ff78efe0be2c1ffc4aa2122540c720a1d49",
       "sobel_mean": 0.00427,
       "channels": {
         "R": "POM height field (1.0 intact stone -> 0.0 deep fissure)",
@@ -131,7 +133,8 @@
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
       },
-      "gpu_vram_base_bytes": 1048576
+      "gpu_vram_base_bytes": 1048576,
+      "baker_source": "houdini_22.0.508_copernicus"
     },
     {
       "file": "fissure_pom_normal.png",
@@ -143,8 +146,8 @@
       "is_srgb": false,
       "address_u": "clamp_to_edge",
       "address_v": "clamp_to_edge",
-      "bytes": 194282,
-      "sha256": "f8a90183d97c3e4bc614f85934aa5b3bbdea36a52cc9f263050e661b4c849c33",
+      "bytes": 362717,
+      "sha256": "3e7fbe02d4b2440cd6fa52c84d248674181eda8db385b2665e05658ebf66fd7f",
       "sobel_mean": 0.00702,
       "channels": {
         "RGB": "tangent-space OpenGL (+X right, +Y up, +Z out) unit normal map",
@@ -158,7 +161,8 @@
         "unit_err_mean": 0.00053,
         "positive_z_ratio": 1.0
       },
-      "gpu_vram_base_bytes": 1048576
+      "gpu_vram_base_bytes": 1048576,
+      "baker_source": "houdini_22.0.508_copernicus"
     },
     {
       "file": "wet_blood_decal.png",
@@ -170,8 +174,8 @@
       "is_srgb": false,
       "address_u": "clamp_to_edge",
       "address_v": "clamp_to_edge",
-      "bytes": 71068,
-      "sha256": "b58b502a910d7fe5e199c6077cbc091ef5ba23bed4ed445303c7438fa6e91d8e",
+      "bytes": 58837,
+      "sha256": "31547945882d6cb25f4d8c63d6288604946254c7e4442d9d9bdc654bcef66f6b",
       "sobel_mean": 0.01264,
       "channels": {
         "R": "arterial crimson pigment thickness",
@@ -183,7 +187,8 @@
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
       },
-      "gpu_vram_base_bytes": 1048576
+      "gpu_vram_base_bytes": 1048576,
+      "baker_source": "houdini_22.0.508_copernicus"
     },
     {
       "file": "frost_vapor_6way_flow.png",
@@ -200,8 +205,8 @@
         4
       ],
       "frame_count": 16,
-      "bytes": 23877,
-      "sha256": "e66717b4ecdd3761cd3558f32ac259af08d099226e4e330eb5136f33ee69fe23",
+      "bytes": 40425,
+      "sha256": "6fe40202586891e62d66e1870b574f7df2ea811aa249bada1fa1b62240ad08da",
       "channels": {
         "R": "flow +U / 0.14",
         "G": "flow +V / 0.14",
@@ -212,7 +217,8 @@
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
       },
-      "gpu_vram_base_bytes": 262144
+      "gpu_vram_base_bytes": 262144,
+      "baker_source": "houdini_22.0.508_sparse_pyro_6way"
     },
     {
       "file": "frost_vapor_6way_neg.png",
@@ -229,8 +235,8 @@
         4
       ],
       "frame_count": 16,
-      "bytes": 42687,
-      "sha256": "e42487ce1e8ba8eb2139b0469c7be0dba3c4cdf79649994f2b144f3f6f0ff6a3",
+      "bytes": 43168,
+      "sha256": "6c8438ca6daa370e6d36109fe9b5359a4cd86121d598d4c80cadb9d419cc10ab",
       "channels": {
         "R": "-X transmittance",
         "G": "-Y transmittance",
@@ -241,7 +247,8 @@
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
       },
-      "gpu_vram_base_bytes": 262144
+      "gpu_vram_base_bytes": 262144,
+      "baker_source": "houdini_22.0.508_sparse_pyro_6way"
     },
     {
       "file": "frost_vapor_6way_pos.png",
@@ -258,8 +265,8 @@
         4
       ],
       "frame_count": 16,
-      "bytes": 42365,
-      "sha256": "aef575644a6a5bab98d1b7b8b6b33f3e6148101f004e8196dffd82b4dc43dbf4",
+      "bytes": 46007,
+      "sha256": "282836783566958537434628b7aaa1587ceaa2e1c1811d5109f9fca811f135ba",
       "channels": {
         "R": "+X transmittance",
         "G": "+Y transmittance",
@@ -270,7 +277,8 @@
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
       },
-      "gpu_vram_base_bytes": 262144
+      "gpu_vram_base_bytes": 262144,
+      "baker_source": "houdini_22.0.508_sparse_pyro_6way"
     },
     {
       "file": "ink_dust_6way_flow.png",
@@ -287,8 +295,8 @@
         4
       ],
       "frame_count": 16,
-      "bytes": 31412,
-      "sha256": "d301073d55c950d1cae28a9e45d1229be5705be0abef82ceca7c50ea81639370",
+      "bytes": 43715,
+      "sha256": "16743b6b48c70a81dce618511590b927a5c55a0a1b1007649c0260dc422a5ab5",
       "channels": {
         "R": "flow +U / 0.16",
         "G": "flow +V / 0.16",
@@ -299,7 +307,8 @@
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
       },
-      "gpu_vram_base_bytes": 262144
+      "gpu_vram_base_bytes": 262144,
+      "baker_source": "houdini_22.0.508_sparse_pyro_6way"
     },
     {
       "file": "ink_dust_6way_neg.png",
@@ -316,8 +325,8 @@
         4
       ],
       "frame_count": 16,
-      "bytes": 27661,
-      "sha256": "961b5a07e366ac2e171234c90c002ee502207e85719d93ee1391638ac1a30e85",
+      "bytes": 42949,
+      "sha256": "b68ac058f645486a9d63d64d3a3e162947a4c4066c2dddba9125ae028eaaac31",
       "channels": {
         "R": "-X transmittance",
         "G": "-Y transmittance",
@@ -328,7 +337,8 @@
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
       },
-      "gpu_vram_base_bytes": 262144
+      "gpu_vram_base_bytes": 262144,
+      "baker_source": "houdini_22.0.508_sparse_pyro_6way"
     },
     {
       "file": "ink_dust_6way_pos.png",
@@ -345,8 +355,8 @@
         4
       ],
       "frame_count": 16,
-      "bytes": 57389,
-      "sha256": "cc3ed0a5cb2b478c3cd679094df1c69cf42ccb0208d883fb19c40513fd635fa7",
+      "bytes": 50874,
+      "sha256": "ddc4b3a9079a23ec9969c236adabeafaa68c80c59dbc629032d1d6b03e30b961",
       "channels": {
         "R": "+X transmittance",
         "G": "+Y transmittance",
@@ -357,7 +367,8 @@
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
       },
-      "gpu_vram_base_bytes": 262144
+      "gpu_vram_base_bytes": 262144,
+      "baker_source": "houdini_22.0.508_sparse_pyro_6way"
     },
     {
       "file": "pyro_6way_flow.png",
@@ -374,8 +385,8 @@
         8
       ],
       "frame_count": 64,
-      "bytes": 152009,
-      "sha256": "a335620dbd33fb1381b83f81406db73196fe4cf9b7d7ffa1bce2bcc959b8f1de",
+      "bytes": 179666,
+      "sha256": "1a5e6121c9024390f7d61d6aabe345192dc1c260479b8067548d9d43dca26fb4",
       "channels": {
         "R": "flow +U / 0.14",
         "G": "flow +V / 0.14",
@@ -386,7 +397,8 @@
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
       },
-      "gpu_vram_base_bytes": 1048576
+      "gpu_vram_base_bytes": 1048576,
+      "baker_source": "houdini_22.0.508_sparse_pyro_6way"
     },
     {
       "file": "pyro_6way_neg.png",
@@ -403,8 +415,8 @@
         8
       ],
       "frame_count": 64,
-      "bytes": 238051,
-      "sha256": "84b999e8293e47a18662297c034ae840f36657046f9ce4cce6e36b2a6862bac1",
+      "bytes": 193831,
+      "sha256": "bc1c4216f9862743f668f4e0a28aa272e3e106432ce8cbcba9196a70a62b737b",
       "channels": {
         "R": "-X transmittance",
         "G": "-Y transmittance",
@@ -415,7 +427,8 @@
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
       },
-      "gpu_vram_base_bytes": 1048576
+      "gpu_vram_base_bytes": 1048576,
+      "baker_source": "houdini_22.0.508_sparse_pyro_6way"
     },
     {
       "file": "pyro_6way_pos.png",
@@ -432,8 +445,8 @@
         8
       ],
       "frame_count": 64,
-      "bytes": 242649,
-      "sha256": "cfa73e02eeafed26e615f880bef63ba529d9c3d02079b3ae1c3dad52d680b50d",
+      "bytes": 222925,
+      "sha256": "b9f3df6d49159d6cc08981bf0bcf85e569d8b3b68e3177421f5cc5d521547ee5",
       "channels": {
         "R": "+X transmittance",
         "G": "+Y transmittance",
@@ -444,7 +457,8 @@
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
       },
-      "gpu_vram_base_bytes": 1048576
+      "gpu_vram_base_bytes": 1048576,
+      "baker_source": "houdini_22.0.508_sparse_pyro_6way"
     },
     {
       "file": "water_mist_6way_flow.png",
@@ -461,8 +475,8 @@
         4
       ],
       "frame_count": 16,
-      "bytes": 25473,
-      "sha256": "4e5aa81297e7f552c251e4d0f762c0bba7009ddc8c3873e33f8690718dfcdcf0",
+      "bytes": 35144,
+      "sha256": "fb8f3a341acd5220493b4139f493cb2aab8c299674476d123108762d518fb18f",
       "channels": {
         "R": "flow +U / 0.18",
         "G": "flow +V / 0.18",
@@ -473,7 +487,8 @@
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
       },
-      "gpu_vram_base_bytes": 262144
+      "gpu_vram_base_bytes": 262144,
+      "baker_source": "houdini_22.0.508_sparse_pyro_6way"
     },
     {
       "file": "water_mist_6way_neg.png",
@@ -490,8 +505,8 @@
         4
       ],
       "frame_count": 16,
-      "bytes": 43395,
-      "sha256": "f2a74f8ab28f75df10c975e443e92c61211d2738f8fc80364809f84465f9c059",
+      "bytes": 40622,
+      "sha256": "45de7f4c5a3b4707b154cab07a0b31b5ea75a2f29106473e218df19f2e59a464",
       "channels": {
         "R": "-X transmittance",
         "G": "-Y transmittance",
@@ -502,7 +517,8 @@
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
       },
-      "gpu_vram_base_bytes": 262144
+      "gpu_vram_base_bytes": 262144,
+      "baker_source": "houdini_22.0.508_sparse_pyro_6way"
     },
     {
       "file": "water_mist_6way_pos.png",
@@ -519,8 +535,8 @@
         4
       ],
       "frame_count": 16,
-      "bytes": 45749,
-      "sha256": "c7767d98b1e3c6c601b3ddb84a2d80e73a5bb9b99431cb3ad30f8e68e0b3fca6",
+      "bytes": 42490,
+      "sha256": "3131efc20288fc8f5af503551386072e7bc48ce7a477c30ded83ec014f3aa405",
       "channels": {
         "R": "+X transmittance",
         "G": "+Y transmittance",
@@ -531,11 +547,15 @@
         "cooked": false,
         "reason": "toktx/ktx absent off-D: (honest PNG runtime output; zero fake KTX2)"
       },
-      "gpu_vram_base_bytes": 262144
+      "gpu_vram_base_bytes": 262144,
+      "baker_source": "houdini_22.0.508_sparse_pyro_6way"
     }
   ],
   "pyro_6way": {
-    "baker_mode": "volumetric_3d_raymarch_6way_off_d_fallback",
+    "baker_mode": "houdini_22.0.508_sparse_pyro_6way",
+    "houdini_version": "22.0.508",
+    "license_category": "licenseCategoryType.Indie",
+    "is_apprentice": false,
     "basis_convention": "Right-handed billboard tangent space: +X=right, +Y=up, +Z=toward_camera (front), -Z=back_transmission",
     "archetype_count": 4,
     "combined_4atlas_vram_base_mib": 5.25,
@@ -544,8 +564,7 @@
     "archetypes": {
       "pyro": {
         "prefix": "pyro_6way",
-        "display_name": "Pyro Burst (Combustion & Blackbody Fireball)",
-        "reused_existing": true,
+        "display_name": "Houdini 22 Sparse Pyro \u2014 Explosive Combustion Fireball",
         "grid": [
           8,
           8
@@ -553,65 +572,29 @@
         "frame_count": 64,
         "cell_size": 64,
         "atlas_size": 512,
-        "flow_scale_cell": 0.14,
-        "flow_scale_atlas": 0.0175,
+        "flow_scale_cell": 0.1,
+        "flow_scale_atlas": 0.0125,
         "vram_base_mib": 3.0,
         "vram_with_mips_mib": 4.0,
-        "disk_bytes": 632709,
-        "files": {
-          "pos": "pbr/vfx/pyro_6way_pos.png",
-          "neg": "pbr/vfx/pyro_6way_neg.png",
-          "flow": "pbr/vfx/pyro_6way_flow.png"
+        "disk_bytes": 596422,
+        "sha256": {
+          "pos": "b9f3df6d49159d6cc08981bf0bcf85e569d8b3b68e3177421f5cc5d521547ee5",
+          "neg": "bc1c4216f9862743f668f4e0a28aa272e3e106432ce8cbcba9196a70a62b737b",
+          "flow": "1a5e6121c9024390f7d61d6aabe345192dc1c260479b8067548d9d43dca26fb4"
+        },
+        "sim_stats": {
+          "elapsed_sec": 11.89,
+          "vol_res": 52,
+          "sim_frames_cooked": 64,
+          "peak_voxel_density": 216.146,
+          "peak_fluid_vel_mps": 11.673,
+          "mid_frame_alpha_mean": 0.2397,
+          "max_cell_border_alpha_u8": 0
         }
       },
       "ink_dust": {
         "prefix": "ink_dust_6way",
-        "display_name": "Sumi-Ink / Courtyard Dust Impact Plume",
-        "reused_existing": false,
-        "grid": [
-          4,
-          4
-        ],
-        "frame_count": 16,
-        "cell_size": 64,
-        "atlas_size": 256,
-        "flow_scale_cell": 0.16,
-        "flow_scale_atlas": 0.04,
-        "vram_base_mib": 0.75,
-        "vram_with_mips_mib": 1.0,
-        "disk_bytes": 116462,
-        "files": {
-          "pos": "pbr/vfx/ink_dust_6way_pos.png",
-          "neg": "pbr/vfx/ink_dust_6way_neg.png",
-          "flow": "pbr/vfx/ink_dust_6way_flow.png"
-        }
-      },
-      "water_mist": {
-        "prefix": "water_mist_6way",
-        "display_name": "Water Mist / Jiangnan Liquid Spray Plume",
-        "reused_existing": false,
-        "grid": [
-          4,
-          4
-        ],
-        "frame_count": 16,
-        "cell_size": 64,
-        "atlas_size": 256,
-        "flow_scale_cell": 0.18,
-        "flow_scale_atlas": 0.045,
-        "vram_base_mib": 0.75,
-        "vram_with_mips_mib": 1.0,
-        "disk_bytes": 114617,
-        "files": {
-          "pos": "pbr/vfx/water_mist_6way_pos.png",
-          "neg": "pbr/vfx/water_mist_6way_neg.png",
-          "flow": "pbr/vfx/water_mist_6way_flow.png"
-        }
-      },
-      "frost_vapor": {
-        "prefix": "frost_vapor_6way",
-        "display_name": "Frost Vapor / Heavy Sinking Cryo Plume",
-        "reused_existing": false,
+        "display_name": "Houdini 22 Sparse Pyro \u2014 Sumi-Ink & Courtyard Dust Plume",
         "grid": [
           4,
           4
@@ -623,15 +606,84 @@
         "flow_scale_atlas": 0.035,
         "vram_base_mib": 0.75,
         "vram_with_mips_mib": 1.0,
-        "disk_bytes": 108929,
-        "files": {
-          "pos": "pbr/vfx/frost_vapor_6way_pos.png",
-          "neg": "pbr/vfx/frost_vapor_6way_neg.png",
-          "flow": "pbr/vfx/frost_vapor_6way_flow.png"
+        "disk_bytes": 137538,
+        "sha256": {
+          "pos": "ddc4b3a9079a23ec9969c236adabeafaa68c80c59dbc629032d1d6b03e30b961",
+          "neg": "b68ac058f645486a9d63d64d3a3e162947a4c4066c2dddba9125ae028eaaac31",
+          "flow": "16743b6b48c70a81dce618511590b927a5c55a0a1b1007649c0260dc422a5ab5"
+        },
+        "sim_stats": {
+          "elapsed_sec": 3.34,
+          "vol_res": 52,
+          "sim_frames_cooked": 16,
+          "peak_voxel_density": 88.35,
+          "peak_fluid_vel_mps": 6.714,
+          "mid_frame_alpha_mean": 0.1975,
+          "max_cell_border_alpha_u8": 0
+        }
+      },
+      "water_mist": {
+        "prefix": "water_mist_6way",
+        "display_name": "Houdini 22 Sparse Pyro \u2014 Jiangnan Water Spray Mist",
+        "grid": [
+          4,
+          4
+        ],
+        "frame_count": 16,
+        "cell_size": 64,
+        "atlas_size": 256,
+        "flow_scale_cell": 0.16,
+        "flow_scale_atlas": 0.04,
+        "vram_base_mib": 0.75,
+        "vram_with_mips_mib": 1.0,
+        "disk_bytes": 118256,
+        "sha256": {
+          "pos": "3131efc20288fc8f5af503551386072e7bc48ce7a477c30ded83ec014f3aa405",
+          "neg": "45de7f4c5a3b4707b154cab07a0b31b5ea75a2f29106473e218df19f2e59a464",
+          "flow": "fb8f3a341acd5220493b4139f493cb2aab8c299674476d123108762d518fb18f"
+        },
+        "sim_stats": {
+          "elapsed_sec": 3.92,
+          "vol_res": 52,
+          "sim_frames_cooked": 16,
+          "peak_voxel_density": 89.903,
+          "peak_fluid_vel_mps": 5.898,
+          "mid_frame_alpha_mean": 0.1437,
+          "max_cell_border_alpha_u8": 0
+        }
+      },
+      "frost_vapor": {
+        "prefix": "frost_vapor_6way",
+        "display_name": "Houdini 22 Sparse Pyro \u2014 Negative-Buoyancy Sinking Cryo Fog",
+        "grid": [
+          4,
+          4
+        ],
+        "frame_count": 16,
+        "cell_size": 64,
+        "atlas_size": 256,
+        "flow_scale_cell": 0.14,
+        "flow_scale_atlas": 0.035,
+        "vram_base_mib": 0.75,
+        "vram_with_mips_mib": 1.0,
+        "disk_bytes": 129600,
+        "sha256": {
+          "pos": "282836783566958537434628b7aaa1587ceaa2e1c1811d5109f9fca811f135ba",
+          "neg": "6c8438ca6daa370e6d36109fe9b5359a4cd86121d598d4c80cadb9d419cc10ab",
+          "flow": "6fe40202586891e62d66e1870b574f7df2ea811aa249bada1fa1b62240ad08da"
+        },
+        "sim_stats": {
+          "elapsed_sec": 4.05,
+          "vol_res": 52,
+          "sim_frames_cooked": 16,
+          "peak_voxel_density": 88.591,
+          "peak_fluid_vel_mps": 7.79,
+          "mid_frame_alpha_mean": 0.1732,
+          "max_cell_border_alpha_u8": 0
         }
       }
     },
-    "elapsed_sec": 5.009
+    "elapsed_sec": 23.77
   },
   "total_vfx_vram_mib": 10.0312,
   "total_vfx_vram_with_mips_mib": 13.375,
@@ -752,21 +804,21 @@
     "required_pbd_headroom_mib": 8.0,
     "estimated_gpu_pbd_low64k_mib": 6.0,
     "vfx_active_9_base_mib": 9.0,
-    "vfx_all_10_base_mib": 10.0,
-    "vfx_all_10_with_mips_mib": 13.3333,
-    "rbd_vat_4prop_rgba8_mib": 0.125,
-    "rbd_vat_4prop_rgba32f_mib": 0.2868,
+    "vfx_all_10_base_mib": 12.25,
+    "vfx_all_10_with_mips_mib": 16.3333,
+    "rbd_vat_4prop_rgba8_mib": 0.3438,
+    "rbd_vat_4prop_rgba32f_mib": 0.7364,
     "weapons_texture_vram_mib": 0.0,
     "weapons_mesh_gpu_vbo_ibo_mib": 0.6403,
-    "weapons_disk_total_bytes": 704564,
-    "pre_pbd_runtime_total_mib": 9.9271,
-    "pre_pbd_all_base_total_mib": 10.9271,
-    "pre_pbd_all_with_mips_total_mib": 14.2604,
-    "headroom_for_gpu_pbd_runtime_mib": 14.0729,
-    "headroom_for_gpu_pbd_all_base_mib": 13.0729,
-    "headroom_for_gpu_pbd_all_with_mips_mib": 9.7396,
-    "projected_r4_total_runtime_with_64k_pbd_mib": 15.9271,
-    "projected_r4_total_all_mips_with_64k_pbd_mib": 20.2604
+    "weapons_disk_total_bytes": 704552,
+    "pre_pbd_runtime_total_mib": 10.3767,
+    "pre_pbd_all_base_total_mib": 13.6267,
+    "pre_pbd_all_with_mips_total_mib": 17.71,
+    "headroom_for_gpu_pbd_runtime_mib": 13.6233,
+    "headroom_for_gpu_pbd_all_base_mib": 10.3733,
+    "headroom_for_gpu_pbd_all_with_mips_mib": 6.29,
+    "projected_r4_total_runtime_with_64k_pbd_mib": 16.3767,
+    "projected_r4_total_all_mips_with_64k_pbd_mib": 23.71
   },
   "u4_vram_audit": {
     "vfx_png_count": 19,
@@ -787,5 +839,18 @@
     "projected_total_with_64k_pbd_mips_mib": 23.0697,
     "u4_budget_mib": 24.0
   },
-  "physical_material_specs": "pbr/vfx/physical_material_specs.json"
+  "physical_material_specs": "pbr/vfx/physical_material_specs.json",
+  "houdini_copernicus_vfx": {
+    "houdini_version": "22.0.508",
+    "license_category": "licenseCategoryType.Indie",
+    "is_apprentice": false,
+    "promoted_maps": [
+      "water_slash_flow.png",
+      "water_caustics.png",
+      "fissure_pom_height.png",
+      "fissure_pom_normal.png",
+      "wet_blood_decal.png"
+    ],
+    "elapsed_sec": 2.832
+  }
 }

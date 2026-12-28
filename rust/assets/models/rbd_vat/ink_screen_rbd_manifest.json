@@ -2,14 +2,15 @@
   "schema_version": 1,
   "asset_id": "ink_screen_rbd",
   "prop_id": "ink_screen",
-  "baker_mode": "python_numpy_voronoi_rbd_v3_off_d_fallback",
+  "baker_mode": "houdini_22.0.508_rbdmaterialfracture4_bullet",
+  "bullet_unpack_verify_err_mm": 0.0001,
   "glb_rel_path": "models/rbd_vat/ink_screen_rbd_base.glb",
   "pos_tex_rel_path": "models/rbd_vat/ink_screen_rbd_pos.png",
   "rot_tex_rel_path": "models/rbd_vat/ink_screen_rbd_rot.png",
   "texture_format": "RGBA8_PNG_LINEAR",
   "is_srgb": false,
   "sampler_filter": "nearest_for_textureLoad",
-  "piece_count": 32,
+  "piece_count": 10,
   "tex_width": 64,
   "tex_height": 64,
   "pivot_row": 0,
@@ -18,49 +19,49 @@
   "fps": 60,
   "duration_sec": 1.0333,
   "pivot_min": [
-    -0.825563,
-    0.053675,
-    -0.0057
+    -0.789834,
+    0.225388,
+    0.025742
   ],
   "pivot_max": [
-    0.826363,
-    1.704991,
-    0.086291
+    0.802482,
+    1.722802,
+    0.085
   ],
   "pos_min": [
-    -1.182063,
-    -1.624685,
-    -0.429558
+    -1.582331,
+    -1.498318,
+    -0.02
   ],
   "pos_max": [
-    1.990842,
-    0.302267,
-    2.117821
+    3.279047,
+    0.365443,
+    5.08
   ],
   "bounds_rest_min": [
-    -0.85469,
+    -0.85543,
     0.0,
-    -0.12727
+    -0.12
   ],
   "bounds_rest_max": [
-    0.85499,
-    1.78518,
-    0.207
+    0.85,
+    1.78,
+    0.2
   ],
   "bounds_sim_min": [
-    -1.97102,
-    0.05055,
-    -0.4174
+    -1.8578,
+    0.02132,
+    0.03074
   ],
   "bounds_sim_max": [
-    2.34448,
-    1.97061,
-    2.10639
+    4.03785,
+    2.06858,
+    4.51191
   ],
-  "vertex_count": 768,
-  "triangle_count": 384,
+  "vertex_count": 12093,
+  "triangle_count": 4031,
   "vram_rgba8_bytes": 32768,
-  "vram_rgba32f_bytes": 65024,
+  "vram_rgba32f_bytes": 20320,
   "uv_channel": "TEXCOORD_1",
   "uv_layout": {
     "u": "(piece_idx + 0.5) / 64.0  -> piece_idx = i32(floor(uv_b.x * 64.0))",
@@ -68,11 +69,11 @@
   },
   "color_attribute": {
     "attribute": "COLOR_0",
-    "rgb": "linear PBR albedo (exterior vs fresh fracture interior)",
+    "rgb": "linear PBR albedo (exterior vs Houdini inside fracture group + 0.1 mm dihedral AO)",
     "a": "surface perceptual roughness hint"
   },
   "decode_formula": {
-    "piece_idx": "clamp(i32(floor(vertex.uv_b.x * f32(tex_width))), 0, 31)",
+    "piece_idx": "clamp(i32(floor(vertex.uv_b.x * f32(tex_width))), 0, 9)",
     "pivot": "mix(pivot_min, pivot_max, textureLoad(pos_tex, vec2<i32>(piece_idx, 0), 0).rgb)",
     "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 62.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 62); t = fract(f)",
     "delta_pos": "mix(mix(pos_min, pos_max, p0.rgb), mix(pos_min, pos_max, p1.rgb), t) where pK = textureLoad(pos_tex, vec2<i32>(piece_idx, 1 + fK), 0)",
@@ -86,181 +87,71 @@
       0.6,
       1.0
     ],
-    "min": 0.7729,
-    "mean": 0.9603,
+    "min": 0.6,
+    "mean": 0.9299,
     "max": 1.0,
-    "shared_edges": 576
+    "shared_edges": 5352
   },
   "piece_pivots_xyz": [
     [
-      -0.55928,
-      0.39142,
-      0.0803
-    ],
-    [
-      -0.55652,
-      0.74266,
-      0.07921
-    ],
-    [
-      -0.56053,
-      1.09439,
-      0.07886
-    ],
-    [
-      -0.55798,
-      1.44838,
+      0.56,
+      1.7178,
       0.08
     ],
     [
-      -0.00024,
-      0.39678,
-      -0.0007
+      -0.27096,
+      1.4922,
+      0.03919
     ],
     [
-      -0.0024,
-      0.74524,
-      0.00042
+      0.27,
+      1.04581,
+      0.04519
     ],
     [
-      0.00227,
-      1.09508,
-      -0.00029
+      -0.58372,
+      1.05697,
+      0.07999
     ],
     [
-      -5e-05,
-      1.44386,
-      0.00056
+      -0.78483,
+      0.90008,
+      0.08
     ],
     [
-      0.557,
-      0.39145,
-      0.08008
+      0.285,
+      0.23039,
+      0.04
     ],
     [
-      0.55892,
-      0.74553,
-      0.07903
+      -0.285,
+      0.45524,
+      0.04
     ],
     [
-      0.55991,
-      1.09752,
-      0.08068
+      0.30886,
+      1.50764,
+      0.03074
     ],
     [
-      0.55858,
-      1.44401,
-      0.08051
+      0.79748,
+      0.71251,
+      0.08
     ],
     [
-      -0.55994,
-      1.69999,
-      0.08007
-    ],
-    [
-      -0.56062,
-      0.16143,
-      0.08045
-    ],
-    [
-      0.00078,
-      1.69859,
-      -0.00013
-    ],
-    [
-      -0.00213,
-      0.16067,
-      0.00055
-    ],
-    [
-      0.56191,
-      1.69915,
-      0.07903
-    ],
-    [
-      0.56025,
-      0.16139,
-      0.08056
-    ],
-    [
-      -0.82056,
-      0.56763,
-      0.08018
-    ],
-    [
-      -0.81906,
-      1.27045,
-      0.07996
-    ],
-    [
-      -0.28064,
-      0.56798,
-      0.04022
-    ],
-    [
-      -0.28026,
-      1.26897,
-      0.04033
-    ],
-    [
-      0.27951,
-      0.56835,
-      0.04101
-    ],
-    [
-      0.27938,
-      1.26972,
-      0.04051
-    ],
-    [
-      0.82136,
-      0.57146,
-      0.07782
-    ],
-    [
-      0.82085,
-      1.26932,
-      0.07898
-    ],
-    [
-      -0.76058,
-      0.06013,
-      0.07874
-    ],
-    [
-      -0.34008,
-      0.05872,
-      0.0775
-    ],
-    [
-      -0.20069,
-      0.06025,
-      1e-05
-    ],
-    [
-      0.20186,
-      0.05962,
-      -0.00027
-    ],
-    [
-      0.34101,
-      0.05867,
-      0.07975
-    ],
-    [
-      0.76078,
-      0.06057,
-      0.08129
+      0.75313,
+      0.40611,
+      0.08
     ]
   ],
   "files_bytes": {
-    "glb": 49160,
-    "pos_png": 2642,
-    "rot_png": 3206
+    "glb": 727292,
+    "pos_png": 1301,
+    "rot_png": 1603
   },
   "sha256": {
-    "glb": "c694efc8272791a2b367cf7022afca32ad6cb4e4da0784b6389a329f6484da34",
-    "pos_png": "589ba38a544af6ca7035e2ad75feab7e0b2ff7650989568e7a131ae9ec61aa44",
-    "rot_png": "c2d06e8d9abbc342fd759f90617084820b133cafbef93adb4f98072e372c82b9"
+    "glb": "a02bd1c44d91b75410beb07e1ccbd379d1b6788b005dd8984d293895e04528a2",
+    "pos_png": "7fa29470df421f1cba4faacffedfc6f37f851ef2c608f827cdef8afab2d104ca",
+    "rot_png": "1426ec2b9820299411fb0a99579167a7150aeb9cf82f2c0be428a3dad978402b"
   }
 }

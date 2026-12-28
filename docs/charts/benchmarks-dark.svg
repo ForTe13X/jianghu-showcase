@@ -14,12 +14,12 @@
   <text x="454" y="118" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#8b949e">5,530 m SRTM · 15.89M homes</text>
   <line x1="32" y1="135" x2="454" y2="135" stroke="#21262d" stroke-width="1"/>
   <circle cx="38" cy="152" r="3.5" fill="#a371f7"/>
-  <text x="50" y="156" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">GPU PBD &amp; Combat AI</text>
-  <text x="454" y="156" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#8b949e">64k grains · 6×11 symmetrical AI</text>
+  <text x="50" y="156" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">GPU PBD &amp; Houdini VFX</text>
+  <text x="454" y="156" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#8b949e">64k PBD · Pyro/Copernicus (&lt;23 MiB)</text>
   <line x1="32" y1="173" x2="454" y2="173" stroke="#21262d" stroke-width="1"/>
   <circle cx="38" cy="190" r="3.5" fill="#a371f7"/>
   <text x="50" y="194" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">Destructibles &amp; SKUs</text>
-  <text x="454" y="194" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#8b949e">192-body AVBD · 10 RBD · 66 SKUs</text>
+  <text x="454" y="194" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#8b949e">192 AVBD · 11 RBD VAT 3.0 · 66 SKUs</text>
   <line x1="32" y1="211" x2="454" y2="211" stroke="#21262d" stroke-width="1"/>
   <circle cx="38" cy="228" r="3.5" fill="#3fb950"/>
   <text x="50" y="232" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">Skinned Motion &amp; Cloth</text>
@@ -27,7 +27,7 @@
   <line x1="32" y1="249" x2="454" y2="249" stroke="#21262d" stroke-width="1"/>
   <circle cx="38" cy="266" r="3.5" fill="#d29922"/>
   <text x="50" y="270" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">Live Art Style Toggle</text>
-  <text x="454" y="270" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#8b949e">Ink-wash ↔ Photoreal · 230 FPS</text>
+  <text x="454" y="270" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#8b949e">Ink-wash ↔ Photoreal · 3-Act 1080p60</text>
   <line x1="32" y1="287" x2="454" y2="287" stroke="#21262d" stroke-width="1"/>
   <circle cx="38" cy="304" r="3.5" fill="#d29922"/>
   <text x="50" y="308" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">Acoustics &amp; Flora</text>
@@ -56,7 +56,7 @@
   <line x1="506" y1="186" x2="928" y2="186" stroke="#21262d" stroke-width="1"/>
   <circle cx="512" cy="203" r="3.5" fill="#3fb950"/>
   <text x="524" y="207" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">100K Active + Combat AI Tick</text>
-  <text x="928" y="207" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#e6edf3">0.645 ms p50 (0.073 ms core)</text>
+  <text x="928" y="207" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#e6edf3">0.645 ms p50 (77.2 µs physics)</text>
   <line x1="506" y1="220" x2="928" y2="220" stroke="#21262d" stroke-width="1"/>
   <circle cx="512" cy="237" r="3.5" fill="#58a6ff"/>
   <text x="524" y="241" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">16-Shard Merkle 102.4k Save</text>
@@ -68,5 +68,5 @@
   <line x1="506" y1="288" x2="928" y2="288" stroke="#21262d" stroke-width="1"/>
   <circle cx="512" cy="305" r="3.5" fill="#d29922"/>
   <text x="524" y="309" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">Automated Rust Test Suite</text>
-  <text x="928" y="309" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#e6edf3">1,051 tests · 0 warnings</text>
+  <text x="928" y="309" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#e6edf3">1,065 tests · 0 warnings</text>
 </svg>

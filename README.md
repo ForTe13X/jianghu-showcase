@@ -17,7 +17,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/charts/kpi-strip-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/charts/kpi-strip-light.svg">
-    <img src="docs/charts/kpi-strip-light.svg" alt="Jianghu overview: 31 playable regions across 23 Song provinces, 0.645 ms p50 tick for 100K active residents plus 6x11 symmetrical combat AI, 64k GPU PBD with 192-body AVBD at 230 FPS in 1080p, and 1,051 Rust tests across 7 crates" width="100%" />
+    <img src="docs/charts/kpi-strip-light.svg" alt="Jianghu overview: 31 playable regions across 23 Song provinces, 0.645 ms p50 tick for 100K active residents plus 6x11 symmetrical combat AI, 64k GPU PBD with Houdini Pyro and RBD VAT 3.0 VFX, and 1,065 Rust tests across 7 crates" width="100%" />
   </picture>
 </p>
 
@@ -25,7 +25,7 @@
   <img src="docs/media/showcase-hero.gif" alt="Jianghu live gameplay reel: Qinghe street and walk-in winehouse cutaway, overland horse highway and bridge, West Lake lantern skiff, Jingdezhen workshop cutaway, and Song Empire Atlas" width="880" />
 </p>
 
-> **Public Mirror:** Active development syncs here from the primary repository. Full `1080p60` live Song combat &amp; `64k` GPU PBD reels, `1080p` exploration reels, high-resolution stills, and proof sheet are published on [**Release `showcase-2026-12-27`**](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-27).
+> **Public Mirror:** Active development syncs here from the primary repository. Full `30 s` `1080p60` 3-Act Ink-Wash &amp; Photoreal combat reels (Houdini 22 Pyro/RBD/Copernicus + `64k` GPU PBD), `1080p` exploration reels, high-resolution stills, and proof sheet are published on [**Release `showcase-2026-12-28`**](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-28).
 
 ---
 
@@ -96,10 +96,10 @@ Real-time Vulkan captures from the native Rust &amp; Bevy client — seamless wa
   </picture>
 </p>
 
-- **Live `64k` GPU PBD, Symmetrical Martial AI &amp; Destruction:** Compute-driven `NeighborGrid3D` granular PBD (`65,536` grains in `1` draw / `0.26 ms` GPU), pure-integer dual-space AVBD melee, `192`-body destructible furniture, `10`-prop RBD-VAT shatterables, `6` sculpted Song weapons × `11` martial schools with human-bounded symmetrical combat AI (`24`-tick reaction delay, attack tokens, `AVX-512` `int8` scoring), Dead Blending, BVH footing, and multi-layer wet OGC cloth running at **`229–230 FPS`** (`1080p60`, both Ink-Wash &amp; Photoreal).
+- **Houdini 22 Pyro/RBD/Copernicus VFX, `64k` GPU PBD &amp; Symmetrical Martial AI:** Compute-driven `NeighborGrid3D` granular PBD (`65,536` grains in `1` draw / `0.26 ms` GPU), 4-element 3D Sparse Pyro 6-way optical-flow flipbooks, Copernicus procedural water-slash/caustics/basalt-POM maps, `11` material-fracture Bullet RBD VAT 3.0 shatterables + `192`-body AVBD furniture (`<= 22.9 MiB` live VFX VRAM), `6` sculpted Song weapons × `11` martial schools with human-bounded symmetrical AI (`24`-tick reaction delay, attack tokens, `AVX-512` `int8` scoring), Dead Blending, BVH footing, and multi-layer wet OGC cloth.
 - **Continent-Scale World, Water &amp; Song Flora:** `31` playable regions across `23` historical provinces backed by real elevation data (`5,530 m`) and 1080 CE demographics (`15.89M` households), populated with habitat-derived 6-species Northern Song trees, GPU curved multi-blade grass, Snell/Fresnel water, Deferred SSR wet stone, fog-free enclosed interiors, and `18` walk-in city cutaways.
-- **Living Door-to-Door Society &amp; 3D Acoustics:** `100,000` active residents (`20M` empire ledger) plus live combat AI simulate in **`0.645 ms` p50** (`0.073 ms` core tick), backed by `16`-shard `BLAKE3` Merkle saves (`102.4k` citizens in `3.14 ms` / `0.49 ms` verify), `6`-room 3D OBVHS raytraced audio with Hadamard FDN reverb, `66` interactive SKUs, precipitation-gated umbrellas, and single-pass analytic SAT obstacle navigation.
-- **Pure Rust &amp; Offline-First:** Deterministic integer simulation (`u64` math &amp; ordered maps), live **Ink-Wash ↔ Photoreal** switching, `3`-slot ping-pong Vulkan capture with `AVX2` frame packing, SIMD &amp; AOT-compiled rule kernels, WCAG 2.2 accessibility controls, and **`1,051`** automated Rust tests across `7` crates with zero cloud dependencies.
+- **Living Door-to-Door Society &amp; 3D Acoustics:** `100,000` active residents (`20M` empire ledger) plus live combat AI simulate in **`0.645 ms` p50** (`77.2 µs` physics audit, `0.000 mm` penetration), backed by `16`-shard `BLAKE3` Merkle saves (`102.4k` citizens in `3.14 ms` / `0.49 ms` verify), `6`-room 3D OBVHS raytraced audio with Hadamard FDN reverb, `66` interactive SKUs, precipitation-gated umbrellas, and single-pass analytic SAT obstacle navigation.
+- **Pure Rust &amp; Offline-First:** Deterministic integer simulation (`u64` math &amp; ordered maps), live **Ink-Wash ↔ Photoreal** switching, `3`-slot ping-pong Vulkan capture with `AVX2` frame packing, SIMD &amp; AOT-compiled rule kernels, WCAG 2.2 accessibility controls, and **`1,065`** automated Rust tests across `7` crates with zero cloud dependencies.
 
 ---
 
@@ -121,8 +121,8 @@ Real-time Vulkan captures from the native Rust &amp; Bevy client — seamless wa
 | :--- | :--- | :--- | :--- | :--- |
 | **World Scale** | **31 seamless 3D regions across 23 provinces** + Song flora &amp; cutaways | Curated hubs | Node maps | Handcrafted zones |
 | **Living Simulation** | **100K active + combat AI in `0.645 ms` p50** · `16`-shard Merkle saves | Scripted crowds | Static NPCs | Scripted patrols |
-| **Combat &amp; GPU VFX** | **`64k` GPU PBD, `192` AVBD, `6×11` symmetrical AI · Ink ↔ Photoreal (`230 FPS`)** | Fixed pipeline | 2D sprites | Stamina melee |
-| **Stack** | **Native Rust + Bevy (`1,051` tests, `7` crates)** · deterministic · offline | Proprietary engine | Mixed | Proprietary engine |
+| **Combat &amp; GPU VFX** | **`64k` GPU PBD, Houdini Pyro/RBD VAT 3.0, `6×11` AI · Ink ↔ Photoreal** | Fixed pipeline | 2D sprites | Stamina melee |
+| **Stack** | **Native Rust + Bevy (`1,065` tests, `7` crates)** · deterministic · offline | Proprietary engine | Mixed | Proprietary engine |
 
 ---
 
@@ -134,7 +134,7 @@ Requires [Rust `1.97.1`](https://rustup.rs/) (`rust/rust-toolchain.toml`), VS C+
 # Launch the interactive Bevy client
 ./tools/bevy_dev.ps1 -Action Play -Release
 
-# Run formatting, Clippy, and all 1,051 Rust tests
+# Run formatting, Clippy, and all 1,065 Rust tests
 ./tools/bevy_dev.ps1 -Action Verify -Release
 ```
 
@@ -149,10 +149,11 @@ Requires [Rust `1.97.1`](https://rustup.rs/) (`rust/rust-toolchain.toml`), VS C+
 
 <br />
 
-![Jianghu 6-panel proof sheet showing Qinghe Long Street, mounted Wuchang Yellow Crane Pagoda approach, West Lake skiff crossing, Jingdezhen workshop cutaway, live Song bridge martial clash with 64k GPU PBD and water-arc VFX, and the 23-province Song Empire Atlas](docs/media/showcase-sheet.jpg)
+![Jianghu 6-panel proof sheet showing Qinghe Long Street, mounted Wuchang Yellow Crane Pagoda approach, West Lake skiff crossing, Jingdezhen workshop cutaway, crimson-robed Rainbow Bridge martial clash with Houdini Copernicus water-slash VFX, and the 23-province Song Empire Atlas](docs/media/showcase-sheet.jpg)
 
-- **Latest ([`showcase-2026-12-27`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-27)):** Synced to `1,051`-test build with live in-world `64k` GPU PBD + `192`-body AVBD + `6×11` symmetrical combat AI (`230 FPS` `1080p60`), `16`-shard `BLAKE3` Merkle saves, `6`-room 3D OBVHS acoustics, uncut `1080p60` combat &amp; exploration reels, stills, refreshed 6-panel proof sheet &amp; checksums
+- **Latest ([`showcase-2026-12-28`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-28)):** Synced to `1,065`-test build with Houdini 22 Sparse Pyro 6-way, Bullet RBD VAT 3.0 (`11` props) &amp; Copernicus VFX (`<= 22.9 MiB` VRAM), dual-style `30 s` 3-Act `1080p60` Ink-Wash &amp; Photoreal combat reels, stills, refreshed 6-panel proof sheet &amp; checksums
 - **Previous Releases:**
+  [`2026-12-27`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-27) ·
   [`2026-12-26`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-26) ·
   [`2026-12-25`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-25) ·
   [`2026-12-24`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-24) ·

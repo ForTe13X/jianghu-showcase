@@ -1282,6 +1282,7 @@ pub struct ActorMaterials {
     pub prop_shadow_mat: Handle<StandardMaterial>,
     pub steel_mat: Handle<StandardMaterial>,
     pub brass_mat: Handle<StandardMaterial>,
+    #[allow(dead_code)]
     pub boss_fire_edge: Handle<StandardMaterial>,
     pub boss_jade_edge: Handle<StandardMaterial>,
     /// Per-boss-archetype `[coat, cloak, sash, trim]` PBR materials (`0=Fortress, 1=Palace, 2=Captain`).
@@ -2353,13 +2354,14 @@ pub fn spawn_actors(
                                 Visibility::Inherited,
                             ))
                             .with_children(|arm| {
-                                let blade_w = if is_boss { 0.16 } else { 0.085 };
-                                let blade_l = if is_boss { 1.16 } else { 0.92 };
+                                let blade_w = if is_boss { 0.042 } else { 0.026 };
+                                let blade_l = if is_boss { 0.96 } else { 0.78 };
+                                let blade_t = if is_boss { 0.012 } else { 0.010 };
                                 arm.spawn((
                                     Mesh3d(cube.clone()),
                                     MeshMaterial3d(steel_mat.clone()),
-                                    Transform::from_xyz(blade_l * 0.6, 0.0, 0.0)
-                                        .with_scale(Vec3::new(blade_l, blade_w, 0.036)),
+                                    Transform::from_xyz(blade_l * 0.55, 0.0, 0.0)
+                                        .with_scale(Vec3::new(blade_l, blade_w, blade_t)),
                                 ));
                             });
                         }
@@ -2401,11 +2403,11 @@ pub fn spawn_actors(
         }
     }
 
-    let knife_mesh = meshes.add(Cuboid::new(0.26, 0.018, 0.036));
-    let knife_trail_mesh = meshes.add(Cuboid::new(0.56, 0.012, 0.022));
+    let knife_mesh = meshes.add(Cuboid::new(0.22, 0.008, 0.018));
+    let knife_trail_mesh = meshes.add(Cuboid::new(0.32, 0.004, 0.008));
     let knife_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.76, 0.88, 0.96, 0.85),
-        emissive: LinearRgba::new(0.95, 1.45, 2.0, 1.0),
+        base_color: Color::srgba(0.68, 0.78, 0.88, 0.24),
+        emissive: LinearRgba::new(0.22, 0.34, 0.48, 1.0),
         alpha_mode: AlphaMode::Blend,
         unlit: true,
         ..default()
@@ -3375,16 +3377,35 @@ pub fn sync_hero_uniform_and_aura(
         actor_res.applied_seasonal_attire = seasonal_key;
         let (coat, cloak, sash, trim, rough) =
             compute_hero_seasonal_palette(u, hero_attire, sim.active_region as u8);
+        let is_feiyu = u == jianghu_core::HeroUniformId::SixDoorsFeiyu;
+        let coat_uv = if is_feiyu {
+            bevy::math::Affine2::from_scale(Vec2::splat(3.5))
+        } else {
+            bevy::math::Affine2::IDENTITY
+        };
+        let accent_uv = if is_feiyu {
+            bevy::math::Affine2::from_scale(Vec2::splat(3.0))
+        } else {
+            bevy::math::Affine2::IDENTITY
+        };
         if let Some(mut m) = mats.get_mut(&actor_res.hero_coat_mat) {
             m.base_color = Color::srgb(coat[0], coat[1], coat[2]);
             m.perceptual_roughness = rough;
+            m.uv_transform = coat_uv;
         }
         if let Some(mut m) = mats.get_mut(&actor_res.hero_cloak_mat) {
             m.base_color = Color::srgb(cloak[0], cloak[1], cloak[2]);
-            m.perceptual_roughness = (rough * 0.94).clamp(0.24, 0.94);
+            m.perceptual_roughness = if is_feiyu {
+                0.72
+            } else {
+                (rough * 0.94).clamp(0.24, 0.94)
+            };
+            m.uv_transform = accent_uv;
         }
         if let Some(mut m) = mats.get_mut(&actor_res.hero_sash_mat) {
             m.base_color = Color::srgb(sash[0], sash[1], sash[2]);
+            m.perceptual_roughness = if is_feiyu { 0.70 } else { 0.60 };
+            m.uv_transform = accent_uv;
         }
         if let Some(mut m) = mats.get_mut(&actor_res.hero_trim_mat) {
             m.base_color = Color::srgb(trim[0], trim[1], trim[2]);
@@ -3844,9 +3865,11 @@ pub fn sync_hero_skinned_animation(
             }
         }
         // M38: Preserve Cycles-baked HM08 human skin albedo, textured eyes, hair cards, jade hairpin &
-        // boots untouched; `sync_hero_feiyu_garment_override` (`PostUpdate`) applies `SixDoorsFeiyu`
-        // brocade & strips baked vertex colors cleanly after `actors::skin::attach`.
-        if let Ok(_mat_h) = mat_q.get_mut(ent) {
+        // boots untouched; skip `HeroRigMatBound` on `SixDoorsFeiyu` so `guoman_style.rs` never
+        // blasts `emissive = LinearRgba(0.62, 0.58, 0.52)` white washout onto Hero's physical PBR!
+        if sim_res.0.hero_build.uniform != jianghu_core::HeroUniformId::SixDoorsFeiyu
+            && let Ok(_mat_h) = mat_q.get_mut(ent)
+        {
             let _ = (&mats, &actor_res);
             commands.entity(ent).insert(HeroRigMatBound);
         }
@@ -3937,26 +3960,48 @@ pub fn sync_hero_skinned_animation(
 #[derive(Component)]
 pub struct HeroFeiyuMeshStripped;
 
+/// Dedicated physical PBR materials for `HeroUniformId::SixDoorsFeiyu` kept strictly separate
+/// from `ActorMaterials::hero_*_mat` so `guoman_style.rs::apply_hero_focal_value_lift` never
+/// injects `emissive = LinearRgba(0.62, 0.58, 0.52)` white self-illumination washout!
+pub(crate) struct FeiyuPbrMaterials {
+    robe: Handle<StandardMaterial>,
+    lapel: Handle<StandardMaterial>,
+    trousers: Handle<StandardMaterial>,
+    boots: Handle<StandardMaterial>,
+}
+
 /// `PostUpdate` override running AFTER `actors::skin::attach` & `sync_hero_skinned_animation`:
-/// - For `HeroUniformId::SixDoorsFeiyu`: replaces `OuterGarment` / `SongJiaolingLapel` / `Cuff_*`
-///   materials (winning cleanly over `MeshMaterial3d<skin::Skin>` + `skin::Source`) with luminous
-///   Song ivory-celadon / gold-threaded `char_song_brocade` PBR AND strips baked dark indigo
-///   `Mesh::ATTRIBUTE_COLOR` once on a cloned mesh (`heroL ~ 72-78` vs stone/tavern `ringL ~ 32-47`).
+/// - For `HeroUniformId::SixDoorsFeiyu`: removes `HeroRigMatBound` from Hero's child meshes and
+///   binds dedicated `FeiyuPbrMaterials` (`emissive: LinearRgba::BLACK`): gilded-ochre brocade
+///   `OuterGarment` (`srgb(0.84, 0.58, 0.22)`), deep Song ink-indigo `SongJiaolingLapel`/`Cuff_*`
+///   (`srgb(0.11, 0.17, 0.28)`), charcoal-indigo `Trousers`/`SongXingteng`/`InnerShirt`
+///   (`srgb(0.13, 0.19, 0.30)`), and dark oiled leather boots (`srgb(0.10, 0.08, 0.07)`), winning
+///   cleanly over `MeshMaterial3d<skin::Skin>` + `skin::Source` and stripping `ATTRIBUTE_COLOR`!
 /// - Whenever dynamic 60 Hz OGC `CharacterGarmentCloth` is active (`combat_physics_v2_enabled`),
-///   hides the duplicate static GLB `SongRiverMantle` mesh so zero sash pokes through!
+///   hides duplicate static GLB `SongRiverMantle` AND upgrades `HeroWeaponVisual` onto the 7
+///   sculpted metallic steel Song weapon GLBs (`models/rbd_vat/weapons/*.glb`)!
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn sync_hero_feiyu_garment_override(
     mut commands: Commands,
     sim_res: Res<crate::SimRes>,
-    actor_res: Option<Res<ActorMaterials>>,
-    mut meshes: Option<ResMut<Assets<Mesh>>>,
+    assets: (
+        Option<ResMut<Assets<Mesh>>>,
+        Option<ResMut<Assets<StandardMaterial>>>,
+        Option<Res<crate::textures::ProceduralTextures>>,
+        Option<Res<AssetServer>>,
+    ),
+    locals: (
+        Local<Option<[Handle<WorldAsset>; 7]>>,
+        Local<Option<FeiyuPbrMaterials>>,
+    ),
     rig_root_q: Query<Entity, With<PlayerSkinnedRig>>,
-    children_q: Query<&Children>,
-    name_q: Query<&Name>,
+    hierarchy: (Query<&Children>, Query<&Name>),
     mut mesh_q: Query<(&mut Mesh3d, Has<HeroFeiyuMeshStripped>)>,
     mut std_mat_q: Query<&mut MeshMaterial3d<StandardMaterial>>,
     skin_mat_q: Query<(), Or<(With<MeshMaterial3d<skin::Skin>>, With<skin::Source>)>>,
+    rig_bound_q: Query<(), With<HeroRigMatBound>>,
     mut vis_q: Query<&mut Visibility>,
+    mut wep_vis_q: Query<(&HeroWeaponVisual, &mut WorldAssetRoot, &mut Transform)>,
 ) {
     let sim = &sim_res.0;
     let is_feiyu = sim.hero_build.uniform == jianghu_core::HeroUniformId::SixDoorsFeiyu;
@@ -3964,10 +4009,122 @@ pub(crate) fn sync_hero_feiyu_garment_override(
     if !is_feiyu && !hide_static_mantle {
         return;
     }
+
+    let (mut meshes, mut std_mats, pbr, asset_server) = assets;
+    let (mut sota_weapons, mut feiyu_mats_slot) = locals;
+    let (children_q, name_q) = hierarchy;
+
+    // Upgrade Hero's 6+1 weapon visuals to crisp forged-steel metallic GLBs (`metallic=0.90, rough=0.22`)!
+    if let Some(server) = asset_server.as_deref() {
+        let handles = sota_weapons.get_or_insert_with(|| {
+            [
+                server.load(GltfAssetLabel::Scene(0).from_asset("models/rbd_vat/weapons/jian.glb")),
+                server
+                    .load(GltfAssetLabel::Scene(0).from_asset("models/rbd_vat/weapons/dadao.glb")),
+                server
+                    .load(GltfAssetLabel::Scene(0).from_asset("models/rbd_vat/weapons/qiang.glb")),
+                server
+                    .load(GltfAssetLabel::Scene(0).from_asset("models/rbd_vat/weapons/tiegon.glb")),
+                server.load(
+                    GltfAssetLabel::Scene(0).from_asset("models/rbd_vat/weapons/tieshan.glb"),
+                ),
+                server.load(
+                    GltfAssetLabel::Scene(0).from_asset("models/rbd_vat/weapons/shuangbi.glb"),
+                ),
+                server.load(
+                    GltfAssetLabel::Scene(0)
+                        .from_asset("models/rbd_vat/weapons/shuangbi_offhand.glb"),
+                ),
+            ]
+        });
+        for (wv, mut wa, mut tf) in &mut wep_vis_q {
+            let idx = if wv.offhand { 6 } else { wv.class as usize };
+            if wa.0 != handles[idx] {
+                wa.0 = handles[idx].clone();
+                tf.scale = Vec3::ONE;
+            }
+        }
+    }
+
+    // Allocate dedicated `FeiyuPbrMaterials` once (`emissive: LinearRgba::BLACK`, full scanned PBR
+    // `char_song_brocade` + `char_worn_leather` triples, completely isolated from `guoman_style.rs`).
+    if is_feiyu
+        && feiyu_mats_slot.is_none()
+        && let Some(mat_assets) = std_mats.as_deref_mut()
+    {
+        let brocade_diff = pbr.as_deref().map(|t| t.char_song_brocade.diffuse.clone());
+        let brocade_norm = pbr.as_deref().map(|t| t.char_song_brocade.normal.clone());
+        let brocade_arm = pbr.as_deref().map(|t| t.char_song_brocade.arm.clone());
+        let leather_diff = pbr.as_deref().map(|t| t.char_worn_leather.diffuse.clone());
+        let leather_norm = pbr.as_deref().map(|t| t.char_worn_leather.normal.clone());
+        let leather_arm = pbr.as_deref().map(|t| t.char_worn_leather.arm.clone());
+
+        let robe = mat_assets.add(StandardMaterial {
+            // Authentic Northern Song matte woven Imperial Scarlet-Crimson *Zhu-Hong Feiyu*
+            // (`朱红锦缎飞鱼服`): `rough=0.74, metallic=0.0, reflectance=0.16` (omitting `arm`
+            // metallic-roughness multiplier so silk stays authentic matte woven damask under
+            // the tavern chandelier — ZERO glossy red vinyl plastic!), keeping full woven
+            // albedo + 3D tangent normal + woven AO!
+            base_color: Color::srgb(0.86, 0.11, 0.09),
+            emissive: LinearRgba::BLACK,
+            base_color_texture: brocade_diff.clone(),
+            normal_map_texture: brocade_norm.clone(),
+            occlusion_texture: brocade_arm.clone(),
+            perceptual_roughness: 0.74,
+            metallic: 0.0,
+            reflectance: 0.16,
+            uv_transform: bevy::math::Affine2::from_scale(Vec2::splat(4.5)),
+            ..default()
+        });
+        let lapel = mat_assets.add(StandardMaterial {
+            // Burnished Imperial Gold brocade collar lapel & cuffs framing the matte crimson robe.
+            base_color: Color::srgb(0.94, 0.74, 0.22),
+            emissive: LinearRgba::BLACK,
+            base_color_texture: brocade_diff.clone(),
+            normal_map_texture: brocade_norm.clone(),
+            metallic_roughness_texture: brocade_arm.clone(),
+            occlusion_texture: brocade_arm.clone(),
+            perceptual_roughness: 0.44,
+            metallic: 0.18,
+            uv_transform: bevy::math::Affine2::from_scale(Vec2::splat(4.0)),
+            ..default()
+        });
+        let trousers = mat_assets.add(StandardMaterial {
+            // Deep Obsidian-Ink matte woven trousers, martial xingteng leg-wraps & inner collar.
+            base_color: Color::srgb(0.08, 0.10, 0.16),
+            emissive: LinearRgba::BLACK,
+            base_color_texture: brocade_diff,
+            normal_map_texture: brocade_norm,
+            occlusion_texture: brocade_arm,
+            perceptual_roughness: 0.80,
+            metallic: 0.0,
+            reflectance: 0.14,
+            uv_transform: bevy::math::Affine2::from_scale(Vec2::splat(3.5)),
+            ..default()
+        });
+        let boots = mat_assets.add(StandardMaterial {
+            base_color: Color::srgb(0.09, 0.07, 0.06),
+            emissive: LinearRgba::BLACK,
+            base_color_texture: leather_diff,
+            normal_map_texture: leather_norm,
+            metallic_roughness_texture: leather_arm.clone(),
+            occlusion_texture: leather_arm,
+            perceptual_roughness: 0.56,
+            metallic: 0.02,
+            ..default()
+        });
+        *feiyu_mats_slot = Some(FeiyuPbrMaterials {
+            robe,
+            lapel,
+            trousers,
+            boots,
+        });
+    }
+
     let Ok(rig_root) = rig_root_q.single() else {
         return;
     };
-    let actor_res = actor_res.as_deref();
+    let feiyu_mats = feiyu_mats_slot.as_ref();
     let mut stack = vec![(rig_root, 0_u8)];
     while let Some((ent, mut role)) = stack.pop() {
         if let Ok(name) = name_q.get(ent) {
@@ -3978,7 +4135,21 @@ pub(crate) fn sync_hero_feiyu_garment_override(
                 role = 2;
             } else if bname.contains("SongRiverMantle") {
                 role = 3;
+            } else if bname.contains("Trousers")
+                || bname.contains("SongXingteng")
+                || bname.contains("InnerShirt")
+                || bname.contains("SongInnerCollar")
+            {
+                role = 4;
+            } else if bname.contains("BootUpper_")
+                || bname.contains("BootSole_")
+                || bname.contains("BootWelt_")
+            {
+                role = 5;
             }
+        }
+        if is_feiyu && rig_bound_q.contains(ent) {
+            commands.entity(ent).remove::<HeroRigMatBound>();
         }
         if role == 3 && hide_static_mantle {
             if let Ok(mut v) = vis_q.get_mut(ent) {
@@ -3987,7 +4158,7 @@ pub(crate) fn sync_hero_feiyu_garment_override(
                 commands.entity(ent).insert(Visibility::Hidden);
             }
         }
-        if is_feiyu && matches!(role, 1 | 2) {
+        if is_feiyu && matches!(role, 1 | 2 | 4 | 5) {
             if let (Ok((mut mesh_h, false)), Some(mesh_assets)) =
                 (mesh_q.get_mut(ent), meshes.as_deref_mut())
             {
@@ -4005,11 +4176,12 @@ pub(crate) fn sync_hero_feiyu_garment_override(
                     commands.entity(ent).insert(HeroFeiyuMeshStripped);
                 }
             }
-            if let Some(ar) = actor_res {
-                let target = if role == 1 {
-                    &ar.hero_coat_mat
-                } else {
-                    &ar.hero_sash_mat
+            if let Some(fm) = feiyu_mats {
+                let target = match role {
+                    1 => &fm.robe,
+                    2 => &fm.lapel,
+                    4 => &fm.trousers,
+                    _ => &fm.boots,
                 };
                 if skin_mat_q.contains(ent) {
                     commands
@@ -4214,7 +4386,13 @@ pub fn sync_hero_activity_bones_and_weapons(
     let sim = &sim_res.0;
     let p = &sim.player;
     let act = p.active_activity;
-    let wc = sim.hero_build.weapon_class;
+    let snap = sim.combat_physics_snapshot();
+    let wc = snap
+        .duelists
+        .iter()
+        .take(snap.active_duelist_count as usize)
+        .find(|d| d.active && d.agent_idx == -1)
+        .map_or(sim.hero_build.weapon_class, |d| d.weapon);
     let mounted = p.mounted_horse_idx.is_some();
     let sleeping = act == ActivityKind::Sleep;
     let use_crown = sim.hero_build.uniform.uses_crest_crown();
@@ -4787,10 +4965,13 @@ pub fn sync_hero_activity_bones_and_weapons(
 
 /// HM08 owns playback. Bind the encounter prop once per loaded hierarchy
 /// and keep its visibility independent of how often this rig is streamed.
+#[allow(clippy::too_many_arguments)]
 pub fn sync_boss_skinned_animations(
     mut commands: Commands,
     sim_res: Res<crate::SimRes>,
     actor_res: Res<ActorMaterials>,
+    asset_server: Option<Res<AssetServer>>,
+    mut sota_dadao: Local<Option<Handle<WorldAsset>>>,
     hierarchy: (Query<&Children>, Query<&Name>),
     socketed_q: Query<(Has<WeaponSocketBound>, Has<BossCrestBound>)>,
     mut boss_q: Query<(Entity, &mut BossSkinnedRig)>,
@@ -4798,6 +4979,15 @@ pub fn sync_boss_skinned_animations(
 ) {
     let (children_q, name_q) = hierarchy;
     let sim = &sim_res.0;
+    let dadao_glb = if let Some(server) = asset_server.as_deref() {
+        sota_dadao
+            .get_or_insert_with(|| {
+                server.load(GltfAssetLabel::Scene(0).from_asset("models/rbd_vat/weapons/dadao.glb"))
+            })
+            .clone()
+    } else {
+        actor_res.weapon_glbs[WeaponClass::Dadao as usize].clone()
+    };
     let gear = |i: usize| {
         let a = &sim.agents;
         let trading = jianghu_world::qinghe::on_market(a.rel_x_mm[i], a.rel_z_mm[i]);
@@ -4886,30 +5076,12 @@ pub fn sync_boss_skinned_animations(
                                             .with_scale(Vec3::new(0.32, 0.16, 0.036)),
                                     ));
                                 } else {
-                                    // Fortress Warlord (`镇山虎`) / Captain: heavy gilded warblade (`大刀`)
-                                    let edge_mat = if style == 0 {
-                                        actor_res.boss_fire_edge.clone()
-                                    } else {
-                                        actor_res.steel_mat.clone()
-                                    };
+                                    // Fortress Warlord (`镇山虎`) / Captain: sculpted metallic Song
+                                    // `dadao.glb` war-saber (`Vec3::ONE` real-world meters, zero
+                                    // giant primitive cuboid occlusion blocks!).
                                     w.spawn((
-                                        Mesh3d(actor_res.weapon_cyl.clone()),
-                                        MeshMaterial3d(actor_res.brass_mat.clone()),
-                                        Transform::from_xyz(0.0, 0.06, 0.0)
-                                            .with_scale(Vec3::new(0.13, 0.055, 0.13)),
-                                    ));
-                                    w.spawn((
-                                        Mesh3d(actor_res.weapon_cube.clone()),
-                                        MeshMaterial3d(actor_res.steel_mat.clone()),
-                                        Transform::from_xyz(0.0, 0.74, 0.0)
-                                            .with_scale(Vec3::new(0.17, 1.36, 0.045)),
-                                    ));
-                                    w.spawn((
-                                        Mesh3d(actor_res.weapon_cube.clone()),
-                                        MeshMaterial3d(edge_mat),
-                                        bevy::light::NotShadowCaster,
-                                        Transform::from_xyz(0.075, 0.78, 0.0)
-                                            .with_scale(Vec3::new(0.055, 1.40, 0.058)),
+                                        WorldAssetRoot(dadao_glb.clone()),
+                                        Transform::IDENTITY,
                                     ));
                                 }
                             });
@@ -5428,11 +5600,12 @@ pub fn sync_npcs_and_projectiles(
     >,
     rig_72j_env: (
         Option<Res<AssetServer>>,
+        Option<Res<crate::zeroclip_runtime::ZeroClipSceneCache>>,
         Query<&Children>,
         Query<(), With<NpcPrimitiveFallbackRoot>>,
     ),
 ) {
-    let (asset_server, children_q, fallback_root_q) = rig_72j_env;
+    let (asset_server, bvh_cache, children_q, fallback_root_q) = rig_72j_env;
     let sim = &sim_res.0;
     if !actor_res.rig_72j_checked
         && let Some(ref server) = asset_server
@@ -5548,7 +5721,13 @@ pub fn sync_npcs_and_projectiles(
             && sim.agents.vel_z_mm[i] == 0
             && sim.life_sim.resident_is_sleeping_on_bed(i);
         if sim.agents.ai_state[i] == AI_DEAD || sim.agents.anim_state[i] == ANIM_DEAD {
-            tf.translation = Vec3::new(nx, ground_y + 0.24, nz);
+            let cleared = dead_blend::resolve_fallen_npc_clear_xz(
+                Vec3::new(nx, ground_y, nz),
+                sm.smoothed_yaw,
+                bvh_cache.as_deref(),
+                &sim.scene,
+            );
+            tf.translation = Vec3::new(cleared.x, ground_y + 0.24, cleared.z);
             tf.rotation = Quat::from_rotation_y(sm.smoothed_yaw) * Quat::from_rotation_x(1.48);
         } else if indoor_hm08_sleeping {
             // Wave-7 (`W4`) + Wave-11 (`P2.1`): Indoor HM08 residents resting on `InnBed`s recline
@@ -5649,7 +5828,14 @@ pub fn sync_npcs_and_projectiles(
     for (fb, mut ftf, mut fvis) in &mut foodbox_q {
         let i = fb.idx;
         let active_prop = resolve_agent_carried_prop(sim, i);
-        let show = active_prop != jianghu_sim::CarriedPropKind::None && active_prop == fb.kind;
+        let dropped_in_combat = sim.combat_physics_v2_enabled
+            && i < sim.agents.tier0_count
+            && (sim.agents.ai_state[i] == jianghu_sim::AI_FLEE
+                || sim.agents.ai_state[i] == AI_DEAD
+                || sim.agents.agent_is_indoors(i));
+        let show = !dropped_in_combat
+            && active_prop != jianghu_sim::CarriedPropKind::None
+            && active_prop == fb.kind;
         *fvis = if show {
             Visibility::Inherited
         } else {
@@ -5725,7 +5911,10 @@ pub fn sync_npcs_and_projectiles(
     }
     for (halo, mut vis) in &mut npc_stun_q {
         let i = halo.idx;
-        *vis = if sim.agents.ai_state[i] != AI_DEAD && sim.agents.stun_ticks[i] > 0 {
+        *vis = if sim.agents.ai_state[i] != AI_DEAD
+            && sim.agents.stun_ticks[i] > 0
+            && !sim.combat_physics_snapshot().enabled
+        {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -5754,14 +5943,14 @@ pub fn sync_npcs_and_projectiles(
                     .spawn((
                         ProjectileVisual,
                         Mesh3d(actor_res.knife_mesh.clone()),
-                        MeshMaterial3d(actor_res.knife_mat.clone()),
+                        MeshMaterial3d(actor_res.steel_mat.clone()),
                         Transform::from_translation(pos).with_rotation(rot),
                     ))
                     .with_children(|c| {
                         c.spawn((
                             Mesh3d(actor_res.knife_trail_mesh.clone()),
                             MeshMaterial3d(actor_res.knife_mat.clone()),
-                            Transform::from_xyz(-0.38, 0.0, 0.0),
+                            Transform::from_xyz(-0.24, 0.0, 0.0),
                         ));
                     })
                     .id(),
@@ -6718,6 +6907,13 @@ pub fn sync_m85_biomech_v11_and_hand_props(
             .ok()
             .and_then(|(_, hand)| hand)
             .filter(|hand| bound(hand.0));
+        // Hide loose hand props (e.g. `LacquerWineGourd`) on indoor tavern witnesses or fleeing
+        // bystanders during active Layer-A combat so startled witnesses never have gourds hover
+        // detached off their open hands (`sota_vfx_10/15.png`), preserving peaceful tours 100%!
+        let drop_witness_prop = sim.combat_physics_v2_enabled
+            && rig.sim_idx < sim.agents.tier0_count
+            && (sim.agents.ai_state[rig.sim_idx] == jianghu_sim::AI_FLEE
+                || sim.agents.agent_is_indoors(rig.sim_idx));
         // Live residents own their carried item. Streamed festival extras
         // have no simulation goal and use the authored regional fallback.
         let desired = if merchant == Some(rig.sim_idx)
@@ -6728,6 +6924,7 @@ pub fn sync_m85_biomech_v11_and_hand_props(
                 .is_some_and(|a| a.is_boss)
             || !alive
             || attacking
+            || drop_witness_prop
         {
             None
         } else if let Some(r) = resident {
@@ -7341,13 +7538,13 @@ pub fn compute_hero_seasonal_palette(
     region_id: u8,
 ) -> ([f32; 3], [f32; 3], [f32; 3], [f32; 3], f32) {
     let (coat, cloak, sash, trim) = if uniform == jianghu_core::HeroUniformId::SixDoorsFeiyu {
-        // Ceremonial Imperial Six Doors ivory-celadon & gold-threaded Song brocade (`六扇门白鹤飞鱼服`)
-        // for crisp figure-ground contrast (`heroL ~ 72-78` vs Qinghe stone/tavern `ringL ~ 32-47`).
+        // Authentic Northern Song Imperial Vermilion-Crimson *Zhu-Hong Feiyu* (`朱红锦缎飞鱼服`)
+        // with burnished Imperial Gold lapel/trim and deep Obsidian-Ink lower attire.
         (
-            [0.92, 0.94, 0.86],
-            [0.95, 0.91, 0.78],
-            [0.86, 0.72, 0.34],
-            [0.94, 0.82, 0.46],
+            [0.86, 0.11, 0.09],
+            [0.78, 0.09, 0.09],
+            [0.92, 0.72, 0.22],
+            [0.92, 0.72, 0.22],
         )
     } else {
         uniform.palette()

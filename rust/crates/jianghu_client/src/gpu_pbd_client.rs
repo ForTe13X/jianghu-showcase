@@ -81,6 +81,11 @@ const DEFAULT_PLATE_RADIUS_M: f32 = 3.00;
 /// PCI Vendor ID for AMD GPUs (used by `LWR-14` Windows Vulkan LLPC guardrail).
 pub const PCI_VENDOR_AMD: u32 = 0x1002;
 
+/// Consume the impulses emitted on this update, including the first frame
+/// after enabling the effect. The producer is optional in headless clients.
+#[derive(SystemSet, Hash, Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ApplyGrainImpulses;
+
 /// Active grain count for a given [`GpuPbdTier`].
 #[inline]
 pub const fn gpu_pbd_grain_count(tier: GpuPbdTier) -> u32 {
@@ -421,6 +426,7 @@ struct ExtractedGpuPbdClientState {
     grain_count: u32,
     sim_active: bool,
     render_active: bool,
+    world_anchor: Vec4,
     params: GpuPbdSimUniform,
     particles_a: AssetId<ShaderBuffer>,
     particles_b: AssetId<ShaderBuffer>,
@@ -445,6 +451,7 @@ struct GpuPbdClientRenderResources {
     render_format: TextureFormat,
     render_msaa_samples: u32,
     uniform_buf: UniformBuffer<GpuPbdSimUniform>,
+    anchor_buf: UniformBuffer<Vec4>,
     clear_bg: Option<BindGroup>,
     insert_a_bg: Option<BindGroup>,
     insert_b_bg: Option<BindGroup>,
@@ -468,7 +475,7 @@ impl GpuPbdClientRenderResources {
             vertex: VertexState {
                 shader: render_shader.clone(),
                 entry_point: Some("vertex".into()),
-                shader_defs: Vec::new(),
+                shader_defs: vec!["COMBAT_GRAINS".into()],
                 buffers: Vec::new(),
                 constants: Vec::new(),
             },
@@ -497,7 +504,7 @@ impl GpuPbdClientRenderResources {
             fragment: Some(FragmentState {
                 shader: render_shader,
                 entry_point: Some("fragment".into()),
-                shader_defs: Vec::new(),
+                shader_defs: vec!["COMBAT_GRAINS".into()],
                 targets: vec![Some(ColorTargetState {
                     format: color_format,
                     blend: None,
@@ -562,6 +569,11 @@ impl GpuPbdClientRenderResources {
                         binding_types::storage_buffer_read_only_sized(false, None)
                             .visibility(ShaderStages::VERTEX),
                     ),
+                    (
+                        3,
+                        binding_types::uniform_buffer::<Vec4>(false)
+                            .visibility(ShaderStages::VERTEX),
+                    ),
                 ),
             ),
         );
@@ -607,6 +619,7 @@ impl GpuPbdClientRenderResources {
             render_format: color_format,
             render_msaa_samples: msaa_samples,
             uniform_buf: UniformBuffer::from(extracted.params),
+            anchor_buf: UniformBuffer::from(extracted.world_anchor),
             clear_bg: None,
             insert_a_bg: None,
             insert_b_bg: None,
@@ -615,6 +628,27 @@ impl GpuPbdClientRenderResources {
             render_bg: None,
             dispatched_this_frame: false,
         }
+    }
+}
+
+/// A small step should leave the grains on the ground, even if the player's
+/// feet move. Re-anchor on changing floors or leaving the central area.
+fn grain_anchor(previous: Vec3, desired: Vec3, radius: f32, explicit: bool) -> Vec3 {
+    if explicit
+        || (previous.y - desired.y).abs() > 0.12
+        || previous.xz().distance_squared(desired.xz()) > (radius * 0.60).powi(2)
+    {
+        desired
+    } else {
+        previous
+    }
+}
+
+impl GpuPbdClientWorldState {
+    fn clear_impulses(&mut self) {
+        self.wake_strength = 0.;
+        self.shock_strength = 0.;
+        self.pulse_energy = 0.;
     }
 }
 
@@ -653,6 +687,7 @@ fn sync_gpu_pbd_client_world(
     if effective_tier == GpuPbdTier::Off {
         if state.allocated.is_some() {
             state.allocated = None;
+            state.clear_impulses();
         }
         state.sim_active = false;
         state.render_active = false;
@@ -675,33 +710,26 @@ fn sync_gpu_pbd_client_world(
     let plate_radius = if plate_visible {
         override_cfg.plate_radius_m.clamp(0.8, 6.0)
     } else {
-        DEFAULT_PLATE_RADIUS_M
+        state
+            .allocated
+            .as_ref()
+            .map_or(DEFAULT_PLATE_RADIUS_M, |a| a.plate_radius_m)
     };
     let desired_center = override_cfg.plate_center.unwrap_or_else(|| {
-        let floor_y = m(sim
-            .scene
-            .terrain_height_at(
-                sim.player.x_mm,
-                sim.player.z_mm,
-                sim.player.elevation_mm + 1_200,
-            )
-            .0);
+        let floor_y = crate::vfx::field_floor(sim, sim.player.x_mm, sim.player.z_mm);
         Vec3::new(m(sim.player.x_mm), floor_y + 0.02, m(sim.player.z_mm))
     });
 
-    // Lazily allocate `ShaderBuffer`s strictly on opt-in tier transition (or large plate relocation)
-    let need_alloc = match state.allocated.as_ref() {
-        None => true,
-        Some(alloc) => {
-            alloc.tier != effective_tier
-                || (override_cfg.plate_center.is_some()
-                    && alloc.plate_center.distance_squared(desired_center) > 4.0)
-        }
-    };
+    // Physics lives in plate-local metres. A stage cut only updates the
+    // vertex offset. Keep both particle buffers and the spatial grid.
+    let need_alloc = state
+        .allocated
+        .as_ref()
+        .is_none_or(|alloc| alloc.tier != effective_tier || alloc.plate_radius_m != plate_radius);
 
     if need_alloc {
         let grain_count = gpu_pbd_grain_count(effective_tier);
-        let init_bytes = build_initial_gpu_grains_bytes(grain_count, desired_center, plate_radius);
+        let init_bytes = build_initial_gpu_grains_bytes(grain_count, Vec3::ZERO, plate_radius);
         let mut buf_a = ShaderBuffer::new(init_bytes.clone(), RenderAssetUsages::RENDER_WORLD);
         buf_a.label = "jianghu_gpu_pbd_particles_a".into();
         let mut buf_b = ShaderBuffer::new(init_bytes, RenderAssetUsages::RENDER_WORLD);
@@ -732,6 +760,21 @@ fn sync_gpu_pbd_client_world(
             render_shader: asset_server.load("shaders/pbd_grain_render.wesl"),
         });
         state.last_tick = sim.tick;
+        state.clear_impulses();
+    } else if let Some(alloc) = state.allocated.as_mut() {
+        let previous = alloc.plate_center;
+        let anchor = grain_anchor(
+            previous,
+            desired_center,
+            plate_radius,
+            override_cfg.plate_center.is_some(),
+        );
+        alloc.plate_center = anchor;
+        if previous.distance_squared(anchor) > plate_radius * plate_radius
+            || (previous.y - anchor.y).abs() > 0.5
+        {
+            state.clear_impulses();
+        }
     }
 
     let Some((alloc_grains, alloc_center, alloc_radius)) = state
@@ -795,14 +838,14 @@ fn sync_gpu_pbd_client_world(
     let mode_transition_active = ((sim_time % 7.5) < 1.2) as u8 as f32;
 
     let mut params =
-        GpuPbdSimUniform::for_plate(alloc_grains, alloc_center, alloc_radius, style, sun_dir);
+        GpuPbdSimUniform::for_plate(alloc_grains, Vec3::ZERO, alloc_radius, style, sun_dir);
     params.chladni_cfg = Vec4::new(mode_transition_active, mode_m, mode_n, freq_hz);
     params.time_and_style.x = sim_time;
     params.time_and_style.y = (1.0 / 120.0_f32).min(0.012);
     params.time_and_style.z = state.pulse_energy;
-    params.wake_origin_str = state.wake_origin.extend(state.wake_strength);
+    params.wake_origin_str = (state.wake_origin - alloc_center).extend(state.wake_strength);
     params.wake_dir_rad = state.wake_dir.extend(state.wake_radius.max(0.65));
-    params.pyro_origin_str = state.shock_origin.extend(state.shock_strength);
+    params.pyro_origin_str = (state.shock_origin - alloc_center).extend(state.shock_strength);
 
     let excited = state.wake_strength > 0.02
         || state.shock_strength > 0.02
@@ -843,6 +886,7 @@ fn extract_gpu_pbd_client_state(
         grain_count: alloc.grain_count,
         sim_active: main_state.sim_active,
         render_active: main_state.render_active,
+        world_anchor: alloc.plate_center.extend(0.),
         params: main_state.params,
         particles_a: alloc.particles_a.id(),
         particles_b: alloc.particles_b.id(),
@@ -919,6 +963,8 @@ fn prepare_gpu_pbd_client_resources(
             }
             res.uniform_buf.set(extracted.params);
             res.uniform_buf.write_buffer(&render_device, &render_queue);
+            res.anchor_buf.set(extracted.world_anchor);
+            res.anchor_buf.write_buffer(&render_device, &render_queue);
         }
         None => {
             let mut res = GpuPbdClientRenderResources::init(
@@ -928,6 +974,7 @@ fn prepare_gpu_pbd_client_resources(
                 msaa_samples,
             );
             res.uniform_buf.write_buffer(&render_device, &render_queue);
+            res.anchor_buf.write_buffer(&render_device, &render_queue);
             commands.insert_resource(res);
         }
     }
@@ -957,6 +1004,7 @@ fn prepare_gpu_pbd_client_bind_groups(
         Some(buf_counts),
         Some(buf_indices),
         Some(u_binding),
+        Some(anchor_binding),
         Some(view_binding),
     ) = (
         gpu_buffers.get(extracted.particles_a),
@@ -964,6 +1012,7 @@ fn prepare_gpu_pbd_client_bind_groups(
         gpu_buffers.get(extracted.cell_counts),
         gpu_buffers.get(extracted.cell_indices),
         res.uniform_buf.binding(),
+        res.anchor_buf.binding(),
         view_uniforms.uniforms.binding(),
     )
     else {
@@ -1024,6 +1073,7 @@ fn prepare_gpu_pbd_client_bind_groups(
             (0, view_binding),
             (1, u_binding),
             (2, buf_a.buffer.as_entire_binding()),
+            (3, anchor_binding),
         )),
     );
     res.clear_bg = Some(clear_bg);
@@ -1199,7 +1249,9 @@ impl Plugin for GpuPbdClientPlugin {
             .insert_resource(guard_flags.clone())
             .add_systems(
                 Update,
-                sync_gpu_pbd_client_world.after(crate::vfx::drain_and_spawn_vfx),
+                sync_gpu_pbd_client_world
+                    .in_set(ApplyGrainImpulses)
+                    .after(crate::vfx::drain_and_spawn_vfx),
             );
 
         if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
@@ -1231,6 +1283,94 @@ impl Plugin for GpuPbdClientPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grain_anchor_stays_for_a_step_and_follows_room_changes() {
+        let origin = Vec3::new(7., 0.02, -3.);
+        let step = origin + Vec3::X;
+        let stairs = origin + Vec3::Y * 0.17;
+        let across = origin + Vec3::Z * 2.0;
+        assert_eq!(grain_anchor(origin, step, 3., false), origin);
+        assert_eq!(grain_anchor(origin, step, 3., true), step);
+        assert_eq!(grain_anchor(origin, stairs, 3., false), stairs);
+        assert_eq!(grain_anchor(origin, across, 3., false), across);
+    }
+
+    #[test]
+    fn grain_relocation_reuses_buffers_and_localizes_only_current_impulses() {
+        use bevy::app::TaskPoolPlugin;
+        let sim =
+            jianghu_sim::SimWorld::new(42, 256, 32, &jianghu_core::ContentRegistry::default());
+        let before = sim.state_hash();
+        let mut app = App::new();
+        app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()))
+            .init_asset::<Shader>()
+            .insert_resource(SimRes(sim))
+            .add_plugins(GpuPbdClientPlugin);
+        let start = Vec3::new(2., 1., -3.);
+        let end = Vec3::new(22., -5., 24.);
+        app.insert_resource(GpuPbdClientOverride {
+            forced_tier: Some(GpuPbdTier::Low64k),
+            plate_center: Some(start),
+            plate_radius_m: 2.,
+        });
+        app.world_mut()
+            .resource_mut::<GpuPbdClientPulseQueue>()
+            .wakes
+            .push(GpuPbdWakeImpulse {
+                origin: start + Vec3::Y,
+                dir: Vec3::X,
+                strength: 1.5,
+                radius_m: 1.25,
+            });
+        app.update();
+        let state = app.world().resource::<GpuPbdClientWorldState>();
+        assert_eq!(state.params.wake_origin_str, Vec4::new(0., 1., 0., 1.5));
+        let id = state.allocated.as_ref().unwrap().particles_a.id();
+        app.world_mut()
+            .resource_mut::<GpuPbdClientOverride>()
+            .plate_center = Some(end);
+        app.world_mut()
+            .resource_mut::<GpuPbdClientPulseQueue>()
+            .shockwaves
+            .push(GpuPbdShockwaveImpulse {
+                origin: end + Vec3::X,
+                strength: 1.25,
+            });
+        app.update();
+        let state = app.world().resource::<GpuPbdClientWorldState>();
+        let alloc = state.allocated.as_ref().unwrap();
+        assert_eq!(alloc.particles_a.id(), id);
+        assert_eq!(alloc.plate_center, end);
+        assert_eq!(state.params.wake_origin_str.w, 0.);
+        assert_eq!(state.params.pyro_origin_str, Vec4::new(1., 0., 0., 1.25));
+        assert_eq!(state.params.plate_center_rad.truncate(), Vec3::ZERO);
+        app.world_mut()
+            .resource_mut::<GpuPbdClientOverride>()
+            .plate_radius_m = 0.;
+        app.update();
+        let state = app.world().resource::<GpuPbdClientWorldState>();
+        assert!(!state.render_active && !state.sim_active);
+        assert_eq!(state.allocated.as_ref().unwrap().particles_a.id(), id);
+        app.world_mut()
+            .resource_mut::<GpuPbdClientOverride>()
+            .plate_radius_m = 3.;
+        app.update();
+        let state = app.world().resource::<GpuPbdClientWorldState>();
+        assert_eq!(state.allocated.as_ref().unwrap().plate_radius_m, 3.);
+        assert_ne!(state.allocated.as_ref().unwrap().particles_a.id(), id);
+        app.world_mut()
+            .resource_mut::<GpuPbdClientOverride>()
+            .forced_tier = Some(GpuPbdTier::Off);
+        app.update();
+        assert!(
+            app.world()
+                .resource::<GpuPbdClientWorldState>()
+                .allocated
+                .is_none()
+        );
+        assert_eq!(app.world().resource::<SimRes>().0.state_hash(), before);
+    }
 
     #[test]
     fn u4_gpu_pbd_off_tier_allocates_zero_vram_and_low64k_fits_budget() {

@@ -23,6 +23,8 @@
 //!    `hm08_surface_flow.json` / `citizen_72j_surface_flow.json` (`< 0.08 ms` CPU, `0` crease stalls)
 //!    rendered in **1 single batched `AlphaMode::Mask(0.5)` Mode 5 draw call**.
 
+mod ground_fire;
+
 use std::{
     f32::consts::{PI, TAU},
     fs,
@@ -511,25 +513,26 @@ impl DebrisShardArchetype {
 
     #[inline]
     pub const fn baked_albedo_tint(self) -> [f32; 3] {
+        // Dark weathered Northern Song walnut, aged clay, celadon & bluestone (`0.42-0.50x`, zero pastel Lego!)
         match self {
-            Self::Ceramic => [0.34, 0.28, 0.24],
-            Self::LacquerPlank => [0.28, 0.24, 0.22],
-            Self::WoodDowel => [0.28, 0.25, 0.22],
-            Self::Limestone => [0.06, 0.068, 0.078],
-            Self::Bronze => [0.44, 0.40, 0.34],
-            Self::Bamboo => [0.34, 0.36, 0.30],
+            Self::Ceramic => [0.16, 0.13, 0.11],
+            Self::LacquerPlank => [0.14, 0.10, 0.08],
+            Self::WoodDowel => [0.13, 0.11, 0.09],
+            Self::Limestone => [0.045, 0.052, 0.060],
+            Self::Bronze => [0.22, 0.19, 0.14],
+            Self::Bamboo => [0.15, 0.17, 0.12],
         }
     }
 
     #[inline]
     pub const fn linear_albedo(self) -> [f32; 4] {
         match self {
-            Self::Ceramic => [0.22, 0.11, 0.05, 1.0],
-            Self::LacquerPlank => [0.19, 0.07, 0.04, 1.0],
-            Self::WoodDowel => [0.20, 0.12, 0.065, 1.0],
-            Self::Limestone => [0.09, 0.096, 0.108, 1.0],
-            Self::Bronze => [0.42, 0.30, 0.12, 1.0],
-            Self::Bamboo => [0.16, 0.24, 0.12, 1.0],
+            Self::Ceramic => [0.11, 0.065, 0.035, 1.0],
+            Self::LacquerPlank => [0.10, 0.042, 0.024, 1.0],
+            Self::WoodDowel => [0.10, 0.065, 0.038, 1.0],
+            Self::Limestone => [0.055, 0.060, 0.068, 1.0],
+            Self::Bronze => [0.21, 0.15, 0.065, 1.0],
+            Self::Bamboo => [0.085, 0.125, 0.062, 1.0],
         }
     }
 }
@@ -980,9 +983,17 @@ fn build_wpo_crescent_mesh(
         for iv in 0..=v_segs {
             let v = iv as f32 / v_segs as f32;
             let r = r0 + (r1 - r0) * v;
-            let arch_y = (v * PI * 0.82).sin() * 0.22 * taper + (u - 0.5) * 0.12;
-            positions.push([ca * r, arch_y, sa * r]);
-            normals.push([0.0, 1.0, 0.0]);
+            // Sweeping 3D wave trough rising into an upward-curling breaking crest lip along `v -> 1.0`
+            let curl_lip = ((v - 0.52).max(0.0) / 0.48).powf(1.6) * 0.24 * taper;
+            let arch_y = (v * PI * 0.88).sin() * 0.26 * taper + curl_lip + (u - 0.5) * 0.16;
+            let r_hook = r - ((v - 0.78).max(0.0) / 0.22).powf(1.5) * 0.08 * taper;
+            positions.push([ca * r_hook, arch_y, sa * r_hook]);
+            let tilt_r = (v * 0.65 - 0.15) * taper;
+            normals.push(
+                Vec3::new(-ca * tilt_r, 1.0, -sa * tilt_r)
+                    .normalize_or(Vec3::Y)
+                    .to_array(),
+            );
             uvs.push([u, v]);
         }
     }
@@ -1140,22 +1151,45 @@ struct RbdVatArchetype {
 }
 
 fn rbd_vat_weathering_tint(kind: DestructiblePropKind) -> Vec4 {
+    // Rich dark Northern Song walnut, aged stoneware, iron-bronze & bluestone (`0.42-0.50x`, zero pastel blocks!)
     match kind {
         DestructiblePropKind::WineJar | DestructiblePropKind::WineVat => {
-            Vec4::new(0.46, 0.34, 0.28, 0.32)
+            Vec4::new(0.22, 0.16, 0.12, 0.44)
         }
         DestructiblePropKind::TeaTable
         | DestructiblePropKind::BanquetTable
-        | DestructiblePropKind::DoorLeaf => Vec4::new(0.42, 0.32, 0.28, 0.42),
+        | DestructiblePropKind::DoorLeaf => Vec4::new(0.19, 0.13, 0.10, 0.56),
         DestructiblePropKind::WoodBench | DestructiblePropKind::InkScreen => {
-            Vec4::new(0.38, 0.32, 0.26, 0.62)
+            Vec4::new(0.17, 0.13, 0.10, 0.72)
         }
-        DestructiblePropKind::BambooClump => Vec4::new(0.36, 0.42, 0.28, 0.56),
+        DestructiblePropKind::BambooClump => Vec4::new(0.16, 0.20, 0.12, 0.66),
         DestructiblePropKind::BronzeBrazier | DestructiblePropKind::BronzeBellStand => {
-            Vec4::new(0.46, 0.38, 0.26, 0.38)
+            Vec4::new(0.24, 0.19, 0.12, 0.48)
         }
-        DestructiblePropKind::StoneGuardianLion => Vec4::new(0.032, 0.036, 0.042, 0.88),
+        DestructiblePropKind::StoneGuardianLion => Vec4::new(0.025, 0.028, 0.034, 0.90),
     }
+}
+
+fn build_procedural_debris_grain() -> Image {
+    let size = 128u32;
+    let mut data = vec![0u8; (size * size * 4) as usize];
+    for y in 0..size {
+        let v = (y as f32 + 0.5) / size as f32;
+        for x in 0..size {
+            let u = (x as f32 + 0.5) / size as f32;
+            let fiber = tile_fbm(u, (v * 3.0).rem_euclid(1.0), 8, 5107);
+            let ring = (v * 14.0 * TAU + fiber * 3.2).sin() * 0.5 + 0.5;
+            let grit = tile_noise(u, v, 32, 6211);
+            let tone =
+                (0.58 + 0.28 * fiber + 0.14 * ring * 0.7 + (grit - 0.5) * 0.18).clamp(0.25, 1.0);
+            let idx = ((y * size + x) * 4) as usize;
+            data[idx] = (tone * 242.0) as u8;
+            data[idx + 1] = (tone * 232.0) as u8;
+            data[idx + 2] = (tone * 218.0) as u8;
+            data[idx + 3] = 255;
+        }
+    }
+    make_rgba8_image(size, size, data, true, ImageAddressMode::Repeat)
 }
 
 fn build_procedural_rbd_vat_archetype(
@@ -1516,6 +1550,7 @@ struct ClientXpbdDebrisSolver {
     vz: Vec<f32>,
     floor_y: Vec<f32>,
     radius: Vec<f32>,
+    scale: Vec<f32>,
     rot: Vec<Quat>,
     omega: Vec<Vec3>,
     archetype: Vec<u8>,
@@ -1523,6 +1558,7 @@ struct ClientXpbdDebrisSolver {
     awake: Vec<u8>,
     awake_ticks: Vec<u16>,
     age_ticks: Vec<u16>,
+    max_age_ticks: Vec<u16>,
     hash_gen: Vec<u32>,
     hash_len: Vec<u8>,
     hash_entries: Vec<u16>,
@@ -1550,6 +1586,7 @@ impl ClientXpbdDebrisSolver {
             vz: vec![0.0; count],
             floor_y: vec![0.0; count],
             radius,
+            scale: vec![1.0; count],
             rot: vec![Quat::IDENTITY; count],
             omega: vec![Vec3::ZERO; count],
             archetype,
@@ -1557,6 +1594,7 @@ impl ClientXpbdDebrisSolver {
             awake: vec![0; count],
             awake_ticks: vec![0; count],
             age_ticks: vec![0; count],
+            max_age_ticks: vec![360; count],
             hash_gen: vec![0; HASH_TABLE_SIZE],
             hash_len: vec![0; HASH_TABLE_SIZE],
             hash_entries: vec![0; HASH_TABLE_SIZE * HASH_BUCKET_CAP],
@@ -1566,6 +1604,7 @@ impl ClientXpbdDebrisSolver {
         }
     }
 
+    #[cfg(test)]
     fn emit_burst(
         &mut self,
         origin: Vec3,
@@ -1575,10 +1614,35 @@ impl ClientXpbdDebrisSolver {
         shard_count: usize,
         seed_base: u32,
     ) {
+        self.emit_burst_scaled(
+            origin,
+            dir,
+            ground_y,
+            arch,
+            shard_count,
+            seed_base,
+            1.0,
+            360,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn emit_burst_scaled(
+        &mut self,
+        origin: Vec3,
+        dir: Vec3,
+        ground_y: f32,
+        arch: DebrisShardArchetype,
+        shard_count: usize,
+        seed_base: u32,
+        shard_scale: f32,
+        max_age_ticks: u16,
+    ) {
         let fwd = dir.normalize_or(Vec3::X);
         let mut spawned = 0usize;
         let arch_u8 = arch as u8;
         let n = self.count;
+        let clamped_scale = shard_scale.clamp(0.32, 1.0);
         for step in 0..n {
             if spawned >= shard_count {
                 break;
@@ -1590,15 +1654,16 @@ impl ClientXpbdDebrisSolver {
             let s = seed_base.wrapping_add(spawned as u32 * 389 + idx as u32 * 17);
             let ang = hash_f01(s) * TAU;
             let rad_off = 0.06 + hash_f01(s ^ 0x55AA) * 0.28;
-            let spd = 1.2 + hash_f01(s ^ 0x9931) * 2.4;
-            let r = self.radius[idx];
+            let spd = (1.1 + hash_f01(s ^ 0x9931) * 2.1) * (0.65 + 0.35 * clamped_scale);
+            let r = self.radius[idx] * clamped_scale;
             self.px[idx] = origin.x + ang.cos() * rad_off;
-            self.py[idx] = (origin.y + 0.14 + hash_f01(s ^ 0x1122) * 0.42).max(ground_y + r);
+            self.py[idx] = (origin.y + 0.14 + hash_f01(s ^ 0x1122) * 0.36).max(ground_y + r);
             self.pz[idx] = origin.z + ang.sin() * rad_off;
             self.vx[idx] = fwd.x * (spd * 0.65) + ang.cos() * (spd * 0.72);
-            self.vy[idx] = 0.85 + hash_f01(s ^ 0x4488) * 1.45;
+            self.vy[idx] = 0.75 + hash_f01(s ^ 0x4488) * 1.25;
             self.vz[idx] = fwd.z * (spd * 0.65) + ang.sin() * (spd * 0.72);
             self.floor_y[idx] = ground_y;
+            self.scale[idx] = clamped_scale;
             self.rot[idx] = Quat::from_euler(
                 EulerRot::YXZ,
                 hash_f01(s ^ 0x7711) * TAU,
@@ -1614,9 +1679,26 @@ impl ClientXpbdDebrisSolver {
             self.awake[idx] = 1;
             self.awake_ticks[idx] = 0;
             self.age_ticks[idx] = 0;
+            self.max_age_ticks[idx] = max_age_ticks.max(60);
             spawned += 1;
             self.cursor = (idx + 1) % n;
         }
+    }
+
+    fn tick_settled_expiration(&mut self) -> bool {
+        let mut any_expired = false;
+        for i in 0..self.count {
+            if self.visible[i] == 0 || self.awake[i] != 0 {
+                continue;
+            }
+            self.age_ticks[i] = self.age_ticks[i].saturating_add(1);
+            if self.age_ticks[i] > self.max_age_ticks[i] {
+                self.visible[i] = 0;
+                self.py[i] = -200.0;
+                any_expired = true;
+            }
+        }
+        any_expired
     }
 
     fn has_awake(&self) -> bool {
@@ -1714,7 +1796,7 @@ impl ClientXpbdDebrisSolver {
                 continue;
             }
             self.age_ticks[i] = self.age_ticks[i].saturating_add(1);
-            if self.age_ticks[i] > 540 {
+            if self.age_ticks[i] > self.max_age_ticks[i] {
                 self.visible[i] = 0;
                 self.awake[i] = 0;
                 self.py[i] = -200.0;
@@ -1943,11 +2025,15 @@ fn build_batched_debris_mesh(
     }
     let positions = vec![[0.0_f32, -200.0, 0.0]; total_verts];
     let normals = vec![[0.0_f32, 1.0, 0.0]; total_verts];
+    let mut uvs = Vec::with_capacity(total_verts);
     let mut colors = Vec::with_capacity(total_verts);
     let mut indices = Vec::with_capacity(total_indices);
     let mut v_off = 0u32;
     for &arch in &solver.archetype {
         let tpl = &templates[arch as usize];
+        for v in &tpl.verts {
+            uvs.push([v.x * 5.0 + 0.5, v.z * 5.0 + v.y * 3.0 + 0.5]);
+        }
         colors.extend_from_slice(&tpl.colors);
         for &idx in &tpl.indices {
             indices.push(v_off + idx);
@@ -1960,6 +2046,7 @@ fn build_batched_debris_mesh(
     );
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
     mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
     mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
     mesh.insert_indices(Indices::U32(indices));
     mesh
@@ -1969,6 +2056,8 @@ fn update_batched_debris_mesh(
     mesh: &mut Mesh,
     solver: &ClientXpbdDebrisSolver,
     templates: &[ShardTemplate; DEBRIS_ARCHETYPE_COUNT],
+    cam_pos: Vec3,
+    min_cam_dist_m: f32,
 ) {
     let total_verts: usize = solver
         .archetype
@@ -1977,18 +2066,21 @@ fn update_batched_debris_mesh(
         .sum();
     let mut pos_buf = Vec::with_capacity(total_verts);
     let mut nrm_buf = Vec::with_capacity(total_verts);
+    let min_cam_sq = min_cam_dist_m * min_cam_dist_m;
     for i in 0..solver.count {
         let tpl = &templates[solver.archetype[i] as usize];
-        if solver.visible[i] == 0 {
+        let p = Vec3::new(solver.px[i], solver.py[i], solver.pz[i]);
+        let too_close = min_cam_sq > 0.0 && p.distance_squared(cam_pos) < min_cam_sq;
+        if solver.visible[i] == 0 || too_close {
             for _ in 0..tpl.verts.len() {
                 pos_buf.push([0.0_f32, -200.0, 0.0]);
                 nrm_buf.push([0.0_f32, 1.0, 0.0]);
             }
         } else {
-            let p = Vec3::new(solver.px[i], solver.py[i], solver.pz[i]);
             let q = solver.rot[i];
+            let sc = solver.scale[i];
             for (&v, &n) in tpl.verts.iter().zip(tpl.normals.iter()) {
-                pos_buf.push((p + q * v).to_array());
+                pos_buf.push((p + q * (v * sc)).to_array());
                 nrm_buf.push((q * n).to_array());
             }
         }
@@ -2389,6 +2481,7 @@ struct SotaPyro6WayBurst {
     end_scale: f32,
     rise_m_s: f32,
     frame_count: f32,
+    is_indoors: bool,
     mat_handle: Handle<WuxiaPyro6WayMaterial>,
 }
 
@@ -2405,6 +2498,8 @@ struct SotaPooledFlashLight {
 struct SotaSpawnedRbdVat {
     break_tick: u64,
     frame_count: u32,
+    origin: Vec3,
+    is_indoors: bool,
     mat_handle: Handle<RbdVatMaterial>,
 }
 
@@ -2438,6 +2533,8 @@ struct SotaVfxState {
     debris_templates: [ShardTemplate; DEBRIS_ARCHETYPE_COUNT],
     debris_solver: ClientXpbdDebrisSolver,
     debris_mesh: Handle<Mesh>,
+    debris_mat: Handle<StandardMaterial>,
+    debris_tex_upgraded: bool,
     debris_needs_upload: bool,
     hm08_flow: SurfaceFlowGraph,
     citizen72_flow: SurfaceFlowGraph,
@@ -2471,12 +2568,14 @@ struct SotaSyncParams<'w, 's> {
     commands: Commands<'w, 's>,
     sim_res: Res<'w, SimRes>,
     art_style: Option<Res<'w, ActiveArtStyle>>,
+    textures: Option<Res<'w, crate::textures::ProceduralTextures>>,
     bridge: ResMut<'w, SotaVfxBridge>,
     pbd_pulses: Option<ResMut<'w, GpuPbdClientPulseQueue>>,
     state: ResMut<'w, SotaVfxState>,
     telemetry: ResMut<'w, SotaVfxTelemetry>,
     meshes: ResMut<'w, Assets<Mesh>>,
     buffers: ResMut<'w, Assets<ShaderBuffer>>,
+    std_mats: ResMut<'w, Assets<StandardMaterial>>,
     wpo_mats: ResMut<'w, Assets<WuxiaMaskedWpoMaterial>>,
     pyro_mats: ResMut<'w, Assets<WuxiaPyro6WayMaterial>>,
     pom_mats: ResMut<'w, Assets<WuxiaPomDecalMaterial>>,
@@ -2549,6 +2648,7 @@ fn setup_sota_vfx(
         ImageAddressMode::Repeat,
         build_procedural_fire_noise,
     );
+    commands.insert_resource(ground_fire::FireNoise(fire_noise_tex.clone()));
     let fissure_h_tex = load_or(
         "pbr/vfx/fissure_pom_height.png",
         ImageAddressMode::ClampToEdge,
@@ -2658,15 +2758,17 @@ fn setup_sota_vfx(
     let debris_templates = load_shard_templates(&assets_root);
     let debris_solver = ClientXpbdDebrisSolver::new(LIVE_DEBRIS_SHARD_COUNT);
     let debris_mesh = meshes.add(build_batched_debris_mesh(&debris_solver, &debris_templates));
+    let debris_grain_tex = images.add(build_procedural_debris_grain());
     let debris_mat = std_mats.add(StandardMaterial {
         base_color: Color::WHITE,
-        perceptual_roughness: 0.72,
+        base_color_texture: Some(debris_grain_tex),
+        perceptual_roughness: 0.84,
         metallic: 0.04,
         ..default()
     });
     commands.spawn((
         Mesh3d(debris_mesh.clone()),
-        MeshMaterial3d(debris_mat),
+        MeshMaterial3d(debris_mat.clone()),
         NotShadowCaster,
         Transform::IDENTITY,
         Visibility::Visible,
@@ -2751,8 +2853,8 @@ fn setup_sota_vfx(
     telemetry.rbd_vat_archetypes_loaded = rbd_vat_archetypes_loaded;
 
     commands.insert_resource(SotaVfxState {
-        crescent_mesh: meshes.add(build_wpo_crescent_mesh(0.32, 1.38, 2.55, 28, 6)),
-        ring_mesh: meshes.add(build_wpo_ring_mesh(0.58, 1.12, 36, 5)),
+        crescent_mesh: meshes.add(build_wpo_crescent_mesh(0.42, 1.48, 2.85, 44, 10)),
+        ring_mesh: meshes.add(build_wpo_ring_mesh(0.58, 1.15, 48, 8)),
         billboard_mesh: meshes.add(build_billboard_grid_mesh(6)),
         water_flow_tex,
         water_caustics_tex,
@@ -2769,6 +2871,8 @@ fn setup_sota_vfx(
         debris_templates,
         debris_solver,
         debris_mesh,
+        debris_mat,
+        debris_tex_upgraded: false,
         debris_needs_upload: false,
         hm08_flow,
         citizen72_flow,
@@ -2884,6 +2988,8 @@ fn spawn_6way_volume(
     state: &SotaVfxState,
     kind: Elemental6WayKind,
     is_guoman: bool,
+    is_indoors: bool,
+    cam_pos: Vec3,
     origin: Vec3,
     start_scale: f32,
     end_scale: f32,
@@ -2891,37 +2997,47 @@ fn spawn_6way_volume(
     spawn_time_s: f32,
     lifetime_s: f32,
 ) {
+    // Indoors: never spawn a 6-way smoke/mist billboard close enough to trigger `NEAR_CAMERA_OCCLUSION`!
+    if is_indoors && origin.distance(cam_pos) < 2.85 {
+        return;
+    }
     let atlas = &state.pyro_atlases[kind as usize];
-    let start_scale = start_scale.clamp(0.24, 0.60);
-    let max_end_scale = match kind {
-        Elemental6WayKind::Pyro | Elemental6WayKind::FrostVapor => 1.25,
-        Elemental6WayKind::InkDust | Elemental6WayKind::WaterMist => 0.92,
+    let max_start = if is_indoors { 0.44 } else { 0.60 };
+    let start_scale = start_scale.clamp(0.24, max_start);
+    let max_end_scale = if is_indoors {
+        0.85
+    } else {
+        match kind {
+            Elemental6WayKind::Pyro | Elemental6WayKind::FrostVapor => 1.18,
+            Elemental6WayKind::InkDust => 0.85,
+            Elemental6WayKind::WaterMist => 0.90,
+        }
     };
-    let end_scale = end_scale.clamp(start_scale.max(0.42), max_end_scale);
-    let (smoke_tint, emissive_cfg, temp_pow) = match kind {
+    let end_scale = end_scale.clamp(start_scale.max(0.40), max_end_scale);
+    let (mut smoke_tint, emissive_cfg, temp_pow) = match kind {
         Elemental6WayKind::Pyro => (
             if is_guoman {
-                Vec4::new(0.14, 0.11, 0.095, 0.56)
+                Vec4::new(0.12, 0.10, 0.09, 0.42)
             } else {
-                Vec4::new(0.12, 0.10, 0.09, 0.52)
+                Vec4::new(0.11, 0.095, 0.088, 0.38)
             },
-            Vec4::new(1.38, 0.96, 0.52, 1.85),
-            1.10,
+            Vec4::new(1.22, 0.86, 0.50, 1.30),
+            1.15,
         ),
         Elemental6WayKind::InkDust => (
             if is_guoman {
-                Vec4::new(0.08, 0.09, 0.11, 0.54)
+                Vec4::new(0.08, 0.09, 0.11, 0.28)
             } else {
-                Vec4::new(0.18, 0.16, 0.13, 0.50)
+                Vec4::new(0.18, 0.16, 0.13, 0.26)
             },
             Vec4::new(0.0, 0.0, 0.0, 0.0),
             1.20,
         ),
         Elemental6WayKind::WaterMist => (
             if is_guoman {
-                Vec4::new(0.10, 0.34, 0.44, 0.42)
+                Vec4::new(0.10, 0.34, 0.44, 0.32)
             } else {
-                Vec4::new(0.14, 0.32, 0.40, 0.38)
+                Vec4::new(0.14, 0.32, 0.40, 0.30)
             },
             Vec4::new(0.10, 0.42, 0.56, 0.12),
             1.25,
@@ -2936,6 +3052,12 @@ fn spawn_6way_volume(
             1.20,
         ),
     };
+    // Cap indoor 6-way smoke opacity strictly `<= 0.22` (`0.20` guoman / `0.22` photoreal) so tavern
+    // calligraphy scrolls & red lacquer pillars stay razor-sharp!
+    if is_indoors {
+        let cap = if is_guoman { 0.20 } else { 0.22 };
+        smoke_tint.w = smoke_tint.w.min(cap);
+    }
     let mat_handle = pyro_mats.add(WuxiaPyro6WayMaterial {
         pyro: WuxiaPyro6WayParams {
             anim: Vec4::new(0.0, atlas.grid, atlas.flow_strength, spawn_time_s),
@@ -2965,6 +3087,7 @@ fn spawn_6way_volume(
             end_scale,
             rise_m_s,
             frame_count: atlas.frame_count,
+            is_indoors,
             mat_handle,
         },
     ));
@@ -2978,12 +3101,25 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
         .art_style
         .as_deref()
         .is_some_and(|s| s.style == ArtStyleOption::GuomanHuijuan);
+    let is_indoors = sim.player.is_indoors;
     let cam_pos = p
         .cam_q
         .iter()
         .next()
         .map(|gt| gt.translation())
         .unwrap_or(Vec3::new(0.0, 12.0, 14.0));
+
+    // Upgrade XPBD debris material once `ProceduralTextures::aged_wood` is ready (real wood PBR grain!)
+    if !p.state.debris_tex_upgraded
+        && let Some(tex) = p.textures.as_deref()
+        && let Some(mut mat) = p.std_mats.get_mut(&p.state.debris_mat)
+    {
+        mat.base_color_texture = Some(tex.aged_wood.diffuse.clone());
+        mat.normal_map_texture = Some(tex.aged_wood.normal.clone());
+        mat.metallic_roughness_texture = Some(tex.aged_wood.arm.clone());
+        mat.perceptual_roughness = 0.88;
+        p.state.debris_tex_upgraded = true;
+    }
 
     // 1. Drain `vfx.rs` requests -> Masked WPO ribbons/rings + 4-atlas 6-way volumes + POM craters
     let requests: Vec<SotaVfxRequest> = p.bridge.pending_requests.drain(..).collect();
@@ -3016,6 +3152,7 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                 };
                 let is_whirl = req.kind == SimVfxKind::WhirlwindVortex;
                 let slash_scale = scaled_r.clamp(0.78, 1.55);
+                // Primary curling `@HKRealTimeVFX` deep indigo-jade water wave crest
                 spawn_masked_wpo(
                     &mut p.commands,
                     &mut p.wpo_mats,
@@ -3025,9 +3162,9 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                     WuxiaMaskedWpoParams {
                         core_hdr: core,
                         rim_color: rim,
-                        wpo_params: Vec4::new(7.4, 7.8, 0.11, sim_time),
-                        mask_params: Vec4::new(0.5, 0.0, 0.16, 2.4),
-                        water_cfg: Vec4::new(0.58, 3.2, 0.72, 0.78),
+                        wpo_params: Vec4::new(8.6, 8.8, 0.20, sim_time),
+                        mask_params: Vec4::new(0.5, 0.0, 0.12, 2.8),
+                        water_cfg: Vec4::new(0.72, 3.4, 0.85, 0.92),
                     },
                     Transform::from_translation(req.pos + Vec3::Y * 0.95)
                         .with_rotation(Quat::from_rotation_y(req.yaw_rad))
@@ -3035,12 +3172,39 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                     SotaTransientBehavior::WaterSlashSweep {
                         origin: req.pos + Vec3::Y * 0.95,
                         yaw: req.yaw_rad,
-                        tilt: if is_whirl { 0.18 } else { 0.28 },
-                        spin_rad_s: if is_whirl { 8.5 } else { 4.2 },
+                        tilt: if is_whirl { 0.18 } else { 0.30 },
+                        spin_rad_s: if is_whirl { 8.5 } else { 4.4 },
                         base_scale: slash_scale,
                     },
                     sim_time,
                     if is_whirl { 0.42 } else { 0.32 },
+                );
+                // Secondary offset lacy ink-water spray wake ribbon trailing behind primary wave
+                spawn_masked_wpo(
+                    &mut p.commands,
+                    &mut p.wpo_mats,
+                    &p.state,
+                    p.state.crescent_mesh.clone(),
+                    false,
+                    WuxiaMaskedWpoParams {
+                        core_hdr: Vec4::new(core.x * 0.72, core.y * 0.86, core.z * 0.95, 1.0),
+                        rim_color: Vec4::new(0.008, 0.012, 0.018, 0.26),
+                        wpo_params: Vec4::new(10.4, 10.2, 0.24, sim_time + 0.07),
+                        mask_params: Vec4::new(0.5, 0.0, 0.26, 3.4),
+                        water_cfg: Vec4::new(0.85, 3.6, 0.92, 0.96),
+                    },
+                    Transform::from_translation(req.pos + Vec3::Y * 1.04)
+                        .with_rotation(Quat::from_rotation_y(req.yaw_rad - 0.26))
+                        .with_scale(Vec3::splat(slash_scale * 1.12)),
+                    SotaTransientBehavior::WaterSlashSweep {
+                        origin: req.pos + Vec3::Y * 1.04,
+                        yaw: req.yaw_rad - 0.26,
+                        tilt: if is_whirl { -0.14 } else { -0.16 },
+                        spin_rad_s: if is_whirl { 7.4 } else { 3.8 },
+                        base_scale: slash_scale * 1.12,
+                    },
+                    sim_time,
+                    if is_whirl { 0.36 } else { 0.28 },
                 );
                 if is_whirl {
                     spawn_6way_volume(
@@ -3049,6 +3213,8 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                         &p.state,
                         Elemental6WayKind::WaterMist,
                         is_guoman,
+                        is_indoors,
+                        cam_pos,
                         req.pos + Vec3::Y * 0.46,
                         0.34,
                         slash_scale.clamp(0.62, 0.78),
@@ -3104,6 +3270,8 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                     &p.state,
                     Elemental6WayKind::Pyro,
                     is_guoman,
+                    is_indoors,
+                    cam_pos,
                     req.pos + Vec3::Y * 0.85,
                     0.68,
                     scaled_r.clamp(1.15, 1.95),
@@ -3119,9 +3287,9 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                     true,
                     WuxiaMaskedWpoParams {
                         core_hdr: if is_guoman {
-                            Vec4::new(1.78, 0.48, 0.10, 1.0)
+                            Vec4::new(1.38, 0.52, 0.18, 0.92)
                         } else {
-                            Vec4::new(1.62, 0.56, 0.14, 1.0)
+                            Vec4::new(1.32, 0.56, 0.22, 0.92)
                         },
                         rim_color: Vec4::new(0.03, 0.015, 0.012, 0.18),
                         wpo_params: Vec4::new(8.2, 9.0, 0.09, sim_time),
@@ -3146,11 +3314,11 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                     PomDecalRecord {
                         world_pos: [req.pos.x, req.pos.y, req.pos.z],
                         yaw: req.yaw_rad,
-                        radius_m: req.radius_m.clamp(0.95, 1.65),
+                        radius_m: req.radius_m.clamp(0.75, 1.38),
                         age_sec: 0.0,
                         kind: 1, // Fire Scorch POM crater
-                        intensity: 0.96,
-                        glow_color: [1.95, 0.56, 0.12, 1.0],
+                        intensity: 0.84,
+                        glow_color: [1.28, 0.44, 0.15, 0.82],
                     },
                 );
                 trigger_pooled_flash(
@@ -3179,6 +3347,8 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                     &p.state,
                     Elemental6WayKind::FrostVapor,
                     is_guoman,
+                    is_indoors,
+                    cam_pos,
                     req.pos + dir * 1.1 + Vec3::Y * 0.65,
                     0.48,
                     scaled_r.clamp(0.90, 1.45),
@@ -3211,6 +3381,8 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                     &p.state,
                     Elemental6WayKind::InkDust,
                     is_guoman,
+                    is_indoors,
+                    cam_pos,
                     req.pos + Vec3::Y * 0.55,
                     0.42,
                     scaled_r.clamp(0.85, 1.15),
@@ -3224,7 +3396,11 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                     PomDecalRecord {
                         world_pos: [req.pos.x, req.pos.y, req.pos.z],
                         yaw: req.yaw_rad,
-                        radius_m: req.radius_m.clamp(1.2, 2.3),
+                        radius_m: if is_indoors {
+                            req.radius_m.clamp(0.75, 1.18)
+                        } else {
+                            req.radius_m.clamp(1.15, 2.05)
+                        },
                         age_sec: 0.0,
                         kind: 0, // Lightning POM Fissure
                         intensity: 1.0,
@@ -3338,7 +3514,11 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                     PomDecalRecord {
                         world_pos: [req.pos.x, req.pos.y, req.pos.z],
                         yaw: req.yaw_rad,
-                        radius_m: req.radius_m.clamp(0.85, 1.45),
+                        radius_m: if is_indoors {
+                            req.radius_m.clamp(0.68, 1.10)
+                        } else {
+                            req.radius_m.clamp(0.85, 1.45)
+                        },
                         age_sec: 0.0,
                         kind: 0,
                         intensity: 0.88,
@@ -3363,6 +3543,8 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                     &p.state,
                     Elemental6WayKind::FrostVapor,
                     is_guoman,
+                    is_indoors,
+                    cam_pos,
                     req.pos + Vec3::Y * 0.65,
                     0.38,
                     scaled_r.clamp(0.75, 1.10),
@@ -3491,6 +3673,11 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                     );
                 }
                 CombatVfxEventKind::WaterSlashRibbon => {
+                    let core = if is_guoman {
+                        Vec4::new(0.12, 0.72, 0.90, 1.0)
+                    } else {
+                        Vec4::new(0.20, 0.84, 0.96, 1.0)
+                    };
                     spawn_masked_wpo(
                         &mut p.commands,
                         &mut p.wpo_mats,
@@ -3498,15 +3685,11 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                         p.state.crescent_mesh.clone(),
                         false,
                         WuxiaMaskedWpoParams {
-                            core_hdr: if is_guoman {
-                                Vec4::new(0.14, 0.76, 0.92, 1.0)
-                            } else {
-                                Vec4::new(0.24, 0.88, 0.96, 1.0)
-                            },
-                            rim_color: Vec4::new(0.012, 0.018, 0.024, 0.20),
-                            wpo_params: Vec4::new(7.4, 7.6, 0.12, sim_time),
-                            mask_params: Vec4::new(0.5, 0.0, 0.05, 2.2),
-                            water_cfg: Vec4::new(0.65, 3.2, 0.76, 0.82),
+                            core_hdr: core,
+                            rim_color: Vec4::new(0.010, 0.016, 0.022, 0.22),
+                            wpo_params: Vec4::new(8.6, 8.8, 0.21, sim_time),
+                            mask_params: Vec4::new(0.5, 0.0, 0.10, 2.8),
+                            water_cfg: Vec4::new(0.78, 3.4, 0.88, 0.94),
                         },
                         Transform::from_translation(pos)
                             .with_rotation(Quat::from_rotation_y(yaw))
@@ -3514,12 +3697,38 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                         SotaTransientBehavior::WaterSlashSweep {
                             origin: pos,
                             yaw,
-                            tilt: 0.24,
-                            spin_rad_s: 4.5,
+                            tilt: 0.26,
+                            spin_rad_s: 4.6,
                             base_scale: radius,
                         },
                         sim_time,
                         0.38,
+                    );
+                    spawn_masked_wpo(
+                        &mut p.commands,
+                        &mut p.wpo_mats,
+                        &p.state,
+                        p.state.crescent_mesh.clone(),
+                        false,
+                        WuxiaMaskedWpoParams {
+                            core_hdr: Vec4::new(core.x * 0.72, core.y * 0.86, core.z * 0.96, 1.0),
+                            rim_color: Vec4::new(0.008, 0.012, 0.018, 0.26),
+                            wpo_params: Vec4::new(10.6, 10.2, 0.24, sim_time + 0.06),
+                            mask_params: Vec4::new(0.5, 0.0, 0.24, 3.4),
+                            water_cfg: Vec4::new(0.86, 3.6, 0.92, 0.96),
+                        },
+                        Transform::from_translation(pos + Vec3::Y * 0.08)
+                            .with_rotation(Quat::from_rotation_y(yaw - 0.24))
+                            .with_scale(Vec3::splat(radius * 1.12)),
+                        SotaTransientBehavior::WaterSlashSweep {
+                            origin: pos + Vec3::Y * 0.08,
+                            yaw: yaw - 0.24,
+                            tilt: -0.15,
+                            spin_rad_s: 4.0,
+                            base_scale: radius * 1.12,
+                        },
+                        sim_time,
+                        0.32,
                     );
                     spawn_masked_wpo(
                         &mut p.commands,
@@ -3621,6 +3830,8 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                         &p.state,
                         Elemental6WayKind::Pyro,
                         is_guoman,
+                        is_indoors,
+                        cam_pos,
                         pos + Vec3::Y * 0.75,
                         0.90,
                         radius.clamp(1.6, 2.8),
@@ -3634,11 +3845,11 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                         PomDecalRecord {
                             world_pos: [pos.x, ground_y, pos.z],
                             yaw,
-                            radius_m: radius.clamp(0.95, 1.65),
+                            radius_m: radius.clamp(0.75, 1.38),
                             age_sec: 0.0,
                             kind: 1,
-                            intensity: 0.96,
-                            glow_color: [1.95, 0.55, 0.12, 1.0],
+                            intensity: 0.84,
+                            glow_color: [1.28, 0.44, 0.15, 0.82],
                         },
                     );
                     trigger_pooled_flash(
@@ -3669,7 +3880,11 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                         PomDecalRecord {
                             world_pos: [pos.x, ground_y, pos.z],
                             yaw,
-                            radius_m: radius.clamp(1.0, 2.0),
+                            radius_m: if is_indoors {
+                                radius.clamp(0.75, 1.18)
+                            } else {
+                                radius.clamp(1.0, 1.90)
+                            },
                             age_sec: 0.0,
                             kind: 0,
                             intensity: 0.98,
@@ -3686,6 +3901,8 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                         &p.state,
                         Elemental6WayKind::FrostVapor,
                         is_guoman,
+                        is_indoors,
+                        cam_pos,
                         pos + Vec3::Y * 0.55,
                         0.75,
                         radius.clamp(1.2, 2.2),
@@ -3730,14 +3947,30 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                 | CombatVfxEventKind::PropShatterStone
                 | CombatVfxEventKind::PropShatterMetal
                 | CombatVfxEventKind::PropShatterBamboo => {
+                    // Indoors: keep banquet/tea dish tables intact visually so static bowls never hover!
+                    if is_indoors
+                        && matches!(
+                            ev.prop_kind,
+                            DestructiblePropKind::BanquetTable | DestructiblePropKind::TeaTable
+                        )
+                    {
+                        continue;
+                    }
                     let arch = DebrisShardArchetype::from_destructible_kind(ev.prop_kind);
-                    p.state.debris_solver.emit_burst(
+                    let (shard_cnt, shard_sc, shard_life) = if is_indoors {
+                        (6usize, 0.48_f32, 150u16)
+                    } else {
+                        (14usize, 0.78_f32, 320u16)
+                    };
+                    p.state.debris_solver.emit_burst_scaled(
                         pos,
                         dir,
                         ground_y,
                         arch,
-                        18,
+                        shard_cnt,
                         (ev.tick as u32).wrapping_mul(131),
+                        shard_sc,
+                        shard_life,
                     );
                     p.state.debris_needs_upload = true;
                     spawn_6way_volume(
@@ -3746,6 +3979,8 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                         &p.state,
                         Elemental6WayKind::InkDust,
                         is_guoman,
+                        is_indoors,
+                        cam_pos,
                         pos + Vec3::Y * 0.42,
                         0.38,
                         0.96,
@@ -3799,17 +4034,35 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
         }
 
         // Spawn Pivot+Quat RBD VAT 3.0 shatter entities for Wave `U2` `SimDestructibleBreakEvent`s
+        let max_vat_live = if is_indoors {
+            1usize
+        } else {
+            MAX_ACTIVE_RBD_VAT_ENTITIES.min(3)
+        };
         for brk in sim.destructible_break_events() {
             if prev_tick.is_some_and(|prev| brk.tick <= prev)
                 || p.state.spawned_vat_prop_ids.contains_key(&brk.prop_id)
             {
                 continue;
             }
-            if p.state.spawned_vat_prop_ids.len() >= MAX_ACTIVE_RBD_VAT_ENTITIES {
+            // Indoors: restrict RBD VAT shatters to wine jars, wooden stools/benches, screens & doors
+            // (never shatter banquet/tea dish tables so static food bowls never float over broken legs!).
+            if is_indoors
+                && matches!(
+                    brk.kind,
+                    DestructiblePropKind::BanquetTable | DestructiblePropKind::TeaTable
+                )
+            {
+                continue;
+            }
+            if p.state.spawned_vat_prop_ids.len() >= max_vat_live {
+                continue;
+            }
+            let pos = Vec3::new(m(brk.pos_mm[0]), m(brk.pos_mm[1]), m(brk.pos_mm[2]));
+            if pos.distance(cam_pos) < 2.85 {
                 continue;
             }
             let arch = &p.state.rbd_archetypes[destructible_kind_index(brk.kind)];
-            let pos = Vec3::new(m(brk.pos_mm[0]), m(brk.pos_mm[1]), m(brk.pos_mm[2]));
             let dir = Vec3::new(
                 brk.shatter_dir_q16[0] as f32 / 65_536.0,
                 brk.shatter_dir_q16[1] as f32 / 65_536.0,
@@ -3826,7 +4079,7 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                         sim_time,
                     ),
                     exterior_pbr: rbd_vat_weathering_tint(brk.kind),
-                    interior_pbr: Vec4::new(0.24, 0.14, 0.08, 0.86),
+                    interior_pbr: Vec4::new(0.11, 0.068, 0.042, 0.90),
                     cfg: Vec4::new(
                         arch.tex_width as f32,
                         0.0,
@@ -3845,16 +4098,21 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                 vat_pos_tex: arch.pos_tex.clone(),
                 vat_rot_tex: arch.rot_tex.clone(),
             });
+            let vat_scale = if is_indoors { 0.58 } else { 0.74 };
             let ent = p
                 .commands
                 .spawn((
                     Mesh3d(arch.mesh.clone()),
                     MeshMaterial3d(mat_handle.clone()),
-                    Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(yaw)),
+                    Transform::from_translation(pos)
+                        .with_rotation(Quat::from_rotation_y(yaw))
+                        .with_scale(Vec3::splat(vat_scale)),
                     Visibility::Visible,
                     SotaSpawnedRbdVat {
                         break_tick: brk.tick,
                         frame_count: arch.frame_count,
+                        origin: pos,
+                        is_indoors,
                         mat_handle,
                     },
                 ))
@@ -3865,13 +4123,20 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                 .scene
                 .terrain_height_at(brk.pos_mm[0], brk.pos_mm[2], brk.pos_mm[1] + 1_200)
                 .0);
-            p.state.debris_solver.emit_burst(
+            let (shard_cnt, shard_sc, shard_life) = if is_indoors {
+                (6usize, 0.48_f32, 150u16)
+            } else {
+                (14usize, 0.78_f32, 320u16)
+            };
+            p.state.debris_solver.emit_burst_scaled(
                 pos,
                 dir,
                 ground_y,
                 DebrisShardArchetype::from_destructible_kind(brk.kind),
-                20,
+                shard_cnt,
                 (brk.tick as u32).wrapping_add(u32::from(brk.prop_id) * 53),
+                shard_sc,
+                shard_life,
             );
             p.state.debris_needs_upload = true;
         }
@@ -3884,7 +4149,7 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
         }
         let (kind, glow) = match dec.kind {
             DecalKind::ThunderSeal => (0u32, [0.42, 0.88, 2.15, 1.0]),
-            DecalKind::ScorchMark => (1u32, [1.95, 0.56, 0.12, 1.0]),
+            DecalKind::ScorchMark => (1u32, [1.28, 0.44, 0.15, 0.82]),
             DecalKind::WineSpill => (3u32, [0.18, 0.06, 0.01, 0.85]),
             DecalKind::FrostCrust => (4u32, [0.28, 0.68, 1.18, 0.90]),
             DecalKind::InkSlash | DecalKind::SnareWeb | DecalKind::WoodDust => {
@@ -3898,7 +4163,11 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
             PomDecalRecord {
                 world_pos: [m(dec.x_mm), m(dec.y_mm), m(dec.z_mm)],
                 yaw,
-                radius_m: m(dec.radius_mm).clamp(0.45, 2.0),
+                radius_m: if is_indoors {
+                    m(dec.radius_mm).clamp(0.42, 1.18)
+                } else {
+                    m(dec.radius_mm).clamp(0.45, 1.90)
+                },
                 age_sec: 0.0,
                 kind,
                 intensity: 0.94,
@@ -3915,7 +4184,7 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
             let (kind, glow) = match pool.kind {
                 jianghu_sim::SubstancePoolKind::FireSea
                 | jianghu_sim::SubstancePoolKind::CharcoalEmbers => {
-                    (1u32, [1.92, 0.54, 0.12, 0.95])
+                    (1u32, [1.22, 0.42, 0.14, 0.78])
                 }
                 jianghu_sim::SubstancePoolKind::IceSheet => (4u32, [0.28, 0.70, 1.22, 0.88]),
                 jianghu_sim::SubstancePoolKind::ElectrifiedWater => {
@@ -3933,10 +4202,14 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                 PomDecalRecord {
                     world_pos: [m(pool.x_mm), m(pool.y_mm.max(0)), m(pool.z_mm)],
                     yaw: (pool.id as f32) * 1.17,
-                    radius_m: m(pool.radius_mm).clamp(0.75, 1.65),
+                    radius_m: if is_indoors {
+                        m(pool.radius_mm).clamp(0.58, 1.12)
+                    } else {
+                        m(pool.radius_mm).clamp(0.65, 1.30)
+                    },
                     age_sec: 0.0,
                     kind,
-                    intensity: 0.88,
+                    intensity: 0.82,
                     glow_color: glow,
                 },
             );
@@ -3955,23 +4228,31 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                 .resize(sim.debris.len(), false);
         }
         let mut emitted = 0usize;
+        let max_emit = if is_indoors { 4usize } else { 14usize };
+        let (shard_sc, shard_life) = if is_indoors {
+            (0.48_f32, 150u16)
+        } else {
+            (0.76_f32, 300u16)
+        };
         for (i, d) in sim.debris.iter().enumerate() {
             let was_active = p.state.last_sim_debris_active[i];
             p.state.last_sim_debris_active[i] = d.active;
-            if d.active && !was_active && emitted < 24 {
+            if d.active && !was_active && emitted < max_emit {
                 let ground_y = m(sim
                     .scene
                     .terrain_height_at(d.x_mm, d.z_mm, d.y_mm + 1_200)
                     .0);
                 let origin = Vec3::new(m(d.x_mm), m(d.y_mm), m(d.z_mm));
                 let vel = Vec3::new(m(d.vx_mm), m(d.vy_mm), m(d.vz_mm));
-                p.state.debris_solver.emit_burst(
+                p.state.debris_solver.emit_burst_scaled(
                     origin,
                     vel,
                     ground_y,
                     DebrisShardArchetype::from_prop_material(d.material),
-                    2,
+                    if is_indoors { 1 } else { 2 },
                     (sim.tick as u32).wrapping_add(i as u32 * 37),
+                    shard_sc,
+                    shard_life,
                 );
                 p.state.debris_needs_upload = true;
                 emitted += 1;
@@ -4091,14 +4372,24 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
             burst.start_scale + (burst.end_scale - burst.start_scale) * (1.0 - (1.0 - u).powi(2));
         tf.translation = burst.origin + Vec3::Y * (age * burst.rise_m_s);
         tf.look_at(cam_pos, Vec3::Y);
-        tf.scale = Vec3::splat(s);
         let cam_dist = tf.translation.distance(cam_pos);
-        let near_cam_fade = ((2.25 - cam_dist) / 1.15).clamp(0.0, 1.0);
+        let indoor_now = burst.is_indoors || is_indoors;
+        let near_cam_fade = if indoor_now {
+            // Indoors: smoothly dissolve `cam_dist < 3.0 m` all the way to `0.0` (zero `NEAR_CAMERA_OCCLUSION`!)
+            ((3.00 - cam_dist) / 0.75).clamp(0.0, 1.0)
+        } else {
+            ((2.25 - cam_dist) / 1.15).clamp(0.0, 1.0) * 0.85
+        };
+        tf.scale = if indoor_now && cam_dist <= 2.35 {
+            Vec3::ZERO
+        } else {
+            Vec3::splat(s)
+        };
         let age_fade = ((u - 0.66) / 0.34).clamp(0.0, 1.0);
         if let Some(mut mat) = p.pyro_mats.get_mut(&burst.mat_handle) {
             mat.pyro.anim.x = (u * (burst.frame_count - 1.0)).clamp(0.0, burst.frame_count - 1.0);
             mat.pyro.anim.w = sim_time;
-            mat.pyro.volume_cfg.z = age_fade.max(near_cam_fade * 0.85);
+            mat.pyro.volume_cfg.z = age_fade.max(near_cam_fade);
             let (l0p, l0c, l0r) = active_lights[0];
             let (l1p, l1c, l1r) = active_lights[1];
             mat.pyro.local_light_0_pos = l0p.extend(l0r);
@@ -4115,11 +4406,18 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
         }
     }
 
-    // 6. Advance RBD VAT 3.0 playback strictly on `sim.tick`
+    // 6. Advance RBD VAT 3.0 playback strictly on `sim.tick` (tight indoor cap + near-camera cull!)
     let mut rbd_vat_active = 0u32;
     for (ent, vat) in &p.vat_q {
         let elapsed_ticks = sim.tick.saturating_sub(vat.break_tick);
-        if elapsed_ticks > u64::from(vat.frame_count) + 300 {
+        let indoor_vat = vat.is_indoors || is_indoors;
+        let max_hold = if indoor_vat { 48u64 } else { 150u64 };
+        let stale_across_room = is_indoors && !vat.is_indoors;
+        let too_close_indoor = indoor_vat && vat.origin.distance(cam_pos) < 2.80;
+        if elapsed_ticks > u64::from(vat.frame_count) + max_hold
+            || stale_across_room
+            || too_close_indoor
+        {
             p.commands.entity(ent).try_despawn();
             p.state.spawned_vat_prop_ids.retain(|_, v| *v != ent);
             continue;
@@ -4154,10 +4452,16 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
         p.state.pom_dirty = false;
     }
 
-    // 8. Step AVX2 XPBD sculpted debris (`0.0 us` upload when settled!)
+    // 8. Step AVX2 XPBD sculpted debris (`0.0 us` upload when settled; near-camera `< 2.8 m` shard cull!)
     let t0_debris = Instant::now();
+    if p.state.debris_solver.tick_settled_expiration() {
+        p.state.debris_needs_upload = true;
+    }
     if p.state.debris_solver.has_awake() {
         p.state.debris_solver.step(1.0 / 60.0);
+        p.state.debris_needs_upload = true;
+    }
+    if is_indoors && p.state.debris_solver.active_visible_count() > 0 {
         p.state.debris_needs_upload = true;
     }
     if p.state.debris_needs_upload {
@@ -4166,6 +4470,8 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
                 &mut mesh,
                 &p.state.debris_solver,
                 &p.state.debris_templates,
+                cam_pos,
+                2.80,
             );
         }
         p.state.debris_needs_upload = false;
@@ -4230,7 +4536,17 @@ fn sync_sota_vfx_and_combat(mut p: SotaSyncParams) {
     }
     if let Some(mut mat) = p.wpo_mats.get_mut(&p.state.arc_mat) {
         mat.fx.wpo_params.w = sim_time;
-        mat.fx.mask_params.z = if arcs_visible { 0.14 } else { 0.99 };
+        // Smooth 0.35 s temporal decay prevents abrupt single-frame arc pop inside moving burst triples
+        let rem_s = p.state.arc_burst_until_s - sim_time;
+        let arc_erosion =
+            if sim.player.ultimate_iframe_ticks > 0 || phys_snap.bind_active || rem_s > 0.35 {
+                0.14
+            } else if rem_s > 0.0 {
+                0.14 + (1.0 - rem_s / 0.35) * 0.85
+            } else {
+                0.99
+            };
+        mat.fx.mask_params.z = arc_erosion;
         mat.fx.core_hdr = match p.state.arc_burst_kind {
             ElementalCrawlKind::Lightning => Vec4::new(0.42, 0.96, 2.35, 1.0),
             ElementalCrawlKind::Frost => Vec4::new(0.32, 0.92, 1.85, 1.0),
@@ -4303,13 +4619,18 @@ impl Plugin for SotaVfxClientPlugin {
             .add_plugins((
                 MaterialPlugin::<WuxiaMaskedWpoMaterial>::default(),
                 MaterialPlugin::<WuxiaPyro6WayMaterial>::default(),
+                MaterialPlugin::<ground_fire::GroundFire>::default(),
                 MaterialPlugin::<WuxiaPomDecalMaterial>::default(),
                 MaterialPlugin::<RbdVatMaterial>::default(),
             ))
             .add_systems(Startup, setup_sota_vfx)
             .add_systems(
                 Update,
-                sync_sota_vfx_and_combat.after(crate::vfx::drain_and_spawn_vfx),
+                (
+                    sync_sota_vfx_and_combat.before(crate::gpu_pbd_client::ApplyGrainImpulses),
+                    ground_fire::sync,
+                )
+                    .after(crate::vfx::drain_and_spawn_vfx),
             );
     }
 }

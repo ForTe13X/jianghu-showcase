@@ -834,6 +834,12 @@ pub struct SunLight;
 #[derive(Component)]
 pub struct OverworldGroundSlab;
 
+/// Tag for distant Emei / Huashan flattened mountain cloud-mist puffs (`|x| >= 110 m`) so they
+/// stay cleanly hidden while viewing Qinghe Town (`|x| < 110 m`, zero horizon "UFO pancake" bleed!)
+/// while rendering 100% faithfully when visiting Emei Summit or Huashan Cliffs.
+#[derive(Component)]
+pub struct SacredMountainCloudPuff;
+
 #[derive(Component)]
 pub struct DuskLampLight {
     pub base_intensity: f32,
@@ -3334,23 +3340,20 @@ pub fn spawn_settlement(
     // 8. Multi-Layer Volumetric Golden Sea of Clouds (`金顶云海` at Mt. Emei & Valley Mist beneath Huashan `苍龙岭`)
     //    + Gossamer Concentric Emei Buddha's Halo (`峨眉佛光` / Brocken Spectre optical rings) off `舍身崖`!
     let cloud_gold_top_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(1.00, 0.90, 0.74, EMEI_CLOUD_PUFF_ALPHAS[0]),
-        emissive: LinearRgba::new(0.22, 0.15, 0.08, 1.0),
-        perceptual_roughness: 0.98,
+        base_color: Color::srgba(1.00, 0.92, 0.78, EMEI_CLOUD_PUFF_ALPHAS[0]),
+        unlit: true,
         alpha_mode: AlphaMode::Blend,
         ..default()
     });
     let cloud_amber_mid_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.95, 0.86, 0.78, EMEI_CLOUD_PUFF_ALPHAS[1]),
-        emissive: LinearRgba::new(0.14, 0.11, 0.10, 1.0),
-        perceptual_roughness: 0.98,
+        base_color: Color::srgba(0.95, 0.88, 0.82, EMEI_CLOUD_PUFF_ALPHAS[1]),
+        unlit: true,
         alpha_mode: AlphaMode::Blend,
         ..default()
     });
     let cloud_mist_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.84, 0.90, 0.96, EMEI_CLOUD_PUFF_ALPHAS[2]),
-        emissive: LinearRgba::new(0.08, 0.11, 0.14, 1.0),
-        perceptual_roughness: 0.98,
+        base_color: Color::srgba(0.86, 0.91, 0.96, EMEI_CLOUD_PUFF_ALPHAS[2]),
+        unlit: true,
         alpha_mode: AlphaMode::Blend,
         ..default()
     });
@@ -3383,6 +3386,7 @@ pub fn spawn_settlement(
         };
         commands.spawn((
             OverworldGroundSlab,
+            SacredMountainCloudPuff,
             Mesh3d(cloud_puff_mesh.clone()),
             MeshMaterial3d(mat),
             Transform::from_xyz(*cx, *cy + EMEI_CLOUD_PUFF_Y_LIFT_M, *cz).with_scale(Vec3::new(
@@ -3404,6 +3408,7 @@ pub fn spawn_settlement(
     ] {
         commands.spawn((
             OverworldGroundSlab,
+            SacredMountainCloudPuff,
             Mesh3d(cloud_puff_mesh.clone()),
             MeshMaterial3d(cloud_mist_mat.clone()),
             Transform::from_xyz(cx, cy + EMEI_CLOUD_PUFF_Y_LIFT_M, cz).with_scale(Vec3::new(
@@ -4012,14 +4017,9 @@ pub fn spawn_settlement(
         1.92,
         false,
     ); // Side partition Su Dongpo scroll right beside the east flagship banquet table!
-    // Indoor 1F Flagship Banquet Tables (mounted squarely on the REAL `settlement.rs` TeaTables at `(-2.2, -4.8)` and `(-8.8, -6.4)`!)
-    for &(bx, bz) in &[(-2.2f32, -4.8f32), (-8.8, -6.4)] {
-        commands.spawn((
-            OverworldGroundSlab,
-            WorldAssetRoot(tex.glb_m39_banquet_feast.clone()),
-            Transform::from_xyz(bx, 0.80, bz).with_scale(Vec3::splat(1.30)),
-        ));
-    }
+    // Indoor 1F Flagship Banquet Feasts (`(-2.2, -4.8)` & `(-8.8, -6.4)`) are parented directly
+    // beneath their real `PropKind::TeaTable` `PropIntactRoot` below so breaking the table drops/
+    // hides the tabletop dishes atomically (zero mid-air floating tabletop/plates!).
     // 7. Inside `清河酒楼 2F 临江雅阁` (`y = 3.45 m` floor)
     spawn_sign(
         commands,
@@ -4759,6 +4759,17 @@ pub fn spawn_settlement(
                 }
                 PropKind::TeaTable => {
                     p.spawn(WorldAssetRoot(tex.glb_tea_table.clone()));
+                    // Flagship `清河酒楼 1F` banquet feasts (`(-2.2, -4.8)` & `(-8.8, -6.4)`)
+                    // parented under `PropIntactRoot` (`base_pos.y = 0.05` + `0.75` == `0.80 m`)
+                    // so shattering the table atomically hides the dishes (zero floating bowls!).
+                    if ((base_pos.x + 2.2).abs() < 0.35 && (base_pos.z + 4.8).abs() < 0.35)
+                        || ((base_pos.x + 8.8).abs() < 0.35 && (base_pos.z + 6.4).abs() < 0.35)
+                    {
+                        p.spawn((
+                            WorldAssetRoot(tex.glb_m39_banquet_feast.clone()),
+                            Transform::from_xyz(0.0, 0.75, 0.0).with_scale(Vec3::splat(1.30)),
+                        ));
+                    }
                 }
                 PropKind::BronzeBrazier => {
                     p.spawn(WorldAssetRoot(tex.glb_bronze_ding.clone()));
@@ -7150,7 +7161,7 @@ pub fn sync_m3_atmosphere_and_traffic(
         ),
     >,
     mut slab_q: Query<
-        &mut Visibility,
+        (&mut Visibility, Option<&SacredMountainCloudPuff>),
         (
             With<OverworldGroundSlab>,
             Without<crate::tomb_render::OuterCryptSubterraneanVis>,
@@ -7170,8 +7181,9 @@ pub fn sync_m3_atmosphere_and_traffic(
     let p = tod.phase.clamp(0.0, 1.0);
     let in_tomb = crate::tomb_render::is_subterranean_active(sim);
     let in_outer_crypt = sim.outer_bosses_crypts.active_crypt_idx.is_some();
-    for mut vis in &mut slab_q {
-        *vis = if in_tomb {
+    let show_sacred_clouds = !in_tomb && sim.player.x_mm.abs() >= 110_000;
+    for (mut vis, cloud_puff) in &mut slab_q {
+        *vis = if in_tomb || (cloud_puff.is_some() && !show_sacred_clouds) {
             Visibility::Hidden
         } else {
             Visibility::Visible

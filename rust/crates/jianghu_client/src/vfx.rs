@@ -19,6 +19,18 @@ use jianghu_sim::{
 use jianghu_world::PropMaterial;
 use rustc_hash::FxHashMap;
 
+/// Effects with no stored Y share the active room floor or terrain beneath
+/// the action. Pools with an explicit surface elevation keep their own Y.
+pub(crate) fn field_floor(sim: &jianghu_sim::SimWorld, x_mm: i32, z_mm: i32) -> f32 {
+    m(
+        crate::actors::active_subterranean_floor_mm(sim).unwrap_or_else(|| {
+            sim.scene
+                .terrain_height_at(x_mm, z_mm, sim.player.elevation_mm + 1_500)
+                .0
+        }),
+    )
+}
+
 #[derive(ShaderType, Clone, Debug)]
 pub struct WuxiaVfxParams {
     pub core_hdr: Vec4,
@@ -476,8 +488,8 @@ pub fn init_vfx(
     );
     let aura_flare_gold_mat = mk_sprite(
         materials,
-        tex.vfx_aura_flare.clone(),
-        Color::linear_rgba(3.4, 2.35, 0.45, 0.92),
+        tex.vfx_spark_streak.clone(),
+        Color::linear_rgba(2.20, 1.35, 0.42, 0.88),
         LinearRgba::BLACK,
         true,
         2.5,
@@ -863,7 +875,14 @@ pub fn drain_and_spawn_vfx(
         let rot = sim_yaw_quat(ev.yaw_u16);
         let yaw_rad = -(f32::from(ev.yaw_u16) / 65_536.0) * std::f32::consts::TAU;
         let r = m(ev.radius_mm).max(0.6);
-        particles.burst_for_vfx(ev.kind, pos, yaw_rad, r, ev.charge_stage);
+        particles.burst_for_vfx(
+            ev.kind,
+            pos,
+            yaw_rad,
+            r,
+            ev.charge_stage,
+            sim.combat_physics_v2_enabled,
+        );
         let stage_boost =
             1.15 + f32::from(ev.charge_stage) * 0.34 + if ev.empowered { 0.48 } else { 0.0 };
         let h = [
@@ -1246,12 +1265,14 @@ pub fn drain_and_spawn_vfx(
                                     .with_scale(Vec3::new(w_sp, h_sp, w_sp)),
                             ));
                         }
-                        p.spawn((
-                            Mesh3d(assets.decal_quad.clone()),
-                            MeshMaterial3d(assets.aura_flare_gold_mat.clone()),
-                            NotShadowCaster,
-                            Transform::from_xyz(0.0, 0.24, 0.0).with_scale(Vec3::splat(0.76)),
-                        ));
+                        if !sim.combat_physics_v2_enabled {
+                            p.spawn((
+                                Mesh3d(assets.decal_quad.clone()),
+                                MeshMaterial3d(assets.aura_flare_gold_mat.clone()),
+                                NotShadowCaster,
+                                Transform::from_xyz(0.0, 0.24, 0.0).with_scale(Vec3::splat(0.76)),
+                            ));
+                        }
                     });
                 spawn_flash(
                     &mut commands,
@@ -1436,12 +1457,15 @@ pub fn drain_and_spawn_vfx(
                                 ));
                             }
                         }
-                        p.spawn((
-                            Mesh3d(assets.decal_quad.clone()),
-                            MeshMaterial3d(assets.aura_flare_gold_mat.clone()),
-                            NotShadowCaster,
-                            Transform::from_xyz(0.0, 0.22, 0.0).with_scale(Vec3::splat(r * 0.85)),
-                        ));
+                        if !sim.combat_physics_v2_enabled {
+                            p.spawn((
+                                Mesh3d(assets.decal_quad.clone()),
+                                MeshMaterial3d(assets.aura_flare_gold_mat.clone()),
+                                NotShadowCaster,
+                                Transform::from_xyz(0.0, 0.22, 0.0)
+                                    .with_scale(Vec3::splat(r * 0.85)),
+                            ));
+                        }
                         p.spawn((
                             Mesh3d(assets.decal_quad.clone()),
                             MeshMaterial3d(thunder_ring.clone()),
@@ -1966,12 +1990,14 @@ pub fn drain_and_spawn_vfx(
                             NotShadowCaster,
                             Transform::from_xyz(0.0, 0.03, 0.0).with_scale(Vec3::splat(1.06)),
                         ));
-                        p.spawn((
-                            Mesh3d(assets.decal_quad.clone()),
-                            MeshMaterial3d(assets.aura_flare_gold_mat.clone()),
-                            NotShadowCaster,
-                            Transform::from_xyz(0.0, 0.10, 0.0).with_scale(Vec3::splat(0.76)),
-                        ));
+                        if !sim.combat_physics_v2_enabled {
+                            p.spawn((
+                                Mesh3d(assets.decal_quad.clone()),
+                                MeshMaterial3d(assets.aura_flare_gold_mat.clone()),
+                                NotShadowCaster,
+                                Transform::from_xyz(0.0, 0.10, 0.0).with_scale(Vec3::splat(0.76)),
+                            ));
+                        }
                         p.spawn((
                             Mesh3d(assets.ring_razor.clone()),
                             MeshMaterial3d(gold_rim.clone()),
@@ -2340,12 +2366,14 @@ pub fn drain_and_spawn_vfx(
                             Transform::from_xyz(0.0, 0.08, 0.0)
                                 .with_scale(Vec3::new(0.34, 8.6, 0.34)),
                         ));
-                        p.spawn((
-                            Mesh3d(assets.decal_quad.clone()),
-                            MeshMaterial3d(assets.aura_flare_gold_mat.clone()),
-                            NotShadowCaster,
-                            Transform::from_xyz(0.0, 0.38, 0.0).with_scale(Vec3::splat(2.7)),
-                        ));
+                        if !sim.combat_physics_v2_enabled {
+                            p.spawn((
+                                Mesh3d(assets.decal_quad.clone()),
+                                MeshMaterial3d(assets.aura_flare_gold_mat.clone()),
+                                NotShadowCaster,
+                                Transform::from_xyz(0.0, 0.38, 0.0).with_scale(Vec3::splat(2.7)),
+                            ));
+                        }
                         p.spawn((
                             Mesh3d(assets.decal_quad.clone()),
                             MeshMaterial3d(assets.bagua_gold_mat.clone()),
@@ -3314,6 +3342,9 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::ActivityEmoteBurst => {
+                if sota_active && sim.combat_physics_v2_enabled {
+                    continue;
+                }
                 // Crisp lightweight luminous ring / aroma halo marking all 13 living-world activities
                 let act_mat = hdr_mat(&mut materials, ev.color_rgb, ev.hdr_rgb, 0.86, true);
                 commands.spawn((
@@ -3926,7 +3957,22 @@ pub fn tick_vfx_and_pools(
                         1.0
                     };
                     tf.scale = Vec3::splat(s * shrink.max(0.06));
-                    tf.translation.y += rise_speed * dt;
+                    let next_y = tf.translation.y + rise_speed * dt;
+                    if sim.combat_physics_v2_enabled {
+                        // Clamp shock-ring Y cleanly to `<= local_floor + 1.45 m` so no ring ever
+                        // drifts overhead like a floating halo above an actor's hat!
+                        let floor_y = m(sim
+                            .scene
+                            .terrain_height_at(
+                                (tf.translation.x * 1000.0).round() as i32,
+                                (tf.translation.z * 1000.0).round() as i32,
+                                sim.player.elevation_mm + 1_500,
+                            )
+                            .0);
+                        tf.translation.y = next_y.min(floor_y + 1.45);
+                    } else {
+                        tf.translation.y = next_y;
+                    }
                 }
                 VfxMotion::ThunderColumn { base_r } => {
                     let thin = (1.0 - u * 0.86).max(0.08);
@@ -4114,9 +4160,24 @@ pub fn tick_vfx_and_pools(
     }
 
     // Sync independent lingering `SimSkillField` formations (`dc` fields + `绝学` domains)
-    let live_fields: Vec<u32> = sim.skill_fields.iter().map(|f| f.id).collect();
+    // A running field can outlive a switch to physical combat. Retire
+    // the original cards on takeover, even if the sim ID stays the same.
+    let uses_cards = |kind| {
+        !sim.combat_physics_v2_enabled
+            || !matches!(
+                kind,
+                SkillFieldKind::FlameCaldera
+                    | SkillFieldKind::MagmaDomainUlt
+                    | SkillFieldKind::FrostStorm
+                    | SkillFieldKind::ThunderArray
+            )
+    };
     assets.spawned_fields.retain(|id, ent| {
-        if live_fields.contains(id) {
+        if sim
+            .skill_fields
+            .iter()
+            .any(|f| f.id == *id && uses_cards(f.kind))
+        {
             true
         } else {
             commands.entity(*ent).try_despawn();
@@ -4124,7 +4185,7 @@ pub fn tick_vfx_and_pools(
         }
     });
     let t_sec = sim.tick as f32 / 60.0;
-    for f in &sim.skill_fields {
+    for f in sim.skill_fields.iter().filter(|f| uses_cards(f.kind)) {
         if let Some(&ent) = assets.spawned_fields.get(&f.id) {
             if let Ok((vis, mut tf)) = field_q.get_mut(ent) {
                 let life =
@@ -4161,27 +4222,8 @@ pub fn tick_vfx_and_pools(
             }
             continue;
         }
-        if sim.combat_physics_v2_enabled
-            && matches!(
-                f.kind,
-                SkillFieldKind::FlameCaldera
-                    | SkillFieldKind::FrostStorm
-                    | SkillFieldKind::ThunderArray
-            )
-        {
-            continue;
-        }
         let r = m(f.radius_mm).max(1.2);
-        let field_base_y = if let Some(floor_mm) = crate::actors::active_subterranean_floor_mm(sim)
-        {
-            m(floor_mm) + 0.09
-        } else {
-            m(sim
-                .scene
-                .terrain_height_at(f.x_mm, f.z_mm, sim.player.elevation_mm + 1_500)
-                .0)
-                + 0.09
-        };
+        let field_base_y = field_floor(sim, f.x_mm, f.z_mm) + 0.09;
         let root_ent = commands
             .spawn((
                 SkillFieldVisual {
@@ -5100,14 +5142,14 @@ pub fn sync_substance_pools(
                 )),
             ),
             SubstancePoolKind::FireSea => (
-                // Dark charred scorch bed with glowing ember veins + lively curling flame tongues
-                Vec4::new(2.15, 0.62, 0.10, 0.72),
-                Vec4::new(0.12, 0.04, 0.02, 0.20),
+                // Dark charred scorch bed with restrained incandescent ember veins (zero neon oversat!)
+                Vec4::new(1.38, 0.46, 0.14, 0.62),
+                Vec4::new(0.10, 0.04, 0.02, 0.18),
                 Vec4::new(1.65, 1.30, 5.8, t),
                 Some((
-                    Vec4::new(2.65, 0.88, 0.12, 0.72),
-                    Vec4::new(0.42, 0.08, 0.02, 0.24),
-                    2.65,
+                    Vec4::new(1.58, 0.62, 0.18, 0.56),
+                    Vec4::new(0.32, 0.08, 0.03, 0.20),
+                    2.15,
                 )),
             ),
             SubstancePoolKind::ElectrifiedWater => (

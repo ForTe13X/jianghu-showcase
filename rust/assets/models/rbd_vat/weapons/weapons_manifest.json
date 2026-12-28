@@ -2,7 +2,7 @@
   "schema_version": 1,
   "baker_mode": "python_numpy_parametric_song_cad_off_d_fallback",
   "blender_off_d_found": null,
-  "elapsed_sec": 0.856,
+  "elapsed_sec": 0.937,
   "coordinate_convention": {
     "origin": "(0, 0, 0) = primary right-hand grip/bolster anchor (matches poc_anim.rs DuelistSwordVisual & Layer-A duelist.blade_hilt_mm)",
     "blade_axis": "+Y (exact real-world meters matching KineticWeaponKind::profile().blade_len_mm at Transform scale = Vec3::ONE)",
@@ -14,7 +14,7 @@
   },
   "weapon_count_core": 6,
   "glb_count_total": 7,
-  "total_disk_bytes": 705432,
+  "total_disk_bytes": 705416,
   "total_gpu_mesh_bytes": 671376,
   "total_texture_vram_bytes": 0,
   "weapons": [
@@ -42,7 +42,7 @@
       "tip_alignment_err_mm": 0.0,
       "embedded_textures": 0,
       "texture_vram_bytes": 0,
-      "file_bytes": 76256,
+      "file_bytes": 76252,
       "gpu_mesh_bytes": 71568,
       "unique_vertex_count": 1291,
       "primitive_count": 4,
@@ -52,7 +52,7 @@
         "SongIndigoSilkCord",
         "SongCrimsonTasselSilk"
       ],
-      "sha256": "6e57b740df265ef8d8111e7d337f5082cb09c18e79437ed762bc5e870c97d3e5"
+      "sha256": "e39a07cfa23641663bb70d331dde73559e89de3316435835dc5db13389d86942"
     },
     {
       "weapon_id": "dadao",
@@ -78,7 +78,7 @@
       "tip_alignment_err_mm": 0.0,
       "embedded_textures": 0,
       "texture_vram_bytes": 0,
-      "file_bytes": 125740,
+      "file_bytes": 125736,
       "gpu_mesh_bytes": 121008,
       "unique_vertex_count": 2211,
       "primitive_count": 4,
@@ -88,7 +88,7 @@
         "SongCrimsonLeatherWrap",
         "SongCrimsonTasselSilk"
       ],
-      "sha256": "5fac9b06872a10291a92616e889f26089d5bd356070c6fd4315b2c2cfd70a6c5"
+      "sha256": "1724c3fe63fa87a25cdba2a96f427aabd8ec6c932208b5c3625f704f1edef3a1"
     },
     {
       "weapon_id": "qiang",
@@ -114,7 +114,7 @@
       "tip_alignment_err_mm": 0.0,
       "embedded_textures": 0,
       "texture_vram_bytes": 0,
-      "file_bytes": 85600,
+      "file_bytes": 85596,
       "gpu_mesh_bytes": 78768,
       "unique_vertex_count": 1341,
       "primitive_count": 6,
@@ -126,7 +126,7 @@
         "SongCrimsonTasselSilk",
         "SongForgedSteel"
       ],
-      "sha256": "77e7ff47cc12a689174b364376e7398631055b4220df5ff08db0f50ac66aa6a1"
+      "sha256": "8771ab7edfa291f39203b1698e0a8fc6e1e854ec991c6bd458aa118bfc687f12"
     },
     {
       "weapon_id": "tiegon",
@@ -152,7 +152,7 @@
       "tip_alignment_err_mm": 0.0,
       "embedded_textures": 0,
       "texture_vram_bytes": 0,
-      "file_bytes": 117868,
+      "file_bytes": 117864,
       "gpu_mesh_bytes": 113136,
       "unique_vertex_count": 2041,
       "primitive_count": 4,
@@ -162,7 +162,7 @@
         "SongDarkIronwood",
         "SongCrimsonLeatherWrap"
       ],
-      "sha256": "4773a43b7e903d18237385ef6ae9eefb89f6ad5917b07bb62c2c0d33fdd3635e"
+      "sha256": "0b6f774041ef8974263ac1dcdf915fc3fb630f68ad711f8dd49f86e33e30f046"
     },
     {
       "weapon_id": "tieshan",
@@ -200,7 +200,7 @@
         "SongForgedSteel",
         "SongXuanInkFanLeaf"
       ],
-      "sha256": "040d80387bcc2c051c2b25879ca384e971b38507ad54410df63757fd21a863ac"
+      "sha256": "097a1be137f226c4e799d93c3413908279a8647e1596e9dfcf88717e45b175fe"
     },
     {
       "weapon_id": "shuangbi",
@@ -236,7 +236,7 @@
         "SongAntiqueBronze",
         "SongIndigoSilkCord"
       ],
-      "sha256": "e70fc4efed6c244dd95de9011a2aca582a3a879e55c0809b5669ab08a159d660"
+      "sha256": "4b22f4fcc73acd2e40b85233f3f07f9bbf7775319e315e54131c5f876767f9c7"
     },
     {
       "weapon_id": "shuangbi_offhand",
@@ -272,7 +272,7 @@
         "SongAntiqueBronze",
         "SongCrimsonLeatherWrap"
       ],
-      "sha256": "a167fe32176dbc45b3af82cf789c0db7caae4fee5a7494d63a90304223b94b72"
+      "sha256": "3b639204f65961da95746f1bcc22fbeb3ec3045a3a1405f34aaaf0b44c877308"
     }
   ],
   "r4_vram_audit": {
@@ -280,21 +280,21 @@
     "required_pbd_headroom_mib": 8.0,
     "estimated_gpu_pbd_low64k_mib": 6.0,
     "vfx_active_9_base_mib": 9.0,
-    "vfx_all_10_base_mib": 10.0,
-    "vfx_all_10_with_mips_mib": 13.3333,
-    "rbd_vat_4prop_rgba8_mib": 0.125,
-    "rbd_vat_4prop_rgba32f_mib": 0.2868,
+    "vfx_all_10_base_mib": 12.25,
+    "vfx_all_10_with_mips_mib": 16.3333,
+    "rbd_vat_4prop_rgba8_mib": 0.3438,
+    "rbd_vat_4prop_rgba32f_mib": 0.7364,
     "weapons_texture_vram_mib": 0.0,
     "weapons_mesh_gpu_vbo_ibo_mib": 0.6403,
-    "weapons_disk_total_bytes": 704564,
-    "pre_pbd_runtime_total_mib": 9.9271,
-    "pre_pbd_all_base_total_mib": 10.9271,
-    "pre_pbd_all_with_mips_total_mib": 14.2604,
-    "headroom_for_gpu_pbd_runtime_mib": 14.0729,
-    "headroom_for_gpu_pbd_all_base_mib": 13.0729,
-    "headroom_for_gpu_pbd_all_with_mips_mib": 9.7396,
-    "projected_r4_total_runtime_with_64k_pbd_mib": 15.9271,
-    "projected_r4_total_all_mips_with_64k_pbd_mib": 20.2604
+    "weapons_disk_total_bytes": 704552,
+    "pre_pbd_runtime_total_mib": 10.3767,
+    "pre_pbd_all_base_total_mib": 13.6267,
+    "pre_pbd_all_with_mips_total_mib": 17.71,
+    "headroom_for_gpu_pbd_runtime_mib": 13.6233,
+    "headroom_for_gpu_pbd_all_base_mib": 10.3733,
+    "headroom_for_gpu_pbd_all_with_mips_mib": 6.29,
+    "projected_r4_total_runtime_with_64k_pbd_mib": 16.3767,
+    "projected_r4_total_all_mips_with_64k_pbd_mib": 23.71
   },
   "dihedral_curvature_ao": {
     "quant_mm": 0.1,
@@ -306,7 +306,7 @@
     "files": [
       {
         "file": "dadao.glb",
-        "status": "idempotent_skip",
+        "status": "baked",
         "quant_mm": 0.1,
         "range": [
           0.6,
@@ -318,7 +318,7 @@
       },
       {
         "file": "jian.glb",
-        "status": "idempotent_skip",
+        "status": "baked",
         "quant_mm": 0.1,
         "range": [
           0.6,
@@ -330,7 +330,7 @@
       },
       {
         "file": "qiang.glb",
-        "status": "idempotent_skip",
+        "status": "baked",
         "quant_mm": 0.1,
         "range": [
           0.6,
@@ -342,7 +342,7 @@
       },
       {
         "file": "shuangbi.glb",
-        "status": "idempotent_skip",
+        "status": "baked",
         "quant_mm": 0.1,
         "range": [
           0.6,
@@ -354,7 +354,7 @@
       },
       {
         "file": "shuangbi_offhand.glb",
-        "status": "idempotent_skip",
+        "status": "baked",
         "quant_mm": 0.1,
         "range": [
           0.6,
@@ -366,7 +366,7 @@
       },
       {
         "file": "tiegon.glb",
-        "status": "idempotent_skip",
+        "status": "baked",
         "quant_mm": 0.1,
         "range": [
           0.6,
@@ -378,7 +378,7 @@
       },
       {
         "file": "tieshan.glb",
-        "status": "idempotent_skip",
+        "status": "baked",
         "quant_mm": 0.1,
         "range": [
           0.6,

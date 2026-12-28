@@ -532,7 +532,10 @@ impl AcousticVenueKind {
             WorldRegionId::LinanWestLake
                 | WorldRegionId::YangzhouCanal
                 | WorldRegionId::QuanzhouPort
-        ) {
+        ) || (region == WorldRegionId::QingheTown
+            && (10_400..=21_000).contains(&z_mm)
+            && x_mm.abs() <= 78_000)
+        {
             return Self::CanalWaterfront;
         }
         if (-18_000..=18_000).contains(&x_mm) && (-14_000..=14_000).contains(&z_mm) {
@@ -705,6 +708,20 @@ pub fn mix_acoustic_combat_events_48khz(
     let mut fdn = StereoFdnReverb4::new();
     let mut send_l = vec![0.0_f32; n];
     let mut send_r = vec![0.0_f32; n];
+    // Per-tick indoor/outdoor flag derived from combat events so Act II wooden tavern reverb
+    // (`rt60 = 0.96 s`, warm damping `0.44`) sounds audibly distinct from Act I/III outdoor air
+    // (`rt60 = 0.46 s`, crisp damping `0.64`).
+    let mut venue_spans: Vec<(usize, bool)> = Vec::with_capacity(events.len().min(32));
+    for &(rel_tick, ev) in events {
+        let start = (rel_tick as usize).saturating_mul(ACOUSTIC_SAMPLES_PER_TICK);
+        if start < n
+            && venue_spans
+                .last()
+                .is_none_or(|&(_, ind)| ind != ev.listener_indoors)
+        {
+            venue_spans.push((start, ev.listener_indoors));
+        }
+    }
 
     for &(rel_tick, ev) in events {
         let start = (rel_tick as usize).saturating_mul(ACOUSTIC_SAMPLES_PER_TICK);
@@ -812,9 +829,23 @@ pub fn mix_acoustic_combat_events_48khz(
         }
     }
 
-    // Apply 4-channel Hadamard FDN coupled acoustic tail across the combat event bus.
+    // Apply 4-channel Hadamard FDN coupled acoustic tail smoothly following indoor/outdoor acts.
+    let mut span_idx = 0usize;
+    let mut cur_rt60 = 0.56_f32;
+    let mut cur_damp = 0.58_f32;
     for i in 0..n {
-        let (wl, wr) = fdn.tick(send_l[i], send_r[i], 0.92, 0.46);
+        while span_idx + 1 < venue_spans.len() && venue_spans[span_idx + 1].0 <= i {
+            span_idx += 1;
+        }
+        let indoors_now = venue_spans.get(span_idx).is_some_and(|&(_, ind)| ind);
+        let (target_rt60, target_damp) = if indoors_now {
+            (0.96_f32, 0.44_f32)
+        } else {
+            (0.46_f32, 0.64_f32)
+        };
+        cur_rt60 += (target_rt60 - cur_rt60) * 0.0015;
+        cur_damp += (target_damp - cur_damp) * 0.0015;
+        let (wl, wr) = fdn.tick(send_l[i], send_r[i], cur_rt60, cur_damp);
         buf_l[i] += wl * 0.36;
         buf_r[i] += wr * 0.36;
     }

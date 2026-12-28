@@ -151,30 +151,44 @@ fn eval_wuxia_wpo_at(local_pos: vec3<f32>, uv: vec2<f32>, t: f32) -> WpoResult {
     }
 
     // Mode 0 (Water Slash Ribbon), Mode 1 (Water Splash Ring), Mode 2 (Orbital Fire Crescent Arc):
-    // Band-limited curling wave crest along arc U and radial V with analytic tangent-slope normal.
+    // Multi-octave curling wave-tip WPO (`@HKRealTimeVFX` `sWmOa9It3bs` crashing liquid lip)
+    // with upward/inward breaking-wave roll and analytic slope normal perturbation!
     let wave_phase = uv.x * freq - t * spd;
+    let is_ring = mode >= 0.5 && mode < 1.5;
+    let along_sin = sin(clamp(uv.x, 0.0, 1.0) * 3.14159265);
     let amp_env = select(
-        sin(clamp(uv.x, 0.0, 1.0) * 3.14159265) * smoothstep(0.04, 0.86, uv.y),
+        along_sin * smoothstep(0.06, 0.88, uv.y),
         smoothstep(0.05, 0.90, uv.y),
-        mode >= 0.5 && mode < 1.5,
+        is_ring,
     );
-    let crest = sin(wave_phase) * 0.65 + cos(wave_phase * 1.85 + uv.y * 4.2) * 0.35;
-    let disp_h = crest * amp_env * amp;
+    let crest = sin(wave_phase) * 0.54
+        + cos(wave_phase * 2.15 + uv.y * 4.8) * 0.30
+        + sin(wave_phase * 3.85 - uv.y * 6.4) * 0.16;
+    // Breaking wave lip rolls upward along the outer crest (`uv.y > 0.55`) and hooks slightly inward
+    let lip_curl = smoothstep(0.50, 0.98, uv.y) * select(along_sin, 1.0, is_ring);
+    let disp_h = crest * amp_env * amp + lip_curl * amp * (0.62 + 0.38 * sin(wave_phase * 1.45));
 
-    // Outward radial curl pushes the leading water/flame lip slightly outward for 3D volumetric thickness
     let radial_xz = local_pos.xz;
     let r_len = max(length(radial_xz), 1e-4);
     let radial_dir = radial_xz / r_len;
-    let curl_out = sin(uv.y * 3.14159265) * amp * 0.32 * (0.5 + 0.5 * crest);
+    // Lower/mid body flares outward; very tip (`uv.y > 0.78`) curls inward over the trough like a crashing wave
+    let tip_hook = smoothstep(0.76, 1.0, uv.y);
+    let curl_out = (sin(uv.y * 3.14159265) * 0.42 * (0.5 + 0.5 * crest) - tip_hook * 0.36) * amp;
 
-    let d_du = (cos(wave_phase) * 0.65 - 1.85 * sin(wave_phase * 1.85 + uv.y * 4.2) * 0.35)
+    let d_du = (cos(wave_phase) * 0.54
+        - 2.15 * sin(wave_phase * 2.15 + uv.y * 4.8) * 0.30
+        + 3.85 * cos(wave_phase * 3.85 - uv.y * 6.4) * 0.16)
         * freq
         * amp_env
         * amp;
-    let d_dv = -4.2 * sin(wave_phase * 1.85 + uv.y * 4.2) * 0.35 * amp_env * amp;
+    let d_dv = (-4.8 * sin(wave_phase * 2.15 + uv.y * 4.8) * 0.30
+        - 6.4 * cos(wave_phase * 3.85 - uv.y * 6.4) * 0.16)
+        * amp_env
+        * amp
+        + lip_curl * amp * 1.25;
 
     let displaced = local_pos + vec3<f32>(radial_dir.x * curl_out, disp_h, radial_dir.y * curl_out);
-    let n_perturb = vec3<f32>(-d_du * 0.16, 0.0, -d_dv * 0.14);
+    let n_perturb = vec3<f32>(-d_du * 0.22, 0.0, -d_dv * 0.20);
     return WpoResult(displaced, n_perturb);
 }
 
@@ -341,16 +355,18 @@ fn eval_mask_sample(uv: vec2<f32>, uv_dx: vec2<f32>, uv_dy: vec2<f32>) -> MaskSa
 
     // Mode 0 (Water Slash Ribbon), Mode 1 (Water Splash Crown Ring), Mode 2 (Orbital Fire Crescent Arc)
     let tile_u = select(1.85, 4.0, mode >= 0.5 && mode < 1.5);
-    let flow_uv = vec2<f32>(uv.x * tile_u - t * scroll, uv.y * 1.05);
+    let sample_v = select(clamp(uv.y, 0.01, 0.99), uv.y * 1.05, mode >= 1.5);
+    let flow_uv = vec2<f32>(uv.x * tile_u - t * scroll, sample_v);
     let tex_s = textureSampleGrad(
         flow_tex,
         flow_sampler,
         flow_uv,
-        uv_dx * vec2<f32>(tile_u, 1.05),
-        uv_dy * vec2<f32>(tile_u, 1.05),
+        uv_dx * vec2<f32>(tile_u, 1.0),
+        uv_dy * vec2<f32>(tile_u, 1.0),
     );
     let hi_noise = fbm2(flow_uv * 2.8 + vec2<f32>(t * 0.85, -t * 0.45));
-    let combined_detail = mix(tex_s.a, tex_s.a * 0.62 + hi_noise * 0.38, detail_fade);
+    let noise_mix = select(0.16, 0.36, mode >= 1.5);
+    let combined_detail = mix(tex_s.a, tex_s.a * (1.0 - noise_mix) + hi_noise * noise_mix, detail_fade);
 
     var macro_shape: f32;
     if mode >= 0.5 && mode < 1.5 {
@@ -361,13 +377,27 @@ fn eval_mask_sample(uv: vec2<f32>, uv_dx: vec2<f32>, uv_dy: vec2<f32>) -> MaskSa
         let crest_cut = smoothstep(0.06, 0.26, uv.y) * (1.0 - smoothstep(crest_h * 0.52, crest_h, uv.y));
         let lace = (0.36 + 0.72 * combined_detail + 0.28 * tex_s.g) * gap_gate;
         macro_shape = crest_cut * lace;
+    } else if mode < 0.5 {
+        // Mode 0 (`@HKRealTimeVFX` `sWmOa9It3bs` Water Slash): honor Houdini 22 Copernicus `water_slash_flow.png`
+        // breaking-wave talons with smooth UV border taper so zero straight quad-crop edges appear!
+        let u_border = smoothstep(0.02, 0.16, uv.x) * smoothstep(0.98, 0.84, uv.x);
+        let v_border = smoothstep(0.02, 0.12, uv.y) * smoothstep(0.98, 0.86, uv.y);
+        let along = pow(sin(clamp(uv.x, 0.0, 1.0) * 3.14159265), 0.56) * u_border;
+        let wave_surge = 0.86 + 0.28 * sin(uv.x * 14.0 - t * 3.2 + tex_s.r * 3.8);
+        macro_shape = along
+            * v_border
+            * (combined_detail * 1.24 + tex_s.g * 0.18)
+            * wave_surge;
     } else {
-        // Tapered Wuxia Crescent Ribbon (Water Slash or Orbital Fire/Soot Arc)
+        // Mode 2 (Orbital Fire/Soot Crescent Arc)
+        let u_border = smoothstep(0.02, 0.14, uv.x) * smoothstep(0.98, 0.86, uv.x);
         let along = sin(clamp(uv.x, 0.0, 1.0) * 3.14159265);
         let across = sin(clamp(uv.y, 0.0, 1.0) * 3.14159265);
-        // Leading crest edge (higher uv.y) is crisp and sharp; trailing tail breaks into calligraphic wisps
         let lead_bias = smoothstep(0.18, 0.62, uv.y);
-        macro_shape = pow(max(along, 0.0), 0.45) * pow(max(across, 0.0), 0.56) * (0.34 + 0.78 * combined_detail + 0.22 * lead_bias);
+        macro_shape = pow(max(along, 0.0), 0.45)
+            * u_border
+            * pow(max(across, 0.0), 0.56)
+            * (0.34 + 0.78 * combined_detail + 0.22 * lead_bias);
     }
 
     let field = macro_shape * (1.0 - erosion * 0.84);
@@ -470,37 +500,40 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     if mode < 1.5 {
         // --- Modes 0 & 1: `[Water Slash]` (`sWmOa9It3bs`) ---
-        // Deep Northern Song indigo-jade trough + lacy whitewater foam tips + analytic Dot Product Reflection!
+        // Deep Northern Song abyssal Prussian-indigo trough + translucent turquoise body + crisp frothy
+        // curling whitewater crest + Voronoi caustics + inner & outer 1.8 px sumi-ink calligraphy contours!
         let n_blend = fx.water_cfg.z;
-        let slope_x = (ms.tex_val.r - 0.5) * 1.9 * n_blend + (caust_tex_a.g - 0.5) * 0.50 * n_blend;
-        let slope_z = (ms.tex_val.b - 0.5) * 1.9 * n_blend + (caust_tex_b.g - 0.5) * 0.50 * n_blend;
+        let slope_x = (ms.tex_val.r - 0.5) * 2.4 * n_blend + (caust_tex_a.g - 0.5) * 0.65 * n_blend;
+        let slope_z = (ms.tex_val.b - 0.5) * 2.4 * n_blend + (caust_tex_b.g - 0.5) * 0.65 * n_blend;
         let n_water = normalize(wn + vec3<f32>(slope_x, 0.0, slope_z));
 
         // Analytic Dot Product-Based Reflection (`dot(N,V)`, `dot(N,H)`, `dot(R,L)`)
         let ndotv = clamp(dot(n_water, v_dir), 0.0, 1.0);
-        let f_pow = max(fx.water_cfg.y, 2.8);
-        let fresnel = 0.05 + 0.95 * pow(1.0 - ndotv, f_pow);
+        let f_pow = max(fx.water_cfg.y, 3.0);
+        let fresnel = 0.04 + 0.96 * pow(1.0 - ndotv, f_pow);
         let half_v = normalize(sun_dir + v_dir);
         let refl_dir = reflect(-v_dir, n_water);
         let rdotl = max(dot(refl_dir, sun_dir), 0.0);
-        let spec_dot = pow(max(dot(n_water, half_v), 0.0), 72.0) * 1.85 + pow(rdotl, 24.0) * 0.88;
+        let spec_dot = pow(max(dot(n_water, half_v), 0.0), 96.0) * 2.15 + pow(rdotl, 28.0) * 0.95;
 
-        // Scrolling chromatic Voronoi/ink Caustics & crisp lacy whitewater foam ONLY along upper crests
-        let ridged_caustic = pow(1.0 - abs(vnoise(caust_uv_a * 2.2 + n_water.xz * 0.85) * 2.0 - 1.0), 3.8);
+        // Scrolling chromatic Voronoi/ink Caustics & frothy whitewater crest foam along curling lip
+        let ridged_caustic = pow(1.0 - abs(vnoise(caust_uv_a * 2.6 + n_water.xz * 1.05) * 2.0 - 1.0), 4.2);
         let caustic_rgb = clamp(
-            (caust_tex_a * caust_tex_b * 2.6 + vec3<f32>(0.22, 0.78, 1.05) * ridged_caustic * 0.52)
+            (caust_tex_a * caust_tex_b * 3.1 + vec3<f32>(0.24, 0.86, 1.12) * ridged_caustic * 0.72)
                 * fx.water_cfg.w,
             vec3<f32>(0.0),
-            vec3<f32>(1.55),
+            vec3<f32>(1.75),
         );
-        let foam_tendril = smoothstep(0.54, 0.88, ms.tex_val.g * 0.82 + uv.y * 0.38)
-            * smoothstep(0.28, 0.76, uv.y)
-            * max(fx.water_cfg.x, 0.45);
+        let crest_lip = smoothstep(0.62, 0.92, uv.y + (ms.tex_val.g - 0.5) * 0.28);
+        let foam_veins = smoothstep(0.56, 0.84, ms.tex_val.g * 0.88 + ridged_caustic * 0.35)
+            * smoothstep(0.32, 0.72, uv.y);
+        let foam_tendril = clamp(max(crest_lip * (0.65 + 0.45 * ms.tex_val.g), foam_veins * 0.82), 0.0, 1.0)
+            * max(fx.water_cfg.x, 0.48);
 
-        let deep_indigo_jade = fx.core_hdr.rgb * vec3<f32>(0.08, 0.20, 0.34);
-        let shallow_teal = fx.core_hdr.rgb * vec3<f32>(0.32, 0.70, 0.88);
-        let sky_reflect = mix(vec3<f32>(0.03, 0.10, 0.20), vec3<f32>(0.76, 0.90, 1.02), fresnel);
-        let foam_tint = vec3<f32>(0.94, 1.00, 1.06);
+        let deep_indigo_jade = fx.core_hdr.rgb * vec3<f32>(0.032, 0.115, 0.215);
+        let shallow_teal = fx.core_hdr.rgb * vec3<f32>(0.16, 0.62, 0.82);
+        let sky_reflect = mix(vec3<f32>(0.02, 0.07, 0.15), vec3<f32>(0.78, 0.92, 1.05), fresnel);
+        let foam_tint = vec3<f32>(0.96, 1.00, 1.04);
 
         // Diegetic forged-steel specular highlight cue riding the razor leading edge at strike apex
         // (natural cold metallic sheen supporting U5 zero-parry-glint readability — zero yellow UI!).
@@ -512,15 +545,24 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             * apex_env
             * max(fx.water_cfg.x, 0.35);
 
-        let water_body = mix(deep_indigo_jade, shallow_teal, clamp(0.16 + 0.58 * ms.detail + 0.26 * uv.y, 0.0, 1.0));
-        let lit_water = mix(water_body, sky_reflect, fresnel * 0.54)
-            + caustic_rgb * vec3<f32>(0.42, 0.88, 1.10) * 0.72
-            + vec3<f32>(1.04, 1.08, 1.15) * spec_dot * 0.82
-            + vec3<f32>(1.28, 1.42, 1.56) * steel_glint * 0.52;
-        let with_foam = mix(lit_water, foam_tint, clamp(foam_tendril * 0.85, 0.0, 0.86));
+        let depth_grad = clamp(0.10 + 0.52 * ms.detail + 0.38 * smoothstep(0.25, 0.85, uv.y), 0.0, 1.0);
+        let water_body = mix(deep_indigo_jade, shallow_teal, depth_grad);
+        let lit_water = mix(water_body, sky_reflect, fresnel * 0.40)
+            + caustic_rgb * vec3<f32>(0.42, 0.92, 1.15) * 0.85
+            + vec3<f32>(1.04, 1.08, 1.15) * spec_dot * 0.90
+            + vec3<f32>(1.28, 1.42, 1.56) * steel_glint * 0.56;
+        let with_foam = mix(lit_water, foam_tint, clamp(foam_tendril * 0.90, 0.0, 0.92));
+
+        // Inner calligraphic sumi-ink crease separating deep curling water body from bright foam lip (`fwidth` AA)
+        let crest_crease_coord = uv.y + (ms.tex_val.r - 0.5) * 0.16 - 0.66;
+        let crease_fw = clamp(fwidth(crest_crease_coord) * 1.8, 0.015, 0.075);
+        let inner_ink_line = (1.0 - smoothstep(0.0, crease_fw, abs(crest_crease_coord)))
+            * smoothstep(0.18, 0.65, ms.detail)
+            * 0.72;
+        let creased = mix(with_foam, fx.rim_color.rgb, inner_ink_line);
 
         // Frame the crisp curling water ribbon with a 1.8 px dark sumi-ink (`泼墨`) calligraphy border
-        let ink_framed = mix(fx.rim_color.rgb, with_foam, body_t);
+        let ink_framed = mix(fx.rim_color.rgb, creased, body_t);
         final_rgb = lake_return(ink_framed * fx.core_hdr.a, 0.42, 1.24);
         final_alpha = 1.0;
     } else if mode < 2.5 {

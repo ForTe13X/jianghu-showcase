@@ -276,34 +276,36 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
         let outer_mask = hit_tex.a * (1.0 - smoothstep(0.86, 0.99, radial_r));
         let crack_depth = clamp(1.0 - hit_h, 0.0, 1.0);
-        let crack_mask = smoothstep(0.05, 0.32, crack_depth);
-        let deep_canyon = smoothstep(0.42, 0.88, crack_depth);
+        // Tightened fracture thresholds match Houdini 22 Copernicus basalt plates (`R_plateau ~ 0.92`):
+        // flat outer plateaus discard completely so warm tavern floorboards show cleanly around deep cracks!
+        let crack_mask = smoothstep(0.24, 0.56, crack_depth);
+        let deep_canyon = smoothstep(0.46, 0.88, crack_depth);
         let crack_glow = clamp(hit_tex.g * (0.48 + 0.72 * deep_canyon), 0.0, 1.0);
-        let scorch_mask = smoothstep(0.08, 0.70, hit_tex.b);
+        let scorch_mask = smoothstep(0.35, 0.85, hit_tex.b) * (1.0 - smoothstep(0.54, 0.88, radial_r));
         // High-frequency PCG rubble & charred splinter micro-grain breaks up flat regions on wooden floorboards
         let rubble_grain = vnoise(hit_uv * 28.0) * 0.62 + vnoise(hit_uv * 64.0) * 0.38;
 
         if rec.kind == 5u {
             // Mode 5: Anisotropic Blade Gouge / Stone Chip Scar (crisp linear furrow chipped into flagstones/wood)
             let gouge_len = 1.0 - smoothstep(0.55, 0.92, abs(centered.x));
-            let gouge_w = 1.0 - smoothstep(0.03, 0.14 + 0.06 * crack_depth, abs(centered.y + (hit_h - 0.5) * 0.08));
-            let chip_rim = (1.0 - smoothstep(0.10, 0.28, abs(centered.y))) * gouge_len * (0.45 + 0.55 * scorch_mask);
-            let alpha = clamp(max(gouge_w * gouge_len, chip_rim * 0.55) * clamp(rec.intensity, 0.0, 1.0), 0.0, 0.92);
-            if alpha < 0.025 {
+            let gouge_w = 1.0 - smoothstep(0.025, 0.11 + 0.05 * crack_depth, abs(centered.y + (hit_h - 0.5) * 0.08));
+            let chip_rim = (1.0 - smoothstep(0.05, 0.14, abs(centered.y))) * gouge_len * crack_mask * 0.35;
+            let alpha = clamp(max(gouge_w * gouge_len, chip_rim) * clamp(rec.intensity, 0.0, 1.0), 0.0, 0.90);
+            if alpha < 0.05 {
                 discard;
             }
-            let stone_chip = vec3<f32>(0.022, 0.020, 0.022) * (0.55 + 0.85 * rubble_grain) * (0.42 + 0.58 * self_shadow);
+            let stone_chip = vec3<f32>(0.018, 0.016, 0.016) * (0.55 + 0.85 * rubble_grain) * (0.42 + 0.58 * self_shadow);
             let deep_furrow = vec3<f32>(0.004, 0.0045, 0.0055) * (0.25 + 0.75 * self_shadow);
             pbr.material.base_color = vec4<f32>(mix(stone_chip, deep_furrow, gouge_w), alpha);
-            pbr.material.perceptual_roughness = mix(0.76, 0.42, gouge_w);
-            pbr.material.metallic = 0.08 * gouge_w;
-            pbr.material.reflectance = vec3<f32>(0.42);
+            pbr.material.perceptual_roughness = mix(0.92, 0.58, gouge_w);
+            pbr.material.metallic = 0.0;
+            pbr.material.reflectance = vec3<f32>(0.08);
             pbr.material.emissive = vec4<f32>(0.0, 0.0, 0.0, 0.0);
         } else if rec.kind == 4u {
-            // Mode 4: Weathered Slate-Indigo Frost Rime Crevices (ONLY carved fracture veins — zero chalky pancake!)
-            let vein_mask = max(crack_mask * 0.92, crack_glow);
-            let alpha = clamp(outer_mask * vein_mask, 0.0, 0.92);
-            if alpha < 0.03 {
+            // Mode 4: Weathered Slate-Indigo Frost Rime Crevices (ONLY deep carved fracture veins — zero reflective pancake!)
+            let vein_mask = max(crack_mask * 0.88, crack_glow);
+            let alpha = clamp(outer_mask * vein_mask, 0.0, 0.90);
+            if alpha < 0.05 {
                 discard;
             }
             let rime_rim = vec3<f32>(0.024, 0.038, 0.058) * (0.40 + 0.60 * self_shadow);
@@ -313,22 +315,23 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             let glow_gate = smoothstep(0.04, 0.22, crack_glow);
             let frost_emit = lake_return(
                 (vec3<f32>(0.22, 0.56, 0.98) * pow(max(crack_glow, 1e-4), 1.85) * glow_gate
-                    + vec3<f32>(0.12, 0.28, 0.46) * ice_fresnel * crack_mask * 0.30)
+                    + vec3<f32>(0.12, 0.28, 0.46) * ice_fresnel * deep_canyon * 0.28)
                     * rec.intensity,
                 0.38,
                 1.15,
             );
             pbr.material.base_color = vec4<f32>(mix(rime_rim, glacial_core, crack_mask), alpha);
-            pbr.material.perceptual_roughness = mix(0.36, 0.05, crack_mask);
-            pbr.material.metallic = 0.06;
-            pbr.material.reflectance = vec3<f32>(0.84);
+            pbr.material.perceptual_roughness = mix(0.68, 0.18, deep_canyon);
+            pbr.material.metallic = 0.0;
+            pbr.material.reflectance = vec3<f32>(0.14 + 0.42 * deep_canyon);
             pbr.material.emissive = vec4<f32>(frost_emit, 0.0);
         } else {
-            // Modes 0 (Lightning Crater) & 1 (Fire Scorch Crater): charred basalt + recessed canyon glow
+            // Modes 0 (Lightning Crater) & 1 (Fire Scorch Crater): charred basalt crevices + matte edges (zero pale-grey IBL sheet!)
             let pulse = 0.88 + 0.12 * sin(t_sec * 4.6 + hit_uv.x * 11.0 - hit_uv.y * 8.5);
-            let decal_presence = max(crack_mask, max(crack_glow, scorch_mask * 0.86));
-            let alpha = clamp(outer_mask * decal_presence, 0.0, 0.97);
-            if alpha < 0.025 {
+            let scorch_w = select(0.28, 0.45, rec.kind == 1u);
+            let decal_presence = max(crack_mask, max(crack_glow, scorch_mask * scorch_w));
+            let alpha = clamp(outer_mask * decal_presence, 0.0, 0.94);
+            if alpha < 0.05 {
                 discard;
             }
 
@@ -357,9 +360,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             );
 
             pbr.material.base_color = vec4<f32>(base_col, alpha);
-            pbr.material.perceptual_roughness = mix(0.84, 0.26, core_intensity);
-            pbr.material.metallic = 0.04;
-            pbr.material.reflectance = vec3<f32>(0.34);
+            pbr.material.perceptual_roughness = mix(0.95, 0.38, core_intensity);
+            pbr.material.metallic = 0.0;
+            pbr.material.reflectance = vec3<f32>(0.06 + 0.14 * deep_canyon);
             pbr.material.emissive = vec4<f32>(emit_rgb, 0.0);
         }
     } else {

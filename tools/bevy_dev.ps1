@@ -451,7 +451,7 @@ try {
             )
             if ($ShowHud) { $clientArgs += '--show-hud' }
             Invoke-Cargo $clientArgs
-            Write-ContactSheet $fdir 'sota_vfx_%02d.png' 'scale=480:270:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=480:270:(ow-iw)/2:(oh-ih)/2:color=0x101418,tile=4x4:padding=4:margin=4:color=0x101418' $sheet
+            Write-ContactSheet $fdir 'sota_vfx_%02d.png' 'scale=480:270:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=480:270:(ow-iw)/2:(oh-ih)/2:color=0x101418,tile=6x4:padding=4:margin=4:color=0x101418' $sheet
             $criticArgs = @(
                 (Join-Path $repoRoot 'tools\sota_visual_critic.py'),
                 '--frames-dir', $fdir,
@@ -462,7 +462,7 @@ try {
                 '--target-fps', "$RecordFps",
                 '--strict-advanced',
                 '--probe-host-load',
-                '--label', "Track 2 U2-U5 ShowcaseSotaCombatVfx ($sotaArt)",
+                '--label', "Long 3-Act ShowcaseSotaCombatVfx ($sotaArt)",
                 '--out-md', $criticMd,
                 '--out-json', $criticJson
             )

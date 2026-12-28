@@ -260,7 +260,8 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     }
 
     // Turbulent curl variation breaks flat smoke regions into sculpted billowing charcoal folds
-    let smoke_albedo = pyro.smoke_tint.rgb * (0.64 + 0.56 * curl_detail);
+    // (preserves rich micro-contrast even on delicate indoor guoman wisps — zero flat patches!)
+    let smoke_albedo = pyro.smoke_tint.rgb * (0.48 + 0.82 * curl_detail);
     let smoke_lit = smoke_albedo * (sun_rgb * sun_sculpt + sky_hemi + local_lit);
 
     // 5. Strictly Localized Incandescent Core (`lm_neg.a`):
