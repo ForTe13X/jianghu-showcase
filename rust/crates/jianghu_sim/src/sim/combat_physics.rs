@@ -676,6 +676,7 @@ pub struct SimCombatVfxEvent {
 /// Pure-integer spatial combat audio event taxonomy routed via `AcousticOcclusionRouter` (`LWR-01`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[repr(u8)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum SimAcousticEventKind {
     #[default]
     BladeBindRing = 0,
@@ -693,7 +694,7 @@ pub enum SimAcousticEventKind {
 }
 
 /// One-way read-only spatial combat audio event evaluated by pure-integer `AcousticOcclusionRouter`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SimAcousticCombatEvent {
     pub tick: u64,
     pub source_id: u16,

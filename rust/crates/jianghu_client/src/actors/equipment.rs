@@ -35,8 +35,8 @@ impl HeroWeaponVisual {
         self
     }
 
-    pub(super) fn mounted_on_hand(&self, weapon: WeaponClass) -> bool {
-        self.hand && self.original.is_some() && !self.offhand && self.class == weapon
+    pub(super) fn mounted_class(&self) -> Option<WeaponClass> {
+        (self.hand && self.original.is_some() && !self.offhand).then_some(self.class)
     }
 }
 
@@ -131,11 +131,19 @@ type Hand<'w> = (
     &'w GlobalTransform,
 );
 
+type Rival<'w> = (
+    Entity,
+    &'w super::opponents::Mounted,
+    &'w InheritedVisibility,
+    &'w GlobalTransform,
+);
+
 /// A glTF scene has one top-level entity. Use its generation as the cache
 /// key, so reloading a scene also invalidates its tip and ribbon history.
 #[derive(SystemParam)]
 pub(crate) struct DrawnBlade<'w, 's> {
     hands: Query<'w, 's, Hand<'static>>,
+    rivals: Query<'w, 's, Rival<'static>>,
     children: Query<'w, 's, &'static Children>,
     parts: Query<
         'w,
@@ -208,7 +216,7 @@ impl DrawnBlade<'_, '_> {
         };
         let hilt = grip.translation();
         let tip = grip.transform_point(tip);
-        let mounted = weapon.mounted_on_hand(weapon.class);
+        let mounted = weapon.mounted_class().is_some();
         (hilt.is_finite() && tip.is_finite() && hilt.distance_squared(tip) > 1e-8).then_some(
             BladeObservation {
                 generation: id,
@@ -221,6 +229,41 @@ impl DrawnBlade<'_, '_> {
                 } else {
                     None
                 },
+            },
+        )
+    }
+
+    /// Read the actual opposing scene for a crossing. Stale or duplicate
+    /// instances never supply a tip. A pair must share owner and class.
+    pub(crate) fn opponent(&self, meshes: &Assets<Mesh>, agent: i32) -> Option<BladeObservation> {
+        let unique = |left| {
+            let mut instances = self.rivals.iter().filter(|(_, item, vis, _)| {
+                item.agent == agent && item.offhand == left && vis.get()
+            });
+            let (root, item, _, grip) = instances.next()?;
+            let &[id] = &self.children.get(root).ok()?[..] else {
+                return None;
+            };
+            (instances.next().is_none() && grip.affine().is_finite())
+                .then_some((root, id, item.class, *grip))
+        };
+        let (root, generation, class, grip) = unique(false)?;
+        let tip = grip.transform_point(self.measure(root, meshes)?);
+        let mate = if class.dual_wield() {
+            unique(true)
+                .filter(|(_, _, second, _)| *second == class)
+                .map(|(_, _, _, t)| t)
+        } else {
+            None
+        };
+        (tip.is_finite() && tip.distance_squared(grip.translation()) > 1e-8).then_some(
+            BladeObservation {
+                generation,
+                class,
+                grip,
+                tip,
+                mounted: true,
+                mate,
             },
         )
     }

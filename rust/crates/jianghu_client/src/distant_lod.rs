@@ -112,20 +112,225 @@ pub struct BuiltDistantCell {
 #[derive(Component)]
 pub struct DistantLodCellEntity;
 
-#[derive(Resource, Default)]
+type Address = (LodRing, IVec2);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Tile {
+    key: DistantCellKey,
+    entity: Entity,
+    triangles: usize,
+}
+type VisibleCells = FxHashMap<Address, Tile>;
+
+/// The old surface remains whole while its replacement travels through
+/// queued -> building -> staged. No frame scans the desired set to
+/// rediscover work that has already completed on a worker.
+#[derive(Default)]
+struct Shift {
+    queued: VecDeque<DistantCellKey>,
+    building: VecDeque<Task<BuiltDistantCell>>,
+    staged: Vec<Tile>,
+    retire: Vec<Address>,
+}
+
+impl Shift {
+    fn plan(visible: &VisibleCells, player_m: IVec2) -> Self {
+        let mut outgoing = visible.clone();
+        let mut queued = VecDeque::new();
+        for (ring, cell, border_mask) in desired_ring_cells(player_m) {
+            let key = DistantCellKey {
+                ring,
+                cell,
+                border_mask,
+            };
+            let at = (ring, cell);
+            if visible.get(&at).is_some_and(|tile| tile.key == key) {
+                outgoing.remove(&at);
+            } else {
+                queued.push_back(key);
+            }
+        }
+        Self {
+            queued,
+            retire: outgoing.into_keys().collect(),
+            ..default()
+        }
+    }
+
+    fn launch(&mut self, seed: u64) {
+        if self.queued.is_empty() {
+            return;
+        }
+        let pool = AsyncComputeTaskPool::get();
+        while self.building.len() < MAX_INFLIGHT_LOD_TASKS {
+            let Some(key) = self.queued.pop_front() else {
+                break;
+            };
+            self.building
+                .push_back(pool.spawn(async move { build_distant_cell_cpu(seed, key) }));
+        }
+    }
+
+    fn ready(&mut self) -> Option<BuiltDistantCell> {
+        let task = self.building.front_mut()?;
+        let built = block_on(future::poll_once(task))?;
+        self.building.pop_front();
+        Some(built)
+    }
+}
+
+#[derive(Resource)]
 pub struct DistantLodState {
     seed: u64,
-    last_player_cell: Option<IVec2>,
-    desired: FxHashMap<(LodRing, IVec2), u8>,
-    spawned: FxHashMap<(LodRing, IVec2), (DistantCellKey, Entity)>,
-    inflight: FxHashMap<DistantCellKey, Task<BuiltDistantCell>>,
-    ready: VecDeque<BuiltDistantCell>,
-    material: Option<Handle<SongMacroTerrainMaterial>>,
+    last_player_cell: IVec2,
+    surface: Entity,
+    spawned: VisibleCells,
+    shift: Shift,
+    material: Handle<SongMacroTerrainMaterial>,
     pub total_committed_cells: u64,
+    /// Resident surface and trees. Staging or revisiting a cell adds no debt.
     pub total_triangles: usize,
 }
 
 impl DistantLodState {
+    fn new(
+        commands: &mut Commands,
+        seed: u64,
+        player_m: IVec2,
+        material: Handle<SongMacroTerrainMaterial>,
+    ) -> Self {
+        // Underground visibility belongs only to this root. The world
+        // system must never force a half-built cell visible.
+        let surface = commands
+            .spawn((
+                OverworldGroundSlab,
+                Transform::IDENTITY,
+                Visibility::Inherited,
+            ))
+            .id();
+        Self {
+            seed,
+            last_player_cell: player_cell(player_m),
+            surface,
+            spawned: default(),
+            shift: default(),
+            material,
+            total_committed_cells: 0,
+            total_triangles: 0,
+        }
+    }
+
+    fn retarget(
+        &mut self,
+        commands: &mut Commands,
+        meshes: &mut Assets<Mesh>,
+        player_m: IVec2,
+        jumped_macro: bool,
+    ) {
+        // Turning back can supersede a shift while its jobs are running.
+        // Drop the old jobs, retire only their hidden output, and diff
+        // against the last complete surface (including the border mask).
+        for tile in self.shift.staged.drain(..) {
+            commands.entity(tile.entity).despawn();
+        }
+        self.shift = Shift::plan(&self.spawned, player_m);
+        if jumped_macro {
+            // Prime startup and long fast travel in the same frame.
+            while let Some(key) = self.shift.queued.pop_front() {
+                let built = build_distant_cell_cpu(self.seed, key);
+                self.install(commands, meshes, built);
+            }
+            self.publish(commands);
+        }
+    }
+
+    // Initialization and asynchronous commits own the same optional
+    // child. Removing or replacing the tile reclaims both handles together.
+    fn install(
+        &mut self,
+        commands: &mut Commands,
+        meshes: &mut Assets<Mesh>,
+        cell: BuiltDistantCell,
+    ) -> Entity {
+        let origin = cell.world_origin.as_vec2();
+
+        let root = commands
+            .spawn((
+                DistantLodCellEntity,
+                ChildOf(self.surface),
+                Visibility::Hidden,
+                Mesh3d(meshes.add(cell.mesh)),
+                MeshMaterial3d(self.material.clone()),
+                Transform::from_xyz(origin.x, 0., origin.y),
+                NotShadowCaster,
+            ))
+            .id();
+        if let Some(stand) = cell.woodland {
+            commands.spawn((
+                ChildOf(root),
+                Mesh3d(meshes.add(stand)),
+                MeshMaterial3d(self.material.clone()),
+                bevy::camera::visibility::VisibilityRange {
+                    start_margin: 100.0..145.0,
+                    end_margin: 390.0..480.0,
+                    use_aabb: true,
+                },
+                NotShadowCaster,
+            ));
+        }
+        self.shift.staged.push(Tile {
+            key: cell.key,
+            entity: root,
+            triangles: cell.triangle_count,
+        });
+        root
+    }
+
+    fn publish(&mut self, commands: &mut Commands) {
+        debug_assert!(self.shift.queued.is_empty() && self.shift.building.is_empty());
+        for at in self.shift.retire.drain(..) {
+            let outgoing = self.spawned.remove(&at).expect("outgoing terrain cell");
+            self.total_triangles -= outgoing.triangles;
+            commands.entity(outgoing.entity).despawn();
+        }
+
+        self.total_committed_cells += self.shift.staged.len() as u64;
+        for tile in self.shift.staged.drain(..) {
+            commands.entity(tile.entity).insert(Visibility::Inherited);
+            self.total_triangles += tile.triangles;
+            self.spawned.insert((tile.key.ring, tile.key.cell), tile);
+        }
+    }
+
+    fn follow(&mut self, commands: &mut Commands, meshes: &mut Assets<Mesh>, player_m: IVec2) {
+        let cell = player_cell(player_m);
+        if cell != self.last_player_cell {
+            let previous = std::mem::replace(&mut self.last_player_cell, cell);
+            if ring_origin(player_m) != ring_origin(previous * RING2_CELL_M) {
+                let jumped_macro = (previous - cell).abs().max_element() >= 6;
+                self.retarget(commands, meshes, player_m, jumped_macro);
+            }
+        }
+        if self.shift.queued.is_empty() && self.shift.building.is_empty() {
+            // Give the last staged meshes a draw to upload. Then swap the
+            // complete pair of rings in one deferred command flush.
+            if !self.shift.staged.is_empty() || !self.shift.retire.is_empty() {
+                self.publish(commands);
+            }
+            return;
+        }
+        self.shift.launch(self.seed);
+        let started = Instant::now();
+        for i in 0..MAX_LOD_COMMITS_PER_FRAME {
+            if i > 0 && started.elapsed() >= LOD_COMMIT_BUDGET {
+                break;
+            }
+            let Some(built) = self.shift.ready() else {
+                break;
+            };
+            self.install(commands, meshes, built);
+        }
+    }
+
     pub fn ring_counts(&self) -> (usize, usize) {
         let mut r2 = 0;
         let mut r3 = 0;
@@ -139,13 +344,23 @@ impl DistantLodState {
     }
 }
 
+fn player_cell(p: IVec2) -> IVec2 {
+    IVec2::new(p.x.div_euclid(RING2_CELL_M), p.y.div_euclid(RING2_CELL_M))
+}
+
+fn ring_origin(p: IVec2) -> IVec2 {
+    let half = RING3_CELL_M / 2;
+    IVec2::new(
+        (p.x + half).div_euclid(RING3_CELL_M),
+        (p.y + half).div_euclid(RING3_CELL_M),
+    )
+}
+
 /// Computes the deterministic Ring 2 (`96 m`, `>= 576 m` radius) + Ring 3 (`384 m`, `>= 2.88 km`
 /// radius / **`6.14 km` diameter** per `survival-lab v39`!) macro-cell grid aligned to `RING3_CELL_M`
 /// boundaries so Ring 2 ↔ Ring 3 shared edges snap watertight with zero T-junction cracks.
 pub fn desired_ring_cells(player_m: IVec2) -> Vec<(LodRing, IVec2, u8)> {
-    let half3 = RING3_CELL_M / 2;
-    let c3x = (player_m.x + half3).div_euclid(RING3_CELL_M);
-    let c3z = (player_m.y + half3).div_euclid(RING3_CELL_M);
+    let IVec2 { x: c3x, y: c3z } = ring_origin(player_m);
 
     let r2_min_x3 = c3x - 2;
     let r2_max_x3 = c3x + 2;
@@ -412,40 +627,6 @@ pub fn build_distant_cell_cpu(seed: u64, key: DistantCellKey) -> BuiltDistantCel
         woodland: woodland.map(|(mesh, _)| mesh),
     }
 }
-// Initialization and asynchronous commits own the same optional
-// child. Removing or replacing the tile reclaims both handles together.
-fn install(
-    commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    material: &Handle<SongMacroTerrainMaterial>,
-    cell: BuiltDistantCell,
-) -> Entity {
-    let origin = cell.world_origin.as_vec2();
-    let root = commands
-        .spawn((
-            DistantLodCellEntity,
-            OverworldGroundSlab,
-            Mesh3d(meshes.add(cell.mesh)),
-            MeshMaterial3d(material.clone()),
-            Transform::from_xyz(origin.x, 0., origin.y),
-            NotShadowCaster,
-        ))
-        .id();
-    if let Some(stand) = cell.woodland {
-        commands.spawn((
-            ChildOf(root),
-            Mesh3d(meshes.add(stand)),
-            MeshMaterial3d(material.clone()),
-            bevy::camera::visibility::VisibilityRange {
-                start_margin: 100.0..145.0,
-                end_margin: 390.0..480.0,
-                use_aabb: true,
-            },
-            NotShadowCaster,
-        ));
-    }
-    root
-}
 
 /// Initializes the shared M74 stochastic world-space Song macro-terrain material and synchronously
 /// primes the initial Ring 2 (`96 m`) & Ring 3 (`384 m`) horizon around `(0, 0)` with zero pop-in.
@@ -473,29 +654,8 @@ pub fn init_distant_lod(
             },
         },
     });
-    let mut state = DistantLodState {
-        seed,
-        last_player_cell: Some(IVec2::new(
-            player_m.x.div_euclid(RING2_CELL_M),
-            player_m.y.div_euclid(RING2_CELL_M),
-        )),
-        material: Some(mat.clone()),
-        ..default()
-    };
-    for (ring, cell, border_mask) in desired_ring_cells(player_m) {
-        state.desired.insert((ring, cell), border_mask);
-        let key = DistantCellKey {
-            ring,
-            cell,
-            border_mask,
-        };
-        let built = build_distant_cell_cpu(seed, key);
-        let tri = built.triangle_count;
-        let ent = install(commands, meshes, &mat, built);
-        state.spawned.insert((ring, cell), (key, ent));
-        state.total_committed_cells += 1;
-        state.total_triangles += tri;
-    }
+    let mut state = DistantLodState::new(commands, seed, player_m, mat);
+    state.retarget(commands, meshes, player_m, true);
     let (r2, r3) = state.ring_counts();
     println!(
         "[jianghu_distant_lod] primed v39 6.14km horizon: Ring2={r2} (96m) + Ring3={r3} (384m, {}m dia) ({} tris, watertight borders)",
@@ -568,9 +728,6 @@ pub fn sync_distant_lod(
         &mut meshes,
         &mut horizon_params,
     );
-    let Some(mat) = state.material.clone() else {
-        return;
-    };
 
     let season_u8 = if sim.festivals.manual_override_ticks > 0 {
         sim.festivals.active as u8
@@ -599,138 +756,13 @@ pub fn sync_distant_lod(
     };
     apply_climate(
         &mut macro_materials,
-        &mat,
+        &state.material,
         Vec4::new(season_f, wetness, mist, lake),
         haze_tint,
     );
 
-    let px_m = sim.player.x_mm / 1000;
-    let pz_m = sim.player.z_mm / 1000;
-    let p_cell = IVec2::new(px_m.div_euclid(RING2_CELL_M), pz_m.div_euclid(RING2_CELL_M));
-    if state.last_player_cell != Some(p_cell) {
-        let jumped_macro = state
-            .last_player_cell
-            .is_some_and(|prev| (prev.x - p_cell.x).abs() >= 6 || (prev.y - p_cell.y).abs() >= 6);
-        state.last_player_cell = Some(p_cell);
-        state.desired.clear();
-        let desired_list = desired_ring_cells(IVec2::new(px_m, pz_m));
-        for &(ring, cell, mask) in &desired_list {
-            state.desired.insert((ring, cell), mask);
-        }
-        // Evict cells no longer desired or whose border mask changed.
-        let evict_keys: Vec<(LodRing, IVec2)> = state
-            .spawned
-            .iter()
-            .filter_map(|(&k, &(sk, _))| {
-                let keep = state.desired.get(&k).is_some_and(|&m| m == sk.border_mask);
-                (!keep).then_some(k)
-            })
-            .collect();
-        for k in evict_keys {
-            if let Some((_, ent)) = state.spawned.remove(&k) {
-                commands.entity(ent).despawn();
-            }
-        }
-        // M75 Zero-Pop-In Macro-Region Travel Priming:
-        // When fast-traveling across Song circuits (> 576 m), synchronously prime the full 6.14 km
-        // Ring 2 + Ring 3 horizon around the destination so Frame 0 has zero sky slivers!
-        if jumped_macro {
-            state.inflight.clear();
-            state.ready.clear();
-            let seed = state.seed;
-            for (ring, cell, border_mask) in desired_list {
-                if state.spawned.contains_key(&(ring, cell)) {
-                    continue;
-                }
-                let key = DistantCellKey {
-                    ring,
-                    cell,
-                    border_mask,
-                };
-                let built = build_distant_cell_cpu(seed, key);
-                let tri = built.triangle_count;
-                let ent = install(&mut commands, &mut meshes, &mat, built);
-                state.spawned.insert((ring, cell), (key, ent));
-                state.total_committed_cells += 1;
-                state.total_triangles += tri;
-            }
-        }
-    }
-
-    // Spawn bounded async tasks for missing Ring 2/3 cells.
-    let pool = AsyncComputeTaskPool::get();
-    if state.inflight.len() < MAX_INFLIGHT_LOD_TASKS {
-        let mut to_launch = Vec::new();
-        for (&(ring, cell), &border_mask) in &state.desired {
-            if state.spawned.contains_key(&(ring, cell)) {
-                continue;
-            }
-            let key = DistantCellKey {
-                ring,
-                cell,
-                border_mask,
-            };
-            if state.inflight.contains_key(&key) {
-                continue;
-            }
-            to_launch.push(key);
-            if state.inflight.len() + to_launch.len() >= MAX_INFLIGHT_LOD_TASKS {
-                break;
-            }
-        }
-        let seed = state.seed;
-        for key in to_launch {
-            let task = pool.spawn(async move { build_distant_cell_cpu(seed, key) });
-            state.inflight.insert(key, task);
-        }
-    }
-
-    // Poll finished async tasks & commit within `LOD_COMMIT_BUDGET` (600 µs/frame).
-    let started = Instant::now();
-    let mut done_keys = Vec::new();
-    for (&key, task) in &mut state.inflight {
-        if let Some(built) = block_on(future::poll_once(task)) {
-            done_keys.push((key, built));
-        }
-    }
-    for (key, built) in done_keys {
-        state.inflight.remove(&key);
-        if state
-            .desired
-            .get(&(key.ring, key.cell))
-            .is_some_and(|&m| m == key.border_mask)
-        {
-            state.ready.push_back(built);
-        }
-    }
-
-    let mut committed = 0usize;
-    while committed < MAX_LOD_COMMITS_PER_FRAME {
-        if committed > 0 && started.elapsed() >= LOD_COMMIT_BUDGET {
-            break;
-        }
-        let Some(built) = state.ready.pop_front() else {
-            break;
-        };
-        let k = (built.key.ring, built.key.cell);
-        if !state
-            .desired
-            .get(&k)
-            .is_some_and(|&m| m == built.key.border_mask)
-        {
-            continue;
-        }
-        if let Some((_, old)) = state.spawned.remove(&k) {
-            commands.entity(old).despawn();
-        }
-        let tri = built.triangle_count;
-        let id = built.key;
-        let ent = install(&mut commands, &mut meshes, &mat, built);
-        state.spawned.insert(k, (id, ent));
-        state.total_committed_cells += 1;
-        state.total_triangles += tri;
-        committed += 1;
-    }
+    let player_m = IVec2::new(sim.player.x_mm / 1000, sim.player.z_mm / 1000);
+    state.follow(&mut commands, &mut meshes, player_m);
 }
 
 #[cfg(test)]
@@ -829,6 +861,85 @@ mod tests {
     }
 
     #[test]
+    fn village_replacement_and_turn_back_never_expose_a_partial_hillside() {
+        let tea = IVec2::new(7, 315);
+        let village = IVec2::new(334, 31);
+        let mut world = World::new();
+        let mut meshes = Assets::<Mesh>::default();
+        let mut state = DistantLodState::new(&mut world.commands(), 42, tea, Handle::default());
+        state.retarget(&mut world.commands(), &mut meshes, tea, true);
+        world.flush();
+        let visible = |s: &DistantLodState, w: &mut World, at: IVec2| {
+            let target = desired_ring_cells(at);
+            assert_eq!(s.spawned.len(), target.len());
+            assert_eq!(
+                s.total_triangles,
+                s.spawned.values().map(|t| t.triangles).sum::<usize>()
+            );
+            let mut query = w.query_filtered::<&Visibility, With<DistantLodCellEntity>>();
+            assert_eq!(
+                query.iter(w).filter(|v| **v != Visibility::Hidden).count(),
+                target.len()
+            );
+            assert_eq!(query.iter(w).count(), target.len() + s.shift.staged.len());
+            for (ring, cell, mask) in target {
+                let Tile { key, entity, .. } = s.spawned[&(ring, cell)];
+                assert_eq!(key.border_mask, mask);
+                assert_eq!(w.get::<Visibility>(entity), Some(&Visibility::Inherited));
+                assert_eq!(w.get::<ChildOf>(entity).unwrap().parent(), s.surface);
+            }
+            assert!(w.get::<OverworldGroundSlab>(s.surface).is_some());
+        };
+        visible(&state, &mut world, tea);
+        let initial = state.spawned.clone();
+        let count = state.total_committed_cells;
+        // Control the completion order here so the reversal always lands
+        // in the middle, regardless of how many workers an agent has.
+        for cancel in [true, false] {
+            state.retarget(&mut world.commands(), &mut meshes, village, false);
+            let n = state.shift.queued.len();
+            assert_eq!(n, 194);
+            for i in 0..if cancel { n / 2 } else { n } {
+                let key = state.shift.queued.pop_front().unwrap();
+                let built = build_distant_cell_cpu(42, key);
+                state.install(&mut world.commands(), &mut meshes, built);
+                if i % MAX_LOD_COMMITS_PER_FRAME == 0 {
+                    world.flush();
+                    visible(&state, &mut world, tea);
+                }
+            }
+            world.flush();
+            visible(&state, &mut world, tea);
+            if cancel {
+                state.retarget(&mut world.commands(), &mut meshes, tea, false);
+                assert!(state.shift.queued.is_empty());
+                assert_eq!(state.total_committed_cells, count);
+                assert_eq!(state.spawned, initial);
+                world.flush();
+                visible(&state, &mut world, tea);
+            } else {
+                state.last_player_cell = player_cell(village);
+                state.follow(&mut world.commands(), &mut meshes, village);
+                world.flush();
+                visible(&state, &mut world, village);
+                assert_eq!(state.total_committed_cells, count + n as u64);
+                assert_eq!(
+                    state
+                        .spawned
+                        .iter()
+                        .filter(|(k, v)| initial.get(*k) == Some(*v))
+                        .count(),
+                    initial.len() - n
+                );
+            }
+        }
+        let far = IVec2::new(-2000, 900);
+        state.follow(&mut world.commands(), &mut meshes, far);
+        world.flush();
+        visible(&state, &mut world, far);
+    }
+
+    #[test]
     fn w12_fast_travel_install_preserves_woodland_child_entity() {
         let built = build_distant_cell_cpu(
             42,
@@ -844,13 +955,11 @@ mod tests {
         );
         let mut world = World::new();
         let mut meshes = Assets::<Mesh>::default();
-        let mat: Handle<SongMacroTerrainMaterial> = Handle::default();
-        let mut q = bevy::ecs::world::CommandQueue::default();
-        let root = {
-            let mut commands = Commands::new(&mut q, &world);
-            install(&mut commands, &mut meshes, &mat, built)
-        };
-        q.apply(&mut world);
+        let mut state =
+            DistantLodState::new(&mut world.commands(), 42, IVec2::ZERO, Handle::default());
+        let root = state.install(&mut world.commands(), &mut meshes, built);
+        state.publish(&mut world.commands());
+        world.flush();
         let children = world
             .get::<Children>(root)
             .expect("install() must attach woodland child entity to Ring-2 cell");

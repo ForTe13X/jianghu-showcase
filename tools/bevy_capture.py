@@ -1,7 +1,7 @@
 """Keep a failed showcase from mixing its evidence with the previous run."""
 from __future__ import annotations
 
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 import json
 import math
 from pathlib import Path
@@ -11,14 +11,20 @@ import tempfile
 
 if __package__:
     from .bevy_effect_review import CombatEffects
+    from .staged_files import replace_staged
     from .bevy_guard import REPO, checked, require_file
 else:
     from bevy_effect_review import CombatEffects
+    from staged_files import replace_staged
     from bevy_guard import REPO, checked, require_file
 
 TRACK = "track_log.jsonl"
 TELEMETRY = "playtest_telemetry.json"
-SIDECARS = (TRACK, "ecology_metrics.json", "showcase_audio.wav")
+FOLEY = "showcase_foley.json"
+EFFECT_BUSES = ("events", "sku_events", "wildlife_cues", "combat_acoustic_events", "locomotion_steps", "battle_foley")
+TRACKS = (TRACK, "loco_telemetry.jsonl", "battle_telemetry.jsonl")
+COMMON = (*TRACKS, "ecology_metrics.json")
+SIDECARS = (*COMMON, "showcase_audio.wav")
 STEM = re.compile(r"[\w-]+", re.UNICODE)
 
 
@@ -80,7 +86,7 @@ def check_shot(record: dict) -> bool:
     if not isinstance(issues, list) or not all(isinstance(x, str) for x in issues):
         raise ValueError(f"missing camera diagnostics at frame {frame}")
     for problem in issues:
-        if problem.startswith("SHOT_HERO_"):
+        if problem.startswith(("SHOT_HERO_", "SHOT_SQUAD_")):
             raise ValueError(f"{problem} at frame {frame}")
     box = record.get("hero_box")
     if (not isinstance(box, list) or len(box) != 4
@@ -112,12 +118,26 @@ def _combat_effects() -> CombatEffects:
     return CombatEffects(json.loads(pack.read_bytes()), json.loads(vfx.read_bytes()))
 
 
-def _frame_index(trace: Path, *, check_combat=False, effects=None) -> tuple[int, dict[str, int]]:
+def _recorded_frames(stage: Path):
+    """Join the three streams from TrackQa by render frame, including held ticks."""
+    with ExitStack() as stack:
+        readers = [stack.enter_context(closing(track_records(stage / name))) for name in TRACKS]
+        for trace, *samples in zip(*readers, strict=True):
+            tick = trace.get("tick")
+            if type(tick) is not int:
+                raise ValueError(f"invalid trace tick at frame {trace['frame']}")
+            for name, sample in zip(TRACKS[1:], samples, strict=True):
+                if type(sample.get("tick")) is not int or sample["tick"] != tick:
+                    raise ValueError(f"{name}: wrong tick at frame {trace['frame']}")
+            yield trace
+
+
+def _frame_index(records, *, check_camera=False, effects=None) -> tuple[int, dict[str, int]]:
     frames = tracked = 0
     names = {}
-    for record in track_records(trace):
+    for record in records:
         frames += 1
-        if check_combat:
+        if check_camera:
             tracked += check_shot(record)
         if effects is not None:
             effects.check(record)
@@ -129,15 +149,15 @@ def _frame_index(trace: Path, *, check_combat=False, effects=None) -> tuple[int,
         names[f"{stem}.png"] = record["frame"]
     if not frames or not names:
         raise ValueError("empty capture or no keyframes")
-    if check_combat:
+    if check_camera:
         if not tracked:
-            raise ValueError("combat capture has no hero tracking shots")
+            raise ValueError("capture has no hero tracking shots")
         print(f"[bevy_guard] camera checked {tracked} hero frames and {frames - tracked} world frames")
     return frames, names
 
 
 def keyframes(trace: Path, *, check_combat=False) -> tuple[int, set[str]]:
-    count, index = _frame_index(trace, check_combat=check_combat)
+    count, index = _frame_index(track_records(trace), check_camera=check_combat)
     return count, set(index)
 
 
@@ -215,6 +235,35 @@ def _telemetry_pair(stage: Path, root: Path, count: int, probe_frames: set[int] 
     return source, checked(root / TELEMETRY)
 
 
+def _foley_pair(stage: Path, folder: Path, count: int, command, effects=None):
+    """Publish the same edit for sound and picture, even for a sparse probe."""
+    source = require_file(stage / FOLEY)
+    if source.stat().st_size > 32 * 1024 * 1024:
+        raise ValueError("oversized foley cue sheet")
+    sheet = json.loads(source.read_bytes())
+    if not isinstance(sheet, dict) or not isinstance(sheet.get("cues"), dict):
+        raise ValueError("missing foley cues")
+    for field in ("format", "frames", "fps", "ticks_per_second"):
+        if type(sheet.get(field)) is not int:
+            raise ValueError(f"invalid foley {field}")
+    fps = sheet["fps"]
+    # Match LaunchConfig. Frame-locked shop reviews run one tick per image.
+    expected = fps
+    if "--qinghe-shop-study" in command or "--qinghe-shop-return" in command:
+        expected = 60
+    elif "--record-fps" in command:
+        expected = min(60, max(15, int(command[command.index("--record-fps") + 1])))
+    if (sheet["format"] != 1 or sheet["frames"] != count or sheet["ticks_per_second"] != 60
+            or not 15 <= fps <= 60 or count > 600 * fps or fps != expected):
+        raise ValueError("foley duration or time base differs from the capture")
+    cues = sheet["cues"]
+    if cues.keys() != set(EFFECT_BUSES) or any(not isinstance(events, list) for events in cues.values()):
+        raise ValueError("invalid foley buses")
+    if effects is not None:
+        effects.check_foley(cues["combat_acoustic_events"], fps)
+    return source, checked(folder / FOLEY)
+
+
 def _dispose(stage: Path):
     # Never recursively delete. Leave an interrupted rollback or an unknown
     # directory intact for inspection, including a still-running writer.
@@ -234,7 +283,7 @@ def _dispose(stage: Path):
         for item in stage.iterdir():
             if item.name.startswith("previous-") or not checked(item).is_file():
                 continue
-            if item.name in (*SIDECARS, TELEMETRY, "capture.mp4", "capture.shots.json") or item.suffix == ".png":
+            if item.name in (*SIDECARS, TELEMETRY, FOLEY, "road_outfit.json", "capture.mp4", "capture.shots.json") or item.suffix == ".png":
                 item.unlink()
         stage.rmdir()
     except (OSError, ValueError) as exc:
@@ -245,36 +294,6 @@ def _stage(stack: ExitStack, root: Path) -> Path:
     path = Path(tempfile.mkdtemp(dir=checked(root), prefix=".jianghu-run-"))
     stack.callback(_dispose, path)
     return path
-
-
-def _replace(pairs):
-    """Same-volume renames. Roll back in reverse order on an ordinary I/O failure."""
-    moved = []
-    try:
-        for src, dest in pairs:
-            previous = src.with_name("previous-" + src.name)
-            if dest.exists():
-                if not dest.is_file():
-                    raise ValueError(f"not a file: {dest}")
-                dest.rename(previous)
-            moved.append((src, dest, previous))
-            src.rename(dest)
-    except BaseException:
-        # If recovery itself fails, previous-* is deliberately kept by _dispose.
-        for src, dest, previous in reversed(moved):
-            try:
-                if not src.exists():
-                    dest.rename(src)
-                if previous.exists():
-                    previous.rename(dest)
-            except OSError as err:
-                print(f"[bevy_guard] recovery required for {dest}: {err}", file=sys.stderr)
-        raise
-    for _, _, previous in moved:
-        try:
-            previous.unlink(missing_ok=True)
-        except OSError as exc:
-            print(f"[bevy_guard] retained {previous}: {exc}", file=sys.stderr)
 
 
 def _bursts(stage: Path, output: Path, count: int, probe_frames: set[int] | None,
@@ -340,7 +359,7 @@ def _publish(pairs):
                 if not directory.exists():
                     checked(directory).mkdir()
                     created.append(directory)
-        _replace(pairs)
+        replace_staged(pairs)
     except BaseException:
         for directory in reversed(created):
             try:
@@ -394,7 +413,9 @@ def record(argv, run, *, review_combat=None):
             return result
         combat = "--showcase-sota-combat-vfx" in command
         effects = _combat_effects() if combat else None
-        count, names = _frame_index(stage / TRACK, check_combat=combat, effects=effects)
+        with closing(_recorded_frames(stage)) as records:
+            check_camera = combat or "--m89-companion-squad" in command
+            count, names = _frame_index(records, check_camera=check_camera, effects=effects)
         if {p.name for p in stage.glob("*.png")} != names.keys():
             raise ValueError("keyframes differ from the new track")
         # The critic globs its input. Never let an older, longer edit leak in.
@@ -402,8 +423,17 @@ def record(argv, run, *, review_combat=None):
         for prefix in prefixes:
             if any(p.name not in names for p in folder.glob(prefix + "*.png")):
                 raise ValueError(f"extra keyframes in {folder} for {prefix}, use a separate FramesDir")
-        files = (TRACK, "ecology_metrics.json") if fast else SIDECARS
-        pairs = [(stage / n, track if n == TRACK else folder / n) for n in (*files, *sorted(names))]
+        # Audit tools resolve both motion logs beside the public trace.
+        # Some tours place it above frames_guoman, others in frames.
+        files = COMMON if fast else SIDECARS
+        pairs = [(stage / n, (track.parent if n in TRACKS else folder) / n) for n in (*files, *sorted(names))]
+        if "jianghu_poc" not in command:
+            pairs.append(_foley_pair(stage, folder, count, command, effects))
+        elif (folder / FOLEY).exists():
+            raise ValueError("use a separate FramesDir for the standalone POC")
+        if "--m38-showcase" in command:
+            # The replay reads the original five meshes beside its track.
+            pairs.append((stage / "road_outfit.json", track.parent / "road_outfit.json"))
         probe_frames = set(names.values()) if fast else None
         bursts = _bursts(stage, folder, count, probe_frames)
         if fast:

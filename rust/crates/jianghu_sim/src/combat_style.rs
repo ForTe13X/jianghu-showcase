@@ -272,6 +272,7 @@ impl StrikePhase {
 /// 4-way athletic evade direction relative to combatant facing yaw (`dash_yaw_u16 - yaw_u16`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[repr(u8)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum EvadeDirection {
     #[default]
     Forward = 0,

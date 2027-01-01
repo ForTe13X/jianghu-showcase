@@ -580,7 +580,7 @@ pub fn should_hide_buff_tray(ui_deck: bool, sim: &SimWorld) -> bool {
     sim.player.is_indoors
         && sim.player.action_ticks == 0
         && sim.player.combo_timer == 0
-        && sim.squads_lairs.active_lair.is_none()
+        && !crate::actors::near_active_lair(sim)
         && !matches!(
             sim.player.active_activity,
             jianghu_core::ActivityKind::Hostile | jianghu_core::ActivityKind::Robbery
@@ -736,11 +736,39 @@ pub fn update_buff_tray(
     }
 }
 
+/// Protect the cheek, chin and hairline in UI points. The camera plane
+/// keeps the guard at the same depth through yaw, pitch and lens changes.
+fn face_rect(cam: &Camera, tf: &GlobalTransform, eyes: Vec3, inv_ui: f32) -> Option<Rect> {
+    let half = *tf.right() * 0.18 + *tf.up() * 0.24;
+    let point = |p| {
+        let vp = cam.world_to_viewport(tf, p).ok()? * inv_ui;
+        vp.is_finite().then_some(vp)
+    };
+    Some(Rect::from_corners(point(eyes - half)?, point(eyes + half)?))
+}
+
+/// The anchor is near the lower edge of each title. Only lift a label
+/// while the association with its owner remains clear. Reserve extra
+/// room for the active conversation, whose speaker has first priority.
+fn clear_face(at: Vec2, half_width: f32, face: Option<Rect>, travel: f32) -> Option<Vec2> {
+    if let Some(r) = face
+        && at.x + half_width + 5. > r.min.x
+        && at.x - half_width - 5. < r.max.x
+        && at.y - 27. < r.max.y
+        && at.y + 12. > r.min.y
+    {
+        let y = r.min.y - 12.;
+        return (at.y - y <= travel).then_some(Vec2::new(at.x, y));
+    }
+    Some(at)
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_world_nameplates_and_popups(
     sim_res: Res<SimRes>,
     dt_step: Res<FrameSimDelta>,
     ui: Res<Presentation>,
+    landmarks: crate::portrait::Landmarks,
     ui_scale: Res<UiScale>,
     mut pool: ResMut<PopupPool>,
     anatomy: Option<Res<SongAnatomyHudState>>,
@@ -900,10 +928,7 @@ pub fn update_world_nameplates_and_popups(
         let mut cands: Vec<(i32, usize, Vec2, &'static str, &'static str)> = Vec::new();
         let px = m(sim.player.x_mm);
         let pz = m(sim.player.z_mm);
-        let hero_vp = cam
-            .world_to_viewport(cam_tf, Vec3::new(px, m(sim.player.elevation_mm) + 2.38, pz))
-            .ok()
-            .map(|v| v * inv_ui);
+        let face = face_rect(cam, cam_tf, landmarks.eye_line(sim), inv_ui);
         let boss_bar = sim.nearest_awake_boss(15_500).is_some();
         let merchant_only = sim.agents.tier0_count > 300 || living_tags_active;
         let cap = if ui.guide {
@@ -958,6 +983,10 @@ pub fn update_world_nameplates_and_popups(
                 continue;
             };
             let vp = vp_raw * inv_ui - if speaker { Vec2::Y * 12. } else { Vec2::ZERO };
+            let Some(vp) = clear_face(vp, PLATE_HALF_W, face, if speaker { 96. } else { 36. })
+            else {
+                continue;
+            };
             if !in_safe_frame(vp) {
                 continue;
             }
@@ -965,7 +994,7 @@ pub fn update_world_nameplates_and_popups(
                 continue;
             }
             if !speaker
-                && let Some(hvp) = hero_vp
+                && let Some(hvp) = hero_at
                 && (vp.x - hvp.x).abs() < 92.0
                 && (vp.y - hvp.y).abs() < 36.0
             {
@@ -1200,7 +1229,7 @@ pub fn collect_living_activity_candidates(
 }
 
 /// Deterministic screen-space non-overlapping placement for up to `cap` (`<= 6`) overhead tags,
-/// keeping clear of the `[F12]` inspector card, minimap, compass, and cinema mattes.
+/// keeping clear of the hero, inspector, minimap, compass and cinema mattes.
 pub fn place_non_overlapping_living_tags(
     projected: &[(Vec2, String)],
     ui_w: f32,
@@ -1208,6 +1237,7 @@ pub fn place_non_overlapping_living_tags(
     inset: f32,
     f12_open: bool,
     cap: usize,
+    face: Option<Rect>,
 ) -> Vec<(Vec2, String)> {
     let mut placed: Vec<(Vec2, String)> = Vec::with_capacity(cap.min(MAX_LIVING_TAGS));
     let safe = |vp: Vec2| {
@@ -1221,12 +1251,15 @@ pub fn place_non_overlapping_living_tags(
             && !(left > ui_w - 224.0 && top < 216.0)
             && !(left < 420.0 && top < 110.0)
             && clear_f12
+            && clear_face(vp, LIVING_TAG_HALF_W, face, 0.).is_some()
     };
     for (vp, label) in projected {
         if placed.len() >= cap.min(MAX_LIVING_TAGS) {
             break;
         }
-        let mut pos = *vp;
+        let Some(mut pos) = clear_face(*vp, LIVING_TAG_HALF_W, face, 28.) else {
+            continue;
+        };
         let overlaps = |p: Vec2, existing: &[(Vec2, String)]| {
             existing
                 .iter()
@@ -1354,6 +1387,7 @@ pub fn has_nameplate_los_2d(
 pub fn update_living_activity_tags(
     sim_res: Res<SimRes>,
     ui: Res<Presentation>,
+    landmarks: crate::portrait::Landmarks,
     ui_scale: Res<UiScale>,
     anatomy: Option<Res<SongAnatomyHudState>>,
     tags_state: Option<Res<LivingActivityTagsState>>,
@@ -1413,6 +1447,7 @@ pub fn update_living_activity_tags(
         inset,
         f12_open,
         MAX_LIVING_TAGS,
+        face_rect(cam, cam_tf, landmarks.eye_line(&sim_res.0), inv_ui),
     );
 
     for (tag, mut node, mut vis) in &mut root_q {
@@ -1434,6 +1469,68 @@ pub fn update_living_activity_tags(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_overhead_title_follows_the_current_lens_and_spares_the_eyes() {
+        let mut camera = Camera::default();
+        camera.computed.target_info = Some(bevy::camera::RenderTargetInfo {
+            physical_size: UVec2::new(1920, 1080),
+            scale_factor: 1.,
+        });
+        use bevy::camera::CameraProjection;
+        camera.computed.clip_from_view = PerspectiveProjection {
+            fov: 43_f32.to_radians(),
+            aspect_ratio: 16. / 9.,
+            ..default()
+        }
+        .get_clip_from_view();
+        let tf = GlobalTransform::from(
+            Transform::from_xyz(2., 1.5, 3.).looking_at(Vec3::new(0., 1.2, 0.), Vec3::Y),
+        );
+        let eyes = tf.translation() + *tf.forward() * 3.25 + *tf.up() * 0.63;
+        // Backlit swordsman at the gate. The old mark 0.76 m over
+        // the eyes misses a label at (935, 274).
+        let r = face_rect(&camera, &tf, eyes, 1.).unwrap();
+        let at = Vec2::new(935., 274.);
+        assert!(r.contains(at));
+        assert_eq!(clear_face(at, PLATE_HALF_W, Some(r), 36.), None);
+        assert_eq!(clear_face(at, PLATE_HALF_W, None, 36.), Some(at));
+        let near = Vec2::new(r.max.x + PLATE_HALF_W, r.min.y + 10.);
+        let lift = clear_face(near, PLATE_HALF_W, Some(r), 36.).unwrap();
+        assert!(lift.y + 10. < r.min.y && lift.x == near.x);
+        let speak = near + Vec2::Y * 42.;
+        assert_eq!(clear_face(speak, PLATE_HALF_W, Some(r), 36.), None);
+        assert_eq!(clear_face(speak, PLATE_HALF_W, Some(r), 96.), Some(lift));
+        let adjacent = at + Vec2::X * 180.;
+        assert_eq!(
+            clear_face(adjacent, PLATE_HALF_W, Some(r), 36.),
+            Some(adjacent)
+        );
+        let scaled = face_rect(&camera, &tf, eyes, 0.5).unwrap();
+        assert_eq!(scaled.center() * 2., r.center());
+        assert_eq!(scaled.size() * 2., r.size());
+        let distant = face_rect(&camera, &tf, eyes + *tf.forward() * 3.25, 1.).unwrap();
+        assert!((distant.width() * 2. - r.width()).abs() < 0.001);
+        assert!(face_rect(&camera, &tf, tf.translation() + *tf.back(), 1.).is_none());
+    }
+
+    #[test]
+    fn a_living_tag_cannot_be_nudged_up_into_the_face_or_the_matte() {
+        let at = Vec2::new(930., 376.);
+        let face = Rect::new(850., 208., 1000., 340.);
+        let projected = [
+            (at, "one".into()),
+            (at, "two".into()),
+            (face.center(), "three".into()),
+        ];
+        let placed =
+            place_non_overlapping_living_tags(&projected, 1920., 1080., 0., false, 6, Some(face));
+        assert_eq!(placed, vec![projected[0].clone()]);
+        let edge = [(Vec2::new(910., 202.), "edge".into())];
+        let placed =
+            place_non_overlapping_living_tags(&edge, 1920., 1080., 155., false, 6, Some(face));
+        assert!(placed.is_empty());
+    }
 
     fn mk_popup(id: i32, kind: DamagePopupKind) -> SimDamagePopup {
         SimDamagePopup {
@@ -1558,7 +1655,8 @@ mod tests {
                 )
             })
             .collect();
-        let placed = place_non_overlapping_living_tags(&synthetic, 1920.0, 1080.0, 0.0, true, 6);
+        let placed =
+            place_non_overlapping_living_tags(&synthetic, 1920.0, 1080.0, 0.0, true, 6, None);
         assert!(!placed.is_empty() && placed.len() <= MAX_LIVING_TAGS);
         for i in 0..placed.len() {
             assert!(

@@ -55,7 +55,10 @@ use crate::{
     actors::m,
     framing::PlayView,
     loco_sota::{FootSurface, StepEventKind},
-    vfx::{BattleTelemetryBus, WuxiaShockwaveRefractMaterial, WuxiaShockwaveRefractParams},
+    vfx::{
+        BattleShaderTextures, BattleTelemetryBus, ComboBeatVfxScale, FormaWeaponPalette,
+        WuxiaShockwaveRefractMaterial, WuxiaShockwaveRefractParams,
+    },
 };
 
 /// Hard pre-allocated slot cap for chromatic air-refraction shockwaves (`#932` / `#935`).
@@ -78,10 +81,11 @@ pub const TOTAL_PREALLOCATED_BATTLE_POOL_ENTITIES: usize = MAX_SHOCKWAVE_REFRACT
     + MAX_PARRY_SPARK_SLOTS
     + MAX_BATTLE_PYRO_DUST_SLOTS;
 
-/// Warm forged-steel gold/amber HDR tint for radiating spark needles (`#958 P0-2`, `#963`).
-pub const FORGED_STEEL_GOLD_HDR: Vec3 = Vec3::new(1.95, 1.25, 0.48);
-/// Flipbook start offset skipping dense white disk frames `0..1` in `parry_clash_sparks_atlas.png`.
-pub const PARRY_SPARK_UV_START: f32 = 0.16;
+/// Warm forged-steel pale-gold HDR tint for crisp radiating spark needles (`#958 P0-2`, `W21-2`).
+pub const FORGED_STEEL_GOLD_HDR: Vec3 = Vec3::new(1.88, 1.44, 0.72);
+/// Flipbook start offset skipping ALL 4 dandelion starburst frames `0..3` in `parry_clash_sparks_atlas.png`
+/// (`tile 5` = row 1, col 1 -> strictly crisp radiating forged-steel spark needles!).
+pub const PARRY_SPARK_UV_START: f32 = 0.34;
 /// Refined Northern Song celadon-jade / silver-mist tint for directional Qinggong evade wind (`#963`).
 pub const CELADON_JADE_WIND_RGB: Vec3 = Vec3::new(0.58, 0.88, 0.82);
 /// Soft pale silver-mist settle tint for evade braking slipstreams.
@@ -96,13 +100,17 @@ pub const fn is_fire_ember_strike(weapon: SimWeaponFamily, beat: CombatBeatKind)
             && matches!(beat, CombatBeatKind::Heavy | CombatBeatKind::Riposte))
 }
 
-/// Returns `true` strictly for high-impact combat beats allowed to spawn a Mach shockwave ring.
+/// Returns `true` strictly for finisher / high-impact combat beats allowed to spawn a Mach
+/// shockwave ring or detached FORMA `剑气` convex-front sword wave (`Light1` & `Light2` stay crisp!).
 #[inline]
 #[must_use]
 pub const fn is_shockwave_beat(beat: CombatBeatKind) -> bool {
     matches!(
         beat,
-        CombatBeatKind::Heavy | CombatBeatKind::Ultimate | CombatBeatKind::Riposte
+        CombatBeatKind::Light3
+            | CombatBeatKind::Heavy
+            | CombatBeatKind::Ultimate
+            | CombatBeatKind::Riposte
     )
 }
 
@@ -424,6 +432,10 @@ struct ShockwaveSlotState {
     origin: Vec3,
     yaw_rad: f32,
     flat_ground: bool,
+    arc_mode: bool,
+    drift_mps: f32,
+    slash_tilt: f32,
+    tendril_weight: f32,
     start_scale: f32,
     end_scale: f32,
     rim_hdr: Vec3,
@@ -499,6 +511,7 @@ pub struct BattleVfxPools {
     pyro_dust: Vec<PyroDustSlotState>,
     ember_cursor: usize,
     dust_cursor: usize,
+    forma_textures_bound: bool,
     pub last_battle_cue_seq: u64,
     pub last_step_vfx_frame_seq: u64,
     pub total_battle_cues_triggered: u64,
@@ -518,12 +531,15 @@ impl BattleVfxPools {
     ) -> Self {
         let textures = BattleVfxTextureBank::load(assets_root, images);
 
-        // 1. ShockwaveRefractPool (<= 8 slots, NotShadowCaster, shared qi_shockwave_refract.png)
+        // 1. ShockwaveRefractPool (<= 8 slots, NotShadowCaster, shared qi_shockwave_refract.png;
+        //    upgraded in-place to FORMA edge-streak & qi-tendril maps once BattleShaderTextures loads!)
         let mut shockwaves = Vec::with_capacity(MAX_SHOCKWAVE_REFRACT_SLOTS);
         for idx in 0..MAX_SHOCKWAVE_REFRACT_SLOTS {
             let mat = shock_mats.add(WuxiaShockwaveRefractMaterial {
                 shock: WuxiaShockwaveRefractParams::default(),
                 refract_tex: textures.qi_shockwave_refract.clone(),
+                arc_erosion_tex: textures.qi_shockwave_refract.clone(),
+                arc_tendrils_tex: textures.qi_shockwave_refract.clone(),
             });
             commands.spawn((
                 ShockwaveRefractSlot(idx),
@@ -540,6 +556,10 @@ impl BattleVfxPools {
                 origin: Vec3::ZERO,
                 yaw_rad: 0.0,
                 flat_ground: false,
+                arc_mode: false,
+                drift_mps: 0.0,
+                slash_tilt: 0.0,
+                tendril_weight: 0.0,
                 start_scale: 0.28,
                 end_scale: 1.15,
                 rim_hdr: Vec3::new(1.15, 1.32, 1.48),
@@ -689,6 +709,7 @@ impl BattleVfxPools {
             pyro_dust,
             ember_cursor: 0,
             dust_cursor: 0,
+            forma_textures_bound: false,
             last_battle_cue_seq: 0,
             last_step_vfx_frame_seq: 0,
             total_battle_cues_triggered: 0,
@@ -738,12 +759,54 @@ impl BattleVfxPools {
         slot.origin = origin;
         slot.yaw_rad = yaw_rad;
         slot.flat_ground = flat_ground;
+        slot.arc_mode = false;
+        slot.drift_mps = 0.0;
+        slot.slash_tilt = 0.0;
+        slot.tendril_weight = 0.0;
         slot.start_scale = start_scale.clamp(0.24, 0.52);
         slot.end_scale = end_scale.clamp((slot.start_scale + 0.28).max(0.85), 1.35);
         slot.rim_hdr = rim_hdr.clamp(Vec3::splat(0.20), Vec3::splat(1.75));
         slot.chroma_hdr = chroma_hdr.clamp(Vec3::splat(0.15), Vec3::splat(1.45));
         slot.refract_strength = refract_strength.clamp(0.18, 0.85);
         slot.base_opacity = base_opacity.clamp(0.14, 0.36);
+    }
+
+    /// Launches a detached FORMA **"Tight Convex Front, Eroding Wispy Wake"** `剑气` crescent
+    /// shock-wave arc on `Light3` / `Heavy` / `Riposte` / `Ultimate` finishers (`W21-2`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn trigger_sword_wave_arc(
+        &mut self,
+        origin: Vec3,
+        yaw_rad: f32,
+        slash_tilt: f32,
+        drift_mps: f32,
+        start_scale: f32,
+        end_scale: f32,
+        core_hdr: Vec3,
+        mid_hue: Vec3,
+        tendril_weight: f32,
+        spawn_time_s: f32,
+        lifetime_s: f32,
+    ) {
+        let idx = self.shockwave_cursor % MAX_SHOCKWAVE_REFRACT_SLOTS;
+        self.shockwave_cursor = self.shockwave_cursor.wrapping_add(1);
+        let slot = &mut self.shockwaves[idx];
+        slot.active = true;
+        slot.spawn_time_s = spawn_time_s;
+        slot.lifetime_s = lifetime_s.clamp(0.18, 0.24);
+        slot.origin = origin;
+        slot.yaw_rad = yaw_rad;
+        slot.flat_ground = true;
+        slot.arc_mode = true;
+        slot.drift_mps = drift_mps.clamp(1.6, 5.2);
+        slot.slash_tilt = slash_tilt.clamp(-0.65, 0.65);
+        slot.tendril_weight = tendril_weight.clamp(0.0, 1.0);
+        slot.start_scale = start_scale.clamp(0.42, 0.68);
+        slot.end_scale = end_scale.clamp((slot.start_scale + 0.32).max(0.95), 1.35);
+        slot.rim_hdr = core_hdr.clamp(Vec3::splat(0.35), Vec3::splat(2.05));
+        slot.chroma_hdr = mid_hue.clamp(Vec3::splat(0.12), Vec3::splat(1.40));
+        slot.refract_strength = 0.58;
+        slot.base_opacity = 0.34;
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -803,9 +866,9 @@ impl BattleVfxPools {
         slot.dir = dir.normalize_or(Vec3::Y);
         slot.drift_mps = 0.72;
         slot.roll_rad = roll_rad;
-        // Tight `-40%` radiating spark needle scale (`0.26 -> 0.88 m`, zero white snowballs, `#958 P0-2`).
-        slot.start_scale = start_scale.clamp(0.20, 0.40);
-        slot.end_scale = end_scale.clamp(slot.start_scale + 0.16, 0.88);
+        // Tight directional forged-steel spark needle scale (`0.20 -> 0.78 m`, zero orange dandelion puffs, `W21-2`).
+        slot.start_scale = start_scale.clamp(0.18, 0.34);
+        slot.end_scale = end_scale.clamp(slot.start_scale + 0.14, 0.78);
         slot.core_hdr = core_hdr.clamp(Vec3::splat(0.25), Vec3::splat(2.15));
     }
 
@@ -1041,18 +1104,25 @@ impl BattleVfxPools {
                     );
                 }
                 if shock_beat {
-                    self.trigger_shockwave(
+                    let pal = FormaWeaponPalette::for_weapon_family(ev.weapon);
+                    let beat_sc = ComboBeatVfxScale::for_beat(ev.beat);
+                    let tilt = if matches!(ev.beat, CombatBeatKind::Heavy) {
+                        0.32
+                    } else {
+                        0.18
+                    };
+                    self.trigger_sword_wave_arc(
                         swing_pos,
                         yaw_rad,
-                        false,
-                        0.28,
-                        (1.02 * intensity.min(1.15)).clamp(0.85, 1.20),
-                        rim_hdr,
-                        ink_hdr,
-                        profile.refract_strength * 0.72,
-                        0.30,
+                        tilt,
+                        3.6 + 0.6 * beat_sc.core_hdr_mul,
+                        0.50,
+                        (1.14 * intensity.min(1.18)).clamp(0.96, 1.35),
+                        Vec3::from_array(pal.core_hdr),
+                        Vec3::from_array(pal.mid_hue),
+                        beat_sc.tendril_weight,
                         cue_time,
-                        0.18,
+                        0.22,
                     );
                 } else {
                     self.trigger_evade_wind(
@@ -1131,44 +1201,46 @@ impl BattleVfxPools {
             }
             BattleCueKind::ParryDeflect => {
                 let clash_pos = pos + fwd * 0.48 + Vec3::Y * 1.12;
-                let warm_amber = Vec3::new(1.85, 1.05, 0.38);
+                let warm_steel = Vec3::new(1.88, 1.44, 0.72);
                 let steel_rim = Vec3::new(1.42, 1.48, 1.56);
                 self.trigger_parry_sparks(
                     clash_pos,
                     fwd,
                     0.35,
-                    0.28,
-                    0.88,
+                    0.22,
+                    0.72,
                     FORGED_STEEL_GOLD_HDR,
                     Vec3::new(0.03, 0.03, 0.04),
                     cue_time,
-                    0.22,
+                    0.20,
                 );
                 self.trigger_parry_sparks(
-                    clash_pos + Vec3::Y * 0.05,
+                    clash_pos + Vec3::Y * 0.04,
                     -fwd,
                     1.92,
-                    0.24,
-                    0.72,
-                    warm_amber,
+                    0.20,
+                    0.62,
+                    warm_steel,
                     Vec3::new(0.04, 0.025, 0.015),
                     cue_time,
-                    0.18,
+                    0.16,
                 );
+                // Vertical camera-facing subtle refractive shock-ripple at blade clash point
+                // (never a flat white concentric ground ring!).
                 self.trigger_shockwave(
                     clash_pos,
                     yaw_rad,
                     false,
-                    0.30,
-                    1.35,
+                    0.28,
+                    1.22,
                     steel_rim,
-                    warm_amber,
+                    warm_steel * 0.72,
                     (profile.refract_strength * 1.15).clamp(0.45, 0.85),
-                    0.36,
+                    0.26,
                     cue_time,
-                    0.22,
+                    0.20,
                 );
-                on_flash(clash_pos, [1.0, 0.88, 0.62], 68_000.0, 10.0, 0.18);
+                on_flash(clash_pos, [1.0, 0.88, 0.62], 62_000.0, 9.5, 0.16);
                 true
             }
             BattleCueKind::EvadeLaunch => {
@@ -1269,6 +1341,7 @@ impl BattleVfxPools {
 pub(super) fn animate_pools(
     sim: Res<SimRes>,
     view: Res<PlayView>,
+    battle_tex: Option<Res<BattleShaderTextures>>,
     mut pools: ResMut<BattleVfxPools>,
     mut shock_mats: ResMut<Assets<WuxiaShockwaveRefractMaterial>>,
     mut std_mats: ResMut<Assets<StandardMaterial>>,
@@ -1328,7 +1401,21 @@ pub(super) fn animate_pools(
         }
     }
 
-    // 1. ShockwaveRefractPool (<= 8)
+    // Once `BattleShaderTextures` initializes at `PostStartup`, bind shared FORMA edge-streak &
+    // qi-tendril handles onto the 8 pre-allocated `ShockwaveRefractPool` slots in-place (0 allocs!).
+    if !pools.forma_textures_bound
+        && let Some(btex) = battle_tex.as_deref()
+    {
+        for slot in &pools.shockwaves {
+            if let Some(mut mat) = shock_mats.get_mut(&slot.mat) {
+                mat.arc_erosion_tex = btex.forma_edge_streak_erosion.clone();
+                mat.arc_tendrils_tex = btex.forma_qi_tendrils_alpha.clone();
+            }
+        }
+        pools.forma_textures_bound = true;
+    }
+
+    // 1. ShockwaveRefractPool (<= 8: radial refractive shock-ripples + detached FORMA `剑气` arcs)
     for (tag, mut tf, mut vis) in &mut shock_q {
         let slot = &mut pools.shockwaves[tag.0];
         if !slot.active {
@@ -1341,7 +1428,13 @@ pub(super) fn animate_pools(
             *vis = Visibility::Hidden;
             continue;
         }
-        let cam_dist = slot.origin.distance(cam_pos);
+        let fwd = Vec3::new(slot.yaw_rad.cos(), 0.0, -slot.yaw_rad.sin()).normalize_or(Vec3::X);
+        let world_pos = if slot.arc_mode {
+            slot.origin + fwd * (age * slot.drift_mps)
+        } else {
+            slot.origin
+        };
+        let cam_dist = world_pos.distance(cam_pos);
         let min_dist = if is_indoors { 1.85 } else { 1.45 };
         if cam_dist <= min_dist {
             *vis = Visibility::Hidden;
@@ -1352,8 +1445,12 @@ pub(super) fn animate_pools(
         let sc = slot.start_scale + (slot.end_scale - slot.start_scale) * ease;
         let opacity = (slot.base_opacity.min(0.36) * (1.0 - u).powf(1.35)).clamp(0.0, 0.36);
         *vis = Visibility::Visible;
-        tf.translation = slot.origin;
-        if slot.flat_ground {
+        tf.translation = world_pos;
+        if slot.arc_mode {
+            // Detached FORMA convex-front sword wave slices forward along `fwd` (+local X)
+            tf.rotation = Quat::from_rotation_y(slot.yaw_rad)
+                * Quat::from_rotation_x(-FRAC_PI_2 + slot.slash_tilt);
+        } else if slot.flat_ground {
             tf.rotation = Quat::from_rotation_y(slot.yaw_rad) * Quat::from_rotation_x(-FRAC_PI_2);
         } else {
             tf.look_at(cam_pos, Vec3::Y);
@@ -1365,11 +1462,16 @@ pub(super) fn animate_pools(
             // Razor-thin Mach ring thickness `0.045..0.075` matching `wuxia_shockwave_refract.wesl` (`#958 P0-2`).
             mat.shock.wave_cfg = Vec4::new(
                 (0.18 + u * 0.80).clamp(0.0, 1.0),
-                (0.075 - u * 0.030).clamp(0.045, 0.075),
+                (0.072 - u * 0.027).clamp(0.045, 0.075),
                 slot.refract_strength * (1.0 - u * 0.45),
                 sim_time,
             );
-            mat.shock.fade_cfg = Vec4::new(0.35, 2.2, 14.0, 1.24);
+            mat.shock.fade_cfg = Vec4::new(0.35, 2.2, 14.0, 1.28);
+            mat.shock.forma_arc_cfg = if slot.arc_mode {
+                Vec4::new(1.0, 1.20, slot.tendril_weight, 0.72)
+            } else {
+                Vec4::new(0.0, 1.18, 0.0, 0.55)
+            };
         }
     }
 
@@ -2031,6 +2133,142 @@ mod tests {
             spark_mat.uv_transform.translation.x >= 0.50
                 || spark_mat.uv_transform.translation.y >= 0.25,
             "ParrySparkPool at age=0 must skip dense white frames 0..1 (uv_offset={:?})",
+            spark_mat.uv_transform.translation
+        );
+    }
+
+    #[test]
+    fn w21_forma_vfx_pools_launch_detached_sword_wave_arc_on_light3_heavy_and_skip_starburst_row() {
+        let mut sim = SimWorld::new(42, 128, 16, &ContentRegistry::default());
+        sim.tick = 60;
+        let (mut world, mut pools) = setup_test_world();
+
+        // Bind BattleShaderTextures to verify zero-alloc in-place upgrade in `animate_pools`!
+        let btex = {
+            let mut imgs = world.resource_mut::<Assets<Image>>();
+            BattleShaderTextures::load_or_fallback(None, &mut imgs)
+        };
+        world.insert_resource(btex.clone());
+
+        // Light1 & Light2 ActiveSwingPeak must NOT launch detached shock-wave arcs (`sw == 0`).
+        for beat in [CombatBeatKind::Light1, CombatBeatKind::Light2] {
+            sim.battle_cues.push(BattleCueEvent {
+                seq: 0,
+                tick: 60,
+                kind: BattleCueKind::ActiveSwingPeak,
+                weapon: SimWeaponFamily::Jian,
+                beat,
+                evade_dir: EvadeDirection::Forward,
+                actor_id: -1,
+                target_id: 2,
+                x_mm: 0,
+                y_mm: 0,
+                z_mm: -4_500,
+                yaw_u16: 0,
+                intensity_bps: 8_800,
+                hitstop_ticks: 0,
+            });
+        }
+        pools.ingest_battle_cues_and_steps(
+            &sim,
+            None,
+            None,
+            true,
+            false,
+            1.0,
+            &mut |_, _, _, _, _| {},
+        );
+        assert_eq!(
+            pools.active_counts().0,
+            0,
+            "Light1/Light2 swings must stay crisp blade-edge qi without detached shock waves"
+        );
+
+        // Light3 finisher + Heavy strike MUST launch detached `arc_mode == true` FORMA `剑气` arcs!
+        for beat in [CombatBeatKind::Light3, CombatBeatKind::Heavy] {
+            sim.battle_cues.push(BattleCueEvent {
+                seq: 0,
+                tick: 60,
+                kind: BattleCueKind::ActiveSwingPeak,
+                weapon: SimWeaponFamily::Jian,
+                beat,
+                evade_dir: EvadeDirection::Forward,
+                actor_id: -1,
+                target_id: 2,
+                x_mm: 0,
+                y_mm: 0,
+                z_mm: -4_500,
+                yaw_u16: 0,
+                intensity_bps: 9_600,
+                hitstop_ticks: 0,
+            });
+        }
+        // ParryDeflect spawns crisp forged-steel spark needles starting at row >= 1 (skipping all 4 starburst frames!)
+        sim.battle_cues.push(BattleCueEvent {
+            seq: 0,
+            tick: 60,
+            kind: BattleCueKind::ParryDeflect,
+            weapon: SimWeaponFamily::Jian,
+            beat: CombatBeatKind::Riposte,
+            evade_dir: EvadeDirection::Forward,
+            actor_id: -1,
+            target_id: 2,
+            x_mm: 0,
+            y_mm: 0,
+            z_mm: -4_500,
+            yaw_u16: 0,
+            intensity_bps: 9_500,
+            hitstop_ticks: 3,
+        });
+        pools.ingest_battle_cues_and_steps(
+            &sim,
+            None,
+            None,
+            true,
+            false,
+            1.0,
+            &mut |_, _, _, _, _| {},
+        );
+        assert_eq!(pools.active_counts().0, 3);
+        assert!(
+            pools.shockwaves[0].arc_mode,
+            "Light3 must launch arc_mode=true sword wave"
+        );
+        assert!(
+            pools.shockwaves[1].arc_mode,
+            "Heavy must launch arc_mode=true sword wave"
+        );
+        assert!(
+            !pools.shockwaves[2].arc_mode,
+            "ParryDeflect stays subtle radial shock-ripple"
+        );
+
+        world.insert_resource(SimRes(sim));
+        world.insert_resource(pools);
+        let mut sched = Schedule::default();
+        sched.add_systems(animate_pools);
+        sched.initialize(&mut world).expect("animate_pools 0 B0001");
+        sched.run(&mut world);
+
+        let pools_ref = world.resource::<BattleVfxPools>();
+        assert!(pools_ref.forma_textures_bound);
+        let shock_mats = world.resource::<Assets<WuxiaShockwaveRefractMaterial>>();
+        let arc_mat = shock_mats.get(&pools_ref.shockwaves[0].mat).unwrap();
+        assert_eq!(arc_mat.arc_erosion_tex, btex.forma_edge_streak_erosion);
+        assert_eq!(arc_mat.arc_tendrils_tex, btex.forma_qi_tendrils_alpha);
+        assert!(
+            arc_mat.shock.forma_arc_cfg.x > 0.5 && arc_mat.shock.forma_arc_cfg.z >= 0.85,
+            "detached Light3 sword wave must enable arc_mode & outer qi tendrils ({:?})",
+            arc_mat.shock.forma_arc_cfg
+        );
+        let parry_mat = shock_mats.get(&pools_ref.shockwaves[2].mat).unwrap();
+        assert_eq!(parry_mat.shock.forma_arc_cfg.x, 0.0);
+
+        let std_mats = world.resource::<Assets<StandardMaterial>>();
+        let spark_mat = std_mats.get(&pools_ref.parry_sparks[0].mat).unwrap();
+        assert!(
+            spark_mat.uv_transform.translation.y >= 0.25,
+            "ParrySparkPool must skip entire starburst top row 0..3 (uv_offset={:?})",
             spark_mat.uv_transform.translation
         );
     }

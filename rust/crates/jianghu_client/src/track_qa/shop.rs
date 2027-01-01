@@ -189,7 +189,10 @@ pub(crate) fn sample_counter(
     {
         return;
     }
-    let study = director.is_some_and(|d| d.kind.tick_by_tick());
+    let study = director.as_deref().is_some_and(|d| d.kind.tick_by_tick());
+    // A street greeting uses the same fitted coat as the counter.
+    // Retain its palette only for the performer in this close-up.
+    let portrait = director.is_some_and(|d| d.shot_anchor.hero_portrait());
     let mut frame =
         CounterFrame {
             arms: study.then(ArmStudy::default),
@@ -383,13 +386,10 @@ pub(crate) fn sample_counter(
                 if actor.garment_pose.is_none()
                     && skin.joints.len() == 27
                     && (study
+                        || (portrait && !performer.seller)
                         || !matches!(s.counter.phase, jianghu_sim::sim::confection::Sale::Ready))
                 {
-                    actor.garment_pose = skin
-                        .joints
-                        .iter()
-                        .map(|&id| globals.get(id).ok().map(|g| g.affine().to_cols_array()))
-                        .collect();
+                    actor.garment_pose = super::world_palette(skin, &globals);
                 }
                 actor.skin_joints = Some(skin.joints.len());
                 actor.draws_in_any_view += u16::from(vis.get());

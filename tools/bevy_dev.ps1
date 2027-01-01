@@ -1,7 +1,7 @@
 ﻿param(
     [ValidateSet('GuardCheck','MediaCheck','CaptureCheck','HoudiniCheck','HoudiniScenes','QaProbeFast','PocLab','PocBench','SotaPhysicsAudit','ShowcaseSotaCombatVfx','ContinuityM97','WestLakeReview','WestLakeResident','QinghePlay','QingheReview','QingheStudy','QingheReturn','Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','AnthroCriticM67','CityArchCriticM68','CombatCriticM80','GapAuditM97','ZeroClipAuditM99','AssetPbrAuditM100','ProgressUnifyM101','BlindPlaytestM101','MacroInteriorsM102','CharGenRigM103','SpecPlaneM104','UnifiedDashboardM104','LivingCampaignM105','OuterBossesCryptsM106','AssetPbrM107','PlaytestHuman','GuomanAssetsM110','GuomanShots','CriticM53','Play','PlayArchViz','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','ShowcaseM58','ShowcaseM61','ShowcaseM64','ShowcaseM66','ShowcaseM68','ShowcaseM69','ShowcaseM70','ShowcaseM71','ShowcaseM72','ShowcaseM73','ShowcaseM74','ShowcaseM75','ShowcaseM76','ShowcaseM77','ShowcaseM78','ShowcaseM79','ShowcaseM80','ShowcaseM81','ShowcaseM82','ShowcaseM83','ShowcaseM84','ShowcaseM85','ShowcaseM86','ShowcaseM87','ShowcaseM88','ShowcaseM89','ShowcaseM90','ShowcaseM91','ShowcaseM92','ShowcaseM93','ShowcaseM94','ShowcaseM95','ShowcaseM96','ShowcaseM97','WorldMapShot','CleanStale','DiskAudit')][string]$Action = 'Build',
     [ValidateSet('r0','r1','r2','r3','r4')][string]$PocScenario = 'r0',
-    [ValidateSet('living-day','sota-combat-vfx')][string]$ProbeShowcase = 'living-day',
+    [ValidateSet('living-day','sota-combat-vfx','locomotion-stress','battle-style-stress','m38-characters','m89-companion-squad')][string]$ProbeShowcase = 'living-day',
     [UInt64]$Seed = 42,
     [int]$Population = 100000,
     [int]$VisibleCrowd = 1600,
@@ -30,6 +30,12 @@
     [ValidateSet('guoman_huijuan','song_photoreal')][string]$ReviewArtStyle,
     [ValidateSet('Copernicus','Pyro','RBD')][string]$HoudiniPack,
     [string[]]$Prop = @(),
+    [string[]]$BattleSet = @(),
+    [string[]]$BattleStudy = @(),
+    [string[]]$Portrait = @(),
+    [string]$TravelerTrack = '',
+    [string]$RideTrack = '',
+    [string]$FoleyTrack = '',
     [string]$MantleTrack = '',
     [string]$ReferenceTrack = '',
     [string]$ReferenceWeapons = '',
@@ -225,6 +231,10 @@ $sceneReview = $scenes.ContainsKey($Action)
 $isPocAction = $Action -in @('PocLab', 'PocBench')
 $isSotaCombatAction = $Action -eq 'ShowcaseSotaCombatVfx'
 $isFastProbeAction = $Action -eq 'QaProbeFast'
+$castProfile = switch ($Action) {
+    'ShowcaseM38' { 'm38-characters' }
+    'ShowcaseM89' { 'm89-companion-squad' }
+}
 # Edit-time inspections share the optimized dependencies from client tests.
 # They write a trace and images to a fresh directory, never a release movie.
 if ($Preview -and (-not ($sceneReview -or $isFastProbeAction) -or -not $ReviewDir -or $Release)) {
@@ -232,10 +242,27 @@ if ($Preview -and (-not ($sceneReview -or $isFastProbeAction) -or -not $ReviewDi
 }
 $reviewProfile = if ($Preview) { '--profile=test' } else { '--release' }
 
-if ($ReviewArtStyle -and -not $sceneReview -and -not $isPocAction -and -not $isSotaCombatAction -and -not $isFastProbeAction) {
-    throw 'ReviewArtStyle applies only to West Lake, Qinghe scene reviews, PocLab, PocBench, ShowcaseSotaCombatVfx, and QaProbeFast.'
+if ($ReviewArtStyle -and -not $sceneReview -and -not $isPocAction -and -not $isSotaCombatAction -and -not $isFastProbeAction -and -not $castProfile) {
+    throw 'Use ReviewArtStyle with a scene review, a cast review, PocLab, PocBench, ShowcaseSotaCombatVfx or QaProbeFast.'
 }
-if (($Action -eq 'PocLab' -or $isSotaCombatAction -or ($isFastProbeAction -and $ProbeShowcase -eq 'sota-combat-vfx')) -and -not $PSBoundParameters.ContainsKey('RecordFps')) {
+if ($isFastProbeAction -or $castProfile) {
+    # The probe and the corresponding full recording share the
+    # director, default art direction, frame pattern and clock.
+    $profiles = @{
+        'living-day'          = @{ Flag='--living-day-tour'; Pattern='living_*.png'; Fps=30; Art='guoman_huijuan'; Fixed=$false }
+        'sota-combat-vfx'     = @{ Flag='--showcase-sota-combat-vfx'; Pattern='sota_vfx_*.png'; Fps=60; Art='song_photoreal'; Fixed=$false }
+        'locomotion-stress'   = @{ Flag='--locomotion-stress-tour'; Pattern='loco_*.png'; Fps=60; Art='song_photoreal'; Fixed=$true }
+        'battle-style-stress' = @{ Flag='--battle-style-stress-tour'; Pattern='battle_*.png'; Fps=60; Art='song_photoreal'; Fixed=$true }
+        'm89-companion-squad' = @{ Flag='--m89-companion-squad'; Pattern='m89_*.png'; Fps=30; Art='song_photoreal'; Fixed=$true }
+        'm38-characters'      = @{ Flag='--m38-showcase'; Pattern='m38_*.png'; Fps=30; Art='song_photoreal'; Fixed=$true }
+    }
+    $profileName = if ($castProfile) { $castProfile } else { $ProbeShowcase }
+    $probeProfile = $profiles[$profileName]
+    if (-not $PSBoundParameters.ContainsKey('RecordFps')) { $RecordFps = $probeProfile.Fps }
+    if ($probeProfile.Fixed -and $RecordFps -ne $probeProfile.Fps) {
+        throw "$profileName expects $($probeProfile.Fps) fps."
+    }
+} elseif (($Action -eq 'PocLab' -or $isSotaCombatAction) -and -not $PSBoundParameters.ContainsKey('RecordFps')) {
     $RecordFps = 60
 }
 if ($sceneReview) {
@@ -247,6 +274,52 @@ if ($sceneReview) {
 }
 if ($WithMedia -and $Action -ne 'Verify') {
     throw 'Use -WithMedia with -Action Verify to run the recording tests during verification.'
+}
+$travelReview = $PSBoundParameters.ContainsKey('TravelerTrack')
+$rideReview = $PSBoundParameters.ContainsKey('RideTrack')
+if ($travelReview -or $rideReview) {
+    $m38Track = if ($rideReview) { $RideTrack } else { $TravelerTrack }
+    if (($travelReview -and $rideReview) -or -not $m38Track -or $Action -ne 'HoudiniScenes' -or
+        $MantleTrack -or $BladeTrack -or $ReferenceTrack -or
+        $PSBoundParameters.ContainsKey('BattleSet') -or $PSBoundParameters.ContainsKey('HoudiniPack') -or
+        $PSBoundParameters.ContainsKey('Prop') -or $PSBoundParameters.ContainsKey('Portrait')) {
+        throw 'Use one of -TravelerTrack or -RideTrack with HoudiniScenes and a new -ReviewDir for one M38 recording.'
+    }
+    $m38Track = Resolve-JianghuPath $m38Track
+    if (-not (Test-Path -LiteralPath $m38Track -PathType Leaf)) { throw "Missing M38 track $m38Track" }
+}
+if ($PSBoundParameters.ContainsKey('Portrait')) {
+    if (-not $Portrait -or $Action -ne 'HoudiniScenes' -or $BladeTrack -or $MantleTrack -or $ReferenceTrack -or
+        $PSBoundParameters.ContainsKey('BattleSet') -or $PSBoundParameters.ContainsKey('HoudiniPack') -or
+        $PSBoundParameters.ContainsKey('Prop') -or ($Portrait | Where-Object { $_ -cnotmatch '^[a-z][a-z0-9_]*$' })) {
+        throw 'Use -Portrait with HoudiniScenes and a new -ReviewDir. Select fitted roles or all.'
+    }
+}
+$battleArgs = @()
+if ($PSBoundParameters.ContainsKey('BattleStudy')) {
+    if (-not $BattleStudy -or $Action -ne 'HoudiniCheck' -or $ReviewDir -or $BladeTrack -or
+        $MantleTrack -or $ReferenceTrack -or $PSBoundParameters.ContainsKey('BattleSet') -or
+        $PSBoundParameters.ContainsKey('HoudiniPack') -or $PSBoundParameters.ContainsKey('Prop')) {
+        throw 'Use -BattleStudy with HoudiniCheck and one or more existing study directories.'
+    }
+    $battleArgs += '--compare-studies'
+    foreach ($folder in $BattleStudy) {
+        if ([string]::IsNullOrWhiteSpace($folder)) { throw 'Supply an existing battle study directory.' }
+        $battleArgs += Resolve-JianghuPath $folder
+    }
+} elseif ($PSBoundParameters.ContainsKey('BattleSet')) {
+    if (-not $BattleSet -or $Action -notin @('HoudiniScenes','HoudiniCheck') -or
+        $PSBoundParameters.ContainsKey('HoudiniPack') -or $PSBoundParameters.ContainsKey('Prop') -or
+        $BladeTrack -or $MantleTrack -or $ReferenceTrack) {
+        throw 'Use -BattleSet on its own with HoudiniScenes or HoudiniCheck.'
+    }
+    foreach ($effect in $BattleSet) {
+        if ($effect -cnotmatch '^[a-z0-9_]+$' -or $battleArgs -contains $effect) {
+            throw 'Choose unique battle effect names.'
+        }
+        $battleArgs += @('--battle-set', $effect)
+    }
+    if ($Action -eq 'HoudiniCheck') { $battleArgs += '--check' }
 }
 $propArgs = @()
 if ($PSBoundParameters.ContainsKey('HoudiniPack')) {
@@ -272,7 +345,15 @@ if ($ReferenceWeapons -and -not $BladeTrack) {
 if (($MantleTrack -or $BladeTrack -or $ReferenceTrack) -and $Action -ne 'HoudiniScenes') {
     throw 'Use -Action HoudiniScenes to inspect a recorded pose.'
 }
-if ($Action -eq 'HoudiniScenes' -or ($Action -eq 'HoudiniCheck' -and $ReviewDir)) {
+if ($PSBoundParameters.ContainsKey('FoleyTrack')) {
+    if ($Action -ne 'CaptureCheck' -or -not $FoleyTrack -or -not $ReviewDir -or $RecordVideo -or $FramesDir -or $ContactSheet) {
+        throw 'Use -FoleyTrack with CaptureCheck and a new -ReviewDir for one recorded cue sheet.'
+    }
+    $FoleyTrack = Resolve-JianghuPath $FoleyTrack
+    if (-not (Test-Path -LiteralPath $FoleyTrack -PathType Leaf)) { throw "Missing cue sheet $FoleyTrack" }
+    $ReviewDir = Resolve-JianghuPath $ReviewDir
+    if (Test-Path -LiteralPath $ReviewDir) { throw 'ReviewDir must be a new folder to preserve previous evidence.' }
+} elseif ($Action -eq 'HoudiniScenes' -or ($Action -eq 'HoudiniCheck' -and $ReviewDir)) {
     if ($BladeTrack -and $MantleTrack) {
         throw 'Choose either -BladeTrack or -MantleTrack.'
     }
@@ -292,12 +373,12 @@ if ($Action -eq 'HoudiniScenes' -or ($Action -eq 'HoudiniCheck' -and $ReviewDir)
     $ReviewDir = Resolve-JianghuPath $ReviewDir
     if (Test-Path -LiteralPath $ReviewDir) { throw 'ReviewDir must be a new folder to preserve previous evidence.' }
 } elseif ($ReviewDir) {
-    if (($Action -ne 'ShowcaseM97' -and -not $sceneReview -and -not $isPocAction -and -not $isSotaCombatAction -and -not $isFastProbeAction) -or $RecordVideo -or $FramesDir -or $ContactSheet) {
-        throw 'ReviewDir replaces all output paths for a scene review, ShowcaseM97, ShowcaseSotaCombatVfx, QaProbeFast, PocLab, or PocBench.'
+    if (($Action -ne 'ShowcaseM97' -and -not $sceneReview -and -not $isPocAction -and -not $isSotaCombatAction -and -not $isFastProbeAction -and -not $castProfile) -or $RecordVideo -or $FramesDir -or $ContactSheet) {
+        throw 'ReviewDir replaces all output paths for a scene review, ShowcaseM38, ShowcaseM89, ShowcaseM97, ShowcaseSotaCombatVfx, QaProbeFast, PocLab, or PocBench.'
     }
     $ReviewDir = Resolve-JianghuPath $ReviewDir
     if (Test-Path -LiteralPath $ReviewDir) { throw 'ReviewDir must be a new folder to preserve previous evidence.' }
-    $stem = if ($sceneReview) { $scenes[$Action].Stem } elseif ($isPocAction) { 'poc' } elseif ($isSotaCombatAction) { 'sota_vfx' } elseif ($isFastProbeAction) { 'fast_probe' } else { 'm97' }
+    $stem = if ($sceneReview) { $scenes[$Action].Stem } elseif ($isPocAction) { 'poc' } elseif ($isSotaCombatAction) { 'sota_vfx' } elseif ($castProfile) { $castProfile.Split('-')[0] } elseif ($isFastProbeAction) { 'fast_probe' } else { 'm97' }
     if (-not $isFastProbeAction) { $RecordVideo = Join-Path $ReviewDir "$stem.mp4" }
     $FramesDir = Join-Path $ReviewDir 'frames'
     $ContactSheet = Join-Path $ReviewDir "${stem}_contact_sheet.jpg"
@@ -356,6 +437,88 @@ function Test-M97Continuity([string]$Video, [string]$Frames) {
     }
 }
 
+function Invoke-JianghuCastReview {
+    $squad = $Action -eq 'ShowcaseM89'
+    $edition = if ($squad) { 'M89' } else { 'M38' }
+    $key = $edition.ToLowerInvariant()
+    $name = if ($squad) { 'companion_squad' } else { 'continent_characters' }
+    $title = if ($squad) { 'Three companions from Qinghe to West Lake' } else { 'People on the road' }
+    $art = if ($ReviewArtStyle) { $ReviewArtStyle.ToLowerInvariant() } else { $probeProfile.Art }
+    $reports = if ($ReviewDir) { $ReviewDir } else { Join-Path $repoRoot 'reports\bevy_showcase' }
+    $raw = if ($ReviewDir) { $ReviewDir } else { Join-Path $repoRoot 'reports\raw\bevy_showcase' }
+    $mp4 = if ($RecordVideo) { $RecordVideo } else { Join-Path $reports "jianghu_${key}_$name.mp4" }
+    $frames = if ($FramesDir) { $FramesDir } else { Join-Path $raw "${key}_frames" }
+    $sheet = if ($ContactSheet) { $ContactSheet } else { Join-Path $reports "${key}_contact_sheet.jpg" }
+    $annotated = Join-Path $reports "${key}_annotated_sheet.jpg"
+    $qaMd = Join-Path $reports "${edition}_$($name.ToUpperInvariant())_QA.md"
+    $qaJson = Join-Path $raw "${key}_unified_qa.json"
+    $track = Join-Path $frames 'track_log.jsonl'
+    Initialize-CaptureDirectories $mp4 $frames $sheet
+    $captureArgs = @(
+        'run', '--release', $optOff, '-p', 'jianghu_client', '--', '--repo-root', $repoRoot,
+        '--seed', "$Seed", '--population', "$Population", $probeProfile.Flag,
+        '--width', "$Width", '--height', "$Height", '--record', $mp4, '--record-fps', "$RecordFps",
+        '--frames-dir', $frames, '--track-log', $track
+    )
+    if ($ReviewDir -or $ReviewArtStyle) { $captureArgs += @('--art-style', $art) }
+    if ($ShowHud) { $captureArgs += '--show-hud' }
+    Invoke-Cargo $captureArgs
+
+    # The frame review already scores the full sequence. Produce both
+    # sheets and the detailed report from that exact evaluation.
+    $reviewArgs = @(
+        (Join-Path $repoRoot 'tools\frame_review_qa.py'), '--frames-dir', $frames, '--pattern', $probeProfile.Pattern,
+        '--track-log', $track, '--label', "$edition $title", '--art-style', $art,
+        '--out-md', $qaMd, '--out-sheet', $annotated, '--out-contact', $sheet
+    )
+    if ($squad -or $ReviewDir) {
+        $reviewArgs += @(
+            '--video', $mp4, '--out-json', $qaJson,
+            '--critic-md', (Join-Path $reports "${edition}_SOTA_VISUAL_CRITIC.md"),
+            '--critic-json', (Join-Path $raw "${key}_sota_critic.json")
+        )
+    }
+    if ($ReviewDir) {
+        $reviewArgs += @('--target-fps', "$RecordFps")
+        $reviewArgs += @(Get-JianghuReviewInputs $frames)
+    } else {
+        $previous = if ($squad) { 'm88_frames' } else { 'm37_frames' }
+        $baseline = Join-Path $raw $previous
+        if (Test-Path -LiteralPath $baseline) { $reviewArgs += @('--baseline-dir', $baseline) }
+    }
+    # Both reviews consume the same executable, including when Cargo's
+    # target directory is outside the checkout. Never pick up a stale debug build.
+    Invoke-Cargo @('build', '--release', $optOff, '-p', 'jianghu_bench')
+    $target = if ($env:CARGO_TARGET_DIR) { Resolve-JianghuPath $env:CARGO_TARGET_DIR } else { Join-Path $rustRoot 'target' }
+    $bench = Resolve-JianghuPath (Join-Path $target 'release\jianghu_bench.exe')
+    if (-not (Test-Path -LiteralPath $bench -PathType Leaf)) { throw "Missing audit executable $bench" }
+    $reviewArgs += @('--domain-bench-bin', $bench)
+    if ($squad) { $reviewArgs += '--strict-gates' }
+    $previousReport = if ($squad -and (Test-Path -LiteralPath $qaJson)) { (Get-Item -LiteralPath $qaJson).LastWriteTimeUtc }
+    & $runner @guardOptions python @reviewArgs
+    $reviewCode = $LASTEXITCODE
+    # A strict WARN/FAIL still produces a useful report. Let the twelve
+    # disciplines diagnose that take too, while preserving both failures.
+    $fresh = $squad -and (Test-Path -LiteralPath $qaJson -PathType Leaf) -and
+        (Get-Item -LiteralPath $qaJson).LastWriteTimeUtc -ne $previousReport
+    if (($reviewCode -ne 0 -and -not ($reviewCode -eq 1 -and $fresh)) -or ($squad -and -not $fresh)) {
+        throw "frame_review_qa.py did not complete a fresh review (exit $reviewCode)"
+    }
+    Write-Host "[bevy_dev] $edition frame review written to $qaMd"
+    if ($squad) {
+        $disciplineArgs = @(
+            (Join-Path $repoRoot 'tools\m80_twelve_discipline_critic.py'), '--qa-json', $qaJson,
+            '--video', $mp4, '--bench-exe', $bench, '--repo-root', $repoRoot, '--label', "$edition $title",
+            '--out-md', (Join-Path $reports 'M89_TWELVE_DISCIPLINE_CRITIC.md'),
+            '--out-json', (Join-Path $raw 'm89_twelve_discipline_critic.json'), '--strict'
+        )
+        & $runner @guardOptions python @disciplineArgs
+        if ($reviewCode -ne 0 -or $LASTEXITCODE -ne 0) {
+            throw "Squad review failed (frame review $reviewCode, twelve disciplines $LASTEXITCODE). See $qaMd"
+        }
+    }
+}
+
 function Invoke-Cargo([string[]]$CargoArgs) {
     $all = [System.Collections.Generic.List[string]]::new()
     foreach ($a in $CargoArgs) {
@@ -400,7 +563,14 @@ try {
         'HoudiniScenes' {
             Push-Location $repoRoot
             try {
-                if ($BladeTrack) {
+                if ($Portrait) {
+                    & $runner @guardOptions python (Join-Path $PSScriptRoot 'art\review_faces_houdini.py') --out-dir $ReviewDir --roles @Portrait
+                } elseif ($BattleSet) {
+                    & $runner @guardOptions python (Join-Path $PSScriptRoot 'art\bake_battle_vfx_houdini22.py') --review-dir $ReviewDir @battleArgs
+                } elseif ($travelReview -or $rideReview) {
+                    $scriptName = if ($rideReview) { 'art\review_ride_houdini.py' } else { 'art\review_traveler_houdini.py' }
+                    & $runner @guardOptions python (Join-Path $PSScriptRoot $scriptName) $m38Track --out-dir $ReviewDir
+                } elseif ($BladeTrack) {
                     $sceneArgs = @($BladeTrack, '--reference', $ReferenceTrack, '--out-dir', $ReviewDir)
                     if ($ReferenceWeapons) { $sceneArgs += @('--reference-weapons', $ReferenceWeapons) }
                     & $runner @guardOptions python (Join-Path $PSScriptRoot 'art\review_blades_houdini.py') @sceneArgs
@@ -419,16 +589,26 @@ try {
         'HoudiniCheck' {
             Push-Location $repoRoot
             try {
-                $reviewArgs = $propArgs
-                if ($HoudiniPack) { $reviewArgs += @('--pack', $HoudiniPack.ToLowerInvariant()) }
+                if ($battleArgs.Count) {
+                    $reviewArgs = $battleArgs
+                    $baker = 'art\bake_battle_vfx_houdini22.py'
+                } else {
+                    $reviewArgs = $propArgs
+                    if ($HoudiniPack) { $reviewArgs += @('--pack', $HoudiniPack.ToLowerInvariant()) }
+                    $baker = 'art\verify_houdini_bakes.py'
+                }
                 if ($ReviewDir) { $reviewArgs += @('--review-dir', $ReviewDir) }
-                & $runner @guardOptions python (Join-Path $PSScriptRoot 'art\verify_houdini_bakes.py') @reviewArgs
+                & $runner @guardOptions python (Join-Path $PSScriptRoot $baker) @reviewArgs
                 if ($LASTEXITCODE -ne 0) { throw "Houdini verification failed with exit code $LASTEXITCODE" }
             } finally {
                 Pop-Location
             }
         }
         'CaptureCheck' {
+            if ($FoleyTrack) {
+                Invoke-Cargo @('run', '-p', 'jianghu_client', $optOff, '--profile=test', '--', '--remix-foley', $FoleyTrack, $ReviewDir)
+                break
+            }
             Push-Location $repoRoot
             try {
                 & $runner @guardOptions python -m unittest tools.tests.test_bevy_shot_review
@@ -448,16 +628,14 @@ try {
             $trackLog = Join-Path $fdir 'track_log.jsonl'
             $criticMd = Join-Path $outRoot 'critic.md'
             $criticJson = Join-Path $outRoot 'critic.json'
-            $probeArt = if ($ReviewArtStyle) { $ReviewArtStyle.ToLowerInvariant() } elseif ($ProbeShowcase -eq 'living-day') { 'guoman_huijuan' } else { 'song_photoreal' }
-            $tourFlag = if ($ProbeShowcase -eq 'sota-combat-vfx') { '--showcase-sota-combat-vfx' } else { '--living-day-tour' }
-            $pattern = if ($ProbeShowcase -eq 'sota-combat-vfx') { 'sota_vfx_*.png' } else { 'living_*.png' }
+            $probeArt = if ($ReviewArtStyle) { $ReviewArtStyle.ToLowerInvariant() } else { $probeProfile.Art }
             $clientArgs = @(
                 'run', $reviewProfile, $optOff, '-p', 'jianghu_client', '--',
                 '--repo-root', $repoRoot,
                 '--seed', "$Seed",
                 '--population', "$Population",
                 '--qa-probe-fast',
-                $tourFlag,
+                $probeProfile.Flag,
                 '--art-style', $probeArt,
                 '--width', "$Width",
                 '--height', "$Height",
@@ -470,7 +648,7 @@ try {
             $criticArgs = @(
                 (Join-Path $repoRoot 'tools\sota_visual_critic.py'),
                 '--frames-dir', $fdir,
-                '--pattern', $pattern,
+                '--pattern', $probeProfile.Pattern,
                 '--track-log', $trackLog,
                 '--art-style', $probeArt,
                 '--target-fps', "$RecordFps",
@@ -985,25 +1163,7 @@ try {
             if ($LASTEXITCODE -ne 0) { throw "frame_review_qa.py failed with exit code $LASTEXITCODE" }
             Write-Host "[bevy_dev] M37 World Engine Overhaul QA report written: $qaMd"
         }
-        'ShowcaseM38' {
-            $mp4 = if ($RecordVideo) { $RecordVideo } else { Join-Path $repoRoot 'reports\bevy_showcase\jianghu_m38_continent_characters.mp4' }
-            $fdir = if ($FramesDir) { $FramesDir } else { Join-Path $repoRoot 'reports\raw\bevy_showcase\m38_frames' }
-            $sheet = if ($ContactSheet) { $ContactSheet } else { Join-Path $repoRoot 'reports\bevy_showcase\m38_contact_sheet.jpg' }
-            $annSheet = Join-Path $repoRoot 'reports\bevy_showcase\m38_annotated_sheet.jpg'
-            $qaMd = Join-Path $repoRoot 'reports\bevy_showcase\M38_CONTINENT_CHARACTERS_QA.md'
-            $trackLog = Join-Path $fdir 'track_log.jsonl'
-            $baseDir = Join-Path $repoRoot 'reports\raw\bevy_showcase\m37_frames'
-            Initialize-CaptureDirectories $mp4 $fdir $sheet
-            Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_client', '--', '--repo-root', $repoRoot, '--seed', "$Seed", '--population', "$Population", '--m38-showcase', '--width', "$Width", '--height', "$Height", '--record', $mp4, '--record-fps', "$RecordFps", '--frames-dir', $fdir, '--track-log', $trackLog)
-            Write-ContactSheet $fdir 'm38_%02d.png' 'scale=480:270,tile=4x4:padding=4:margin=4:color=0x101418' $sheet
-            $qaArgs = @((Join-Path $repoRoot 'tools\frame_review_qa.py'), '--frames-dir', $fdir, '--pattern', 'm38_*.png', '--track-log', $trackLog, '--out-md', $qaMd, '--out-sheet', $annSheet)
-            if (Test-Path -LiteralPath $baseDir) {
-                $qaArgs += @('--baseline-dir', $baseDir)
-            }
-            & $runner @guardOptions python @qaArgs
-            if ($LASTEXITCODE -ne 0) { throw "frame_review_qa.py failed with exit code $LASTEXITCODE" }
-            Write-Host "[bevy_dev] M38 Continent + Characters QA report written: $qaMd"
-        }
+        'ShowcaseM38' { Invoke-JianghuCastReview }
         'ShowcaseM39' {
             $mp4 = if ($RecordVideo) { $RecordVideo } else { Join-Path $repoRoot 'reports\bevy_showcase\jianghu_m39_living_gastronomy.mp4' }
             $fdir = if ($FramesDir) { $FramesDir } else { Join-Path $repoRoot 'reports\raw\bevy_showcase\m39_frames' }
@@ -1956,38 +2116,7 @@ try {
             if ($LASTEXITCODE -ne 0) { throw "m80_twelve_discipline_critic.py failed with exit code $LASTEXITCODE" }
             Write-Host "[bevy_dev] M88 12-Discipline Production & Combat Critic report written: $twelveMd"
         }
-        'ShowcaseM89' {
-            $mp4 = if ($RecordVideo) { $RecordVideo } else { Join-Path $repoRoot 'reports\bevy_showcase\jianghu_m89_companion_squad.mp4' }
-            $fdir = if ($FramesDir) { $FramesDir } else { Join-Path $repoRoot 'reports\raw\bevy_showcase\m89_frames' }
-            $sheet = if ($ContactSheet) { $ContactSheet } else { Join-Path $repoRoot 'reports\bevy_showcase\m89_contact_sheet.jpg' }
-            $annSheet = Join-Path $repoRoot 'reports\bevy_showcase\m89_annotated_sheet.jpg'
-            $qaMd = Join-Path $repoRoot 'reports\bevy_showcase\M89_COMPANION_SQUAD_QA.md'
-            $criticMd = Join-Path $repoRoot 'reports\bevy_showcase\M89_SOTA_VISUAL_CRITIC.md'
-            $criticJson = Join-Path $repoRoot 'reports\raw\bevy_showcase\m89_sota_critic.json'
-            $twelveMd = Join-Path $repoRoot 'reports\bevy_showcase\M89_TWELVE_DISCIPLINE_CRITIC.md'
-            $twelveJson = Join-Path $repoRoot 'reports\raw\bevy_showcase\m89_twelve_discipline_critic.json'
-            $trackLog = Join-Path $fdir 'track_log.jsonl'
-            $baseDir = Join-Path $repoRoot 'reports\raw\bevy_showcase\m88_frames'
-            Initialize-CaptureDirectories $mp4 $fdir $sheet
-            Invoke-Cargo @('run', '--release', $optOff, '-p', 'jianghu_client', '--', '--repo-root', $repoRoot, '--seed', "$Seed", '--population', "$Population", '--m89-companion-squad', '--width', "$Width", '--height', "$Height", '--record', $mp4, '--record-fps', "$RecordFps", '--frames-dir', $fdir, '--track-log', $trackLog)
-            Write-ContactSheet $fdir 'm89_%02d.png' 'scale=480:270,tile=4x4:padding=4:margin=4:color=0x101418' $sheet
-            Invoke-Cargo @('build', '--release', $optOff, '-p', 'jianghu_bench')
-            $qaJson = Join-Path $repoRoot 'reports\raw\bevy_showcase\m89_unified_qa.json'
-            $qaArgs = @((Join-Path $repoRoot 'tools\frame_review_qa.py'), '--frames-dir', $fdir, '--pattern', 'm89_*.png', '--track-log', $trackLog, '--video', $mp4, '--label', 'M89 Expanded Wuxia Menpai & Companion Squad Co-op AI + AEGIS Formation + 3 Signature Combos + AR7 70/70', '--out-md', $qaMd, '--out-json', $qaJson, '--out-sheet', $annSheet, '--strict-gates')
-            if (Test-Path -LiteralPath $baseDir) {
-                $qaArgs += @('--baseline-dir', $baseDir)
-            }
-            & $runner @guardOptions python @qaArgs
-            if ($LASTEXITCODE -ne 0) { throw "frame_review_qa.py failed with exit code $LASTEXITCODE" }
-            Write-Host "[bevy_dev] M89 Unified QA report written: $qaMd"
-            & $runner @guardOptions python (Join-Path $repoRoot 'tools\sota_visual_critic.py') --frames-dir $fdir --pattern 'm89_*.png' --track-log $trackLog --video $mp4 --out-md $criticMd --out-json $criticJson --label 'M89 Expanded Wuxia Menpai & Companion Squad Co-op AI + AEGIS Formation + 3 Signature Combos + AR7 70/70'
-            if ($LASTEXITCODE -ne 0) { throw "sota_visual_critic.py failed with exit code $LASTEXITCODE" }
-            Write-Host "[bevy_dev] M89 SOTA-Frontier 9-Axis Visual Critic report written: $criticMd"
-            $benchExe = Join-Path $repoRoot 'rust\target\release\jianghu_bench.exe'
-            & $runner @guardOptions python (Join-Path $repoRoot 'tools\m80_twelve_discipline_critic.py') --qa-json $qaJson --video $mp4 --bench-exe $benchExe --repo-root $repoRoot --label 'M89 Expanded Wuxia Menpai & Companion Squad Co-op AI + AEGIS Formation + 3 Signature Combos + AR7 70/70' --out-md $twelveMd --out-json $twelveJson --strict
-            if ($LASTEXITCODE -ne 0) { throw "m80_twelve_discipline_critic.py failed with exit code $LASTEXITCODE" }
-            Write-Host "[bevy_dev] M89 12-Discipline Production & Combat Critic report written: $twelveMd"
-        }
+        'ShowcaseM89' { Invoke-JianghuCastReview }
         'ShowcaseM90' {
             $mp4 = if ($RecordVideo) { $RecordVideo } else { Join-Path $repoRoot 'reports\bevy_showcase\jianghu_m90_culinary_mastery.mp4' }
             $fdir = if ($FramesDir) { $FramesDir } else { Join-Path $repoRoot 'reports\raw\bevy_showcase\m90_frames' }

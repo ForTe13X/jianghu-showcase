@@ -229,6 +229,23 @@ pub struct ShowcaseStep {
     pub archviz_pose: Option<ArchVizPose>,
 }
 
+impl ShowcaseStep {
+    /// Both keyframe prediction and the renderer apply the same scripted cut.
+    pub(crate) fn apply_cut(&self, kind: ShowcaseKind, world: &mut SimWorld) -> bool {
+        let Some(at) = self.teleport_mm else {
+            return false;
+        };
+        let group = match (kind, self.intent.companion_action) {
+            (ShowcaseKind::CompanionSquadM89, Some(order @ 11..=12)) => {
+                Some(jianghu_sim::SquadOrder::from_u8(order - 10))
+            }
+            _ => None,
+        };
+        world.stage_showcase_cut(at, self.teleport_floor.unwrap_or(0), group);
+        true
+    }
+}
+
 #[derive(Resource)]
 pub struct ShowcaseDirector {
     pub kind: ShowcaseKind,
@@ -254,6 +271,7 @@ pub struct ShowcaseDirector {
     /// Coordinate space of the requested camera. The presented pose is
     /// resolved once, after every substep for the frame has completed.
     pub(crate) shot_anchor: ShotAnchor,
+    stops: shot::Stops,
     /// M114 Wave-6 Pinned Horizon Landmark override (`Some(Some(region))` locks compass chevron without opening `[M]`).
     pub pinned_horizon_override: Option<Option<jianghu_world::WorldRegionId>>,
     /// M114 Wave-6 Exact per-frame substep ceiling & maximum horizontal displacement cap (`mm`) for zero-teleport continent rides.
@@ -283,7 +301,6 @@ pub struct ShowcaseDirector {
     loco_stress_look_y: f32,
     loco_stress_fov_deg: f32,
     /// Wave-16 (`M124`, `W16-7`) continuous 60fps close-up battle style & Houdini VFX stress tour state.
-    battle_stress_kf_next: usize,
     battle_stress_cam_off: [f32; 3],
     battle_stress_look_y: f32,
     battle_stress_fov_deg: f32,
@@ -385,9 +402,7 @@ impl ShowcaseDirector {
             ShowcaseKind::ContinuousControllerOdyssey => "一 · 清明清河 · 零旋转稳态镜头与北宋百业",
             ShowcaseKind::SongOpenRoadOdyssey => "一 · 清河启程 · 渡虹桥出关厢踏青州官道",
             ShowcaseKind::WorldEngineM37 => "一 · 清河水韵 · 物理水深折射与四千宋民 GPU 群像",
-            ShowcaseKind::ContinentCharactersM38 => {
-                "一 · 宋韵群像 · 27关节 10-FACS 活态面容与行者近影"
-            }
+            ShowcaseKind::ContinentCharactersM38 => "一 · 清河长街 · 初逢",
             ShowcaseKind::LivingGastronomyM39 => {
                 "一 · 清明文韵 · 清河酒楼匾额楹联、晓市炊饼与丝滑步态"
             }
@@ -567,6 +582,7 @@ impl ShowcaseDirector {
             world_map_extras: None,
             horizon_chase_override: false,
             shot_anchor: ShotAnchor::World,
+            stops: Default::default(),
             pinned_horizon_override: None,
             exact_substeps_override: None,
             max_frame_disp_mm_override: None,
@@ -590,7 +606,6 @@ impl ShowcaseDirector {
             loco_stress_cam_off: [0.85, 2.22, 2.02],
             loco_stress_look_y: 0.94,
             loco_stress_fov_deg: 46.0,
-            battle_stress_kf_next: 0,
             battle_stress_cam_off: [-3.15, 2.38, 2.05],
             battle_stress_look_y: 1.02,
             battle_stress_fov_deg: 46.0,
@@ -635,7 +650,15 @@ impl ShowcaseDirector {
             ShowcaseKind::SongOpenRoadOdyssey => self.eval_song_open_road_odyssey(frame, world),
             ShowcaseKind::WorldEngineM37 => eval_world_engine_m37_showcase(frame, world),
             ShowcaseKind::ContinentCharactersM38 => {
-                eval_continent_characters_m38_showcase(frame, world)
+                let mut step =
+                    eval_continent_characters_m38_showcase(frame, world, &mut self.stops);
+                self.shot_anchor = ShotAnchor::on_road(frame, world, &mut step);
+                if (frame < 84 || (150..830).contains(&frame) || frame >= 960)
+                    && let Some(pose) = step.archviz_pose
+                {
+                    self.review_camera(&mut step, self.shot_anchor.resolve(pose, world));
+                }
+                step
             }
             ShowcaseKind::LivingGastronomyM39 => eval_living_gastronomy_m39_showcase(frame, world),
             ShowcaseKind::UnifiedSurveysM40 => eval_unified_surveys_m40_showcase(frame, world),
@@ -5054,19 +5077,13 @@ fn eval_world_engine_m37_showcase(f: u32, w: &SimWorld) -> ShowcaseStep {
     }
 }
 
-/// M38 Flagship 36-second (`1,080` frames @ `30 fps`, Full HD `1920×1080`) Showcase:
-///   Act 1 (`0..150`)   — Close-up Portrait & Full-Body of HM08 27-Joint + 10-FACS Hero (*Xingzhe*)
-///                        in live Greeting/Smile FACS -> Martial Sword Kata (`BrowFurrow + SneerAngry`)
-///   Act 2 (`150..290`) — Living 6-Somatotype Northern Song Cast (`162.5 cm -> 191 cm`) in Qinghe Plaza
-///                        + Upgraded Anatomical HM08 GPU-VAT Crowd (`1,311+` citizens in `3` draw calls)
-///   Act 3 (`290..430`) — Seamless ZERO-TELEPORT Horseback Ride South across the `z = 248 m` Hero Hub
-///                        seam onto live Ring 0/1 (`24 m`) streamed `24 km × 24 km` Song Countryside!
-///   Act 4 (`430..560`) — Regional Hero Stamp `翠屏茶寮` (`12 m, 312 m`): Wayside Tea-Shed + HM08 Travelers
-///   Act 5 (`560..700`) — Regional Hero Stamp `杏花岗村` (`336 m, 24 m`): Streamed Song Rural Village
-///   Act 6 (`700..830`) — Regional Hero Stamp `青城古墓入口` (`396 m, -144 m`): Hidden Tomb Portal & Warlord
-///   Act 7 (`830..960`) — HM08 Hero vs. Towering `191 cm` HM08 Warlord Boss + *Tianxia Wugou* Dragons
-///   Act 8 (`960..1080`) — Golden-Dusk Panoramic Finale (`Qinghe Hub + HM08 VAT + 24 km Song Horizon`)
-fn eval_continent_characters_m38_showcase(f: u32, w: &SimWorld) -> ShowcaseStep {
+/// A Qinghe greeting, a ride south and three roadside encounters.
+/// The two drawer shots and the boss fight retain their playable HUD.
+fn eval_continent_characters_m38_showcase(
+    f: u32,
+    w: &SimWorld,
+    stops: &mut shot::Stops,
+) -> ShowcaseStep {
     let mut intent = PlayerIntent::default();
     let caption;
     let mut target_zoom = 1.15f32;
@@ -5089,8 +5106,8 @@ fn eval_continent_characters_m38_showcase(f: u32, w: &SimWorld) -> ShowcaseStep 
         * 0.001;
 
     if f < 150 {
-        // Act 1: Sunlit unobstructed close-up portrait -> full-body martial kata of HM08 27-joint + 10-FACS Hero!
-        // Placed on open sunlit Hongqiao North Stone Apron (`-5.5 m, 6.5 m`) facing SW straight into bright sun!
+        // A greeting on the apron, then let the sword and controller UI
+        // share the second shot. Frame at the current sole after the step.
         time_of_day = 0.28;
         if f == 0 {
             teleport_mm = Some((-5_500, 6_500));
@@ -5098,32 +5115,19 @@ fn eval_continent_characters_m38_showcase(f: u32, w: &SimWorld) -> ShowcaseStep 
         intent.aim_x = -650;
         intent.aim_z = 760;
         if f < 84 {
-            caption = "一 · 北宋考据行者 · 交领右衽宋锦暗纹、蹀躞带玉佩与 10-FACS 面容";
-            controller_badge = Some("历史考据建模 · 27关节 + 10-FACS + 东亚深眸 + 宋锦暗纹法线");
-            // Keep hero standing upright & smiling proudly at f=64 (`m38_00`), then bow greeting at f=74!
+            caption = "一 · 清河长街 · 初逢";
+            controller_badge = None;
             if f == 74 {
                 intent.trigger_activity = Some(jianghu_core::ActivityKind::Greeting as u8);
             }
-            let t = f as f32 / 84.0;
-            archviz_pose = Some(ArchVizPose {
-                eye_pos: [px - 1.15 + t * 0.16, py + 1.54, pz + 1.48 - t * 0.18],
-                look_target: [px, py + 1.42, pz],
-                fov_deg: 36.0,
-            });
         } else if f < 122 {
-            caption = "二 · 魂献法环双御器 · C² 步态、LB/RB 三页供物与十字御器槽";
-            controller_badge = Some("魂献三页切诀 + 法环十字御器 + 行滕武靴 + R_Hand 佩剑");
+            caption = "二 · 长街试剑";
+            controller_badge = None;
             if f == 92 {
                 intent.trigger_held = true;
             }
-            let t = (f - 84) as f32 / 38.0;
-            archviz_pose = Some(ArchVizPose {
-                eye_pos: [px - 2.35 + t * 0.45, py + 1.46, pz + 2.55 - t * 0.35],
-                look_target: [px, py + 1.06, pz],
-                fov_deg: 42.0,
-            });
         } else {
-            caption = "二 · 侠客行卷 · 天龙八部装备三孔灵玉 × 侠客前传水墨卷轴";
+            caption = "二 · 侠客行卷 · 随身行装";
             controller_badge = Some("手柄优先 [LB/RB] 切卷 · [十字键] 八器纸娃娃 · [A] 穿戴镶嵌");
             drawer_open = true;
             drawer_tab = Some(0);
@@ -5134,9 +5138,8 @@ fn eval_continent_characters_m38_showcase(f: u32, w: &SimWorld) -> ShowcaseStep 
             });
         }
     } else if f < 290 {
-        // Act 2: Unobstructed Hongqiao & Qinghe Stone Promenade — Living 6-Somatotype Historical Song Cast + HM08 VAT Crowd!
-        caption = "三 · 清河六体型群像 · 褙子簪花/襕衫东坡巾/短褐围裙/展脚幞头";
-        controller_badge = Some("六大解剖体型 (162.5cm→191cm) + 宋史舆服考据 + HM08 GPU-VAT 群众");
+        caption = "三 · 虹桥早市 · 人来人往";
+        controller_badge = None;
         time_of_day = 0.28;
         let (mx, mz) = steer_to(w, -4_400, 12_500);
         intent.move_x = mx;
@@ -5148,10 +5151,8 @@ fn eval_continent_characters_m38_showcase(f: u32, w: &SimWorld) -> ShowcaseStep 
             fov_deg: 48.0,
         });
     } else if f < 430 {
-        // Act 3: Seamless ZERO-TELEPORT Horseback Ride OUT of Qinghe South Gate across z = 248 m seam -> Ring 0/1 Continent!
-        caption = "四 · 出关策马 · 零加载无缝跨过清河界碑驰入 24 公里大宋流式疆域";
-        controller_badge =
-            Some("无缝跨界 · z=218m → 312m · Ring 0/1 (24m) + Ring 2/3 实时流式拼接");
+        caption = "四 · 策马出南关";
+        controller_badge = None;
         time_of_day = 0.28;
         if f == 290 {
             teleport_mm = Some((0, 218_000));
@@ -5162,11 +5163,15 @@ fn eval_continent_characters_m38_showcase(f: u32, w: &SimWorld) -> ShowcaseStep 
         let (mx, mz) = steer_to(w, 6_000, 310_000);
         intent.move_x = mx;
         intent.move_z = mz;
+        // Work in the follow anchor's coordinate system. The horse
+        // can already be a half metre ahead at the end of this tick.
+        let py = crate::actors::m(w.player.elevation_mm);
         if f < 365 {
+            let t = (f - 290) as f32 / 74.;
             archviz_pose = Some(ArchVizPose {
-                eye_pos: [px - 6.5, py + 4.4, pz - 11.5],
-                look_target: [px + 1.5, py + 1.8, pz + 16.0],
-                fov_deg: 50.0,
+                eye_pos: [px + 5.90, py + 1.75 + 0.42 * t, pz + 2.55 - 4.45 * t],
+                look_target: [px + 0.10, py + 1.45, pz + 0.72],
+                fov_deg: 42.0,
             });
         } else {
             archviz_pose = Some(ArchVizPose {
@@ -5175,59 +5180,16 @@ fn eval_continent_characters_m38_showcase(f: u32, w: &SimWorld) -> ShowcaseStep 
                 fov_deg: 52.0,
             });
         }
-    } else if f < 560 {
-        // Act 4: Regional Hero Stamp `翠屏茶寮 · 南驿外亭` (`12 m, 312 m`) on the streamed continent!
-        caption = "五 · 翠屏茶寮 · 流式南驿官道飞檐茶亭、石碑与活态旅商文士";
-        controller_badge = Some("区域印章 · stamp.cuiping_teashed · 飞檐茶亭 + HM08 旅人");
-        time_of_day = 0.30;
-        if f == 430 {
-            if w.player.mounted_horse_idx.is_some() {
-                intent.toggle_mount = true;
-            }
-            teleport_mm = Some((7_500, 315_000));
-        }
-        let t = (f - 430) as f32 / 130.0;
-        let ty = w.scene.terrain_height_at(12_000, 312_000, 30_000).0 as f32 * 0.001;
-        archviz_pose = Some(ArchVizPose {
-            eye_pos: [3.2 + t * 4.5, ty + 3.0, 302.0 + t * 2.5],
-            look_target: [12.0, ty + 2.1, 312.0],
-            fov_deg: 46.0,
-        });
-    } else if f < 700 {
-        // Act 5: Regional Hero Stamp `杏花岗村 · 东驿桑麻` (`336 m, 24 m`) — Streamed Rural Song Hamlet!
-        caption = "六 · 杏花岗村 · 东驿流式北宋农舍、飞檐翘角与桃柳桑麻";
-        controller_badge = Some("区域印章 · stamp.xinghuagang_village · 飞檐白墙流式乡村");
-        time_of_day = 0.34;
-        if f == 560 {
-            teleport_mm = Some((334_000, 31_000));
-        }
-        let t = (f - 560) as f32 / 140.0;
-        let vy = w.scene.terrain_height_at(336_000, 24_000, 30_000).0 as f32 * 0.001;
-        archviz_pose = Some(ArchVizPose {
-            eye_pos: [332.5 + t * 8.0, vy + 3.9, 41.5 - t * 3.5],
-            look_target: [336.5, vy + 2.4, 23.0],
-            fov_deg: 48.0,
-        });
-    } else if f < 830 {
-        // Act 6: Regional Hero Stamp `青城古墓入口` (`396 m, -144 m`) — Hidden Wilderness Tomb & 191cm Warlord Sentinel!
-        caption = "七 · 青城古墓 · 苍松荒岭隐秘地宫石阙与玄甲守陵悍将";
-        controller_badge =
-            Some("区域印章 · stamp.xuanling_outer_tomb · 隐秘地宫 + 191cm HM08 守将");
-        time_of_day = 0.44;
-        if f == 700 {
-            teleport_mm = Some((394_000, -135_000));
-        }
-        let t = (f - 700) as f32 / 130.0;
-        let gy = w.scene.terrain_height_at(396_000, -144_000, 30_000).0 as f32 * 0.001;
-        archviz_pose = Some(ArchVizPose {
-            eye_pos: [395.5 + t * 5.2, gy + 3.4, -133.8 - t * 1.6],
-            look_target: [396.5, gy + 2.1, -144.5],
-            fov_deg: 48.0,
-        });
+    } else if let Some(stop) = stops.frame(f, w) {
+        caption = stop.caption;
+        time_of_day = stop.time_of_day;
+        controller_badge = None;
+        teleport_mm = stop.arrival;
+        intent.toggle_mount = f == 430 && w.player.mounted_horse_idx.is_some();
+        archviz_pose = stop.pose;
     } else if f < 960 {
-        // Act 7: Real-Time Wuxia Boss Clash — 27-Joint HM08 Hero vs. Towering 191 cm HM08 Fortress Warlord!
-        caption = "八 · 镇山虎对决 · 27关节行者战 191cm 悍将与丐帮天下无狗";
-        controller_badge = Some("实时动作对决 · HM08 主角 × HM08 镇山虎 + 天下无狗神龙特效");
+        caption = "八 · 暮色交锋 · 镇山虎";
+        controller_badge = None;
         time_of_day = 0.72;
         ensure_full_rage = true;
         target_zoom = 1.05;
@@ -5251,9 +5213,8 @@ fn eval_continent_characters_m38_showcase(f: u32, w: &SimWorld) -> ShowcaseStep 
         }
         camera_focus_override = Some([63.5, -60.5]);
     } else {
-        // Act 8: Unobstructed Golden-Hour Panoramic Grand Finale (Hongqiao + Qinghe + HM08 VAT Crowd + Streamed Mountains!)
-        caption = "九 · 大宋千载 · 2000万宋民定时轮内核、Lisp-AOT 与活态江湖";
-        controller_badge = Some("M38 全栈落地 · 定时轮/Lisp-AOT/AVX-512 VBMI+VNNI · 100k→20M");
+        caption = "九 · 清河灯火 · 归来";
+        controller_badge = None;
         time_of_day = 0.64;
         if f == 960 {
             teleport_mm = Some((0, 6_000));
@@ -5266,25 +5227,7 @@ fn eval_continent_characters_m38_showcase(f: u32, w: &SimWorld) -> ShowcaseStep 
         });
     }
 
-    let keyframe_name = match f {
-        64 => Some("m38_00.png".into()),
-        104 => Some("m38_01.png".into()),
-        138 => Some("m38_02.png".into()),
-        196 => Some("m38_03.png".into()),
-        256 => Some("m38_04.png".into()),
-        336 => Some("m38_05.png".into()),
-        408 => Some("m38_06.png".into()),
-        476 => Some("m38_07.png".into()),
-        536 => Some("m38_08.png".into()),
-        612 => Some("m38_09.png".into()),
-        676 => Some("m38_10.png".into()),
-        748 => Some("m38_11.png".into()),
-        808 => Some("m38_12.png".into()),
-        896 => Some("m38_13.png".into()),
-        940 => Some("m38_14.png".into()),
-        1045 => Some("m38_15.png".into()),
-        _ => None,
-    };
+    let keyframe_name = capture_schedule::CAST.keyframe(f);
 
     ShowcaseStep {
         intent,
@@ -14365,33 +14308,39 @@ impl ShowcaseDirector {
     /// M89 — Expanded Wuxia Menpai & Companion Squad Co-op AI (`侠侣/门徒同行`) featuring
     /// Lin Wan (`峨眉青霜剑`), Su Shusheng (`栖霞焦尾琴`), and Zhan Butou (`六扇门铁锁链`) with
     /// AEGIS crowd-safe formation, 3 signature Co-op Combos (`双剑合璧` / `琴音破阵` / `铁锁擒龙`),
-    /// 2 sculpted companion relics (`AR7 70/70`), and cross-region 21-region journey!
+    /// and a journey from Qinghe to West Lake. Later editions retain the architecture stops.
     fn eval_companion_squad_m89_showcase(&mut self, frame: u32, world: &SimWorld) -> ShowcaseStep {
-        let mut step = self.eval_interior_gi_shafts_m87_showcase(frame, world);
-        if let Some(ref mut name) = step.keyframe_name {
-            *name = name.replace("m87_", "m89_");
-        }
         let f = frame.min(899);
         let (beat, u) = tour_shot(f);
         let s = 0.25 * u + 0.75 * (u * u * (3.0 - 2.0 * u));
+        let mut step = if self.kind == ShowcaseKind::CompanionSquadM89 {
+            self.company_route(f, beat, s, world)
+        } else {
+            // Culinary Mastery and later edits use the architecture stops.
+            let mut inherited = self.eval_interior_gi_shafts_m87_showcase(frame, world);
+            if let Some(name) = &mut inherited.keyframe_name {
+                *name = name.replace("m87_", "m89_");
+            }
+            inherited
+        };
 
         if let Some(ref mut c) = self.cinema_override {
             if beat == 0 {
                 c.title_card = Some((
                     "侠 侣 同 行 · 三 杰 破 阵 · 剑 琴 铁 锁",
-                    "M89 COMPANION SQUAD CO-OP AI · AEGIS CROWD FORMATION · TWIN-SWORD / GUQIN / IRON-CHAIN COMBOS · 70/70 AR7",
+                    "SWORD, ZITHER AND CHAIN · THREE COMPANIONS ON THE ROAD",
                 ));
             } else if beat == 15 {
                 c.title_card = Some((
                     "双 剑 合 璧 · 琴 音 破 阵 · 铁 锁 擒 龙",
-                    "LIN WAN · SU SHUSHENG · ZHAN BUTOU · 21-REGION SQUAD JOURNEY · 70/70 AR7 · M89",
+                    "LIN WAN · SU SHUSHENG · ZHAN BUTOU · FROM QINGHE TO WEST LAKE",
                 ));
             }
         }
 
         match beat {
             0 => {
-                step.caption = "M89 序幕 · [侠侣门徒同行] 林晚、苏书生、展捕头齐聚清河坊市 · AEGIS 编队与合击绝技";
+                step.caption = "清河坊市 · 林晚、苏书生、展捕头相约同行";
                 if f == 2 {
                     step.intent.companion_action = Some(30); // Recruit all 3
                 }
@@ -14412,7 +14361,7 @@ impl ShowcaseDirector {
                 step.intent.move_x = 0;
                 step.intent.move_z = if (46..64).contains(&f) { 260 } else { 0 };
                 step.time_of_day = 0.28;
-                step.caption = "M89 一 · [清河坊市 · 三杰列阵] 林晚青霜剑 × 苏书生仲尼古琴案 × 展捕头六扇门玄铁锁架";
+                step.caption = "清河坊市 · 三人结阵，相互照应";
                 step.archviz_pose = Some(ArchVizPose {
                     eye_pos: [1.6 - 1.6 * s, 3.25, 19.2 - 1.2 * s],
                     look_target: [0.8, 1.15, 11.4],
@@ -14435,8 +14384,7 @@ impl ShowcaseDirector {
                     step.teleport_floor = None;
                 }
                 step.time_of_day = 0.30;
-                step.caption =
-                    "M89 二 · [栖霞书院 · 琴音破阵] 苏书生焦尾七弦琴共振五音气浪 · 破势回气";
+                step.caption = "栖霞书院 · 苏书生以琴音破阵";
                 step.archviz_pose = Some(ArchVizPose {
                     eye_pos: [16.6 + 1.6 * s, 2.55, 36.2 - 0.7 * s],
                     look_target: [20.0, 1.25, 31.8],
@@ -14459,7 +14407,7 @@ impl ShowcaseDirector {
                     step.teleport_floor = None;
                 }
                 step.time_of_day = 0.28;
-                step.caption = "M89 三 · [清河虹桥 · 双剑合璧] 林晚峨眉青霜剑联袂出击 · 翠霜双剑阵";
+                step.caption = "清河虹桥 · 林晚出剑，双剑合璧";
                 step.archviz_pose = Some(ArchVizPose {
                     eye_pos: [-9.2 + 2.2 * s, 3.65, 20.8 - 1.4 * s],
                     look_target: [-3.8, 1.20, 14.8],
@@ -14482,8 +14430,7 @@ impl ShowcaseDirector {
                 step.teleport_mm = None;
                 step.teleport_floor = None;
                 step.time_of_day = 0.34;
-                step.caption =
-                    "M89 四 · [燕云雄关 · 铁锁擒龙] 展捕头玄铁锁链破敌护关 · 21域跨州同步随行";
+                step.caption = "燕云雄关 · 展捕头使出铁锁擒龙";
                 step.archviz_pose = Some(ArchVizPose {
                     eye_pos: [-651.2 + 3.2 * s, 13.8, -3_893.8 - 1.2 * s],
                     look_target: [-647.4, 11.2, -3_903.5],
@@ -14497,15 +14444,17 @@ impl ShowcaseDirector {
                 }
             }
             14 => {
-                step.caption = "M89 十四 · [F9 全境评审] 侠侣三杰同行 × AEGIS安全编队 × 三大合击绝技 × 70/70 尺度终验";
-                step.controller_badge = Some(
-                    "[F9] Safe-Frame HUD · Companion Squad Co-op AI · AEGIS Formation · 3 Combos · AR7 70/70 · M89",
-                );
+                step.caption = "临安西湖 · 侠侣同行";
+                step.controller_badge =
+                    Some("[F9] Companions · Formation and synchronized attacks");
             }
             15 => {
-                step.caption = "M89 终章 · 侠侣同行剑琴铁锁 · 林晚、苏书生、展捕头 21 域跨州伴行与合击武学全量落地";
+                step.caption = "临安西湖 · 剑琴铁锁，江湖再会";
             }
             _ => {}
+        }
+        if self.kind == ShowcaseKind::CompanionSquadM89 {
+            self.shot_anchor = ShotAnchor::direct_squad(beat, s, &mut step);
         }
         step
     }
@@ -16880,8 +16829,11 @@ impl ShowcaseDirector {
                 walk_caption: "八 · 酉初巡检 · 赴南岸净房井台核验民生与七行账簿",
                 dwell_caption: "八 · 南岸净房井台 · [F12] 实时民生需求与百业供应链",
                 outdoor_goal_mm: None,
-                interior_stops_mm: &[(55_400, 39_000)],
-                look_target_mm: (56_400, 36_000),
+                // Step cleanly past the east end of the `x = 54.7..57.5 m` privacy baffle
+                // (`(57_800, 38_400)`) and gaze NW across the lantern, washbasin & timber stalls
+                // so `living_13`/`living_14` [F12] stat HUD shots frame rich interior craft, NOT a plaster wall!
+                interior_stops_mm: &[(57_800, 38_400)],
+                look_target_mm: (53_900, 35_900),
             },
             LivingStage {
                 venue_code: "venue.qinghe.housing_east",
@@ -17236,7 +17188,13 @@ impl ShowcaseDirector {
             }
             let dwell_t =
                 (self.living_day_dwell_frames as f32 / stage.dwell_frames.max(1) as f32).min(1.0);
-            orbit = (dwell_t - 0.5) * 0.20;
+            orbit = if stage_idx == 7 {
+                // Stage 7 (`living_13`/`living_14` [F12] HUD): angle gently from the open SE
+                // cutaway corner across the timber interior clear of the plaster privacy baffle.
+                0.18 + (dwell_t - 0.5) * 0.16
+            } else {
+                (dwell_t - 0.5) * 0.20
+            };
 
             if self.living_day_dwell_frames >= stage.dwell_frames
                 && self.living_day_stage + 1 < STAGES.len()
@@ -18506,14 +18464,7 @@ impl ShowcaseDirector {
             ..Default::default()
         };
 
-        // Calm settled temporal-stability bursts (`qa/burst_00` @ `10..=12`, `qa/burst_01` @ `1766..=1768`).
-        self.pending_burst_relpath = if (10..=12).contains(&frame) {
-            Some(format!("qa/burst_00/frame_{frame:04}.png"))
-        } else if (1_766..=1_768).contains(&frame) {
-            Some(format!("qa/burst_01/frame_{frame:04}.png"))
-        } else {
-            None
-        };
+        self.pending_burst_relpath = capture_schedule::BATTLE.burst(frame);
 
         let steer_smooth_battle = |tx: i32, tz: i32| -> (i16, i16) {
             let dx = f64::from(tx - world.player.x_mm);
@@ -18804,34 +18755,7 @@ impl ShowcaseDirector {
             }
         }
 
-        // Deterministic chronological 18-keyframe schedule (`battle_01.png..battle_18.png`).
-        let kf_trigger = match self.battle_stress_kf_next {
-            0 => frame >= 16,
-            1 => frame >= 92,
-            2 => frame >= 140,
-            3 => frame >= 208,
-            4 => frame >= 340,
-            5 => frame >= 405,
-            6 => frame >= 470,
-            7 => frame >= 535,
-            8 => frame >= 630,
-            9 => frame >= 705,
-            10 => frame >= 780,
-            11 => frame >= 854,
-            12 => frame >= 935,
-            13 => frame >= 954,
-            14 => frame >= 1_292,
-            15 => frame >= 1_364,
-            16 => frame >= 1_584,
-            17 => frame >= 1_780,
-            _ => false,
-        };
-        let keyframe_name = if kf_trigger && self.battle_stress_kf_next < 18 {
-            self.battle_stress_kf_next += 1;
-            Some(format!("battle_{:02}.png", self.battle_stress_kf_next))
-        } else {
-            None
-        };
+        let keyframe_name = capture_schedule::BATTLE.keyframe(frame);
 
         // Smooth zero-cut close-up 3/4 battle camera (`~3.68–4.05 m`), keeping `cam_z` strictly
         // inside open Qinghe Long Street (`[7.8, 9.7] m`) clear of North Arcade & Canal stalls,
@@ -18911,7 +18835,7 @@ impl ShowcaseDirector {
 }
 
 /// Shared deterministic per-frame opponent & weapon staging for `ShowcaseKind::BattleStyleStress`
-/// (called identically by `step_showcase_offscreen`, `precompute_fast_probe_keyframes`, and tests).
+/// during live capture and the full 1,800-frame rehearsal test.
 /// Never teleports the Hero — stages only sparring bandits, companion joins, deterministic weapon
 /// rotation, and the 1-tick timed parry-deflect cue cleanly inside `SimWorld`.
 pub(crate) fn stage_battle_style_stress_frame(
@@ -21106,6 +21030,13 @@ mod tests {
             bursts.len(),
             6,
             "expected qa/burst_00 + qa/burst_01 (6 frames), got {bursts:?}"
+        );
+        // Match the preview to the complete staged fight already run here.
+        let mut frames: Vec<_> = keyframes.iter().chain(&bursts).map(|(f, _)| *f).collect();
+        frames.sort_unstable();
+        assert_eq!(
+            capture_schedule::fixed_probe_frames(ShowcaseKind::BattleStyleStress),
+            Some(frames)
         );
         assert_eq!(teleport_count, 0, "BattleStyleStress must have 0 teleports");
         assert_eq!(oob_frames, 0, "BattleStyleStress must have 0 OOB frames");

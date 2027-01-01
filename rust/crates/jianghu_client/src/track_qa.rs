@@ -9,6 +9,7 @@ use crate::{SimRes, actors::Hm08AnimLibrary, wave1_render::Wave1RegionalCitizenV
 use crate::{
     actors::{HeroRigController, footing::LakeFeet},
     companion_render::CompanionActorVis,
+    loco_sota::telemetry::HeroTelemetry,
 };
 use bevy::prelude::*;
 use jianghu_sim::SimWorld;
@@ -22,8 +23,25 @@ use std::{
 };
 mod combat;
 pub(crate) use combat::CombatView;
+mod ride;
+pub(crate) use ride::sample_ride;
+mod road;
+use road::RoadMark;
+pub(crate) use road::sample_road;
 mod shop;
+mod sightline;
 pub(crate) use shop::sample_counter;
+
+/// In glTF joint order. Missing a single joint invalidates the pose.
+fn world_palette(
+    skin: &bevy::mesh::skinning::SkinnedMesh,
+    globals: &Query<&GlobalTransform>,
+) -> Option<Vec<[f32; 12]>> {
+    skin.joints
+        .iter()
+        .map(|&id| globals.get(id).ok().map(|g| g.affine().to_cols_array()))
+        .collect()
+}
 
 #[derive(Serialize)]
 struct Optics {
@@ -46,7 +64,7 @@ type ShotView<'w, 's> = Query<
         &'static Camera,
         &'static GlobalTransform,
         &'static Projection,
-        &'static crate::DepthOfField,
+        Option<&'static crate::DepthOfField>,
     ),
     crate::PlayCamera,
 >;
@@ -54,6 +72,7 @@ type ShotView<'w, 's> = Query<
 impl Optics {
     fn record(camera: &ShotView) -> Option<Self> {
         let (_, tf, projection, dof) = camera.single().ok()?;
+        let dof = dof?;
         let Projection::Perspective(lens) = projection else {
             return None;
         };
@@ -137,6 +156,96 @@ impl Vent {
     fn read(&mut self, name: &str, weights: &MorphWeights) {
         if let Some(slot) = crate::actors::sleeves::pleats::travel_layer(name) {
             self.0[slot] = weights.weights().try_into().ok();
+        }
+    }
+}
+
+fn projection(camera: &ShotView, point: Vec3) -> Option<[f32; 3]> {
+    let (cam, tf, ..) = camera.single().ok()?;
+    cam.world_to_ndc(tf, point)
+        .filter(|v| v.is_finite())
+        .map(|v| v.to_array())
+}
+
+/// Fingertips in the instantiated guqin's coordinates. X is the station
+/// along the string, Y and Z are offsets from the top of the middle string.
+#[derive(Serialize)]
+struct GuqinMark {
+    pieces: usize,
+    visible_in_any_view: usize,
+    scale: f32,
+    contacts_mm: [[f32; 3]; 2],
+}
+
+/// Positions in Zhan's chest frame. Each link also stores its local
+/// Y axis including scale so partial appearances remain distinguishable.
+#[derive(Serialize)]
+struct ChainMark {
+    visible_in_any_view: usize,
+    grip_mm: [[f32; 3]; 2],
+    swivels: [[f32; 3]; 2],
+    point: [f32; 3],
+    links: [[[f32; 3]; 2]; crate::companion_render::chain::LINKS],
+}
+
+/// Projected anchors in the squad film. A missing slot denotes the
+/// hero. View membership is separate from projection and occlusion.
+#[derive(Serialize)]
+struct SquadMark {
+    slot: Option<usize>,
+    combo_ticks: u16,
+    visible_in_any_view: usize,
+    root_m: [f32; 3],
+    /// Chest-space wrist centres, in metres. Missing bones stay missing.
+    wrists: [Option<[f32; 3]>; 2],
+    /// Guard, tip and hand station relative to the chest. Require the
+    /// loaded mesh even on fast-probe ticks where the camera sleeps.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    jian: Option<[[f32; 3]; 3]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    jian_in_any_view: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    guqin: Option<GuqinMark>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chain: Option<ChainMark>,
+    root_ndc: Option<[f32; 3]>,
+    head_ndc: Option<[f32; 3]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scenery: Option<sightline::Sample>,
+}
+
+impl SquadMark {
+    /// NDC uses reverse Z. Test the un-clamped root and animated head
+    /// against the picture inside the matte, independently of shadow views.
+    fn framed(&self) -> bool {
+        let inside = |p: Option<[f32; 3]>| {
+            p.is_some_and(|[x, y, z]| x.abs() <= 0.92 && y.abs() <= 0.76 && z > 0. && z <= 1.)
+        };
+        inside(self.head_ndc) && inside(self.root_ndc)
+    }
+}
+
+fn check_squad_framing(
+    marks: &[SquadMark],
+    partner: Option<jianghu_sim::CompanionId>,
+    issues: &mut Vec<String>,
+) {
+    use jianghu_sim::CompanionId;
+    let mut require = |id: Option<CompanionId>| {
+        let slot = id.map(|c| c as usize);
+        if !marks.iter().any(|m| m.slot == slot && m.framed()) {
+            issues.push(format!(
+                "SHOT_SQUAD_CLIPPED({})",
+                id.map_or("hero", CompanionId::name_zh)
+            ));
+        }
+    };
+    require(None);
+    if let Some(id) = partner {
+        require(Some(id));
+    } else {
+        for id in CompanionId::ALL {
+            require(Some(id));
         }
     }
 }
@@ -321,7 +430,17 @@ type CrossingViews<'w, 's> = (
         ),
     >,
     Query<'w, 's, &'static crate::wave1_render::west_lake::skiff::BoardingArch>,
-    Query<'w, 's, (), With<crate::actors::PlayerSkinnedRig>>,
+    Query<'w, 's, Entity, With<crate::actors::PlayerSkinnedRig>>,
+    Query<
+        'w,
+        's,
+        (
+            &'static crate::companion_render::CompanionProp,
+            &'static InheritedVisibility,
+            Option<&'static crate::companion_render::chain::Rig>,
+        ),
+    >,
+    Query<'w, 's, &'static ViewVisibility, With<Mesh3d>>,
     Query<
         'w,
         's,
@@ -341,18 +460,20 @@ type CrossingViews<'w, 's> = (
 pub fn sample_regional_animation(
     sim: Res<SimRes>,
     time: Res<Time>,
-    (library, projection, style): (
+    (library, projection, style, director): (
         Option<Res<Hm08AnimLibrary>>,
         Option<Res<crate::zeroclip_runtime::ZeroClipRuntimeTelemetry>>,
         Option<Res<crate::guoman_style::ActiveArtStyle>>,
+        Option<Res<crate::showcase::ShowcaseDirector>>,
     ),
     mut recorder: Option<ResMut<LifetimeTrackRecorder>>,
     roots: Query<(Entity, &Wave1RegionalCitizenVis, &Transform)>,
     children: Query<&Children>,
-    party: Query<(&CompanionActorVis, &Transform)>,
+    party: Query<(Entity, &CompanionActorVis, &Transform)>,
+    scenery: sightline::Scenery,
     hero: Res<HeroRigController>,
     feet: Query<(Entity, &LakeFeet)>,
-    (camera, globals, boats, gates, hero_roots, lamps): CrossingViews,
+    (camera, globals, boats, gates, hero_roots, props, mesh_view, lamps): CrossingViews,
     skins: Query<(
         &bevy::mesh::skinning::SkinnedMesh,
         &ViewVisibility,
@@ -440,11 +561,7 @@ pub fn sample_regional_animation(
                 if let Ok((skin, visibility, material, original)) = skins.get(desc) {
                     pose.transported_skin |= original.is_some_and(|s| s.is_skin());
                     if pose.garment_pose.is_none() && skin.joints.len() == 27 {
-                        pose.garment_pose = skin
-                            .joints
-                            .iter()
-                            .map(|&id| globals.get(id).ok().map(|g| g.affine().to_cols_array()))
-                            .collect();
+                        pose.garment_pose = world_palette(skin, &globals);
                     }
                     pose.meshes += 1;
                     pose.visible_in_any_view += usize::from(visibility.get());
@@ -521,10 +638,166 @@ pub fn sample_regional_animation(
         });
     }
     track.regional_animation.sort_unstable_by_key(|s| s.id);
+    let project = |point: Vec3| self::projection(&camera, point);
+    track.squad.clear();
+    if director
+        .as_deref()
+        .is_some_and(|d| d.kind == crate::showcase::ShowcaseKind::CompanionSquadM89)
+    {
+        // Use the skinned actor and the same camera as the screenshot.
+        // Do not clamp to the viewport. A clipped head is useful evidence.
+        let frame = track.frames_logged;
+        let mark = |slot: Option<usize>, entity, combo_ticks| {
+            let root = globals.get(entity).ok()?.translation();
+            let mut head = None;
+            let mut chest = None;
+            let mut hands = [None; 2];
+            let mut sword = None;
+            let mut instrument = None;
+            let mut tether = None;
+            let mut jian_in_any_view = None;
+            let mut visible_in_any_view = 0;
+            for child in children.iter_descendants(entity) {
+                if let Ok((_, visibility, ..)) = skins.get(child) {
+                    visible_in_any_view += usize::from(visibility.get());
+                }
+                if let Ok((role, vis, chain)) = props.get(child)
+                    && vis.get()
+                {
+                    use crate::companion_render::CompanionProp;
+                    let parts = children
+                        .iter_descendants(child)
+                        .filter_map(|mesh| mesh_view.get(mesh).ok())
+                        .map(|v| v.get());
+                    match role {
+                        CompanionProp::FrostJian => {
+                            jian_in_any_view = parts.reduce(|a, b| a || b);
+                            if jian_in_any_view.is_some() {
+                                sword = globals.get(child).ok();
+                            }
+                        }
+                        CompanionProp::Guqin(_) => {
+                            let (total, seen) =
+                                parts.fold((0, 0), |(n, s), v| (n + 1, s + usize::from(v)));
+                            instrument = globals.get(child).ok().map(|g| (g, total, seen));
+                        }
+                        CompanionProp::Chain(_) => {
+                            tether = chain.map(|rig| (rig, parts.filter(|v| *v).count()));
+                        }
+                        CompanionProp::Umbrella(_) => {}
+                    }
+                }
+                let Ok((name, _)) = names.get(child) else {
+                    continue;
+                };
+                let global = || globals.get(child).ok();
+                match name.as_str() {
+                    "Head" => head = global().map(GlobalTransform::translation),
+                    "Chest" => chest = global(),
+                    "L_Hand" => hands[0] = global(),
+                    "R_Hand" => hands[1] = global(),
+                    _ => {}
+                }
+            }
+            let obstruction = head.zip(chest).and_then(|(face, body)| {
+                let eye = camera.single().ok()?.1.translation();
+                scenery.sample(frame, slot.is_none(), eye, face, body.translation())
+            });
+            let chest = chest.map(|tf| tf.affine().inverse());
+            Some(SquadMark {
+                scenery: obstruction,
+                slot,
+                combo_ticks,
+                visible_in_any_view,
+                root_m: root.to_array(),
+                wrists: hands.map(|hand| {
+                    let point = chest?.transform_point3(hand?.translation());
+                    point.is_finite().then(|| point.to_array())
+                }),
+                chain: tether.and_then(|(rig, visible_in_any_view)| {
+                    use crate::companion_render::chain::{EYE, LINKS, TIP};
+                    let chest = chest?;
+                    let [left, right] = [hands[0]?, hands[1]?];
+                    let mut grip_mm = [[0.; 3]; 2];
+                    let mut swivels = [[0.; 3]; 2];
+                    let grips = [
+                        globals.get(rig.grips[0]).ok()?,
+                        globals.get(rig.grips[1]).ok()?,
+                    ];
+                    for (side, hand) in [left, right].into_iter().enumerate() {
+                        let g = grips[side];
+                        let delta = g.translation() - hand.translation();
+                        grip_mm[side] =
+                            (hand.affine().inverse().transform_vector3(delta) * 1000.).to_array();
+                        swivels[side] = (chest * g.affine())
+                            .transform_point3(Vec3::Y * EYE)
+                            .to_array();
+                    }
+                    let point = (chest * grips[1].affine())
+                        .transform_point3(Vec3::Y * TIP)
+                        .to_array();
+                    let mut links = [[[0.; 3]; 2]; LINKS];
+                    for (sample, &id) in links.iter_mut().zip(&rig.links) {
+                        let node = chest * globals.get(id).ok()?.affine();
+                        *sample = [node.translation.to_array(), node.matrix3.y_axis.to_array()];
+                    }
+                    Some(ChainMark {
+                        visible_in_any_view,
+                        grip_mm,
+                        swivels,
+                        point,
+                        links,
+                    })
+                }),
+                guqin: instrument.and_then(|(board, pieces, visible_in_any_view)| {
+                    use crate::companion_render::guqin::{CONTACTS, STRING_TOP};
+                    let [left, right] = [hands[0]?, hands[1]?];
+                    let local = board.affine().inverse();
+                    let contacts = [left, right].into_iter().zip(CONTACTS);
+                    let mut contacts_mm = [[0.; 3]; 2];
+                    for (out, (hand, point)) in contacts_mm.iter_mut().zip(contacts) {
+                        let tip = local.transform_point3(hand.transform_point(point));
+                        *out = ((tip - Vec3::Y * STRING_TOP) * 1000.).to_array();
+                    }
+                    Some(GuqinMark {
+                        pieces,
+                        visible_in_any_view,
+                        scale: (chest? * board.affine()).matrix3.x_axis.length(),
+                        contacts_mm,
+                    })
+                }),
+                jian_in_any_view,
+                jian: sword.zip(chest).map(|(tf, chest)| {
+                    let blade = chest * tf.affine();
+                    [0., 1.05, -0.09].map(|y| blade.transform_point3(Vec3::Y * y).to_array())
+                }),
+                root_ndc: project(root),
+                head_ndc: head.and_then(project),
+            })
+        };
+        if let Ok(entity) = hero_roots.single() {
+            track.squad.extend(mark(None, entity, 0));
+        }
+        for (entity, actor, _) in &party {
+            let Some(m) = sim
+                .0
+                .companion_squad
+                .members
+                .get(actor.idx)
+                .filter(|m| m.recruited)
+            else {
+                continue;
+            };
+            track
+                .squad
+                .extend(mark(Some(actor.idx), entity, m.active_combo_ticks));
+        }
+        track.squad.sort_unstable_by_key(|s| s.slot);
+    }
     track.lake = None;
     if sim.0.active_region == jianghu_world::WorldRegionId::LinanWestLake {
         let mut companions = Vec::with_capacity(3);
-        for (vis, tf) in &party {
+        for (_, vis, tf) in &party {
             let Some(member) = sim
                 .0
                 .companion_squad
@@ -719,10 +992,12 @@ struct TrackFrameRecord<'a> {
     room_zh: &'a str,
     is_indoors: bool,
     on_rooftop: bool,
-    x_m: f32,
-    y_m: f32,
-    z_m: f32,
-    terrain_y_m: f32,
+    // Write the original integer millimetres once. Rounding a render-space
+    // f32 back to mm can invent a step even at the Guangzhou stop (4.6 km).
+    x_m: f64,
+    y_m: f64,
+    z_m: f64,
+    terrain_y_m: f64,
     foot_gap_m: f32,
     slope_deg: f32,
     speed_m_s: f32,
@@ -762,6 +1037,12 @@ struct TrackFrameRecord<'a> {
     max_hp: i32,
     #[serde(skip_serializing_if = "Option::is_none")]
     lake: Option<&'a LakeSample>,
+    #[serde(skip_serializing_if = "slice_empty")]
+    squad: &'a [SquadMark],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    road: Option<&'a RoadMark>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ride: Option<&'a ride::Ride>,
     #[serde(skip_serializing_if = "Option::is_none")]
     shop: Option<&'a shop::CounterFrame>,
     anomalies: Vec<String>,
@@ -771,24 +1052,36 @@ fn slice_empty<T>(values: &[T]) -> bool {
     values.is_empty()
 }
 
-/// Per-frame non-tautological skeletal locomotion telemetry JSONL row written to
-/// `loco_telemetry.jsonl` alongside `track_log.jsonl` for `tools/qa/locomotion_audit.py`.
+/// The walk controller may hand off to combat without losing terrain, VAT,
+/// or event observations. Only measured poses carry skeletal fields.
 #[derive(Serialize)]
 struct LocoTelemetryFrameRecord {
     frame: u32,
     tick: u64,
+    sample_source: &'static str,
+    sample_tick: Option<u64>,
     time_s: f32,
     gait_phase: f32,
-    gait_blend: f32,
     gait_state: crate::loco_sota::LocoIntent,
-    matched_clip: crate::loco_sota::MotionClipKind,
     speed_mps: f32,
+    real_slope_deg: f32,
+    footstep_events_count: u64,
+    vat_mv_bit31_pct: f32,
+    #[serde(flatten)]
+    skeleton: Option<MeasuredPose>,
+}
+
+#[derive(Serialize)]
+struct MeasuredPose {
+    gait_blend: f32,
+    matched_clip: crate::loco_sota::MotionClipKind,
     stance_foot_slip_mm_per_frame: f32,
     stance_foot_slip_mm: f32,
     foot_ground_gap_mm: f32,
     foot_floor_sink_mm: f32,
-    real_slope_deg: f32,
     ankle_slope_err_deg: f32,
+    // Height above the sampled support, independent of hills and bridges.
+    pelvis_y_m: f32,
     pelvis_yaw_deg: f32,
     thorax_yaw_deg: f32,
     pelvis_thorax_corr: f32,
@@ -803,8 +1096,6 @@ struct LocoTelemetryFrameRecord {
     sprint_elbow_flex_deg: f32,
     palm_inward_dot: f32,
     turn_head_lead_deg: f32,
-    footstep_events_count: u64,
-    vat_mv_bit31_pct: f32,
 }
 
 #[inline]
@@ -968,9 +1259,7 @@ pub struct LifetimeTrackRecorder {
     pub(crate) combat: Option<combat::CombatSample>,
     pub(crate) shot_anchor: Option<crate::showcase::shot::ShotAnchor>,
     pub(crate) pbr_inventory: Option<crate::textures::PbrStartupInventory>,
-    loco_bus_latest: Option<crate::loco_sota::LocomotionTelemetrySample>,
-    loco_slope_override_deg: Option<f32>,
-    loco_foot_gap_override_m: Option<f32>,
+    loco_bus_latest: Option<HeroTelemetry>,
     loco_footstep_events_count: u64,
     loco_vat_mv_bit31_pct: f32,
     battle_bus_sample: Option<crate::vfx::BattleTelemetrySample>,
@@ -992,6 +1281,10 @@ pub struct LifetimeTrackRecorder {
     crowd: Option<CrowdSample>,
     art_style: Option<ArtSample>,
     lake: Option<LakeSample>,
+    squad: Vec<SquadMark>,
+    road: Option<RoadMark>,
+    ride: Option<ride::Ride>,
+    outfit: Option<road::Frozen>,
     shop: Option<shop::CounterFrame>,
 }
 
@@ -1069,8 +1362,6 @@ impl LifetimeTrackRecorder {
             shot_anchor: None,
             pbr_inventory: None,
             loco_bus_latest: None,
-            loco_slope_override_deg: None,
-            loco_foot_gap_override_m: None,
             loco_footstep_events_count: 0,
             loco_vat_mv_bit31_pct: 0.0,
             battle_bus_sample: None,
@@ -1092,6 +1383,10 @@ impl LifetimeTrackRecorder {
             crowd: None,
             art_style: None,
             lake: None,
+            squad: Vec::new(),
+            road: None,
+            ride: None,
+            outfit: None,
             shop: None,
         })
     }
@@ -1103,22 +1398,8 @@ impl LifetimeTrackRecorder {
         telemetry: Option<&crate::loco_sota::LocoTelemetryBus>,
         steps: Option<&crate::loco_sota::LocoStepEventBus>,
     ) {
-        if let Some(bus) = telemetry {
-            self.loco_bus_latest = bus.latest_hero;
-            if bus.latest_hero.is_some() {
-                self.loco_slope_override_deg = Some(bus.latest_slope_deg);
-                self.loco_foot_gap_override_m = Some(bus.latest_foot_gap_m);
-            } else {
-                self.loco_slope_override_deg = None;
-                self.loco_foot_gap_override_m = None;
-            }
-            self.loco_vat_mv_bit31_pct = bus.vat_mv_bit31_pct;
-        } else {
-            self.loco_bus_latest = None;
-            self.loco_slope_override_deg = None;
-            self.loco_foot_gap_override_m = None;
-            self.loco_vat_mv_bit31_pct = 0.0;
-        }
+        self.loco_bus_latest = telemetry.and_then(|bus| bus.latest_hero);
+        self.loco_vat_mv_bit31_pct = telemetry.map_or(0.0, |bus| bus.vat_mv_bit31_pct);
         self.loco_footstep_events_count = steps.map_or(0, |s| s.total_emitted);
     }
 
@@ -1178,7 +1459,14 @@ impl LifetimeTrackRecorder {
         let terrain_mm = resolve_expected_floor_mm(sim);
         let terrain_y_m = terrain_mm as f32 * 0.001;
         let proxy_gap_m = py_m - terrain_y_m;
-        let foot_gap_m = self.loco_foot_gap_override_m.unwrap_or(proxy_gap_m);
+        // A delayed bus cannot supply a new frame with an earlier tick's bones.
+        let reading = self.loco_bus_latest.filter(|r| r.tick() == sim.tick);
+        let (source, sensed_slope, pose) = match reading {
+            Some(HeroTelemetry::Pose(s)) => ("skeleton", Some(s.real_slope_deg), Some(s)),
+            Some(HeroTelemetry::GroundOnly { slope_deg, .. }) => ("ground", Some(slope_deg), None),
+            None => ("simulation", None, None),
+        };
+        let foot_gap_m = pose.map_or(proxy_gap_m, |s| s.foot_ground_gap_mm * 0.001);
         let (biome_code, biome_zh, eco_slope_deg) = if in_tomb {
             ("subterranean_tomb", "幽冥地宫", 0.0)
         } else {
@@ -1191,7 +1479,7 @@ impl LifetimeTrackRecorder {
         };
         let slope_deg = if in_tomb {
             0.0
-        } else if let Some(bus_slope) = self.loco_slope_override_deg {
+        } else if let Some(bus_slope) = sensed_slope {
             bus_slope
         } else {
             let local_slope = sample_real_local_slope_deg(sim);
@@ -1226,6 +1514,9 @@ impl LifetimeTrackRecorder {
         self.prev_tick = sim.tick;
 
         let mut anomalies = Vec::new();
+        if let Some(crate::showcase::shot::ShotAnchor::Squad { partner, .. }) = self.shot_anchor {
+            check_squad_framing(&self.squad, partner, &mut anomalies);
+        }
         if self.shot_anchor.is_some_and(|anchor| anchor.tracks_hero()) {
             if self.hero_box.is_none() {
                 anomalies.push("SHOT_HERO_NOT_FRAMED".to_owned());
@@ -1297,10 +1588,10 @@ impl LifetimeTrackRecorder {
             room_zh: sim.player.room_name_zh,
             is_indoors: sim.player.is_indoors,
             on_rooftop: sim.player.on_rooftop,
-            x_m: (px_m * 1000.0).round() * 0.001,
-            y_m: (py_m * 1000.0).round() * 0.001,
-            z_m: (pz_m * 1000.0).round() * 0.001,
-            terrain_y_m: (terrain_y_m * 1000.0).round() * 0.001,
+            x_m: f64::from(sim.player.x_mm) / 1000.,
+            y_m: f64::from(sim.player.elevation_mm) / 1000.,
+            z_m: f64::from(sim.player.z_mm) / 1000.,
+            terrain_y_m: f64::from(terrain_mm) / 1000.,
             foot_gap_m: (foot_gap_m * 1000.0).round() * 0.001,
             slope_deg: (slope_deg * 10.0).round() * 0.1,
             speed_m_s: (speed_m_s * 100.0).round() * 0.01,
@@ -1322,10 +1613,13 @@ impl LifetimeTrackRecorder {
             combat: self.combat.take(),
             pbr_inventory: self.pbr_inventory.take(),
             shot_anchor: self.shot_anchor.map(|anchor| {
-                if anchor.tracks_hero() {
-                    "hero"
-                } else {
-                    "world"
+                use crate::showcase::shot::ShotAnchor;
+                match anchor {
+                    ShotAnchor::World => "world",
+                    ShotAnchor::Road { .. } => "road",
+                    ShotAnchor::Hero { .. }
+                    | ShotAnchor::Squad { .. }
+                    | ShotAnchor::Portrait { .. } => "hero",
                 }
             }),
             animation_dt_s: self.animation_dt_s,
@@ -1335,28 +1629,41 @@ impl LifetimeTrackRecorder {
             hp: sim.player.hp,
             max_hp: sim.player.max_hp,
             lake: self.lake.as_ref(),
+            squad: &self.squad,
+            road: self.road.as_ref(),
+            ride: self.ride.as_ref(),
             shop: self.shop.as_ref(),
             anomalies,
         };
         let line = serde_json::to_string(&rec).map_err(|e| e.to_string())?;
         writeln!(writer, "{line}").map_err(|e| format!("write track frame {frame}: {e}"))?;
         if let Some(loco_w) = self.loco_writer.as_mut() {
-            let loco_rec = if let Some(s) = self.loco_bus_latest {
-                LocoTelemetryFrameRecord {
-                    frame,
-                    tick: sim.tick,
-                    time_s: s.time_s,
-                    gait_phase: s.gait_phase,
+            let loco_rec = LocoTelemetryFrameRecord {
+                frame,
+                tick: sim.tick,
+                sample_source: source,
+                sample_tick: reading.map(HeroTelemetry::tick),
+                time_s: pose.map_or(sim.tick as f32 / 60.0, |s| s.time_s),
+                gait_phase: pose.map_or(f32::from(sim.player.anim_phase) / 65_536.0, |s| {
+                    s.gait_phase
+                }),
+                gait_state: pose.map_or_else(
+                    || sim_loco_intent_to_sota(sim.player.loco_intent),
+                    |s| s.gait_state,
+                ),
+                speed_mps: pose.map_or(speed_m_s, |s| s.speed_mps),
+                real_slope_deg: slope_deg,
+                footstep_events_count: self.loco_footstep_events_count,
+                vat_mv_bit31_pct: self.loco_vat_mv_bit31_pct,
+                skeleton: pose.map(|s| MeasuredPose {
                     gait_blend: s.gait_blend,
-                    gait_state: s.gait_state,
                     matched_clip: s.matched_clip,
-                    speed_mps: s.speed_mps,
                     stance_foot_slip_mm_per_frame: s.stance_foot_slip_mm,
                     stance_foot_slip_mm: s.stance_foot_slip_mm,
                     foot_ground_gap_mm: s.foot_ground_gap_mm,
                     foot_floor_sink_mm: s.foot_floor_sink_mm,
-                    real_slope_deg: s.real_slope_deg,
                     ankle_slope_err_deg: s.ankle_slope_err_deg,
+                    pelvis_y_m: s.pelvis_y_m,
                     pelvis_yaw_deg: s.pelvis_yaw_deg,
                     thorax_yaw_deg: s.thorax_yaw_deg,
                     pelvis_thorax_corr: s.pelvis_thorax_corr,
@@ -1371,42 +1678,7 @@ impl LifetimeTrackRecorder {
                     sprint_elbow_flex_deg: s.sprint_elbow_flex_deg,
                     palm_inward_dot: s.palm_inward_dot,
                     turn_head_lead_deg: s.turn_head_lead_deg,
-                    footstep_events_count: self.loco_footstep_events_count,
-                    vat_mv_bit31_pct: self.loco_vat_mv_bit31_pct,
-                }
-            } else {
-                LocoTelemetryFrameRecord {
-                    frame,
-                    tick: sim.tick,
-                    time_s: sim.tick as f32 / 60.0,
-                    gait_phase: f32::from(sim.player.anim_phase) / 65_536.0,
-                    gait_blend: if speed_m_s > 0.15 { 1.0 } else { 0.0 },
-                    gait_state: sim_loco_intent_to_sota(sim.player.loco_intent),
-                    matched_clip: crate::loco_sota::MotionClipKind::IdleBreath,
-                    speed_mps: (speed_m_s * 1000.0).round() * 0.001,
-                    stance_foot_slip_mm_per_frame: 0.0,
-                    stance_foot_slip_mm: 0.0,
-                    foot_ground_gap_mm: (foot_gap_m * 1000.0 * 100.0).round() * 0.01,
-                    foot_floor_sink_mm: (-proxy_gap_m * 1000.0).max(0.0),
-                    real_slope_deg: (slope_deg * 10.0).round() * 0.1,
-                    ankle_slope_err_deg: 0.0,
-                    pelvis_yaw_deg: 0.0,
-                    thorax_yaw_deg: 0.0,
-                    pelvis_thorax_corr: 0.0,
-                    l_knee_deg: 0.0,
-                    r_knee_deg: 0.0,
-                    knee_double_peak_deg: 0.0,
-                    head_world_roll_deg: 0.0,
-                    centripetal_lean_deg: 0.0,
-                    max_joint_pop_deg: 0.0,
-                    skirt_flare_front_deg: 0.0,
-                    stance_mid_knee_deg: 0.0,
-                    sprint_elbow_flex_deg: 0.0,
-                    palm_inward_dot: 0.0,
-                    turn_head_lead_deg: 0.0,
-                    footstep_events_count: self.loco_footstep_events_count,
-                    vat_mv_bit31_pct: self.loco_vat_mv_bit31_pct,
-                }
+                }),
             };
             let loco_line = serde_json::to_string(&loco_rec).map_err(|e| e.to_string())?;
             writeln!(loco_w, "{loco_line}")
@@ -1496,6 +1768,10 @@ impl LifetimeTrackRecorder {
         if let Some(mut bw) = self.battle_writer.take() {
             bw.flush()
                 .map_err(|e| format!("flush battle telemetry: {e}"))?;
+        }
+        if let Some(outfit) = self.outfit.take() {
+            let path = self.log_path.with_file_name("road_outfit.json");
+            fs::write(&path, outfit.bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         }
         self.finalized = true;
         println!(
@@ -1701,6 +1977,58 @@ mod tests {
     }
 
     #[test]
+    fn subject_camera_remains_queryable_when_bokeh_switches_off() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut world = World::new();
+        let cam = world.spawn((Camera3d::default(), IsDefaultUiCamera)).id();
+        let read = |camera: ShotView| (camera.single().is_ok(), Optics::record(&camera).is_some());
+        assert_eq!(world.run_system_once(read).unwrap(), (true, false));
+        world.entity_mut(cam).insert(crate::default_cinema_dof());
+        assert_eq!(world.run_system_once(read).unwrap(), (true, true));
+        world.entity_mut(cam).remove::<crate::DepthOfField>();
+        assert_eq!(world.run_system_once(read).unwrap(), (true, false));
+    }
+
+    #[test]
+    fn squad_frame_checks_the_performer_and_hero_between_keyframes() {
+        use jianghu_sim::CompanionId::{LinWan, SuShusheng};
+        let actor = |slot| SquadMark {
+            slot,
+            combo_ticks: 0,
+            visible_in_any_view: 1,
+            root_m: [0.; 3],
+            wrists: [None; 2],
+            jian: None,
+            jian_in_any_view: None,
+            guqin: None,
+            chain: None,
+            root_ndc: Some([0.0, -0.70, 0.01]),
+            head_ndc: Some([0.2, 0.7, 0.01]),
+            scenery: None,
+        };
+        let bad = |marks: &[SquadMark], partner| {
+            let mut issues = Vec::new();
+            check_squad_framing(marks, partner, &mut issues);
+            issues
+        };
+        let mut cast = [actor(None), actor(Some(0)), actor(Some(1)), actor(Some(2))];
+        assert!(bad(&cast, None).is_empty());
+        assert_eq!(bad(&cast[..3], None), ["SHOT_SQUAD_CLIPPED(展捕头)"]);
+        cast[1].head_ndc = Some([0., 0.83, 0.1]);
+        assert!(bad(&cast, Some(SuShusheng)).is_empty());
+        assert_eq!(bad(&cast, Some(LinWan)), ["SHOT_SQUAD_CLIPPED(林晚)"]);
+        for p in [
+            None,
+            Some([0., 0., -0.2]),
+            Some([f32::NAN, 0., 0.1]),
+            Some([-1.04, 0., 0.1]),
+        ] {
+            cast[0].root_ndc = p;
+            assert_eq!(bad(&cast, Some(SuShusheng)), ["SHOT_SQUAD_CLIPPED(hero)"]);
+        }
+    }
+
+    #[test]
     fn track_frame_serializes_explicit_hero_box_only_when_present() {
         let scratch = std::env::temp_dir().join(format!(
             "jianghu-track-hero-box-test-{}",
@@ -1812,7 +2140,8 @@ mod tests {
         )
         .unwrap();
 
-        // Frame 1: populated Phase-2 `LocoTelemetryBus` + `LocoStepEventBus` -> serialized verbatim!
+        // Frame 1 has a fresh observation from both animation buses.
+        sim.tick = 1;
         let mut loco_bus = crate::loco_sota::LocoTelemetryBus {
             vat_mv_bit31_pct: 100.0,
             ..Default::default()
@@ -1830,6 +2159,7 @@ mod tests {
             foot_floor_sink_mm: 0.12,
             real_slope_deg: 28.9,
             ankle_slope_err_deg: 1.15,
+            pelvis_y_m: 0.836,
             pelvis_yaw_deg: 4.2,
             thorax_yaw_deg: -5.6,
             pelvis_thorax_corr: -0.92,
@@ -1870,15 +2200,34 @@ mod tests {
             None,
         )
         .unwrap();
-        rec.finish_capture(2).unwrap();
+        // A dash releases the skeleton but still senses the current bridge slope.
+        sim.tick += 1;
+        loco_bus.record_ground_only(sim.tick, 17.25);
+        rec.sync_loco_buses(Some(&loco_bus), Some(&step_bus));
+        rec.record_frame(2, &sim, 0.22, Vec3::ZERO, 1., 0., 60., true, false, None)
+            .unwrap();
+
+        // Reconnecting an old observation must never relabel a previous pose.
+        sim.tick += 1;
+        loco_bus.record_hero_sample(crate::loco_sota::LocomotionTelemetrySample {
+            tick: 1,
+            real_slope_deg: 0.25,
+            ..Default::default()
+        });
+        rec.sync_loco_buses(Some(&loco_bus), Some(&step_bus));
+        rec.record_frame(3, &sim, 0.22, Vec3::ZERO, 1., 0., 60., true, false, None)
+            .unwrap();
+        rec.finish_capture(4).unwrap();
 
         let track_raw = fs::read_to_string(&log_path).unwrap();
         let track_rows: Vec<serde_json::Value> = track_raw
             .lines()
             .map(|l| serde_json::from_str(l).unwrap())
             .collect();
-        assert_eq!(track_rows.len(), 2);
+        assert_eq!(track_rows.len(), 4);
         assert!(track_rows[0]["slope_deg"].as_f64().unwrap() >= 22.0);
+        assert!((track_rows[2]["slope_deg"].as_f64().unwrap() - 17.25).abs() <= 0.06);
+        assert!(track_rows[3]["slope_deg"].as_f64().unwrap() >= 22.0);
         assert!((track_rows[1]["slope_deg"].as_f64().unwrap() - 28.9).abs() < 0.11);
         assert!((track_rows[1]["foot_gap_m"].as_f64().unwrap() - 0.001).abs() < 0.001);
         assert!(track_rows[0]["facing_yaw_rad"].is_number());
@@ -1888,8 +2237,35 @@ mod tests {
             .lines()
             .map(|l| serde_json::from_str(l).unwrap())
             .collect();
-        assert_eq!(loco_rows.len(), 2);
+        assert_eq!(loco_rows.len(), 4);
         let l1 = &loco_rows[1];
+        assert_eq!(l1["sample_source"], "skeleton");
+        assert_eq!(l1["sample_tick"], 1);
+        assert_eq!(loco_rows[2]["sample_source"], "ground");
+        assert_eq!(loco_rows[2]["sample_tick"], 2);
+        assert_eq!(loco_rows[2]["real_slope_deg"], 17.25);
+        assert_eq!(loco_rows[2]["footstep_events_count"], 1);
+        assert_eq!(loco_rows[2]["vat_mv_bit31_pct"], 100.0);
+        for index in [0, 3] {
+            assert_eq!(loco_rows[index]["sample_source"], "simulation");
+            assert!(loco_rows[index]["sample_tick"].is_null());
+            assert!(loco_rows[index]["real_slope_deg"].as_f64().unwrap() >= 22.0);
+        }
+        for i in [0, 2, 3] {
+            for key in [
+                "foot_ground_gap_mm",
+                "matched_clip",
+                "gait_blend",
+                "pelvis_y_m",
+                "pelvis_yaw_deg",
+                "stance_foot_slip_mm",
+            ] {
+                assert!(
+                    loco_rows[i].get(key).is_none(),
+                    "unmeasured {key} in row {i}"
+                );
+            }
+        }
         for key in [
             "frame",
             "stance_foot_slip_mm_per_frame",
@@ -1915,6 +2291,7 @@ mod tests {
         }
         assert_eq!(l1["frame"], 1);
         assert_eq!(l1["gait_state"], "walk");
+        assert!((l1["pelvis_y_m"].as_f64().unwrap() - 0.836).abs() < 1e-6);
         assert_eq!(l1["footstep_events_count"], 1);
         assert_eq!(l1["vat_mv_bit31_pct"], 100.0);
         assert!((l1["stance_foot_slip_mm_per_frame"].as_f64().unwrap() - 0.42).abs() < 1e-4);
@@ -2010,7 +2387,16 @@ mod tests {
 
         // Simulate smooth 60fps 1.49 m/s diagonal walk (~15 mm X, ~20 mm Z per tick) that used
         // to trigger a fake 45.0001° atan2(dx, dz) jump when x_m/z_m were rounded to 1 cm.
-        let pts_mm = [(-3_770, 588), (-3_744, 603), (-3_726, 619)];
+        // Include consecutive far-field samples from the scale of the
+        // squad tour. The old double conversion logged 4597.9463 for 4597.945.
+        let pts_mm = [
+            (-3_770, 588),
+            (-3_744, 603),
+            (-3_726, 619),
+            (1_600_027, 4_597_945),
+            (1_600_028, 4_597_944),
+            (1_600_029, 4_597_943),
+        ];
         for (i, &(x_mm, z_mm)) in pts_mm.iter().enumerate() {
             sim.tick = 1_473 + i as u64;
             sim.player.x_mm = x_mm;
@@ -2030,26 +2416,27 @@ mod tests {
             )
             .unwrap();
         }
-        rec.finish_capture(3).unwrap();
+        rec.finish_capture(pts_mm.len() as u32).unwrap();
 
-        let rows: Vec<serde_json::Value> = fs::read_to_string(&log_path)
+        let rows: Vec<_> = fs::read_to_string(&log_path)
             .unwrap()
             .lines()
-            .map(|l| serde_json::from_str(l).unwrap())
+            .map(|line| {
+                let row: serde_json::Value = serde_json::from_str(line).unwrap();
+                (row["x_m"].as_f64().unwrap(), row["z_m"].as_f64().unwrap())
+            })
             .collect();
-        assert_eq!(rows.len(), 3);
-        let x0 = rows[0]["x_m"].as_f64().unwrap();
-        let z0 = rows[0]["z_m"].as_f64().unwrap();
-        let x1 = rows[1]["x_m"].as_f64().unwrap();
-        let z1 = rows[1]["z_m"].as_f64().unwrap();
-        let x2 = rows[2]["x_m"].as_f64().unwrap();
-        let z2 = rows[2]["z_m"].as_f64().unwrap();
-        // Verify millimeter preservation (not truncated to 10 mm / 0.01 m)
-        assert!((x1 - (-3.744)).abs() < 1e-4, "expected -3.744, got {x1}");
-        assert!((z1 - 0.603).abs() < 1e-4, "expected 0.603, got {z1}");
-        let h0 = (x1 - x0).atan2(z1 - z0).to_degrees();
-        let h1 = (x2 - x1).atan2(z2 - z1).to_degrees();
-        let diff = ((h1 - h0 + 180.0).rem_euclid(360.0) - 180.0).abs();
+        assert_eq!(rows.len(), pts_mm.len());
+        for (&(x, z), (x_mm, z_mm)) in rows.iter().zip(pts_mm) {
+            assert!((x * 1000. - f64::from(x_mm)).abs() < 1e-6);
+            assert!((z * 1000. - f64::from(z_mm)).abs() < 1e-6);
+        }
+        let heading = |i: usize| {
+            let (x, z) = rows[i];
+            let (u, v) = rows[i + 1];
+            (u - x).atan2(v - z).to_degrees()
+        };
+        let diff = ((heading(1) - heading(0) + 180.0).rem_euclid(360.0) - 180.0).abs();
         assert!(
             diff < 20.0,
             "60fps diagonal walk heading diff must stay well below 45 deg, got {diff:.2} deg"

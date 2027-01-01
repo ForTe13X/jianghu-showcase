@@ -1825,31 +1825,7 @@ fn update_batched_debris_mesh(
 // 7. Vector-Heat Crease-Smoothed Surface-Traversal Elemental Arcs
 // ---------------------------------------------------------------------------
 
-#[derive(Deserialize, Debug)]
-struct BakedSurfaceFlowFile {
-    vertex_count: usize,
-    rest_pos_mm: Vec<[i32; 3]>,
-    smooth_nrm_q1000: Vec<[i32; 3]>,
-    flow_tan_q1000: Vec<[i32; 3]>,
-    neighbors: Vec<[u16; 6]>,
-    edge_mm: Vec<[u16; 6]>,
-    transport_mrad: Vec<[i16; 6]>,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct SurfaceFlowNode {
-    rest_pos: Vec3,
-    smooth_nrm: Vec3,
-    neighbors: [u16; 6],
-    inv_edge_len: [f32; 6],
-    edge_dir_2d: [[f32; 2]; 6],
-    transport_cs: [[f32; 2]; 6],
-}
-
-#[derive(Clone, Debug)]
-struct SurfaceFlowGraph {
-    nodes: Vec<SurfaceFlowNode>,
-}
+use jianghu_vfx::surface::{Rig as FlowRig, SurfaceFlowGraph, SurfaceFlowNode};
 
 #[derive(Clone, Copy, Debug)]
 struct SurfaceArcWalker {
@@ -1912,6 +1888,9 @@ fn build_procedural_surface_flow_graph() -> SurfaceFlowGraph {
                 edge_dir_2d[k] = [ang.cos(), ang.sin()];
             }
             nodes.push(SurfaceFlowNode {
+                bone_idx: 0,
+                local_pos: rest_pos[i],
+                local_nrm: smooth_nrm[i],
                 rest_pos: rest_pos[i],
                 smooth_nrm: smooth_nrm[i],
                 neighbors,
@@ -1921,96 +1900,18 @@ fn build_procedural_surface_flow_graph() -> SurfaceFlowGraph {
             });
         }
     }
-    SurfaceFlowGraph { nodes }
+    SurfaceFlowGraph {
+        rig_id: "procedural".into(),
+        joint_names: vec!["Hips".into()],
+        nodes,
+    }
 }
 
-fn load_surface_flow_graph(assets_root: &Path, filename: &str) -> SurfaceFlowGraph {
-    let path = assets_root.join("rigs/flow").join(filename);
-    let Ok(raw) = fs::read_to_string(&path) else {
-        return build_procedural_surface_flow_graph();
-    };
-    let Ok(file) = serde_json::from_str::<BakedSurfaceFlowFile>(&raw) else {
-        return build_procedural_surface_flow_graph();
-    };
-    let n = file.vertex_count;
-    if n < 8
-        || file.rest_pos_mm.len() != n
-        || file.smooth_nrm_q1000.len() != n
-        || file.flow_tan_q1000.len() != n
-        || file.neighbors.len() != n
-        || file.edge_mm.len() != n
-        || file.transport_mrad.len() != n
-    {
-        return build_procedural_surface_flow_graph();
-    }
-    let mut rps = Vec::with_capacity(n);
-    let mut sns = Vec::with_capacity(n);
-    let mut us = Vec::with_capacity(n);
-    let mut vs = Vec::with_capacity(n);
-    for i in 0..n {
-        let rp = Vec3::new(
-            file.rest_pos_mm[i][0] as f32 * 0.001,
-            file.rest_pos_mm[i][1] as f32 * 0.001,
-            file.rest_pos_mm[i][2] as f32 * 0.001,
-        );
-        let sn = Vec3::new(
-            file.smooth_nrm_q1000[i][0] as f32 * 0.001,
-            file.smooth_nrm_q1000[i][1] as f32 * 0.001,
-            file.smooth_nrm_q1000[i][2] as f32 * 0.001,
-        )
-        .normalize_or(Vec3::Y);
-        let raw_u = Vec3::new(
-            file.flow_tan_q1000[i][0] as f32 * 0.001,
-            file.flow_tan_q1000[i][1] as f32 * 0.001,
-            file.flow_tan_q1000[i][2] as f32 * 0.001,
-        );
-        let u = (raw_u - sn * raw_u.dot(sn)).normalize_or(if sn.y.abs() < 0.9 {
-            sn.cross(Vec3::Y).normalize_or(Vec3::X)
-        } else {
-            sn.cross(Vec3::X).normalize_or(Vec3::Z)
-        });
-        let v = sn.cross(u).normalize_or(Vec3::Z);
-        rps.push(rp);
-        sns.push(sn);
-        us.push(u);
-        vs.push(v);
-    }
-    let mut nodes = Vec::with_capacity(n);
-    for i in 0..n {
-        let mut neighbors = [0u16; 6];
-        let mut inv_edge_len = [8.0_f32; 6];
-        let mut edge_dir_2d = [[1.0_f32, 0.0]; 6];
-        let mut transport_cs = [[1.0_f32, 0.0]; 6];
-        for k in 0..6 {
-            let mut nb = file.neighbors[i][k] as usize;
-            if nb >= n || nb == i {
-                nb = (i + k + 1) % n;
-            }
-            neighbors[k] = nb as u16;
-            inv_edge_len[k] = 1.0 / (file.edge_mm[i][k] as f32 * 0.001).clamp(0.015, 0.45);
-            let d3 = rps[nb] - rps[i];
-            let dx = d3.dot(us[i]);
-            let dy = d3.dot(vs[i]);
-            let dl = dx.hypot(dy);
-            if dl > 1e-5 {
-                edge_dir_2d[k] = [dx / dl, dy / dl];
-            } else {
-                let ang = k as f32 * (TAU / 6.0);
-                edge_dir_2d[k] = [ang.cos(), ang.sin()];
-            }
-            let tr = file.transport_mrad[i][k] as f32 * 0.001;
-            transport_cs[k] = [tr.cos(), tr.sin()];
-        }
-        nodes.push(SurfaceFlowNode {
-            rest_pos: rps[i],
-            smooth_nrm: sns[i],
-            neighbors,
-            inv_edge_len,
-            edge_dir_2d,
-            transport_cs,
-        });
-    }
-    SurfaceFlowGraph { nodes }
+fn load_surface_flow_graph(root: &Path, rig: FlowRig) -> SurfaceFlowGraph {
+    rig.load(root).unwrap_or_else(|err| {
+        warn!("Using the procedural arc surface for {}: {err}", rig.id());
+        build_procedural_surface_flow_graph()
+    })
 }
 
 fn spawn_surface_walkers(hm08_n: usize, c72_n: usize) -> Vec<SurfaceArcWalker> {
@@ -2502,8 +2403,8 @@ fn setup_sota_vfx(
     ));
 
     // Spawn single-draw Vector-Heat crawling elemental arc batch (`AlphaMode::Mask(0.5)` Mode 5)
-    let hm08_flow = load_surface_flow_graph(&assets_root, "hm08_surface_flow.json");
-    let citizen72_flow = load_surface_flow_graph(&assets_root, "citizen_72j_surface_flow.json");
+    let hm08_flow = load_surface_flow_graph(&assets_root, FlowRig::Hm08);
+    let citizen72_flow = load_surface_flow_graph(&assets_root, FlowRig::Citizen);
     let arcs = motion::SurfaceArcs::new(&hm08_flow, &citizen72_flow);
     let arc_mesh = meshes.add(build_arc_ribbon_batch_mesh());
     let arc_mat = wpo_mats.add(WuxiaMaskedWpoMaterial {

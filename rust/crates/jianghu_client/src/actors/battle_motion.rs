@@ -342,6 +342,15 @@ pub struct BattleKinematicsFrame {
     pub is_two_handed_grip: bool,
 }
 
+/// The animator splits one counterturn across neck and skull. Both
+/// corrections use the same pitch, yaw and roll channels as the chest.
+/// Accumulate them before the solver converts each absolute orientation
+/// to a bone transform. Recoil has its own absolute targets.
+fn forward_gaze(chest: Vec3, neck_offset: Vec3, head_offset: Vec3) -> [Vec3; 3] {
+    let neck = chest + neck_offset;
+    [chest, neck, neck + head_offset]
+}
+
 impl Default for BattleKinematicsFrame {
     fn default() -> Self {
         Self {
@@ -551,13 +560,18 @@ pub fn eval_evade_kinematics(state: &CombatStyleState) -> BattleKinematicsFrame 
         }
     };
 
+    let [chest_euler, neck_euler, head_euler] = forward_gaze(
+        Vec3::new(pitch, yaw, roll),
+        Vec3::new(-pitch * 0.45, -yaw * 0.48, -roll * 0.55),
+        Vec3::new(-pitch * 0.65, -yaw * 0.58, -roll * 0.65),
+    );
     BattleKinematicsFrame {
         pelvis_offset_char: Vec3::new(shift_lat, -crouch_m, shift_fwd),
         pelvis_euler: Vec3::new(pitch * 0.45, yaw * 0.45, roll * 0.55),
         spine_euler: Vec3::new(pitch * 0.78, yaw * 0.72, roll * 0.80),
-        chest_euler: Vec3::new(pitch, yaw, roll),
-        neck_euler: Vec3::new(-pitch * 0.45, -yaw * 0.48, -roll * 0.55),
-        head_euler: Vec3::new(-pitch * 0.65, -yaw * 0.58, -roll * 0.65),
+        chest_euler,
+        neck_euler,
+        head_euler,
         l_clavicle_euler: Vec3::new(0.06, yaw * 0.75, -0.05 + roll * 0.25),
         r_clavicle_euler: Vec3::new(0.06, yaw * 0.75, 0.05 + roll * 0.25),
         r_hand_char,
@@ -620,13 +634,18 @@ pub fn eval_parry_kinematics(state: &CombatStyleState, vib_phase: f32) -> Battle
         l_sh + Vec3::new(0.14, -0.08, 0.30)
     };
 
+    let [chest_euler, neck_euler, head_euler] = forward_gaze(
+        Vec3::new(brace_pitch, coil_yaw, -0.06),
+        Vec3::new(-brace_pitch * 0.4, -coil_yaw * 0.45, 0.03),
+        Vec3::new(-brace_pitch * 0.5, -coil_yaw * 0.55, 0.03),
+    );
     BattleKinematicsFrame {
         pelvis_offset_char: Vec3::new(0.0, -0.105, 0.0),
         pelvis_euler: Vec3::new(brace_pitch * 0.35, coil_yaw * 0.50, -0.04),
         spine_euler: Vec3::new(brace_pitch * 0.68, coil_yaw * 0.76, -0.05),
-        chest_euler: Vec3::new(brace_pitch, coil_yaw, -0.06),
-        neck_euler: Vec3::new(-brace_pitch * 0.4, -coil_yaw * 0.45, 0.03),
-        head_euler: Vec3::new(-brace_pitch * 0.5, -coil_yaw * 0.55, 0.03),
+        chest_euler,
+        neck_euler,
+        head_euler,
         l_clavicle_euler: Vec3::new(0.06, coil_yaw * 0.80, -0.08),
         r_clavicle_euler: Vec3::new(0.08, coil_yaw * 0.85, 0.10 + lift_y * 0.8),
         r_hand_char,
@@ -1172,9 +1191,7 @@ pub struct CombatantBattleSolver {
     pub prev_mode_key: u32,
     pub prev_blade_dir: Vec3,
     pub has_prev_blade: bool,
-    pub measured_blade_ang_vel_dps: f32,
-    pub last_max_joint_pop_deg: f32,
-    pub last_foot_gap_mm: f32,
+    last_metrics: BattleStepMetrics,
     pub vib_phase: f32,
     pub active_last_frame: bool,
     /// World-space combat foot pinning tracker (`W20-2 C3`, zero ski-sliding!).
@@ -1204,9 +1221,7 @@ impl CombatantBattleSolver {
             prev_mode_key: 0,
             prev_blade_dir: Vec3::Z,
             has_prev_blade: false,
-            measured_blade_ang_vel_dps: 0.0,
-            last_max_joint_pop_deg: 0.0,
-            last_foot_gap_mm: 0.0,
+            last_metrics: BattleStepMetrics::default(),
             vib_phase: 0.0,
             active_last_frame: false,
             foot_pins: kinetic_whip::CombatFootPinState::default(),
@@ -1280,6 +1295,9 @@ impl CombatantBattleSolver {
 
     /// Steps the solver in grounded, weapon-specific **Martial Ready-Guard Stance** during combat
     /// idle pauses (`#1201` Visual Gap #1 & `#1207` Item 2).
+    ///
+    /// Pass `allow_pin_release = true` during post-evade momentum coast (`speed > 0.12 m/s` with
+    /// zero player movement input) so feet settle smoothly without dragging before pinning!
     pub fn step_ready_guard(
         &mut self,
         weapon: WeaponFamily,
@@ -1289,7 +1307,32 @@ impl CombatantBattleSolver {
         base_lower_pose: Option<&WorldSkeletonPose>,
         ground: &dyn GroundSampler,
     ) -> (&WorldSkeletonPose, BattleStepMetrics) {
+        self.step_ready_guard_with_settle(
+            weapon,
+            root_pos,
+            facing_yaw,
+            dt_s,
+            base_lower_pose,
+            ground,
+            false,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn step_ready_guard_with_settle(
+        &mut self,
+        weapon: WeaponFamily,
+        root_pos: Vec3,
+        facing_yaw: f32,
+        dt_s: f32,
+        base_lower_pose: Option<&WorldSkeletonPose>,
+        ground: &dyn GroundSampler,
+        release_foot_pins: bool,
+    ) -> (&WorldSkeletonPose, BattleStepMetrics) {
         let ready_state = CombatStyleState::new(weapon);
+        if release_foot_pins {
+            self.foot_pins.reset();
+        }
         self.step_internal(
             &ready_state,
             root_pos,
@@ -1300,6 +1343,106 @@ impl CombatantBattleSolver {
             true,
             Some(0.0),
         )
+    }
+
+    /// Steps ONLY the Hero's weapon-drawn running arms on top of `loco_sota`'s live athletic
+    /// running pose (`W21-3`), keeping `loco_sota`'s spring-mass legs, hips, spine wave, and
+    /// `-0.916` thorax counter-twist 100% intact while driving socket-inverted cadence-coupled
+    /// weapon carriage (`Jian`/`Dadao`/`Qiang`/`Tiegon`/`Shuangbi`/`Tieshan`) with `0` pops!
+    #[allow(clippy::too_many_arguments)]
+    pub fn step_armed_run_carriage(
+        &mut self,
+        weapon: WeaponFamily,
+        speed_mps: f32,
+        gait_phase: f32,
+        dt_s: f32,
+        base_loco_pose: &WorldSkeletonPose,
+    ) -> (&WorldSkeletonPose, BattleStepMetrics) {
+        if dt_s == 0. && self.active_last_frame {
+            return (&self.last_pose, self.last_metrics);
+        }
+        let dt = dt_s.clamp(1.0 / 240.0, 1.0 / 15.0);
+        self.breath_time_s = (self.breath_time_s + dt) % 600.0;
+        self.vib_phase = 0.0;
+        self.hitstop_frozen_t_sec = None;
+        self.prev_strike_active = false;
+        self.prev_root_pos = Some(base_loco_pose.root_pos);
+        self.foot_pins.reset();
+
+        let carriage = kinetic_whip::eval_armed_run_carriage(weapon, speed_mps, gait_phase);
+        let sock_cfg = kinetic_whip::resolve_weapon_socket_config(weapon, self.live_main_socket);
+        let mut solved = WorldSkeletonPose::default();
+        let world_blade_dir = kinetic_whip::solve_armed_run_arms_on_loco_pose(
+            &mut solved,
+            base_loco_pose,
+            &self.spec,
+            weapon,
+            &sock_cfg,
+            &carriage,
+        );
+
+        let mode_key = kinetic_whip::pack_armed_run_transition_key(weapon);
+        let mode_changed = mode_key != self.prev_mode_key;
+        self.prev_mode_key = mode_key;
+
+        if !self.inertializer.initialized || !self.active_last_frame {
+            self.inertializer.reset(base_loco_pose);
+            self.inertializer.trigger_transition(&solved, dt);
+        } else if mode_changed {
+            self.inertializer.trigger_transition(&solved, dt);
+        }
+
+        let _ = self.inertializer.apply(&mut solved, dt);
+        // Preserve `loco_sota`'s athletic running torso, head, hips & legs verbatim — ONLY arms
+        // & hands belong to armed-run weapon carriage!
+        for bid in LocoBoneId::ALL {
+            if !is_arm_or_hand_bone(bid) {
+                let i = bid.idx();
+                solved.bone_world_pos[i] = base_loco_pose.bone_world_pos[i];
+                solved.bone_world_rot[i] = base_loco_pose.bone_world_rot[i];
+            }
+        }
+        solved.hips_world_pos = base_loco_pose.hips_world_pos;
+
+        let (max_pop_deg, _) = self
+            .inertializer
+            .clamp_post_ik_pose(&mut solved, &self.spec);
+
+        let emitted_blade_dir = kinetic_whip::measure_emitted_blade_dir_from_hand(
+            &solved,
+            weapon,
+            &sock_cfg,
+            world_blade_dir,
+        );
+        let blade_ang_vel_dps = if self.has_prev_blade {
+            let dot = self.prev_blade_dir.dot(emitted_blade_dir).clamp(-1.0, 1.0);
+            dot.acos().to_degrees() / dt
+        } else {
+            0.0
+        };
+        self.prev_blade_dir = emitted_blade_dir;
+        self.has_prev_blade = true;
+
+        let (pelvis_yaw_deg, thorax_yaw_deg, l_knee_deg, r_knee_deg, elbow_flex_deg) =
+            kinetic_whip::measure_battle_pose_telemetry(&solved, &self.spec);
+
+        self.last_pose = solved;
+        self.active_last_frame = true;
+        self.last_metrics = BattleStepMetrics {
+            blade_tip_ang_vel_dps: blade_ang_vel_dps,
+            max_joint_pop_deg: max_pop_deg,
+            foot_ground_gap_mm: 0.0,
+            upper_body_only: true,
+            static_scissor_lock: false,
+            emitted_blade_dir,
+            pelvis_yaw_deg,
+            thorax_yaw_deg,
+            l_knee_deg,
+            r_knee_deg,
+            elbow_flex_deg,
+            lunge_disp_m: 0.0,
+        };
+        (&self.last_pose, self.last_metrics)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1314,6 +1457,11 @@ impl CombatantBattleSolver {
         ready_guard: bool,
         sim_speed_override_mps: Option<f32>,
     ) -> (&WorldSkeletonPose, BattleStepMetrics) {
+        // A zero-duration redraw still has to put the hands back after
+        // AnimationPlayer. Keep its original IK, shock phase and blade speed.
+        if dt_s == 0. && self.active_last_frame {
+            return (&self.last_pose, self.last_metrics);
+        }
         let dt = dt_s.clamp(1.0 / 240.0, 1.0 / 15.0);
         self.breath_time_s = (self.breath_time_s + dt) % 600.0;
 
@@ -1350,10 +1498,11 @@ impl CombatantBattleSolver {
             )
             && !state.evade_phase.is_active()
         {
-            let mut f = kinetic_whip::eval_w20_strike_kinematics(
+            let mut f = kinetic_whip::strike_at(
                 state,
                 self.vib_phase,
                 self.hitstop_frozen_t_sec,
+                self.breath_time_s,
             );
             if state.hit_react.is_active() {
                 let flinch = eval_hit_react_kinematics(&state.hit_react, facing_yaw);
@@ -1485,29 +1634,24 @@ impl CombatantBattleSolver {
             0.0
         };
 
-        self.measured_blade_ang_vel_dps = blade_ang_vel_dps;
-        self.last_max_joint_pop_deg = max_pop_deg;
-        self.last_foot_gap_mm = foot_gap_mm;
         self.last_pose = solved;
         self.active_last_frame = true;
 
-        (
-            &self.last_pose,
-            BattleStepMetrics {
-                blade_tip_ang_vel_dps: blade_ang_vel_dps,
-                max_joint_pop_deg: max_pop_deg,
-                foot_ground_gap_mm: foot_gap_mm,
-                upper_body_only: frame.upper_body_only,
-                static_scissor_lock: frame.static_scissor_lock,
-                emitted_blade_dir,
-                pelvis_yaw_deg,
-                thorax_yaw_deg,
-                l_knee_deg,
-                r_knee_deg,
-                elbow_flex_deg,
-                lunge_disp_m,
-            },
-        )
+        self.last_metrics = BattleStepMetrics {
+            blade_tip_ang_vel_dps: blade_ang_vel_dps,
+            max_joint_pop_deg: max_pop_deg,
+            foot_ground_gap_mm: foot_gap_mm,
+            upper_body_only: frame.upper_body_only,
+            static_scissor_lock: frame.static_scissor_lock,
+            emitted_blade_dir,
+            pelvis_yaw_deg,
+            thorax_yaw_deg,
+            l_knee_deg,
+            r_knee_deg,
+            elbow_flex_deg,
+            lunge_disp_m,
+        };
+        (&self.last_pose, self.last_metrics)
     }
 
     #[must_use]
@@ -1543,6 +1687,31 @@ struct ActiveCombatantSlot {
     bones: [Option<Entity>; BONE_COUNT],
     last_touch_tick: u64,
     solver: CombatantBattleSolver,
+}
+
+fn hm08_bones(
+    root: Entity,
+    kids: &Query<&Children>,
+    names: &Query<&Name>,
+) -> [Option<Entity>; BONE_COUNT] {
+    let mut bones = [None; BONE_COUNT];
+    for ent in kids.iter_descendants(root) {
+        if let Ok(name) = names.get(ent)
+            && let Some(id) = LocoBoneId::from_gltf_name(name.as_str())
+        {
+            bones[id.idx()].get_or_insert(ent);
+        }
+    }
+    bones
+}
+
+impl ActiveCombatantSlot {
+    fn bind_if_needed(&mut self, kids: &Query<&Children>, names: &Query<&Name>) {
+        if !self.bones_bound {
+            self.bones = hm08_bones(self.rig_entity, kids, names);
+            self.bones_bound = self.bones[LocoBoneId::Chest.idx()].is_some();
+        }
+    }
 }
 
 impl Default for ActiveCombatantSlot {
@@ -1706,9 +1875,14 @@ pub struct BattleMotionRuntime {
     pub hero_active_last_frame: bool,
     pub hero_world_blade_dir: Vec3,
     pub combat_ready_hold_s: f32,
+    /// Post-evade momentum coast grace (`s`) so all 4 evade directions settle seamlessly into
+    /// wide Martial Ready-Guard without flashing feet-together civilian idle (`W21-3`).
+    pub post_evade_settle_s: f32,
+    pub last_combat_weapon: WeaponFamily,
     pub target_react_frames: u32,
     pub active_combatant_count: usize,
     pub last_step_us: f32,
+    last_draw: Option<(u64, u64)>,
     slots: Box<[ActiveCombatantSlot]>,
     collapses: CollapseTracker,
 }
@@ -1726,9 +1900,12 @@ impl Default for BattleMotionRuntime {
             hero_active_last_frame: false,
             hero_world_blade_dir: Vec3::Z,
             combat_ready_hold_s: 0.0,
+            post_evade_settle_s: 0.0,
+            last_combat_weapon: WeaponFamily::Jian,
             target_react_frames: 0,
             active_combatant_count: 0,
             last_step_us: 0.0,
+            last_draw: None,
             slots: pool.into_boxed_slice(),
             collapses: CollapseTracker::default(),
         }
@@ -1764,6 +1941,33 @@ impl BattleMotionRuntime {
         self.collapses.is_animating(actor_id, settle_grace_ticks)
     }
 
+    fn begin_draw(&mut self, sim: &jianghu_sim::SimWorld, dt: f32) -> bool {
+        let stamp = (sim.world_loads(), sim.tick);
+        if self.last_draw == Some(stamp) && dt == 0. {
+            return true;
+        }
+        if self
+            .last_draw
+            .is_some_and(|(loads, tick)| loads != stamp.0 || tick > stamp.1)
+        {
+            // A save can restore the exact tick of an unrelated swing.
+            *self.hero_solver = CombatantBattleSolver::default();
+            self.hero_active_last_frame = false;
+            self.combat_ready_hold_s = 0.;
+            self.post_evade_settle_s = 0.;
+            self.last_combat_weapon = WeaponFamily::Jian;
+            self.hero_world_blade_dir = Vec3::Z;
+            self.target_react_frames = 0;
+            self.hero_rig_root = None;
+            for slot in &mut self.slots {
+                slot.occupied = false;
+            }
+            self.reset_collapses();
+        }
+        self.last_draw = Some(stamp);
+        false
+    }
+
     fn bind_hero_bones_if_needed(
         &mut self,
         rig_root: Entity,
@@ -1778,15 +1982,7 @@ impl BattleMotionRuntime {
             return true;
         }
         self.hero_rig_root = Some(rig_root);
-        self.hero_bones = [None; BONE_COUNT];
-        for ent in kids.iter_descendants(rig_root) {
-            if let Ok(name) = names.get(ent)
-                && let Some(bid) = LocoBoneId::from_gltf_name(name.as_str())
-                && self.hero_bones[bid.idx()].is_none()
-            {
-                self.hero_bones[bid.idx()] = Some(ent);
-            }
-        }
+        self.hero_bones = hm08_bones(rig_root, kids, names);
         self.hero_bones[LocoBoneId::Hips.idx()].is_some()
             && self.hero_bones[LocoBoneId::Chest.idx()].is_some()
     }
@@ -1863,6 +2059,41 @@ impl BattleMotionRuntime {
             }
         }
     }
+
+    fn apply_hm08_arms_only(
+        bones: &[Option<Entity>; BONE_COUNT],
+        hm08: &Hm08JointLocalPose,
+        tfs: &mut Query<&mut Transform>,
+    ) {
+        for bid in LocoBoneId::ALL {
+            if !is_arm_or_hand_bone(bid) {
+                continue;
+            }
+            let Some(ent) = bones[bid.idx()] else {
+                continue;
+            };
+            if let Ok(mut tf) = tfs.get_mut(ent) {
+                tf.rotation = hm08.local_rot[bid.idx()];
+            }
+        }
+    }
+}
+
+#[inline]
+const fn is_arm_or_hand_bone(bid: LocoBoneId) -> bool {
+    matches!(
+        bid,
+        LocoBoneId::LUpperArm
+            | LocoBoneId::LForearm
+            | LocoBoneId::LHand
+            | LocoBoneId::LFingers
+            | LocoBoneId::LThumb
+            | LocoBoneId::RUpperArm
+            | LocoBoneId::RForearm
+            | LocoBoneId::RHand
+            | LocoBoneId::RFingers
+            | LocoBoneId::RThumb
+    )
 }
 
 /// Synthesizes a clean 4-phase boss `CombatStyleState` from `WuxiaLegendBoss` + `combatant_styles`
@@ -1971,7 +2202,14 @@ pub fn sync_battle_motion_graph_post_anim(
     let sim = &sim_res.0;
     let p = &sim.player;
     let dt = dt_step.seconds.clamp(0.0, 0.05);
-    let eff_dt = if dt > 1e-6 { dt } else { BATTLE_MOTION_DT };
+    let held = battle_rt.begin_draw(sim, dt);
+    let eff_dt = if held {
+        0.
+    } else if dt > 1e-6 {
+        dt
+    } else {
+        BATTLE_MOTION_DT
+    };
 
     let scene_bvh = bvh_cache
         .as_deref()
@@ -2028,24 +2266,57 @@ pub fn sync_battle_motion_graph_post_anim(
     let hero_battle_on = hero_battle_motion_active(sim) && combat_style_is_active(&hero_style);
     if hero_battle_on {
         battle_rt.combat_ready_hold_s = kinetic_whip::COMBAT_READY_GUARD_HOLD_S;
+        battle_rt.last_combat_weapon = hero_style.weapon;
+        if hero_style.evade_phase.is_active() {
+            battle_rt.post_evade_settle_s = kinetic_whip::POST_EVADE_GUARD_SETTLE_S;
+        } else {
+            battle_rt.post_evade_settle_s = (battle_rt.post_evade_settle_s - eff_dt).max(0.0);
+        }
     } else {
         battle_rt.combat_ready_hold_s = (battle_rt.combat_ready_hold_s - eff_dt).max(0.0);
+        if dt_step.move_requested {
+            battle_rt.post_evade_settle_s = 0.0;
+        } else {
+            battle_rt.post_evade_settle_s = (battle_rt.post_evade_settle_s - eff_dt).max(0.0);
+        }
     }
 
-    // Grounded weapon-specific Martial Ready-Guard stance during combat idle pauses (`#1201` Gap #1):
-    // Prevents Hero from snapping back to feet-together civilian attention / vertical candle hold
-    // between strikes or evades while standing still with a drawn weapon!
+    // Grounded weapon-specific Martial Ready-Guard stance during combat idle pauses (`#1201` Gap #1
+    // & `W21-3` unified 4-way post-evade guard):
+    // - Holds wide coiled martial guard for `1.65 s` after EVERY strike, parry, AND all 4 directional
+    //   evades (`EvadeForward`, `EvadeBack`, `EvadeLeft`, `EvadeRight`), even in peaceful towns where
+    //   `combo_timer` just expired (`hero_hand_item == None` while `combat_ready_hold_s > 0`, never
+    //   overriding civic hand props like Umbrella/Lantern!).
+    // - Immediately releases foot pins on player movement input or walking (`speed * dt > 2 mm`), while
+    //   absorbing residual post-evade momentum coast (`!move_requested && post_evade_settle_s > 0`).
     let hero_hand_item = super::resolve_hero_right_hand_item(sim, 0.35, hero_speed_mps, false);
-    let hero_ready_guard_on = !hero_battle_on
+    let ready_guard_posture_ok = !hero_battle_on
         && p.mounted_horse_idx.is_none()
         && p.active_activity == jianghu_core::ActivityKind::None
         && p.ultimate_iframe_ticks == 0
         && !sim.deck.charging
-        && p.vel_y_mm.abs() <= 240
-        && hero_hand_item == super::HeroRightHandItem::Weapon
-        && hero_speed_mps < 0.55
-        && hero_yaw_omega.abs() < 0.35
+        && p.vel_y_mm.abs() <= 240;
+    let in_post_evade_coast =
+        !dt_step.move_requested && battle_rt.post_evade_settle_s > 0.0 && hero_speed_mps <= 1.65;
+    let ready_guard_weapon_ok = hero_hand_item == super::HeroRightHandItem::Weapon
+        || (hero_hand_item == super::HeroRightHandItem::None
+            && battle_rt.combat_ready_hold_s > 0.0);
+    let ready_guard_still_ok = (hero_speed_mps * BATTLE_MOTION_DT <= 0.002
+        && hero_yaw_omega.abs() < 0.35)
+        || (in_post_evade_coast && hero_yaw_omega.abs() < 2.4);
+    let hero_ready_guard_on = ready_guard_posture_ok
+        && ready_guard_weapon_ok
+        && ready_guard_still_ok
         && (battle_rt.combat_ready_hold_s > 0.0 || p.combo_timer > 0);
+
+    // `W21-3` Cadence-Coupled Armed-Run Carriage (`battle 18.3–19.6s, 23.6–24.8s`):
+    // When running (`>= 1.45 m/s`) with a drawn weapon outside active strikes/evades/parries,
+    // drive stride-phase-coupled weapon arms directly on top of `loco_sota`'s athletic running
+    // legs/spine and clear `grip::Hand::draw` so `actors/grip.rs` cannot freeze the arm diagonally!
+    let hero_armed_run_on = ready_guard_posture_ok
+        && !hero_ready_guard_on
+        && hero_hand_item == super::HeroRightHandItem::Weapon
+        && hero_speed_mps >= kinetic_whip::ARMED_RUN_MIN_SPEED_MPS;
 
     // Sample live main-hand weapon socket transform (exact forged `grip::socket` or legacy socket)
     // so `R_Hand` socket inversion aligns the rendered 3D blade to `0°` skew!
@@ -2074,8 +2345,8 @@ pub fn sync_battle_motion_graph_post_anim(
 
     let mut active_count = 0usize;
 
-    // 1. Hero Universal `BattleMotionGraph` Solve (Active Combat OR Grounded Martial Ready-Guard)!
-    if hero_battle_on || hero_ready_guard_on {
+    // 1. Hero Universal `BattleMotionGraph` Solve (Active Combat, Martial Ready-Guard, OR Armed-Run Carriage)!
+    if hero_battle_on || hero_ready_guard_on || hero_armed_run_on {
         active_count += 1;
         let base_pose_opt = Some(&loco_rt.controller.last_pose);
         let (emitted_pose, metrics) = if hero_battle_on {
@@ -2088,30 +2359,53 @@ pub fn sync_battle_motion_graph_post_anim(
                 base_pose_opt,
                 &sampler,
             )
-        } else {
-            let ready_weapon = sim.player_weapon_family();
-            battle_rt.hero_solver.step_ready_guard(
+        } else if hero_ready_guard_on {
+            let ready_weapon = if hero_hand_item == super::HeroRightHandItem::Weapon {
+                if sim.player_weapon_family() != WeaponFamily::Unarmed {
+                    sim.player_weapon_family()
+                } else {
+                    battle_rt.last_combat_weapon
+                }
+            } else {
+                // Weapon sheathed on back in peaceful settlement right after an evade: hold the
+                // same wide coiled martial stance with authentic open-hand guard (no phantom blade!).
+                WeaponFamily::Unarmed
+            };
+            let release_pins = hero_speed_mps * BATTLE_MOTION_DT > 0.002;
+            battle_rt.hero_solver.step_ready_guard_with_settle(
                 ready_weapon,
                 hero_pos,
                 hero_facing_yaw,
                 eff_dt,
                 base_pose_opt,
                 &sampler,
+                release_pins,
+            )
+        } else {
+            let run_weapon = sim.player_weapon_family();
+            let gait_phase = loco_rt.controller.gait.gait_phase;
+            battle_rt.hero_solver.step_armed_run_carriage(
+                run_weapon,
+                hero_speed_mps,
+                gait_phase,
+                eff_dt,
+                &loco_rt.controller.last_pose,
             )
         };
-        // Sync emitted 25-bone pose back into `HeroLocoSotaRuntime` so exiting combat into
-        // locomotion ALWAYS triggers a pop-free C1 inertialized handoff (`0` pops `> 45°`)!
-        loco_rt.controller.last_pose = emitted_pose.clone();
+        // Carry the actual released pose, including the whip, ready guard, and armed-run arms.
+        loco_rt.controller.accept_battle_pose(emitted_pose);
         hero_metrics = metrics;
         if metrics.upper_body_only && loco_rt.active_loco_sota {
             hero_metrics.foot_ground_gap_mm = loco_rt.latest_foot_gap_m * 1_000.0;
         }
         battle_rt.hero_world_blade_dir = metrics.emitted_blade_dir;
-        loco_rt.latest_foot_gap_m = hero_metrics.foot_ground_gap_mm * 0.001;
+        if !hero_armed_run_on {
+            loco_rt.latest_foot_gap_m = hero_metrics.foot_ground_gap_mm * 0.001;
+        }
 
-        // Clear weapon `grip::Hand::draw` while `BattleMotionGraph` owns the Hero's armed combat
-        // or martial ready-guard pose so downstream `sleeves::fit` never overwrites our socket-aligned
-        // arms back into a vertical candle-hold! (Leaves Umbrella/Lantern props 100% untouched!)
+        // Clear weapon `grip::Hand::draw` while `BattleMotionGraph` owns the Hero's armed combat,
+        // martial ready-guard, or cadence-coupled armed-run pose so downstream `sleeves::fit` never
+        // overwrites our socket-aligned arms back into a frozen diagonal stick! (Leaves Umbrella/Lantern untouched!)
         for mut hand in &mut grip_hands {
             if hand
                 .draw
@@ -2125,34 +2419,47 @@ pub fn sync_battle_motion_graph_post_anim(
             && battle_rt.bind_hero_bones_if_needed(rig_root, &kids, &names)
         {
             let hm08 = battle_rt.hero_solver.current_hm08_pose();
-            let keep_loco_lower = metrics.upper_body_only && loco_rt.active_loco_sota;
-            let include_hips_twist = keep_loco_lower && hero_style.strike_phase.is_active();
-            BattleMotionRuntime::apply_hm08_bones(
-                &battle_rt.hero_bones,
-                &hm08,
-                keep_loco_lower,
-                include_hips_twist,
-                &mut tfs,
-            );
+            if hero_armed_run_on {
+                BattleMotionRuntime::apply_hm08_arms_only(&battle_rt.hero_bones, &hm08, &mut tfs);
+            } else {
+                let keep_loco_lower = metrics.upper_body_only && loco_rt.active_loco_sota;
+                let include_hips_twist = keep_loco_lower && hero_style.strike_phase.is_active();
+                BattleMotionRuntime::apply_hm08_bones(
+                    &battle_rt.hero_bones,
+                    &hm08,
+                    keep_loco_lower,
+                    include_hips_twist,
+                    &mut tfs,
+                );
+            }
             // Tell `plant_lake_feet` that `loco_sota`/`BattleMotionGraph` owns the 25-bone pose
             // cleanly this frame so legacy Euler `HeroBoneJoint` cannot overwrite it!
             loco_rt.active_loco_sota = true;
         }
 
-        // Sync honest live post-combat skeletal telemetry into `LocoTelemetryBus::latest_hero`
-        // (without polluting `loco_tel.history` walking-cycle correlation!).
+        // Only overlay the pose sampled on this step. Full-body actions
+        // and streaming holds can leave just a ground reading on the bus.
         if let Some(ref mut lt) = loco_tel
-            && let Some(ref mut latest) = lt.latest_hero
+            && let Some(crate::loco_sota::telemetry::HeroTelemetry::Pose(latest)) =
+                lt.latest_hero.as_mut()
+            && latest.tick == sim.tick
         {
-            latest.speed_mps = hero_speed_mps;
-            latest.pelvis_yaw_deg = hero_metrics.pelvis_yaw_deg;
-            latest.thorax_yaw_deg = hero_metrics.thorax_yaw_deg;
-            latest.l_knee_deg = hero_metrics.l_knee_deg;
-            latest.r_knee_deg = hero_metrics.r_knee_deg;
-            latest.sprint_elbow_flex_deg = hero_metrics.elbow_flex_deg;
-            latest.max_joint_pop_deg = hero_metrics.max_joint_pop_deg;
-            latest.foot_ground_gap_mm = hero_metrics.foot_ground_gap_mm;
-            lt.latest_foot_gap_m = hero_metrics.foot_ground_gap_mm * 0.001;
+            if hero_armed_run_on {
+                // Armed-run carriage preserves `loco_sota`'s athletic legs, hips & thorax
+                // counter-twist verbatim; update only arm elbow flexion & joint-pop bound.
+                latest.sprint_elbow_flex_deg = hero_metrics.elbow_flex_deg;
+                latest.max_joint_pop_deg =
+                    latest.max_joint_pop_deg.max(hero_metrics.max_joint_pop_deg);
+            } else {
+                latest.speed_mps = hero_speed_mps;
+                latest.pelvis_yaw_deg = hero_metrics.pelvis_yaw_deg;
+                latest.thorax_yaw_deg = hero_metrics.thorax_yaw_deg;
+                latest.l_knee_deg = hero_metrics.l_knee_deg;
+                latest.r_knee_deg = hero_metrics.r_knee_deg;
+                latest.sprint_elbow_flex_deg = hero_metrics.elbow_flex_deg;
+                latest.max_joint_pop_deg = hero_metrics.max_joint_pop_deg;
+                latest.foot_ground_gap_mm = hero_metrics.foot_ground_gap_mm;
+            }
         }
 
         battle_rt.hero_active_last_frame = true;
@@ -2160,8 +2467,12 @@ pub fn sync_battle_motion_graph_post_anim(
         if battle_rt.hero_active_last_frame {
             battle_rt.hero_solver.active_last_frame = false;
             battle_rt.hero_solver.has_prev_blade = false;
-            battle_rt.hero_solver.measured_blade_ang_vel_dps = 0.0;
+            battle_rt.hero_solver.last_metrics = BattleStepMetrics::default();
+            battle_rt.hero_solver.vib_phase = 0.;
             battle_rt.hero_solver.foot_pins.reset();
+            battle_rt.hero_solver.prev_root_pos = None;
+            battle_rt.hero_solver.hitstop_frozen_t_sec = None;
+            battle_rt.hero_solver.prev_strike_active = false;
             battle_rt.hero_active_last_frame = false;
         }
         // Keep `hero_solver` seeded with `loco_sota`'s live pose for instant C1 combat entry!
@@ -2198,18 +2509,7 @@ pub fn sync_battle_motion_graph_post_anim(
             }
 
             let slot = battle_rt.get_or_alloc_npc_slot(rig_ent, boss_actor_id, sim.tick);
-            if !slot.bones_bound {
-                slot.bones = [None; BONE_COUNT];
-                for ent in kids.iter_descendants(rig_ent) {
-                    if let Ok(name) = names.get(ent)
-                        && let Some(bid) = LocoBoneId::from_gltf_name(name.as_str())
-                        && slot.bones[bid.idx()].is_none()
-                    {
-                        slot.bones[bid.idx()] = Some(ent);
-                    }
-                }
-                slot.bones_bound = slot.bones[LocoBoneId::Chest.idx()].is_some();
-            }
+            slot.bind_if_needed(&kids, &names);
             let (_, b_metrics) =
                 slot.solver
                     .step(&boss_style, boss_pos, boss_yaw, eff_dt, None, &sampler);
@@ -2313,18 +2613,7 @@ pub fn sync_battle_motion_graph_post_anim(
         let npc_yaw = super::sim_yaw_rad(sim.agents.yaw_u16[idx]) + FRAC_PI_2;
         let npc_pos = Vec3::new(nx, super::resolve_npc_render_y_m(sim, idx), nz);
         let slot = battle_rt.get_or_alloc_npc_slot(rig_ent, idx as i32, sim.tick);
-        if !slot.bones_bound {
-            slot.bones = [None; BONE_COUNT];
-            for ent in kids.iter_descendants(rig_ent) {
-                if let Ok(name) = names.get(ent)
-                    && let Some(bid) = LocoBoneId::from_gltf_name(name.as_str())
-                    && slot.bones[bid.idx()].is_none()
-                {
-                    slot.bones[bid.idx()] = Some(ent);
-                }
-            }
-            slot.bones_bound = slot.bones[LocoBoneId::Chest.idx()].is_some();
-        }
+        slot.bind_if_needed(&kids, &names);
         let (_, _) = slot
             .solver
             .step(&npc_style, npc_pos, npc_yaw, eff_dt, None, &sampler);
@@ -2335,6 +2624,11 @@ pub fn sync_battle_motion_graph_post_anim(
             BattleMotionRuntime::apply_hm08_bones(&slot.bones, &hm08, upper_only, false, &mut tfs);
         }
         active_count += 1;
+    }
+
+    // Reaction streaks and telemetry count samples, not idle render passes.
+    if held {
+        return;
     }
 
     // Also scan `SimWorld::combatant_styles` in headless tests (when no NPC rig entities are spawned)
@@ -2418,6 +2712,10 @@ mod tests {
             let mut peak_dps = 0.0_f32;
             let mut saw_phases = [false; 4];
 
+            let bones = [LocoBoneId::Chest, LocoBoneId::Neck, LocoBoneId::Head];
+            let bind = bones.map(|id| solver.spec.bone(id).unwrap().rest_char_rot.inverse());
+            let mut last_look: Option<Quat> = None;
+
             // Exercise Light1, Heavy, and Lunge across every weapon family.
             for beat in [
                 CombatBeatKind::Light1,
@@ -2434,7 +2732,31 @@ mod tests {
                         StrikePhase::CancelRecovery => saw_phases[3] = true,
                         StrikePhase::None => {}
                     }
-                    let (_, m) = solver.step(&st, Vec3::ZERO, 0.0, BATTLE_MOTION_DT, None, &flat);
+                    let (pose, m) =
+                        solver.step(&st, Vec3::ZERO, 0.0, BATTLE_MOTION_DT, None, &flat);
+                    // Adjacent world-space slew limits can allow opposite
+                    // turns to add up to a much larger local neck snap.
+                    let [chest, neck, face] = std::array::from_fn(|i| {
+                        (pose.bone_world_rot[bones[i].idx()] * bind[i]).normalize()
+                    });
+                    let look = (chest.inverse() * face).normalize();
+                    let step = last_look
+                        .replace(look)
+                        .map_or(0., |q| q.angle_between(look));
+                    assert!(
+                        step.to_degrees() <= 45.,
+                        "{family:?}/{beat:?} tick {tick} head step {}",
+                        step.to_degrees()
+                    );
+                    assert!(
+                        chest.angle_between(neck).to_degrees() < 50.
+                            && neck.angle_between(face).to_degrees() < 55.,
+                        "{family:?}/{beat:?} unshared turn at {tick}"
+                    );
+                    assert!(
+                        face.angle_between(pose.root_rot).to_degrees() < 12.,
+                        "{family:?}/{beat:?} lost the forward target at {tick}"
+                    );
                     if st.strike_phase == StrikePhase::ActiveStrike {
                         peak_dps = peak_dps.max(m.blade_tip_ang_vel_dps);
                     }
@@ -2609,6 +2931,199 @@ mod tests {
     }
 
     #[test]
+    fn render_holds_reapply_the_same_hitstop_and_reaction_without_advancing() {
+        use crate::actors::{Hm08NpcRig, PlayerSkinnedRig};
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 32, 4, &jianghu_core::ContentRegistry::default());
+        sim.set_combat_physics_v2_enabled(true);
+        let rest = sim.export_world_save_v2();
+        let st = &mut sim.player.combat_style_state;
+        st.start_strike(WeaponFamily::Jian, CombatBeatKind::Heavy, 0);
+        st.strike_phase = StrikePhase::ActiveStrike;
+        st.strike_progress_bps = 4_800;
+        st.hitstop_ticks = 3;
+        sim.agents.rel_x_mm[0] = sim.player.x_mm + 1_000;
+        sim.agents.rel_z_mm[0] = sim.player.z_mm;
+        sim.agents.hit_flash[0] = 6;
+        let mut app = App::new();
+        app.insert_resource(SimRes(sim))
+            .init_resource::<FrameSimDelta>()
+            .init_resource::<HeroLocoSotaRuntime>()
+            .init_resource::<BattleMotionRuntime>()
+            .add_systems(PostUpdate, sync_battle_motion_graph_post_anim);
+        let hero = app.world_mut().spawn(PlayerSkinnedRig).id();
+        let actor = app
+            .world_mut()
+            .spawn(Hm08NpcRig {
+                sim_idx: 0,
+                archetype: 3,
+                mood: 2,
+                active_clip: 0,
+                clip_time: 0.0,
+                seed_phase: 0.0,
+            })
+            .id();
+        let rigs = [hero, actor].map(|root| {
+            LocoBoneId::ALL.map(|bone| {
+                app.world_mut()
+                    .spawn((
+                        Name::new(bone.hm08_name()),
+                        Transform::IDENTITY,
+                        ChildOf(root),
+                    ))
+                    .id()
+            })
+        });
+        let sample = |app: &App| {
+            rigs.map(|bones| bones.map(|ent| app.world().get::<Transform>(ent).unwrap().rotation))
+        };
+        app.world_mut().resource_mut::<FrameSimDelta>().seconds = 1.0 / 30.0;
+        app.update();
+        let rendered = sample(&app);
+        let runtime = |app: &App| {
+            let rt = app.world().resource::<BattleMotionRuntime>();
+            (
+                rt.hero_solver.vib_phase,
+                rt.hero_world_blade_dir,
+                rt.target_react_frames,
+                rt.hero_solver.last_metrics.lunge_disp_m,
+                rt.hero_solver.last_metrics.thorax_yaw_deg,
+                rt.combat_ready_hold_s,
+                rt.hero_solver.breath_time_s,
+            )
+        };
+        let first = runtime(&app);
+        assert_ne!(first.0, 0.0);
+        assert_eq!(first.2, 1);
+        assert!(first.5 > 0. && first.6 > 0.);
+        assert!(
+            rendered
+                .iter()
+                .all(|r| r[LocoBoneId::RHand.idx()] != Quat::IDENTITY)
+        );
+
+        // Redrawing the sword cannot turn a terrain reading into a pose.
+        let mut bus = crate::loco_sota::LocoTelemetryBus::default();
+        let tick = app.world().resource::<SimRes>().0.tick;
+        bus.record_ground_only(tick, 7.);
+        app.insert_resource(bus);
+
+        // AnimationPlayer can replace both hands between draws. A held
+        // frame must reapply the local transforms without stepping IK.
+        app.world_mut().resource_mut::<FrameSimDelta>().seconds = 0.0;
+        for _ in 0..3 {
+            for rig in rigs {
+                let id = rig[LocoBoneId::RHand.idx()];
+                app.world_mut().get_mut::<Transform>(id).unwrap().rotation = Quat::IDENTITY;
+            }
+            app.update();
+            assert_eq!(runtime(&app), first);
+            assert_eq!(sample(&app), rendered);
+            assert!(
+                matches!(app.world().resource::<crate::loco_sota::LocoTelemetryBus>().latest_hero,
+                Some(crate::loco_sota::telemetry::HeroTelemetry::GroundOnly{ tick:observed,slope_deg })
+                if observed==tick && slope_deg==7.)
+            );
+        }
+        let sim = &mut app.world_mut().resource_mut::<SimRes>().0;
+        sim.apply_world_save_v2(&rest).unwrap();
+        app.update();
+        assert!(
+            !app.world()
+                .resource::<BattleMotionRuntime>()
+                .hero_active_last_frame
+        );
+        assert_eq!(runtime(&app).0, 0.);
+        assert_eq!(runtime(&app).5, 0.);
+    }
+
+    #[test]
+    fn a_released_strike_is_continuous_in_rendered_frames_at_both_cadences() {
+        // The ground solver can keep running beneath a sword swing, or
+        // yield the entire body. Its private last sample isn't the pose
+        // the audience saw. Compare consecutive outputs independently.
+        let db = MotionDatabase::build();
+        let flat = FlatGroundSampler::default();
+        for stride in [1, 2] {
+            for beat in [CombatBeatKind::Light1, CombatBeatKind::Heavy] {
+                let mut loco = LocoSotaController::default();
+                let mut solver = CombatantBattleSolver::default();
+                let mut state = CombatStyleState::new(WeaponFamily::Jian);
+                let input = LocoInput {
+                    dt_s: stride as f32 * BATTLE_MOTION_DT,
+                    ..default()
+                };
+                let rest = loco.step(&input, &db, &flat).0.clone();
+                // Idle is a moving target. A separate unarmed controller at
+                // the same gait time keeps its own breathing and weight shift.
+                let mut idle = loco.clone();
+                state.start_strike(WeaponFamily::Jian, beat, 0);
+                while state.strike_phase.is_active() {
+                    if beat == CombatBeatKind::Light1 {
+                        loco.step(&input, &db, &flat);
+                        idle.step(&input, &db, &flat);
+                    }
+                    let (pose, _) = solver.step(
+                        &state,
+                        Vec3::ZERO,
+                        0.,
+                        input.dt_s,
+                        Some(&loco.last_pose),
+                        &flat,
+                    );
+                    loco.accept_battle_pose(pose);
+                    for _ in 0..stride {
+                        let _ = state.step_tick();
+                    }
+                }
+                let mut last = loco.last_pose.clone();
+                let mut peak = 0.0_f32;
+                let distance = |a: &WorldSkeletonPose, b: &WorldSkeletonPose| {
+                    LocoBoneId::ALL
+                        .into_iter()
+                        .filter(|&id| id != LocoBoneId::Hips && !id.is_leg_bone())
+                        .map(|id| {
+                            a.bone_world_rot[id.idx()]
+                                .angle_between(b.bone_world_rot[id.idx()])
+                                .to_degrees()
+                        })
+                        .fold(0.0_f32, f32::max)
+                };
+                assert!(
+                    distance(&last, &rest) > 60.,
+                    "fixture must exercise a large return"
+                );
+                for tick in 1..=60 / stride {
+                    let next = LocoInput {
+                        tick: tick * stride,
+                        ..input
+                    };
+                    idle.step(&next, &db, &flat);
+                    let (pose, sample) = loco.step(&next, &db, &flat);
+                    let turn = distance(&last, pose);
+                    peak = peak.max(turn);
+                    assert!(
+                        turn <= 38.1,
+                        "{stride} ticks {beat:?} return {tick} jumped {turn}°"
+                    );
+                    assert!(
+                        turn <= sample.max_joint_pop_deg + 0.1,
+                        "unreported return step {turn}° vs {:.2}°",
+                        sample.max_joint_pop_deg
+                    );
+                    last = pose.clone();
+                }
+                let residual = distance(&last, &idle.last_pose);
+                let sway = distance(&idle.last_pose, &rest);
+                assert!(
+                    peak > 1. && residual < 1.,
+                    "{stride} ticks {beat:?} must settle into idle, error {residual}°, normal sway {sway}°, peak turn {peak}°"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn w16_loco_sota_to_battle_to_loco_sota_on_rainbow_bridge_zero_pops_and_sub_5mm_gap() {
         let db = MotionDatabase::build();
         let bridge = SlopedBridgeSampler::rainbow_bridge_29_1_deg();
@@ -2645,7 +3160,7 @@ mod tests {
                     Some(&loco.last_pose),
                     &bridge,
                 );
-                loco.last_pose = bpose.clone();
+                loco.accept_battle_pose(bpose);
                 max_pop = max_pop.max(m.max_joint_pop_deg);
                 max_gap = max_gap.max(m.foot_ground_gap_mm);
                 let _ = st.step_tick();
@@ -3146,6 +3661,89 @@ mod tests {
     }
 
     #[test]
+    fn spear_drive_keeps_the_forward_shoulder_behind_the_guiding_palm() {
+        use jianghu_sim::combat_style::CombatBeatKind::{Light1, Light3, Lunge, Riposte};
+        let family = WeaponFamily::Qiang;
+        for beat in [Light1, Light3, Lunge, Riposte] {
+            let mut st = CombatStyleState::new(family);
+            st.start_strike(family, beat, 0);
+            let (_, anticipation, active, follow, recover) =
+                kinetic_whip::strike_timeline_seconds(&st);
+            let end = anticipation + active + follow + recover;
+            let mut nearest = f32::INFINITY;
+            let mut farthest = f32::NEG_INFINITY;
+            let mut coil = f32::INFINITY;
+            let mut release = f32::NEG_INFINITY;
+            for step in 0..=60 {
+                let pose = kinetic_whip::strike_at(&st, 0., Some(end * step as f32 / 60.), 0.);
+                let c = pose.chest_euler;
+                let dir =
+                    Quat::from_euler(EulerRot::YXZ, c.y, c.x, c.z).inverse() * pose.blade_dir_char;
+                assert!(dir.x > 0.34, "{beat:?} at {step} crossed the hands {dir:?}");
+                assert!(
+                    pose.blade_dir_char.z > 0.91,
+                    "{beat:?} lost its line at {step}"
+                );
+                for clavicle in [pose.l_clavicle_euler, pose.r_clavicle_euler] {
+                    assert!((clavicle.y - c.y).abs() < 0.24);
+                }
+                coil = coil.min(c.y);
+                release = release.max(c.y);
+                nearest = nearest.min(pose.r_hand_char.z);
+                farthest = farthest.max(pose.r_hand_char.z);
+            }
+            assert!(
+                farthest - nearest > 0.35 && release - coil > 0.24,
+                "{beat:?} needs a drive and a turn"
+            );
+        }
+    }
+
+    #[test]
+    fn recovery_arrives_at_the_live_weapon_guard_on_the_strike_clock() {
+        let breath = 1.37;
+        for weapon in WeaponFamily::ALL {
+            let guard = kinetic_whip::eval_martial_ready_guard(weapon, breath);
+            for beat in [
+                CombatBeatKind::Light1,
+                CombatBeatKind::Light2,
+                CombatBeatKind::Heavy,
+            ] {
+                let mut st = CombatStyleState::new(weapon);
+                st.start_strike(weapon, beat, 0);
+                st.strike_phase = StrikePhase::CancelRecovery;
+                st.strike_progress_bps = 10_000;
+                let (end, ant, active, follow, recovery) =
+                    kinetic_whip::strike_timeline_seconds(&st);
+                let held = ant + active + follow + 0.4 * recovery;
+                let before = kinetic_whip::strike_at(&st, 0., Some(held), breath);
+                let settled = kinetic_whip::strike_at(&st, 0., None, breath);
+                for (a, b) in [
+                    (settled.pelvis_offset_char, guard.pelvis_offset_char),
+                    (settled.chest_euler, guard.chest_euler),
+                    (settled.neck_euler, guard.neck_euler),
+                    (settled.head_euler, guard.head_euler),
+                    (settled.r_clavicle_euler, guard.r_clavicle_euler),
+                    (settled.r_hand_char, guard.r_hand_char),
+                    (settled.l_hand_char, guard.l_hand_char),
+                    (settled.blade_dir_char, guard.blade_dir_char),
+                    (settled.offhand_blade_dir_char, guard.offhand_blade_dir_char),
+                ] {
+                    assert!(a.distance(b) < 1e-5, "{weapon:?} {beat:?} at {end}");
+                }
+                st.strike_progress_bps = 7000;
+                let frozen = kinetic_whip::strike_at(&st, 0., Some(held), breath);
+                assert_eq!(before.r_hand_char, frozen.r_hand_char);
+                assert_eq!(before.blade_dir_char, frozen.blade_dir_char);
+                assert!(before.blade_dir_char.is_normalized());
+                assert!(before.slash_tangent_char.is_normalized());
+                assert!(before.blade_dir_char.dot(before.slash_tangent_char).abs() < 1e-5);
+                assert!(before.r_hand_char.distance(settled.r_hand_char) > 0.001);
+            }
+        }
+    }
+
+    #[test]
     fn w20_kinetic_whip_standing_light_fullbody_step_lunge_clavicles_and_ready_guard() {
         let flat = FlatGroundSampler::default();
         let db = MotionDatabase::build();
@@ -3313,7 +3911,7 @@ mod tests {
             let sock = kinetic_whip::WeaponSocketConfig::for_family(weapon);
             assert!(sock.two_handed, "{weapon:?} must be two-handed");
 
-            // Check across Ready-Guard AND Anticipation / ActiveStrike / FollowThrough!
+            // Check the ready guard and all four phases before final angular limiting.
             let rg = kinetic_whip::eval_martial_ready_guard(weapon, 0.0);
             let mut rg_pose = WorldSkeletonPose::default();
             let _ = solve_battle_world_pose_w20(
@@ -3341,6 +3939,7 @@ mod tests {
                     StrikePhase::Anticipation,
                     StrikePhase::ActiveStrike,
                     StrikePhase::FollowThrough,
+                    StrikePhase::CancelRecovery,
                 ] {
                     let mut st = CombatStyleState::new(weapon);
                     st.start_strike(weapon, beat, 0);
@@ -3362,6 +3961,17 @@ mod tests {
                         None,
                         false,
                     );
+                    if weapon == WeaponFamily::Dadao {
+                        let main = pose.bone_world_rot[LocoBoneId::RHand.idx()]
+                            * sock.main_socket.rotation;
+                        let rear = pose.bone_world_rot[LocoBoneId::LHand.idx()]
+                            * sock.offhand_socket.rotation;
+                        assert!(
+                            (main * Vec3::X).dot(rear * Vec3::X) < -0.9999,
+                            "unseated pommel"
+                        );
+                        assert!((main * Vec3::Y).dot(rear * Vec3::Y) > 0.9999);
+                    }
                     let err_m = kinetic_whip::two_handed_support_grip_error_m(&pose, weapon, &sock);
                     assert!(
                         err_m < 0.045,
@@ -3383,8 +3993,9 @@ mod tests {
             .start_strike(WeaponFamily::Dadao, CombatBeatKind::Heavy, 0);
         sim.player.strike_phase = sim.player.combat_style_state.strike_phase;
 
-        let mut loco_bus = crate::loco_sota::LocoTelemetryBus::default();
-        loco_bus.record_hero_sample(crate::loco_sota::LocomotionTelemetrySample::default());
+        use crate::loco_sota::{
+            LocoTelemetryBus, LocomotionTelemetrySample, telemetry::HeroTelemetry,
+        };
 
         let mut app = App::new();
         app.insert_resource(SimRes(sim))
@@ -3395,7 +4006,7 @@ mod tests {
             .init_resource::<HeroLocoSotaRuntime>()
             .init_resource::<BattleMotionRuntime>()
             .init_resource::<BattleTelemetryBus>()
-            .insert_resource(loco_bus)
+            .init_resource::<LocoTelemetryBus>()
             .add_systems(Update, sync_battle_motion_graph_post_anim);
 
         let mut peak_py = 0.0_f32;
@@ -3405,6 +4016,13 @@ mod tests {
         let mut loco_peak_py = 0.0_f32;
 
         for tick in 1..=32u64 {
+            let current = app.world().resource::<SimRes>().0.tick;
+            app.world_mut()
+                .resource_mut::<LocoTelemetryBus>()
+                .record_hero_sample(LocomotionTelemetrySample {
+                    tick: current,
+                    ..default()
+                });
             app.update();
             let bbus = app.world().resource::<BattleTelemetryBus>();
             if bbus.latest.strike_phase == "ActiveStrike" {
@@ -3424,13 +4042,15 @@ mod tests {
                         "BattleTelemetrySample JSON missing required W20-5 key {key}"
                     );
                 }
-                if let Some(ls) = app
-                    .world()
-                    .resource::<crate::loco_sota::LocoTelemetryBus>()
-                    .latest_hero
-                {
-                    loco_peak_py = loco_peak_py.max(ls.pelvis_yaw_deg.abs());
-                }
+                let Some(HeroTelemetry::Pose(ls)) =
+                    app.world().resource::<LocoTelemetryBus>().latest_hero
+                else {
+                    panic!("combat discarded the current skeleton")
+                };
+                assert_eq!(ls.tick, current);
+                assert_eq!(ls.pelvis_yaw_deg, bbus.latest.pelvis_yaw_deg);
+                assert_eq!(ls.thorax_yaw_deg, bbus.latest.thorax_yaw_deg);
+                loco_peak_py = loco_peak_py.max(ls.pelvis_yaw_deg.abs());
             }
             let mut s = app.world_mut().resource_mut::<SimRes>();
             s.0.tick = tick;
@@ -3456,6 +4076,392 @@ mod tests {
         assert!(
             loco_peak_py >= 12.0,
             "LocoTelemetryBus::latest_hero must mirror live post-combat pelvis_yaw_deg ({loco_peak_py:.1}°)"
+        );
+    }
+
+    #[test]
+    fn w21_post_evade_guard_holds_for_all_four_evade_directions_and_releases_on_move() {
+        for (dash_yaw, dir) in [
+            (0u16, EvadeDirection::Forward),
+            (16_384u16, EvadeDirection::Right),
+            (32_768u16, EvadeDirection::Backward),
+            (49_152u16, EvadeDirection::Left),
+        ] {
+            let mut sim =
+                jianghu_sim::SimWorld::new(42, 32, 4, &jianghu_core::ContentRegistry::default());
+            sim.set_combat_physics_v2_enabled(true);
+            // Peaceful Qinghe with expired `combo_timer == 0` reproduces Beat 2 (`battle 07.17–10.08s`)
+            // where `resolve_hero_right_hand_item` drops to `None` after Beat 1!
+            sim.player.combo_timer = 0;
+            let total = sim
+                .player
+                .combat_style_state
+                .start_evade(WeaponFamily::Jian, dash_yaw, 0);
+            assert_eq!(sim.player.combat_style_state.evade_dir, dir);
+
+            let mut app = App::new();
+            app.insert_resource(SimRes(sim))
+                .insert_resource(FrameSimDelta {
+                    seconds: BATTLE_MOTION_DT,
+                    move_requested: false,
+                })
+                .init_resource::<HeroLocoSotaRuntime>()
+                .init_resource::<BattleMotionRuntime>()
+                .init_resource::<BattleTelemetryBus>()
+                .add_systems(Update, sync_battle_motion_graph_post_anim);
+
+            // 1. Step through the entire 3-phase directional evade.
+            let mut tick = 0u64;
+            for _ in 0..=total {
+                tick += 1;
+                app.world_mut().resource_mut::<SimRes>().0.tick = tick;
+                app.update();
+                let mut s = app.world_mut().resource_mut::<SimRes>();
+                let _ = s.0.player.combat_style_state.step_tick();
+            }
+            assert!(
+                !app.world()
+                    .resource::<SimRes>()
+                    .0
+                    .player
+                    .combat_style_state
+                    .evade_phase
+                    .is_active(),
+                "{dir:?} evade should complete before post-evade guard check"
+            );
+
+            // 2. Residual post-evade momentum coast (`0.8 -> 0.0 m/s`, `move_requested == false`)
+            //    followed by 20 standing pause ticks MUST hold Martial Ready-Guard continuously
+            //    with ZERO drop to feet-together civilian idle!
+            for coast_idx in 0..26u32 {
+                tick += 1;
+                let vel_mm = if coast_idx < 6 {
+                    800 - (coast_idx as i32) * 140
+                } else {
+                    0
+                };
+                {
+                    let mut s = app.world_mut().resource_mut::<SimRes>();
+                    s.0.tick = tick;
+                    s.0.player.vel_x_mm = vel_mm.max(0);
+                    s.0.player.vel_z_mm = 0;
+                    s.0.player.combo_timer = 0;
+                }
+                app.update();
+                let brt = app.world().resource::<BattleMotionRuntime>();
+                assert!(
+                    brt.hero_active_last_frame,
+                    "{dir:?} dropped out of Martial Ready-Guard on post-evade tick {coast_idx} (vel={vel_mm} mm/s)"
+                );
+                assert!(brt.combat_ready_hold_s > 0.0);
+                let btel = &app.world().resource::<BattleTelemetryBus>().latest;
+                assert!(
+                    btel.max_joint_pop_deg <= 45.0,
+                    "{dir:?} post-evade tick {coast_idx} popped {:.1}° (> 45°)",
+                    btel.max_joint_pop_deg
+                );
+                if coast_idx >= 12 {
+                    let pose = &brt.hero_solver.last_pose;
+                    let foot_sep = pose.bone_world_pos[LocoBoneId::LFoot.idx()]
+                        .distance(pose.bone_world_pos[LocoBoneId::RFoot.idx()]);
+                    let (py, _, lk, rk, _) =
+                        kinetic_whip::measure_battle_pose_telemetry(pose, &brt.hero_solver.spec);
+                    assert!(
+                        lk.max(rk) >= 18.0,
+                        "{dir:?} ready-guard knee load collapsed to {:.1}° / {:.1}°",
+                        lk,
+                        rk
+                    );
+                    assert!(
+                        py.abs() >= 14.0,
+                        "{dir:?} ready-guard lost bladed pelvis yaw ({py:.1}°)"
+                    );
+                    assert!(
+                        foot_sep >= 0.36,
+                        "{dir:?} reverted to feet-together stance (sep={foot_sep:.3} m)"
+                    );
+                }
+            }
+
+            // 3. Active player locomotion input (`move_requested = true`, walking `1.0 m/s`) MUST
+            //    release ready-guard cleanly immediately (zero skating!).
+            tick += 1;
+            {
+                let mut s = app.world_mut().resource_mut::<SimRes>();
+                s.0.tick = tick;
+                s.0.player.vel_x_mm = 1_000;
+                s.0.player.vel_z_mm = 0;
+            }
+            app.world_mut()
+                .resource_mut::<FrameSimDelta>()
+                .move_requested = true;
+            app.update();
+            assert!(
+                !app.world()
+                    .resource::<BattleMotionRuntime>()
+                    .hero_active_last_frame,
+                "{dir:?} ready-guard must release immediately when player walks away"
+            );
+        }
+
+        // 4. Peaceful town idle with ZERO recent combat (`combat_ready_hold_s == 0`) or civic
+        //    hand props (`OiledPaperUmbrella`) must NEVER falsely activate ready-guard!
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 32, 4, &jianghu_core::ContentRegistry::default());
+        sim.set_combat_physics_v2_enabled(true);
+        sim.player.combo_timer = 0;
+        let mut app = App::new();
+        app.insert_resource(SimRes(sim))
+            .insert_resource(FrameSimDelta {
+                seconds: BATTLE_MOTION_DT,
+                move_requested: false,
+            })
+            .init_resource::<HeroLocoSotaRuntime>()
+            .init_resource::<BattleMotionRuntime>()
+            .add_systems(Update, sync_battle_motion_graph_post_anim);
+        app.update();
+        assert!(
+            !app.world()
+                .resource::<BattleMotionRuntime>()
+                .hero_active_last_frame,
+            "ordinary peaceful idle must not trigger post-evade ready-guard"
+        );
+    }
+
+    #[test]
+    fn w21_armed_run_carriage_modulates_weapon_hand_with_cadence_and_preserves_loco_legs() {
+        let flat = FlatGroundSampler::default();
+        let db = MotionDatabase::build();
+        let mut loco = LocoSotaController::for_hm08(1.0);
+
+        // Warm up `LocoSotaController` to steady athletic sprinting (`4.5 m/s`) so `gait_phase`
+        // and `last_pose` represent real live running legs + `-0.916` pelvis/thorax counter-twist.
+        let mut loco_frames: Vec<(WorldSkeletonPose, f32)> = Vec::with_capacity(60);
+        let mut pos = Vec3::ZERO;
+        for step in 0..90u64 {
+            let inp = LocoInput {
+                tick: step + 1,
+                dt_s: BATTLE_MOTION_DT,
+                root_pos: pos,
+                vel_world: Vec3::new(0.0, 0.0, 4.5),
+                facing_yaw: 0.0,
+                intent: LocoIntent::Sprint,
+                ..default()
+            };
+            loco.step(&inp, &db, &flat);
+            pos.z += 4.5 * BATTLE_MOTION_DT;
+            if step >= 30 {
+                loco_frames.push((loco.last_pose.clone(), loco.gait.gait_phase));
+            }
+        }
+
+        for weapon in [
+            WeaponFamily::Jian,
+            WeaponFamily::Dadao,
+            WeaponFamily::Qiang,
+            WeaponFamily::Tiegon,
+            WeaponFamily::Shuangbi,
+            WeaponFamily::Tieshan,
+        ] {
+            let mut solver = CombatantBattleSolver::default();
+            let sock = kinetic_whip::WeaponSocketConfig::for_family(weapon);
+            let mut min_r = Vec3::splat(f32::INFINITY);
+            let mut max_r = Vec3::splat(f32::NEG_INFINITY);
+            let mut max_pop = 0.0_f32;
+            let mut elbow_sum = 0.0_f32;
+            let mut max_raw_2h_err = 0.0_f32;
+            let mut max_settled_2h_err = 0.0_f32;
+            let mut max_2h_err_idx = 0usize;
+
+            for (idx, (base_pose, gait_phase)) in loco_frames.iter().enumerate() {
+                let (pose, metrics) = solver.step_armed_run_carriage(
+                    weapon,
+                    4.5,
+                    *gait_phase,
+                    BATTLE_MOTION_DT,
+                    base_pose,
+                );
+                assert!(metrics.upper_body_only);
+                if idx > 0 {
+                    max_pop = max_pop.max(metrics.max_joint_pop_deg);
+                }
+                elbow_sum += metrics.elbow_flex_deg;
+
+                // Legs, hips, spine, and chest must match `loco_sota` bit-exact!
+                for bid in [
+                    LocoBoneId::Hips,
+                    LocoBoneId::Spine,
+                    LocoBoneId::Chest,
+                    LocoBoneId::LThigh,
+                    LocoBoneId::LShin,
+                    LocoBoneId::LFoot,
+                    LocoBoneId::RThigh,
+                    LocoBoneId::RShin,
+                    LocoBoneId::RFoot,
+                ] {
+                    assert!(
+                        pose.bone_world_pos[bid.idx()]
+                            .distance(base_pose.bone_world_pos[bid.idx()])
+                            < 1e-5,
+                        "{weapon:?} armed-run altered loco_sota bone {bid:?}!"
+                    );
+                }
+
+                // Track character-space `R_Hand` excursion relative to `RUpperArm`!
+                let rel_r = base_pose.root_rot.inverse()
+                    * (pose.bone_world_pos[LocoBoneId::RHand.idx()]
+                        - pose.bone_world_pos[LocoBoneId::RUpperArm.idx()]);
+                min_r = min_r.min(rel_r);
+                max_r = max_r.max(rel_r);
+
+                if sock.two_handed {
+                    if idx >= 15 {
+                        let settled_err =
+                            kinetic_whip::two_handed_support_grip_error_m(pose, weapon, &sock);
+                        if settled_err > max_settled_2h_err {
+                            max_settled_2h_err = settled_err;
+                            max_2h_err_idx = idx;
+                        }
+                    }
+                    // Verify raw cadence-coupled IK locks the physical shaft on EVERY frame
+                    // (`0..60`), and verify the post-inertializer output holds `< 4.5 cm` once
+                    // the smooth C1 entry blend from unarmed sprint arms completes (`idx >= 15`)!
+                    let carriage = kinetic_whip::eval_armed_run_carriage(weapon, 4.5, *gait_phase);
+                    let mut raw_pose = WorldSkeletonPose::default();
+                    let _ = kinetic_whip::solve_armed_run_arms_on_loco_pose(
+                        &mut raw_pose,
+                        base_pose,
+                        &solver.spec,
+                        weapon,
+                        &sock,
+                        &carriage,
+                    );
+                    let raw_err =
+                        kinetic_whip::two_handed_support_grip_error_m(&raw_pose, weapon, &sock);
+                    max_raw_2h_err = max_raw_2h_err.max(raw_err);
+                }
+            }
+
+            let excursion_m = (max_r - min_r).length();
+            let mean_elbow = elbow_sum / loco_frames.len() as f32;
+            let max_2h_err = max_raw_2h_err.max(max_settled_2h_err);
+            assert!(
+                excursion_m >= 0.08,
+                "{weapon:?} armed-run R_Hand excursion {excursion_m:.3} m must be >= 0.08 m (non-frozen!)"
+            );
+            assert!(
+                max_pop <= 45.0,
+                "{weapon:?} armed-run max joint pop {max_pop:.1}° exceeded 45°"
+            );
+            assert!(
+                (72.0..=108.0).contains(&mean_elbow),
+                "{weapon:?} armed-run mean elbow flex {mean_elbow:.1}° outside athletic [72°, 108°]"
+            );
+            if sock.two_handed {
+                assert!(
+                    max_2h_err < 0.045,
+                    "{weapon:?} armed-run two-handed shaft error {max_2h_err:.3} m (raw={max_raw_2h_err:.3}, settled={max_settled_2h_err:.3} at idx={max_2h_err_idx}) exceeded 4.5 cm"
+                );
+            }
+
+            // Smooth handoff into an active strike (`ArmedRun -> Strike`) must produce zero pops > 45°!
+            let (last_base, _) = loco_frames.last().unwrap();
+            let mut st = CombatStyleState::new(weapon);
+            st.start_strike(weapon, CombatBeatKind::Light1, 0);
+            let (_, m_strike) = solver.step_with_speed(
+                &st,
+                last_base.root_pos,
+                0.0,
+                BATTLE_MOTION_DT,
+                4.5,
+                Some(last_base),
+                &flat,
+            );
+            assert!(
+                m_strike.max_joint_pop_deg <= 45.0,
+                "{weapon:?} ArmedRun -> Strike handoff popped {:.1}° (> 45°)",
+                m_strike.max_joint_pop_deg
+            );
+        }
+    }
+
+    #[test]
+    fn w21_armed_run_clears_weapon_grip_draw_without_touching_hand_props() {
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 32, 4, &jianghu_core::ContentRegistry::default());
+        sim.set_combat_physics_v2_enabled(true);
+        sim.player.combo_timer = 30;
+        sim.player.vel_x_mm = 4_500;
+        sim.player.vel_z_mm = 0;
+
+        let mut app = App::new();
+        app.insert_resource(SimRes(sim))
+            .insert_resource(FrameSimDelta {
+                seconds: BATTLE_MOTION_DT,
+                move_requested: true,
+            })
+            .init_resource::<HeroLocoSotaRuntime>()
+            .init_resource::<BattleMotionRuntime>()
+            .add_systems(Update, sync_battle_motion_graph_post_anim);
+
+        // Spawn a weapon `grip::Hand` and a separate Umbrella `grip::Hand` to verify ONLY weapon
+        // draw is cleared while civic hand props remain 100% untouched.
+        let weapon_draw = super::super::grip::Draw::new(
+            (0, 1),
+            BATTLE_MOTION_DT,
+            super::super::HeroRightHandItem::Weapon,
+            jianghu_core::WeaponClass::Jian,
+            None,
+        );
+        let umbrella_draw = super::super::grip::Draw::new(
+            (0, 1),
+            BATTLE_MOTION_DT,
+            super::super::HeroRightHandItem::HandProp(
+                crate::biomech_v11::SongHandPropKind::OiledPaperUmbrella,
+            ),
+            jianghu_core::WeaponClass::Jian,
+            None,
+        );
+        let e_weapon = app
+            .world_mut()
+            .spawn(super::super::grip::Hand {
+                draw: weapon_draw,
+                blade: None,
+                wield: None,
+            })
+            .id();
+        let e_umbrella = app
+            .world_mut()
+            .spawn(super::super::grip::Hand {
+                draw: umbrella_draw,
+                blade: None,
+                wield: None,
+            })
+            .id();
+
+        app.update();
+
+        assert!(
+            app.world()
+                .resource::<BattleMotionRuntime>()
+                .hero_active_last_frame,
+            "armed running hero (>= 1.45 m/s with drawn weapon) must activate armed-run carriage"
+        );
+        assert!(
+            app.world()
+                .get::<super::super::grip::Hand>(e_weapon)
+                .unwrap()
+                .draw
+                .is_none(),
+            "weapon grip::Hand::draw must be cleared during armed-run so grip::Aim::new(None) cannot freeze the arm diagonally"
+        );
+        assert!(
+            app.world()
+                .get::<super::super::grip::Hand>(e_umbrella)
+                .unwrap()
+                .draw
+                .is_some(),
+            "civic HandProp (Umbrella) grip::Hand::draw must remain untouched"
         );
     }
 }

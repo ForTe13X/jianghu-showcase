@@ -3,12 +3,15 @@
 
 use crate::{
     SimRes,
-    actors::{Hm08AnimLibrary, Hm08Gait, build_ring_mesh, m, sim_yaw_rad},
+    actors::{Hm08AnimLibrary, Hm08Gait, m, sim_yaw_rad},
     textures::ProceduralTextures,
 };
 use bevy::{light::NotShadowCaster, prelude::*};
 use jianghu_sim::{COMPANION_COUNT, CompanionId};
 use jianghu_world::SettlementScene;
+pub(crate) mod chain;
+pub(crate) mod guqin;
+mod resonance;
 
 #[derive(Component)]
 pub struct CompanionActorVis {
@@ -16,6 +19,7 @@ pub struct CompanionActorVis {
     pub archetype: usize,
     pub player: Option<Entity>,
     pub umbrella: Option<Entity>,
+    chain: Option<chain::Kit>,
     gait: usize,
     pace: f32,
     facing: bool,
@@ -26,11 +30,14 @@ pub struct CompanionComboAuraVis {
     pub idx: usize,
 }
 
-/// Wave-8 (`PARITY-4`): Sculpted Song oiled-paper rain umbrella socketed to a companion's `R_Hand`,
-/// driven strictly by W8-6A's unified `SimWorld::companion_should_hold_umbrella(idx)`.
+/// Fitted hand props are loaded once with the skeleton. The visible one
+/// follows the same weather and action predicates as the finger pose.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CompanionRainUmbrellaVis {
-    pub idx: usize,
+pub enum CompanionProp {
+    Umbrella(usize),
+    FrostJian,
+    Guqin(Entity),
+    Chain(Entity),
 }
 
 /// Wave-8 (`PARITY-4`): Unified companion umbrella visibility predicate delegating directly to
@@ -187,27 +194,16 @@ pub fn spawn_m89_companions_and_relics(
             Visibility::Visible,
         ));
     }
-    let ring_mesh = meshes.add(build_ring_mesh(0.76, 1.0, 32));
     let aura_colors = [
-        (
-            Color::srgba(0.24, 0.96, 0.82, 0.85),
-            LinearRgba::new(0.45, 2.8, 2.3, 1.0),
-        ),
-        (
-            Color::srgba(0.96, 0.82, 0.34, 0.85),
-            LinearRgba::new(2.8, 2.2, 0.65, 1.0),
-        ),
-        (
-            Color::srgba(0.98, 0.42, 0.20, 0.85),
-            LinearRgba::new(3.0, 1.1, 0.40, 1.0),
-        ),
+        Color::linear_rgba(0.27, 1.65, 1.16, 0.),
+        Color::linear_rgba(1.85, 1.32, 0.23, 0.),
+        Color::linear_rgba(1.96, 0.55, 0.18, 0.),
     ];
-
-    for (idx, &(tint, glow)) in aura_colors.iter().enumerate().take(COMPANION_COUNT) {
+    for (idx, tint) in aura_colors.into_iter().enumerate() {
         let id = CompanionId::from_u8(idx as u8);
+        let ring_mesh = meshes.add(resonance::mesh(id));
         let aura_mat = materials.add(StandardMaterial {
             base_color: tint,
-            emissive: glow,
             alpha_mode: AlphaMode::Blend,
             unlit: true,
             cull_mode: None,
@@ -220,11 +216,14 @@ pub fn spawn_m89_companions_and_relics(
         };
         commands
             .spawn((
+                crate::actors::presence::Presence::default(),
                 CompanionActorVis {
                     idx,
                     archetype,
                     player: None,
                     umbrella: None,
+                    chain: (id == CompanionId::ZhanButou)
+                        .then(|| chain::Kit::new(meshes, materials, tex)),
                     gait: 0,
                     pace: 0.,
                     facing: false,
@@ -237,10 +236,10 @@ pub fn spawn_m89_companions_and_relics(
                 // Luminous Co-op Combo Martial Resonance Ring at companion feet
                 p.spawn((
                     CompanionComboAuraVis { idx },
-                    Mesh3d(ring_mesh.clone()),
+                    Mesh3d(ring_mesh),
                     MeshMaterial3d(aura_mat),
                     NotShadowCaster,
-                    Transform::from_xyz(0.0, 0.08, 0.0).with_scale(Vec3::splat(1.2)),
+                    Transform::default(),
                     Visibility::Hidden,
                 ));
             });
@@ -269,6 +268,7 @@ pub fn sync_m89_companions_and_auras(
     dt: Res<crate::FrameSimDelta>,
     library: Res<Hm08AnimLibrary>,
     tex: Option<Res<ProceduralTextures>>,
+    server: Option<Res<AssetServer>>,
     (names, children): (Query<&Name>, Query<&Children>),
     mut players: Query<(&mut AnimationPlayer, Option<&mut AnimationTransitions>)>,
     mut actor_q: Query<(
@@ -277,20 +277,24 @@ pub fn sync_m89_companions_and_auras(
         &mut Transform,
         &mut Visibility,
     )>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
     mut aura_q: Query<
-        (&CompanionComboAuraVis, &mut Transform, &mut Visibility),
         (
-            Without<CompanionActorVis>,
-            Without<CompanionRainUmbrellaVis>,
+            &CompanionComboAuraVis,
+            &MeshMaterial3d<StandardMaterial>,
+            &mut Transform,
+            &mut Visibility,
         ),
+        (Without<CompanionActorVis>, Without<CompanionProp>),
     >,
-    mut umbrella_q: Query<
-        (&CompanionRainUmbrellaVis, &mut Visibility),
+    mut prop_q: Query<
+        (&CompanionProp, &mut Visibility, &mut Transform),
         (Without<CompanionActorVis>, Without<CompanionComboAuraVis>),
     >,
 ) {
     let sim = &sim_res.0;
     let squad = &sim.companion_squad;
+    let mut parents = [Quat::IDENTITY; COMPANION_COUNT];
 
     for (root, mut vis_c, mut tf, mut vis) in &mut actor_q {
         let Some(member) = squad.members.get(vis_c.idx) else {
@@ -325,10 +329,10 @@ pub fn sync_m89_companions_and_auras(
             facing
         };
         vis_c.facing = true;
+        parents[vis_c.idx] = tf.rotation;
 
-        // Wave-8 (`PARITY-4`): Socket sculpted Song oiled-paper rain umbrella onto `R_Hand` once
-        // the HM08 skeleton loads, toggled strictly by `companion_umbrella_visible(sim, idx)`.
-        if vis_c.umbrella.is_none_or(|ue| !umbrella_q.contains(ue))
+        // The umbrella also marks the lifetime of this hand's scene.
+        if vis_c.umbrella.is_none_or(|ue| !prop_q.contains(ue))
             && let Some(ref tex_res) = tex
             && let Some(hand_e) = children
                 .iter_descendants(root)
@@ -343,13 +347,43 @@ pub fn sync_m89_companions_and_auras(
             let ue = commands
                 .spawn((
                     ChildOf(hand_e),
-                    CompanionRainUmbrellaVis { idx: vis_c.idx },
+                    CompanionProp::Umbrella(vis_c.idx),
                     WorldAssetRoot(tex_res.glb_m85_hand_props[umb_kind as usize].clone()),
                     umb_kind.hand_socket_transform(),
                     umb_vis,
                 ))
                 .id();
             vis_c.umbrella = Some(ue);
+            if member.id == CompanionId::LinWan
+                && let Some(server) = server.as_deref()
+            {
+                let mount = crate::actors::presence::combo::mount(member.active_combo_ticks);
+                commands.spawn((
+                    ChildOf(hand_e),
+                    CompanionProp::FrostJian,
+                    WorldAssetRoot(crate::actors::presence::combo::jian(server)),
+                    mount.unwrap_or_default(),
+                    if mount.is_some() {
+                        Visibility::Inherited
+                    } else {
+                        Visibility::Hidden
+                    },
+                ));
+            } else if let Some(chest) = children
+                .iter_descendants(root)
+                .find(|&e| names.get(e).is_ok_and(|n| n.as_str() == "Chest"))
+            {
+                if member.id == CompanionId::SuShusheng {
+                    commands.spawn((
+                        ChildOf(chest),
+                        CompanionProp::Guqin(root),
+                        Transform::IDENTITY,
+                        Visibility::Hidden,
+                    ));
+                } else if let Some(kit) = &vis_c.chain {
+                    kit.attach(&mut commands, root, chest);
+                }
+            }
         }
 
         // Resolve the animation controller once. A scene reload invalidates the
@@ -407,7 +441,7 @@ pub fn sync_m89_companions_and_auras(
         }
     }
 
-    for (aura_c, mut tf, mut vis) in &mut aura_q {
+    for (aura_c, material, mut tf, mut vis) in &mut aura_q {
         let Some(member) = squad.members.get(aura_c.idx) else {
             continue;
         };
@@ -416,15 +450,33 @@ pub fn sync_m89_companions_and_auras(
             continue;
         }
         *vis = Visibility::Inherited;
-        let prog = 1.0 - (f32::from(member.active_combo_ticks) / 48.0).clamp(0.0, 1.0);
-        let r = 1.15 + prog * 2.45;
-        tf.scale = Vec3::new(r, 1.0, r);
-        tf.rotation = Quat::from_rotation_y(prog * std::f32::consts::TAU * 1.5);
+        let (pose, opacity) = resonance::pose(sim, member, parents[aura_c.idx]);
+        *tf = pose;
+        if let Some(mut mat) = materials.get_mut(&material.0) {
+            mat.base_color.set_alpha(opacity);
+        }
     }
 
-    for (umb, mut vis) in &mut umbrella_q {
-        *vis = if companion_umbrella_visible(sim, umb.idx) {
-            Visibility::Visible
+    for (prop, mut vis, mut tf) in &mut prop_q {
+        let active = match *prop {
+            CompanionProp::Umbrella(idx) => companion_umbrella_visible(sim, idx),
+            // Two-hand bindings run after sleeve clearance.
+            CompanionProp::Guqin(_) | CompanionProp::Chain(_) => continue,
+            CompanionProp::FrostJian => {
+                let lin = &squad.members[CompanionId::LinWan as usize];
+                if lin.recruited
+                    && let Some(mount) =
+                        crate::actors::presence::combo::mount(lin.active_combo_ticks)
+                {
+                    *tf = mount;
+                    true
+                } else {
+                    false
+                }
+            }
+        };
+        *vis = if active {
+            Visibility::Inherited
         } else {
             Visibility::Hidden
         };
@@ -482,6 +534,227 @@ mod tests {
             max_y = max_y.max(y);
         }
         (min_y, max_y)
+    }
+
+    #[test]
+    fn fitted_party_tracks_recruitment_rain_combo_and_dismissal() {
+        use crate::{
+            FrameSimDelta,
+            actors::{
+                presence::{Presence, companions, pose_gaze},
+                rig_test::Rig,
+            },
+        };
+        use bevy::ecs::system::RunSystemOnce;
+
+        // Exercise the actual per-model surface layouts, including Su's beard.
+        // The flat hierarchy tests local poses, not final skinned positions.
+        let mut app = App::new();
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+        sim.player.x_mm = 1_100;
+        sim.player.z_mm = 2_200;
+        sim.player.elevation_mm = 0;
+        sim.weather.wetness_bps = 7_200;
+        sim.weather.precip_bps = 4_000;
+        app.insert_resource(FrameSimDelta {
+            seconds: 1. / 60.,
+            ..default()
+        })
+        .add_systems(Update, (companions, pose_gaze).chain());
+
+        let mut actors = Vec::new();
+        for (idx, role) in ["heroine_linwan", "scholar_su", "constable_zhan"]
+            .iter()
+            .enumerate()
+        {
+            let rig = Rig::open(&format!("song_{role}_27j"));
+            let root = app
+                .world_mut()
+                .spawn((
+                    CompanionActorVis {
+                        idx,
+                        archetype: [0, 1, 3][idx],
+                        player: None,
+                        umbrella: None,
+                        chain: None,
+                        gait: 0,
+                        pace: 0.,
+                        facing: false,
+                    },
+                    Presence::default(),
+                    Transform::IDENTITY,
+                ))
+                .id();
+            let mut nodes = std::collections::HashMap::new();
+            for node in rig.doc["nodes"].as_array().unwrap() {
+                let Some(name) = node["name"].as_str() else {
+                    continue;
+                };
+                let local = if matches!(name, "L_Forearm" | "R_Forearm" | "L_Hand" | "R_Hand") {
+                    let offset: [f32; 3] =
+                        serde_json::from_value(node["translation"].clone()).unwrap();
+                    Transform::from_translation(Vec3::from_array(offset))
+                } else {
+                    Transform::IDENTITY
+                };
+                let mut child =
+                    app.world_mut()
+                        .spawn((Name::new(name.to_owned()), ChildOf(root), local));
+                if let Some(mesh) = node["mesh"].as_u64()
+                    && let Some(weights) = rig.doc["meshes"][mesh as usize]["weights"].as_array()
+                {
+                    let mut values = vec![0.; weights.len()];
+                    if values.len() >= 18 {
+                        values[weights.len() - 8..].fill(0.235);
+                    }
+                    child.insert(MorphWeights::new(values, None).unwrap());
+                }
+                nodes.insert(name.rsplit("_27j_").next().unwrap().to_owned(), child.id());
+            }
+            let umbrella = app
+                .world_mut()
+                .spawn((
+                    ChildOf(nodes["R_Hand"]),
+                    CompanionProp::Umbrella(idx),
+                    Visibility::Visible,
+                ))
+                .id();
+            app.world_mut()
+                .get_mut::<CompanionActorVis>(root)
+                .unwrap()
+                .umbrella = Some(umbrella);
+            actors.push((root, nodes));
+        }
+        // A new game starts with all three companions. Start this check
+        // with the persistent scene roots dismissed before first use.
+        for member in &mut sim.companion_squad.members {
+            member.recruited = false;
+        }
+        sim.tick = 338;
+        app.insert_resource(SimRes(sim));
+        app.update();
+        let sample = |app: &mut App, root| {
+            app.world_mut()
+                .run_system_once(
+                    move |faces: Query<&Presence>, shapes: Query<&MorphWeights>| {
+                        faces
+                            .get(root)
+                            .unwrap()
+                            .displayed_companion(&shapes)
+                            .map(<[f32]>::to_vec)
+                    },
+                )
+                .unwrap()
+        };
+        let rot = |app: &App, id| app.world().get::<Transform>(id).unwrap().rotation;
+        for (root, _) in &actors {
+            assert!(sample(&mut app, *root).is_none());
+        }
+        for member in &mut app
+            .world_mut()
+            .resource_mut::<SimRes>()
+            .0
+            .companion_squad
+            .members
+        {
+            member.recruited = true;
+            member.is_indoors = false;
+        }
+        app.update();
+        for (slot, (root, nodes)) in actors.iter().enumerate() {
+            let pose = sample(&mut app, *root).unwrap();
+            assert_eq!(pose[0], if slot == 0 { 1. } else { 0. });
+            assert!(pose[[1, 8, 4][slot]] > 0.);
+            assert_eq!(&pose[10..12], &[0.45, 0.84]);
+            assert_eq!(&pose[12..], &[0.235; 8]);
+            assert_ne!(rot(&app, nodes["R_Fingers"]), Quat::IDENTITY);
+            assert_ne!(rot(&app, nodes["Eye.L"]), Quat::IDENTITY);
+        }
+        let (lin, nodes) = &actors[0];
+        let head = rot(&app, nodes["Head"]);
+        app.world_mut().resource_mut::<FrameSimDelta>().seconds = 0.;
+        app.update();
+        assert!(rot(&app, nodes["Head"]).abs_diff_eq(head, 1e-6));
+        app.world_mut()
+            .get_mut::<MorphWeights>(nodes["LashesAndBrowsMesh"])
+            .unwrap()
+            .weights_mut()[0] = 0.;
+        assert!(sample(&mut app, *lin).is_none());
+
+        app.world_mut().resource_mut::<FrameSimDelta>().seconds = 1. / 60.;
+        {
+            let mut sim = app.world_mut().resource_mut::<SimRes>();
+            sim.0.tick += 12;
+            for member in &mut sim.0.companion_squad.members {
+                member.active_combo_ticks = 20;
+            }
+        }
+        app.update();
+        let engaged = sample(&mut app, *lin).unwrap();
+        assert_eq!(engaged[0], 0.);
+        assert!(engaged[4] > 0.);
+        assert_eq!(&engaged[10..12], &[0.65, 1.0]);
+        let su = sample(&mut app, actors[1].0).unwrap();
+        let zhan = sample(&mut app, actors[2].0).unwrap();
+        assert_eq!(&su[10..12], &[0., 0.]);
+        assert_eq!(&zhan[10..12], &[0.87; 2]);
+        assert_eq!(&su[12..], &[0.235; 8]);
+        assert_eq!(&zhan[12..], &[0.235; 8]);
+        let keys = [
+            "Chest",
+            "L_UpperArm",
+            "R_UpperArm",
+            "R_Forearm",
+            "R_Hand",
+            "R_Thumb",
+        ];
+        let pose = keys.map(|k| rot(&app, nodes[k]));
+        assert!(
+            pose.iter()
+                .all(|q| q.is_normalized() && q.angle_between(Quat::IDENTITY) > 0.05)
+        );
+        app.world_mut().resource_mut::<FrameSimDelta>().seconds = 0.;
+        app.update();
+        assert_eq!(pose, keys.map(|k| rot(&app, nodes[k])));
+        // When a clip writes the forearm again it must supersede our stored rotation.
+        let sampled = Quat::from_rotation_x(0.72);
+        app.world_mut()
+            .get_mut::<Transform>(nodes["L_Forearm"])
+            .unwrap()
+            .rotation = sampled;
+        app.world_mut().resource_mut::<FrameSimDelta>().seconds = 1. / 60.;
+        app.world_mut()
+            .resource_mut::<SimRes>()
+            .0
+            .companion_squad
+            .members[0]
+            .recruited = false;
+        app.update();
+        assert_eq!(rot(&app, nodes["L_Forearm"]), sampled);
+        for key in [
+            "Head",
+            "Eye.L",
+            "L_Fingers",
+            "R_Hand",
+            "R_Thumb",
+            "Chest",
+            "L_UpperArm",
+            "R_UpperArm",
+            "R_Forearm",
+        ] {
+            assert_eq!(rot(&app, nodes[key]), Quat::IDENTITY);
+        }
+        assert_eq!(&sample(&mut app, *lin).unwrap()[10..12], &[0.; 2]);
+        assert_eq!(app.world().resource::<SimRes>().0.tick, 350);
+        app.world_mut()
+            .resource_mut::<SimRes>()
+            .0
+            .companion_squad
+            .members[0]
+            .recruited = true;
+        app.update();
+        assert_eq!(sample(&mut app, *lin).unwrap(), engaged);
     }
 
     #[test]

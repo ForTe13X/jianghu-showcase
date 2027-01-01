@@ -12,10 +12,11 @@
 //!   per-weapon spectral profiles and automatic procedural clean-clone fallback.
 
 use super::{
-    BattleShaderTextures, WuxiaBladeRibbonMaterial, WuxiaBladeRibbonParams,
-    WuxiaShockwaveRefractMaterial, WuxiaVfxMaterial, WuxiaVfxParams,
+    BattleShaderTextures, ComboBeatVfxScale, FormaCombatCoreLight, FormaCoreLightInput,
+    FormaWeaponPalette, WuxiaBladeRibbonMaterial, WuxiaBladeRibbonParams,
+    WuxiaShockwaveRefractMaterial, WuxiaVfxMaterial, WuxiaVfxParams, eval_forma_core_light,
 };
-use crate::actors::{DrawnBlade, HeroWeaponVisual};
+use crate::actors::{DrawnBlade, HeroWeaponVisual, m};
 use bevy::{
     asset::RenderAssetUsages,
     light::NotShadowCaster,
@@ -23,6 +24,7 @@ use bevy::{
     prelude::*,
 };
 use jianghu_core::WeaponClass;
+use jianghu_sim::{BattleCueKind, CombatBeatKind, WeaponFamily as SimWeaponFamily};
 
 /// Maximum raw 60 Hz blade pose keyframes retained per emitter (`~0.30 s` window).
 pub const MAX_TRAIL_KEYFRAMES: usize = 18;
@@ -79,6 +81,109 @@ pub struct WeaponTrailTelemetry {
     pub active_substeps_last_frame: u32,
     pub peak_tip_speed_mps: f32,
     pub total_emitted_spans: u64,
+}
+
+/// Latest posed world position of the Hero's active blade tip shared from `sync_weapon_trails`
+/// to `sync_forma_combat_fx` for the zero-alloc dynamic FORMA `PointLight` (`W21-2`).
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct FormaBladeAnchor(pub Option<Vec3>);
+
+/// Hard pre-allocated slot cap for zero-alloc FORMA anamorphic steel-clash flare crosses (`W21-2`).
+pub const MAX_FORMA_CLASH_FLARES: usize = 6;
+
+/// Pre-allocated zero-churn FORMA anamorphic clash billboard slot component (`W21-2`).
+#[derive(Component, Clone, Copy, Debug)]
+pub struct FormaClashFlareSlot(pub usize);
+
+#[derive(Clone, Debug)]
+struct FormaClashFlareState {
+    active: bool,
+    spawn_time_s: f32,
+    lifetime_s: f32,
+    origin: Vec3,
+    roll_rad: f32,
+    width_scale: f32,
+    height_scale: f32,
+    tint_hdr: Vec3,
+    mat: Handle<StandardMaterial>,
+}
+
+/// Zero-churn pool of razor horizontal anamorphic steel-clash flare crosses backed by
+/// `vfx/battle/forma_anamorphic_clash.png` (or deterministic procedural clean-clone fallback).
+#[derive(Resource, Clone, Debug)]
+pub struct FormaClashFlarePool {
+    slots: Vec<FormaClashFlareState>,
+    cursor: usize,
+    last_cue_seq: u64,
+    last_world_loads: u64,
+    pub total_triggered: u64,
+}
+
+impl FormaClashFlarePool {
+    fn reset(&mut self) {
+        for slot in &mut self.slots {
+            slot.active = false;
+        }
+        self.last_cue_seq = 0;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn trigger(
+        &mut self,
+        origin: Vec3,
+        roll_rad: f32,
+        width_scale: f32,
+        height_scale: f32,
+        tint_hdr: Vec3,
+        spawn_time_s: f32,
+        lifetime_s: f32,
+    ) {
+        if self.slots.is_empty() {
+            return;
+        }
+        let idx = self.cursor % self.slots.len();
+        self.cursor = self.cursor.wrapping_add(1);
+        let slot = &mut self.slots[idx];
+        slot.active = true;
+        slot.spawn_time_s = spawn_time_s;
+        slot.lifetime_s = lifetime_s.clamp(0.09, 0.22);
+        slot.origin = origin;
+        slot.roll_rad = roll_rad;
+        slot.width_scale = width_scale.clamp(0.42, 1.55);
+        slot.height_scale = height_scale.clamp(0.24, 0.88);
+        slot.tint_hdr = tint_hdr.clamp(Vec3::splat(0.35), Vec3::splat(2.35));
+        self.total_triggered = self.total_triggered.saturating_add(1);
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub fn active_count(&self) -> usize {
+        self.slots.iter().filter(|s| s.active).count()
+    }
+}
+
+/// Builds a lightweight XY billboard quad (`[-1..+1]^2`, `uv ∈ [0..1]^2`) for anamorphic clash flares.
+fn build_forma_clash_quad_mesh() -> Mesh {
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    mesh.insert_attribute(
+        Mesh::ATTRIBUTE_POSITION,
+        vec![
+            [-1.0, 1.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [1.0, -1.0, 0.0],
+            [-1.0, -1.0, 0.0],
+        ],
+    );
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 0.0, 1.0]; 4]);
+    mesh.insert_attribute(
+        Mesh::ATTRIBUTE_UV_0,
+        vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+    );
+    mesh.insert_indices(Indices::U32(vec![0, 3, 2, 0, 2, 1]));
+    mesh
 }
 
 /// Records whether `RenderPlugin` is active so live GPU sessions bind [`WuxiaBladeRibbonMaterial`]
@@ -514,14 +619,28 @@ pub fn evaluate_hermite_blade_subsamples(
 
 /// Writes smooth tapered steel-edge crescent ribbon vertex positions & outward surface normals
 /// into the fixed `SWORD_TRAIL_KNOTS * 2` (`74`) vertex buffer using arc-length-preserving Hermite
-/// sub-sampling (`W20-2 C7`).
+/// sub-sampling (`W20-2 C7` + `W21-2` FORMA combo-beat escalation).
 ///
 /// Preserves exact `positions[72] == latest.hilt` and `positions[73] == latest.tip` at `u == 1.0`
 /// while narrowing the swept wake (`u < 1.0`) tightly onto the outer cutting edge of the blade
 /// instead of spanning a `1.1 m` wide opaque shower curtain!
+#[allow(dead_code)] // Default `width_scale = 1.0` helper retained for W20 parity & external callers.
 pub fn write_hermite_ribbon_positions(
     samples: &[WeaponTrailSample],
     max_age_s: f32,
+    positions: &mut [[f32; 3]],
+    normals: Option<&mut [[f32; 3]]>,
+) {
+    write_hermite_ribbon_positions_scaled(samples, max_age_s, 1.0, positions, normals);
+}
+
+/// Combo-beat scaled variant of [`write_hermite_ribbon_positions`] modulating crescent wake width
+/// cleanly across `Light1` (`0.74` razor blade-edge qi) -> `Light2` (`0.94`) -> `Light3`/`Heavy`
+/// (`1.12..1.22` full swept crescent) while keeping `pos[72..74]` millimeter-exact to hilt & tip!
+pub fn write_hermite_ribbon_positions_scaled(
+    samples: &[WeaponTrailSample],
+    max_age_s: f32,
+    width_scale: f32,
     positions: &mut [[f32; 3]],
     mut normals: Option<&mut [[f32; 3]]>,
 ) {
@@ -529,6 +648,9 @@ pub fn write_hermite_ribbon_positions(
         return;
     }
     let safe_max_age = max_age_s.max(0.04);
+    let w_clamped = width_scale.clamp(0.68, 1.25);
+    let crescent_span = (0.36 * w_clamped).clamp(0.22, 0.45);
+    let tail_base = (0.94 - 0.02 * w_clamped).clamp(0.90, 0.94);
     let mut knot_hilts = [Vec3::ZERO; SWORD_TRAIL_KNOTS];
     let mut knot_tips = [Vec3::ZERO; SWORD_TRAIL_KNOTS];
 
@@ -540,14 +662,13 @@ pub fn write_hermite_ribbon_positions(
             // Leading blade segment (`u == 1.0`) stays anchored millimeter-exact to rendered hilt & tip!
             (h_p, t_p)
         } else {
-            // Sleek steel-edge crescent: narrows the swept wake tightly onto the outer cutting
-            // 42% of the blade near the leading edge, tapering cleanly into a needle point at the
-            // trailing tail (`u -> 0.0`) so slashes slice like honed steel instead of a wide sheet!
+            // Sleek FORMA outer-edge crescent scaled cleanly by combo beat while staying crisp & narrow
+            // (zero floating shower-curtain sheet across Light1..Heavy!)
             let lead_ramp = ((u - 0.90) / 0.10).clamp(0.0, 1.0);
             let lead_smooth = lead_ramp * lead_ramp * (3.0 - 2.0 * lead_ramp);
             let tail_energy = age_taper * u.powf(0.55);
-            // Outer-edge crescent spans `[0.56..1.00]` near apex, tapering to `[0.92..0.99]` at tail!
-            let inner_frac = (0.92 - 0.36 * tail_energy) * (1.0 - lead_smooth);
+            let inner_frac =
+                (tail_base - crescent_span * tail_energy).clamp(0.47, 0.95) * (1.0 - lead_smooth);
             let outer_frac = 0.985 + 0.015 * tail_energy;
             (h_p.lerp(t_p, inner_frac), h_p.lerp(t_p, outer_frac))
         };
@@ -623,6 +744,8 @@ pub fn spawn_weapon_trail_emitter(
             ribbon: WuxiaBladeRibbonParams::for_weapon_class(weapon_class),
             ink_flow_tex: tex.blade_ink_flow.clone(),
             flow_uv_tex: tex.blade_flow_uv.clone(),
+            forma_edge_streak_tex: tex.forma_edge_streak_erosion.clone(),
+            forma_qi_tendrils_tex: tex.forma_qi_tendrils_alpha.clone(),
         });
         commands
             .spawn((
@@ -665,12 +788,14 @@ pub(crate) fn install(app: &mut App) {
     }
     app.insert_resource(WeaponTrailGpuMode(has_render));
     app.init_resource::<WeaponTrailTelemetry>();
+    app.init_resource::<FormaBladeAnchor>();
     app.add_systems(PostStartup, spawn);
-    // Sample every posed hand/blade, then publish all swept ribbons before bounds and
-    // visibility are computed. All three game schedules share this pass.
+    // Sample every posed hand/blade, then publish all swept ribbons and zero-alloc FORMA
+    // core light + anamorphic steel-clash flares before bounds and visibility are computed.
     app.add_systems(
         PostUpdate,
-        sync_weapon_trails
+        (sync_weapon_trails, sync_forma_combat_fx)
+            .chain()
             .after(bevy::transform::TransformSystems::Propagate)
             .before(bevy::asset::AssetEventSystems)
             .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
@@ -686,6 +811,7 @@ fn spawn(
     mut meshes: ResMut<Assets<Mesh>>,
     mut wuxia_mats: ResMut<Assets<WuxiaVfxMaterial>>,
     mut ribbon_mats: Option<ResMut<Assets<WuxiaBladeRibbonMaterial>>>,
+    mut std_mats: Option<ResMut<Assets<StandardMaterial>>>,
     existing_tex: Option<Res<BattleShaderTextures>>,
 ) {
     let battle_tex = if let Some(t) = existing_tex {
@@ -718,6 +844,8 @@ fn spawn(
             ribbon: WuxiaBladeRibbonParams::for_weapon_class(WeaponClass::Jian),
             ink_flow_tex: tex.blade_ink_flow.clone(),
             flow_uv_tex: tex.blade_flow_uv.clone(),
+            forma_edge_streak_tex: tex.forma_edge_streak_erosion.clone(),
+            forma_qi_tendrils_tex: tex.forma_qi_tendrils_alpha.clone(),
         });
         commands.spawn((
             HeroSwordTrailState::default(),
@@ -735,12 +863,14 @@ fn spawn(
         ));
 
         // Dual-blade Hero OffHand ribbon (`Shuangbi`) — spawned automatically with its own
-        // crimson-silver spectral material and independent 4× Hermite history!
+        // cinnabar-silver 3-swatch material and independent 4× Hermite history!
         let off_mesh_h = meshes.add(build_weapon_ribbon_mesh());
         let off_ribbon_h = r_mats.add(WuxiaBladeRibbonMaterial {
             ribbon: WuxiaBladeRibbonParams::for_weapon_class(WeaponClass::Shuangbi),
             ink_flow_tex: tex.blade_ink_flow.clone(),
             flow_uv_tex: tex.blade_flow_uv.clone(),
+            forma_edge_streak_tex: tex.forma_edge_streak_erosion.clone(),
+            forma_qi_tendrils_tex: tex.forma_qi_tendrils_alpha.clone(),
         });
         commands.spawn((
             WeaponTrailEmitter::new(
@@ -785,6 +915,69 @@ fn spawn(
             Transform::IDENTITY,
             Visibility::Hidden,
         ));
+    }
+
+    // Wave-21 FORMA Rule #3: Pre-allocate ONE zero-alloc pooled transient VFX Core `PointLight`
+    // (`shadow_maps_enabled: false`, `NotShadowCaster`, `intensity = 0.0` & `Visibility::Hidden`
+    // at idle -> zero idle scene pollution!).
+    commands.spawn((
+        FormaCombatCoreLight::default(),
+        PointLight {
+            color: Color::srgb(0.42, 0.88, 0.92),
+            intensity: 0.0,
+            range: 7.4,
+            shadow_maps_enabled: false,
+            ..default()
+        },
+        NotShadowCaster,
+        Transform::from_xyz(0.0, -200.0, 0.0),
+        Visibility::Hidden,
+    ));
+
+    // Wave-21 FORMA Rule #3: Pre-allocate `MAX_FORMA_CLASH_FLARES` zero-churn anamorphic steel-clash
+    // flare billboards bound directly to `forma_anamorphic_clash.png` (or procedural clean-clone
+    // fallback), replacing chunky orange starbursts & flat white parry rings!
+    if let (Some(s_mats), Some(tex)) = (std_mats.as_deref_mut(), &battle_tex) {
+        let clash_quad = meshes.add(build_forma_clash_quad_mesh());
+        let mut slots = Vec::with_capacity(MAX_FORMA_CLASH_FLARES);
+        for idx in 0..MAX_FORMA_CLASH_FLARES {
+            let mat = s_mats.add(StandardMaterial {
+                base_color: Color::linear_rgba(1.95, 1.62, 1.05, 0.0),
+                base_color_texture: Some(tex.forma_anamorphic_clash.clone()),
+                alpha_mode: AlphaMode::Add,
+                unlit: true,
+                double_sided: true,
+                cull_mode: None,
+                depth_bias: 3.0,
+                ..default()
+            });
+            commands.spawn((
+                FormaClashFlareSlot(idx),
+                Mesh3d(clash_quad.clone()),
+                MeshMaterial3d(mat.clone()),
+                NotShadowCaster,
+                Transform::from_xyz(0.0, -200.0, 0.0),
+                Visibility::Hidden,
+            ));
+            slots.push(FormaClashFlareState {
+                active: false,
+                spawn_time_s: 0.0,
+                lifetime_s: 0.14,
+                origin: Vec3::ZERO,
+                roll_rad: 0.0,
+                width_scale: 1.0,
+                height_scale: 0.45,
+                tint_hdr: Vec3::new(1.95, 1.62, 1.05),
+                mat,
+            });
+        }
+        commands.insert_resource(FormaClashFlarePool {
+            slots,
+            cursor: 0,
+            last_cue_seq: 0,
+            last_world_loads: 0,
+            total_triggered: 0,
+        });
     }
 }
 
@@ -849,6 +1042,7 @@ fn sync_weapon_trails(
     mut wuxia_mats: ResMut<Assets<WuxiaVfxMaterial>>,
     mut ribbon_mats: Option<ResMut<Assets<WuxiaBladeRibbonMaterial>>>,
     mut telemetry: ResMut<WeaponTrailTelemetry>,
+    mut blade_anchor: Option<ResMut<FormaBladeAnchor>>,
     mut blade: DrawnBlade,
     mut emitters_q: Query<
         (
@@ -926,6 +1120,13 @@ fn sync_weapon_trails(
     telemetry.active_emitter_count = 0;
     telemetry.active_substeps_last_frame = 0;
     telemetry.peak_tip_speed_mps = 0.0;
+    if let Some(anchor) = blade_anchor.as_deref_mut() {
+        anchor.0 = hero_main_endpoints.map(|(_, _, _, tip)| tip);
+    }
+
+    let hero_beat = p.combat_style_state.beat;
+    let hero_weapon_family = p.combat_style_state.weapon;
+    let hero_beat_scale = ComboBeatVfxScale::for_beat(hero_beat);
 
     for (ribbon, mut emitter, maybe_legacy_hero, mut vis) in &mut emitters_q {
         let reload_cleared = emitter.last_world_loads != world_loads;
@@ -936,6 +1137,10 @@ fn sync_weapon_trails(
             emitter.clear();
         }
 
+        let is_hero_slot = matches!(
+            emitter.slot,
+            WeaponTrailSlot::HeroMainHand | WeaponTrailSlot::HeroOffHand
+        );
         let (drive_opt, allow_zero_vel, follow_tail_fade) = match emitter.slot {
             WeaponTrailSlot::HeroMainHand => {
                 let tail_active = hero_follow_tail_t.is_some() && emitter.keyframe_count() >= 2;
@@ -1015,12 +1220,18 @@ fn sync_weapon_trails(
         telemetry.active_emitter_count = telemetry.active_emitter_count.saturating_add(1);
         *vis = Visibility::Visible;
 
+        let beat_width_scale = if is_hero_slot {
+            hero_beat_scale.crescent_width_mul
+        } else {
+            1.0
+        };
         if let Some(mut mesh) = meshes.get_mut(ribbon.id()) {
             let mut pos_buf = [[0.0f32; 3]; SWORD_TRAIL_KNOTS * 2];
             let mut nrm_buf = [[0.0f32, 1.0, 0.0]; SWORD_TRAIL_KNOTS * 2];
-            write_hermite_ribbon_positions(
+            write_hermite_ribbon_positions_scaled(
                 emitter.keyframes(),
                 emitter.max_age_s,
+                beat_width_scale,
                 &mut pos_buf,
                 Some(&mut nrm_buf),
             );
@@ -1038,9 +1249,9 @@ fn sync_weapon_trails(
             }
         }
 
-        // Update GPU blade ribbon uniform parameters (`W20-2 C7`):
-        // Crisp luminous forged-steel leading edge + translucent ink-mist wake instead of an
-        // opaque cyan shower curtain, tapering briskly through the early FollowThrough tail!
+        // Update GPU blade ribbon uniform parameters (`W21-2` FORMA 3-Swatch Hierarchy + Escalation):
+        // Outer ~12% razor near-white HDR leading edge + steep inward UV-V alpha/lum decay +
+        // outer-rim branching qi tendrils scaling cleanly from `Light1` -> `Light2` -> `Light3/Heavy`!
         let eff_min = emitter.effective_min_tip_speed_mps(drive.weapon_class);
         let speed_norm = ((emitter.last_tip_speed_mps() - eff_min) / 14.0).clamp(0.0, 1.0);
         let newest_age = emitter
@@ -1055,39 +1266,44 @@ fn sync_weapon_trails(
         if let (Some(r_mat_h), Some(mats)) = (&emitter.blade_ribbon_mat, ribbon_mats.as_deref_mut())
             && let Some(mut mat) = mats.get_mut(r_mat_h)
         {
-            let mut params = WuxiaBladeRibbonParams::for_weapon_class(drive.weapon_class);
+            let active_family = if is_hero_slot {
+                hero_weapon_family
+            } else {
+                SimWeaponFamily::from_weapon_class(drive.weapon_class)
+            };
+            let active_beat = if is_hero_slot {
+                hero_beat
+            } else {
+                CombatBeatKind::Light2
+            };
+            let mut params =
+                WuxiaBladeRibbonParams::for_weapon_and_beat(active_family, active_beat);
             if let Some(tint) = drive.spectral_tint {
-                // Keep subtle martial qi accent (18%) so steel blades never wash out into neon cyan!
-                params.apply_skill_tint(tint, 0.18);
+                // Keep subtle martial qi accent (14%) so each weapon school's 3-swatch triad reads crisp!
+                params.apply_skill_tint(tint, 0.14);
             }
-            // Shift core toward honed forged-steel silver glint and restrain mid-body haze `-55%`.
-            let steel_core = params
-                .core_hdr
-                .truncate()
-                .lerp(Vec3::new(1.58, 1.64, 1.72), 0.42);
-            let luma_body =
-                params.body_hdr.x * 0.25 + params.body_hdr.y * 0.55 + params.body_hdr.z * 0.20;
-            let refined_body = params
-                .body_hdr
-                .truncate()
-                .lerp(Vec3::splat(luma_body), 0.38)
-                * 0.44;
+            let beat_sc = ComboBeatVfxScale::for_beat(active_beat);
+            // Keep mid-body crisp & translucent (steep inward decay in WESL prevents cyan-sheet bloat!)
+            let mid_body = params.body_hdr.truncate() * 0.62;
             params.body_hdr =
-                refined_body.extend(if drive.active_strike && follow_tail_fade.is_none() {
-                    speed_norm.max(0.42)
+                mid_body.extend(if drive.active_strike && follow_tail_fade.is_none() {
+                    speed_norm.max(0.45)
                 } else {
-                    speed_norm * 0.38 * tail_alpha_mul
+                    speed_norm * 0.36 * tail_alpha_mul
                 });
             let base_alpha = if follow_tail_fade.is_some() {
-                0.56 * tail_alpha_mul
+                0.60 * tail_alpha_mul
             } else {
-                (0.64 * (1.0 - fade_erosion * 0.68)).clamp(0.16, 0.68)
+                ((0.68 + 0.14 * (beat_sc.mid_body_mul - 0.76).clamp(0.0, 0.5))
+                    * (1.0 - fade_erosion * 0.62))
+                    .clamp(0.18, 0.80)
             };
-            params.core_hdr = steel_core.extend(base_alpha);
-            params.rim_ink.w = (params.rim_ink.w * 0.62).clamp(0.28, 0.54);
-            params.style_cfg.y = (params.style_cfg.y * 0.72).clamp(0.13, 0.20);
+            params.core_hdr.w = base_alpha;
+            params.rim_ink.w = (params.rim_ink.w * 0.82).clamp(0.32, 0.58);
             params.flow_cfg.x = sim_time;
             params.flow_cfg.w = fade_erosion;
+            // Attenuate outer tendrils gently during FollowThrough tail fade
+            params.forma_cfg.x = (beat_sc.tendril_weight * tail_alpha_mul).clamp(0.0, 1.0);
             mat.ribbon = params;
         } else if let Some(ref legacy_h) = emitter.legacy_mat
             && let Some(mut mat) = wuxia_mats.get_mut(legacy_h)
@@ -1096,6 +1312,232 @@ fn sync_weapon_trails(
             mat.fx.core_hdr =
                 Vec4::new(h[0] * 0.92, h[1] * 0.92, h[2] * 0.92, 0.78 * tail_alpha_mul);
             mat.fx.scroll_params.w = sim_time;
+        }
+    }
+}
+
+/// Wave-21 FORMA Rule #3: Updates the single pre-allocated zero-alloc dynamic VFX Core `PointLight`
+/// and the `6`-slot anamorphic steel-clash flare billboard pool strictly read-only from `SimWorld`.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn sync_forma_combat_fx(
+    sim_res: Res<crate::SimRes>,
+    dt_step: Res<crate::FrameSimDelta>,
+    blade_anchor: Option<Res<FormaBladeAnchor>>,
+    view_opt: Option<Res<crate::framing::PlayView>>,
+    mut clash_pool_opt: Option<ResMut<FormaClashFlarePool>>,
+    mut std_mats: Option<ResMut<Assets<StandardMaterial>>>,
+    mut core_light_q: Query<
+        (
+            &mut FormaCombatCoreLight,
+            &mut PointLight,
+            &mut Transform,
+            &mut Visibility,
+        ),
+        Without<FormaClashFlareSlot>,
+    >,
+    mut flare_q: Query<
+        (&FormaClashFlareSlot, &mut Transform, &mut Visibility),
+        Without<FormaCombatCoreLight>,
+    >,
+) {
+    let sim = &sim_res.0;
+    let p = &sim.player;
+    let dt = dt_step.seconds.max(0.0);
+    let sim_time = sim.tick as f32 / 60.0;
+    let world_loads = sim.world_loads();
+    let cam_pos = view_opt
+        .as_deref()
+        .map_or(Vec3::new(0.0, 2.0, 6.0), |v| v.camera_position());
+
+    // 1. Read-only ingest of `SimWorld::battle_cues` for razor horizontal anamorphic steel-clash flares
+    //    (replaces blocky orange hit starbursts & flat white parry ground rings!).
+    let mut latest_clash_pos: Option<(Vec3, f32)> = None;
+    if let Some(pool) = clash_pool_opt.as_deref_mut() {
+        if pool.last_world_loads != world_loads {
+            pool.reset();
+            pool.last_world_loads = world_loads;
+        }
+        let latest = sim.battle_cues.latest_seq();
+        if latest < pool.last_cue_seq {
+            pool.last_cue_seq = 0;
+        }
+        for ev in sim.battle_cues.events_since(pool.last_cue_seq) {
+            pool.last_cue_seq = pool.last_cue_seq.max(ev.seq);
+            let pos = Vec3::new(m(ev.x_mm), m(ev.y_mm), m(ev.z_mm));
+            let yaw_rad = -(f32::from(ev.yaw_u16) / 65_536.0) * std::f32::consts::TAU;
+            let fwd = Vec3::new(yaw_rad.cos(), 0.0, -yaw_rad.sin()).normalize_or(Vec3::X);
+            let cue_time = (u64::from(ev.tick) as f32 / 60.0).min(sim_time);
+            let pal = FormaWeaponPalette::for_weapon_family(ev.weapon);
+            let beat_sc = ComboBeatVfxScale::for_beat(ev.beat);
+
+            match ev.kind {
+                BattleCueKind::ParryDeflect => {
+                    let clash_pos = pos + fwd * 0.48 + Vec3::Y * 1.12;
+                    // Razor horizontal steel-clash lens flare + subtle crisp cross glint!
+                    pool.trigger(
+                        clash_pos,
+                        0.06,
+                        1.32,
+                        0.48,
+                        Vec3::new(2.15, 1.88, 1.38),
+                        cue_time,
+                        0.17,
+                    );
+                    pool.trigger(
+                        clash_pos + Vec3::Y * 0.03,
+                        -0.42,
+                        0.82,
+                        0.34,
+                        Vec3::from_array(pal.core_hdr).clamp(Vec3::splat(0.6), Vec3::splat(2.1)),
+                        cue_time,
+                        0.13,
+                    );
+                    latest_clash_pos = Some((clash_pos, 0.22));
+                }
+                BattleCueKind::BladeHitImpact => {
+                    let impact_pos = pos + Vec3::Y * 1.04;
+                    let heavy = ev.hitstop_ticks > 0 || beat_sc.emits_sword_wave_arc;
+                    let w_sc =
+                        if heavy { 1.12 } else { 0.78 } * beat_sc.core_hdr_mul.clamp(0.85, 1.25);
+                    let h_sc = if heavy { 0.44 } else { 0.32 };
+                    let tint =
+                        Vec3::from_array(pal.core_hdr).lerp(Vec3::new(2.05, 1.65, 0.96), 0.55);
+                    pool.trigger(
+                        impact_pos,
+                        ((ev.seq % 7) as f32 - 3.0) * 0.09,
+                        w_sc,
+                        h_sc,
+                        tint,
+                        cue_time,
+                        if heavy { 0.15 } else { 0.11 },
+                    );
+                    latest_clash_pos = Some((impact_pos, if heavy { 0.18 } else { 0.12 }));
+                }
+                _ => {}
+            }
+        }
+        pool.last_cue_seq = pool.last_cue_seq.max(latest);
+
+        // Animate all pre-allocated anamorphic clash billboard slots in-place (zero churn!)
+        for (tag, mut tf, mut vis) in &mut flare_q {
+            let Some(slot) = pool.slots.get_mut(tag.0) else {
+                continue;
+            };
+            if !slot.active {
+                *vis = Visibility::Hidden;
+                continue;
+            }
+            let age = sim_time - slot.spawn_time_s;
+            if age < 0.0 || age >= slot.lifetime_s {
+                slot.active = false;
+                *vis = Visibility::Hidden;
+                continue;
+            }
+            let cam_dist = slot.origin.distance(cam_pos);
+            let min_dist = if p.is_indoors { 1.65 } else { 1.25 };
+            if cam_dist <= min_dist {
+                *vis = Visibility::Hidden;
+                continue;
+            }
+            let u = (age / slot.lifetime_s).clamp(0.0, 1.0);
+            // Snappy horizontal stretch at impact -> razor hairline collapse!
+            let pop = (u / 0.16).min(1.0);
+            let decay = (1.0 - u).powf(1.55);
+            let w =
+                slot.width_scale * (0.72 + 0.52 * (1.0 - (1.0 - pop).powi(2))) * (1.0 - u * 0.24);
+            let h = slot.height_scale * (1.0 - u * 0.68).max(0.18);
+            let energy = (pop * decay).clamp(0.0, 1.0);
+            let col = slot.tint_hdr * energy;
+
+            *vis = Visibility::Visible;
+            tf.translation = slot.origin;
+            tf.look_at(cam_pos, Vec3::Y);
+            tf.rotate_local_z(slot.roll_rad);
+            tf.scale = Vec3::new(w, h, 1.0);
+            if let Some(mats) = std_mats.as_deref_mut()
+                && let Some(mut mat) = mats.get_mut(&slot.mat)
+            {
+                mat.base_color = Color::linear_rgba(col.x, col.y, col.z, energy);
+            }
+        }
+    }
+
+    // 2. Update the single pre-allocated pooled dynamic VFX Core `PointLight`:
+    //    Tracks active hero blade tip / clash impact world position, auto-tinted to weapon `mid_hue`,
+    //    Anticipation (~15%) -> ActiveStrike/ActiveDeflect/HitStop (100%) -> FollowThrough decay -> Idle (0.0!).
+    let hero_yaw = -(f32::from(p.yaw_u16) / 65_536.0) * std::f32::consts::TAU;
+    let hero_fwd = Vec3::new(hero_yaw.cos(), 0.0, -hero_yaw.sin()).normalize_or(Vec3::X);
+    let hero_fallback_tip =
+        Vec3::new(m(p.x_mm), m(p.elevation_mm) + 1.18, m(p.z_mm)) + hero_fwd * 0.85;
+    let blade_tip = blade_anchor
+        .as_deref()
+        .and_then(|a| a.0)
+        .filter(|pos| pos.is_finite())
+        .unwrap_or(hero_fallback_tip);
+
+    let st = &p.combat_style_state;
+    let strike_prog = (f32::from(st.strike_progress_bps) / 10_000.0).clamp(0.0, 1.0);
+    let parry_phase = if st.parry_phase != jianghu_sim::ParryPhase::None {
+        st.parry_phase
+    } else {
+        p.parry_phase
+    };
+    let hitstop_ticks = p.hitstop_ticks.max(st.hitstop_ticks);
+
+    for (mut core_state, mut light, mut tf, mut vis) in &mut core_light_q {
+        if let Some((c_pos, c_dur)) = latest_clash_pos {
+            core_state.clash_anchor_pos = Some(c_pos);
+            core_state.clash_age_s = 0.0;
+            core_state.clash_duration_s = c_dur;
+        } else if core_state.clash_anchor_pos.is_some() {
+            core_state.clash_age_s += dt;
+            if core_state.clash_age_s >= core_state.clash_duration_s {
+                core_state.clash_anchor_pos = None;
+                core_state.clash_age_s = 0.0;
+            }
+        }
+        let clash_active_01 =
+            if core_state.clash_anchor_pos.is_some() && core_state.clash_duration_s > 1e-4 {
+                let u = (core_state.clash_age_s / core_state.clash_duration_s).clamp(0.0, 1.0);
+                (1.0 - u).powf(1.8)
+            } else {
+                0.0
+            };
+
+        let eval = eval_forma_core_light(FormaCoreLightInput {
+            weapon: st.weapon,
+            beat: st.beat,
+            strike_phase: st.strike_phase,
+            strike_progress_01: strike_prog,
+            parry_phase,
+            hitstop_ticks,
+            is_indoors: p.is_indoors,
+            clash_active_01,
+            prev_norm: core_state.current_norm,
+            dt_s: dt,
+        });
+
+        core_state.current_norm = eval.norm;
+        core_state.last_weapon = st.weapon;
+        if eval.visible {
+            let anchor = if clash_active_01 > 0.35
+                && let Some(c_pos) = core_state.clash_anchor_pos
+            {
+                c_pos
+            } else {
+                blade_tip
+            };
+            core_state.last_active_pos = anchor;
+            tf.translation = anchor + Vec3::Y * 0.14;
+            light.color = Color::srgb(eval.color_rgb[0], eval.color_rgb[1], eval.color_rgb[2]);
+            light.intensity = eval.lumens;
+            light.range = eval.range_m;
+            light.shadow_maps_enabled = false;
+            *vis = Visibility::Visible;
+        } else {
+            light.intensity = 0.0;
+            *vis = Visibility::Hidden;
+            tf.translation = Vec3::new(0.0, -200.0, 0.0);
         }
     }
 }
@@ -1328,6 +1770,8 @@ mod tests {
                     ribbon: WuxiaBladeRibbonParams::for_weapon_class(class),
                     ink_flow_tex: tex.blade_ink_flow.clone(),
                     flow_uv_tex: tex.blade_flow_uv.clone(),
+                    forma_edge_streak_tex: tex.forma_edge_streak_erosion.clone(),
+                    forma_qi_tendrils_tex: tex.forma_qi_tendrils_alpha.clone(),
                 });
             let ent = app
                 .world_mut()
@@ -1815,6 +2259,238 @@ mod tests {
         assert!(
             tail_span < blade_len * 0.20,
             "tail ribbon span {tail_span:.3} m must taper cleanly < 20% of blade length"
+        );
+    }
+
+    #[test]
+    fn w21_forma_vfx_ribbon_width_escalates_light1_to_heavy_and_wesl_exposes_forma_bindings() {
+        let blade_len = 1.12_f32;
+        let hilt = Vec3::new(0.0, 1.25, 0.0);
+        let dt = 1.0 / 60.0;
+        let mut emitter =
+            WeaponTrailEmitter::new(WeaponTrailSlot::HeroMainHand, WeaponClass::Jian, None, None);
+        for f in 0..8u32 {
+            let theta = -0.6 + f as f32 * 0.28;
+            let tip = hilt + Vec3::new(theta.sin() * blade_len, 0.0, theta.cos() * blade_len);
+            let _ = emitter.step_sample(
+                &WeaponTrailDriveInput {
+                    source_id: None,
+                    hilt,
+                    tip,
+                    active_strike: true,
+                    weapon_class: WeaponClass::Jian,
+                    sim_time_s: f as f32 * dt,
+                    dt_s: dt,
+                    spectral_tint: None,
+                },
+                false,
+            );
+        }
+
+        let mut spans = Vec::new();
+        for beat in [
+            CombatBeatKind::Light1,
+            CombatBeatKind::Light2,
+            CombatBeatKind::Light3,
+            CombatBeatKind::Heavy,
+        ] {
+            let sc = ComboBeatVfxScale::for_beat(beat);
+            let mut pos = vec![[0.0f32; 3]; SWORD_TRAIL_KNOTS * 2];
+            write_hermite_ribbon_positions_scaled(
+                emitter.keyframes(),
+                emitter.max_age_s,
+                sc.crescent_width_mul,
+                &mut pos,
+                None,
+            );
+            let last = emitter.keyframes().last().unwrap();
+            assert!(Vec3::from_array(pos[72]).distance(last.hilt) < 1e-5);
+            assert!(Vec3::from_array(pos[73]).distance(last.tip) < 1e-5);
+            let mid_span = Vec3::from_array(pos[36]).distance(Vec3::from_array(pos[37]));
+            assert!(
+                mid_span < blade_len * 0.48,
+                "{beat:?} mid-wake span {mid_span:.3} m must stay sleek (< 48% blade len)"
+            );
+            spans.push(mid_span);
+        }
+        assert!(
+            spans[0] < spans[1] && spans[1] < spans[2] && spans[2] < spans[3],
+            "crescent width must escalate strictly Light1 < Light2 < Light3 < Heavy: {spans:?}"
+        );
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/shaders");
+        let ribbon_src = std::fs::read_to_string(root.join("wuxia_blade_ribbon.wesl")).unwrap();
+        for tok in [
+            "forma_cfg",
+            "forma_edge_streak_tex",
+            "forma_qi_tendrils_tex",
+            "forma_v",
+            "razor_core",
+            "tendril_mask",
+        ] {
+            assert!(
+                ribbon_src.contains(tok),
+                "wuxia_blade_ribbon.wesl missing FORMA token `{tok}`"
+            );
+        }
+        let shock_src = std::fs::read_to_string(root.join("wuxia_shockwave_refract.wesl")).unwrap();
+        for tok in [
+            "forma_arc_cfg",
+            "arc_erosion_tex",
+            "arc_tendrils_tex",
+            "front_core",
+            "arc_tendrils",
+        ] {
+            assert!(
+                shock_src.contains(tok),
+                "wuxia_shockwave_refract.wesl missing FORMA token `{tok}`"
+            );
+        }
+    }
+
+    #[test]
+    fn w21_forma_vfx_zero_alloc_core_light_and_anamorphic_clash_pool_run_with_zero_b0001() {
+        use jianghu_core::ContentRegistry;
+        use jianghu_sim::{BattleCueEvent, EvadeDirection, StrikePhase};
+
+        let mut app = App::new();
+        let sim = jianghu_sim::SimWorld::new(42, 64, 8, &ContentRegistry::default());
+        app.insert_resource(crate::SimRes(sim))
+            .insert_resource(crate::FrameSimDelta {
+                seconds: 1.0 / 60.0,
+                move_requested: false,
+            })
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<Image>>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .init_resource::<Assets<WuxiaVfxMaterial>>()
+            .init_resource::<Assets<WuxiaBladeRibbonMaterial>>()
+            .insert_resource(WeaponTrailGpuMode(true))
+            .init_resource::<WeaponTrailTelemetry>()
+            .init_resource::<FormaBladeAnchor>()
+            .add_systems(PostStartup, spawn)
+            .add_systems(Update, sync_forma_combat_fx);
+
+        app.update();
+
+        let entities_after_spawn = app.world().entities().len();
+        let std_mats_after_spawn = app.world().resource::<Assets<StandardMaterial>>().len();
+
+        // Exactly ONE pre-allocated FormaCombatCoreLight with NotShadowCaster & shadow_maps_enabled == false, 0.0 at idle!
+        {
+            let w = app.world_mut();
+            let mut q = w.query::<(
+                &FormaCombatCoreLight,
+                &PointLight,
+                &Visibility,
+                &NotShadowCaster,
+            )>();
+            let items: Vec<_> = q.iter(w).collect();
+            assert_eq!(
+                items.len(),
+                1,
+                "must pre-allocate exactly ONE FormaCombatCoreLight"
+            );
+            assert!(!items[0].1.shadow_maps_enabled);
+            assert_eq!(items[0].1.intensity, 0.0);
+            assert_eq!(*items[0].2, Visibility::Hidden);
+        }
+        // Exactly MAX_FORMA_CLASH_FLARES pre-allocated NotShadowCaster anamorphic flare slots!
+        assert_eq!(
+            app.world_mut()
+                .query_filtered::<&FormaClashFlareSlot, With<NotShadowCaster>>()
+                .iter(app.world())
+                .count(),
+            MAX_FORMA_CLASH_FLARES
+        );
+
+        // Drive Anticipation -> ActiveStrike -> ParryDeflect cue -> FollowThrough -> Idle (zero churn!)
+        app.world_mut().resource_mut::<FormaBladeAnchor>().0 = Some(Vec3::new(1.2, 1.3, -2.0));
+        {
+            let sim = &mut app.world_mut().resource_mut::<crate::SimRes>().0;
+            sim.tick = 60;
+            sim.player.combat_style_state.weapon = SimWeaponFamily::Dadao;
+            sim.player.combat_style_state.beat = CombatBeatKind::Heavy;
+            sim.player.combat_style_state.strike_phase = StrikePhase::Anticipation;
+            sim.player.combat_style_state.strike_progress_bps = 5_000;
+        }
+        app.update();
+        let antic_lumens = {
+            let w = app.world_mut();
+            let (_, light, vis) = w
+                .query::<(&FormaCombatCoreLight, &PointLight, &Visibility)>()
+                .single(w)
+                .unwrap();
+            assert_eq!(*vis, Visibility::Visible);
+            light.intensity
+        };
+        assert!(antic_lumens > 2_000.0 && antic_lumens < 20_000.0);
+
+        {
+            let sim = &mut app.world_mut().resource_mut::<crate::SimRes>().0;
+            sim.tick = 62;
+            sim.player.combat_style_state.strike_phase = StrikePhase::ActiveStrike;
+            sim.player.combat_style_state.strike_progress_bps = 5_000;
+            sim.battle_cues.push(BattleCueEvent {
+                seq: 0,
+                tick: 62,
+                kind: BattleCueKind::ParryDeflect,
+                weapon: SimWeaponFamily::Dadao,
+                beat: CombatBeatKind::Heavy,
+                evade_dir: EvadeDirection::Forward,
+                actor_id: -1,
+                target_id: 2,
+                x_mm: 1_000,
+                y_mm: 0,
+                z_mm: -2_000,
+                yaw_u16: 0,
+                intensity_bps: 9_500,
+                hitstop_ticks: 3,
+            });
+        }
+        app.update();
+        let peak_lumens = {
+            let w = app.world_mut();
+            let (_, light, _) = w
+                .query::<(&FormaCombatCoreLight, &PointLight, &Visibility)>()
+                .single(w)
+                .unwrap();
+            light.intensity
+        };
+        assert!(peak_lumens > antic_lumens * 4.0);
+        assert!(app.world().resource::<FormaClashFlarePool>().active_count() >= 1);
+
+        // Return cleanly to idle after clash expires -> strictly 0.0 lumens & Visibility::Hidden!
+        {
+            let sim = &mut app.world_mut().resource_mut::<crate::SimRes>().0;
+            sim.tick = 90;
+            sim.player.combat_style_state.strike_phase = StrikePhase::None;
+            sim.player.combat_style_state.parry_phase = jianghu_sim::ParryPhase::None;
+            sim.player.parry_phase = jianghu_sim::ParryPhase::None;
+            sim.player.hitstop_ticks = 0;
+            sim.player.combat_style_state.hitstop_ticks = 0;
+        }
+        for _ in 0..20 {
+            app.update();
+        }
+        {
+            let w = app.world_mut();
+            let (_, light, vis) = w
+                .query::<(&FormaCombatCoreLight, &PointLight, &Visibility)>()
+                .single(w)
+                .unwrap();
+            assert_eq!(
+                light.intensity, 0.0,
+                "idle dynamic core PointLight must drop strictly to 0.0"
+            );
+            assert_eq!(*vis, Visibility::Hidden);
+        }
+
+        // Strict ZERO runtime entity or material allocations!
+        assert_eq!(app.world().entities().len(), entities_after_spawn);
+        assert_eq!(
+            app.world().resource::<Assets<StandardMaterial>>().len(),
+            std_mats_after_spawn
         );
     }
 }

@@ -313,6 +313,8 @@ pub(crate) fn formation_site(id: CompanionId, order: SquadOrder, hx: i32, hz: i3
 }
 
 pub const COMPANION_COUNT: usize = 3;
+/// Length of the acting member's gesture, independent of the party HUD timer.
+pub const COMBO_GESTURE_TICKS: u16 = 48;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
@@ -693,6 +695,34 @@ impl CompanionSquadState {
         self.last_banter_zh = format!("【阵型号令】侠侣小队变阵为「{}」。", order.label_zh());
     }
 
+    /// Place the existing squad on arrival. A same-region showcase
+    /// cut shares this geometry with travel but has no travel side effects.
+    pub(crate) fn place_formation(
+        &mut self,
+        hero_x_mm: i32,
+        hero_z_mm: i32,
+        target_region: WorldRegionId,
+        order: SquadOrder,
+    ) {
+        self.trail.points.clear();
+        self.stall_ticks = [0; COMPANION_COUNT];
+        self.escape_ticks = [0; COMPANION_COUNT];
+        self.escape_yaw_u16 = [0; COMPANION_COUNT];
+        for (idx, m) in self.members.iter_mut().enumerate() {
+            if !m.recruited {
+                continue;
+            }
+            (m.x_mm, m.z_mm) = formation_site(m.id, order, hero_x_mm, hero_z_mm);
+            m.vx_mm = 0;
+            m.vz_mm = 0;
+            m.floor_level = 0;
+            m.is_indoors = false;
+            m.region = target_region;
+            self.last_step_origin_xz[idx] = (m.x_mm, m.z_mm);
+        }
+        self.last_hero_xz = (hero_x_mm, hero_z_mm);
+    }
+
     /// Synchronizes all recruited companions seamlessly onto the hero's arrival coordinates across
     /// any of the `21` playable Northern Song regions, emitting authentic regional social banter!
     pub fn sync_region_travel(
@@ -703,23 +733,7 @@ impl CompanionSquadState {
         rng: &mut RngService,
     ) {
         self.region_syncs_total = self.region_syncs_total.saturating_add(1);
-        self.trail.points.clear();
-        self.stall_ticks = [0; COMPANION_COUNT];
-        self.escape_ticks = [0; COMPANION_COUNT];
-        self.escape_yaw_u16 = [0; COMPANION_COUNT];
-        for (idx, m) in self.members.iter_mut().enumerate() {
-            if !m.recruited {
-                continue;
-            }
-            (m.x_mm, m.z_mm) = formation_site(m.id, self.order, hero_x_mm, hero_z_mm);
-            m.vx_mm = 0;
-            m.vz_mm = 0;
-            m.floor_level = 0;
-            m.is_indoors = false;
-            m.region = target_region;
-            self.last_step_origin_xz[idx] = (m.x_mm, m.z_mm);
-        }
-        self.last_hero_xz = (hero_x_mm, hero_z_mm);
+        self.place_formation(hero_x_mm, hero_z_mm, target_region, self.order);
         let speaker =
             CompanionId::from_u8((rng.stream(RngStreamId::AgentVariation).next_u64() % 3) as u8);
         self.banter_count = self.banter_count.saturating_add(1);
@@ -756,7 +770,7 @@ impl CompanionSquadState {
         let hp_damage = ((base_hp * affinity_scale_bps) / 10_000) as i32;
         let posture_damage = ((base_pos * affinity_scale_bps) / 10_000) as i32;
         m.combo_cooldown_ticks = cd_ticks;
-        m.active_combo_ticks = 48;
+        m.active_combo_ticks = COMBO_GESTURE_TICKS;
         m.affinity_bps = (m.affinity_bps.saturating_add(350)).min(10_000);
         m.qi = (m.qi - 160).max(0);
         // Step companion cleanly toward combo strike midpoint

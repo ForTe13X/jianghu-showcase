@@ -1012,6 +1012,27 @@ fn m(mm: i32) -> f32 {
     mm as f32 * 0.001
 }
 
+// Outer cities receive the party in the middle of a through-lane.
+// Seat a brass rim at the support used by travel_to_region. Let it span
+// the paving courses (up to 40 mm) so it cannot hover on thinner roads.
+const RIM_DEPTH: f32 = 0.08;
+fn arrival_rim(scene: &SettlementScene, wp: &jianghu_world::WaypostDef) -> Option<Transform> {
+    if !wp.region.is_continent_macro() {
+        return None;
+    }
+    let floor = scene.terrain_height_at(wp.x_mm, wp.z_mm, 45_000).0;
+    let paving = if wp.region == WorldRegionId::LinanWestLake {
+        0.
+    } else {
+        0.04
+    };
+    let y = m(floor) + paving + 0.006 - 0.5 * RIM_DEPTH;
+    Some(
+        Transform::from_xyz(m(wp.x_mm), y, m(wp.z_mm))
+            .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+    )
+}
+
 fn roof_elevation(base: f32, wall: f32, floors: u8) -> f32 {
     match floors {
         3.. => base + wall * 2.0 + 3.02,
@@ -5614,6 +5635,9 @@ pub fn spawn_settlement(
         ..default()
     });
     let ring_mesh = meshes.add(Annulus::new(1.15, 1.42));
+    let rim = meshes.add(with_tangents(
+        Extrusion::new(Annulus::new(1.25, 1.30), RIM_DEPTH).into(),
+    ));
     for (w_idx, wp) in scene.wayposts.iter().enumerate() {
         // The Qinghe lantern arch is the waypost. Putting a second
         // roof, plinth and marker on the travel point blocks the exit.
@@ -5622,17 +5646,13 @@ pub fn spawn_settlement(
         }
         let wx = m(wp.x_mm);
         let wz = m(wp.z_mm);
-        if let Some(s) = jianghu_world::linan::support(wp.x_mm, wp.z_mm) {
-            // The travel target is a through-lane. A generic kiosk placed at
-            // world zero buries its roof at the arriving rider's eye height.
-            let y = m(s.y_mm);
+        if let Some(pose) = arrival_rim(scene, wp) {
             commands.spawn((
                 OverworldGroundSlab,
-                Mesh3d(meshes.add(Annulus::new(1.25, 1.30))),
+                Mesh3d(rim.clone()),
                 MeshMaterial3d(ridge_gold_mat.clone()),
                 bevy::light::NotShadowCaster,
-                Transform::from_xyz(wx, y + 0.006, wz)
-                    .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+                pose,
             ));
             continue;
         }
@@ -10220,6 +10240,32 @@ pub(crate) fn spawn_stall_tabletop_wares(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn outer_wayposts_mark_the_landing_below_the_ankle() {
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 64, 16, &jianghu_core::ContentRegistry::default());
+        for region in WorldRegionId::ALL {
+            let post = sim
+                .scene
+                .wayposts
+                .iter()
+                .find(|p| p.region == region)
+                .unwrap();
+            let rim = arrival_rim(&sim.scene, post);
+            if !region.is_continent_macro() {
+                assert!(rim.is_none());
+                continue;
+            }
+            let pose = rim.unwrap();
+            assert_eq!(pose.translation.xz(), Vec2::new(m(post.x_mm), m(post.z_mm)));
+            sim.travel_to_region(region);
+            assert_eq!(sim.active_region, region);
+            let top = pose.transform_point(Vec3::Z * (0.5 * RIM_DEPTH)).y;
+            let height = top - crate::actors::resolve_player_render_base_y_m(&sim);
+            assert!((0.005..=0.047).contains(&height), "{region:?}: {height} m");
+        }
+    }
 
     #[test]
     fn wave2_soaring_egrets_enforce_roof_clearance_and_articulate_two_stage_wings() {

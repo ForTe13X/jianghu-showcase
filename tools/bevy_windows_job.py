@@ -152,6 +152,36 @@ def _affinity_limit(available, system, budget):
     return pick
 
 
+_CPU_HINT = r"Local\Jianghu.BevyWorker."
+
+
+def _placement(stack, available, system, budget):
+    """Prefer separate logical CPUs for independent, already authorized jobs.
+
+    A named handle only announces a preference. Nobody waits for a core.
+    Nested launchers may inherit a fully occupied mask, in which case
+    they share it. Never widen a parent's allowance or add an SMT sibling.
+    """
+    preferred = _affinity_limit(available, system, budget)
+    pool = _affinity_limit(available, system, 4)
+    spare = stack.enter_context(ExitStack())
+    primary = used = 0
+    while pool and used.bit_count() < preferred.bit_count():
+        bit = _affinity_limit(preferred & pool or pool, system, 1)
+        pool ^= bit
+        ct.set_last_error(0)
+        handle = _create_mutex(None, False, _CPU_HINT + str(bit.bit_length() - 1))
+        if not handle:
+            continue
+        if ct.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+            _check(_close(handle))
+            continue
+        (spare if primary else stack).callback(_close, handle)
+        primary = primary or bit
+        used |= bit
+    return used or preferred, primary or _affinity_limit(preferred, system, 1), spare
+
+
 class _Pressure:
     """Sample from the existing blocking wait. A job can slow down but never ramp itself up."""
     def __init__(self, memory_mib):
@@ -277,13 +307,14 @@ def run(argv, timeout_s, memory_mib, *, parent_pid=None, linker_helper=None, pro
         # KILL_ON_JOB_CLOSE | JOB_MEMORY | PRIORITY_CLASS | AFFINITY | ACTIVE_PROCESS
         limits.basic.flags = 0x2000 | 0x200 | 0x20 | 0x10 | 0x08
         limits.basic.active_limit = 16
-        limits.basic.affinity = _affinity_limit(available.value, system.value, logical_cpus)
-        single = _affinity_limit(available.value, system.value, 1)
         pressure = _Pressure(memory_mib) if logical_cpus > 1 else None
+        budget = logical_cpus
         if pressure:
             time.sleep(.25)
             if pressure.sample() or pressure.hot:
-                limits.basic.affinity = single
+                budget = 1
+        limits.basic.affinity, single, spare = _placement(stack, available.value, system.value, budget)
+        if pressure:
             print(f"[bevy_guard] CPU allowance {limits.basic.affinity.bit_count()}/{logical_cpus} "
                   f"{pressure.summary()}", file=sys.stderr, flush=True)
         limits.basic.priority = subprocess.BELOW_NORMAL_PRIORITY_CLASS
@@ -312,6 +343,7 @@ def run(argv, timeout_s, memory_mib, *, parent_pid=None, linker_helper=None, pro
                     if pressure.sample() and limits.basic.affinity != single:
                         limits.basic.affinity = single
                         _check(_set_job(job, 9, ct.byref(limits), ct.sizeof(limits)))
+                        spare.close()
                         print(f"[bevy_guard] reducing to one CPU {pressure.summary()}",
                               file=sys.stderr, flush=True)
                     next_sample = time.monotonic() + 3

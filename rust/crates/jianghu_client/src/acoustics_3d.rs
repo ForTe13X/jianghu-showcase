@@ -12,6 +12,7 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
+use crate::audio_synth::contact::{Attack, Direct, Strikes};
 use bevy::prelude::*;
 use jianghu_sim::{
     BattleCueEvent, BattleCueKind, HERO_ACTOR_ID, WeatherRegime,
@@ -23,6 +24,18 @@ use crate::{
     ClientUpdatePhase, SimRes,
     loco_sota::{FootSide, LocoStepEventBus, LocomotionStepEvent, StepEventKind},
 };
+
+/// Follow the visible screen axis. A rolled camera pointing an ear
+/// straight up has no horizontal pan axis, so fall back to world X.
+pub(crate) fn listener_right(rotation: Option<Quat>) -> Vec3 {
+    let right = rotation.map_or(Vec3::X, |q| q * Vec3::X);
+    let axis = Vec3::new(right.x, 0., right.z);
+    if axis.length_squared() > 1e-6 {
+        axis.normalize_or(Vec3::X)
+    } else {
+        Vec3::X
+    }
+}
 
 /// Canonical acoustic DSP sample rate (`48 kHz` matching `audio_synth.rs` & `jianghu_capture`).
 pub const ACOUSTIC_SAMPLE_RATE: u32 = 48_000;
@@ -244,6 +257,12 @@ pub struct AcousticDspFrame {
 }
 
 impl AcousticDspFrame {
+    fn contact_level(ev: &SimAcousticCombatEvent) -> f32 {
+        let gain_base = (f32::from(ev.linear_gain_bps) / 10_000.0).clamp(0.0, 1.0);
+        let intensity = (f32::from(ev.intensity_bps) / 10_000.0).clamp(0.15, 1.0);
+        (gain_base * intensity).clamp(0.0, 1.0)
+    }
+
     /// Converts a pure-integer Layer-A [`SimAcousticCombatEvent`] into a bounded float DSP frame.
     #[must_use]
     pub fn from_sim_event(ev: &SimAcousticCombatEvent, listener_room: u8) -> Self {
@@ -252,8 +271,6 @@ impl AcousticDspFrame {
         let elev_m = ev.pos_mm[1] as f32 * 0.001;
         let dist_m = (ev.distance_mm as f32 * 0.001).max(0.25);
         let elevation_rad = (elev_m / dist_m).clamp(-1.0, 1.0).asin();
-        let gain_base = (f32::from(ev.linear_gain_bps) / 10_000.0).clamp(0.0, 1.0);
-        let intensity = (f32::from(ev.intensity_bps) / 10_000.0).clamp(0.15, 1.0);
         let direct_lpf_hz = f32::from(ev.direct_lpf_hz).clamp(440.0, 18_000.0);
         let reverb_wet = if ev.listener_indoors {
             (0.24 + f32::from(ev.wall_hits) * 0.09).min(0.68)
@@ -263,12 +280,12 @@ impl AcousticDspFrame {
         Self {
             tick: ev.tick,
             source_id: ev.source_id,
-            kind: acoustic_kind_to_u8(ev.kind),
+            kind: ev.kind as u8,
             azimuth_rad,
             elevation_rad,
             distance_m: dist_m,
             wall_hits: ev.wall_hits,
-            linear_gain: (gain_base * intensity).clamp(0.0, 1.0),
+            linear_gain: Self::contact_level(ev),
             direct_lpf_hz,
             reverb_wet,
             room_id: listener_room.min((COUPLED_ROOM_COUNT - 1) as u8),
@@ -277,40 +294,41 @@ impl AcousticDspFrame {
     }
 }
 
-#[inline]
-const fn acoustic_kind_to_u8(kind: SimAcousticEventKind) -> u8 {
-    match kind {
-        SimAcousticEventKind::BladeBindRing => 0,
-        SimAcousticEventKind::BladeSlideScrape => 1,
-        SimAcousticEventKind::WallClank => 2,
-        SimAcousticEventKind::FlatSlapThud => 3,
-        SimAcousticEventKind::FleshCutImpact => 4,
-        SimAcousticEventKind::PropShatterWood => 5,
-        SimAcousticEventKind::PropShatterCeramic => 6,
-        SimAcousticEventKind::PropShatterStone => 7,
-        SimAcousticEventKind::PropShatterMetal => 8,
-        SimAcousticEventKind::FlankerFootstep => 9,
-        SimAcousticEventKind::SpellDetonation => 10,
-        SimAcousticEventKind::ZmpStairTumble => 11,
+/// Project the event from the listener's position on that physics step.
+/// Only the copy supplied to the speakers and recorder is changed.
+fn from_view(
+    mut ev: SimAcousticCombatEvent,
+    listener: [i32; 2],
+    right: Option<Vec2>,
+) -> SimAcousticCombatEvent {
+    if let Some(axis) = right {
+        let offset = Vec2::new(
+            ev.pos_mm[0].saturating_sub(listener[0]) as f32,
+            ev.pos_mm[2].saturating_sub(listener[1]) as f32,
+        );
+        // A blade passing through the listener must not jump between ears.
+        let pan = (offset.dot(axis) / offset.length().max(650.)).clamp(-1., 1.);
+        ev.pan_bps = (pan * 10_000.).round() as i16;
     }
+    ev
 }
 
-#[inline]
-const fn u8_to_acoustic_kind(tag: u8) -> SimAcousticEventKind {
-    match tag {
-        0 => SimAcousticEventKind::BladeBindRing,
-        1 => SimAcousticEventKind::BladeSlideScrape,
-        2 => SimAcousticEventKind::WallClank,
-        3 => SimAcousticEventKind::FlatSlapThud,
-        4 => SimAcousticEventKind::FleshCutImpact,
-        5 => SimAcousticEventKind::PropShatterWood,
-        6 => SimAcousticEventKind::PropShatterCeramic,
-        7 => SimAcousticEventKind::PropShatterStone,
-        8 => SimAcousticEventKind::PropShatterMetal,
-        9 => SimAcousticEventKind::FlankerFootstep,
-        10 => SimAcousticEventKind::SpellDetonation,
-        _ => SimAcousticEventKind::ZmpStairTumble,
-    }
+fn contact_path(
+    graph: &CoupledRoomGraph6,
+    attack: Attack,
+    ev: &SimAcousticCombatEvent,
+    frame: &AcousticDspFrame,
+    scale: f32,
+) -> Direct {
+    let listener = usize::from(ev.listener_indoors);
+    let source = (listener + usize::from(ev.wall_hits)).min(COUPLED_ROOM_COUNT - 1);
+    let (gain, _, cutoff) = graph.bfs_coupling(source, listener);
+    Direct::new(
+        ev,
+        attack,
+        (frame.linear_gain * gain * 0.42).clamp(0., 0.45) * scale,
+        frame.direct_lpf_hz.min(cutoff),
+    )
 }
 
 /// Zero-allocation, lock-free (`#![forbid(unsafe_code)]`) single-producer / single-consumer
@@ -927,97 +945,28 @@ pub fn mix_acoustic_combat_events_48khz(
         }
     }
 
-    for &(rel_tick, ev) in events {
+    let mut strikes = Strikes::default();
+    for (&(rel_tick, ev), scale) in crate::audio_synth::balance::blend(events, |(tick, ev)| {
+        (
+            (*tick, ev.kind as u8),
+            AcousticDspFrame::contact_level(ev),
+            false,
+        )
+    }) {
         let start = (rel_tick as usize).saturating_mul(ACOUSTIC_SAMPLES_PER_TICK);
         if start >= n {
             continue;
         }
-        let listener_room = if ev.listener_indoors { 1 } else { 0 };
-        let src_room = (listener_room + usize::from(ev.wall_hits)).min(COUPLED_ROOM_COUNT - 1);
-        let (bfs_gain, _rt60, bfs_lpf) = graph.bfs_coupling(src_room, listener_room);
-        let frame = AcousticDspFrame::from_sim_event(&ev, listener_room as u8);
-        let spatial = woodworth_itd_ild(frame.azimuth_rad, frame.elevation_rad);
-        let eff_lpf_hz = frame.direct_lpf_hz.min(bfs_lpf);
-        let lpf_alpha =
-            (TAU * eff_lpf_hz / (TAU * eff_lpf_hz + ACOUSTIC_SAMPLE_RATE as f32)).clamp(0.04, 0.96);
-        let amp = (frame.linear_gain * bfs_gain * 0.42).clamp(0.0, 0.45);
-        if amp <= 1e-4 {
+        let Some(attack) = strikes.start(&ev) else {
+            continue;
+        };
+        let frame = AcousticDspFrame::from_sim_event(&ev, u8::from(ev.listener_indoors));
+        let direct = contact_path(&graph, attack, &ev, &frame, scale);
+        if direct.gain <= 1e-4 {
             continue;
         }
-
-        let len_samples: usize = match u8_to_acoustic_kind(frame.kind) {
-            SimAcousticEventKind::BladeBindRing => 14_400,
-            SimAcousticEventKind::BladeSlideScrape => 16_800,
-            SimAcousticEventKind::WallClank => 13_200,
-            SimAcousticEventKind::FlatSlapThud => 10_800,
-            SimAcousticEventKind::FleshCutImpact => 9_600,
-            SimAcousticEventKind::PropShatterWood => 19_200,
-            SimAcousticEventKind::PropShatterCeramic => 21_600,
-            SimAcousticEventKind::PropShatterStone => 24_000,
-            SimAcousticEventKind::PropShatterMetal => 24_000,
-            SimAcousticEventKind::FlankerFootstep => 6_400,
-            SimAcousticEventKind::SpellDetonation => 28_800,
-            SimAcousticEventKind::ZmpStairTumble => 18_000,
-        };
-        let end = (start + len_samples).min(n);
-        let mut lp = 0.0_f32;
-        let mut rng = ev.tick.wrapping_mul(0x9e37_79b9_7f4a_7c15)
-            ^ u64::from(ev.source_id).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        for i in start..end {
-            let off = i - start;
-            let dt = off as f32 / ACOUSTIC_SAMPLE_RATE as f32;
-            let frac = off as f32 / len_samples as f32;
-            let env = (1.0 - frac).powf(2.1) * (off as f32 / 96.0).min(1.0);
-            rng = rng
-                .wrapping_mul(6_364_136_223_846_793_005)
-                .wrapping_add(1_442_695_040_888_963_407);
-            let noise = ((rng >> 40) as f32 / (1u32 << 24) as f32) * 2.0 - 1.0;
-
-            let raw = match u8_to_acoustic_kind(frame.kind) {
-                SimAcousticEventKind::BladeBindRing => {
-                    (TAU * 1_920.0 * dt).sin() * 0.52
-                        + (TAU * 2_940.0 * dt).sin() * 0.32
-                        + (TAU * 4_310.0 * dt).sin() * 0.18
-                }
-                SimAcousticEventKind::BladeSlideScrape => {
-                    (TAU * (1_280.0 + 480.0 * frac) * dt).sin() * 0.45 + noise * 0.30
-                }
-                SimAcousticEventKind::WallClank => {
-                    (TAU * 320.0 * dt).sin() * 0.52 + (TAU * 2_180.0 * dt).sin() * 0.36
-                }
-                SimAcousticEventKind::FlatSlapThud => {
-                    (TAU * 390.0 * dt).sin() * 0.58 + (TAU * 820.0 * dt).sin() * 0.25
-                }
-                SimAcousticEventKind::FleshCutImpact => {
-                    (TAU * 140.0 * dt).sin() * 0.45 + noise * 0.40
-                }
-                SimAcousticEventKind::PropShatterWood => {
-                    (TAU * 270.0 * dt).sin() * 0.48 + noise * 0.42
-                }
-                SimAcousticEventKind::PropShatterCeramic => {
-                    (TAU * 2_650.0 * dt).sin() * 0.42
-                        + (TAU * 3_880.0 * dt).sin() * 0.34
-                        + noise * 0.22
-                }
-                SimAcousticEventKind::PropShatterStone => {
-                    (TAU * 88.0 * dt).sin() * 0.62 + (TAU * 210.0 * dt).sin() * 0.28 + noise * 0.20
-                }
-                SimAcousticEventKind::PropShatterMetal => {
-                    (TAU * 640.0 * dt).sin() * 0.50
-                        + (TAU * 1_410.0 * dt).sin() * 0.35
-                        + (TAU * 2_820.0 * dt).sin() * 0.20
-                }
-                SimAcousticEventKind::FlankerFootstep => {
-                    (TAU * 115.0 * dt).sin() * 0.55 + noise * 0.28
-                }
-                SimAcousticEventKind::SpellDetonation => {
-                    (TAU * (82.0 - 32.0 * frac) * dt).sin() * 0.72 + noise * 0.36
-                }
-                SimAcousticEventKind::ZmpStairTumble => {
-                    (TAU * 102.0 * dt).sin() * 0.65 + (TAU * 198.0 * dt).sin() * 0.25
-                }
-            };
-            lp += (raw * env * amp - lp) * lpf_alpha;
+        let spatial = woodworth_itd_ild(frame.azimuth_rad, frame.elevation_rad);
+        for (i, lp) in (start..n).zip(direct.render()) {
             let il = i.saturating_add(spatial.delay_l_samples);
             let ir = i.saturating_add(spatial.delay_r_samples);
             if il < n {
@@ -1059,6 +1008,8 @@ pub fn mix_acoustic_combat_events_48khz(
 /// 8-venue click-free transition bus, and cumulative telemetry counters.
 #[derive(Resource)]
 pub struct Acoustics3dState {
+    strikes: Strikes,
+    direct: Vec<Direct>,
     pub queue: SpscAcousticFrameQueue,
     pub room_graph: CoupledRoomGraph6,
     pub transition_bus: InteriorTransitionDspBus,
@@ -1074,6 +1025,8 @@ pub struct Acoustics3dState {
 impl Default for Acoustics3dState {
     fn default() -> Self {
         Self {
+            strikes: default(),
+            direct: Vec::new(),
             queue: SpscAcousticFrameQueue::new(),
             room_graph: CoupledRoomGraph6::song_town_default(),
             transition_bus: InteriorTransitionDspBus::default(),
@@ -1094,7 +1047,14 @@ pub(crate) fn sync_acoustics_3d_readonly(
     sim_res: Res<SimRes>,
     cues: Res<crate::frame_cues::FrameCues>,
     mut state: ResMut<Acoustics3dState>,
+    mut commands: Commands,
+    view: Option<Res<crate::framing::PlayView>>,
+    bank: Option<Res<crate::audio_synth::LiveAudioBank>>,
+    mut cap: Option<ResMut<crate::capture::OffscreenCapture>>,
 ) {
+    let right = view
+        .as_deref()
+        .map(|v| listener_right(Some(v.rotation)).xz());
     let sim = &sim_res.0;
     if state.world_loads != sim.world_loads() || sim.tick < state.last_sim_tick {
         // Neither a queued impact nor its reverb belongs to a different save.
@@ -1111,10 +1071,37 @@ pub(crate) fn sync_acoustics_3d_readonly(
         state.active_venue = step.venue;
         state.transition_bus.set_target_venue(step.venue);
         let room_id = step.venue.profile().4;
-        for ev in step.sounds {
-            let frame = AcousticDspFrame::from_sim_event(ev, room_id);
+        state.direct.clear();
+        for (raw, scale) in crate::audio_synth::balance::blend(step.sounds, |ev| {
+            (
+                (ev.tick, ev.kind as u8),
+                AcousticDspFrame::contact_level(ev),
+                false,
+            )
+        }) {
+            let ev = from_view(*raw, step.listener_mm, right);
+            if let Some(cap) = cap.as_deref_mut() {
+                cap.audio.record_contact(ev);
+            }
+            let frame = AcousticDspFrame::from_sim_event(&ev, room_id);
             if state.queue.try_push(frame) {
                 state.events_ingested_total = state.events_ingested_total.saturating_add(1);
+            }
+            if bank.is_some()
+                && let Some(attack) = state.strikes.start(&ev)
+            {
+                let direct = contact_path(&state.room_graph, attack, &ev, &frame, scale);
+                if direct.gain > 1e-4 {
+                    state.direct.push(direct);
+                }
+            }
+        }
+        if let Some(bank) = bank.as_deref() {
+            // Physics can emit 32 contacts on a single step. Choose by
+            // audible level after walls, distance and simultaneous copies.
+            state.direct.sort_by(|a, b| b.gain.total_cmp(&a.gain));
+            for direct in state.direct.iter().take(8) {
+                direct.play(bank, &mut commands);
             }
         }
         // Eight entries per fixed step, independent of draw cadence.
@@ -1172,14 +1159,7 @@ pub fn sync_locomotion_step_foley(
         sim.player.elevation_mm as f32 * 0.001,
         sim.player.z_mm as f32 * 0.001,
     );
-    let listener_right = view_opt.as_deref().map_or(Vec3::X, |v| {
-        let r = v.rotation * Vec3::X;
-        if r.length_squared() > 0.01 {
-            r
-        } else {
-            Vec3::X
-        }
-    });
+    let listener_right = listener_right(view_opt.as_deref().map(|v| v.rotation));
     let venue = acoustics_opt
         .as_deref()
         .map_or_else(|| AcousticVenueKind::at_player(sim), |st| st.active_venue);
@@ -1204,30 +1184,29 @@ pub fn sync_locomotion_step_foley(
             .then_with(|| a.0.tick.cmp(&b.0.tick))
     });
 
-    let mut npc_audio_used = 0usize;
-    let mut forwarded = 0usize;
-    for (ev, sp) in ranked {
-        // Forward nearby steps into the 1-frame VFX handoff so both sole ripples and dust pools
-        // observe every step without racing against audio.
-        if forwarded < MAX_STEP_VFX_EVENTS_PER_FRAME
-            && let Some(ref mut vfx_frame) = vfx_frame_opt
-        {
-            vfx_frame.events.push(ev);
-            forwarded += 1;
+    // The visual handoff precedes the voice cap. A quieter crowd
+    // must still leave all its footprints.
+    if let Some(mut frame) = vfx_frame_opt {
+        let count = ranked.len().min(MAX_STEP_VFX_EVENTS_PER_FRAME);
+        frame
+            .events
+            .extend(ranked[..count].iter().map(|(ev, _)| *ev));
+        if count != 0 {
+            frame.frame_seq = frame.frame_seq.saturating_add(1);
+            frame.total_forwarded = frame.total_forwarded.saturating_add(count as u64);
         }
-
-        if !sp.is_hero {
-            if npc_audio_used >= MAX_NPC_FOOTSTEP_VOICES_PER_TICK {
-                continue;
-            }
-            npc_audio_used += 1;
-        }
-
+    }
+    let heroes = ranked.partition_point(|(_, sp)| sp.is_hero);
+    ranked.truncate(heroes + MAX_NPC_FOOTSTEP_VOICES_PER_TICK);
+    use crate::audio_synth::balance;
+    for (&(ev, sp), scale) in balance::blend(&ranked, |(ev, sp)| {
+        balance::step(ev.tick, ev, is_rain_wet, sp.gain)
+    }) {
         if let Some(ref mut st) = acoustics_opt {
             let frame = AcousticDspFrame {
                 tick: ev.tick,
                 source_id: u16::from(ev.foot.idx() as u8),
-                kind: acoustic_kind_to_u8(SimAcousticEventKind::FlankerFootstep),
+                kind: SimAcousticEventKind::FlankerFootstep as u8,
                 azimuth_rad: sp.azimuth_rad,
                 elevation_rad: 0.0,
                 distance_m: sp.distance_m.max(0.25),
@@ -1258,7 +1237,7 @@ pub fn sync_locomotion_step_foley(
         }
 
         if let Some(bank) = live_audio_opt.as_deref() {
-            bank.spawn_locomotion_step(&mut commands, ev, sp.pan, sp.gain, is_rain_wet);
+            bank.spawn_locomotion_step(&mut commands, ev, sp.pan, sp.gain * scale, is_rain_wet);
         }
 
         if let Some(ref mut cap) = cap_opt {
@@ -1271,13 +1250,6 @@ pub fn sync_locomotion_step_foley(
                 sim.player.is_indoors,
             );
         }
-    }
-
-    if forwarded > 0
-        && let Some(ref mut vfx_frame) = vfx_frame_opt
-    {
-        vfx_frame.frame_seq = vfx_frame.frame_seq.saturating_add(1);
-        vfx_frame.total_forwarded = vfx_frame.total_forwarded.saturating_add(forwarded as u64);
     }
 }
 
@@ -1317,14 +1289,7 @@ pub fn sync_battle_cue_foley(
         sim.player.elevation_mm as f32 * 0.001,
         sim.player.z_mm as f32 * 0.001,
     );
-    let listener_right = view_opt.as_deref().map_or(Vec3::X, |v| {
-        let r = v.rotation * Vec3::X;
-        if r.length_squared() > 0.01 {
-            r
-        } else {
-            Vec3::X
-        }
-    });
+    let listener_right = listener_right(view_opt.as_deref().map(|v| v.rotation));
     let venue = acoustics_opt
         .as_deref()
         .map_or_else(|| AcousticVenueKind::at_player(sim), |st| st.active_venue);
@@ -1364,13 +1329,12 @@ pub fn sync_battle_cue_foley(
             .then_with(|| a.0.seq.cmp(&b.0.seq))
     });
 
-    let mut voices_used = 0usize;
-    for (ev, sp, clip, _) in ranked {
-        if voices_used >= MAX_SIMULTANEOUS_BATTLE_FOLEY_VOICES {
-            break;
-        }
-        voices_used += 1;
-
+    use crate::audio_synth::balance;
+    ranked.truncate(MAX_SIMULTANEOUS_BATTLE_FOLEY_VOICES);
+    let voices_used = ranked.len();
+    for (&(ev, sp, clip, _), scale) in balance::blend(&ranked, |(ev, sp, clip, _)| {
+        balance::combat(u64::from(ev.tick), *clip, sp.gain)
+    }) {
         if let Some(ref mut st) = acoustics_opt {
             let acoustic_kind = match ev.kind {
                 BattleCueKind::ParryDeflect => SimAcousticEventKind::BladeBindRing,
@@ -1383,7 +1347,7 @@ pub fn sync_battle_cue_foley(
             let frame = AcousticDspFrame {
                 tick: u64::from(ev.tick),
                 source_id: (ev.actor_id & 0xFFFF) as u16,
-                kind: acoustic_kind_to_u8(acoustic_kind),
+                kind: acoustic_kind as u8,
                 azimuth_rad: sp.azimuth_rad,
                 elevation_rad: 0.0,
                 distance_m: sp.distance_m.max(0.25),
@@ -1418,7 +1382,7 @@ pub fn sync_battle_cue_foley(
                 clip,
                 u64::from(ev.tick),
                 sp.pan,
-                sp.gain,
+                sp.gain * scale,
                 sp.intensity_01,
             );
         }
@@ -1450,6 +1414,7 @@ impl Plugin for Acoustics3dPlugin {
         app.init_resource::<Acoustics3dState>()
             .init_resource::<LocomotionStepVfxFrame>()
             .init_resource::<BattleCueAudioCursor>()
+            .init_resource::<crate::sku_anim_sfx::LiveSkuAudioCursor>()
             .add_systems(
                 Update,
                 (
@@ -1458,6 +1423,7 @@ impl Plugin for Acoustics3dPlugin {
                         .before(crate::vfx::tick_vfx_and_pools)
                         .before(crate::particles::tick_particle_pool),
                     sync_battle_cue_foley,
+                    crate::audio_synth::sync_market_foley,
                 )
                     .chain()
                     .in_set(ClientUpdatePhase::ParallelVisualReaders),
@@ -1583,30 +1549,43 @@ mod tests {
 
     #[test]
     fn acoustic_combat_events_render_stereo_zero_clip() {
-        let ev = SimAcousticCombatEvent {
-            tick: 12,
-            source_id: 1,
-            kind: SimAcousticEventKind::BladeBindRing,
-            pos_mm: [1_800, 1_200, 500],
-            distance_mm: 2_400,
-            wall_hits: 1,
-            distance_atten_cb: 30,
-            wall_occlusion_cb: 60,
-            total_atten_cb: 90,
-            linear_gain_bps: 7_500,
-            direct_lpf_hz: 6_400,
-            pan_bps: 5_500,
-            material_id: 4,
-            listener_indoors: true,
-            intensity_bps: 9_000,
-        };
+        let ev = crate::audio_synth::contact::bind(12);
         let mut l = vec![0.0_f32; 24_000];
         let mut r = vec![0.0_f32; 24_000];
         mix_acoustic_combat_events_48khz(&[(1, ev)], &mut l, &mut r);
+        let mut next = ev;
+        next.tick += 1;
+        next.source_id += 1;
+        next.pos_mm[0] += 90;
+        let mut held_l = vec![0.; l.len()];
+        let mut held_r = vec![0.; r.len()];
+        mix_acoustic_combat_events_48khz(&[(1, ev), (2, next)], &mut held_l, &mut held_r);
+        assert!(
+            l == held_l && r == held_r,
+            "holding a bind replayed its attack"
+        );
+        next.tick += 1;
+        held_l.fill(0.);
+        held_r.fill(0.);
+        mix_acoustic_combat_events_48khz(&[(1, ev), (3, next)], &mut held_l, &mut held_r);
+        assert_eq!(&l[..2400], &held_l[..2400]);
+        assert!(l != held_l && r != held_r);
         let stats = jianghu_capture::normalize_broadcast_2pass_neg9_dbfs(&mut l, &mut r);
         assert_eq!(stats.clipped_samples, 0);
         assert!(stats.raw_peak_linear > 0.02);
         assert!(stats.normalized_peak_dbfs <= jianghu_capture::BROADCAST_TARGET_PEAK_DBFS + 0.05);
+    }
+
+    #[test]
+    fn listener_follows_the_resolved_camera_on_the_ground_plane() {
+        let quarter = std::f32::consts::FRAC_PI_2;
+        assert_eq!(listener_right(None), Vec3::X);
+        assert_eq!(
+            listener_right(Some(Quat::from_rotation_z(quarter))),
+            Vec3::X
+        );
+        let turned = Quat::from_rotation_y(quarter) * Quat::from_rotation_z(0.2);
+        assert!((listener_right(Some(turned)) + Vec3::Z).length() < 1e-5);
     }
 
     #[test]
@@ -1711,8 +1690,7 @@ mod tests {
         );
 
         let mut audio_sources = Assets::<AudioSource>::default();
-        let mut bank = crate::audio_synth::LiveAudioBank::build(&mut audio_sources);
-        bank.ensure_all_loaded(&mut audio_sources);
+        let bank = crate::audio_synth::LiveAudioBank::ready_for_test(&mut audio_sources);
 
         let scratch_dir =
             std::env::temp_dir().join(format!("jianghu-w15-foley-vfx-e2e-{}", std::process::id()));
@@ -1934,8 +1912,7 @@ mod tests {
         let sim_hash_before = sim.state_hash();
 
         let mut audio_sources = Assets::<AudioSource>::default();
-        let mut bank = crate::audio_synth::LiveAudioBank::build(&mut audio_sources);
-        bank.ensure_all_loaded(&mut audio_sources);
+        let bank = crate::audio_synth::LiveAudioBank::ready_for_test(&mut audio_sources);
 
         let scratch_dir = std::env::temp_dir().join(format!(
             "jianghu-w16-battle-foley-e2e-{}",

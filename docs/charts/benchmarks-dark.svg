@@ -63,10 +63,10 @@
   <text x="928" y="241" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#e6edf3">3.14 ms save · 0.49 ms verify</text>
   <line x1="506" y1="254" x2="928" y2="254" stroke="#21262d" stroke-width="1"/>
   <circle cx="512" cy="271" r="3.5" fill="#a371f7"/>
-  <text x="524" y="275" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">Overland, River &amp; Housing</text>
-  <text x="928" y="275" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#e6edf3">Horse, skiff · 8 segmented 2F homes</text>
+  <text x="524" y="275" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">Overland, River &amp; Cast</text>
+  <text x="928" y="275" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#e6edf3">Song courser, skiff · sculpted cast</text>
   <line x1="506" y1="288" x2="928" y2="288" stroke="#21262d" stroke-width="1"/>
   <circle cx="512" cy="305" r="3.5" fill="#d29922"/>
   <text x="524" y="309" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">Automated Rust Test Suite</text>
-  <text x="928" y="309" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#e6edf3">1,561 tests · 8 crates · 0 warn</text>
+  <text x="928" y="309" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#e6edf3">1,643 tests · 8 crates · 0 warn</text>
 </svg>

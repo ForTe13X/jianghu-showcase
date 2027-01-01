@@ -1671,7 +1671,7 @@ pub const WAVE1_METRIC_SCALE_SPECS: [MetricScaleSpec; 86] = [
     },
     MetricScaleSpec {
         asset: "M89_SongGuqinZitherTable",
-        rendered_m: 0.910,
+        rendered_m: 0.860,
         real_target_m: 0.88,
         min_ratio: 0.80,
         max_ratio: 1.25,

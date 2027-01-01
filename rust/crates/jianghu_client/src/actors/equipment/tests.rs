@@ -219,6 +219,64 @@ fn pending_original_cannot_attach_after_a_faster_forged_scene() {
 }
 
 #[test]
+fn two_opponents_can_exchange_weapons_and_leave_without_borrowing_the_hero_trail() {
+    use crate::actors::opponents::Armory;
+    use bevy::ecs::system::{RunSystemOnce, SystemState};
+    let mut app = fixture();
+    let _assets = ["shuangbi", "shuangbi_offhand", "qiang"]
+        .map(|name| load(&mut app, &format!("models/rbd_vat/weapons/{name}.glb")));
+    let mut wrists = |x: f32| {
+        [-0.3_f32, 0.3].map(|offset| {
+            app.world_mut()
+                .spawn((Transform::from_xyz(x + offset, 1., 2.), Visibility::Visible))
+                .id()
+        })
+    };
+    let a = wrists(-1.);
+    let b = wrists(2.);
+    let display = |app: &mut App, hands, assignment| {
+        app.world_mut()
+            .run_system_once(move |mut rack: Armory| rack.display(hands, assignment))
+            .unwrap();
+        app.update();
+        app.update();
+    };
+    let read = |app: &mut App, who| {
+        let mut state = SystemState::<DrawnBlade>::new(app.world_mut());
+        state
+            .get(app.world())
+            .unwrap()
+            .opponent(app.world().resource::<Assets<Mesh>>(), who)
+    };
+    display(&mut app, a, Some((6, WeaponClass::Shuangbi)));
+    display(&mut app, b, Some((3, WeaponClass::Qiang)));
+    let twins = read(&mut app, 6).unwrap();
+    assert!(twins.mate.is_some());
+    let lance = read(&mut app, 3).unwrap();
+    assert_eq!(lance.class, WeaponClass::Qiang);
+    assert!((lance.grip.translation().distance(lance.tip) - 2.05).abs() < 0.0001);
+    display(&mut app, a, Some((6, WeaponClass::Shuangbi)));
+    assert_eq!(read(&mut app, 6).unwrap().generation, twins.generation);
+    // Replace the same owner's pair with a single shaft. No left socket survives.
+    display(&mut app, a, Some((6, WeaponClass::Qiang)));
+    assert!(
+        app.world()
+            .get::<Children>(a[0])
+            .is_none_or(|c| c.is_empty())
+    );
+    assert!(app.world().get_entity(twins.generation).is_err());
+    assert_eq!(read(&mut app, 6).unwrap().class, WeaponClass::Qiang);
+    assert_eq!(read(&mut app, 3).unwrap().generation, lance.generation);
+    *app.world_mut().get_mut::<Visibility>(b[1]).unwrap() = Visibility::Hidden;
+    app.update();
+    assert!(read(&mut app, 3).is_none());
+    display(&mut app, a, None);
+    display(&mut app, b, None);
+    assert!(read(&mut app, 6).is_none());
+    assert!(ribbon(&mut app).is_none());
+}
+
+#[test]
 fn a_rebound_socket_does_not_restore_another_owners_grip() {
     let mut app = fixture();
     let normal = load(&mut app, "models/weapon_jian.glb");
@@ -299,6 +357,78 @@ fn sheathing_ambiguous_ownership_and_teleports_break_the_stroke() {
         .player
         .action_ticks = 0;
     assert!(slide(&mut app, 0.05).is_none());
+}
+
+#[test]
+fn only_the_visible_blade_closes_the_players_fingers() {
+    use super::super::{HeroBoneJoint, sleeves};
+    // With no clip or reach writer a held pose must still release
+    // cleanly when the weapon is sheathed or the counter takes over.
+    let mut app = App::new();
+    let anim = Quat::from_rotation_x(0.37);
+    let rest = Quat::from_rotation_y(0.16);
+    let joints: [Entity; 27] =
+        std::array::from_fn(|_| app.world_mut().spawn(Transform::from_rotation(anim)).id());
+    for (id, name) in [(16, "thumb_l"), (26, "thumb_r")] {
+        app.world_mut()
+            .entity_mut(joints[id])
+            .insert(HeroBoneJoint::new(name, Vec3::ZERO, rest));
+    }
+    let body = app
+        .world_mut()
+        .spawn((
+            sleeves::Fingers::from_skin(&joints),
+            MorphWeights::new(vec![0.; 13], None).unwrap(),
+        ))
+        .id();
+    app.world_mut()
+        .entity_mut(joints[24])
+        .insert(grip::Hand::default());
+    let mut blade = HeroWeaponVisual::new(WeaponClass::Jian, false).on_hand(true);
+    blade.original = Some((default(), Transform::IDENTITY));
+    let slot = app
+        .world_mut()
+        .spawn((blade, Visibility::Visible, ChildOf(joints[24])))
+        .id();
+    app.add_systems(Update, (sleeves::restore, sleeves::fit).chain());
+    let rotation =
+        |app: &App, id: usize| app.world().get::<Transform>(joints[id]).unwrap().rotation;
+    for class in WeaponClass::ALL {
+        app.world_mut()
+            .get_mut::<HeroWeaponVisual>(slot)
+            .unwrap()
+            .class = class;
+        app.update();
+        app.update();
+        let shape = app.world().get::<MorphWeights>(body).unwrap().weights();
+        for (finger, left) in [(15, true), (25, false)] {
+            if let Some((turn, wrap)) = grip::grasp(class, left) {
+                assert_eq!(rotation(&app, finger), turn);
+                assert_eq!(rotation(&app, finger + 1), rest);
+                assert_eq!(shape[if left { 11 } else { 12 }], wrap);
+            } else {
+                assert_eq!(rotation(&app, finger), anim);
+                assert_eq!(rotation(&app, finger + 1), anim);
+            }
+        }
+        assert_eq!(rotation(&app, 24), anim);
+    }
+    app.world_mut()
+        .get_mut::<MorphWeights>(body)
+        .unwrap()
+        .weights_mut()[10] = 1.;
+    app.update();
+    assert_eq!(rotation(&app, 25), anim);
+    app.world_mut()
+        .get_mut::<MorphWeights>(body)
+        .unwrap()
+        .weights_mut()[10] = 0.;
+    app.update();
+    assert_eq!(rotation(&app, 26), rest);
+    *app.world_mut().get_mut::<Visibility>(slot).unwrap() = Visibility::Hidden;
+    app.update();
+    assert_eq!(rotation(&app, 25), anim);
+    assert_eq!(rotation(&app, 26), anim);
 }
 
 #[test]

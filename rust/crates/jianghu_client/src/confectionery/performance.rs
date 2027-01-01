@@ -815,124 +815,36 @@ impl Performer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{
-        fs::File,
-        io::{Read, Seek, SeekFrom},
-        path::Path,
-    };
+    use crate::actors::rig_test::Rig;
 
     // A re-export may preserve bone names while moving the fingertip.
     // Only touch the two headers, weights, bind matrices and named points.
     fn audit(mesh: &str, pads: &[(usize, &str, Vec3)]) -> Vec<Vec3> {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../assets/models/m38_chars")
-            .join(format!("{mesh}_fit.glb"));
-        let mut source = File::open(path.with_file_name(format!("{mesh}.glb"))).unwrap();
-        let mut file = File::open(path).unwrap();
-        let mut head = [0u8; 20];
-        file.read_exact(&mut head).unwrap();
-        assert_eq!(&head[..4], b"glTF");
-        let size = u32::from_le_bytes(head[12..16].try_into().unwrap()) as usize;
-        assert!(size < 2_000_000);
-        let mut payload = vec![0u8; size];
-        file.read_exact(&mut payload).unwrap();
-        let g: serde_json::Value = serde_json::from_slice(&payload).unwrap();
-        assert_eq!(g["buffers"][1]["uri"], format!("{mesh}.glb"));
-        assert_eq!(
-            g["buffers"][1]["byteLength"],
-            source.metadata().unwrap().len()
-        );
+        let rig = Rig::open(mesh);
+        let g = &rig.doc;
         assert_eq!(g["meshes"][0]["extras"]["targetNames"][10], "CounterGrip");
         let body = &g["meshes"][0]["primitives"][0]["attributes"];
         let grip = &g["meshes"][0]["primitives"][0]["targets"][10];
         let skin = &g["skins"][0];
-        let mut sample = |a: &serde_json::Value, index: usize, elem: usize, component: u32| {
-            let acc = &g["accessors"][a.as_u64().unwrap() as usize];
-            assert_eq!(acc["componentType"], component);
-            assert!(acc["count"].as_u64().unwrap() > index as u64);
-            let mut view = acc["bufferView"]
-                .as_u64()
-                .map(|id| &g["bufferViews"][id as usize]);
-            let stride = view
-                .and_then(|v| v["byteStride"].as_u64())
-                .unwrap_or(elem as u64);
-            let mut off = acc["byteOffset"].as_u64().unwrap_or(0) + stride * index as u64;
-            // The fitted wrist overlays a small subset of the original skin.
-            // Resolve it here too, so a change to a pad cannot go undetected.
-            if let Some(count) = acc["sparse"]["count"].as_u64() {
-                let s = &acc["sparse"];
-                let ids = &s["indices"];
-                let v = &g["bufferViews"][ids["bufferView"].as_u64().unwrap() as usize];
-                assert_eq!(ids["componentType"], 5123);
-                assert_eq!(v["buffer"], 0);
-                assert!(count <= 65535);
-                let start = size as u64
-                    + 28
-                    + v["byteOffset"].as_u64().unwrap_or(0)
-                    + ids["byteOffset"].as_u64().unwrap_or(0);
-                file.seek(SeekFrom::Start(start)).unwrap();
-                let mut keys = vec![0; 2 * count as usize];
-                file.read_exact(&mut keys).unwrap();
-                if let Some(row) = keys
-                    .chunks_exact(2)
-                    .position(|key| usize::from(u16::from_le_bytes([key[0], key[1]])) == index)
-                {
-                    let values = &s["values"];
-                    view = Some(&g["bufferViews"][values["bufferView"].as_u64().unwrap() as usize]);
-                    off = values["byteOffset"].as_u64().unwrap_or(0) + (row * elem) as u64;
-                }
-            }
-            let mut out = [0u8; 64];
-            let Some(view) = view else {
-                // A purely sparse morph has a zero base. Only rows not
-                // found in its index table can take this branch.
-                assert!(
-                    acc["bufferView"].is_null()
-                        && acc["sparse"]["count"].as_u64().is_some_and(|n| n > 0)
-                );
-                assert!(acc["byteOffset"].is_null());
-                return out;
-            };
-            off += view["byteOffset"].as_u64().unwrap_or(0);
-            let (data, start) = match view["buffer"].as_u64() {
-                Some(0) => (&mut file, size as u64 + 28),
-                Some(1) => (&mut source, 0),
-                _ => panic!("unknown buffer"),
-            };
-            data.seek(SeekFrom::Start(start + off)).unwrap();
-            data.read_exact(&mut out[..elem]).unwrap();
-            out
-        };
-        let floats = |a: [u8; 64]| -> [f32; 16] {
-            std::array::from_fn(|i| f32::from_le_bytes(a[4 * i..4 * i + 4].try_into().unwrap()))
-        };
         let mut offsets = Vec::new();
         for &(id, name, point) in pads {
-            let p = floats(sample(&body["POSITION"], id, 12, 5126));
-            let bone = usize::from(sample(&body["JOINTS_0"], id, 4, 5121)[0]);
-            let weight = floats(sample(&body["WEIGHTS_0"], id, 16, 5126));
+            let vertex = Vec3::from_array(rig.floats(&body["POSITION"], id));
+            let bone = rig.joint(&body["JOINTS_0"], id);
+            let weight: [f32; 4] = rig.floats(&body["WEIGHTS_0"], id);
             let n = skin["joints"][bone].as_u64().unwrap() as usize;
             assert_eq!(g["nodes"][n]["name"], name);
             let local: [f32; 3] =
                 serde_json::from_value(g["nodes"][n]["translation"].clone()).unwrap();
             offsets.push(Vec3::from(local));
-            assert_eq!(weight[..4], [1., 0., 0., 0.]);
-            let m = Mat4::from_cols_array(&floats(sample(
-                &skin["inverseBindMatrices"],
-                bone,
-                64,
-                5126,
-            )));
-            let vertex: [f32; 3] = p[..3].try_into().unwrap();
-            let delta = floats(sample(&grip["POSITION"], id, 12, 5126));
+            assert_eq!(weight, [1., 0., 0., 0.]);
+            let m = Mat4::from_cols_array(&rig.floats(&skin["inverseBindMatrices"], bone));
+            let delta = Vec3::from_array(rig.floats(&grip["POSITION"], id));
             // The index closes on the refill. The lip and buyer pins
             // remain fixed under the same flexion target.
             if id != 2192 {
-                assert!(delta[..3].iter().all(|v| v.abs() < 1e-6));
+                assert!(delta.to_array().iter().all(|v| v.abs() < 1e-6));
             }
-            let observed = m.transform_point3(
-                Vec3::from(vertex) + Vec3::from_array([delta[0], delta[1], delta[2]]),
-            );
+            let observed = m.transform_point3(vertex + delta);
             assert!(
                 observed.distance(point) < 0.00005,
                 "{id} {name} {observed:?}"

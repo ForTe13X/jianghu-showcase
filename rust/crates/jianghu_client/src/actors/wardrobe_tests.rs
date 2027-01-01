@@ -153,6 +153,11 @@ fn a_fitted_coat_keeps_its_cloth_shader_and_recovers_the_current_source() {
 fn named_uniforms_reach_the_fitted_actor_in_the_same_frame() {
     let (mut app, root, mesh, source) = fixture();
     let coat = part(&mut app, root, "OuterGarment", &mesh, &source);
+    let preview = app
+        .world_mut()
+        .spawn(crate::character_ui::preview::Turntable::default())
+        .id();
+    let portrait = part(&mut app, preview, "OuterGarment", &mesh, &source);
     let cuff = part(&mut app, root, "Cuff_R", &mesh, &source);
     let face = part(&mut app, root, "BodyMesh", &mesh, &source);
     for id in [
@@ -166,6 +171,12 @@ fn named_uniforms_reach_the_fitted_actor_in_the_same_frame() {
         let world = app.world();
         let actors = world.resource::<ActorMaterials>();
         let active = world.get::<MeshMaterial3d<skin::Skin>>(coat).unwrap();
+        assert!(world.get::<yoke::FittedCoat>(coat).is_some());
+        assert!(world.get::<yoke::FittedCoat>(portrait).is_none());
+        assert_eq!(
+            world.get::<skin::Source>(portrait).unwrap().id(),
+            actors.hero_coat_mat.id()
+        );
         let surface = &world
             .resource::<Assets<skin::Skin>>()
             .get(active.id())
@@ -332,6 +343,11 @@ fn a_late_cuff_reuses_one_untinted_copy_and_releases_the_shared_dye() {
 fn static_mantle_only_yields_to_a_visible_player_cloth_and_recovers_visibility() {
     let (mut app, root, mesh, source) = fixture();
     let mantle = part(&mut app, root, "SongRiverMantle", &mesh, &source);
+    let preview = app
+        .world_mut()
+        .spawn(crate::character_ui::preview::Turntable::default())
+        .id();
+    let still = part(&mut app, preview, "SongRiverMantle", &mesh, &source);
     app.world_mut()
         .resource_mut::<SimRes>()
         .0
@@ -362,6 +378,10 @@ fn static_mantle_only_yields_to_a_visible_player_cloth_and_recovers_visibility()
     assert_eq!(
         *app.world().get::<Visibility>(mantle).unwrap(),
         Visibility::Hidden
+    );
+    assert_eq!(
+        *app.world().get::<Visibility>(still).unwrap(),
+        Visibility::Inherited
     );
     *app.world_mut().get_mut::<Visibility>(flowing).unwrap() = Visibility::Hidden;
     app.update();

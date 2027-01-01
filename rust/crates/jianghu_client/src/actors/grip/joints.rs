@@ -12,9 +12,9 @@ pub(super) struct Wrist {
     pub(super) outer: f32,
     pub(super) hand: Quat,
     fingers: Quat,
-    pole: Vec3,
-    side: f32,
-    limit: Option<f32>,
+    pub(super) pole: Vec3,
+    pub(super) side: f32,
+    pub(super) limit: Option<f32>,
 }
 
 #[derive(Clone, Copy)]
@@ -53,6 +53,40 @@ impl Bend {
 }
 
 impl Arm {
+    /// In the same metric saddle frame as the glTF. The two short lengths
+    /// of rolled leather sit across all four fingers, just inside the thumb.
+    pub(in crate::actors) fn rein(self, chest: Transform, left: bool) -> Option<Rotations> {
+        let [shoulder, elbow, wrist, _] = self.joints;
+        let a = elbow.translation.distance(shoulder.translation);
+        let b = wrist.translation.distance(elbow.translation);
+        if a < 0.01 || b < 0.01 {
+            return None;
+        }
+        let sign = if left { 1. } else { -1. };
+        let palm = Palm::rein(left);
+        let center = Vec3::new(0.291, 1.718, -sign * 0.100) * super::super::courser::SCALE;
+        // The thumb points up and slightly inwards. Align the handle
+        // before using the component along the fingers to set the roll.
+        let axis = Vec3::new(0.05, 0.77, sign * 0.64).normalize();
+        let basis = |x: Vec3, y: Vec3| frame(x, y.reject_from_normalized(x).normalize());
+        let toward = Vec3::new(0.866, -0.23, sign * 0.446);
+        let inverse = chest.rotation.inverse();
+        let hand =
+            (inverse * basis(axis, toward) * basis(palm.axis, Vec3::Y).inverse()).normalize();
+        let goal = Wrist {
+            span: inverse * (center - chest.translation)
+                - hand * palm.center
+                - shoulder.translation,
+            outer: 0.99 * (a + b),
+            hand,
+            fingers: super::super::fitted::Model::Xingzhe.turn(left, palm.flex),
+            pole: inverse * Vec3::new(0.056, -0.252, -sign * 0.045),
+            side: sign,
+            limit: None,
+        };
+        self.bend(goal, Vec3::ZERO)
+    }
+
     fn segments(self, goal: Wrist, shift: Vec3) -> Option<Bend> {
         let [shoulder, elbow, wrist, _] = self.joints;
         let a = elbow.translation.distance(shoulder.translation);

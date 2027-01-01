@@ -36,7 +36,7 @@ use jianghu_sim::combat_style::{
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use super::super::combat_pose::weapon_grip_spec;
-use super::super::grip;
+use super::super::grip::{self, support_station};
 use super::{BATTLE_MOTION_DT, BattleKinematicsFrame, MAX_FOOT_YAW_TWIST_RAD};
 use crate::loco_sota::{
     LocoBoneId, RigSkeletonSpec, WorldSkeletonPose, basis_from_y_and_z_hint, solve_living_leg_ik,
@@ -56,6 +56,16 @@ pub const STANDING_FULLBODY_STRIKE_SPEED_MPS: f32 = 1.25;
 /// and combatant stands still (`speed < 0.55 m/s`), eliminating upright civilian attention snaps!
 pub const COMBAT_READY_GUARD_HOLD_S: f32 = 1.65;
 
+/// Post-evade momentum deceleration grace window (`s`) during which residual coast velocity after
+/// `EvadeForward/Left/Right/Backward` seamlessly enters grounded Martial Ready-Guard instead of
+/// flashing feet-together civilian idle (strictly yields whenever the player inputs movement!).
+pub const POST_EVADE_GUARD_SETTLE_S: f32 = 0.28;
+
+/// Minimum horizontal ground speed (`m/s`) at which `BattleMotionGraph` takes ownership of the
+/// Hero's weapon-drawn running arms with stride-cadence bob & counter-sway (`W21-3`), preventing
+/// downstream `grip::Reach` from freezing the weapon arm into a static diagonal stick!
+pub const ARMED_RUN_MIN_SPEED_MPS: f32 = 1.45;
+
 /// Active weapon socket metadata used by the cutting-edge wrist solver and two-handed grip IK.
 #[derive(Clone, Copy, Debug)]
 pub struct WeaponSocketConfig {
@@ -73,7 +83,7 @@ pub struct WeaponSocketConfig {
     /// True when the weapon uses a two-handed grip (`Dadao`, `Qiang`, `Tiegon`).
     pub two_handed: bool,
     /// Signed offset along weapon `+Y` from primary right-hand grip station to left-hand support
-    /// station (`-0.16 m` pommel for `Dadao`, `+0.48 m` forward shaft for `Qiang`/`Tiegon`).
+    /// station (`-0.16 m` pommel for `Dadao`, `+0.50 m` for `Qiang`, `+0.48 m` for `Tiegon`).
     pub support_offset_along_blade_m: f32,
     /// Right-palm grasp center in `R_Hand` local space (meters).
     pub main_palm_center_local: Vec3,
@@ -148,17 +158,12 @@ impl WeaponSocketConfig {
         let left_axis = (offhand_socket.rotation * Vec3::Y).normalize_or(Vec3::Y);
         let main_palm_center = main_socket.translation - main_axis * spec.primary_grip_back_m;
         let left_palm_center = offhand_socket.translation - left_axis * spec.primary_grip_back_m;
-        // Exact signed station delta from right hand to left hand along weapon `+Y`:
-        // - Dadao: primary = -0.090 m, support = -0.250 m -> delta = -0.160 m (pommel grip behind R_Hand!)
-        // - Qiang: primary =  0.000 m, support = +0.580 m -> clamped to comfortable +0.46 m forward shaft!
-        // - Tiegon: primary = 0.000 m, support = +0.560 m -> clamped to comfortable +0.44 m forward shaft!
-        let support_delta = match family {
-            WeaponFamily::Dadao => {
-                (spec.secondary_along_blade_m + spec.primary_grip_back_m).clamp(-0.20, -0.14)
-            }
-            WeaponFamily::Qiang => spec.secondary_along_blade_m.clamp(0.40, 0.48),
-            WeaponFamily::Tiegon => spec.secondary_along_blade_m.clamp(0.38, 0.46),
-            _ => 0.0,
+        // The support station is measured from the guard. Use the same
+        // point for the shared reach budget and the actual left wrist.
+        let support_delta = if spec.two_handed {
+            support_station(wc) + spec.primary_grip_back_m
+        } else {
+            0.
         };
         let double_edged = matches!(
             family,
@@ -218,6 +223,14 @@ pub const fn pack_macro_transition_key(state: &CombatStyleState, ready_guard: bo
         return 0x0800 | w;
     }
     w
+}
+
+/// Distinct macro transition key for cadence-coupled weapon-drawn running carriage (`W21-3`)
+/// so `InertializerC1` blends smoothly across `ReadyGuard <-> ArmedRun <-> Strike/Evade`.
+#[inline]
+#[must_use]
+pub const fn pack_armed_run_transition_key(weapon: WeaponFamily) -> u32 {
+    0x0400 | (weapon as u32)
 }
 
 /// Smoothstep (`C¹`) on `[0, 1]`.
@@ -336,6 +349,8 @@ pub struct KineticWhipChannels {
     pub lead_foot_advance_01: f32,
     /// Normalized whip intensity (`0..1`) peaking in mid-`ActiveStrike` (for blade edge velocity).
     pub active_whip_intensity: f32,
+    /// Follow the sampled (possibly frozen) strike clock all the way into guard.
+    recover: f32,
 }
 
 /// Evaluates the staggered `C¹`-continuous proximal-to-distal whip channels at continuous time `t_cur`.
@@ -482,6 +497,7 @@ pub fn eval_kinetic_whip_channels(
         lead_foot_lift_m,
         lead_foot_advance_01,
         active_whip_intensity,
+        recover: s3((t - t_hold_end) / t_rec),
     }
 }
 
@@ -556,8 +572,8 @@ pub fn eval_martial_ready_guard(weapon: WeaponFamily, breath_time_s: f32) -> Bat
                 Vec3::new(-0.76, -0.58, -0.28).normalize(),
                 Vec3::new(0.68, -0.66, -0.30).normalize(),
                 [0.90, 0.92],
-                Vec3::new(0.05, 0.14, -0.04),
-                Vec3::new(0.06, -0.14, 0.05),
+                Vec3::new(0.05, -0.64 - 0.09, -0.04),
+                Vec3::new(0.06, -0.64 + 0.11, 0.05),
             )
         }
         WeaponFamily::Shuangbi => {
@@ -639,6 +655,11 @@ pub fn eval_martial_ready_guard(weapon: WeaponFamily, breath_time_s: f32) -> Bat
         }
     };
 
+    let [chest_euler, neck_euler, head_euler] = super::forward_gaze(
+        Vec3::new(fwd_pitch + 0.022 * breath, chest_yaw, -0.05),
+        Vec3::new(-fwd_pitch * 0.38, -chest_yaw * 0.45, 0.02),
+        Vec3::new(-fwd_pitch * 0.52, -chest_yaw * 0.52, 0.03),
+    );
     BattleKinematicsFrame {
         pelvis_offset_char: Vec3::new(0.012 * sway, -crouch_m, 0.02),
         pelvis_euler: Vec3::new(fwd_pitch * 0.35, pelvis_yaw + 0.02 * sway, -0.03),
@@ -647,9 +668,9 @@ pub fn eval_martial_ready_guard(weapon: WeaponFamily, breath_time_s: f32) -> Bat
             pelvis_yaw * 0.55 + chest_yaw * 0.45,
             -0.04,
         ),
-        chest_euler: Vec3::new(fwd_pitch + 0.022 * breath, chest_yaw, -0.05),
-        neck_euler: Vec3::new(-fwd_pitch * 0.38, -chest_yaw * 0.45, 0.02),
-        head_euler: Vec3::new(-fwd_pitch * 0.52, -chest_yaw * 0.52, 0.03),
+        chest_euler,
+        neck_euler,
+        head_euler,
         l_clavicle_euler: l_clav,
         r_clavicle_euler: r_clav,
         r_hand_char: r_hand,
@@ -691,6 +712,15 @@ pub fn eval_w20_strike_kinematics(
     state: &CombatStyleState,
     vib_phase: f32,
     t_cur_override: Option<f32>,
+) -> BattleKinematicsFrame {
+    strike_at(state, vib_phase, t_cur_override, 0.)
+}
+
+pub(super) fn strike_at(
+    state: &CombatStyleState,
+    vib_phase: f32,
+    t_cur_override: Option<f32>,
+    breath_time_s: f32,
 ) -> BattleKinematicsFrame {
     let style = combat_style_spec(state.weapon);
     let spec = style.strike(state.beat);
@@ -817,10 +847,16 @@ pub fn eval_w20_strike_kinematics(
             )
             + vib_pos;
         // Controlled lance-tip cone (`±18°` corkscrew deflect-and-pierce) keeping spear dead online!
-        let cork = (ch.wrist_u * 0.85).clamp(-1.1, 1.1);
-        let blade =
-            Vec3::new(0.22 * cork.sin() * dir_sign, 0.08 + 0.16 * cork.cos(), 0.96).normalize();
-        let tangent = Vec3::new(0.22 * cork.cos() * dir_sign, -0.16 * cork.sin(), 0.04)
+        // Keep the parry and release on the tip itself, even with a
+        // supporting shoulder that no longer swings through the shaft.
+        let cork = (ch.wrist_u * 1.22).clamp(-1.4, 1.4);
+        let blade = Vec3::new(
+            0.305 * cork.sin() * dir_sign,
+            0.08 + 0.16 * cork.cos(),
+            0.96,
+        )
+        .normalize();
+        let tangent = Vec3::new(0.305 * cork.cos() * dir_sign, -0.16 * cork.sin(), 0.)
             .normalize_or(Vec3::X * dir_sign);
         (hand, blade, tangent)
     } else if is_sword_thrust {
@@ -931,6 +967,41 @@ pub fn eval_w20_strike_kinematics(
             .normalize_or(Vec3::new(dir_sign, -0.35, 0.25).normalize());
         (hand, blade, tangent)
     };
+
+    // The left palm guides the forward shaft. A sword coil can end with
+    // the right shoulder a third of a metre in front of the left one.
+    // Turn into the line of the pole before the arm solve, keeping the
+    // hip impulse and the corkscrew of the point independent.
+    let (pelvis_yaw, spine_yaw, chest_yaw, l_clavicle_euler, r_clavicle_euler) =
+        if matches!(state.weapon, WeaponFamily::Qiang | WeaponFamily::Tiegon) {
+            let yaw = blade_dir_char.x.atan2(blade_dir_char.z);
+            let turn = (yaw - 0.89 + 0.21 * ch.chest_u).clamp(-1.27, 1.12);
+            let hip = (0.56 * pelvis_yaw + 0.44 * turn)
+                .clamp(turn - 0.68, turn + 0.68)
+                .clamp(-0.78, 0.78);
+            let spine =
+                (0.35 * hip + 0.65 * turn + 0.08 * (ch.hip_u - ch.chest_u)).clamp(-1.12, 1.06);
+            let scapula = |mut pose: Vec3| {
+                // These are absolute rotations in character space.
+                pose.y = turn + (pose.y - 0.85 * chest_yaw).clamp(-0.22, 0.22);
+                pose
+            };
+            (
+                hip,
+                spine,
+                turn,
+                scapula(l_clavicle_euler),
+                scapula(r_clavicle_euler),
+            )
+        } else {
+            (
+                pelvis_yaw,
+                spine_yaw,
+                chest_yaw,
+                l_clavicle_euler,
+                r_clavicle_euler,
+            )
+        };
 
     // Left hand choreography:
     // - `Dadao` / `Qiang` / `Tiegon`: exact two-handed handle/shaft target (locked post-R_Hand
@@ -1046,15 +1117,19 @@ pub fn eval_w20_strike_kinematics(
         )
     };
 
-    BattleKinematicsFrame {
+    let [chest_euler, neck_euler, head_euler] = super::forward_gaze(
+        Vec3::new(forward_pitch * 0.95, chest_yaw, torso_roll),
+        Vec3::new(-forward_pitch * 0.36, -chest_yaw * 0.44, -torso_roll * 0.42),
+        Vec3::new(-forward_pitch * 0.54, -chest_yaw * 0.54, -torso_roll * 0.50),
+    );
+    let cut = BattleKinematicsFrame {
         pelvis_offset_char: Vec3::new(0.036 * ch.hip_u * dir_sign, -total_crouch, ch.lunge_z)
             + vib_pos * 0.40,
         pelvis_euler: Vec3::new(forward_pitch * 0.36, pelvis_yaw, torso_roll * 0.42),
         spine_euler: Vec3::new(forward_pitch * 0.72, spine_yaw, torso_roll * 0.72),
-        chest_euler: Vec3::new(forward_pitch * 0.95, chest_yaw, torso_roll),
-        // Eyes stay locked squarely on opponent throughout heavy coil & whip!
-        neck_euler: Vec3::new(-forward_pitch * 0.36, -chest_yaw * 0.44, -torso_roll * 0.42),
-        head_euler: Vec3::new(-forward_pitch * 0.54, -chest_yaw * 0.54, -torso_roll * 0.50),
+        chest_euler,
+        neck_euler,
+        head_euler,
         l_clavicle_euler,
         r_clavicle_euler,
         r_hand_char,
@@ -1077,20 +1152,87 @@ pub fn eval_w20_strike_kinematics(
         upper_body_only: spec.upper_body_only_capable,
         static_scissor_lock: false,
         is_two_handed_grip: two_handed,
+    };
+    if ch.recover <= 0. {
+        return cut;
     }
+    let guard = eval_martial_ready_guard(state.weapon, breath_time_s);
+    recover_to_guard(cut, guard, ch.recover)
 }
 
-/// Exact socket-inverted 2-bone arm IK + cutting-edge wrist solver with `32%` upper-arm / `62%`
-/// forearm axial pronation sharing (`C1`) and 2-pass palm-center convergence!
-///
-/// Guarantees:
-/// - For armed right hand (and armed/two-handed left hand):
-///   `dot(hand_world_rot * socket_rot * Vec3::Y, blade_dir_world) > 0.99` (`0°` skew!)
-/// - Cutting edge (`hand_world_rot * socket_rot * edge_local`) aligns directly with
-///   `slash_tangent_world` projected perpendicular to `blade_dir_world`!
-/// - Returns the exact solved world `(wrist_pos, hand_world_rot)`.
+/// Blend the targets before solving the grip. Keeping the edge and the
+/// blade in a single rotating frame avoids a zero tangent when a backhand
+/// finishes on the opposite side of the guard.
+fn recover_to_guard(
+    mut cut: BattleKinematicsFrame,
+    guard: BattleKinematicsFrame,
+    w: f32,
+) -> BattleKinematicsFrame {
+    if w >= 1.0 {
+        return BattleKinematicsFrame {
+            // The downstroke may be right-foot first. Keep that stance
+            // until a real step releases its pin, including the last tick.
+            upper_body_only: cut.upper_body_only,
+            l_foot_char: cut.l_foot_char,
+            r_foot_char: cut.r_foot_char,
+            l_foot_yaw_delta: cut.l_foot_yaw_delta,
+            r_foot_yaw_delta: cut.r_foot_yaw_delta,
+            l_foot_lift_m: cut.l_foot_lift_m,
+            r_foot_lift_m: cut.r_foot_lift_m,
+            ..guard
+        };
+    }
+    let turn = |dir, edge, to, across| {
+        let a = basis_from_y_and_z_hint(dir, edge);
+        let b = basis_from_y_and_z_hint(to, across);
+        let q = a.slerp(b, w).normalize();
+        (q * Vec3::Y, q * Vec3::Z)
+    };
+    (cut.blade_dir_char, cut.slash_tangent_char) = turn(
+        cut.blade_dir_char,
+        cut.slash_tangent_char,
+        guard.blade_dir_char,
+        guard.slash_tangent_char,
+    );
+    (cut.offhand_blade_dir_char, cut.offhand_slash_tangent_char) = turn(
+        cut.offhand_blade_dir_char,
+        cut.offhand_slash_tangent_char,
+        guard.offhand_blade_dir_char,
+        guard.offhand_slash_tangent_char,
+    );
+    for (a, b) in [
+        (&mut cut.pelvis_offset_char, guard.pelvis_offset_char),
+        (&mut cut.pelvis_euler, guard.pelvis_euler),
+        (&mut cut.spine_euler, guard.spine_euler),
+        (&mut cut.chest_euler, guard.chest_euler),
+        (&mut cut.neck_euler, guard.neck_euler),
+        (&mut cut.head_euler, guard.head_euler),
+        (&mut cut.l_clavicle_euler, guard.l_clavicle_euler),
+        (&mut cut.r_clavicle_euler, guard.r_clavicle_euler),
+        (&mut cut.l_hand_char, guard.l_hand_char),
+        (&mut cut.r_hand_char, guard.r_hand_char),
+        (&mut cut.l_elbow_pole_char, guard.l_elbow_pole_char),
+        (&mut cut.r_elbow_pole_char, guard.r_elbow_pole_char),
+    ] {
+        *a = a.lerp(b, w);
+    }
+    for (curl, goal) in cut.grip_curl.iter_mut().zip(guard.grip_curl) {
+        *curl += (goal - *curl) * w;
+    }
+    cut
+}
+
+enum Edge {
+    Single,
+    Reversible,
+    // The other hand already owns the edge direction of an oval grip.
+    Shared(Quat),
+}
+
+/// Orient the weapon, then solve for its wrist offset. Preserve arm
+/// lengths and distribute axial roll across upper arm and forearm.
 #[allow(clippy::too_many_arguments)]
-pub fn solve_socket_aligned_arm_ik_2bone(
+fn solve_socket_aligned_arm_ik_2bone(
     pose: &mut WorldSkeletonPose,
     spec: &RigSkeletonSpec,
     shoulder_pos: Vec3,
@@ -1100,7 +1242,7 @@ pub fn solve_socket_aligned_arm_ik_2bone(
     elbow_pole: Vec3,
     socket_rot: Option<Quat>,
     edge_local: Vec3,
-    double_edged: bool,
+    edge: Edge,
     palm_center_local: Vec3,
     is_right: bool,
     finger_flex: f32,
@@ -1124,90 +1266,82 @@ pub fn solve_socket_aligned_arm_ik_2bone(
         .unwrap_or(Quat::IDENTITY);
 
     let y_blade = blade_dir_world.normalize_or(Vec3::Z);
-    let mut wrist_target = grip_point_target;
-    let mut hand_rot = Quat::IDENTITY;
-    let mut elbow_pos = shoulder_pos + Vec3::NEG_Y * spec.upper_arm_len;
-    let mut wrist_pos = wrist_target;
-    let mut u1 = Vec3::NEG_Y;
-    let mut u2 = Vec3::Z;
-    let mut in1 = -elbow_pole;
-    let mut in2 = -elbow_pole;
-
-    // 3-pass fixed-point convergence accounts for `hand_rot * palm_center_local` so the physical
-    // palm grip center lands directly on `grip_point_target` to `< 1 mm`!
-    let iters = if socket_rot.is_some() { 3 } else { 1 };
-    for pass in 0..iters {
-        let (ep, wp) = solve_living_leg_ik(
+    // Pick the edge once from the uncorrected reach. Reconsidering the
+    // sign after moving the wrist can alternate between the two edges,
+    // leaving the forearm pointing at the previous pass's palm.
+    let reach = |target| {
+        let (elbow, wrist) = solve_living_leg_ik(
             shoulder_pos,
-            wrist_target,
+            target,
             spec.upper_arm_len,
             spec.forearm_len,
             elbow_pole,
         );
-        elbow_pos = ep;
-        wrist_pos = wp;
-        u1 = (elbow_pos - shoulder_pos).normalize_or(Vec3::NEG_Y);
-        u2 = (wrist_pos - elbow_pos).normalize_or(Vec3::Z);
-        in1 = (u2 - u1 * u2.dot(u1)).normalize_or(-elbow_pole);
-        in2 = (-u1 + u2 * u2.dot(u1)).normalize_or(-elbow_pole);
+        let upper = (elbow - shoulder_pos).normalize_or(Vec3::NEG_Y);
+        let lower = (wrist - elbow).normalize_or(Vec3::Z);
+        let in_upper = (lower - upper * lower.dot(upper)).normalize_or(-elbow_pole);
+        let in_lower = (-upper + lower * lower.dot(upper)).normalize_or(-elbow_pole);
+        (elbow, wrist, upper, lower, in_upper, in_lower)
+    };
+    let initial = reach(grip_point_target);
+    let (_, _, _, u2, _, in2) = initial;
+    let hand_rot = if let Edge::Shared(orientation) = edge {
+        orientation
+    } else if let Some(s_rot) = socket_rot {
+        // Neutral anatomical forearm-aligned hand frame used to pick comfortable double-edge
+        // sign & prevent broken 180° wrist flips!
+        let neutral_hand = (basis_from_y_and_z_hint(u2, in2) * hand_bind).normalize();
+        let neutral_edge = (neutral_hand * s_rot * edge_local).normalize_or(in2);
 
-        if let Some(s_rot) = socket_rot {
-            // Neutral anatomical forearm-aligned hand frame used to pick comfortable double-edge
-            // sign & prevent broken 180° wrist flips!
-            let neutral_hand = (basis_from_y_and_z_hint(u2, in2) * hand_bind).normalize();
-            let neutral_edge = (neutral_hand * s_rot * edge_local).normalize_or(in2);
-
-            let tan_perp = slash_tangent_world - y_blade * slash_tangent_world.dot(y_blade);
-            let mut x_edge = if tan_perp.length_squared() > 1e-5 {
-                tan_perp.normalize()
-            } else {
-                let fb = neutral_edge - y_blade * neutral_edge.dot(y_blade);
-                fb.normalize_or((in2 - y_blade * in2.dot(y_blade)).normalize_or(
-                    if y_blade.y.abs() < 0.9 {
-                        Vec3::Y
-                    } else {
-                        Vec3::X
-                    },
-                ))
-            };
-
-            if double_edged && x_edge.dot(neutral_edge) < 0.0 {
-                // Double-edged sword (`Jian`) or symmetrical staff/spear/fan: cut with whichever
-                // razor edge keeps wrist pronation naturally within `±90°`!
-                x_edge = -x_edge;
-            } else if !double_edged {
-                // Single-edged curved `Dadao`/`Shuangbi`: align true cutting edge `+X`/`-X` with
-                // slash velocity tangent; if wrist twist exceeds `±130°` from neutral forearm,
-                // softly clamp axial twist around `y_blade` while keeping `y_blade` 100% exact!
-                let ref_e =
-                    (neutral_edge - y_blade * neutral_edge.dot(y_blade)).normalize_or(x_edge);
-                let ang = ref_e.cross(x_edge).dot(y_blade).atan2(ref_e.dot(x_edge));
-                let max_twist = 130.0_f32.to_radians();
-                if ang.abs() > max_twist {
-                    let clamped = ang.clamp(-max_twist, max_twist);
-                    x_edge = (Quat::from_axis_angle(y_blade, clamped) * ref_e).normalize();
-                }
-            }
-
-            let x_col = if edge_local.x >= 0.0 { x_edge } else { -x_edge };
-            let z_col = x_col.cross(y_blade).normalize_or(Vec3::Z);
-            let x_ortho = y_blade.cross(z_col).normalize_or(x_col);
-            let weapon_world_rot =
-                Quat::from_mat3(&Mat3::from_cols(x_ortho, y_blade, z_col)).normalize();
-            // EXACT SOCKET INVERSION: `(hand_rot * s_rot) == weapon_world_rot`!
-            hand_rot = (weapon_world_rot * s_rot.inverse()).normalize();
-            if pass + 1 < iters {
-                wrist_target = grip_point_target - hand_rot * palm_center_local;
-            }
+        let tan_perp = slash_tangent_world - y_blade * slash_tangent_world.dot(y_blade);
+        let mut x_edge = if tan_perp.length_squared() > 1e-5 {
+            tan_perp.normalize()
         } else {
-            // Unarmed / free offhand (*Jianjue* sword-fingers): align palm cleanly with forearm +
-            // poised target direction without socket skew!
-            let hand_y = (u2 * 0.58 + y_blade * 0.42).normalize_or(u2);
-            let hand_z =
-                (in2 * 0.55 + (y_blade - hand_y * y_blade.dot(hand_y)) * 0.45).normalize_or(in2);
-            hand_rot = (basis_from_y_and_z_hint(hand_y, hand_z) * hand_bind).normalize();
+            let fb = neutral_edge - y_blade * neutral_edge.dot(y_blade);
+            fb.normalize_or((in2 - y_blade * in2.dot(y_blade)).normalize_or(
+                if y_blade.y.abs() < 0.9 {
+                    Vec3::Y
+                } else {
+                    Vec3::X
+                },
+            ))
+        };
+
+        if matches!(edge, Edge::Reversible) && x_edge.dot(neutral_edge) < 0.0 {
+            // Double-edged sword (`Jian`) or symmetrical staff/spear/fan: cut with whichever
+            // razor edge keeps wrist pronation naturally within `±90°`!
+            x_edge = -x_edge;
+        } else if matches!(edge, Edge::Single) {
+            // Single-edged curved `Dadao`/`Shuangbi`: align true cutting edge `+X`/`-X` with
+            // slash velocity tangent; if wrist twist exceeds `±130°` from neutral forearm,
+            // softly clamp axial twist around `y_blade` while keeping `y_blade` 100% exact!
+            let ref_e = (neutral_edge - y_blade * neutral_edge.dot(y_blade)).normalize_or(x_edge);
+            let ang = ref_e.cross(x_edge).dot(y_blade).atan2(ref_e.dot(x_edge));
+            let max_twist = 130.0_f32.to_radians();
+            if ang.abs() > max_twist {
+                let clamped = ang.clamp(-max_twist, max_twist);
+                x_edge = (Quat::from_axis_angle(y_blade, clamped) * ref_e).normalize();
+            }
         }
-    }
+
+        let x_col = if edge_local.x >= 0.0 { x_edge } else { -x_edge };
+        let z_col = x_col.cross(y_blade).normalize_or(Vec3::Z);
+        let x_ortho = y_blade.cross(z_col).normalize_or(x_col);
+        let weapon_world_rot =
+            Quat::from_mat3(&Mat3::from_cols(x_ortho, y_blade, z_col)).normalize();
+        // EXACT SOCKET INVERSION: `(hand_rot * s_rot) == weapon_world_rot`!
+        (weapon_world_rot * s_rot.inverse()).normalize()
+    } else {
+        let hand_y = (u2 * 0.58 + y_blade * 0.42).normalize_or(u2);
+        let hand_z =
+            (in2 * 0.55 + (y_blade - hand_y * y_blade.dot(hand_y)) * 0.45).normalize_or(in2);
+        (basis_from_y_and_z_hint(hand_y, hand_z) * hand_bind).normalize()
+    };
+    let (elbow_pos, wrist_pos, u1, u2, in1, in2) = if socket_rot.is_some() {
+        reach(grip_point_target - hand_rot * palm_center_local)
+    } else {
+        initial
+    };
 
     // Spread forearm axial pronation/supination across UpperArm (`32%`) and Forearm (`62%`)
     // just like `actors/grip/joints.rs:38-48` so sleeves & cuffs NEVER twist-collapse!
@@ -1289,6 +1423,48 @@ pub fn solve_w20_martial_arms(
     grip_curl: [f32; 2],
     two_handed_grip: bool,
 ) -> Vec3 {
+    let arm_len = spec.upper_arm_len + spec.forearm_len;
+    solve_w20_martial_arms_with_reach(
+        pose,
+        spec,
+        weapon,
+        sock_cfg,
+        r_shoulder_w,
+        l_shoulder_w,
+        r_hand_target_w,
+        l_hand_target_w,
+        world_blade_dir,
+        world_slash_tan,
+        world_offhand_dir,
+        world_offhand_tan,
+        r_elbow_pole_w,
+        l_elbow_pole_w,
+        grip_curl,
+        two_handed_grip,
+        (arm_len * 0.90 - 0.095).max(0.32),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn solve_w20_martial_arms_with_reach(
+    pose: &mut WorldSkeletonPose,
+    spec: &RigSkeletonSpec,
+    weapon: WeaponFamily,
+    sock_cfg: &WeaponSocketConfig,
+    r_shoulder_w: Vec3,
+    l_shoulder_w: Vec3,
+    r_hand_target_w: Vec3,
+    l_hand_target_w: Vec3,
+    world_blade_dir: Vec3,
+    world_slash_tan: Vec3,
+    world_offhand_dir: Vec3,
+    world_offhand_tan: Vec3,
+    r_elbow_pole_w: Vec3,
+    l_elbow_pole_w: Vec3,
+    grip_curl: [f32; 2],
+    two_handed_grip: bool,
+    two_handed_palm_reach_m: f32,
+) -> Vec3 {
     let main_sock_rot = if weapon == WeaponFamily::Unarmed {
         None
     } else {
@@ -1296,15 +1472,12 @@ pub fn solve_w20_martial_arms(
     };
 
     // For two-handed weapons (`Dadao`, `Qiang`, `Tiegon`), project the shared two-handed grip
-    // strictly inside the linear IK workspace (`<= 0.84 * arm_len` after accounting for `~9.5 cm`
-    // palm-center offset!) BEFORE solving BOTH arms so `L_Hand` clasps the physical handle/shaft
-    // within `< 1 cm` across every overhead coil, cleave, thrust, parry, and ready-guard!
+    // strictly inside the linear IK workspace BEFORE solving BOTH arms so `L_Hand` clasps the
+    // physical handle/shaft within `< 1 cm` across every overhead coil, cleave, thrust, parry,
+    // ready-guard, and cadence-coupled armed run!
     let mut r_target_eff = r_hand_target_w;
     if two_handed_grip && sock_cfg.two_handed {
-        // Leave `~0.10 m` margin below the `91.5%` ARP soft-IK onset so `wrist_target =
-        // palm_target - hand_rot * palm_center_local` NEVER triggers soft-IK pullback!
-        let arm_len = spec.upper_arm_len + spec.forearm_len;
-        let max_palm_reach = (arm_len * 0.90 - 0.095).max(0.32);
+        let max_palm_reach = two_handed_palm_reach_m.max(0.32);
         let blade_u = world_blade_dir.normalize_or(Vec3::Z);
         let sep_vec = blade_u * sock_cfg.support_offset_along_blade_m;
         for _ in 0..3 {
@@ -1331,7 +1504,11 @@ pub fn solve_w20_martial_arms(
         r_elbow_pole_w,
         main_sock_rot,
         sock_cfg.main_edge_local,
-        sock_cfg.double_edged,
+        if sock_cfg.double_edged {
+            Edge::Reversible
+        } else {
+            Edge::Single
+        },
         sock_cfg.main_palm_center_local,
         true,
         grip_curl[1],
@@ -1352,22 +1529,12 @@ pub fn solve_w20_martial_arms(
     //      `L_Hand` clasps the real rendered handle/shaft with zero floating air-gap!
     //    - For `Shuangbi`: invert `offhand_socket.rotation` with `-X` cutting edge!
     //    - For `Jian`/`Tieshan`/`Unarmed`: free expressive *Jianjue* / guard hand!
-    let (l_target_eff, l_dir_eff, l_tan_eff, l_sock_rot, l_edge, l_double) =
+    let (l_target_eff, l_dir_eff, l_tan_eff, l_sock_rot, l_edge, alignment) =
         if two_handed_grip && sock_cfg.two_handed {
             let guard_w = r_wrist_w + r_hand_rot * sock_cfg.main_socket.translation;
-            let raw_support = if let Some(wc) = weapon_family_to_class(weapon) {
-                let gs = weapon_grip_spec(wc);
-                // Guard origin + exact `support_mm` station (clamped cleanly to shoulder workspace).
-                let station_m = match weapon {
-                    WeaponFamily::Dadao => gs.secondary_along_blade_m.clamp(-0.26, -0.22),
-                    WeaponFamily::Qiang => gs.secondary_along_blade_m.clamp(0.42, 0.50),
-                    WeaponFamily::Tiegon => gs.secondary_along_blade_m.clamp(0.40, 0.48),
-                    _ => sock_cfg.support_offset_along_blade_m,
-                };
-                guard_w + actual_blade_dir * station_m
-            } else {
-                l_hand_target_w
-            };
+            let raw_support = weapon_family_to_class(weapon).map_or(l_hand_target_w, |wc| {
+                guard_w + actual_blade_dir * support_station(wc)
+            });
             // On Dadao (`saber`), both palms wrap the handle pointing toward the tip (`+actual_blade_dir`);
             // on Qiang/Tiegon (`pole`), front left hand opposes grip slightly (`-actual_blade_dir`)
             // matching `actors/grip.rs:261`!
@@ -1389,7 +1556,19 @@ pub fn solve_w20_martial_arms(
                 world_slash_tan,
                 Some(sock_cfg.offhand_socket.rotation),
                 sock_cfg.offhand_edge_local,
-                true,
+                if weapon == WeaponFamily::Dadao {
+                    // Oppose the hands on the broad faces of the oval
+                    // pommel. The front hand defines the cutting edge.
+                    let grip = r_hand_rot * sock_cfg.main_socket.rotation;
+                    Edge::Shared(
+                        (grip
+                            * Quat::from_rotation_y(std::f32::consts::PI)
+                            * sock_cfg.offhand_socket.rotation.inverse())
+                        .normalize(),
+                    )
+                } else {
+                    Edge::Reversible
+                },
             )
         } else if weapon == WeaponFamily::Shuangbi {
             (
@@ -1398,7 +1577,7 @@ pub fn solve_w20_martial_arms(
                 world_offhand_tan,
                 Some(sock_cfg.offhand_socket.rotation),
                 sock_cfg.offhand_edge_local,
-                false,
+                Edge::Single,
             )
         } else {
             (
@@ -1407,7 +1586,7 @@ pub fn solve_w20_martial_arms(
                 world_offhand_tan,
                 None,
                 Vec3::X,
-                true,
+                Edge::Reversible,
             )
         };
 
@@ -1421,7 +1600,7 @@ pub fn solve_w20_martial_arms(
         l_elbow_pole_w,
         l_sock_rot,
         l_edge,
-        l_double,
+        alignment,
         sock_cfg.left_palm_center_local,
         false,
         grip_curl[0],
@@ -1633,18 +1812,234 @@ pub fn two_handed_support_grip_error_m(
     let r_rot = pose.bone_world_rot[LocoBoneId::RHand.idx()];
     let guard_w = r_wrist + r_rot * sock_cfg.main_socket.translation;
     let blade_dir = (r_rot * sock_cfg.main_socket.rotation * Vec3::Y).normalize_or(Vec3::Y);
-    let gs = weapon_grip_spec(wc);
-    let station_m = match weapon {
-        WeaponFamily::Dadao => gs.secondary_along_blade_m.clamp(-0.26, -0.22),
-        WeaponFamily::Qiang => gs.secondary_along_blade_m.clamp(0.42, 0.50),
-        WeaponFamily::Tiegon => gs.secondary_along_blade_m.clamp(0.40, 0.48),
-        _ => sock_cfg.support_offset_along_blade_m,
-    };
+    let station_m = support_station(wc);
     let expected_support_w = guard_w + blade_dir * station_m;
     let l_wrist = pose.bone_world_pos[LocoBoneId::LHand.idx()];
     let l_rot = pose.bone_world_rot[LocoBoneId::LHand.idx()];
     let actual_l_palm_w = l_wrist + l_rot * sock_cfg.left_palm_center_local;
     actual_l_palm_w.distance(expected_support_w)
+}
+
+/// Stride-coupled armed-run weapon carriage targets evaluated in character space relative to
+/// the live `loco_sota` shoulders (`W21-3` / `#1259` & `#1275` Item 2).
+#[derive(Clone, Copy, Debug)]
+pub struct ArmedRunCarriageFrame {
+    pub r_hand_offset_from_r_shoulder_char: Vec3,
+    pub l_hand_offset_from_l_shoulder_char: Vec3,
+    pub blade_dir_char: Vec3,
+    pub slash_tangent_char: Vec3,
+    pub offhand_blade_dir_char: Vec3,
+    pub offhand_slash_tangent_char: Vec3,
+    pub r_elbow_pole_char: Vec3,
+    pub l_elbow_pole_char: Vec3,
+    pub grip_curl: [f32; 2],
+    pub is_two_handed_grip: bool,
+}
+
+/// Evaluates realistic, weapon-authentic, stride-cadence-coupled running weapon carriage (`W21-3`):
+/// - Locks `R_Hand` & `L_Hand` motion to live `loco_sota` gait phase `gait_phase in [0, 1)`:
+///   - `1×` contralateral fore-aft/lateral arm pump (`sin(TAU * phi)`),
+///   - `2×` step-impact vertical inertial bob (`cos(2 * TAU * phi - 0.55)`),
+///   - phase-lagged wrist/blade pitch oscillation so Jian/Dadao/Qiang/Tiegon/Shuangbi/Tieshan
+///     breathe dynamically with the running legs instead of freezing diagonally!
+/// - Preserves natural athletic running elbow flexion (`~80°–102°`, squarely inside `[72°, 108°]`)
+///   and millimeter-exact two-handed `Dadao`/`Qiang`/`Tiegon` shaft lock (`< 1.5 cm` error).
+#[must_use]
+pub fn eval_armed_run_carriage(
+    weapon: WeaponFamily,
+    speed_mps: f32,
+    gait_phase: f32,
+) -> ArmedRunCarriageFrame {
+    let run_ratio = ((speed_mps - ARMED_RUN_MIN_SPEED_MPS) / 3.8).clamp(0.0, 1.0);
+    let phi = gait_phase.rem_euclid(1.0);
+    let tau = std::f32::consts::TAU;
+    let stride_sin = (phi * tau).sin();
+    let stride_cos = (phi * tau).cos();
+    let bob_2x = (2.0 * phi * tau - 0.55).cos();
+
+    match weapon {
+        WeaponFamily::Dadao => {
+            // Heavy two-handed wuxia charge carry (`横刀疾奔`): both hands locked on hilt/pommel,
+            // pumping diagonally across front chest inside `brace.rs`'s unclamped cuff-safe
+            // envelope (`mid.z in [0.35..0.46]`, `>= 12 cm` swing, `~80°–96°` elbow flex on both arms).
+            let r_off = Vec3::new(
+                0.015 - 0.032 * stride_sin,
+                -0.205 + 0.042 * stride_sin + (0.040 + 0.014 * run_ratio) * bob_2x,
+                0.365 + (0.052 + 0.016 * run_ratio) * stride_sin,
+            );
+            let blade_dir = Vec3::new(
+                -0.84 - 0.06 * stride_cos,
+                0.44 + 0.14 * bob_2x,
+                0.30 - 0.06 * stride_sin,
+            )
+            .normalize();
+            let l_off = r_off - blade_dir * 0.24 + Vec3::new(-0.42, 0.0, 0.0);
+            ArmedRunCarriageFrame {
+                r_hand_offset_from_r_shoulder_char: r_off,
+                l_hand_offset_from_l_shoulder_char: l_off,
+                blade_dir_char: blade_dir,
+                slash_tangent_char: Vec3::new(0.76, -0.36, 0.54).normalize(),
+                offhand_blade_dir_char: blade_dir,
+                offhand_slash_tangent_char: Vec3::new(-0.76, -0.36, 0.54).normalize(),
+                r_elbow_pole_char: Vec3::new(-0.72, -0.58, -0.38).normalize(),
+                l_elbow_pole_char: Vec3::new(0.68, -0.60, -0.42).normalize(),
+                grip_curl: [0.92, 0.94],
+                is_two_handed_grip: true,
+            }
+        }
+        WeaponFamily::Qiang | WeaponFamily::Tiegon => {
+            // Couched two-handed running spear/staff carry (`端枪疾奔`): `Qiang`/`Tiegon` station
+            // span (`support_station + primary_grip_back_m`) is `~0.71 m`, so centering the shaft
+            // symmetrically across `x = 0` (`r_off.x ≈ -0.185`) keeps BOTH palms comfortably at
+            // `~0.38–0.42 m` from their shoulders (`~92°–101°` elbows, `< 5 mm` shaft lock, `>= 13 cm` swing!).
+            let r_off = Vec3::new(
+                -0.185 - 0.020 * stride_sin,
+                -0.235 + 0.042 * stride_sin + (0.038 + 0.012 * run_ratio) * bob_2x,
+                0.365 + (0.048 + 0.014 * run_ratio) * stride_sin,
+            );
+            let blade_dir = Vec3::new(
+                0.985,
+                0.08 + 0.12 * bob_2x,
+                0.06 - 0.06 * stride_sin + 0.04 * stride_cos,
+            )
+            .normalize();
+            let sep = if weapon == WeaponFamily::Qiang {
+                0.46
+            } else {
+                0.44
+            };
+            let l_off = r_off + blade_dir * sep + Vec3::new(-0.42, 0.0, 0.0);
+            ArmedRunCarriageFrame {
+                r_hand_offset_from_r_shoulder_char: r_off,
+                l_hand_offset_from_l_shoulder_char: l_off,
+                blade_dir_char: blade_dir,
+                slash_tangent_char: Vec3::Y,
+                offhand_blade_dir_char: blade_dir,
+                offhand_slash_tangent_char: Vec3::Y,
+                r_elbow_pole_char: Vec3::new(-0.78, -0.52, -0.34).normalize(),
+                l_elbow_pole_char: Vec3::new(0.72, -0.58, -0.36).normalize(),
+                grip_curl: [0.90, 0.92],
+                is_two_handed_grip: true,
+            }
+        }
+        WeaponFamily::Shuangbi => {
+            // Low crouched twin-dagger assassin sprint swing with opposite-phase arm pump inside
+            // `single.rs`'s cuff-safe forward envelope (`palm.z >= 0.29`, `78°–102°` elbow flex).
+            let r_off = Vec3::new(
+                -0.110 - 0.026 * stride_sin,
+                -0.185 + 0.052 * stride_sin + (0.040 + 0.014 * run_ratio) * bob_2x,
+                0.295 + (0.064 + 0.018 * run_ratio) * stride_sin,
+            );
+            let l_off = Vec3::new(
+                0.110 - 0.026 * stride_sin,
+                -0.185 - 0.052 * stride_sin + (0.040 + 0.014 * run_ratio) * bob_2x,
+                0.295 - (0.064 + 0.018 * run_ratio) * stride_sin,
+            );
+            ArmedRunCarriageFrame {
+                r_hand_offset_from_r_shoulder_char: r_off,
+                l_hand_offset_from_l_shoulder_char: l_off,
+                blade_dir_char: Vec3::new(-0.48 - 0.08 * stride_cos, 0.12 + 0.16 * bob_2x, 0.85)
+                    .normalize(),
+                slash_tangent_char: Vec3::new(0.82, -0.35, 0.45).normalize(),
+                offhand_blade_dir_char: Vec3::new(
+                    0.48 - 0.08 * stride_cos,
+                    0.12 - 0.16 * bob_2x,
+                    0.85,
+                )
+                .normalize(),
+                offhand_slash_tangent_char: Vec3::new(-0.82, -0.35, 0.45).normalize(),
+                r_elbow_pole_char: Vec3::new(-0.76, -0.52, -0.38).normalize(),
+                l_elbow_pole_char: Vec3::new(0.76, -0.52, -0.38).normalize(),
+                grip_curl: [0.90, 0.90],
+                is_two_handed_grip: false,
+            }
+        }
+        WeaponFamily::Jian | WeaponFamily::Tieshan | WeaponFamily::Unarmed => {
+            // Classic wuxia outer-flank poised sword run (`持剑疾奔`): right hand rides naturally
+            // outside the right rib/hip with crisp `~18 cm` stride-coupled fore-aft & vertical
+            // pump, blade angled low-outer-forward with live step-impact pitch/yaw swing (inside
+            // `single.rs`'s unclamped cuff-safe envelope, NEVER frozen diagonally up in front of
+            // chest!), while left arm pumps contralaterally (`78°–102°` athletic elbow flexion).
+            let r_off = Vec3::new(
+                -0.115 - 0.028 * stride_sin,
+                -0.185 + 0.052 * stride_sin + (0.040 + 0.014 * run_ratio) * bob_2x,
+                0.295 + (0.064 + 0.018 * run_ratio) * stride_sin,
+            );
+            let l_off = Vec3::new(
+                0.095 + 0.024 * stride_sin,
+                -0.185 - 0.052 * stride_sin + 0.036 * bob_2x,
+                0.270 - (0.068 + 0.018 * run_ratio) * stride_sin,
+            );
+            let blade_dir = Vec3::new(
+                -0.58 - 0.10 * stride_cos,
+                -0.12 + 0.16 * bob_2x + 0.06 * stride_sin,
+                0.78 - 0.10 * stride_sin,
+            )
+            .normalize();
+            ArmedRunCarriageFrame {
+                r_hand_offset_from_r_shoulder_char: r_off,
+                l_hand_offset_from_l_shoulder_char: l_off,
+                blade_dir_char: blade_dir,
+                slash_tangent_char: Vec3::new(0.84, -0.32, 0.44).normalize(),
+                offhand_blade_dir_char: Vec3::new(0.16, 0.24, 0.95).normalize(),
+                offhand_slash_tangent_char: Vec3::new(-0.84, -0.32, 0.44).normalize(),
+                r_elbow_pole_char: Vec3::new(-0.76, -0.48, -0.42).normalize(),
+                l_elbow_pole_char: Vec3::new(0.74, -0.52, -0.42).normalize(),
+                grip_curl: [0.24, 0.90],
+                is_two_handed_grip: false,
+            }
+        }
+    }
+}
+
+/// Applies cadence-coupled armed-run weapon arms strictly onto a live `loco_sota` running pose,
+/// leaving `loco_sota`'s athletic sprint legs, hips, spine wave, and `-0.916` thorax counter-twist
+/// 100% untouched while driving socket-inverted weapon hands & two-handed grip IK!
+#[allow(clippy::too_many_arguments)]
+pub fn solve_armed_run_arms_on_loco_pose(
+    out_pose: &mut WorldSkeletonPose,
+    base_loco_pose: &WorldSkeletonPose,
+    spec: &RigSkeletonSpec,
+    weapon: WeaponFamily,
+    sock_cfg: &WeaponSocketConfig,
+    carriage: &ArmedRunCarriageFrame,
+) -> Vec3 {
+    *out_pose = base_loco_pose.clone();
+    let root_rot = base_loco_pose.root_rot;
+    let r_shoulder_w = base_loco_pose.bone_world_pos[LocoBoneId::RUpperArm.idx()];
+    let l_shoulder_w = base_loco_pose.bone_world_pos[LocoBoneId::LUpperArm.idx()];
+
+    let r_hand_w = r_shoulder_w + root_rot * carriage.r_hand_offset_from_r_shoulder_char;
+    let l_hand_w = l_shoulder_w + root_rot * carriage.l_hand_offset_from_l_shoulder_char;
+    let world_blade_dir = (root_rot * carriage.blade_dir_char).normalize_or(root_rot * Vec3::Z);
+    let world_slash_tan = (root_rot * carriage.slash_tangent_char).normalize_or(root_rot * Vec3::X);
+    let world_offhand_dir =
+        (root_rot * carriage.offhand_blade_dir_char).normalize_or(root_rot * Vec3::Z);
+    let world_offhand_tan =
+        (root_rot * carriage.offhand_slash_tangent_char).normalize_or(root_rot * Vec3::NEG_X);
+
+    let arm_len = spec.upper_arm_len + spec.forearm_len;
+    solve_w20_martial_arms_with_reach(
+        out_pose,
+        spec,
+        weapon,
+        sock_cfg,
+        r_shoulder_w,
+        l_shoulder_w,
+        r_hand_w,
+        l_hand_w,
+        world_blade_dir,
+        world_slash_tan,
+        world_offhand_dir,
+        world_offhand_tan,
+        (root_rot * carriage.r_elbow_pole_char).normalize_or(Vec3::NEG_X),
+        (root_rot * carriage.l_elbow_pole_char).normalize_or(Vec3::X),
+        carriage.grip_curl,
+        carriage.is_two_handed_grip,
+        // Allow up to `0.86 * arm_len` palm reach (`~0.489 m` on HM08) so two-handed `Qiang`/`Tiegon`
+        // & `Dadao` wrists sit at `~0.38–0.42 m` (`~88°–102°` athletic elbow flex, zero soft-IK pullback!).
+        (arm_len * 0.86).max(0.46),
+    )
 }
 
 #[allow(dead_code)]

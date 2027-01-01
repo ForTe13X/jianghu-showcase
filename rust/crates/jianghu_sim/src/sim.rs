@@ -1507,6 +1507,7 @@ pub struct PlayerState {
     pub is_indoors: bool,
     /// M33: Index into `SimWorld::horse_mounts` when riding horseback (`KeyR`).
     pub mounted_horse_idx: Option<u8>,
+    /// Dust budget only. Sound follows each ground contact.
     pub gallop_step_cd: u8,
     /// ADV-04 pure-integer input buffers (`0..=INPUT_BUFFER_TICKS`) and ledge coyote grace (`0..=COYOTE_TIME_TICKS`).
     pub jump_buffer_ticks: u8,
@@ -1645,6 +1646,34 @@ pub struct SimHorseMount {
     pub yaw_u16: u16,
     pub speed_mm_s: i32,
     pub gallop_phase_u16: u16,
+}
+
+impl SimHorseMount {
+    /// Ground contact in FL, FR, BL, BR order on this mount's u16 stride
+    /// clock. Shared by the renderer and the simulation's audio producer.
+    pub const HOOF_CONTACT: [u16; 4] = [27_001, 36_700, 1_966, 14_418];
+    /// Duration in the same units as HOOF_CONTACT. On the right lead,
+    /// support transfers from the hind pair to the fore pair before one
+    /// suspended interval. Keep these with the beat the player hears.
+    pub const HOOF_STANCE: [u16; 4] = [9_961, 9_961, 12_714, 12_714];
+    pub const PHASE_PER_MM: i32 = 15;
+    pub const MAX_PHASE_STEP: u16 = 3_600;
+
+    /// The shortest gap is 9,699 units. A single tick can cross at
+    /// most one footfall, even on a capped stride or over the wrap.
+    fn advance_stride(&mut self, distance_mm: i32) -> Option<usize> {
+        if distance_mm <= 6 {
+            return None;
+        }
+        let before = self.gallop_phase_u16;
+        let delta = distance_mm
+            .saturating_mul(Self::PHASE_PER_MM)
+            .min(i32::from(Self::MAX_PHASE_STEP)) as u16;
+        self.gallop_phase_u16 = before.wrapping_add(delta);
+        Self::HOOF_CONTACT
+            .iter()
+            .position(|mark| (1..=delta).contains(&mark.wrapping_sub(before)))
+    }
 }
 
 /// T4: Optional playable free-helm steering state aboard the Lin'an West Lake pleasure skiff.
@@ -1990,6 +2019,8 @@ pub enum SimVfxKind {
     ShadowCloneDecoy,
     /// M80 Sekiro/Wuxia `破防绝杀` Cinematic Posture-Break Deathblow surge!
     DeathblowExecution,
+    /// Su's five resonating strings. A separate visual from the star-chart offering.
+    GuqinResonance,
 }
 
 #[derive(Clone, Debug)]
@@ -2006,7 +2037,7 @@ pub struct SimVfxEvent {
     pub hdr_rgb: [f32; 3],
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum SimAudioKind {
     PageFlip,
     ChargeStage(u8),
@@ -2070,9 +2101,11 @@ pub enum SimAudioKind {
     /// Saucer moving on lacquer, then a bite after payment.
     PorcelainSlide,
     PastryBite,
+    /// Rear pair pushes off before the leading forefeet land.
+    HorseHind,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct SimAudioEvent {
     pub tick: u64,
     pub kind: SimAudioKind,
@@ -5905,17 +5938,14 @@ impl SimWorld {
                         horse_turn_cap_u16,
                     );
                     horse.speed_mm_s = spd;
+                    let footfall = horse.advance_stride(actual_ds);
                     if actual_ds > 6 {
-                        horse.gallop_phase_u16 = horse
-                            .gallop_phase_u16
-                            .wrapping_add(((actual_ds * 15) as u16).clamp(1, 3_600));
                         if self.player.gallop_step_cd == 0 {
                             self.player.gallop_step_cd = if spd > 8_000 { 13 } else { 19 };
                             let px = self.player.x_mm;
                             let py = self.player.elevation_mm;
                             let pz = self.player.z_mm;
                             let yaw = horse.yaw_u16;
-                            self.emit_audio(SimAudioKind::HorseGallop, 0.0, 0.52);
                             self.emit_vfx(
                                 SimVfxKind::HoofDustPuff,
                                 px,
@@ -5931,6 +5961,16 @@ impl SimWorld {
                         } else {
                             self.player.gallop_step_cd -= 1;
                         }
+                    }
+                    if let Some(leg) = footfall {
+                        let kind = if leg < 2 {
+                            SimAudioKind::HorseGallop
+                        } else {
+                            SimAudioKind::HorseHind
+                        };
+                        let level = [0.42, 0.50, 0.39, 0.43][leg];
+                        let pan = if leg.is_multiple_of(2) { -0.13 } else { 0.13 };
+                        self.emit_audio(kind, pan, level);
                     }
                 }
             }
@@ -7633,6 +7673,45 @@ impl SimWorld {
             true
         } else {
             false
+        }
+    }
+
+    /// Explicit location cut for a scripted recording. Place the party only
+    /// when the cut includes an authored formation. No travel event, social
+    /// roll, recruitment, combat bonus or extra simulation tick is issued.
+    pub fn stage_showcase_cut(
+        &mut self,
+        (tx, tz): (i32, i32),
+        floor: u8,
+        formation: Option<crate::SquadOrder>,
+    ) {
+        self.player.x_mm = tx;
+        self.player.z_mm = tz;
+        self.player.floor_level = floor;
+        self.player.elevation_mm = if let Some(idx) = self.outer_bosses_crypts.active_crypt_idx {
+            self.outer_bosses_crypts
+                .crypts
+                .get(usize::from(idx))
+                .map_or(jianghu_world::TOMB_FLOOR_Y_MM, |c| c.floor_elev_mm)
+        } else if self.active_tomb.active_inside {
+            jianghu_world::TOMB_FLOOR_Y_MM
+        } else if self.player.floor_level > 0 {
+            let b_base = self
+                .scene
+                .building_containing(tx, tz)
+                .map_or(0, |b| self.scene.building_base_y_mm(b.id));
+            b_base + i32::from(self.player.floor_level) * 3_450 + 50
+        } else {
+            self.scene.terrain_height_at(tx, tz, 50_000).0
+        };
+        self.player.vel_x_mm = 0;
+        self.player.vel_y_mm = 0;
+        self.player.vel_z_mm = 0;
+        self.player.air_jumps_used = 0;
+        self.player.on_rooftop = false;
+        if let Some(order) = formation {
+            self.companion_squad
+                .place_formation(tx, tz, self.active_region, order);
         }
     }
 
@@ -10377,7 +10456,7 @@ impl SimWorld {
                             SimAudioKind::BladeArc,
                         ),
                         crate::companion_squad::CompanionId::SuShusheng => (
-                            SimVfxKind::StarChartMythicArray,
+                            SimVfxKind::GuqinResonance,
                             [0.92, 0.80, 0.36],
                             [4.0, 3.2, 1.4],
                             SimAudioKind::StarChartChime,
@@ -19602,6 +19681,7 @@ mod tests {
         }
         let hx_blocked = w.player.x_mm;
         let gphase_blocked = w.horse_mounts[hi].gallop_phase_u16;
+        w.audio_queue.clear();
         for _ in 0..20 {
             w.step(PlayerIntent {
                 move_x: -1_000,
@@ -19612,8 +19692,53 @@ mod tests {
                     w.horse_mounts[hi].gallop_phase_u16, gphase_blocked,
                     "MOT-01 violated: warhorse gallop_phase_u16 advanced while blocked (Δs == 0)"
                 );
+                assert!(!w.audio_queue.iter().any(|ev| matches!(
+                    ev.kind,
+                    SimAudioKind::HorseGallop | SimAudioKind::HorseHind
+                )));
             }
         }
+    }
+
+    #[test]
+    fn mounted_hooves_cross_once_on_wrap_and_respond_to_distance() {
+        let mut w = SimWorld::new(607, 64, 8, &ContentRegistry::default());
+        let horse = &mut w.horse_mounts[0];
+        for (i, mark) in SimHorseMount::HOOF_CONTACT.into_iter().enumerate() {
+            horse.gallop_phase_u16 = mark.wrapping_sub(3_600);
+            assert_eq!(horse.advance_stride(6), None);
+            assert_eq!(horse.advance_stride(274), Some(i));
+            assert_eq!(horse.gallop_phase_u16, mark);
+            assert_eq!(horse.advance_stride(7), None);
+        }
+        // Only the leading forefoot lifts into suspension. The other
+        // three hooves hand support straight to the following foot.
+        for (i, lead) in [(2, 3), (3, 0), (0, 1), (1, 2)] {
+            let gap =
+                SimHorseMount::HOOF_CONTACT[lead].wrapping_sub(SimHorseMount::HOOF_CONTACT[i]);
+            assert!(gap > SimHorseMount::MAX_PHASE_STEP);
+            assert_eq!(gap > SimHorseMount::HOOF_STANCE[i], i == 1);
+        }
+        horse.gallop_phase_u16 = 0;
+        let mut contacts = vec![];
+        for step in 1..=128 {
+            if let Some(leg) = horse.advance_stride(125) {
+                contacts.push((step, leg));
+            }
+        }
+        assert_eq!(
+            &contacts[..8],
+            &[
+                (2, 2),
+                (8, 3),
+                (15, 0),
+                (20, 1),
+                (37, 2),
+                (43, 3),
+                (50, 0),
+                (55, 1)
+            ]
+        );
     }
 
     #[test]
@@ -19752,11 +19877,37 @@ mod tests {
 
         let yields_before = w.aegis_metrics.ssm_yields_total;
         let mut min_aegis_dist_mm = i64::MAX;
+        let mut strikes = [0; 4];
         for _ in 0..180 {
+            w.audio_queue.clear();
+            let before = w.horse_mounts[hi].gallop_phase_u16;
             w.step(PlayerIntent {
                 move_z: 1_000,
                 ..Default::default()
             });
+            let after = w.horse_mounts[hi].gallop_phase_u16;
+            let mut sounds = w
+                .audio_queue
+                .iter()
+                .filter(|e| matches!(e.kind, SimAudioKind::HorseGallop | SimAudioKind::HorseHind));
+            for (leg, at) in SimHorseMount::HOOF_CONTACT.into_iter().enumerate() {
+                let crossed = if before <= after {
+                    before < at && at <= after
+                } else {
+                    at > before || at <= after
+                };
+                if crossed {
+                    let hit = sounds.next().expect("silent hoof contact");
+                    assert_eq!(hit.tick, w.tick);
+                    assert_eq!(matches!(hit.kind, SimAudioKind::HorseHind), leg >= 2);
+                    assert_eq!(hit.pan < 0., leg.is_multiple_of(2));
+                    strikes[leg] += 1;
+                }
+            }
+            assert!(
+                sounds.next().is_none(),
+                "double strike between hoof contacts"
+            );
             for &ci in &civ_slots {
                 let dx = i64::from(w.agents.rel_x_mm[ci] - w.player.x_mm);
                 let dz = i64::from(w.agents.rel_z_mm[ci] - w.player.z_mm);
@@ -19767,6 +19918,10 @@ mod tests {
                 break;
             }
         }
+        assert!(
+            strikes.into_iter().all(|n| n >= 4),
+            "all four hooves should land on the avenue: {strikes:?}"
+        );
         assert!(
             w.player.z_mm >= 46_000,
             "warhorse must gallop cleanly down South Avenue past z=46 m, got z={}",

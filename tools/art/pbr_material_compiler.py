@@ -37,9 +37,10 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import math
-import os
 from pathlib import Path
+import shutil
 import struct
+import tempfile
 import sys
 import time
 from typing import Any
@@ -52,7 +53,10 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from tools.art.bake_physical_materials import build_physical_material_specs  # noqa: E402
-from tools.art.tool_paths import find_houdini_executable, resolve_temp_dir  # noqa: E402
+from tools.art.pbr_incremental import MaterialBuild  # noqa: E402
+from tools.art.pbr_recipes import M63_FLAGSHIP_STEMS, RUBBER_WORLD_RECIPES  # noqa: E402
+from tools.art.tool_paths import find_houdini_executable, houdini_scratch_dir  # noqa: E402
+from tools.staged_files import replace_staged  # noqa: E402
 
 PBR_DIR = REPO_ROOT / "rust" / "assets" / "pbr"
 M63_MANIFEST_PATH = PBR_DIR / "m63_cinematic_pbr_manifest.json"
@@ -246,142 +250,6 @@ def load_anti_rubber_ontology() -> dict[str, dict[str, Any]]:
             "porosity_01": 0.64,
         },
     }
-
-
-# 20 canonical Northern Song world KTX2 material families targeting every #1120/#1122 rubber defect
-M63_FLAGSHIP_STEMS: tuple[str, ...] = (
-    "song-cinema-flagstone",
-    "song-cinema-courtyard",
-    "song-cinema-ashlar-wall",
-    "song-cinema-cliff-granite",
-    "song-cinema-glazed-tile",
-    "song-cinema-harbor-timber",
-)
-
-RUBBER_WORLD_RECIPES: dict[str, dict[str, Any]] = {
-    # 6 M63 Cinematic Flagships (tracked manifest in m63_cinematic_pbr_manifest.json)
-    "song-cinema-glazed-tile": {
-        "archetype": "clay_roof_tile",
-        "title": "Northern Song Matte Barrel Clay Roof Tiles",
-        "variant": "song_barrel_slate",
-        "seed": 6341,
-    },
-    "song-cinema-ashlar-wall": {
-        "archetype": "lime_plaster",
-        "title": "Weathered Song Lime-Plaster & Qing-zhuan Brick Wall",
-        "variant": "spalled_plaster_brick",
-        "seed": 6321,
-    },
-    "song-cinema-flagstone": {
-        "archetype": "bluestone_cobble",
-        "title": "Song Chiseled Qing-shiban Flagstone",
-        "variant": "qing_flagstone",
-        "seed": 6301,
-    },
-    "song-cinema-harbor-timber": {
-        "archetype": "weathered_timber",
-        "title": "Salt-Weathered Fujian Camphorwood Pier Planks",
-        "variant": "harbor_camphor",
-        "seed": 6351,
-    },
-    "song-cinema-courtyard": {
-        "archetype": "bluestone_cobble",
-        "title": "Song Dressed Granite Courtyard Pavers",
-        "variant": "dressed_granite",
-        "seed": 6311,
-    },
-    "song-cinema-cliff-granite": {
-        "archetype": "bluestone_cobble",
-        "title": "Fractured Alpine Granite & Gneiss Cliff",
-        "variant": "cliff_granite",
-        "seed": 6331,
-    },
-    # 14 Qinghe 256^2 -> 512^2 matte street/roof/brick/plaster/timber/dirt families
-    "roof_tiles": {
-        "archetype": "clay_roof_tile",
-        "title": "Qinghe Matte Kiln-Fired Clay Roof Tiles",
-        "variant": "qinghe_pan_barrel",
-        "seed": 7101,
-    },
-    "roof_slates_02": {
-        "archetype": "clay_roof_tile",
-        "title": "Qinghe Weathered Grey-Blue Roof Slates",
-        "variant": "split_slate",
-        "seed": 7102,
-    },
-    "song_kawara_tile": {
-        "archetype": "clay_roof_tile",
-        "title": "Song Dynasty Ribbed Charcoal Kawara Roof Tile",
-        "variant": "kawara_charcoal",
-        "seed": 7103,
-    },
-    "red_brick_03": {
-        "archetype": "kiln_brick",
-        "title": "Dry Kiln Clay Alley Brick with Sandy Lime Mortar",
-        "variant": "alley_red_brick",
-        "seed": 7201,
-    },
-    "corner-clay-setts": {
-        "archetype": "bluestone_cobble",
-        "title": "Qinghe Market Cobblestone & Clay Setts",
-        "variant": "market_setts",
-        "seed": 7301,
-    },
-    "auditorium-plaster": {
-        "archetype": "lime_plaster",
-        "title": "Hand-Troweled Song Warm Lime Plaster Wall",
-        "variant": "troweled_warm_plaster",
-        "seed": 7401,
-    },
-    "song_weathered_plaster": {
-        "archetype": "lime_plaster",
-        "title": "Weathered Song Whitewash over Exposed Brick Grit",
-        "variant": "weathered_whitewash",
-        "seed": 7402,
-    },
-    "curb-gutter-dirt-01": {
-        "archetype": "packed_earth",
-        "title": "Compacted Qinghe Road Earth with Fine Grit",
-        "variant": "packed_road_dirt",
-        "seed": 7501,
-    },
-    "curb-gutter-dirt-02": {
-        "archetype": "packed_earth",
-        "title": "Dusty Curb Gravel & Dry Sand Gutter",
-        "variant": "curb_gravel_dirt",
-        "seed": 7502,
-    },
-    "field-loam": {
-        "archetype": "packed_earth",
-        "title": "Warm Tilled Jiangnan Agricultural Field Loam",
-        "variant": "tilled_field_loam",
-        "seed": 7503,
-    },
-    "natural-dry-loam": {
-        "archetype": "packed_earth",
-        "title": "Dry Sun-Baked Country Path Loam",
-        "variant": "dry_path_loam",
-        "seed": 7504,
-    },
-    "door-timber": {
-        "archetype": "weathered_timber",
-        "title": "Seasoned Elm & Cedar Joinery Door Timber",
-        "variant": "door_elm_timber",
-        "seed": 7601,
-    },
-    "wood_floor": {
-        "archetype": "weathered_timber",
-        "title": "Matte Hand-Planed Interior Tavern Floorboards",
-        "variant": "tavern_floorboards",
-        "seed": 7602,
-    },
-    "song_lacquer_timber": {
-        "archetype": "vermilion_lacquer",
-        "title": "Aged Hand-Brushed Song Vermilion Lacquer Timber",
-        "variant": "aged_vermilion_lacquer",
-        "seed": 7701,
-    },
-}
 
 
 # ---------------------------------------------------------------------------
@@ -1226,6 +1094,13 @@ def _compile_one_python_item(
     zstd_level: int,
 ) -> dict[str, Any]:
     albedo_u8, _height, arm_u8, normal_u8, meta = synthesize_material_arrays(stem=stem, archetype=archetype, size=size)
+    return _pack_material(stem, archetype, size, out_dir, zstd_level, "python_fft_scharr",
+                          meta, albedo_u8, normal_u8, arm_u8)
+
+
+def _pack_material(stem, archetype, size, out_dir, zstd_level, backend, meta, albedo_u8, normal_u8, arm_u8):
+    if any(image.shape != (size, size, 3) for image in (albedo_u8, normal_u8, arm_u8)):
+        raise ValueError(f"unexpected material dimensions for {stem}")
     ok, errs, stats = validate_compiled_triple(stem, archetype, albedo_u8, normal_u8, arm_u8)
     if not ok:
         raise RuntimeError(f"Anti-rubber gate FAILED for {stem} ({archetype}): {'; '.join(errs)}")
@@ -1235,7 +1110,7 @@ def _compile_one_python_item(
     return {
         "stem": stem,
         "archetype": archetype,
-        "backend": "python_fft_scharr",
+        "backend": backend,
         "size": size,
         "stats": stats,
         "ktx2": {"diffuse": d_hdr, "normal": n_hdr, "arm": a_hdr},
@@ -1252,82 +1127,100 @@ def compile_rubber_world_pack(
     copernicus_stems: list[str] | None = None,
     zstd_level: int = 6,
     update_m63_manifest: bool = True,
+    incremental: bool = False,
 ) -> dict[str, Any]:
     """Compile target world PBR families into Bevy-native Zstd full-mipmap KTX2 triples."""
     t0 = time.perf_counter()
-    target_stems = list(stems) if stems else list(RUBBER_WORLD_RECIPES.keys())
+    target_stems = list(dict.fromkeys(stems or RUBBER_WORLD_RECIPES))
+    if backend not in ("auto", "python", "houdini") or not RUBBER_WORLD_RECIPES.keys() >= set(target_stems):
+        raise ValueError("unknown material or PBR backend")
+    hython = None if backend == "python" else find_houdini_executable("hython")
     use_cop: set[str] = set()
     if backend == "houdini":
+        if not hython:
+            raise FileNotFoundError("Copernicus requires hython")
         use_cop = set(target_stems)
-    elif backend == "auto":
-        if find_houdini_executable("hython") is not None:
-            use_cop = set(copernicus_stems if copernicus_stems is not None else M63_FLAGSHIP_STEMS) & set(target_stems)
+    elif backend == "auto" and hython:
+        use_cop = set(copernicus_stems if copernicus_stems is not None else M63_FLAGSHIP_STEMS) & set(target_stems)
 
+    pbr_dir = houdini_scratch_dir(pbr_dir)
     compiled: dict[str, dict[str, Any]] = {}
-    cop_receipt: dict[str, Any] | None = None
+    receipt = None
+    if incremental:
+        receipt = MaterialBuild(pbr_dir, RUBBER_WORLD_RECIPES, size, zstd_level, hython if use_cop else None)
+        for stem in target_stems:
+            previous = receipt.previous(stem, stem in use_cop)
+            if previous:
+                compiled[stem] = previous
+    reused = list(compiled)
+    missing = [s for s in target_stems if s not in compiled]
+    native = [s for s in missing if s in use_cop]
+    portable = [s for s in missing if s not in use_cop]
+    cop_receipt = None
 
-    if use_cop:
-        from tools.art.copernicus_pbr_graph import run_copernicus_batch  # noqa: E402
+    # Validate every family before publishing any of them. Keep the three
+    # channels, their manifest and the last good build together on failure.
+    pbr_dir.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(prefix=".pbr-", dir=pbr_dir))
+    try:
+        if native:
+            from tools.art.copernicus_pbr_graph import run_copernicus_batch
 
-        cop_items = [
-            {"stem": s, "archetype": str(RUBBER_WORLD_RECIPES[s]["archetype"])}
-            for s in target_stems
-            if s in use_cop
-        ]
-        cop_stage = resolve_temp_dir("jianghu") / "houdini_pbr_cop" / f"batch_{os.getpid()}"
-        cop_receipt = run_copernicus_batch(cop_items, size=size, out_dir=cop_stage)
-        for item in cop_receipt["items"]:
-            st = item["stem"]
-            arch = item["archetype"]
-            albedo_u8 = np.asarray(Image.open(item["albedo_png"]).convert("RGB"), dtype=np.uint8)
-            normal_u8 = np.asarray(Image.open(item["normal_png"]).convert("RGB"), dtype=np.uint8)
-            arm_u8 = np.asarray(Image.open(item["arm_png"]).convert("RGB"), dtype=np.uint8)
-            ok, errs, stats = validate_compiled_triple(st, arch, albedo_u8, normal_u8, arm_u8)
-            if not ok:
-                raise RuntimeError(f"Anti-rubber Copernicus gate FAILED for {st}: {'; '.join(errs)}")
-            d_hdr = write_ktx2_rgba8_zstd(albedo_u8, pbr_dir / f"{st}-Diffuse.ktx2", role="albedo", zstd_level=zstd_level)
-            n_hdr = write_ktx2_rgba8_zstd(normal_u8, pbr_dir / f"{st}-nor_gl.ktx2", role="normal", zstd_level=zstd_level)
-            a_hdr = write_ktx2_rgba8_zstd(arm_u8, pbr_dir / f"{st}-arm.ktx2", role="arm", zstd_level=zstd_level)
-            compiled[st] = {
-                "stem": st,
-                "archetype": arch,
-                "backend": f"houdini_copernicus_{cop_receipt['houdini_version']}",
-                "size": size,
-                "stats": stats,
-                "ktx2": {"diffuse": d_hdr, "normal": n_hdr, "arm": a_hdr},
-                "meta": item["meta"],
-            }
+            items = [{"stem": s, "archetype": RUBBER_WORLD_RECIPES[s]["archetype"]} for s in native]
+            cop_receipt = run_copernicus_batch(items, size=size, out_dir=stage / "cop")
+            rows = cop_receipt["items"]
+            if [row["stem"] for row in rows] != native:
+                raise RuntimeError("incomplete or reordered Copernicus batch")
+            for item in rows:
+                stem = item["stem"]
+                rgb = []
+                for role in ("albedo", "normal", "arm"):
+                    with Image.open(item[f"{role}_png"]) as image:
+                        rgb.append(np.asarray(image.convert("RGB"), dtype=np.uint8))
+                compiled[stem] = _pack_material(
+                    stem, RUBBER_WORLD_RECIPES[stem]["archetype"], size, stage, zstd_level,
+                    f"houdini_copernicus_{cop_receipt['houdini_version']}", item["meta"], *rgb,
+                )
+        if portable:
+            with ThreadPoolExecutor(max_workers=min(6, len(portable))) as pool:
+                jobs = [pool.submit(_compile_one_python_item, s, RUBBER_WORLD_RECIPES[s]["archetype"],
+                                    size, stage, zstd_level) for s in portable]
+                for job in jobs:
+                    material = job.result()
+                    compiled[material["stem"]] = material
 
-    py_stems = [s for s in target_stems if s not in compiled]
-    if py_stems:
-        with ThreadPoolExecutor(max_workers=min(6, max(1, len(py_stems)))) as pool:
-            futs = [
-                pool.submit(_compile_one_python_item, s, str(RUBBER_WORLD_RECIPES[s]["archetype"]), size, pbr_dir, zstd_level)
-                for s in py_stems
-            ]
-            for fut in futs:
-                res = fut.result()
-                compiled[res["stem"]] = res
+        pairs = [(stage / h["file"], pbr_dir / h["file"]) for s in missing for h in compiled[s]["ktx2"].values()]
+        name = M63_MANIFEST_PATH.name
+        live = pbr_dir / name
+        flags = set(M63_FLAGSHIP_STEMS)
+        if update_m63_manifest and (flags <= compiled.keys() or (live.is_file() and flags & compiled.keys())):
+            sync_m63_manifest(pbr_dir=pbr_dir, compiled=compiled, manifest_path=stage / name, stage=stage)
+            if not live.exists() or live.read_bytes() != (stage / name).read_bytes():
+                pairs.append((stage / name, live))
+        replace_staged(pairs)
+    finally:
+        # Keep a backup if the OS denied the rollback as well.
+        if not any(stage.glob("previous-*")):
+            shutil.rmtree(stage)
+    if receipt:
+        receipt.save({s: compiled[s] for s in missing}, use_cop)
 
     ordered = [compiled[s] for s in target_stems]
-
-    if update_m63_manifest and all(s in compiled for s in M63_FLAGSHIP_STEMS):
-        sync_m63_manifest(pbr_dir=pbr_dir, compiled=compiled, manifest_path=pbr_dir / "m63_cinematic_pbr_manifest.json")
-
     elapsed = round(time.perf_counter() - t0, 3)
     return {
         "schema_version": 2,
         "backend_requested": backend,
         "size": size,
-        "families_compiled": len(ordered),
-        "ktx2_files_written": len(ordered) * 3,
+        "families_compiled": len(missing),
+        "reused_stems": reused,
+        "ktx2_files_written": len(missing) * 3,
         "elapsed_s": elapsed,
         "copernicus": {
             "used": bool(cop_receipt),
             "houdini_version": cop_receipt["houdini_version"] if cop_receipt else None,
             "license": cop_receipt["license"] if cop_receipt else None,
             "elapsed_s": cop_receipt["total_elapsed_s"] if cop_receipt else 0.0,
-            "stems": sorted(use_cop),
+            "stems": sorted(native),
         },
         "materials": ordered,
     }
@@ -1338,26 +1231,47 @@ def sync_m63_manifest(
     pbr_dir: Path = PBR_DIR,
     compiled: dict[str, dict[str, Any]] | None = None,
     manifest_path: Path = M63_MANIFEST_PATH,
+    stage: Path | None = None,
 ) -> dict[str, Any]:
     """Keep `m63_cinematic_pbr_manifest.json` 100% synchronized with actual on-disk KTX2 plates."""
     plates = []
     total_bytes = 0
+    previous = {}
+    # A single --stems edit in a complete set must update its manifest too.
+    # Preserve the original backend and measurements for untouched triples,
+    # but only if the bytes still match. Never guess how a file was cooked.
+    if stage and compiled and not set(M63_FLAGSHIP_STEMS) <= compiled.keys():
+        prior = json.loads((pbr_dir / manifest_path.name).read_text(encoding="utf8"))
+        previous = {plate["stem"]: plate for plate in prior["plates"]}
     for stem in M63_FLAGSHIP_STEMS:
-        dp = pbr_dir / f"{stem}-Diffuse.ktx2"
-        np_ = pbr_dir / f"{stem}-nor_gl.ktx2"
-        ap = pbr_dir / f"{stem}-arm.ktx2"
-        dh, da = read_ktx2_mip0(dp)
-        nh, na = read_ktx2_mip0(np_)
-        ah, aa = read_ktx2_mip0(ap)
-        stats = (
-            compiled[stem]["stats"]
-            if (compiled and stem in compiled)
-            else (
-                measure_channel_stats(da[:, :, :3], na[:, :, :3], aa[:, :, :3])
-                if (da is not None and na is not None and aa is not None)
+        if stage and compiled and stem in compiled:
+            # The writer has measured new bytes. Incremental hits already
+            # checked all three on-disk digests against these headers.
+            family = compiled[stem]
+            dh, nh, ah = (family["ktx2"][role] for role in ("diffuse", "normal", "arm"))
+            stats = family["stats"]
+            hashes = {"diffuse_ktx2": dh["sha256"], "nor_gl_ktx2": nh["sha256"], "arm_ktx2": ah["sha256"]}
+        else:
+            dp = pbr_dir / f"{stem}-Diffuse.ktx2"
+            np_ = pbr_dir / f"{stem}-nor_gl.ktx2"
+            ap = pbr_dir / f"{stem}-arm.ktx2"
+            hashes = {"diffuse_ktx2": hashlib.sha256(dp.read_bytes()).hexdigest(),
+                      "nor_gl_ktx2": hashlib.sha256(np_.read_bytes()).hexdigest(),
+                      "arm_ktx2": hashlib.sha256(ap.read_bytes()).hexdigest()}
+            if stem in previous and previous[stem].get("sha256") == hashes:
+                plates.append(previous[stem])
+                total_bytes += sum(p.stat().st_size for p in (dp, np_, ap))
+                continue
+            dh, da = read_ktx2_mip0(dp)
+            nh, na = read_ktx2_mip0(np_)
+            ah, aa = read_ktx2_mip0(ap)
+            stats = (
+                compiled[stem]["stats"]
+                if compiled and stem in compiled
+                else measure_channel_stats(da[:, :, :3], na[:, :, :3], aa[:, :, :3])
+                if da is not None and na is not None and aa is not None
                 else {}
             )
-        )
         b_d, b_n, b_a = dh["bytes"], nh["bytes"], ah["bytes"]
         total_bytes += b_d + b_n + b_a
         plates.append(
@@ -1385,11 +1299,7 @@ def sync_m63_manifest(
                 "metal_max": stats.get("metal_max", 0.0),
                 "normal_xy_rms": stats.get("normal_xy_rms", 0.0),
                 "normal_hf_grad": stats.get("normal_hf_grad", 0.0),
-                "sha256": {
-                    "diffuse_ktx2": hashlib.sha256(dp.read_bytes()).hexdigest(),
-                    "nor_gl_ktx2": hashlib.sha256(np_.read_bytes()).hexdigest(),
-                    "arm_ktx2": hashlib.sha256(ap.read_bytes()).hexdigest(),
-                },
+                "sha256": hashes,
                 "bytes": {
                     "diffuse_ktx2": b_d,
                     "nor_gl_ktx2": b_n,
@@ -1466,6 +1376,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--backend", choices=("auto", "houdini", "python"), default="python", help="Synthesis backend")
     ap.add_argument("--zstd-level", type=int, default=6, help="Zstd compression level (default 6)")
     ap.add_argument("--no-manifest", action="store_true", help="Skip updating m63_cinematic_pbr_manifest.json")
+    ap.add_argument("--incremental", action="store_true",
+                    help="Reuse verified KTX2 triples for unchanged recipes. Omit to force a fresh cook.")
     args = ap.parse_args(argv)
 
     if args.audit_dir:
@@ -1487,10 +1399,11 @@ def main(argv: list[str] | None = None) -> int:
             backend=args.backend,
             zstd_level=args.zstd_level,
             update_m63_manifest=not args.no_manifest,
+            incremental=args.incremental,
         )
         print(
             f"[pbr_compiler] PASS | families={res['families_compiled']} ({res['ktx2_files_written']} KTX2s @ {res['size']}x{res['size']}) | "
-            f"elapsed={res['elapsed_s']:.2f}s | copernicus={res['copernicus']['used']} ({len(res['copernicus']['stems'])} stems)"
+            f"reused={len(res['reused_stems'])} | elapsed={res['elapsed_s']:.2f}s | copernicus={res['copernicus']['used']} ({len(res['copernicus']['stems'])} stems)"
         )
         for m in res["materials"]:
             s = m["stats"]

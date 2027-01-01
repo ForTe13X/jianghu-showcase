@@ -40,6 +40,10 @@ pub(super) fn pool_options() -> bevy::app::TaskPoolOptions {
 }
 
 impl jianghu_capture::AudioCaptureSink for ShowcaseAudioRecorder {
+    fn write_cues(&self, path: &Path, frames: u32, fps: u32) -> Result<(), String> {
+        self.save_cues(path, frames, fps)
+    }
+
     fn write_wav(&self, path: &Path, duration_secs: f32) -> Result<usize, String> {
         ShowcaseAudioRecorder::write_wav(self, path, duration_secs)
     }

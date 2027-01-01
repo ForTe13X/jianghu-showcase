@@ -19,11 +19,11 @@
 
 use crate::{
     SimRes,
-    actors::{Hm08NpcRig, NpcMotionSmoother, NpcRoot, presence::resident_face},
+    actors::{Hm08NpcRig, NpcMotionSmoother, NpcRoot, presence::resident_profile},
     biomech_v11::{SongBiomechV11State, SongFootwearClass},
     wave1_render::{LakeResident, Wave1RegionalCitizenVis},
 };
-use bevy::{camera::visibility::VisibilityRange, prelude::*};
+use bevy::{camera::visibility::VisibilityRange, mesh::morph::MeshMorphWeights, prelude::*};
 use jianghu_core::{
     AR7_REF_HEIGHT_MM, AgeCohort, CharGenCohortAudit, FACS_24_CHANNEL_COUNT, Facs24Targets,
     FacsMood, Faction, GenderPresentation, REGIONAL_COHORT_SIZE, ResidentDNA,
@@ -31,6 +31,8 @@ use jianghu_core::{
     SongWardrobeDescriptor, StateHash, resident_dna::APoseCalibration45, rng::mix_u64,
 };
 use jianghu_sim::{LiveActivityGoal, RoadRole};
+
+pub(crate) mod likeness;
 use std::path::{Path, PathBuf};
 
 /// Minimum guaranteed sole-to-floor clearance in millimeters (`biomech_v11` invariant).
@@ -261,6 +263,8 @@ pub const SONG_72J_FINGER_BONE_NAMES: [&str; 30] = [
 /// Cached 72-joint skeleton bone handles on a `LiveSong72JRigSpawned` entity (`N1` full-body rig).
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Live72JBoneRig {
+    /// Live body shape, including any constraints from rigid garments.
+    pub shape: Option<Entity>,
     pub pelvis: Option<Entity>,
     pub pelvis_bind_pos: Vec3,
     pub spine: Option<Entity>,
@@ -274,6 +278,8 @@ pub struct Live72JBoneRig {
     pub arm_r: Option<Entity>,
     pub fore_l: Option<Entity>,
     pub fore_r: Option<Entity>,
+    pub wrist_twist_l: Option<Entity>,
+    pub wrist_twist_r: Option<Entity>,
     pub hand_l: Option<Entity>,
     pub hand_r: Option<Entity>,
     /// Wave-17 (`W17-3`): All 30 articulated 3-phalanx finger bones matching `SONG_72J_FINGER_BONE_NAMES`.
@@ -298,6 +304,7 @@ pub struct Live72JBoneRig {
 impl Default for Live72JBoneRig {
     fn default() -> Self {
         Self {
+            shape: None,
             pelvis: None,
             pelvis_bind_pos: Vec3::new(0.0, 0.90, 0.0),
             spine: None,
@@ -311,6 +318,8 @@ impl Default for Live72JBoneRig {
             arm_r: None,
             fore_l: None,
             fore_r: None,
+            wrist_twist_l: None,
+            wrist_twist_r: None,
             hand_l: None,
             hand_r: None,
             fingers: [None; 30],
@@ -365,7 +374,7 @@ impl Live72JBoneRig {
         ]
     }
 
-    pub fn all_bone_entities(&self) -> [Option<Entity>; 26] {
+    pub fn all_bone_entities(&self) -> [Option<Entity>; 28] {
         [
             self.pelvis,
             self.spine,
@@ -379,6 +388,8 @@ impl Live72JBoneRig {
             self.arm_r,
             self.fore_l,
             self.fore_r,
+            self.wrist_twist_l,
+            self.wrist_twist_r,
             self.hand_l,
             self.hand_r,
             self.thigh_l,
@@ -443,6 +454,13 @@ pub enum Song72JGestureClass {
 }
 
 impl Song72JGestureClass {
+    fn occupies_both_hands(self) -> bool {
+        matches!(
+            self,
+            Self::PeddlerRattleCall | Self::StevedoreLoadCarry | Self::CartPushHaul
+        )
+    }
+
     #[cfg_attr(not(test), allow(dead_code))]
     pub const ACTIVE_SIX: [Self; 6] = [
         Self::PairedBowConverse,
@@ -819,7 +837,7 @@ pub fn eval_full_72j_biomech_pose(
     let mut gest_fore_r_x = fore_rest_x;
     let mut gest_hand_l = Quat::IDENTITY;
     let mut gest_hand_r = Quat::IDENTITY;
-    let mut carry_while_walking = load > 0.35;
+    let carry_while_walking = load > 0.35 || gesture.occupies_both_hands();
 
     match gesture {
         Song72JGestureClass::NeutralIdle => {
@@ -871,7 +889,6 @@ pub fn eval_full_72j_biomech_pose(
         }
         Song72JGestureClass::StevedoreLoadCarry => {
             // Two-hand wide crate/food-box brace at waist/chest (persists smoothly while walking!)
-            carry_while_walking = true;
             let settle = (wt * 1.6).sin() * 0.025;
             gest_pelvis_y_offset = -0.04;
             gest_thigh_l_x = -0.10;
@@ -1048,7 +1065,6 @@ pub fn eval_full_72j_biomech_pose(
         Song72JGestureClass::CartPushHaul => {
             // Asymmetric high-shoulder carrying-pole / yoke & haul brace (`肩挑扁担 / 脚夫运货`):
             // right hand raised high gripping shoulder yoke pole, left arm counterbalancing (persists walking!)
-            carry_while_walking = true;
             let heave = (wt * 2.0).sin() * 0.03;
             gest_spine_x = 0.16 + heave;
             gest_spine_y = -0.10;
@@ -1152,7 +1168,6 @@ pub fn eval_full_72j_biomech_pose(
         Song72JGestureClass::PeddlerRattleCall => {
             // Itinerant *huolang* peddler (`挑担摇鼓`, persists while walking!): right hand grips
             // shoulder pole rack high while left arm lifts outward shaking the rattle-drum (`拨浪鼓`)!
-            carry_while_walking = true;
             let rattle = (wt * 7.5).sin();
             let call_sway = (wt * 1.4).sin();
             gest_spine_x = 0.04;
@@ -1161,7 +1176,7 @@ pub fn eval_full_72j_biomech_pose(
             gest_head_yaw = 0.22 * call_sway;
             gest_arm_l = Quat::from_euler(
                 EulerRot::YXZ,
-                -0.48,
+                -0.11,
                 -0.96 + 0.12 * rattle,
                 -arm_adduct_z * 0.25,
             );
@@ -2217,13 +2232,16 @@ pub fn sanitize_base_scale(raw: Vec3) -> Vec3 {
 #[inline]
 pub fn compute_somatotype_scale(dna: &ResidentDNA, base_scale: Vec3) -> Vec3 {
     let base = sanitize_base_scale(base_scale);
-    let height_ratio = (f32::from(dna.height_mm) / f32::from(AR7_REF_HEIGHT_MM)).clamp(0.88, 1.12);
+    // Preserve the full supported vertical range. Lateral growth is
+    // intentionally softer at the two extremes.
+    let height = f32::from(dna.height_mm.clamp(1_460, 1_960)) / f32::from(AR7_REF_HEIGHT_MM);
+    let height_ratio = height.clamp(0.88, 1.12);
     let shoulder_ratio = (f32::from(dna.shoulder_bps) / 10_000.0).clamp(0.90, 1.14);
     let waist_ratio = (f32::from(dna.waist_bps) / 10_000.0).clamp(0.89, 1.13);
 
     // Blend lateral/depth axes gently with vertical stature so sleeves and knees never shear.
     let sx = (base.x * (0.55 * height_ratio + 0.45 * shoulder_ratio)).clamp(0.82, 1.38);
-    let sy = (base.y * height_ratio).clamp(0.82, 1.38);
+    let sy = (base.y * height).clamp(0.82, 1.38);
     let sz = (base.z * (0.55 * height_ratio + 0.45 * waist_ratio)).clamp(0.82, 1.38);
     Vec3::new(sx, sy, sz)
 }
@@ -2278,6 +2296,25 @@ pub fn headgear_bone_local_transform(headgear_id: u8) -> Transform {
     offset.to_transform()
 }
 
+fn fitted_headgear(headgear_id: u8, citizen: bool) -> Transform {
+    let kind = HeadgearKind::from_headgear_id(headgear_id);
+    if citizen
+        && matches!(
+            kind,
+            HeadgearKind::BambooDouli | HeadgearKind::ReedBoatmanHat
+        )
+    {
+        // Head is at 1555 mm. The lip of the inner band (43 mm
+        // below the anchor) seats on the hair at 1649 mm.
+        let mut offset = headgear_head_bone_offset(kind);
+        offset.y = 0.137;
+        offset.z = 0.004;
+        debug_assert!(validate_headgear_crown_offset(offset).is_ok());
+        return offset.to_transform();
+    }
+    headgear_bone_local_transform(headgear_id)
+}
+
 /// Evaluates `biomech_v11` over `steps` locomotion frames for a DNA somatotype and returns
 /// `(min_sole_y_mm, max_capsule_pen_mm)` to prove floor clearance & arm anti-clip invariants hold.
 #[cfg_attr(not(test), allow(dead_code))]
@@ -2320,6 +2357,9 @@ pub fn eval_72j_finger_rotations(
     has_sku: bool,
     stride_phase: f32,
 ) -> [Quat; 30] {
+    if gesture == Song72JGestureClass::PeddlerRattleCall && !fighting && !has_sku {
+        return crate::open_road_render::pannier::grips();
+    }
     let speed_t = ((speed_mps - 1.4) / 3.6).clamp(0.0, 1.0);
     let breathe = stride_phase.sin() * 0.03;
     let base_curl = (0.46 + 0.24 * speed_t + breathe).clamp(0.38, 0.76);
@@ -2377,12 +2417,14 @@ pub fn eval_72j_finger_rotations(
         .enumerate()
     {
         let base = hand_idx * 15;
-        // Thumb01..03: natural inward opposition toward index/middle tips.
+        // Oppose around the base of the thumb. Leave most of the
+        // forward bend to the two smaller joints so the web stays
+        // outside the palm even in a clenched fist.
         out[base] = Quat::from_euler(
             EulerRot::YXZ,
-            side * -0.46 * curl,
-            0.26 * curl,
-            side * -0.42 * curl,
+            side * -0.45 * curl,
+            0.04 * curl,
+            side * -0.45 * curl,
         );
         out[base + 1] = Quat::from_euler(EulerRot::YXZ, 0.0, 0.14 * curl, side * -0.38 * curl);
         out[base + 2] = Quat::from_euler(EulerRot::YXZ, 0.0, 0.08 * curl, side * -0.28 * curl);
@@ -3000,7 +3042,7 @@ pub fn sync_chargen_v2_residents(
     runtime_env: (
         Option<Res<AssetServer>>,
         Option<Res<Song72JRigSceneHandle>>,
-        Query<(&GlobalTransform, &Projection), With<Camera3d>>,
+        Query<(&GlobalTransform, &Projection), crate::character_ui::preview::WorldView>,
         Option<Res<crate::sku_anim_sfx::SkuAnimStateCache>>,
         Option<Res<crate::actors::fabric::WeaveQueue>>,
         Option<Res<crate::zeroclip_runtime::ZeroClipSceneCache>>,
@@ -3069,7 +3111,24 @@ pub fn sync_chargen_v2_residents(
         Query<(), With<ResidentDnaComponent>>,
     ),
     tinted_q: (
-        Query<(Has<CharGenWardrobeTinted>, Option<&CharGenGarmentSlot>)>,
+        Query<(
+            Has<CharGenWardrobeTinted>,
+            Option<&CharGenGarmentSlot>,
+            Option<&MeshMorphWeights>,
+            Has<CharGenHeadgearAccent>,
+        )>,
+        Query<
+            Entity,
+            (
+                With<CharGenWardrobeTinted>,
+                Or<(
+                    Added<CharGenWardrobeTinted>,
+                    Changed<MeshMorphWeights>,
+                    Changed<ChildOf>,
+                )>,
+            ),
+        >,
+        RemovedComponents<MeshMorphWeights>,
         Query<Has<PreservedActorPropChild>>,
         Query<
             &mut Visibility,
@@ -3102,7 +3161,8 @@ pub fn sync_chargen_v2_residents(
     let (asset_server, override_72j_handle, cam_q, sku_anim, weave, bvh_cache, mut step_bus) =
         runtime_env;
     let (children_q, name_q, parents, world_asset_q, residents) = hierarchy;
-    let (tinted_q, preserved_prop_q, mut headgear_vis_q) = tinted_q;
+    let (tinted_q, new_garments, mut removed_links, preserved_prop_q, mut headgear_vis_q) =
+        tinted_q;
     let sim = &sim_res.0;
     let seed = sim.rng.root_seed();
     let t = sim.tick as f32 / 60.0;
@@ -3172,11 +3232,25 @@ pub fn sync_chargen_v2_residents(
                     LiveActivityGoal::WorkingCraft,
                     jianghu_sim::CarriedPropKind::None,
                 ),
-                |rc| (rc.region as u8, rc.goal, rc.carried_prop),
+                |rc| {
+                    (
+                        rc.region as u8,
+                        rc.goal,
+                        crate::wave1_render::regional_goods(rc),
+                    )
+                },
             );
         let dna =
             derive_dna_for_regional_citizen(seed, vis.citizen_idx, region_id, vis.archetype, goal);
-        let comp = ResidentDnaComponent::from_dna(dna, tf.scale);
+        // The generated rig has a calibrated 1.72 m bind pose. Regional
+        // placeholder variation still belongs to the fallback scene.
+        let replacement = rig_72j_handle.as_ref().filter(|_| !is_lake_resident);
+        let base = if replacement.is_some() {
+            Vec3::ONE
+        } else {
+            tf.scale
+        };
+        let comp = ResidentDnaComponent::from_dna(dna, base);
         let morph_w = CharGenMorphWeights::from_dna_and_facs(&comp.dna, &comp.facs_24);
         tf.scale = comp.applied_scale;
         // Preserve sole-to-floor ground anchor (never sink below `vis.base_y`)
@@ -3199,7 +3273,7 @@ pub fn sync_chargen_v2_residents(
             }
         }
         commands.entity(ent).insert((comp, morph_w));
-        if !is_lake_resident && let Some(ref rig_h) = rig_72j_handle {
+        if let Some(rig_h) = replacement {
             // Despawn any pre-spawned legacy HM08 scene children before attaching the unified 72j scene.
             if let Ok(kids) = children_q.get(ent) {
                 for kid in kids.iter() {
@@ -3235,7 +3309,10 @@ pub fn sync_chargen_v2_residents(
         let dna = derive_dna_for_hm08_rig(seed, ent.to_bits(), rig, faction, is_boss);
         let mut comp = ResidentDnaComponent::from_dna(dna, tf.scale);
         if confectioner == Some(rig.sim_idx) {
+            // Hand-to-counter contacts were fitted to the authored model.
             comp.applied_scale = Vec3::ONE;
+        } else if faction.is_some() {
+            comp.applied_scale = rig.fit_stature(comp.applied_scale, dna.height_mm, is_boss);
         }
         let morph_w = CharGenMorphWeights::from_dna_and_facs(&comp.dna, &comp.facs_24);
         tf.scale = comp.applied_scale;
@@ -3287,9 +3364,13 @@ pub fn sync_chargen_v2_residents(
             age_years,
             jianghu_core::resident_dna::SynthesisOptions::historical_song_strict(),
         );
-        let comp = ResidentDnaComponent::from_dna(dna, Vec3::splat(npc.base_scale));
+        // Promotion can occur after this binding. Keep the canonical
+        // rig size ready without rescaling a proxy or its children.
+        let comp = ResidentDnaComponent::from_dna(dna, Vec3::ONE);
         let morph_w = CharGenMorphWeights::from_dna_and_facs(&comp.dna, &comp.facs_24);
-        tf.scale = comp.applied_scale;
+        if is_live_72j {
+            tf.scale = comp.applied_scale;
+        }
         commands.entity(ent).insert((comp, morph_w));
     }
 
@@ -3315,7 +3396,7 @@ pub fn sync_chargen_v2_residents(
         let count = weights.weights().len();
         if (count == CHARGEN_MORPH_TARGET_COUNT
             || count >= FACS_24_CHANNEL_COUNT
-            || resident_face(count, name.map(Name::as_str)))
+            || resident_profile(count, name.map(Name::as_str)).is_some())
             && let Some(root) = std::iter::once(entity)
                 .chain(parents.iter_ancestors(entity))
                 .find(|&e| bound_q.contains(e))
@@ -3323,6 +3404,23 @@ pub fn sync_chargen_v2_residents(
             arriving.insert(root);
         }
     }
+    for garment in new_garments.iter().chain(
+        removed_links
+            .read()
+            .filter(|&e| tinted_q.get(e).is_ok_and(|(t, ..)| t)),
+    ) {
+        if let Some(root) = std::iter::once(garment)
+            .chain(parents.iter_ancestors(garment))
+            .find(|&e| bound_q.contains(e))
+        {
+            arriving.insert(root);
+        }
+    }
+
+    // Reuse the traversal and controller lists across the whole crowd.
+    let mut shape_walk = Vec::new();
+    let mut bodies = Vec::new();
+    let mut garments = Vec::new();
 
     for (
         root_ent,
@@ -3500,7 +3598,7 @@ pub fn sync_chargen_v2_residents(
                             .entity(desc)
                             .remove::<bevy::light::NotShadowCaster>();
                     }
-                    let already_tinted = tinted_q.get(desc).is_ok_and(|(t, _)| t);
+                    let already_tinted = tinted_q.get(desc).is_ok_and(|(t, ..)| t);
                     if already_tinted {
                         saw_any_tinted = true;
                     }
@@ -3612,7 +3710,7 @@ pub fn sync_chargen_v2_residents(
                         _ => cache.scholar_cap.clone(),
                     };
                     let (attach_ent, local_tf) = if let Some(hb) = head_bone {
-                        (hb, headgear_bone_local_transform(hg))
+                        (hb, fitted_headgear(hg, is_live_72j))
                     } else {
                         let crown_y = headgear_local_crown_y(&comp);
                         let fallback_tf = match hg_kind {
@@ -3677,7 +3775,7 @@ pub fn sync_chargen_v2_residents(
                     if desc != root_ent && preserved_prop_q.get(desc).unwrap_or(false) {
                         continue;
                     }
-                    if let Ok((_, Some(slot))) = tinted_q.get(desc)
+                    if let Ok((_, Some(slot), ..)) = tinted_q.get(desc)
                         && let Ok(mut mesh_mat) = mat_q.get_mut(desc)
                         && let Some(base_mat) = materials.get(&slot.base_mat).cloned()
                     {
@@ -3716,9 +3814,17 @@ pub fn sync_chargen_v2_residents(
                 Some(cached)
             } else {
                 let mut found = Live72JBoneRig::default();
+                let mut face = likeness::Face::default();
                 for desc in children_q.iter_descendants(root_ent) {
                     if preserved_prop_q.get(desc).unwrap_or(false) {
                         continue;
+                    }
+                    if found.shape.is_none()
+                        && morph_q
+                            .get(desc)
+                            .is_ok_and(|(_, m, _)| m.weights().len() == CHARGEN_MORPH_TARGET_COUNT)
+                    {
+                        found.shape = Some(desc);
                     }
                     let Ok(nm) = name_q.get(desc) else {
                         continue;
@@ -3736,6 +3842,8 @@ pub fn sync_chargen_v2_residents(
                         "UpperArmR" => found.arm_r = Some(desc),
                         "ForearmL" => found.fore_l = Some(desc),
                         "ForearmR" => found.fore_r = Some(desc),
+                        "WristTwistL" => found.wrist_twist_l = Some(desc),
+                        "WristTwistR" => found.wrist_twist_r = Some(desc),
                         "HandL" => found.hand_l = Some(desc),
                         "HandR" => found.hand_r = Some(desc),
                         "ThighL" => found.thigh_l = Some(desc),
@@ -3753,6 +3861,7 @@ pub fn sync_chargen_v2_residents(
                         "SashTail" => found.sash = Some(desc),
                         "TopknotHair" => found.topknot_hair = Some(desc),
                         other => {
+                            face.bind(desc, other);
                             if let Some(fi) =
                                 SONG_72J_FINGER_BONE_NAMES.iter().position(|&s| s == other)
                             {
@@ -3771,7 +3880,7 @@ pub fn sync_chargen_v2_residents(
                     {
                         commands.entity(b).insert(Live72JBonePart);
                     }
-                    commands.entity(root_ent).insert(found);
+                    commands.entity(root_ent).insert((found, face));
                     // Ensure newly-streamed 72J garment meshes receive Song mineral-dyed PBR tinting.
                     comp.applied_visuals = false;
                     Some(found)
@@ -3784,7 +3893,10 @@ pub fn sync_chargen_v2_residents(
                     sim.life_sim.regional_citizens.get(reg.citizen_idx).map_or(
                         (LiveActivityGoal::WorkingCraft, 0.0f32),
                         |rc| {
-                            let load = compute_72j_visible_carry_load(rc.carried_prop, false);
+                            let load = compute_72j_visible_carry_load(
+                                crate::wave1_render::regional_goods(rc),
+                                false,
+                            );
                             let is_indoors_rc =
                                 sim.scene.building_containing(rc.x_mm, rc.z_mm).is_some()
                                     || sim.scene.macro_interiors.iter().any(|mi| {
@@ -3818,7 +3930,7 @@ pub fn sync_chargen_v2_residents(
                     let raw_g = sim.agents.agent_activity_goal(npc.idx);
                     let on_bed = sim.life_sim.resident_is_sleeping_on_bed(npc.idx);
                     let g = resolve_effective_72j_activity_goal(raw_g, on_bed);
-                    let p = sim.agents.agent_carried_prop(npc.idx);
+                    let p = crate::actors::rendered_agent_prop(sim, npc.idx);
                     let load = compute_72j_visible_carry_load(p, false);
                     (g, load)
                 } else {
@@ -3933,12 +4045,17 @@ pub fn sync_chargen_v2_residents(
                     pose.spine03_rot = pose.spine03_rot.slerp(sota.spine03_rot, upper_w);
                     pose.neck01_rot = pose.neck01_rot.slerp(sota.neck01_rot, upper_w);
                     pose.head_rot = pose.head_rot.slerp(sota.head_rot, upper_w);
-                    pose.arm_l_rot = pose.arm_l_rot.slerp(sota.arm_l_rot, loco_w);
-                    pose.arm_r_rot = pose.arm_r_rot.slerp(sota.arm_r_rot, loco_w);
-                    pose.fore_l_rot = pose.fore_l_rot.slerp(sota.fore_l_rot, loco_w);
-                    pose.fore_r_rot = pose.fore_r_rot.slerp(sota.fore_r_rot, loco_w);
-                    pose.hand_l_rot = pose.hand_l_rot.slerp(sota.hand_l_rot, loco_w);
-                    pose.hand_r_rot = pose.hand_r_rot.slerp(sota.hand_r_rot, loco_w);
+                    // Carry gestures already mix in stride motion. Feeding
+                    // gait back into the hands would erase the working pose
+                    // entirely at cruising speed.
+                    if !gesture_class.occupies_both_hands() {
+                        pose.arm_l_rot = pose.arm_l_rot.slerp(sota.arm_l_rot, loco_w);
+                        pose.arm_r_rot = pose.arm_r_rot.slerp(sota.arm_r_rot, loco_w);
+                        pose.fore_l_rot = pose.fore_l_rot.slerp(sota.fore_l_rot, loco_w);
+                        pose.fore_r_rot = pose.fore_r_rot.slerp(sota.fore_r_rot, loco_w);
+                        pose.hand_l_rot = pose.hand_l_rot.slerp(sota.hand_l_rot, loco_w);
+                        pose.hand_r_rot = pose.hand_r_rot.slerp(sota.hand_r_rot, loco_w);
+                    }
                     pose.robe_hem_front_x = sota.robe_hem_front_x;
                     pose.robe_hem_back_x = sota.robe_hem_back_x;
                     pose.sash_x = sota.sash_x;
@@ -4378,7 +4495,7 @@ pub fn sync_chargen_v2_residents(
 
         // A late face needs an initial sample even while time is stopped.
         // On HM08 only the resident profile belongs to this system.
-        // Stop both passes at a nested rig, as we did on arrival.
+        // Each nested rig owns its own controllers.
         let new_component = maybe_morph.is_none();
         let cmw = match maybe_morph.as_deref_mut() {
             Some(mw_comp) => {
@@ -4396,48 +4513,55 @@ pub fn sync_chargen_v2_residents(
         };
 
         if facs_updated || new_component || arriving.contains(&root_ent) {
-            // Report-79 live `soma_weights` non-morphing wardrobe guard (`LWR-06`):
-            // detect whether this character wears any non-morphing modular robe mesh (tinted
-            // garment child lacking `MorphWeights`) and clamp body volume morphs safely!
-            let mut has_non_morphing_wardrobe = false;
-            let mut scan = vec![root_ent];
-            while let Some(desc) = scan.pop() {
+            // glTF material primitives normally point to MorphWeights on
+            // their parent. Collect the controllers and links in one pass
+            // so traversal order cannot change whether a garment follows.
+            bodies.clear();
+            garments.clear();
+            shape_walk.push(root_ent);
+            while let Some(desc) = shape_walk.pop() {
                 if desc != root_ent && residents.contains(desc) {
                     continue;
                 }
-                if tinted_q.get(desc).is_ok_and(|(t, _)| t) && morph_q.get(desc).is_err() {
-                    has_non_morphing_wardrobe = true;
-                    break;
-                }
-                if let Ok(kids) = children_q.get(desc) {
-                    scan.extend(kids.iter());
-                }
-            }
-            let guarded_cmw =
-                guard_soma_weights_for_non_morphing_wardrobe(&cmw, has_non_morphing_wardrobe);
-
-            let mut stack = vec![root_ent];
-            while let Some(desc) = stack.pop() {
-                if desc != root_ent && residents.contains(desc) {
-                    continue;
+                // The calibrated hat attaches to Head and needs no torso morph.
+                if let Ok((true, _, link, false)) = tinted_q.get(desc) {
+                    garments.push(match link {
+                        Some(MeshMorphWeights::Reference(entity)) => Some(*entity),
+                        // Static values do not follow the actor's live body.
+                        Some(MeshMorphWeights::Value { .. }) => None,
+                        None => Some(desc),
+                    });
                 }
                 if let Ok((_, mut mw, name)) = morph_q.get_mut(desc) {
                     let count = mw.weights().len();
                     if count >= FACS_24_CHANNEL_COUNT {
                         apply_facs_24_to_morph_weights(&comp.facs_24, mw.weights_mut());
                     } else if count == CHARGEN_MORPH_TARGET_COUNT {
-                        let _ = apply_chargen_morph_weights(&guarded_cmw, mw.weights_mut());
-                    } else if resident_face(count, name.map(Name::as_str)) {
+                        bodies.push(desc);
+                    } else if let Some(range) = resident_profile(count, name.map(Name::as_str)) {
                         // Expressions own the first ten. The eight signed
                         // coordinates come from the same DNA as the resident's costume.
                         let face = comp.dna.face_pca.map(|v| f32::from(v.max(-127)) / 127.);
-                        if mw.weights()[10..] != face {
-                            mw.weights_mut()[10..].copy_from_slice(&face);
+                        if mw.weights()[range.clone()] != face {
+                            mw.weights_mut()[range].copy_from_slice(&face);
                         }
                     }
                 }
                 if let Ok(kids) = children_q.get(desc) {
-                    stack.extend(kids.iter());
+                    shape_walk.extend(kids.iter());
+                }
+            }
+            if !bodies.is_empty() {
+                // A stale link, a rigid garment or a controller on a
+                // different resident must not enable torso expansion.
+                let rigid = garments
+                    .iter()
+                    .any(|source| !source.is_some_and(|e| bodies.contains(&e)));
+                let guarded = guard_soma_weights_for_non_morphing_wardrobe(&cmw, rigid);
+                for &entity in &bodies {
+                    if let Ok((_, mut mw, _)) = morph_q.get_mut(entity) {
+                        let _ = apply_chargen_morph_weights(&guarded, mw.weights_mut());
+                    }
                 }
             }
         }
@@ -4695,19 +4819,19 @@ mod tests {
                 MorphWeights::new(vec![f32::NAN; 8], None).unwrap(),
             ))
             .id();
-        let mut add = |label: &'static str| {
+        let mut add = |label: &'static str, width| {
             world
                 .spawn((
                     ChildOf(group),
                     Name::new(label),
-                    MorphWeights::new(vec![0.25; 18], None).unwrap(),
+                    MorphWeights::new(vec![0.25; width], None).unwrap(),
                 ))
                 .id()
         };
-        let stranger = add("costume");
-        let skin = add("song_scholar_su_27j_BodyMesh");
-        let lashes = add("song_scholar_su_27j_LashesAndBrowsMesh");
-        let whiskers = add("song_scholar_su_27j_SongFacialHair");
+        let stranger = add("costume", 18);
+        let skin = add("song_scholar_su_27j_BodyMesh", 20);
+        let lashes = add("song_scholar_su_27j_LashesAndBrowsMesh", 18);
+        let whiskers = add("song_scholar_su_27j_SongFacialHair", 18);
         let hm = world
             .spawn((
                 ChildOf(group),
@@ -4725,11 +4849,12 @@ mod tests {
         );
         let read = |id| world.get::<MorphWeights>(id).unwrap().weights();
         assert_eq!(read(stranger), &[0.25; 18]);
-        assert_eq!(read(skin), read(lashes));
-        assert_eq!(read(skin), read(whiskers));
-        assert_eq!(&read(skin)[..10], &[0.25; 10]);
+        assert_eq!(read(lashes), read(whiskers));
+        assert_eq!(&read(lashes)[..10], &[0.25; 10]);
+        assert_eq!(&read(skin)[..12], &[0.25; 12]);
+        assert_eq!(&read(skin)[12..], &read(lashes)[10..]);
         assert_eq!(
-            &read(skin)[10..],
+            &read(skin)[12..],
             &dna.face_pca.map(|x| f32::from(x) / 127.)
         );
         assert_eq!(
@@ -4751,7 +4876,7 @@ mod tests {
             .spawn((
                 ChildOf(inner),
                 Name::new("song_constable_zhan_27j_BodyMesh"),
-                MorphWeights::new(vec![0.; 18], None).unwrap(),
+                MorphWeights::new(vec![0.; 20], None).unwrap(),
             ))
             .id();
         schedule.run(&mut world);
@@ -4761,7 +4886,7 @@ mod tests {
         ));
         schedule.run(&mut world);
         assert_eq!(
-            &world.get::<MorphWeights>(guard).unwrap().weights()[10..],
+            &world.get::<MorphWeights>(guard).unwrap().weights()[12..],
             &next.face_pca.map(|x| f32::from(x) / 127.)
         );
     }
@@ -5010,7 +5135,7 @@ mod tests {
         assert!(tel.rig_glb_verified);
         assert!(tel.format_status_en_zh().contains("morphs=8x8ch"));
 
-        for (root, child) in morph_children {
+        for &(root, child) in &morph_children {
             let expected = *world
                 .entity(root)
                 .get::<CharGenMorphWeights>()
@@ -5024,6 +5149,43 @@ mod tests {
                 assert!(got.is_finite() && (0.0..=1.0).contains(got));
                 assert!((*got - *exp).abs() < 1e-6);
             }
+        }
+
+        // Bevy 0.20 loads one node controller and a referenced primitive
+        // for each material. Rebind the robe on an otherwise paused actor.
+        let (owner, body) = morph_children[0];
+        let other = morph_children[1].1;
+        let original = *world.get::<CharGenMorphWeights>(owner).unwrap();
+        assert!(original.weights[1] > 0. || original.weights[2] > 0.);
+        let guarded = guard_soma_weights_for_non_morphing_wardrobe(&original, true);
+        world.spawn((
+            CharGenWardrobeTinted,
+            CharGenHeadgearAccent { headgear_id: 4 },
+            ChildOf(body),
+        ));
+        let robe = world.spawn((CharGenWardrobeTinted, ChildOf(body))).id();
+        for (binding, expected) in [
+            (None, guarded),
+            (Some(MeshMorphWeights::Reference(body)), original),
+            (Some(MeshMorphWeights::Reference(other)), guarded),
+            (
+                Some(MeshMorphWeights::Value {
+                    weights: vec![0.; 8],
+                }),
+                guarded,
+            ),
+            (Some(MeshMorphWeights::Reference(body)), original),
+            (None, guarded),
+            (Some(MeshMorphWeights::Reference(body)), original),
+        ] {
+            if let Some(link) = binding {
+                world.entity_mut(robe).insert(link);
+            } else {
+                world.entity_mut(robe).remove::<MeshMorphWeights>();
+            }
+            schedule.run(&mut world);
+            let live = world.get::<MorphWeights>(body).unwrap();
+            assert_eq!(live.weights(), expected.weights);
         }
     }
 
@@ -5060,6 +5222,17 @@ mod tests {
 
             let tf = headgear_bone_local_transform(idx as u8);
             assert_eq!(tf, off.to_transform());
+            assert_eq!(fitted_headgear(idx as u8, false), tf);
+            let seated = fitted_headgear(idx as u8, true);
+            if matches!(
+                kind,
+                HeadgearKind::BambooDouli | HeadgearKind::ReedBoatmanHat
+            ) {
+                let lip = 1.555 + seated.transform_point(Vec3::new(0., -0.043, 0.075)).y;
+                assert!((1.643..1.653).contains(&lip));
+            } else {
+                assert_eq!(seated, tf);
+            }
             assert!(tf.translation.is_finite());
             assert!(tf.rotation.is_normalized());
         }
@@ -5177,6 +5350,15 @@ mod tests {
                 seed_phase: 0.25,
             };
             let dna = derive_dna_for_hm08_rig(seed, 99, &rig, None, false);
+            let proportions = compute_somatotype_scale(&dna, Vec3::ONE);
+            let body_mm = [1625., 1760., 1715., 1830., 1910.][usize::from(archetype)];
+            let fit = rig.fit_stature(proportions, dna.height_mm, false);
+            assert!((fit.y * body_mm - f32::from(dna.height_mm)).abs() < 0.01);
+            let captain = rig.fit_stature(proportions, dna.height_mm, true);
+            assert!((captain.y - 1.).abs() < 1.0e-6);
+            for size in [fit, captain] {
+                assert!((size.x / size.z - proportions.x / proportions.z).abs() < 1.0e-6);
+            }
             assert!(
                 dna.first_coherence_issue().is_none(),
                 "HM08 rig archetype {archetype} breached strict Song attire coherence"
@@ -6123,6 +6305,11 @@ mod tests {
 
                             // 1. Somatotype scale must stay strictly positive, finite, non-inverted.
                             let scale = compute_somatotype_scale(&dna, Vec3::ONE);
+                            assert!(
+                                (scale.y * f32::from(AR7_REF_HEIGHT_MM) - f32::from(dna.height_mm))
+                                    .abs()
+                                    < 0.001
+                            );
                             assert!(
                                 scale.is_finite()
                                     && scale.x > 0.75

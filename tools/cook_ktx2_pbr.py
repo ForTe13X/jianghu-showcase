@@ -1739,6 +1739,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cook-dir", type=str, default=str(DEFAULT_COOK_DIR), help="Staging directory for cooked KTX2 files (off-C:)")
     parser.add_argument("--report-md", type=str, default=str(DEFAULT_AUDIT_MD), help="Path to output M100 Markdown audit report (requires --write-reports)")
     parser.add_argument("--m107-md", type=str, default=str(M107_AUDIT_MD), help="Path to output M107 Markdown audit report (requires --write-reports)")
+    parser.add_argument("--incremental", action="store_true",
+                    help="Reuse verified KTX2 triples in --recook-rubber-pack for unchanged recipes. Omit to force a fresh cook.")
     args = parser.parse_args(argv)
 
     if args.recook_rubber_pack:
@@ -1748,11 +1750,12 @@ def main(argv: list[str] | None = None) -> int:
             size=args.rubber_size,
             backend=args.backend,
             update_m63_manifest=True,
+            incremental=args.incremental,
         )
         print(
             f"[m127_recook_rubber_pack] PASS | families={recook['families_compiled']} "
             f"({recook['ktx2_files_written']} KTX2s @ {recook['size']}x{recook['size']}) | "
-            f"backend={args.backend} | copernicus={recook['copernicus']['used']} "
+            f"reused={len(recook['reused_stems'])} | backend={args.backend} | copernicus={recook['copernicus']['used']} "
             f"({len(recook['copernicus']['stems'])} stems) | elapsed={recook['elapsed_s']:.2f}s"
         )
         if not args.audit:

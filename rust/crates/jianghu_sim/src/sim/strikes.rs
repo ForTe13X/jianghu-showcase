@@ -20,6 +20,23 @@ fn release(delivery: DeliveryKind, feet: i32, indoors: bool) -> SimWorld {
 }
 
 #[test]
+fn scholar_queues_a_single_guqin_wave_and_observes_the_cooldown() {
+    let mut sim = SimWorld::new(42, 128, 32, &Default::default());
+    sim.apply_companion_action(30);
+    sim.vfx_queue.clear();
+    let cast = sim.companion_squad.combos_executed_total;
+    sim.apply_companion_action(21);
+    sim.apply_companion_action(21);
+    assert_eq!(sim.companion_squad.combos_executed_total, cast + 1);
+    assert_eq!(sim.vfx_queue.len(), 1);
+    assert_eq!(sim.vfx_queue[0].kind, SimVfxKind::GuqinResonance);
+    assert_eq!(
+        sim.companion_squad.members[1].active_combo_ticks,
+        crate::companion_squad::COMBO_GESTURE_TICKS
+    );
+}
+
+#[test]
 fn hand_and_ground_effects_respect_the_cast_height() {
     for (delivery, kind, lift) in [
         (DeliveryKind::BladeArc, SimVfxKind::BladeArcWave, 1050),

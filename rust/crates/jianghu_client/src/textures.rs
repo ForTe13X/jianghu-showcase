@@ -2201,11 +2201,11 @@ impl ProceduralTextures {
                     GltfAssetLabel::Animation(i).from_asset("models/m38_chars/companion_runs.glb"),
                 )
             }),
-            glb_m38_heroine_linwan: glb("m38_chars/song_heroine_linwan_27j"),
+            glb_m38_heroine_linwan: glb("m38_chars/song_heroine_linwan_27j_fit"),
             m38_heroine_anims: std::array::from_fn(|i| {
                 models.load(
                     GltfAssetLabel::Animation(i)
-                        .from_asset("models/m38_chars/song_heroine_linwan_27j.glb"),
+                        .from_asset("models/m38_chars/song_heroine_linwan_27j_fit.glb"),
                 )
             }),
             glb_m38_scholar_su: glb("m38_chars/song_scholar_su_27j_fit"),
@@ -2229,11 +2229,11 @@ impl ProceduralTextures {
                         .from_asset("models/m38_chars/song_constable_zhan_27j_fit.glb"),
                 )
             }),
-            glb_m38_warlord_hu: glb("m38_chars/song_warlord_hu_27j"),
+            glb_m38_warlord_hu: glb("m38_chars/song_warlord_hu_27j_fit"),
             m38_warlord_anims: std::array::from_fn(|i| {
                 models.load(
                     GltfAssetLabel::Animation(i)
-                        .from_asset("models/m38_chars/song_warlord_hu_27j.glb"),
+                        .from_asset("models/m38_chars/song_warlord_hu_27j_fit.glb"),
                 )
             }),
             glb_m39_banquet_feast: glb("m39_gastronomy/song_banquet_feast_set"),

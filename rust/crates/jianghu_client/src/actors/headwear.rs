@@ -1,6 +1,7 @@
-//! Shared HM08 surfaces. Xingzhe, Zhang and Su ship with fitted headwear.
-//! Lin and Zhan need a small bind-space correction at load time.
-//! Editing a skinned part's entity transform would leave its vertices behind.
+//! Finish shared HM08 surfaces after loading. Only pieces without
+//! authored pigment need a bind-space correction. Entity transforms
+//! alone leave the vertices of skinned parts behind.
+use super::fitted::Model as Head;
 use bevy::{
     mesh::{VertexAttributeValues, skinning::SkinnedMesh},
     prelude::*,
@@ -24,38 +25,12 @@ enum Part {
     Teeth,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Head {
-    Zhang,
-    Xingzhe,
-    Su,
-    Lin,
-    Zhan,
-}
-impl Head {
-    fn height(self) -> f32 {
-        match self {
-            Self::Zhang => 1.715,
-            Self::Xingzhe => 1.790,
-            Self::Su => 1.760,
-            Self::Lin => 1.625,
-            Self::Zhan => 1.830,
-        }
-    }
-}
 fn identify(node: &str) -> Option<(Part, Head)> {
-    let (person, name) = node.strip_prefix("song_")?.split_once("_27j_")?;
-    let head = match person {
-        "merchant_zhang" => Head::Zhang,
-        "hero_xingzhe" => Head::Xingzhe,
-        "scholar_su" => Head::Su,
-        "heroine_linwan" => Head::Lin,
-        "constable_zhan" => Head::Zhan,
-        _ => return None,
-    };
+    let (head, name) = Head::part(node)?;
     let part = match name {
         "BodyMesh" => Part::Skin,
         "SongHairCap" => Part::Hair,
+        "MaidenBun" if head == Head::Lin => Part::Hair,
         "MaidenBackHair" => Part::Fall,
         // The coil and the scalp share one material. Classifying the
         // coil as bronze made the result depend on mesh arrival order.
@@ -63,7 +38,8 @@ fn identify(node: &str) -> Option<(Part, Head)> {
         "CrownBand" if head == Head::Xingzhe => Part::Knot,
         "RuanjiaoFutou" | "DongpoJin" | "FutouCrown" => Part::Hat,
         "FutouWings" => Part::Wing,
-        "SongFacialHair" if head == Head::Zhang => Part::Beard,
+        "SongFacialHair" if matches!(head, Head::Zhang | Head::Hu) => Part::Beard,
+        "FacialStubbleMesh" if head == Head::Hu => Part::Beard,
         "Eyes" => Part::Eyes,
         "Trousers" if head == Head::Xingzhe => Part::Pants,
         "SongXingteng_L" | "SongXingteng_R" if head == Head::Xingzhe => Part::Wrap,
@@ -218,13 +194,13 @@ fn finish_surface(mat: &mut StandardMaterial, part: Part) {
             mat.clearcoat_perceptual_roughness = if wet { 0.095 } else { 0.17 };
             mat.base_color = Color::linear_rgb(0.89, 0.83, 0.77);
         }
-        // Su's brow and his hair share the same ink. Matte pigment
-        // must be stable whichever child attaches last.
-        Part::Hair | Part::Brows => {
+        // Su's brows and Linwan's three hair meshes share materials.
+        // Use the same finish in every order of arrival.
+        Part::Hair | Part::Brows | Part::Fall => {
             mat.perceptual_roughness = 0.68;
             mat.reflectance = 0.24;
         }
-        Part::Fall | Part::Beard => {
+        Part::Beard => {
             mat.perceptual_roughness = 0.59;
             mat.reflectance = 0.31;
         }
@@ -361,6 +337,20 @@ mod tests {
             }
         }
         assert!(get("CrownBand") == Part::Knot);
+    }
+
+    #[test]
+    fn linan_bun_and_loose_hair_keep_the_same_ink() {
+        let mut material = StandardMaterial::default();
+        for name in ["MaidenBun", "SongHairCap", "MaidenBackHair", "MaidenBun"] {
+            let (part, head) = identify(&format!("song_heroine_linwan_27j_{name}")).unwrap();
+            assert_eq!(head, Head::Lin);
+            finish_surface(&mut material, part);
+            assert_eq!(
+                (material.perceptual_roughness, material.reflectance),
+                (0.68, 0.24)
+            );
+        }
     }
 
     #[test]

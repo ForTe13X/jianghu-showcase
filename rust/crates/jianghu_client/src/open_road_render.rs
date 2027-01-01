@@ -9,6 +9,7 @@
 use bevy::{light::NotShadowCaster, prelude::*};
 use jianghu_sim::{RoadRole, SimWorld};
 use jianghu_world::SettlementScene;
+pub(crate) mod pannier;
 
 use crate::{
     actors::{build_ring_mesh, m},
@@ -52,6 +53,7 @@ pub struct RoadTravelerVis {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoadTravelerPropKind {
     CarryingPole,
+    RattleDrum,
     PeddlerBasket { side_z: i8 },
     PilgrimStaff,
     DrawnSaber,
@@ -151,10 +153,24 @@ struct TravelerPropAssets {
     cyl: Handle<Mesh>,
     sphere: Handle<Mesh>,
     timber_mat: Handle<StandardMaterial>,
-    thatch_mat: Handle<StandardMaterial>,
+    fittings: pannier::Fittings,
+    baskets: [Handle<Mesh>; 2],
     brass_mat: Handle<StandardMaterial>,
     steel_mat: Handle<StandardMaterial>,
     plaster_mat: Handle<StandardMaterial>,
+}
+
+// Bamboo, cord, lacquer and the painted drum skin already carry their
+// own colour per vertex. Use the fine wood grain for relief and the
+// occlusion / roughness maps without recolouring the whole load as planks.
+fn cane_surface(normal: Handle<Image>, arm: Handle<Image>) -> StandardMaterial {
+    StandardMaterial {
+        normal_map_texture: Some(normal),
+        occlusion_texture: Some(arm.clone()),
+        metallic_roughness_texture: Some(arm),
+        perceptual_roughness: 0.92,
+        ..default()
+    }
 }
 
 fn spawn_open_road_travelers(
@@ -202,45 +218,29 @@ fn spawn_open_road_travelers(
                 // props from garment dyeing or 72J scene-swap cleanup).
                 match tr.role {
                     RoadRole::Peddler => {
-                        // Traditional Song shoulder carrying pole (`货郎扁担`) + twin swaying bamboo baskets
-                        p.spawn((
-                            PreservedActorPropChild,
-                            RoadTravelerPropVis {
-                                traveler_id: tr.id,
-                                kind: RoadTravelerPropKind::CarryingPole,
-                                socketed_to_bone: false,
-                            },
-                            Mesh3d(props.cube.clone()),
-                            MeshMaterial3d(props.timber_mat.clone()),
-                            Transform::from_xyz(0.06, 1.40, 0.0)
-                                .with_scale(Vec3::new(0.055, 0.050, 1.84)),
-                        ));
-                        for &(side_z, bz) in &[(-1i8, -0.82f32), (1i8, 0.82f32)] {
+                        use RoadTravelerPropKind::{CarryingPole, PeddlerBasket, RattleDrum};
+                        for (kind, model) in [
+                            (CarryingPole, &props.fittings.pole),
+                            (RattleDrum, &props.fittings.rattle),
+                            (PeddlerBasket { side_z: -1 }, &props.baskets[0]),
+                            (PeddlerBasket { side_z: 1 }, &props.baskets[1]),
+                        ] {
                             p.spawn((
                                 PreservedActorPropChild,
                                 RoadTravelerPropVis {
                                     traveler_id: tr.id,
-                                    kind: RoadTravelerPropKind::PeddlerBasket { side_z },
+                                    kind,
                                     socketed_to_bone: false,
                                 },
-                                Transform::from_xyz(0.06, 0.92, bz),
-                                Visibility::Inherited,
-                            ))
-                            .with_children(|bk| {
-                                bk.spawn((
-                                    PreservedActorPropChild,
-                                    Mesh3d(props.cyl.clone()),
-                                    MeshMaterial3d(props.thatch_mat.clone()),
-                                    Transform::from_scale(Vec3::new(0.38, 0.36, 0.38)),
-                                ));
-                                bk.spawn((
-                                    PreservedActorPropChild,
-                                    Mesh3d(props.cyl.clone()),
-                                    MeshMaterial3d(props.timber_mat.clone()),
-                                    Transform::from_xyz(0.0, 0.30, 0.0)
-                                        .with_scale(Vec3::new(0.025, 0.36, 0.025)),
-                                ));
-                            });
+                                Mesh3d(model.clone()),
+                                MeshMaterial3d(props.fittings.surface.clone()),
+                                pannier::at_rest(kind),
+                                if kind == RattleDrum {
+                                    Visibility::Hidden
+                                } else {
+                                    Visibility::Inherited
+                                },
+                            ));
                         }
                     }
                     RoadRole::Pilgrim => {
@@ -335,7 +335,7 @@ pub fn spawn_open_road_world(
     tex: &ProceduralTextures,
     scene: &SettlementScene,
     sim: &SimWorld,
-) {
+) -> pannier::Fittings {
     let cube = meshes.add(Cuboid::from_length(1.0));
     let cyl = meshes.add(Cylinder::new(0.5, 1.0));
     let sphere = meshes.add(Sphere::new(0.5));
@@ -806,7 +806,14 @@ pub fn spawn_open_road_world(
         cyl: cyl.clone(),
         sphere: sphere.clone(),
         timber_mat: timber_mat.clone(),
-        thatch_mat: thatch_mat.clone(),
+        fittings: pannier::Fittings::new(
+            meshes,
+            materials.add(cane_surface(
+                tex.aged_wood.normal.clone(),
+                tex.aged_wood.arm.clone(),
+            )),
+        ),
+        baskets: [false, true].map(|front| meshes.add(pannier::basket(front))),
         brass_mat: brass_mat.clone(),
         steel_mat: steel_mat.clone(),
         plaster_mat: plaster_mat.clone(),
@@ -830,6 +837,7 @@ pub fn spawn_open_road_world(
         Transform::from_xyz(0.0, 0.14, 0.0).with_scale(Vec3::splat(0.1)),
         Visibility::Hidden,
     ));
+    traveler_props.fittings
 }
 
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
@@ -923,7 +931,7 @@ pub fn sync_open_road_world(
     //    head-look toward passing warhorses/coaches, and socketed role-prop pendulum physics (`N2`)!
     let hero_xz = Vec2::new(m(sim.player.x_mm), m(sim.player.z_mm));
     let hero_mounted = sim.player.mounted_horse_idx.is_some();
-    let mut traveler_prop_drivers: [(f32, f32, Option<Entity>); 32] = [(0.0, 0.0, None); 32];
+    let mut traveler_prop_drivers = [(0.0f32, None, None); 32];
 
     for (tvis, mut tf, mut vis, maybe_gait, maybe_bones) in &mut trav_q {
         if let Some(tr) = orw.travelers.get(tvis.id as usize) {
@@ -947,43 +955,39 @@ pub fn sync_open_road_world(
                 &coach_positions_xz,
             );
             let mut phase_rad = 0.0f32;
-            let mut env = 0.0f32;
             if let Some(mut gait) = maybe_gait {
                 gait.look_yaw_rad = look_yaw;
                 gait.look_pitch_rad = look_pitch;
                 phase_rad = gait.gait_phase_rad;
-                env = gait.stride_envelope;
             }
             if (tvis.id as usize) < traveler_prop_drivers.len() {
                 let hand_r = maybe_bones.and_then(|b| b.hand_r);
-                traveler_prop_drivers[tvis.id as usize] = (phase_rad, env, hand_r);
+                traveler_prop_drivers[tvis.id as usize] =
+                    (phase_rad, hand_r, maybe_bones.and_then(|b| b.hand_l));
             }
         }
     }
 
-    // 2b. Socket handheld props onto live 72J `HandR` once glTF bones instantiate, and drive
-    //     elastic stride-coupled basket sway on peddler carrying poles (zero motion when stopped!).
+    // 2b. Socket held props once the glTF bones instantiate.
+    // The shoulder load must wait for the current pose in PostUpdate.
     for (prop_ent, mut pvis, mut ptf) in &mut prop_q {
-        let Some(&(phase_rad, env, hand_r)) = traveler_prop_drivers.get(pvis.traveler_id as usize)
+        let Some(&(phase_rad, hand_r, hand_l)) =
+            traveler_prop_drivers.get(pvis.traveler_id as usize)
         else {
             continue;
         };
         match pvis.kind {
-            RoadTravelerPropKind::CarryingPole => {
-                let bounce_y = (2.0 * phase_rad).cos() * 0.014 * env;
-                let pitch_x = (2.0 * phase_rad).sin() * 0.025 * env;
-                ptf.translation = Vec3::new(0.06, 1.40 + bounce_y, 0.0);
-                ptf.rotation = Quat::from_rotation_x(pitch_x);
-            }
-            RoadTravelerPropKind::PeddlerBasket { side_z } => {
-                let s = f32::from(side_z);
-                let bz = 0.82 * s;
-                // Elastic counter-bounce & pendulum sway proportional to displacement stride_envelope
-                let bounce_y = -(2.0 * phase_rad + s * 0.45).cos() * 0.026 * env;
-                let swing_x = (phase_rad + s * 0.6).sin() * 0.085 * env;
-                let swing_z = (2.0 * phase_rad).sin() * 0.045 * s * env;
-                ptf.translation = Vec3::new(0.06, 0.92 + bounce_y, bz);
-                ptf.rotation = Quat::from_euler(EulerRot::XYZ, swing_x, 0.0, swing_z);
+            RoadTravelerPropKind::CarryingPole | RoadTravelerPropKind::PeddlerBasket { .. } => {}
+            RoadTravelerPropKind::RattleDrum => {
+                if !pvis.socketed_to_bone
+                    && let Some(hand) = hand_l
+                {
+                    *ptf = pannier::drum_grip();
+                    commands
+                        .entity(prop_ent)
+                        .insert((ChildOf(hand), Visibility::Inherited));
+                    pvis.socketed_to_bone = true;
+                }
             }
             RoadTravelerPropKind::PilgrimStaff => {
                 if !pvis.socketed_to_bone
@@ -1150,7 +1154,11 @@ mod tests {
             cyl: meshes.add(Cylinder::new(0.5, 1.0)),
             sphere: meshes.add(Sphere::new(0.5)),
             timber_mat: materials.add(StandardMaterial::default()),
-            thatch_mat: materials.add(StandardMaterial::default()),
+            fittings: pannier::Fittings::new(
+                &mut meshes,
+                materials.add(cane_surface(Handle::default(), Handle::default())),
+            ),
+            baskets: [false, true].map(|front| meshes.add(pannier::basket(front))),
             brass_mat: materials.add(StandardMaterial::default()),
             steel_mat: materials.add(StandardMaterial::default()),
             plaster_mat: materials.add(StandardMaterial::default()),
@@ -1188,6 +1196,7 @@ mod tests {
             .map(|p| p.kind)
             .collect();
         assert!(prop_kinds.contains(&RoadTravelerPropKind::CarryingPole));
+        assert!(prop_kinds.contains(&RoadTravelerPropKind::RattleDrum));
         assert!(prop_kinds.contains(&RoadTravelerPropKind::PeddlerBasket { side_z: -1 }));
         assert!(prop_kinds.contains(&RoadTravelerPropKind::PeddlerBasket { side_z: 1 }));
         assert!(prop_kinds.contains(&RoadTravelerPropKind::PilgrimStaff));

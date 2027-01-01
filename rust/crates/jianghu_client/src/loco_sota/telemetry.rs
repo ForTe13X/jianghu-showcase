@@ -585,32 +585,37 @@ impl LocoStepEventBus {
     }
 }
 
-/// Shared Bevy resource bus publishing non-tautological skeletal hero locomotion telemetry
-/// from `W15-3` (and VAT motion-vector health from `crowd_vat`) to `track_qa` / `loco_telemetry.jsonl`
-/// writers (`W15-6B`).
+/// The locomotion controller yields the skeleton to combat, mounts and other
+/// full-body actions. The terrain remains observable while it is inactive.
+#[derive(Clone, Copy, Debug)]
+pub enum HeroTelemetry {
+    Pose(LocomotionTelemetrySample),
+    GroundOnly { tick: u64, slope_deg: f32 },
+}
+
+impl HeroTelemetry {
+    pub fn tick(self) -> u64 {
+        match self {
+            Self::Pose(s) => s.tick,
+            Self::GroundOnly { tick, .. } => tick,
+        }
+    }
+}
+
+/// The controller owns the bounded pose history. The bus carries one reading
+/// for this update, independently of the crowd's motion-vector statistics.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct LocoTelemetryBus {
-    pub latest_hero: Option<LocomotionTelemetrySample>,
-    pub latest_slope_deg: f32,
-    pub latest_foot_gap_m: f32,
+    pub latest_hero: Option<HeroTelemetry>,
     pub vat_mv_bit31_pct: f32,
-    pub history: Vec<LocomotionTelemetrySample>,
 }
 
 impl LocoTelemetryBus {
-    #[inline]
     pub fn record_hero_sample(&mut self, sample: LocomotionTelemetrySample) {
-        self.latest_slope_deg = sample.real_slope_deg;
-        self.latest_foot_gap_m = sample.foot_ground_gap_mm * 0.001;
-        self.latest_hero = Some(sample);
-        self.history.push(sample);
+        self.latest_hero = Some(HeroTelemetry::Pose(sample));
     }
 
-    #[inline]
-    pub fn clear_history(&mut self) {
-        self.history.clear();
-        self.latest_hero = None;
-        self.latest_slope_deg = 0.0;
-        self.latest_foot_gap_m = 0.0;
+    pub fn record_ground_only(&mut self, tick: u64, slope_deg: f32) {
+        self.latest_hero = Some(HeroTelemetry::GroundOnly { tick, slope_deg });
     }
 }

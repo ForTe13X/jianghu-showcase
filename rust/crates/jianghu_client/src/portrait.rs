@@ -1,5 +1,5 @@
-//! Optical focus for close portraits after skeletal animation. Read the
-//! propagated eye pivots without changing the framing or the actor.
+//! Resolve corneal positions after animation for the lens and world labels.
+//! These readers never write to the rig.
 use crate::{
     CinemaScopeState,
     actors::{PlayerSkinnedRig, presence::Presence},
@@ -13,6 +13,7 @@ use jianghu_world::WorldRegionId;
 enum Subject {
     Seller,
     Passenger,
+    Road,
 }
 
 impl Subject {
@@ -23,6 +24,7 @@ impl Subject {
         let (degrees, travel) = match self {
             Self::Seller => (26_f32, 0.18),
             Self::Passenger => (32_f32, 0.40),
+            Self::Road => (38_f32, 0.32),
         };
         if !(0.1..=degrees.to_radians()).contains(&fov) {
             return None;
@@ -68,12 +70,47 @@ fn limit_portrait_blur(dof: &mut crate::DepthOfField, fov: f32, height: u32) {
     dof.max_circle_of_confusion_diameter = dof.max_circle_of_confusion_diameter.min(limit);
 }
 
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct Landmarks<'w, 's> {
+    hero: Query<'w, 's, &'static Presence, With<PlayerSkinnedRig>>,
+    globals: Query<'w, 's, &'static GlobalTransform>,
+}
+
+impl Landmarks<'_, '_> {
+    fn eyes(&self, nodes: [Entity; 2]) -> Option<[Vec3; 2]> {
+        // HM08 corneas lie 14.92 mm along the pivots' local gaze axes.
+        // Both a nod and a glance move the point of focus.
+        let [left, right] = nodes.map(|id| {
+            let p = self
+                .globals
+                .get(id)
+                .ok()?
+                .transform_point(Vec3::Y * 0.01492);
+            p.is_finite().then_some(p)
+        });
+        Some([left?, right?])
+    }
+
+    fn hero_eyes(&self) -> Option<[Vec3; 2]> {
+        self.eyes(self.hero.single().ok()?.eye_nodes()?)
+    }
+
+    pub(crate) fn eye_line(&self, sim: &jianghu_sim::SimWorld) -> Vec3 {
+        // A newly streamed rig can take a frame to bind its bones.
+        let feet = crate::framing::HeroView::new(sim, None).sole;
+        self.hero_eyes()
+            .map(|[a, b]| (a + b) * 0.5)
+            .filter(|p| (p.xz() - feet.xz()).length_squared() < 1.0)
+            .unwrap_or(feet + Vec3::Y * 1.62)
+    }
+}
+
 pub(crate) fn focus_portrait(
     sim: Res<crate::SimRes>,
     cinema: Res<CinemaScopeState>,
     actors: Query<&Performer>,
-    hero: Query<&Presence, With<PlayerSkinnedRig>>,
-    globals: Query<&GlobalTransform>,
+    landmarks: Landmarks,
+    director: Option<Res<crate::ShowcaseDirector>>,
     mut camera: Query<
         (
             &GlobalTransform,
@@ -94,7 +131,9 @@ pub(crate) fn focus_portrait(
         return;
     };
     let s = &sim.0;
+    let road = director.is_some_and(|d| d.shot_anchor.hero_portrait());
     let (subject, eyes) = match s.active_region {
+        _ if road => (Subject::Road, landmarks.hero_eyes()),
         WorldRegionId::QingheTown
             if s.counter.phase != Sale::Ready && s.counter_server().is_some() =>
         {
@@ -103,16 +142,14 @@ pub(crate) fn focus_portrait(
                 actors
                     .iter()
                     .find(|actor| actor.seller)
-                    .and_then(Performer::eye_nodes),
+                    .and_then(Performer::eye_nodes)
+                    .and_then(|nodes| landmarks.eyes(nodes)),
             )
         }
         WorldRegionId::LinanWestLake
             if matches!(s.festivals.west_pier, WestPier::Sailing { .. }) =>
         {
-            (
-                Subject::Passenger,
-                hero.single().ok().and_then(Presence::eye_nodes),
-            )
+            (Subject::Passenger, landmarks.hero_eyes())
         }
         _ => return,
     };
@@ -120,15 +157,8 @@ pub(crate) fn focus_portrait(
     let Ok((tf, Projection::Perspective(lens), view, mut dof)) = camera.single_mut() else {
         return;
     };
-    // In HM08 the corneal surface sits 14.92 mm along the pivot's
-    // local gaze axis. A nod and a glance both move the point of focus.
-    let [Some(left), Some(right)] = eyes.map(|id| {
-        let eye = globals.get(id).ok()?.transform_point(Vec3::Y * 0.01492);
-        Some((eye - tf.translation()).dot(*tf.forward()))
-    }) else {
-        return;
-    };
-    if let Some(focus) = subject.framed(lens.fov, mark, [left, right]) {
+    let depths = eyes.map(|p| (p - tf.translation()).dot(*tf.forward()));
+    if let Some(focus) = subject.framed(lens.fov, mark, depths) {
         dof.focal_distance = focus;
         if let Some(size) = view.physical_viewport_size() {
             limit_portrait_blur(&mut dof, lens.fov, size.y);
@@ -187,6 +217,30 @@ mod tests {
         for bad in [[-1., -1.], [1.22, 1.36], [f32::NAN, 1.2], [1.5, 1.54]] {
             assert!(iris_plane(bad, 1.25, 0.18).is_none());
         }
+    }
+
+    #[test]
+    fn road_lens_can_follow_the_bow_but_releases_at_the_sword_cut() {
+        let eyes = [1.59, 1.63];
+        let focus = Subject::Road
+            .framed(37_f32.to_radians(), 1.81, eyes)
+            .unwrap();
+        assert!((eyes[0]..eyes[1]).contains(&focus));
+        assert!(
+            Subject::Passenger
+                .framed(37_f32.to_radians(), 1.81, eyes)
+                .is_none()
+        );
+        assert!(
+            Subject::Road
+                .framed(43_f32.to_radians(), 1.81, eyes)
+                .is_none()
+        );
+        assert!(
+            Subject::Road
+                .framed(37_f32.to_radians(), 2.12, eyes)
+                .is_none()
+        );
     }
 
     #[test]

@@ -7,6 +7,8 @@ pub(super) struct CaptureSchedule {
     first_number: usize,
     keys: &'static [u32],
     bursts: &'static [u32],
+    // Named inserts preserve the numbers of published review frames.
+    inserts: &'static [(u32, &'static str)],
 }
 
 const fn review(keys: &'static [u32]) -> CaptureSchedule {
@@ -15,6 +17,7 @@ const fn review(keys: &'static [u32]) -> CaptureSchedule {
         first_number: 0,
         keys,
         bursts: &[],
+        inserts: &[],
     }
 }
 const VIEWS: [u32; 20] = [
@@ -70,6 +73,7 @@ pub(super) const TOUR: CaptureSchedule = CaptureSchedule {
         1770,
     ],
     bursts: &[],
+    inserts: &[],
 };
 
 pub(super) const ODYSSEY: CaptureSchedule = CaptureSchedule {
@@ -80,6 +84,7 @@ pub(super) const ODYSSEY: CaptureSchedule = CaptureSchedule {
         1775,
     ],
     bursts: &[],
+    inserts: &[],
 };
 
 pub(super) const COMBAT: CaptureSchedule = CaptureSchedule {
@@ -90,10 +95,44 @@ pub(super) const COMBAT: CaptureSchedule = CaptureSchedule {
         1350, 1422, 1504, 1574, 1676, 1764,
     ],
     bursts: &[34, 1654],
+    inserts: &[],
+};
+
+pub(super) const BATTLE: CaptureSchedule = CaptureSchedule {
+    stem: "battle",
+    first_number: 1,
+    keys: &[
+        16, 92, 140, 208, 340, 405, 470, 535, 630, 705, 780, 854, 935, 954, 1292, 1364, 1584, 1780,
+    ],
+    bursts: &[10, 1766],
+    inserts: &[],
+};
+
+pub(super) const CAST: CaptureSchedule = CaptureSchedule {
+    stem: "m38",
+    first_number: 0,
+    keys: &[
+        64, 104, 138, 196, 256, 336, 408, 476, 536, 612, 676, 748, 808, 896, 940, 1045,
+    ],
+    bursts: &[],
+    inserts: &[(217, "m38_03b.png")],
+};
+
+pub(super) const SQUAD: CaptureSchedule = CaptureSchedule {
+    stem: "m89",
+    first_number: 0,
+    keys: &[
+        22, 71, 128, 186, 244, 302, 360, 418, 476, 534, 592, 650, 708, 766, 829, 882,
+    ],
+    bursts: &[],
+    inserts: &[],
 };
 
 impl CaptureSchedule {
     pub fn keyframe(&self, frame: u32) -> Option<String> {
+        if let Some(&(_, key)) = self.inserts.iter().find(|&&(f, _)| f == frame) {
+            return Some(key.into());
+        }
         let number = self.keys.binary_search(&frame).ok()? + self.first_number;
         Some(format!("{}_{number:02}.png", self.stem))
     }
@@ -114,6 +153,9 @@ pub(crate) fn fixed_probe_frames(kind: ShowcaseKind) -> Option<Vec<u32>> {
         ShowcaseKind::LongExplorationOdyssey => TOUR,
         ShowcaseKind::HorizonOdyssey => ODYSSEY,
         ShowcaseKind::SotaCombatVfx => COMBAT,
+        ShowcaseKind::BattleStyleStress => BATTLE,
+        ShowcaseKind::ContinentCharactersM38 => CAST,
+        ShowcaseKind::CompanionSquadM89 => SQUAD,
         ShowcaseKind::WestLakePassage => PASSAGE,
         ShowcaseKind::WestLakeResident => RESIDENT,
         ShowcaseKind::QinghePlay | ShowcaseKind::QingheReview => COUNTER,
@@ -122,6 +164,7 @@ pub(crate) fn fixed_probe_frames(kind: ShowcaseKind) -> Option<Vec<u32>> {
         _ => return None,
     };
     let mut frames = plan.keys.to_vec();
+    frames.extend(plan.inserts.iter().map(|&(f, _)| f));
     for &start in plan.bursts {
         frames.extend(start..start + 3);
     }
@@ -143,6 +186,8 @@ mod tests {
             (ShowcaseKind::LongExplorationOdyssey, TOUR),
             (ShowcaseKind::HorizonOdyssey, ODYSSEY),
             (ShowcaseKind::SotaCombatVfx, COMBAT),
+            (ShowcaseKind::ContinentCharactersM38, CAST),
+            (ShowcaseKind::CompanionSquadM89, SQUAD),
             (ShowcaseKind::WestLakePassage, PASSAGE),
             (ShowcaseKind::WestLakeResident, RESIDENT),
             (ShowcaseKind::QinghePlay, COUNTER),
@@ -161,7 +206,9 @@ mod tests {
             let mut count = 0;
             for frame in 0..director.total_frames {
                 let step = director.evaluate(frame, &world);
-                if let Some(name) = &step.keyframe_name {
+                if let Some(&(_, key)) = schedule.inserts.iter().find(|&&(f, _)| f == frame) {
+                    assert_eq!(step.keyframe_name.as_deref(), Some(key));
+                } else if let Some(name) = &step.keyframe_name {
                     let number = count + schedule.first_number;
                     assert_eq!(name, &format!("{}_{number:02}.png", schedule.stem));
                     count += 1;
@@ -174,5 +221,6 @@ mod tests {
             assert_eq!(fixed_probe_frames(kind).unwrap(), actual);
         }
         assert_eq!(fixed_probe_frames(ShowcaseKind::LivingDayEcosystem), None);
+        assert_eq!(fixed_probe_frames(ShowcaseKind::LocomotionStress), None);
     }
 }

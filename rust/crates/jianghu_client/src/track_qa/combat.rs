@@ -28,8 +28,21 @@ use serde::Serialize;
 
 type Edge = [[f32; 3]; STITCHES];
 
+/// One row per recruited slot, even while its GLB is loading. Visibility
+/// here records scene inheritance, not camera occlusion or pixel coverage.
+#[derive(Serialize)]
+struct CompanionSample {
+    slot: usize,
+    visible: bool,
+    face: Option<[f32; 10]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tips: Option<[f32; 2]>,
+}
+
 #[derive(Serialize, Default)]
 pub(crate) struct CombatSample {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    companions: Vec<CompanionSample>,
     lens: Option<crate::lighting::rooms::CombatLens>,
     exposure_ev100: Option<f32>,
     room_ev100: Option<f32>,
@@ -73,6 +86,15 @@ pub(crate) struct CombatView<'w, 's> {
     cloth: Option<Res<'w, CharacterClothTelemetry>>,
     coats: Query<'w, 's, CoatData<'static>, With<FittedCoat>>,
     morphs: Query<'w, 's, &'static MorphWeights>,
+    companions: Query<
+        'w,
+        's,
+        (
+            &'static crate::companion_render::CompanionActorVis,
+            &'static InheritedVisibility,
+            Option<&'static crate::actors::presence::Presence>,
+        ),
+    >,
     expression: Query<
         'w,
         's,
@@ -157,15 +179,40 @@ impl CombatView<'_, '_> {
             .as_deref()
             .and_then(|meshes| self.blade.observed(meshes));
         let blade_length_m = seen.as_ref().map(|d| d.grip.translation().distance(d.tip));
-        let weapon =
-            weapon::Frame::read(sim.combat_physics_snapshot(), sim.weapon_contacts(), seen);
+        let weapon = weapon::Frame::read(
+            sim.combat_physics_snapshot(),
+            sim.weapon_contacts(),
+            seen,
+            |agent| self.blade.opponent(self.meshes.as_deref()?, agent),
+        );
         let (trousers, lock_bend) = self.clothing();
         let body = self
             .expression
             .single()
             .ok()
             .and_then(|(_, face)| face.displayed_body(&self.morphs));
+        let companions = sim
+            .companion_squad
+            .members
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.recruited)
+            .map(|(slot, _)| {
+                let actor = self.companions.iter().find(|(a, _, _)| a.idx == slot);
+                let visible = actor.is_some_and(|(_, visibility, _)| visibility.get());
+                let body = actor.and_then(|(_, _, face)| face?.displayed_companion(&self.morphs));
+                CompanionSample {
+                    slot,
+                    visible,
+                    face: body.and_then(|w| w.get(..10)?.try_into().ok()),
+                    tips: body
+                        .filter(|w| w.len() == 20)
+                        .and_then(|w| w.get(10..12)?.try_into().ok()),
+                }
+            })
+            .collect();
         CombatSample {
+            companions,
             lens: self.rig.as_ref().map(|rig| rig.combat_lens),
             exposure_ev100: self.exposure.single().ok().map(|ev| ev.ev100),
             room_ev100: self.room.as_ref().map(|room| room.calibrated_ev100),

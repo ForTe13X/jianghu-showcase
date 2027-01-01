@@ -1,4 +1,4 @@
-//! Embedded HM08 JPEGs have only level zero even when the glTF sampler
+//! Embedded character textures have only level zero even when the glTF sampler
 //! requests trilinear filtering. Decimate once per source image, never per
 //! character. Preserve source files, material handles and UV addressing.
 use bevy::platform::collections::HashMap;
@@ -28,7 +28,7 @@ fn eligible(image: &Image) -> bool {
             .is_some_and(|b| b.len() == (4 * w * w) as usize)
 }
 
-pub(super) fn levels(image: &mut Image) {
+pub(crate) fn levels(image: &mut Image) {
     debug_assert!(eligible(image));
     let srgb = image.texture_descriptor.format.is_srgb();
     let mut side = image.width() as usize;
@@ -288,14 +288,22 @@ pub(crate) fn filter_costumes(
             (&surface.metallic_roughness_texture, false),
         ] {
             let Some(h) = image else { continue };
-            if images.get(h.id()).is_some_and(eligible)
-                && h.path()
-                    .cloned()
-                    .or_else(|| server.get_path(h.id()))
-                    .is_some_and(|p| p.path().starts_with("models/m38_chars"))
-            {
+            if !images.get(h.id()).is_some_and(eligible) {
+                continue;
+            }
+            let Some(path) = h.path().cloned().or_else(|| server.get_path(h.id())) else {
+                continue;
+            };
+            if path.path().starts_with("models/m38_chars") {
                 let soften = !normal && woven(surface, server.get_path(*id).is_some());
                 work.request(h.id(), normal, soften, *id);
+            } else if path.path()
+                == std::path::Path::new(crate::chargen_v2::SONG_CITIZEN_72J_RIG_REL_PATH)
+            {
+                // The citizen generator already sets the weave strength.
+                // Preserve its base pixels and share the filtered levels
+                // across every dye and face drawn from this source.
+                work.request(h.id(), false, false, *id);
             }
         }
     }

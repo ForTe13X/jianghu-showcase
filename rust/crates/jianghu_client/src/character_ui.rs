@@ -5,10 +5,8 @@
 //! Layout closely honors the beloved original *Tianlong Babu* character/equipment/skill/bag ethos
 //! dressed in *Tale of Wuxia: The Pre-Sequel*'s warm Song ink-wash scroll craftsmanship:
 //! - **Left/Center Stage (`484 px`) — Live Animated 3D Character Preview + Flanking Radiant Icon Paperdoll + Hover Exposition**:
-//!   - **Center (`266×310 px`)**: Dedicated `RenderTarget::Image` 3D Studio Camera (`CharacterPreviewCamera`,
-//!     `is_active = drawer.open` -> zero cost during gameplay!) rendering our **actual live animated
-//!     27-joint + 10-FACS HM08 Hero** standing on an antique Song bronze-celadon rotating pedestal with
-//!     warm 3-point museum studio lighting & pulsing golden Bagua halo (`RS` / auto-turntable rotation!).
+//!   - **Center**: A separately lit 3D turntable shows the animated model.
+//!     The right stick turns it. Closing the drawer hides the stage and pauses playback.
 //!   - **Left & Right Wings (`4 + 4` Radiant Artistic Icon Tiles)**: Each slot renders its custom painted
 //!     `96×96` Song-ink/cloisonné `ImageNode` (`ui_icons.rs`) inside an animated pulsing rarity border
 //!     with star pips and **3 live colored circular `灵玉` Gem Socket Pips (`● ● ●`)**.
@@ -23,12 +21,9 @@
 //!   - On `武学·心法` / `行囊·百宝` / `灵玉·镶嵌` / `奇珍·博物` / `行旅·百业`: 8-row radiant artistic icon
 //!     gallery with custom painted skill/gem/gear/curio/elixir emblems, live stat diffs, and hover inspection!
 
-use crate::{SimRes, actors::HeroRigController, ui_icons::WuxiaIconAtlas};
+use crate::{SimRes, ui_icons::WuxiaIconAtlas};
 use bevy::{
-    camera::{ClearColorConfig, RenderTarget},
-    core_pipeline::tonemapping::Tonemapping,
     prelude::*,
-    render::render_resource::TextureFormat,
     text::{FontSize, FontSource},
     window::PrimaryWindow,
 };
@@ -39,11 +34,12 @@ use jianghu_core::{
 use jianghu_sim::deck::{OFFERINGS_PER_PAGE, PAGE_TITLES};
 
 mod actions;
+pub(crate) mod preview;
 use actions::DrawerLabel;
 pub(crate) use actions::{DrawerActionBtn, slot_shortcuts};
+pub(crate) use preview::sync_character_preview_studio;
 
 const VISIBLE_ROWS: usize = 8;
-const STUDIO_ORIGIN: Vec3 = Vec3::new(0.0, -140.0, 0.0);
 
 pub const TAB_DISPLAY_ORDER: [DrawerTab; 9] = [
     DrawerTab::Equipped,
@@ -172,20 +168,6 @@ impl Default for CharacterDrawerState {
     }
 }
 
-/// Live 3D studio render target for the center animated Hero preview inside the Equipment menu.
-#[derive(Resource, Clone)]
-pub struct CharacterPreviewTarget {
-    pub image: Handle<Image>,
-    pub anim_linked: bool,
-}
-
-#[derive(Component)]
-pub struct CharacterPreviewCamera;
-#[derive(Component)]
-pub struct CharacterPreviewTurntable;
-#[derive(Component)]
-pub struct CharacterPreviewHaloRing;
-
 /// Click- or controller-generated deterministic actions queued cleanly for the next `SimWorld::step`.
 #[derive(Resource, Default, Clone, Copy)]
 pub struct PendingUiIntent {
@@ -286,230 +268,6 @@ fn font_px(font: &Handle<Font>, px: f32) -> TextFont {
     }
 }
 
-/// Spawns the isolated Song Ink-Lotus 3D Character Portrait Studio at `y = -140 m` + `512×640` live
-/// `RenderTarget::Image` camera (inactive whenever the menu is closed for zero gameplay overhead!).
-pub fn spawn_character_preview_studio(
-    commands: &mut Commands,
-    images: &mut Assets<Image>,
-    meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
-    hero_glb: Handle<WorldAsset>,
-    backdrop_tex: Handle<Image>,
-) -> CharacterPreviewTarget {
-    let preview_img = images.add(Image::new_target_texture(
-        512,
-        640,
-        TextureFormat::Rgba8UnormSrgb,
-        None,
-    ));
-    let target = CharacterPreviewTarget {
-        image: preview_img.clone(),
-        anim_linked: false,
-    };
-    commands.insert_resource(target.clone());
-
-    // Dedicated portrait camera (order = -2 so it renders into `preview_img` BEFORE UI pass!)
-    commands.spawn((
-        CharacterPreviewCamera,
-        Camera3d::default(),
-        Camera {
-            order: -2,
-            clear_color: ClearColorConfig::Custom(Color::srgba(0.058, 0.048, 0.040, 1.0)),
-            is_active: false,
-            ..default()
-        },
-        RenderTarget::Image(preview_img.into()),
-        Msaa::Off,
-        Tonemapping::AgX,
-        bevy::camera::Exposure { ev100: 9.2 },
-        Projection::Perspective(PerspectiveProjection {
-            fov: 32.0_f32.to_radians(),
-            near: 0.15,
-            far: 24.0,
-            ..default()
-        }),
-        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, 1.06, 3.92))
-            .looking_at(STUDIO_ORIGIN + Vec3::new(0.0, 0.96, 0.0), Vec3::Y),
-    ));
-
-    // Warm 3-point museum studio lighting (illuminates face, jade crown & SongJin brocade cleanly!)
-    commands.spawn((
-        PointLight {
-            color: Color::srgb(1.0, 0.94, 0.84),
-            intensity: 64_000.0,
-            range: 14.0,
-            shadow_maps_enabled: false,
-            ..default()
-        },
-        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(1.5, 2.2, 2.6)),
-    ));
-    commands.spawn((
-        PointLight {
-            color: Color::srgb(0.42, 0.84, 0.80),
-            intensity: 34_000.0,
-            range: 14.0,
-            shadow_maps_enabled: false,
-            ..default()
-        },
-        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(-1.8, 1.9, -1.6)),
-    ));
-    commands.spawn((
-        PointLight {
-            color: Color::srgb(0.98, 0.84, 0.68),
-            intensity: 28_000.0,
-            range: 12.0,
-            shadow_maps_enabled: false,
-            ..default()
-        },
-        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(-1.4, 1.3, 2.4)),
-    ));
-
-    // M43 Painted *Qianli Jiangshan* (`千里江山图`) Song mineral ink-wash mountain scroll studio backdrop
-    // (unlit Rectangle facing +Z so overworld sun never washes it out and UVs map right-side-up!)
-    let wall_mat = materials.add(StandardMaterial {
-        base_color: Color::WHITE,
-        base_color_texture: Some(backdrop_tex),
-        unlit: true,
-        ..default()
-    });
-    commands.spawn((
-        Mesh3d(meshes.add(Rectangle::new(3.8, 3.8))),
-        MeshMaterial3d(wall_mat),
-        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, 1.06, -1.9)),
-    ));
-
-    // Carved Imperial Obsidian-Jade Revolving Pedestal (unlit dark slate so overworld DirectionalLight
-    // NEVER blows it out to flat cream!) + Subtle Gleaming Gilded Bronze Rim!
-    let ped_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.11, 0.145, 0.155),
-        unlit: true,
-        ..default()
-    });
-    let ped_ring_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.16, 0.21, 0.215),
-        unlit: true,
-        ..default()
-    });
-    let gold_rim_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.86, 0.70, 0.34),
-        unlit: true,
-        ..default()
-    });
-    commands.spawn((
-        Mesh3d(meshes.add(Cylinder::new(0.76, 0.14))),
-        MeshMaterial3d(ped_mat),
-        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, -0.08, 0.0)),
-    ));
-    commands.spawn((
-        Mesh3d(meshes.add(Cylinder::new(0.56, 0.02))),
-        MeshMaterial3d(ped_ring_mat),
-        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, -0.004, 0.0)),
-    ));
-    commands.spawn((
-        CharacterPreviewHaloRing,
-        // NOTE: Bevy `Torus::new(inner_radius, outer_radius)` — slender 2 cm gilded rim around the 76 cm obsidian pedestal!
-        Mesh3d(meshes.add(Torus::new(0.71, 0.75))),
-        MeshMaterial3d(gold_rim_mat),
-        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, -0.005, 0.0)),
-    ));
-
-    // Live Animated 27-Joint + 10-FACS HM08 Hero Standing Cleanly ON TOP of the Obsidian Pedestal!
-    commands.spawn((
-        CharacterPreviewTurntable,
-        WorldAssetRoot(hero_glb),
-        Transform::from_translation(STUDIO_ORIGIN + Vec3::new(0.0, 0.012, 0.0))
-            .with_rotation(Quat::from_rotation_y(-0.24))
-            .with_scale(Vec3::splat(1.0)),
-        Visibility::Visible,
-    ));
-
-    target
-}
-
-/// Drives the live 3D studio preview camera, turntable rotation, smooth HM08 martial breathing animation,
-/// and pulsing golden Bagua pedestal halo ONLY while `drawer.open == true`!
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn sync_character_preview_studio(
-    mut commands: Commands,
-    time: Res<Time>,
-    gamepads: Query<&Gamepad>,
-    mut drawer: ResMut<CharacterDrawerState>,
-    mut preview: ResMut<CharacterPreviewTarget>,
-    rig_ctrl: Res<HeroRigController>,
-    children_q: Query<&Children>,
-    mut cam_q: Query<&mut Camera, With<CharacterPreviewCamera>>,
-    mut tt_q: Query<
-        (Entity, &mut Transform),
-        (
-            With<CharacterPreviewTurntable>,
-            Without<CharacterPreviewHaloRing>,
-        ),
-    >,
-    mut halo_q: Query<
-        &mut Transform,
-        (
-            With<CharacterPreviewHaloRing>,
-            Without<CharacterPreviewTurntable>,
-        ),
-    >,
-    mut anim_q: Query<(
-        Entity,
-        &mut AnimationPlayer,
-        Option<&mut AnimationTransitions>,
-    )>,
-) {
-    if let Ok(mut cam) = cam_q.single_mut() {
-        cam.is_active = drawer.open;
-    }
-    if !drawer.open {
-        return;
-    }
-    let dt = time.delta_secs().min(0.05);
-    // Gentle museum turntable orbit + Right Stick (`RS`) manual rotation!
-    let mut rs_x = 0.0f32;
-    if let Some(gp) = gamepads.iter().next() {
-        let rx = gp.get(GamepadAxis::RightStickX).unwrap_or(0.0);
-        if rx.abs() > 0.12 {
-            rs_x = rx;
-        }
-    }
-    drawer.preview_yaw += dt * (if rs_x.abs() > 0.0 { rs_x * 2.2 } else { 0.34 });
-
-    let Ok((tt_ent, mut tt_tf)) = tt_q.single_mut() else {
-        return;
-    };
-    tt_tf.rotation = Quat::from_rotation_y(drawer.preview_yaw);
-
-    if let Ok(mut h_tf) = halo_q.single_mut() {
-        h_tf.rotation = Quat::from_rotation_y(-time.elapsed_secs() * 0.55);
-    }
-
-    // Lazily bind the HM08 `HeroRigController` AnimationGraph to the preview turntable's AnimationPlayer
-    if !preview.anim_linked {
-        let mut stack = vec![tt_ent];
-        while let Some(e) = stack.pop() {
-            if let Ok((ae, mut player, trans_opt)) = anim_q.get_mut(e) {
-                commands
-                    .entity(ae)
-                    .insert(AnimationGraphHandle(rig_ctrl.graph.clone()));
-                // Play serene upright martial breathing stance smoothly on loop (feet cleanly planted on pedestal!)
-                let clip_node = rig_ctrl.nodes[0]; // Idle_Breathing
-                if let Some(mut tr) = trans_opt {
-                    tr.play(&mut player, clip_node, std::time::Duration::ZERO)
-                        .repeat();
-                } else {
-                    player.play(clip_node).repeat();
-                }
-                preview.anim_linked = true;
-                break;
-            }
-            if let Ok(kids) = children_q.get(e) {
-                stack.extend(kids.iter());
-            }
-        }
-    }
-}
-
 /// Computes the responsive `[C]` Character Drawer panel width inside a virtual viewport width,
 /// ensuring comfortable left/right breathing room on every display aspect (`16:10`/`3:2`/`4:3`/`720p`).
 #[cfg(test)]
@@ -530,7 +288,7 @@ pub fn spawn_character_drawer(
 ) {
     commands.insert_resource(CharacterDrawerState::default());
     commands.insert_resource(PendingUiIntent::default());
-    let preview = spawn_character_preview_studio(
+    let preview = preview::spawn(
         commands,
         images,
         meshes,
@@ -937,7 +695,7 @@ pub fn spawn_character_drawer(
                                         .with_children(|stage| {
                                             // Real-time 3D RenderTarget::Image of our animated rotating Hero!
                                             stage.spawn((
-                                                ImageNode::new(preview.image.clone()),
+                                                ImageNode::new(preview.clone()),
                                                 Node {
                                                     width: Val::Percent(100.0),
                                                     height: Val::Percent(100.0),

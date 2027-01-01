@@ -9,6 +9,7 @@ use std::{
 pub mod battle_catalog;
 pub mod pyro;
 pub mod rbd;
+pub mod surface;
 
 #[cfg(test)]
 mod shader_sources;

@@ -6,6 +6,10 @@ use bevy::prelude::Vec3;
 use jianghu_sim::SimWorld;
 
 mod approach;
+mod road;
+mod squad;
+mod stops;
+pub(super) use stops::Stops;
 
 fn actor(world: &SimWorld) -> Vec3 {
     let p = &world.player;
@@ -15,7 +19,22 @@ fn actor(world: &SimWorld) -> Vec3 {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum ShotAnchor {
     World,
-    Hero { at_request: Vec3 },
+    Portrait {
+        at_request: Vec3,
+        greeting: f32,
+    },
+    Road {
+        id: u8,
+        progress: f32,
+    },
+    Hero {
+        at_request: Vec3,
+    },
+    Squad {
+        partner: Option<jianghu_sim::CompanionId>,
+        view: Vec3,
+        setting: squad::Setting,
+    },
 }
 
 impl ShotAnchor {
@@ -26,12 +45,32 @@ impl ShotAnchor {
     }
 
     pub fn tracks_hero(self) -> bool {
-        matches!(self, Self::Hero { .. })
+        matches!(
+            self,
+            Self::Hero { .. } | Self::Squad { .. } | Self::Portrait { .. }
+        )
     }
 
     pub fn resolve(self, mut pose: ArchVizPose, world: &SimWorld) -> ArchVizPose {
-        let Self::Hero { at_request } = self else {
-            return pose;
+        let at_request = match self {
+            Self::World => return pose,
+            Self::Portrait { at_request, .. } => {
+                let delta = crate::framing::HeroView::new(world, None).sole - at_request;
+                pose.eye_pos = (Vec3::from_array(pose.eye_pos) + delta).to_array();
+                pose.look_target = (Vec3::from_array(pose.look_target) + delta).to_array();
+                return pose;
+            }
+            Self::Road { id, progress } => {
+                return road::portrait(world, id, progress).unwrap_or(pose);
+            }
+            Self::Squad {
+                partner,
+                view,
+                setting,
+            } => {
+                return squad::frame(world, partner, view, setting, pose.fov_deg);
+            }
+            Self::Hero { at_request } => at_request,
         };
         let current = actor(world);
         // Resolve both ends together. This also covers ordinary motion and

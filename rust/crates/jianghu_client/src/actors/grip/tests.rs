@@ -83,6 +83,88 @@ fn grips_after(arms: [Arm; 2], pose: Pair, class: WeaponClass) -> ([Vec3; 2], Ve
 }
 
 #[test]
+fn a_performed_cut_and_a_measured_guard_share_one_physical_shaft() {
+    let arms = arms();
+    let pivots = [1., -1.].map(|side| Transform::from_xyz(0.022 * side, 0.27, 0.));
+    for class in WeaponClass::ALL {
+        let mut history = Reach::default();
+        let dt = 1. / 60.;
+        if !weapon_grip_spec(class).two_handed {
+            continue;
+        }
+        let support = wield(class, (7, 1), dt);
+        let spec = weapon_grip_spec(class);
+        let draw = input(class, 1);
+        let (ready, _) = history
+            .mount(support, arms, pivots, Some(draw), None)
+            .unwrap();
+        let mut previous = ready;
+        // The new controller reaches above the old guard and drops
+        // the supporting hand. Both physical arms still have to fit.
+        let mut swing = arms;
+        swing[0].joints[2].rotation = Quat::from_rotation_y(1.25);
+        swing[1].joints[2].rotation = Quat::from_rotation_z(-1.25);
+        let mut raised = pivots;
+        raised[0].rotation = Quat::from_rotation_y(0.64);
+        for tick in 2..13 {
+            let step = wield(class, (7, tick), dt);
+            let (pose, pins) = history.mount(step, swing, raised, None, None).unwrap();
+            let mut fitted = swing;
+            for (i, arm) in fitted.iter_mut().enumerate() {
+                let offset = arm.joints[0].translation - raised[i].translation;
+                let shift = pins[i] * (raised[i].rotation.inverse() * offset) - offset;
+                for joint in &mut arm.joints {
+                    joint.translation += shift;
+                }
+            }
+            let ([left, right], axis, _) = grips_after(fitted, pose, class);
+            let span = (left - right).dot(axis) - spec.primary_grip_back_m;
+            assert!(
+                span >= support_station(class) - 0.0005
+                    && span <= spec.secondary_along_blade_m + 0.0005
+            );
+            assert!(
+                (left - right).cross(axis).length() < 0.0005,
+                "{class:?} {tick}"
+            );
+            let side = pose[0][2] * Palm::new(Held::Weapon(class), true).axis;
+            let sign = if class == WeaponClass::Dadao { 1. } else { -1. };
+            assert!(side.dot(axis) * sign > 0.9999);
+            let blade = pose[1][2] * socket(class, false).rotation;
+            if class == WeaponClass::Dadao {
+                let other = pose[0][2] * socket(class, true).rotation;
+                assert!((blade * Vec3::X).dot(other * Vec3::X) < -0.9999);
+            }
+            let last = previous[1][2] * socket(class, false).rotation;
+            assert!((last * Vec3::Y).angle_between(blade * Vec3::Y) <= 31. * dt + 0.001);
+            let paused = wield(class, (7, tick), 0.);
+            assert_eq!(
+                history.mount(paused, arms, pivots, Some(draw), None),
+                Some((pose, pins))
+            );
+            previous = pose;
+        }
+        assert!(ready[1][2].angle_between(previous[1][2]) > 0.1);
+        // Loads and rewinds do not carry an old cut into the new guard.
+        let reset = wield(class, (8, 1), dt);
+        assert_eq!(
+            history
+                .mount(reset, arms, pivots, Some(draw), None)
+                .unwrap()
+                .0,
+            ready
+        );
+        let idle = Draw {
+            held: None,
+            stamp: (8, 2),
+            ..draw
+        };
+        assert!(history.sample(idle, arms, None).is_some());
+        assert!(history.clavicles().is_none());
+    }
+}
+
+#[test]
 fn the_fitted_arms_reach_both_stations_on_the_same_shaft() {
     let arms = arms();
     for weapon in WeaponClass::ALL {
@@ -298,8 +380,8 @@ fn measured_grip_requires_its_owner_and_keeps_distant_tip_precision() {
         blade_tip_mm: [root[0] + 124, 1_250, root[2] + 1_018],
         ..default()
     };
-    let draw = Some(input(hero.weapon, 1));
-    let measured = WorldBlade::measured(draw, Some(&hero)).unwrap();
+    let draw = Some(wield(hero.weapon, (0, 1), 1. / 60.));
+    let measured = WorldBlade::measured(draw, Some(&hero), None).unwrap();
     hero.facing_yaw_mrad = 800;
     let turn = Quat::from_rotation_y(0.8);
     let upright = WorldBlade::in_facing(&hero).unwrap();
@@ -307,7 +389,24 @@ fn measured_grip_requires_its_owner_and_keeps_distant_tip_precision() {
     let chest = Transform::from_translation(measured.root)
         .with_rotation(turn)
         .with_scale(Vec3::new(1.07, 1., 0.94));
-    let line = measured.in_chest(chest.into()).unwrap();
+    let point = [root[0] + 131, 1350, root[2] + 888];
+    assert!(
+        WorldBlade::measured(draw, Some(&hero), Some(point))
+            .unwrap()
+            .offsets
+            .contact
+            .is_none()
+    );
+    hero.in_bind = true;
+    let blade = WorldBlade::measured(draw, Some(&hero), Some(point))
+        .unwrap()
+        .in_chest(chest.into())
+        .unwrap();
+    let line = blade.line;
+    assert!(
+        (turn * (chest.scale * blade.contact.unwrap())).distance(Vec3::new(0.131, 0.35, 0.888))
+            < 1e-5
+    );
     for (local, world) in [
         (line.hilt, Vec3::new(0.124, 0.250, -0.032)),
         (line.tip, Vec3::new(0.124, 0.250, 1.018)),
@@ -319,14 +418,21 @@ fn measured_grip_requires_its_owner_and_keeps_distant_tip_precision() {
             .in_chest(Transform::from_scale(Vec3::ZERO).into())
             .is_none()
     );
-    assert!(WorldBlade::measured(None, Some(&hero)).is_none());
-    assert!(WorldBlade::measured(draw, None).is_none());
-    assert!(WorldBlade::measured(Some(input(WeaponClass::Qiang, 1)), Some(&hero)).is_none());
+    assert!(WorldBlade::measured(None, Some(&hero), None).is_none());
+    assert!(WorldBlade::measured(draw, None, None).is_none());
+    assert!(
+        WorldBlade::measured(
+            Some(wield(WeaponClass::Qiang, (0, 1), 1. / 60.)),
+            Some(&hero),
+            None
+        )
+        .is_none()
+    );
     hero.agent_idx = 0;
-    assert!(WorldBlade::measured(draw, Some(&hero)).is_none());
+    assert!(WorldBlade::measured(draw, Some(&hero), None).is_none());
     hero.agent_idx = -1;
     hero.blade_tip_mm = hero.blade_hilt_mm;
-    assert!(WorldBlade::measured(draw, Some(&hero)).is_none());
+    assert!(WorldBlade::measured(draw, Some(&hero), None).is_none());
 }
 
 #[test]
@@ -513,5 +619,135 @@ fn a_live_grip_is_independent_of_twist_in_the_outgoing_clip() {
                 assert!(rib.z > 0.16, "fan {rib:?}");
             }
         }
+    }
+}
+
+fn wield(class: WeaponClass, stamp: (u64, u64), dt: f32) -> Wield {
+    Wield { class, stamp, dt }
+}
+
+#[test]
+fn a_blade_catches_the_actual_sweep_instead_of_aiming_past_it() {
+    let arms = arms();
+    let pivots = [Transform::IDENTITY; 2];
+    let dt = 1. / 60.;
+    for class in WeaponClass::ALL {
+        let mut history = Reach::default();
+        let spec = weapon_grip_spec(class);
+        let item = Some(input(class, 1));
+        let (initial, _) = history
+            .mount(wield(class, (0, 1), dt), arms, pivots, item, None)
+            .unwrap();
+        let endpoints = |pose: Pair| {
+            let ([_, palm], axis, _) = grips_after(arms, pose, class);
+            let hilt = palm + axis * spec.primary_grip_back_m;
+            let curve = if class == WeaponClass::Dadao {
+                pose[1][2] * (socket(class, false).rotation * Vec3::X) * SABER_TIP_X
+            } else {
+                Vec3::ZERO
+            };
+            (hilt, hilt + spec.nominal_blade_len_m * axis + curve)
+        };
+        // The post-separation line is below the point struck by the sweep.
+        let (hilt, tip) = endpoints(initial);
+        let contact = hilt.lerp(tip, 0.70) + Vec3::Y * 0.068;
+        let measured = Measure {
+            line: Line { hilt, tip },
+            contact: Some(contact),
+            phase_bps: 0,
+        };
+        let mut pose = initial;
+        for tick in 2..=12 {
+            (pose, _) = history
+                .mount(
+                    wield(class, (0, tick), dt),
+                    arms,
+                    pivots,
+                    item,
+                    Some(measured),
+                )
+                .unwrap();
+        }
+        let (a, b) = endpoints(pose);
+        let d = b - a;
+        let t = (contact - a).dot(d) / d.length_squared();
+        let miss = a.lerp(b, t.clamp(0., 1.)).distance(contact);
+        assert!(miss < 0.005, "{class:?} {miss} m");
+        let frozen = history
+            .mount(wield(class, (0, 12), 0.), arms, pivots, None, None)
+            .unwrap();
+        assert_eq!(pose, frozen.0);
+        if matches!(class, WeaponClass::Qiang | WeaponClass::Tiegon) {
+            // A second blow lands by the midpoint, across the last
+            // guard. A rotation around the same midpoint cannot reach it.
+            let ([l, r], axis, _) = grips_after(arms, pose, class);
+            let hit = (l + r) * 0.5 + axis.cross(Vec3::Z).normalize() * 0.072;
+            let close = Measure {
+                contact: Some(hit),
+                ..measured
+            };
+            let mut last = axis;
+            for tick in 13..=16 {
+                (pose, _) = history
+                    .mount(wield(class, (0, tick), dt), arms, pivots, item, Some(close))
+                    .unwrap();
+                let ([front, back], along, _) = grips_after(arms, pose, class);
+                let span = spec.primary_grip_back_m + spec.secondary_along_blade_m;
+                assert!((front - back - span * along).length() < 0.001);
+                assert!(last.dot(along) >= (20.0 * dt).cos());
+                last = along;
+            }
+            let (a, b) = endpoints(pose);
+            let axis = (b - a).normalize();
+            let miss = (hit - a).cross(axis).length();
+            assert!(miss < 0.005, "{class:?} close {miss} m");
+        }
+    }
+}
+
+#[test]
+fn a_short_cut_cannot_snap_the_wrist_or_leak_into_a_reload() {
+    let mut swing = arms();
+    let pivots = [Transform::IDENTITY; 2];
+    let dt = 1. / 60.;
+    for class in [
+        WeaponClass::Jian,
+        WeaponClass::Tieshan,
+        WeaponClass::Shuangbi,
+    ] {
+        let mut history = Reach::default();
+        let draw = Some(input(class, 1));
+        let (ready, _) = history
+            .mount(wield(class, (0, 1), dt), arms(), pivots, draw, None)
+            .unwrap();
+        let mut previous = ready;
+        for tick in 2..=22 {
+            let turn = if (6..14).contains(&tick) { 2.4 } else { -0.8 };
+            for arm in &mut swing {
+                arm.joints[2].rotation = Quat::from_rotation_z(turn);
+            }
+            let next = history
+                .mount(wield(class, (0, tick), dt), swing, pivots, None, None)
+                .unwrap()
+                .0;
+            for (before, after) in previous.into_iter().zip(next) {
+                let mut p = Quat::IDENTITY;
+                let mut q = Quat::IDENTITY;
+                for i in 0..3 {
+                    let a = p.inverse() * before[i];
+                    let b = q.inverse() * after[i];
+                    assert!(a.angle_between(b) < 0.75, "{class:?} tick {tick} joint {i}");
+                    p = before[i];
+                    q = after[i];
+                }
+                assert!((after[1] * Vec3::Y).angle_between(after[2] * Vec3::Y) < 1.22);
+            }
+            previous = next;
+        }
+        assert!(previous[1][2].angle_between(ready[1][2]) > 0.2);
+        let loaded = history
+            .mount(wield(class, (1, 1), dt), arms(), pivots, draw, None)
+            .unwrap();
+        assert_eq!(loaded.0, ready);
     }
 }

@@ -164,13 +164,52 @@ pub struct MotionDbFrame {
     pub feature_norm: [f32; MM_FEATURE_DIM],
 }
 
-/// 16-frame feature-space AABB for Holden 2020 branch-and-bound pruning.
+/// Consecutive frames of one clip. A constant 12-component trajectory
+/// contributes the very same leading sum to every phase of the stride.
+#[derive(Clone, Debug)]
+struct ClipBounds {
+    blocks: std::ops::Range<usize>,
+    clip: MotionClipKind,
+    fixed_trajectory: Option<[f32; 12]>,
+}
+
 #[derive(Clone, Copy, Debug)]
 struct MotionBlockAabb {
     start: usize,
     end: usize,
     min_feat: [f32; MM_FEATURE_DIM],
     max_feat: [f32; MM_FEATURE_DIM],
+}
+
+/// Add squared deltas in feature order. A precomputed trajectory can
+/// stand in for the same prefix on every frame of a clip, without
+/// changing float rounding or the ordering of ties.
+#[inline]
+fn add_distance<const START: usize, const N: usize>(
+    query: &[f32; MM_FEATURE_DIM],
+    row: &[f32; N],
+    mut cost: f32,
+) -> f32 {
+    let mut d = START;
+    while d < N {
+        let delta = query[d] - row[d];
+        cost += delta * delta;
+        d += 1;
+    }
+    cost
+}
+
+impl MotionBlockAabb {
+    #[inline]
+    fn lower_bound(&self, q: &[f32; MM_FEATURE_DIM], mut cost: f32, from: usize, to: usize) -> f32 {
+        let mut d = from;
+        while d < to {
+            let distance = q[d] - q[d].clamp(self.min_feat[d], self.max_feat[d]);
+            cost += distance * distance;
+            d += 1;
+        }
+        cost
+    }
 }
 
 /// Perceptual Holden feature weights emphasizing future trajectory (`pos` + `facing`) and hip
@@ -186,15 +225,13 @@ const MM_WEIGHTS: [f32; MM_FEATURE_DIM] = [
     1.6, 1.8, 1.6,
 ];
 
-/// Pure-Rust Holden Feature-Space 8-Way Motion Matching Database (`22` clips, `1,260+` frames,
-/// Z-score standardized feature space + 16-frame AABB pruning, zero-alloc stack query!).
+/// Motion database for 22 calibrated clips and 1,260 frames
+/// with standardized features and a two-level index over clips and stride phases.
 #[derive(Clone, Debug)]
 pub struct MotionDatabase {
     pub frames: Vec<MotionDbFrame>,
     blocks: Vec<MotionBlockAabb>,
-    /// One representative frame index + normalized 3D velocity `[24..27]` per clip for instant
-    /// branch-and-bound upper-bound seeding (`< 10 us/fr` even at `opt-level=0`, 100% exact parity!).
-    clip_seeds: Vec<(usize, [f32; 3])>,
+    clips: Vec<ClipBounds>,
     pub feat_mean: [f32; MM_FEATURE_DIM],
     pub feat_inv_std_w: [f32; MM_FEATURE_DIM],
 }
@@ -358,51 +395,47 @@ impl MotionDatabase {
             }
         }
 
-        // Build 16-frame feature-space AABBs for exact branch-and-bound pruning.
-        const BLOCK_LEN: usize = 16;
+        // Never let a phase block straddle a clip boundary. In particular
+        // sprint and walk should not widen one another's trajectory bounds.
+        const BLOCK_LEN: usize = 15;
+        let mut clips = Vec::with_capacity(MotionClipKind::ALL.len());
         let mut blocks = Vec::with_capacity(frames.len().div_ceil(BLOCK_LEN));
-        let mut start = 0usize;
-        while start < frames.len() {
-            let end = (start + BLOCK_LEN).min(frames.len());
-            let mut min_f = [f32::INFINITY; MM_FEATURE_DIM];
-            let mut max_f = [f32::NEG_INFINITY; MM_FEATURE_DIM];
-            for fr in &frames[start..end] {
-                for d in 0..MM_FEATURE_DIM {
-                    min_f[d] = min_f[d].min(fr.feature_norm[d]);
-                    max_f[d] = max_f[d].max(fr.feature_norm[d]);
+        let mut first = 0;
+        for take in frames.chunk_by(|a, b| a.clip == b.clip) {
+            let start_block = blocks.len();
+            let front: [f32; 12] = take[0].feature_norm[..12].try_into().unwrap();
+            let fixed_trajectory = take
+                .iter()
+                .all(|f| f.feature_norm[..12] == front)
+                .then_some(front);
+            for group in take.chunks(BLOCK_LEN) {
+                let mut lo = group[0].feature_norm;
+                let mut hi = lo;
+                for fr in &group[1..] {
+                    for d in 0..MM_FEATURE_DIM {
+                        lo[d] = lo[d].min(fr.feature_norm[d]);
+                        hi[d] = hi[d].max(fr.feature_norm[d]);
+                    }
                 }
+                blocks.push(MotionBlockAabb {
+                    start: first,
+                    end: first + group.len(),
+                    min_feat: lo,
+                    max_feat: hi,
+                });
+                first += group.len();
             }
-            blocks.push(MotionBlockAabb {
-                start,
-                end,
-                min_feat: min_f,
-                max_feat: max_f,
+            clips.push(ClipBounds {
+                clip: take[0].clip,
+                blocks: start_block..blocks.len(),
+                fixed_trajectory,
             });
-            start = end;
-        }
-
-        // Collect one seed frame per unique clip (`22` seeds) for instant tight `cur_prune` seeding.
-        let mut clip_seeds: Vec<(usize, [f32; 3])> = Vec::with_capacity(24);
-        let mut seen_mask = 0u32;
-        for (idx, fr) in frames.iter().enumerate() {
-            let bit = 1u32 << (fr.clip as u32);
-            if (seen_mask & bit) == 0 {
-                seen_mask |= bit;
-                clip_seeds.push((
-                    idx,
-                    [
-                        fr.feature_norm[24],
-                        fr.feature_norm[25],
-                        fr.feature_norm[26],
-                    ],
-                ));
-            }
         }
 
         Self {
             frames,
             blocks,
-            clip_seeds,
+            clips,
             feat_mean: mean,
             feat_inv_std_w: inv_std_w,
         }
@@ -424,17 +457,11 @@ impl MotionDatabase {
             q_norm[d] = (raw_query[d] - self.feat_mean[d]) * self.feat_inv_std_w[d];
         }
 
-        let max_bonus = continuation_bonus.max(0.0) + intent_bonus.max(0.0);
         let seed_idx = current_idx.min(self.frames.len().saturating_sub(1));
         let mut best_idx = seed_idx;
         let eval_adj = |idx: usize| -> f32 {
             let fr = &self.frames[idx];
-            let fnrm = &fr.feature_norm;
-            let mut c = 0.0_f32;
-            for d in 0..MM_FEATURE_DIM {
-                let diff = q_norm[d] - fnrm[d];
-                c += diff * diff;
-            }
+            let mut c = add_distance::<0, _>(&q_norm, &fr.feature_norm, 0.);
             if idx == seed_idx || idx == seed_idx + 1 {
                 c -= continuation_bonus;
             }
@@ -451,110 +478,49 @@ impl MotionDatabase {
                 best_idx = seed_idx + 1;
             }
         }
-        // Tight velocity-seeded upper bound (`22` 3-float checks -> prunes ~95% of unrelated blocks
-        // immediately while maintaining 100% bit-exact brute-force branch-and-bound parity!).
-        let qv0 = q_norm[24];
-        let qv1 = q_norm[25];
-        let qv2 = q_norm[26];
-        let mut best_seed_v = f32::INFINITY;
-        let mut vel_seed_idx = seed_idx;
-        for &(c_idx, cv) in &self.clip_seeds {
-            let d0 = qv0 - cv[0];
-            let d1 = qv1 - cv[1];
-            let d2 = qv2 - cv[2];
-            let dv = d0 * d0 + d1 * d1 + d2 * d2;
-            if dv < best_seed_v {
-                best_seed_v = dv;
-                vel_seed_idx = c_idx;
-            }
-        }
-        if vel_seed_idx != seed_idx {
-            let c_vel = eval_adj(vel_seed_idx);
-            if c_vel < best_cost {
-                best_cost = c_vel;
-                best_idx = vel_seed_idx;
-            }
-        }
 
-        let mut cur_prune = best_cost + max_bonus;
-
-        for blk in &self.blocks {
-            let min_f = &blk.min_feat;
-            let max_f = &blk.max_feat;
-            let mut lb = 0.0_f32;
-            // Check high-discriminative velocity dims (`24..27`) first (rejects ~80% of blocks in 3 ops!).
-            for d in 24..MM_FEATURE_DIM {
-                let q = q_norm[d];
-                if q < min_f[d] {
-                    let delta = min_f[d] - q;
-                    lb += delta * delta;
-                } else if q > max_f[d] {
-                    let delta = q - max_f[d];
-                    lb += delta * delta;
-                }
-            }
-            if lb >= cur_prune {
-                continue;
-            }
-            // Next 9 trajectory/facing dims carry the highest weights and reject remaining off-clip blocks.
-            for d in 0..9 {
-                let q = q_norm[d];
-                if q < min_f[d] {
-                    let delta = min_f[d] - q;
-                    lb += delta * delta;
-                } else if q > max_f[d] {
-                    let delta = q - max_f[d];
-                    lb += delta * delta;
-                }
-            }
-            if lb >= cur_prune {
-                continue;
-            }
-            for d in 9..24 {
-                let q = q_norm[d];
-                if q < min_f[d] {
-                    let delta = min_f[d] - q;
-                    lb += delta * delta;
-                } else if q > max_f[d] {
-                    let delta = q - max_f[d];
-                    lb += delta * delta;
-                }
-            }
-            if lb >= cur_prune {
-                continue;
-            }
-
-            for (offset, fr) in self.frames[blk.start..blk.end].iter().enumerate() {
-                let idx = blk.start + offset;
-                let fnrm = &fr.feature_norm;
-                let d24 = qv0 - fnrm[24];
-                let d25 = qv1 - fnrm[25];
-                let d26 = qv2 - fnrm[26];
-                let mut cost = d24 * d24 + d25 * d25 + d26 * d26;
-                if cost >= cur_prune {
+        // The seed and successor were both evaluated above. All remaining
+        // candidates within one clip have the same intent bonus. Compare
+        // after subtracting it so a rounded sum cannot prune a closer pose.
+        for take in &self.clips {
+            let bonus = if Some(take.clip) == preferred_clip {
+                intent_bonus
+            } else {
+                0.
+            };
+            let mut leading = 0.0;
+            let fixed = take.fixed_trajectory.is_some();
+            if let Some(front) = &take.fixed_trajectory {
+                leading = add_distance::<0, _>(&q_norm, front, 0.);
+                if leading - bonus >= best_cost {
                     continue;
                 }
-                for d in 0..12 {
-                    let diff = q_norm[d] - fnrm[d];
-                    cost += diff * diff;
-                }
-                if cost >= cur_prune {
+            }
+            for blk in &self.blocks[take.blocks.clone()] {
+                let lower = if fixed {
+                    leading
+                } else {
+                    blk.lower_bound(&q_norm, 0., 0, 12)
+                };
+                if lower - bonus >= best_cost
+                    || blk.lower_bound(&q_norm, lower, 12, MM_FEATURE_DIM) - bonus >= best_cost
+                {
                     continue;
                 }
-                for d in 12..24 {
-                    let diff = q_norm[d] - fnrm[d];
-                    cost += diff * diff;
-                }
-                if idx == seed_idx || idx == seed_idx + 1 {
-                    cost -= continuation_bonus;
-                }
-                if preferred_clip == Some(fr.clip) {
-                    cost -= intent_bonus;
-                }
-                if cost < best_cost {
-                    best_cost = cost;
-                    best_idx = idx;
-                    cur_prune = best_cost + max_bonus;
+                for (offset, fr) in self.frames[blk.start..blk.end].iter().enumerate() {
+                    let idx = blk.start + offset;
+                    if idx == seed_idx || idx == seed_idx + 1 {
+                        continue;
+                    }
+                    let cost = if fixed {
+                        add_distance::<12, _>(&q_norm, &fr.feature_norm, leading)
+                    } else {
+                        add_distance::<0, _>(&q_norm, &fr.feature_norm, 0.)
+                    } - bonus;
+                    if cost < best_cost {
+                        best_cost = cost;
+                        best_idx = idx;
+                    }
                 }
             }
         }

@@ -298,6 +298,16 @@ fn synthetic_frames_use_the_production_audio_and_capture_path() {
             .unwrap();
     }
     assert_eq!(cap.captured_frames, 6);
+    let sheet = scratch.0.join("showcase_foley.json");
+    let review = scratch.0.join("review");
+    crate::audio_synth::remix(&sheet, &review).unwrap();
+    let path = review.join("foley.wav");
+    let wav = fs::read(&path).unwrap();
+    assert_eq!(wav.len(), 44 + 6 * 48_000 / 30 * 4);
+    assert!(crate::audio_synth::remix(&sheet, &review).is_err());
+    assert!(fs::read(&path).unwrap() == wav);
+    fs::remove_file(path).unwrap();
+    fs::remove_dir(review).unwrap();
     assert!(cap.finished && !cap.has_encoder());
     assert!(scratch.0.join("first.png").is_file());
     assert!(!cap.waiting_for_view());

@@ -17,7 +17,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/charts/kpi-strip-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/charts/kpi-strip-light.svg">
-    <img src="docs/charts/kpi-strip-light.svg" alt="Jianghu overview: 31 playable regions across 23 Song provinces with two-floor cutaways, 0.645 ms p50 simulation tick for 100K active residents and 72-hour NPC ecology, 64k GPU PBD with Houdini 22 Pyro/RBD VFX and kinetic-whip combat, and 1,561 Rust tests across 8 crates" width="100%" />
+    <img src="docs/charts/kpi-strip-light.svg" alt="Jianghu overview: 31 playable regions across 23 Song provinces with two-floor cutaways, 0.645 ms p50 simulation tick for 100K active residents and 72-hour NPC ecology, 64k GPU PBD with Houdini 22 Pyro/RBD VFX and kinetic-whip combat, and 1,643 Rust tests across 8 crates" width="100%" />
   </picture>
 </p>
 
@@ -67,14 +67,14 @@ Real-time Vulkan captures from the native Rust &amp; Bevy client — athletic sp
 <table>
   <tr>
     <td width="33.3%" align="center" valign="top">
-      <img src="docs/media/still-bridge-duel.jpg" alt="Crimson damask martial artist lunging on Rainbow Bridge amid glowing cyan Houdini water-slash VFX and Song bystanders with an oil-paper umbrella" width="100%" />
+      <img src="docs/media/still-bridge-duel.jpg" alt="Crimson damask martial artist clashing on Rainbow Bridge with golden Houdini parry sparks against an opposing scholar wielding a folding fan" width="100%" />
       <br />
-      <sub><em>Rainbow Bridge · Houdini Water-Slash &amp; Crimson Damask</em></sub>
+      <sub><em>Rainbow Bridge · Parry Sparks &amp; Folding Fan</em></sub>
     </td>
     <td width="33.3%" align="center" valign="top">
-      <img src="docs/media/still-winehouse-combat.jpg" alt="Photoreal interior sword clash inside Qinghe Winehouse first floor beside a brick hearth, crane rug, and calligraphy screen" width="100%" />
+      <img src="docs/media/still-winehouse-combat.jpg" alt="Photoreal interior sword clash inside Qinghe Winehouse first floor with glowing blade ribbon beside a brick hearth, crane rug, and calligraphy screen" width="100%" />
       <br />
-      <sub><em>Qinghe Winehouse 1F · Photoreal Interior Duel</em></sub>
+      <sub><em>Qinghe Winehouse 1F · Blade Ribbon &amp; Interior Clash</em></sub>
     </td>
     <td width="33.3%" align="center" valign="top">
       <img src="docs/media/still-qinghe-cutaway.jpg" alt="Qinghe Long Street and two-floor winehouse cutaway with warm interior lighting, wooden stairs, busy market stalls, and Song canal bridge" width="100%" />
@@ -96,10 +96,10 @@ Real-time Vulkan captures from the native Rust &amp; Bevy client — athletic sp
   </picture>
 </p>
 
-- **Kinetic-Whip Combat, Athletic Motion &amp; Houdini 22 VFX:** Socket-aligned blade ribbons, two-handed weapon grips, spring-mass locomotion with clavicle swing and head-led turns, Dead Blending, BVH footing, and multi-layer OGC cloth — paired with `65,536`-grain compute PBD (`0.26 ms` GPU), 4-element 3D Sparse Pyro 6-way flipbooks, Copernicus water-slash/caustics/POM maps, `11` Bullet RBD VAT 3.0 shatterables + `192`-body AVBD furniture (`<= 22.9 MiB` live VFX VRAM), and `6` sculpted Song weapons × `11` martial schools with human-bounded symmetrical AI.
+- **Kinetic-Whip Combat, Sculpted Song Cast &amp; Houdini 22 VFX:** Sculpted Northern Song faces, garments, hairpins, courser horses, and guqin props paired with socket-aligned blade ribbons, two-handed grips, 4-way post-evade guard, armed running, spring-mass locomotion, Dead Blending, BVH footing, and wet OGC cloth — plus `65,536`-grain compute PBD (`0.26 ms` GPU), 4-element 3D Sparse Pyro 6-way flipbooks, Copernicus parry-spark/water-slash/shockwave maps, `11` Bullet RBD VAT 3.0 shatterables + `192`-body AVBD furniture (`<= 22.9 MiB` live VFX VRAM), and `6` Song weapons × `11` martial schools with symmetrical AI.
 - **Segmented Song Architecture, Tactile PBR &amp; Flora:** `31` playable regions across `23` historical provinces backed by real elevation data (`5,530 m`) and 1080 CE demographics (`15.89M` households), featuring segmented two-floor Northern Song residences (`8` Qinghe residences, `43` beds), looped market streets, multi-tier settlement clusters, unified anti-rubber tactile PBR (`0/240` dielectric lock, `52.5×` KTX2 texture cache), 6-species Northern Song trees, Snell/Fresnel water, and Deferred SSR wet stone.
 - **72-Hour Living Society &amp; 3D Acoustics:** `100,000` active residents (`20M` empire ledger) with closed-loop 72-hour craft, dining, and sleep ecology simulate alongside combat AI in **`0.645 ms` p50** (`77.2 µs` physics audit), backed by `16`-shard `BLAKE3` Merkle saves (`102.4k` citizens in `3.14 ms` / `0.49 ms` verify), `6`-room 3D OBVHS raytraced audio with Hadamard FDN reverb, `66` interactive SKUs, and analytic SAT obstacle navigation.
-- **Pure Rust &amp; Offline-First:** Deterministic integer simulation (`u64` math &amp; ordered maps), live **Ink-Wash ↔ Photoreal** switching, `3`-slot ping-pong Vulkan capture, SIMD &amp; AOT-compiled rule kernels, WCAG 2.2 accessibility controls, and **`1,561`** automated Rust tests across `8` crates with zero cloud dependencies.
+- **Pure Rust &amp; Offline-First:** Deterministic integer simulation (`u64` math &amp; ordered maps), live **Ink-Wash ↔ Photoreal** switching, `3`-slot ping-pong Vulkan capture, SIMD &amp; AOT-compiled rule kernels, WCAG 2.2 accessibility controls, and **`1,643`** automated Rust tests across `8` crates with zero cloud dependencies.
 
 ---
 
@@ -122,7 +122,7 @@ Real-time Vulkan captures from the native Rust &amp; Bevy client — athletic sp
 | **World Scale** | **31 seamless 3D regions across 23 provinces** + segmented 2F cutaways | Curated hubs | Node maps | Handcrafted zones |
 | **Living Simulation** | **100K active · 72h NPC ecology in `0.645 ms` p50** · Merkle saves | Scripted crowds | Static NPCs | Scripted patrols |
 | **Combat &amp; GPU VFX** | **Kinetic-whip AI · `64k` GPU PBD · Houdini 22 Pyro/RBD · Ink ↔ Photoreal** | Fixed pipeline | 2D sprites | Stamina melee |
-| **Stack** | **Native Rust + Bevy (`1,561` tests, `8` crates)** · deterministic · offline | Proprietary engine | Mixed | Proprietary engine |
+| **Stack** | **Native Rust + Bevy (`1,643` tests, `8` crates)** · deterministic · offline | Proprietary engine | Mixed | Proprietary engine |
 
 ---
 
@@ -134,7 +134,7 @@ Requires [Rust `1.97.1`](https://rustup.rs/) (`rust/rust-toolchain.toml`), VS C+
 # Launch the interactive Bevy client
 ./tools/bevy_dev.ps1 -Action Play -Release
 
-# Run formatting, Clippy, and all 1,561 Rust tests
+# Run formatting, Clippy, and all 1,643 Rust tests
 ./tools/bevy_dev.ps1 -Action Verify -Release
 ```
 
@@ -149,9 +149,9 @@ Requires [Rust `1.97.1`](https://rustup.rs/) (`rust/rust-toolchain.toml`), VS C+
 
 <br />
 
-![Jianghu 6-panel proof sheet showing Qinghe Long Street two-floor cutaway, mounted Wuchang Yellow Crane Pagoda approach, West Lake lantern skiff crossing, Qinghe Winehouse photoreal interior duel, Rainbow Bridge Houdini water-slash clash, and the 23-province Song Empire Atlas](docs/media/showcase-sheet.jpg)
+![Jianghu 6-panel proof sheet showing Qinghe Long Street two-floor cutaway, mounted Song courser approaching Wuchang Yellow Crane Pagoda, West Lake lantern skiff crossing, Qinghe Winehouse interior blade-ribbon clash, Rainbow Bridge parry-spark duel against a folding fan, and the 23-province Song Empire Atlas](docs/media/showcase-sheet.jpg)
 
-- **Latest ([`showcase-2027-01-01`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2027-01-01)):** Synced to `1,561`-test / `8`-crate build (`jianghu_vfx` added) with athletic spring-mass locomotion, kinetic-whip combat, segmented 2F Song floor plans &amp; 72h NPC ecology, tactile PBR (`52.5×` KTX2 cache), full `1080p`/`1080p60` combat, living-day, exploration, overland, and locomotion reels, stills, refreshed 6-panel proof sheet &amp; checksums
+- **Latest ([`showcase-2027-01-01`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2027-01-01)):** Synced to `1,643`-test / `8`-crate build (`jianghu_vfx` added) with sculpted Northern Song cast &amp; courser horses, Houdini 22 Copernicus combat VFX overhaul, 4-way post-evade guard, armed running, segmented 2F Song floor plans &amp; 72h NPC ecology, tactile PBR (`52.5×` KTX2 cache), full `1080p`/`1080p60` reels, stills, refreshed 6-panel proof sheet &amp; checksums
 - **Previous Releases:**
   [`2026-12-28`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-28) ·
   [`2026-12-27`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-27) ·

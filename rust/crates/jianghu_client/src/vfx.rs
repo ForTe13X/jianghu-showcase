@@ -24,7 +24,8 @@ use bevy::{
 };
 use jianghu_core::WeaponClass;
 use jianghu_sim::{
-    BossTelegraphShape, DecalKind, SimVfxKind, SkillFieldKind, SubstancePoolKind, WeatherRegime,
+    BossTelegraphShape, CombatBeatKind, DecalKind, ParryPhase, SimVfxKind, SkillFieldKind,
+    StrikePhase, SubstancePoolKind, WeaponFamily as SimWeaponFamily, WeatherRegime,
 };
 use jianghu_world::PropMaterial;
 use rustc_hash::FxHashMap;
@@ -70,75 +71,374 @@ impl Material for WuxiaVfxMaterial {
     }
 }
 
-/// Wave-16 (`W16-3`): Uniform parameters for [`WuxiaBladeRibbonMaterial`] (`wuxia_blade_ribbon.wesl`).
+/// Wave-21 FORMA (`MmflSP0Q3Yo`): Formalized 3-swatch Northern Song weapon-school palette.
+/// - `core_hdr`: near-white incandescent forged-steel core (`> 1.25`) reserved strictly for outer ~12% leading edge.
+/// - `mid_hue`: authentic elemental mid-body hue (zero garish neon/magenta!).
+/// - `outer_wisp`: deep ink/charcoal-ash trailing wisp & contour anchoring value contrast.
+/// - `light_tint`: normalized RGB tint driving the dynamic pooled VFX Core `PointLight`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FormaWeaponPalette {
+    pub core_hdr: [f32; 3],
+    pub mid_hue: [f32; 3],
+    pub outer_wisp: [f32; 3],
+    pub light_tint: [f32; 3],
+    pub core_width_frac: f32,
+}
+
+impl FormaWeaponPalette {
+    #[must_use]
+    pub const fn for_weapon_family(family: SimWeaponFamily) -> Self {
+        match family {
+            // Jian: white-hot silver core -> cool celadon-jade/ice-cyan mid -> deep ink-indigo wisps
+            SimWeaponFamily::Jian => Self {
+                core_hdr: [1.62, 1.72, 1.80],
+                mid_hue: [0.22, 0.74, 0.78],
+                outer_wisp: [0.035, 0.060, 0.135],
+                light_tint: [0.42, 0.88, 0.92],
+                core_width_frac: 0.12,
+            },
+            // Dadao: forged-white core -> hot vermilion-amber ember mid -> dark charcoal-ember ash wisps
+            SimWeaponFamily::Dadao => Self {
+                core_hdr: [1.88, 1.56, 1.18],
+                mid_hue: [1.15, 0.48, 0.10],
+                outer_wisp: [0.090, 0.040, 0.025],
+                light_tint: [1.00, 0.52, 0.16],
+                core_width_frac: 0.14,
+            },
+            // Qiang: needle-white core -> crisp azure-gold thrust streak -> fine wind filaments
+            SimWeaponFamily::Qiang => Self {
+                core_hdr: [1.80, 1.78, 1.58],
+                mid_hue: [0.44, 0.72, 0.96],
+                outer_wisp: [0.095, 0.135, 0.180],
+                light_tint: [0.68, 0.84, 1.00],
+                core_width_frac: 0.11,
+            },
+            // Tieshan: jade-silver razor rim -> Song malachite-emerald whirlwind -> deep pine-ink wisps
+            SimWeaponFamily::Tieshan => Self {
+                core_hdr: [1.54, 1.76, 1.56],
+                mid_hue: [0.18, 0.78, 0.50],
+                outer_wisp: [0.030, 0.090, 0.065],
+                light_tint: [0.34, 0.92, 0.62],
+                core_width_frac: 0.12,
+            },
+            // Tiegon: burnished bronze-white core -> antique bronze-ochre earth shock -> dark umber-dust wisps
+            SimWeaponFamily::Tiegon => Self {
+                core_hdr: [1.82, 1.66, 1.24],
+                mid_hue: [0.94, 0.68, 0.24],
+                outer_wisp: [0.110, 0.075, 0.035],
+                light_tint: [0.98, 0.76, 0.34],
+                core_width_frac: 0.14,
+            },
+            // Shuangbi: forged-white cinnabar glint -> Song cinnabar-crimson lacquer (G > B: zero magenta!) -> obsidian wisps
+            SimWeaponFamily::Shuangbi => Self {
+                core_hdr: [1.84, 1.46, 1.32],
+                mid_hue: [0.94, 0.16, 0.14],
+                outer_wisp: [0.100, 0.025, 0.022],
+                light_tint: [0.98, 0.30, 0.22],
+                core_width_frac: 0.11,
+            },
+            // Unarmed: warm golden-white core -> imperial amber-gold qi -> warm sumi-sepia wisps
+            SimWeaponFamily::Unarmed => Self {
+                core_hdr: [1.80, 1.72, 1.38],
+                mid_hue: [0.96, 0.74, 0.26],
+                outer_wisp: [0.140, 0.100, 0.040],
+                light_tint: [1.00, 0.84, 0.42],
+                core_width_frac: 0.13,
+            },
+        }
+    }
+}
+
+/// Wave-21 FORMA (`MmflSP0Q3Yo`): Monotonic combo-beat escalation (`Light1 < Light2 < Light3 <= Heavy`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ComboBeatVfxScale {
+    /// Crescent ribbon wake span multiplier (`0.74` tight razor Light1 -> `1.22` swept Heavy).
+    pub crescent_width_mul: f32,
+    /// Outer ~12% HDR leading-edge core intensity multiplier.
+    pub core_hdr_mul: f32,
+    /// Mid-body qi/streak luminance & alpha multiplier.
+    pub mid_body_mul: f32,
+    /// Branching outer qi/wind tendril weight along outer rim (`forma_v < 0.22`).
+    pub tendril_weight: f32,
+    /// Dynamic VFX Core `PointLight` peak energy multiplier.
+    pub light_energy_mul: f32,
+    /// True for finisher/heavy beats launching a detached **"Tight Convex Front, Eroding Wispy Wake"** `剑气` arc!
+    pub emits_sword_wave_arc: bool,
+}
+
+impl ComboBeatVfxScale {
+    #[must_use]
+    pub const fn for_beat(beat: CombatBeatKind) -> Self {
+        match beat {
+            CombatBeatKind::Light1 => Self {
+                crescent_width_mul: 0.74,
+                core_hdr_mul: 0.92,
+                mid_body_mul: 0.76,
+                tendril_weight: 0.16,
+                light_energy_mul: 0.72,
+                emits_sword_wave_arc: false,
+            },
+            CombatBeatKind::Light2 => Self {
+                crescent_width_mul: 0.94,
+                core_hdr_mul: 1.04,
+                mid_body_mul: 0.94,
+                tendril_weight: 0.56,
+                light_energy_mul: 0.92,
+                emits_sword_wave_arc: false,
+            },
+            CombatBeatKind::Light3 => Self {
+                crescent_width_mul: 1.12,
+                core_hdr_mul: 1.18,
+                mid_body_mul: 1.12,
+                tendril_weight: 0.92,
+                light_energy_mul: 1.14,
+                emits_sword_wave_arc: true,
+            },
+            CombatBeatKind::Heavy => Self {
+                crescent_width_mul: 1.22,
+                core_hdr_mul: 1.26,
+                mid_body_mul: 1.20,
+                tendril_weight: 1.00,
+                light_energy_mul: 1.28,
+                emits_sword_wave_arc: true,
+            },
+            CombatBeatKind::Lunge => Self {
+                crescent_width_mul: 0.88,
+                core_hdr_mul: 1.14,
+                mid_body_mul: 0.98,
+                tendril_weight: 0.72,
+                light_energy_mul: 1.05,
+                emits_sword_wave_arc: true,
+            },
+            CombatBeatKind::Riposte => Self {
+                crescent_width_mul: 1.16,
+                core_hdr_mul: 1.24,
+                mid_body_mul: 1.15,
+                tendril_weight: 0.96,
+                light_energy_mul: 1.25,
+                emits_sword_wave_arc: true,
+            },
+            CombatBeatKind::Ultimate => Self {
+                crescent_width_mul: 1.25,
+                core_hdr_mul: 1.30,
+                mid_body_mul: 1.24,
+                tendril_weight: 1.00,
+                light_energy_mul: 1.35,
+                emits_sword_wave_arc: true,
+            },
+        }
+    }
+}
+
+/// Wave-21 FORMA Rule #3: Single pre-allocated zero-alloc transient VFX Core `PointLight` component.
+/// Tracks active hero weapon-tip / clash impact world position, auto-tinted to the active weapon's
+/// `mid_hue` swatch (`Anticipation ~15% -> ActiveStrike/ActiveDeflect/HitStop 100% -> FollowThrough
+/// smooth exponential decay -> Idle 0.0`).
+#[derive(Component, Clone, Debug, Default)]
+pub struct FormaCombatCoreLight {
+    pub current_norm: f32,
+    pub last_active_pos: Vec3,
+    pub clash_anchor_pos: Option<Vec3>,
+    pub clash_age_s: f32,
+    pub clash_duration_s: f32,
+    pub last_weapon: SimWeaponFamily,
+}
+
+/// Pure input snapshot for [`eval_forma_core_light`].
+#[derive(Clone, Copy, Debug)]
+pub struct FormaCoreLightInput {
+    pub weapon: SimWeaponFamily,
+    pub beat: CombatBeatKind,
+    pub strike_phase: StrikePhase,
+    pub strike_progress_01: f32,
+    pub parry_phase: ParryPhase,
+    pub hitstop_ticks: u8,
+    pub is_indoors: bool,
+    pub clash_active_01: f32,
+    pub prev_norm: f32,
+    pub dt_s: f32,
+}
+
+/// Calibrated output of [`eval_forma_core_light`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FormaCoreLightOutput {
+    pub norm: f32,
+    pub lumens: f32,
+    pub range_m: f32,
+    pub color_rgb: [f32; 3],
+    pub visible: bool,
+}
+
+/// Evaluates the deterministic FORMA dynamic core `PointLight` intensity, physical lumens, range,
+/// and weapon-school auto-tinted RGB (`Idle == 0.0`, `Anticipation ~15%`, `ActiveStrike / ActiveDeflect /
+/// HitStop == 100%`, smooth exponential `FollowThrough` decay).
+#[must_use]
+pub fn eval_forma_core_light(input: FormaCoreLightInput) -> FormaCoreLightOutput {
+    let palette = FormaWeaponPalette::for_weapon_family(input.weapon);
+    let beat = ComboBeatVfxScale::for_beat(input.beat);
+    let prog = input.strike_progress_01.clamp(0.0, 1.0);
+    let dt = input.dt_s.max(0.0);
+
+    let clash_norm = input.clash_active_01.clamp(0.0, 1.0);
+    let is_parry_peak = matches!(
+        input.parry_phase,
+        ParryPhase::ActiveDeflect | ParryPhase::ParryRecoil
+    );
+    let is_hitstop = input.hitstop_ticks > 0;
+
+    let norm = if is_hitstop || is_parry_peak || clash_norm > 0.72 {
+        1.0
+    } else {
+        match input.strike_phase {
+            StrikePhase::ActiveStrike => {
+                // Explosive active strike peak (`0.88..1.00`, cresting cleanly at mid-arc!)
+                let apex = (prog * std::f32::consts::PI).sin().max(0.0);
+                (0.88 + 0.12 * apex).max(clash_norm)
+            }
+            StrikePhase::Anticipation => {
+                // Coiled Anticipation charge glow (`~12%..18%`, centered cleanly on `~15%`)
+                let s = prog * prog * (3.0 - 2.0 * prog);
+                (0.11 + 0.08 * s).max(clash_norm * 0.85)
+            }
+            StrikePhase::FollowThrough => {
+                // Smooth exponential FollowThrough decay (`1.0 -> ~0.015`)
+                let exp_curve = (-prog * 4.2).exp();
+                let dt_decay = if dt > 0.0 {
+                    input.prev_norm * (-dt * 14.0).exp()
+                } else {
+                    exp_curve
+                };
+                exp_curve
+                    .min(dt_decay.max(exp_curve * 0.75))
+                    .max(clash_norm)
+            }
+            StrikePhase::CancelRecovery => {
+                let decayed = if dt > 0.0 {
+                    input.prev_norm * (-dt * 20.0).exp()
+                } else {
+                    0.0
+                };
+                decayed.max(clash_norm)
+            }
+            StrikePhase::None => {
+                if clash_norm > 0.02 {
+                    clash_norm
+                } else if matches!(input.parry_phase, ParryPhase::RiposteWindow) {
+                    0.16
+                } else {
+                    // Strict idle zeroing: ZERO idle scene pollution!
+                    0.0
+                }
+            }
+        }
+    };
+
+    let clean_norm = if norm < 0.008 {
+        0.0
+    } else {
+        norm.clamp(0.0, 1.0)
+    };
+    let peak_cap = if input.is_indoors { 42_000.0 } else { 82_000.0 };
+    let peak_lumens = (56_000.0 * beat.light_energy_mul).clamp(24_000.0, peak_cap);
+    let lumens = if clean_norm <= 0.0 {
+        0.0
+    } else {
+        peak_lumens * clean_norm
+    };
+    let base_range = if input.is_indoors { 5.4 } else { 7.6 };
+    let range_m = (base_range * (0.72 + 0.28 * beat.light_energy_mul.min(1.25))).clamp(4.2, 9.2);
+
+    // Auto-tint directly from weapon `mid_hue` (`light_tint`), blending a subtle forged-steel spark
+    // on parry recoil / clash peak while preserving unmistakable weapon-school color identity!
+    let steel_blend = if is_parry_peak || clash_norm > 0.65 {
+        0.34
+    } else {
+        0.0
+    };
+    let steel = [1.0_f32, 0.90, 0.70];
+    let color_rgb = [
+        (palette.light_tint[0] * (1.0 - steel_blend) + steel[0] * steel_blend).clamp(0.05, 1.0),
+        (palette.light_tint[1] * (1.0 - steel_blend) + steel[1] * steel_blend).clamp(0.05, 1.0),
+        (palette.light_tint[2] * (1.0 - steel_blend) + steel[2] * steel_blend).clamp(0.05, 1.0),
+    ];
+
+    FormaCoreLightOutput {
+        norm: clean_norm,
+        lumens,
+        range_m,
+        color_rgb,
+        visible: clean_norm > 0.0,
+    }
+}
+
+/// Wave-16 (`W16-3`) + Wave-21 (`W21-2` FORMA): Uniform parameters for [`WuxiaBladeRibbonMaterial`]
+/// (`wuxia_blade_ribbon.wesl`).
 #[derive(ShaderType, Clone, Copy, Debug)]
 pub struct WuxiaBladeRibbonParams {
-    /// `rgb` = forged-steel / spectral leading core linear HDR, `a` = opacity multiplier (`0..1`).
+    /// `rgb` = near-white forged-steel leading core linear HDR (outer ~12%), `a` = opacity multiplier (`0..1`).
     pub core_hdr: Vec4,
-    /// `rgb` = billowing wuxia ink/qi mid-ribbon body linear HDR, `a` = normalized tip speed (`0..1`).
+    /// `rgb` = weapon-school `mid_hue` linear HDR, `a` = normalized tip speed (`0..1`).
     pub body_hdr: Vec4,
-    /// `rgb` = dark sumi-ink outer calligraphy stroke color, `a` = ink contour weight (`0..1`).
+    /// `rgb` = deep dark `outer_wisp` / sumi-ink calligraphy contour color, `a` = ink contour weight (`0..1`).
     pub rim_ink: Vec4,
     /// `x` = `sim_time`, `y` = optical-flow warp strength, `z` = UV scroll speed, `w` = erosion (`0..1`).
     pub flow_cfg: Vec4,
-    /// `x` = soft_depth_fade_m, `y` = core_width, `z` = fwidth_contour_px, `w` = `lake_return` span.
+    /// `x` = soft_depth_fade_m, `y` = core_width (`0.10..0.16` outer leading band), `z` = fwidth_contour_px, `w` = `lake_return` span.
     pub style_cfg: Vec4,
+    /// Wave-21 FORMA (`MmflSP0Q3Yo`):
+    /// `x` = `outer_tendril_weight` (`0..1`), `y` = `inward_erosion_steepness` (`1.6..3.2`),
+    /// `z` = `streak_detail_weight` (`0.55..1.0`), `w` = `beat_energy` (`0.72..1.35`).
+    pub forma_cfg: Vec4,
 }
 
 impl WuxiaBladeRibbonParams {
-    /// Per-weapon Northern Song spectral blade-ribbon palette (matching W16-2 `WeaponSpectralProfile`).
+    /// Per-weapon FORMA 3-swatch Northern Song blade-ribbon palette (default `Light2` baseline).
     #[must_use]
     pub fn for_weapon_class(class: WeaponClass) -> Self {
-        let (core, body, ink, core_w) = match class {
-            // Jian: silver-azure forged steel + pale cyan ink wash
-            WeaponClass::Jian => (
-                [1.32, 1.56, 1.72],
-                [0.22, 0.56, 0.78],
-                [0.025, 0.045, 0.065],
-                0.22,
-            ),
-            // Dadao: forged-iron amber-ember edge + warm soot-crimson ink wake
-            WeaponClass::Dadao => (
-                [1.75, 1.12, 0.42],
-                [0.76, 0.24, 0.08],
-                [0.045, 0.025, 0.020],
-                0.28,
-            ),
-            // Qiang: cold-steel gale silver-white + glacial teal slipstream
-            WeaponClass::Qiang => (
-                [1.45, 1.62, 1.68],
-                [0.34, 0.62, 0.66],
-                [0.025, 0.040, 0.050],
-                0.20,
-            ),
-            // Tieshan: jade-ink whirlwind emerald + deep pine-ink edge
-            WeaponClass::Tieshan => (
-                [0.72, 1.52, 1.16],
-                [0.14, 0.58, 0.44],
-                [0.020, 0.050, 0.042],
-                0.24,
-            ),
-            // Tiegon: bronze-earth shock gold + dark umber sweep
-            WeaponClass::Tiegon => (
-                [1.56, 1.24, 0.56],
-                [0.58, 0.36, 0.16],
-                [0.042, 0.032, 0.022],
-                0.26,
-            ),
-            // Shuangbi: crimson-silver twin arc + dark lacquer ink border
-            WeaponClass::Shuangbi => (
-                [1.68, 0.74, 0.62],
-                [0.68, 0.14, 0.20],
-                [0.050, 0.018, 0.024],
-                0.20,
-            ),
-        };
+        Self::for_weapon_and_beat(
+            SimWeaponFamily::from_weapon_class(class),
+            CombatBeatKind::Light2,
+        )
+    }
+
+    /// Per-weapon + combo-beat FORMA 3-swatch blade-ribbon parameters (`Light1 < Light2 < Light3 <= Heavy`).
+    #[must_use]
+    pub fn for_weapon_and_beat(family: SimWeaponFamily, beat: CombatBeatKind) -> Self {
+        let pal = FormaWeaponPalette::for_weapon_family(family);
+        let scale = ComboBeatVfxScale::for_beat(beat);
+        let core = calibrate_vfx_hdr_rgb(
+            [
+                pal.core_hdr[0] * scale.core_hdr_mul,
+                pal.core_hdr[1] * scale.core_hdr_mul,
+                pal.core_hdr[2] * scale.core_hdr_mul,
+            ],
+            2.15,
+        );
+        let body = calibrate_vfx_hdr_rgb(
+            [
+                pal.mid_hue[0] * scale.mid_body_mul,
+                pal.mid_hue[1] * scale.mid_body_mul,
+                pal.mid_hue[2] * scale.mid_body_mul,
+            ],
+            1.35,
+        );
         Self {
-            core_hdr: Vec4::new(core[0], core[1], core[2], 0.92),
-            body_hdr: Vec4::new(body[0], body[1], body[2], 0.70),
-            rim_ink: Vec4::new(ink[0], ink[1], ink[2], 0.78),
-            flow_cfg: Vec4::new(0.0, 0.11, 1.85, 0.0),
-            style_cfg: Vec4::new(0.28, core_w, 1.65, 1.32),
+            core_hdr: Vec4::new(core[0], core[1], core[2], 0.86),
+            body_hdr: Vec4::new(body[0], body[1], body[2], 0.72),
+            rim_ink: Vec4::new(
+                pal.outer_wisp[0],
+                pal.outer_wisp[1],
+                pal.outer_wisp[2],
+                0.62,
+            ),
+            flow_cfg: Vec4::new(0.0, 0.11, 1.95, 0.0),
+            style_cfg: Vec4::new(0.28, pal.core_width_frac, 1.55, 1.38),
+            forma_cfg: Vec4::new(
+                scale.tendril_weight,
+                2.35 - (scale.crescent_width_mul - 0.74).clamp(0.0, 0.55) * 0.45,
+                0.85,
+                scale.light_energy_mul,
+            ),
         }
     }
 
@@ -166,8 +466,8 @@ impl Default for WuxiaBladeRibbonParams {
     }
 }
 
-/// Wave-16 (`W16-3`): Universal Houdini-backed optical-flow swept blade ribbon material
-/// (`rust/assets/shaders/wuxia_blade_ribbon.wesl`).
+/// Wave-16 (`W16-3`) + Wave-21 (`W21-2` FORMA): Universal Houdini-backed optical-flow & FORMA
+/// 3-tier swept blade ribbon material (`rust/assets/shaders/wuxia_blade_ribbon.wesl`).
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub struct WuxiaBladeRibbonMaterial {
     #[uniform(0)]
@@ -178,6 +478,12 @@ pub struct WuxiaBladeRibbonMaterial {
     #[texture(3)]
     #[sampler(4)]
     pub flow_uv_tex: Handle<Image>,
+    #[texture(5)]
+    #[sampler(6)]
+    pub forma_edge_streak_tex: Handle<Image>,
+    #[texture(7)]
+    #[sampler(8)]
+    pub forma_qi_tendrils_tex: Handle<Image>,
 }
 
 impl Material for WuxiaBladeRibbonMaterial {
@@ -200,33 +506,38 @@ impl Material for WuxiaBladeRibbonMaterial {
     }
 }
 
-/// Wave-16 (`W16-3`): Uniform parameters for [`WuxiaShockwaveRefractMaterial`]
+/// Wave-16 (`W16-3`) + Wave-21 (`W21-2` FORMA): Uniform parameters for [`WuxiaShockwaveRefractMaterial`]
 /// (`wuxia_shockwave_refract.wesl`).
 #[derive(ShaderType, Clone, Copy, Debug)]
 pub struct WuxiaShockwaveRefractParams {
-    /// `rgb` = primary shockwave chromatic rim color (linear HDR), `a` = opacity (`0..1`).
+    /// `rgb` = primary shockwave / convex sword-wave leading core HDR, `a` = opacity (`0..1`).
     pub rim_hdr: Vec4,
-    /// `rgb` = secondary chromatic dispersion tint, `a` = radial chromatic UV split (`0.008..0.036`).
+    /// `rgb` = secondary chromatic dispersion / weapon `mid_hue` wake tint, `a` = radial chromatic UV split (`0.008..0.036`).
     pub chroma_hdr: Vec4,
-    /// `x` = radial expansion progress (`0..1`), `y` = ring thickness, `z` = refract strength, `w` = `sim_time`.
+    /// `x` = expansion/travel progress (`0..1`), `y` = ring thickness (`0.045..0.075`), `z` = refract strength, `w` = `sim_time`.
     pub wave_cfg: Vec4,
     /// `x` = soft_depth_fade_m, `y` = fresnel_power, `z` = heat_shimmer_freq, `w` = `lake_return` span.
     pub fade_cfg: Vec4,
+    /// Wave-21 FORMA (`MmflSP0Q3Yo`):
+    /// `x` = `arc_mode` (`0.0` radial Mach shock-ripple, `1.0` detached convex-front `剑气` crescent arc),
+    /// `y` = `arc_half_angle_rad` (`~1.12..1.32`), `z` = `outer_tendril_weight` (`0..1`), `w` = `outer_wisp_darken` (`0..1`).
+    pub forma_arc_cfg: Vec4,
 }
 
 impl Default for WuxiaShockwaveRefractParams {
     fn default() -> Self {
         Self {
-            rim_hdr: Vec4::new(1.18, 1.32, 1.48, 0.82),
+            rim_hdr: Vec4::new(1.18, 1.32, 1.48, 0.32),
             chroma_hdr: Vec4::new(1.36, 0.86, 0.44, 0.018),
-            wave_cfg: Vec4::new(0.25, 0.16, 0.62, 0.0),
-            fade_cfg: Vec4::new(0.38, 2.1, 14.0, 1.22),
+            wave_cfg: Vec4::new(0.25, 0.060, 0.62, 0.0),
+            fade_cfg: Vec4::new(0.38, 2.2, 14.0, 1.24),
+            forma_arc_cfg: Vec4::new(0.0, 1.18, 0.0, 0.65),
         }
     }
 }
 
-/// Wave-16 (`W16-3`): Universal Houdini-backed air-refraction shockwave ring material
-/// (`rust/assets/shaders/wuxia_shockwave_refract.wesl`).
+/// Wave-16 (`W16-3`) + Wave-21 (`W21-2` FORMA): Universal Houdini-backed air-refraction shockwave
+/// & detached convex-front `剑气` arc material (`rust/assets/shaders/wuxia_shockwave_refract.wesl`).
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub struct WuxiaShockwaveRefractMaterial {
     #[uniform(0)]
@@ -234,6 +545,12 @@ pub struct WuxiaShockwaveRefractMaterial {
     #[texture(1)]
     #[sampler(2)]
     pub refract_tex: Handle<Image>,
+    #[texture(3)]
+    #[sampler(4)]
+    pub arc_erosion_tex: Handle<Image>,
+    #[texture(5)]
+    #[sampler(6)]
+    pub arc_tendrils_tex: Handle<Image>,
 }
 
 impl Material for WuxiaShockwaveRefractMaterial {
@@ -256,21 +573,31 @@ impl Material for WuxiaShockwaveRefractMaterial {
     }
 }
 
-/// Tracked Houdini 22.0.508 Indie battle VFX asset relative paths (matching W16-2 `#913`).
+/// Tracked Houdini 22.0.508 Indie battle VFX asset relative paths (matching W16-2 `#913` & W21-1 `#1273`).
 pub const BATTLE_BLADE_SLASH_INK_FLOW_REL: &str = "vfx/battle/blade_slash_ink_flow.png";
 pub const BATTLE_BLADE_SLASH_FLOW_UV_REL: &str = "vfx/battle/blade_slash_flow_uv.png";
 pub const BATTLE_QI_SHOCKWAVE_REFRACT_REL: &str = "vfx/battle/qi_shockwave_refract.png";
+pub const BATTLE_FORMA_EDGE_STREAK_EROSION_REL: &str = "vfx/battle/forma_edge_streak_erosion.png";
+pub const BATTLE_FORMA_QI_TENDRILS_ALPHA_REL: &str = "vfx/battle/forma_qi_tendrils_alpha.png";
+pub const BATTLE_FORMA_ANAMORPHIC_CLASH_REL: &str = "vfx/battle/forma_anamorphic_clash.png";
 
-/// Shared Houdini-or-procedural texture handles for [`WuxiaBladeRibbonMaterial`] and
-/// [`WuxiaShockwaveRefractMaterial`] (zero `AssetLoadError`s on clean clones!).
+/// Shared Houdini-or-procedural texture handles for [`WuxiaBladeRibbonMaterial`],
+/// [`WuxiaShockwaveRefractMaterial`], and the FORMA anamorphic steel-clash flare pool
+/// (zero `AssetLoadError`s on clean clones!).
 #[derive(Resource, Clone, Debug)]
 pub struct BattleShaderTextures {
     pub blade_ink_flow: Handle<Image>,
     pub blade_flow_uv: Handle<Image>,
     #[allow(dead_code)] // Consumed by Phase-2 `W16-6` shockwave emitters & tests.
     pub shockwave_refract: Handle<Image>,
+    pub forma_edge_streak_erosion: Handle<Image>,
+    pub forma_qi_tendrils_alpha: Handle<Image>,
+    pub forma_anamorphic_clash: Handle<Image>,
     #[allow(dead_code)] // Telemetry flag inspected by Phase-2 `W16-6` & `W16-7`.
     pub using_baked_houdini: bool,
+    #[allow(dead_code)]
+    // True when all 3 Wave-21 FORMA Houdini 22 Copernicus maps loaded from disk.
+    pub using_baked_forma: bool,
 }
 
 fn battle_vfx_sampler_descriptor(repeat_u: bool) -> ImageSamplerDescriptor {
@@ -295,7 +622,7 @@ fn configure_battle_vfx_sampler(img: &mut Image, repeat_u: bool) {
 
 /// Loads a linear (`is_srgb = false`) Houdini battle VFX texture with explicit wrap/filter sampler
 /// settings so neutral `128/255 = 0.5` optical-flow & radial-refraction RG maps never suffer sRGB
-/// gamma skew (`#920`).
+/// gamma skew (`#920`) and FORMA U-tiling streak/tendril maps wrap seamlessly (`#1274`).
 fn load_linear_battle_vfx_png(
     asset_server: &AssetServer,
     rel_path: &'static str,
@@ -443,9 +770,192 @@ pub fn build_fallback_qi_shockwave_refract_image() -> Image {
     img
 }
 
+/// Procedural clean-clone fallback matching `#1273` `forma_edge_streak_erosion.png` RGBA8 contract:
+/// - `R`: razor-crisp leading-edge streak density (`V=0.0..0.15` taut bright leading edge -> rapid
+///   jagged fibrous directional streak decay inward toward `V=1.0`, seamless U-tiling).
+/// - `G`: multi-scale Worley/FBM erosion mask for smooth `smoothstep` rear dissolution of sword waves.
+/// - `B`: high-frequency directional velocity streak filaments for slash interior energy.
+/// - `A`: combined crisp leading-edge + eroding tail alpha envelope.
+#[must_use]
+pub fn build_fallback_forma_edge_streak_erosion_image() -> Image {
+    let size = 128u32;
+    let tau = std::f32::consts::TAU;
+    let mut data = vec![0u8; (size * size * 4) as usize];
+    for y in 0..size {
+        let v = (y as f32 + 0.5) / size as f32; // 0 = outer leading edge, 1 = inward erosion tail
+        for x in 0..size {
+            let u = (x as f32 + 0.5) / size as f32;
+            // Strictly periodic harmonics in U for seamless U-tiling!
+            let s1 = (u * tau * 3.0 + (v * tau * 1.5).sin() * 0.9).sin() * 0.5 + 0.5;
+            let s2 = (u * tau * 7.0 - v * 9.5 + (u * tau * 2.0).cos() * 0.8).sin() * 0.5 + 0.5;
+            let s3 = (u * tau * 17.0 + v * 6.0).sin() * 0.5 + 0.5;
+            let s4 = (u * tau * 29.0 - v * 14.0).cos() * 0.5 + 0.5;
+
+            let jagged_offset = 0.045 * (s1 - 0.5) + 0.032 * (s2 - 0.5);
+            let v_warped = (v + jagged_offset).clamp(0.0, 1.0);
+
+            // R: razor-crisp leading edge in V = 0.0..0.15 decaying sharply inward
+            let lead_rise = (v / 0.025).clamp(0.0, 1.0);
+            let lead_ridge = (-((v_warped - 0.065) / 0.075).powi(2)).exp();
+            let inward_fibers = (1.0 - v_warped).powf(2.6) * (0.45 + 0.55 * s3);
+            let r_lead = (lead_rise * (lead_ridge * 0.95 + inward_fibers * 0.42)).clamp(0.0, 1.0);
+
+            // G: multi-scale cellular/fibrous erosion mask
+            let cell_a = ((u * tau * 5.0).sin() * (v * tau * 3.0).cos()).abs();
+            let cell_b = ((u * tau * 11.0 + 1.2).cos() * (v * tau * 6.0 + 0.7).sin()).abs();
+            let g_erode = (0.34 * s1 + 0.28 * s2 + 0.22 * (1.0 - cell_a) + 0.16 * (1.0 - cell_b))
+                .clamp(0.0, 1.0);
+
+            // B: high-frequency directional velocity streak filaments
+            let b_streak = (0.42 * s3 + 0.36 * s4 + 0.22 * s2)
+                .powf(1.25)
+                .clamp(0.0, 1.0);
+
+            // A: combined taut leading edge + steeply eroding inward alpha envelope
+            let a_env = (lead_rise
+                * (lead_ridge * 0.85 + (1.0 - v_warped).powf(1.9) * (0.35 + 0.65 * b_streak)))
+                .clamp(0.0, 1.0);
+
+            let idx = ((y * size + x) * 4) as usize;
+            data[idx] = (r_lead * 255.0).round() as u8;
+            data[idx + 1] = (g_erode * 255.0).round() as u8;
+            data[idx + 2] = (b_streak * 255.0).round() as u8;
+            data[idx + 3] = (a_env * 255.0).round() as u8;
+        }
+    }
+    let mut img = Image::new(
+        Extent3d {
+            width: size,
+            height: size,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8Unorm,
+        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+    );
+    configure_battle_vfx_sampler(&mut img, true);
+    img
+}
+
+/// Procedural clean-clone fallback matching `#1273` `forma_qi_tendrils_alpha.png` RGBA8 contract:
+/// high-frequency branching electric/qi filament tendrils (Worley-style ridge forks, seamless U-tiling)
+/// concentrated along the outer rim (`V = 0.04..0.42`) for crisp silhouette breakup.
+#[must_use]
+pub fn build_fallback_forma_qi_tendrils_alpha_image() -> Image {
+    let size = 128u32;
+    let tau = std::f32::consts::TAU;
+    let mut data = vec![0u8; (size * size * 4) as usize];
+    for y in 0..size {
+        let v = (y as f32 + 0.5) / size as f32;
+        for x in 0..size {
+            let u = (x as f32 + 0.5) / size as f32;
+            // Curl-distorted periodic branching ridge forks (F2-F1 style sharp hairline ridges)
+            let curl =
+                0.06 * (u * tau * 4.0 + v * 7.0).sin() + 0.03 * (u * tau * 9.0 - v * 13.0).cos();
+            let u_w = u + curl;
+            let fork_a = (1.0 - ((u_w * tau * 6.0 + v * 11.0).sin()).abs()).powf(7.5);
+            let fork_b = (1.0 - ((u_w * tau * 11.0 - v * 17.0 + 1.1).sin()).abs()).powf(9.0);
+            let fork_c = (1.0 - ((u_w * tau * 19.0 + v * 9.0 - 0.7).cos()).abs()).powf(11.0);
+            let raw_ridge = (fork_a * 0.75 + fork_b * 0.65 + fork_c * 0.45).clamp(0.0, 1.0);
+
+            // Outer-rim band (`V = 0.03..0.48`, zero seam at V=0 and V=1)
+            let rim_in = ((v - 0.02) / 0.06).clamp(0.0, 1.0);
+            let rim_out = (1.0 - ((v - 0.14) / 0.44).clamp(0.0, 1.0)).powf(1.5);
+            let val = (raw_ridge * rim_in * rim_out).clamp(0.0, 1.0);
+
+            let byte = (val * 255.0).round() as u8;
+            let idx = ((y * size + x) * 4) as usize;
+            data[idx] = byte;
+            data[idx + 1] = byte;
+            data[idx + 2] = byte;
+            data[idx + 3] = byte;
+        }
+    }
+    let mut img = Image::new(
+        Extent3d {
+            width: size,
+            height: size,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8Unorm,
+        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+    );
+    configure_battle_vfx_sampler(&mut img, true);
+    img
+}
+
+/// Procedural clean-clone fallback matching `#1273` `forma_anamorphic_clash.png` RGBA8 contract:
+/// razor-sharp horizontal anamorphic steel-clash flare cross + tight radial forged-steel spark
+/// needles with strict `0` black border falloff (zero rectangular quad clipping!).
+#[must_use]
+pub fn build_fallback_forma_anamorphic_clash_image() -> Image {
+    let size = 128u32;
+    let mut data = vec![0u8; (size * size * 4) as usize];
+    for y in 0..size {
+        let dy = ((y as f32 + 0.5) / size as f32) * 2.0 - 1.0;
+        for x in 0..size {
+            let dx = ((x as f32 + 0.5) / size as f32) * 2.0 - 1.0;
+            let r = dx.hypot(dy);
+            let edge_fade = (1.0 - ((r - 0.72) / 0.22).clamp(0.0, 1.0)).powf(2.0);
+            let box_fade =
+                (1.0 - ((dx.abs().max(dy.abs()) - 0.80) / 0.14).clamp(0.0, 1.0)).powf(2.0);
+            let border = edge_fade * box_fade;
+
+            // 1. Razor-sharp horizontal anamorphic steel-clash streak
+            let h_core = (-(dy * dy) / 0.0011).exp() * (-(dx.abs()) / 0.38).exp();
+            let h_halo = (-(dy * dy) / 0.0055).exp() * (-(dx.abs()) / 0.52).exp() * 0.42;
+
+            // 2. Crisp short vertical steel cross-glint (NOT a round dandelion blob!)
+            let v_glint = (-(dx * dx) / 0.0016).exp() * (-(dy.abs()) / 0.18).exp() * 0.78;
+
+            // 3. Tight pin-point white-hot impact nucleus
+            let nucleus = (-(r * r) / 0.0045).exp() * 0.95;
+
+            // 4. 10 razor-thin radial forged-steel spark needles
+            let ang = dy.atan2(dx);
+            let needles_a = (ang * 5.0 + 0.35).cos().abs().powf(34.0);
+            let needles_b = (ang * 7.0 - 0.92).cos().abs().powf(42.0);
+            let needle_radial =
+                (-(r - 0.30).powi(2) / 0.065).exp() * ((r - 0.06) / 0.10).clamp(0.0, 1.0);
+            let sparks = (needles_a * 0.75 + needles_b * 0.55) * needle_radial * 0.85;
+
+            let intensity =
+                ((h_core + h_halo + v_glint + nucleus + sparks) * border).clamp(0.0, 1.0);
+            // White-hot horizontal core + warm forged-steel gold spark wings (zero orange puffball!)
+            let core_frac = ((h_core + nucleus + v_glint * 0.7) * border).clamp(0.0, 1.0);
+            let r_ch = intensity;
+            let g_ch = intensity * (0.76 + 0.24 * core_frac);
+            let b_ch = intensity * (0.48 + 0.52 * core_frac);
+
+            let idx = ((y * size + x) * 4) as usize;
+            data[idx] = (r_ch * 255.0).round() as u8;
+            data[idx + 1] = (g_ch * 255.0).round() as u8;
+            data[idx + 2] = (b_ch * 255.0).round() as u8;
+            data[idx + 3] = (intensity * 255.0).round() as u8;
+        }
+    }
+    let mut img = Image::new(
+        Extent3d {
+            width: size,
+            height: size,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8Unorm,
+        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+    );
+    configure_battle_vfx_sampler(&mut img, false);
+    img
+}
+
 impl BattleShaderTextures {
-    /// Loads tracked Houdini 22.0.508 battle VFX textures when present on disk, falling back
-    /// deterministically to calibrated procedural RGBA8 images with zero `AssetLoadError`s.
+    /// Loads tracked Houdini 22.0.508 battle VFX & Wave-21 FORMA textures when present on disk,
+    /// falling back deterministically per-map to calibrated procedural RGBA8 images with zero
+    /// `AssetLoadError`s on clean clones!
     pub fn load_or_fallback(
         asset_server: Option<&AssetServer>,
         images: &mut Assets<Image>,
@@ -459,32 +969,59 @@ impl BattleShaderTextures {
         .iter()
         .all(|rel| assets_root.join(rel).is_file());
 
-        if disk_ok && let Some(server) = asset_server {
-            return Self {
-                blade_ink_flow: load_linear_battle_vfx_png(
-                    server,
-                    BATTLE_BLADE_SLASH_INK_FLOW_REL,
-                    false,
-                ),
-                blade_flow_uv: load_linear_battle_vfx_png(
-                    server,
-                    BATTLE_BLADE_SLASH_FLOW_UV_REL,
+        let (blade_ink_flow, blade_flow_uv, shockwave_refract, using_baked_houdini) =
+            if disk_ok && let Some(server) = asset_server {
+                (
+                    load_linear_battle_vfx_png(server, BATTLE_BLADE_SLASH_INK_FLOW_REL, false),
+                    load_linear_battle_vfx_png(server, BATTLE_BLADE_SLASH_FLOW_UV_REL, true),
+                    load_linear_battle_vfx_png(server, BATTLE_QI_SHOCKWAVE_REFRACT_REL, false),
                     true,
-                ),
-                shockwave_refract: load_linear_battle_vfx_png(
-                    server,
-                    BATTLE_QI_SHOCKWAVE_REFRACT_REL,
+                )
+            } else {
+                (
+                    images.add(build_fallback_blade_slash_ink_flow_image()),
+                    images.add(build_fallback_blade_slash_flow_uv_image()),
+                    images.add(build_fallback_qi_shockwave_refract_image()),
                     false,
-                ),
-                using_baked_houdini: true,
+                )
             };
-        }
+
+        let mut load_or_fb =
+            |rel: &'static str, repeat_u: bool, fb: fn() -> Image| -> (Handle<Image>, bool) {
+                if assets_root.join(rel).is_file()
+                    && let Some(server) = asset_server
+                {
+                    (load_linear_battle_vfx_png(server, rel, repeat_u), true)
+                } else {
+                    (images.add(fb()), false)
+                }
+            };
+
+        let (forma_edge_streak_erosion, forma_streak_disk) = load_or_fb(
+            BATTLE_FORMA_EDGE_STREAK_EROSION_REL,
+            true,
+            build_fallback_forma_edge_streak_erosion_image,
+        );
+        let (forma_qi_tendrils_alpha, forma_tendril_disk) = load_or_fb(
+            BATTLE_FORMA_QI_TENDRILS_ALPHA_REL,
+            true,
+            build_fallback_forma_qi_tendrils_alpha_image,
+        );
+        let (forma_anamorphic_clash, forma_clash_disk) = load_or_fb(
+            BATTLE_FORMA_ANAMORPHIC_CLASH_REL,
+            false,
+            build_fallback_forma_anamorphic_clash_image,
+        );
 
         Self {
-            blade_ink_flow: images.add(build_fallback_blade_slash_ink_flow_image()),
-            blade_flow_uv: images.add(build_fallback_blade_slash_flow_uv_image()),
-            shockwave_refract: images.add(build_fallback_qi_shockwave_refract_image()),
-            using_baked_houdini: false,
+            blade_ink_flow,
+            blade_flow_uv,
+            shockwave_refract,
+            forma_edge_streak_erosion,
+            forma_qi_tendrils_alpha,
+            forma_anamorphic_clash,
+            using_baked_houdini,
+            using_baked_forma: forma_streak_disk && forma_tendril_disk && forma_clash_disk,
         }
     }
 }
@@ -1448,7 +1985,7 @@ pub fn init_vfx(
 
     // Pre-allocate bounded ground-flat water puddle ripple rings (`W15-6A`, zero runtime churn).
     let sole_ripple_mat = materials.add(StandardMaterial {
-        base_color: Color::linear_rgba(0.62, 0.78, 0.84, 0.34),
+        base_color: Color::linear_rgba(0.62, 0.78, 0.84, 0.24),
         alpha_mode: AlphaMode::Blend,
         unlit: true,
         cull_mode: None,
@@ -1703,6 +2240,7 @@ pub fn drain_and_spawn_vfx(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut wuxia_mats: ResMut<Assets<WuxiaVfxMaterial>>,
     assets: Res<VfxAssets>,
+    battle_tex: Option<Res<BattleShaderTextures>>,
     mut sota_bridge: Option<ResMut<crate::sota_vfx::SotaVfxBridge>>,
     active_flash_q: Query<&FlashPointLight>,
 ) {
@@ -1730,7 +2268,9 @@ pub fn drain_and_spawn_vfx(
             ev.hdr_rgb[1] * stage_boost,
             ev.hdr_rgb[2] * stage_boost,
         ];
-        if let Some(bridge) = sota_bridge.as_deref_mut() {
+        if ev.kind != SimVfxKind::GuqinResonance
+            && let Some(bridge) = sota_bridge.as_deref_mut()
+        {
             bridge
                 .pending_requests
                 .push(crate::sota_vfx::SotaVfxRequest {
@@ -1774,7 +2314,10 @@ pub fn drain_and_spawn_vfx(
             ));
             live_flash_lights += 1;
         }
-        let core_mat = hdr_mat(&mut materials, ev.color_rgb, h, 0.94, true);
+        // Only five fallback meshes consume this material. In particular a
+        // particle-only cue should never allocate a material per frame.
+        let make_core =
+            |assets: &mut Assets<StandardMaterial>| hdr_mat(assets, ev.color_rgb, h, 0.94, true);
 
         match ev.kind {
             SimVfxKind::BladeArcWave => {
@@ -2234,6 +2777,7 @@ pub fn drain_and_spawn_vfx(
                 if sota_active {
                     continue;
                 }
+                let core_mat = make_core(&mut materials);
                 let thunder_ring = wuxia_brush_mat(
                     &mut wuxia_mats,
                     [4.2, 3.1, 9.8],
@@ -2395,6 +2939,7 @@ pub fn drain_and_spawn_vfx(
                 if sota_active {
                     continue;
                 }
+                let core_mat = make_core(&mut materials);
                 commands
                     .spawn((
                         Transform::from_translation(pos).with_rotation(rot),
@@ -2453,6 +2998,7 @@ pub fn drain_and_spawn_vfx(
                 if sota_active {
                     continue;
                 }
+                let core_mat = make_core(&mut materials);
                 commands
                     .spawn((
                         Transform::from_translation(pos).with_scale(Vec3::splat(0.35)),
@@ -2644,81 +3190,101 @@ pub fn drain_and_spawn_vfx(
                 if sota_active {
                     continue;
                 }
+                // Wave-21 FORMA Rule #3: Replace flat white concentric ground rings & blocky cube
+                // crosses with a razor horizontal anamorphic steel-clash flare cross!
+                let clash_mat = if let Some(btex) = battle_tex.as_deref() {
+                    materials.add(StandardMaterial {
+                        base_color_texture: Some(btex.forma_anamorphic_clash.clone()),
+                        base_color: Color::linear_rgba(1.92, 1.62, 1.12, 0.94),
+                        alpha_mode: AlphaMode::Add,
+                        unlit: true,
+                        double_sided: true,
+                        cull_mode: None,
+                        depth_bias: 3.0,
+                        ..default()
+                    })
+                } else {
+                    assets.aura_flare_gold_mat.clone()
+                };
                 commands
                     .spawn((
-                        Transform::from_translation(pos).with_scale(Vec3::splat(0.35)),
+                        Transform::from_translation(pos)
+                            .with_rotation(rot)
+                            .with_scale(Vec3::splat(0.32)),
                         Visibility::Visible,
                         ActiveVfx {
                             age: 0.0,
-                            lifetime: 0.32,
+                            lifetime: 0.22,
                             motion: VfxMotion::BurstExpand {
-                                start_s: 0.4,
-                                end_s: r * 1.15,
-                                rise_speed: 0.3,
+                                start_s: 0.38,
+                                end_s: (r * 0.92).clamp(0.55, 1.15),
+                                rise_speed: 0.12,
                             },
                         },
                     ))
                     .with_children(|p| {
                         p.spawn((
-                            Mesh3d(assets.ring_thin.clone()),
-                            MeshMaterial3d(assets.white_hot_mat.clone()),
-                            Transform::IDENTITY,
+                            Mesh3d(assets.crossed_card.clone()),
+                            MeshMaterial3d(clash_mat.clone()),
+                            NotShadowCaster,
+                            Transform::from_xyz(0.0, -0.35, 0.0)
+                                .with_scale(Vec3::new(1.85, 0.72, 1.85)),
                         ));
                         p.spawn((
-                            Mesh3d(assets.ring_thick.clone()),
-                            MeshMaterial3d(core_mat.clone()),
-                            Transform::from_xyz(0.0, -0.05, 0.0).with_scale(Vec3::splat(0.88)),
-                        ));
-                        p.spawn((
-                            Mesh3d(assets.cube.clone()),
-                            MeshMaterial3d(assets.white_hot_mat.clone()),
-                            Transform::from_scale(Vec3::new(2.2, 0.08, 0.08)),
-                        ));
-                        p.spawn((
-                            Mesh3d(assets.cube.clone()),
-                            MeshMaterial3d(assets.white_hot_mat.clone()),
-                            Transform::from_scale(Vec3::new(0.08, 0.08, 2.2)),
+                            Mesh3d(assets.decal_quad.clone()),
+                            MeshMaterial3d(clash_mat),
+                            NotShadowCaster,
+                            Transform::from_rotation(Quat::from_rotation_x(
+                                std::f32::consts::FRAC_PI_2,
+                            ))
+                            .with_scale(Vec3::new(1.45, 1.0, 0.62)),
                         ));
                     });
-                spawn_flash(&mut commands, pos, ev.color_rgb, 190_000.0, 10.0, 0.22);
+                spawn_flash(&mut commands, pos, [1.0, 0.88, 0.62], 145_000.0, 9.0, 0.18);
             }
             SimVfxKind::HitSpark => {
                 if sota_active {
                     continue;
                 }
+                // Wave-21 FORMA Rule #3: Replace chunky cartoon orange starbursts & white cube bars
+                // with razor anamorphic forged-steel clash cross + crisp directional needles!
+                let clash_mat = if let Some(btex) = battle_tex.as_deref() {
+                    materials.add(StandardMaterial {
+                        base_color_texture: Some(btex.forma_anamorphic_clash.clone()),
+                        base_color: Color::linear_rgba(1.88, 1.48, 0.86, 0.92),
+                        alpha_mode: AlphaMode::Add,
+                        unlit: true,
+                        double_sided: true,
+                        cull_mode: None,
+                        depth_bias: 3.0,
+                        ..default()
+                    })
+                } else {
+                    assets.aura_flare_gold_mat.clone()
+                };
                 commands
                     .spawn((
                         Transform::from_translation(pos)
                             .with_rotation(rot)
-                            .with_scale(Vec3::splat(0.35)),
+                            .with_scale(Vec3::splat(0.28)),
                         Visibility::Visible,
                         ActiveVfx {
                             age: 0.0,
-                            lifetime: 0.24,
+                            lifetime: 0.18,
                             motion: VfxMotion::BurstExpand {
-                                start_s: 0.32,
-                                end_s: r * 0.92,
-                                rise_speed: 0.7,
+                                start_s: 0.30,
+                                end_s: (r * 0.78).clamp(0.42, 0.92),
+                                rise_speed: 0.35,
                             },
                         },
                     ))
                     .with_children(|p| {
                         p.spawn((
-                            Mesh3d(assets.ring_thin.clone()),
-                            MeshMaterial3d(core_mat.clone()),
-                            Transform::IDENTITY,
-                        ));
-                        p.spawn((
-                            Mesh3d(assets.cube.clone()),
-                            MeshMaterial3d(assets.white_hot_mat.clone()),
-                            Transform::from_rotation(Quat::from_rotation_y(0.6))
-                                .with_scale(Vec3::new(1.6, 0.10, 0.10)),
-                        ));
-                        p.spawn((
-                            Mesh3d(assets.cube.clone()),
-                            MeshMaterial3d(core_mat),
-                            Transform::from_rotation(Quat::from_rotation_y(-0.8))
-                                .with_scale(Vec3::new(1.5, 0.10, 0.10)),
+                            Mesh3d(assets.crossed_card.clone()),
+                            MeshMaterial3d(clash_mat),
+                            NotShadowCaster,
+                            Transform::from_xyz(0.0, -0.32, 0.0)
+                                .with_scale(Vec3::new(1.55, 0.62, 1.55)),
                         ));
                     });
             }
@@ -3788,6 +4354,14 @@ pub fn drain_and_spawn_vfx(
                     12.0,
                     0.42,
                 );
+            }
+            SimVfxKind::GuqinResonance => {
+                // The musician's pulse lives on the rig. The travelling
+                // filaments originate at the simulation's strike midpoint.
+                if live_flash_lights < 2 {
+                    spawn_flash(&mut commands, pos, ev.color_rgb, 8_000., 3.2, 0.24);
+                    live_flash_lights += 1;
+                }
             }
             SimVfxKind::StarChartMythicArray => {
                 // ASTONISHING `武当星宿 · 北斗神兽天象阵`:
@@ -6265,5 +6839,289 @@ mod tests {
         assert_eq!(val["ribbon_subsamples_per_frame"], 4);
         assert_eq!(val["vfx_onset_latency_frames"], 1);
         assert_eq!(val["houdini_vfx_events_count"], 1);
+    }
+
+    #[test]
+    fn w21_forma_vfx_weapon_palettes_have_distinct_3swatch_triads_and_zero_magenta() {
+        let families = SimWeaponFamily::ALL;
+        let palettes: Vec<(SimWeaponFamily, FormaWeaponPalette)> = families
+            .iter()
+            .copied()
+            .map(|f| (f, FormaWeaponPalette::for_weapon_family(f)))
+            .collect();
+
+        for (fam, pal) in &palettes {
+            // 1. FORMA Rule #1: Leading-edge core HDR strictly > 1.25 and brighter than mid_hue > outer_wisp
+            let core_peak = pal.core_hdr[0].max(pal.core_hdr[1]).max(pal.core_hdr[2]);
+            let mid_peak = pal.mid_hue[0].max(pal.mid_hue[1]).max(pal.mid_hue[2]);
+            let wisp_peak = pal.outer_wisp[0]
+                .max(pal.outer_wisp[1])
+                .max(pal.outer_wisp[2]);
+            assert!(
+                core_peak > 1.25,
+                "{fam:?} core_hdr peak {core_peak} must exceed 1.25 HDR for razor leading edge"
+            );
+            assert!(
+                core_peak > mid_peak && mid_peak > wisp_peak * 2.5,
+                "{fam:?} must obey 3-tier value hierarchy (core={core_peak:.2} > mid={mid_peak:.2} >> wisp={wisp_peak:.2})"
+            );
+            // Outer leading edge band stays tightly constrained to 10-15% (`0.10..=0.15`)
+            assert!(
+                (0.10..=0.15).contains(&pal.core_width_frac),
+                "{fam:?} core_width_frac {} must lie in 10..15%",
+                pal.core_width_frac
+            );
+            // Zero garish neon/magenta (`R > 0.5 && B > 0.35 && G < B * 0.72` is forbidden!)
+            for rgb in [pal.core_hdr, pal.mid_hue, pal.outer_wisp, pal.light_tint] {
+                let magenta_like = rgb[0] > 0.50 && rgb[2] > 0.35 && rgb[1] < rgb[2] * 0.72;
+                assert!(
+                    !magenta_like,
+                    "{fam:?} swatch {rgb:?} must never read as garish neon/magenta"
+                );
+            }
+        }
+
+        // Verify distinct chromatic separation across primary weapon schools (Jian vs Dadao vs Qiang vs Tieshan vs Shuangbi)
+        let primary = [
+            SimWeaponFamily::Jian,
+            SimWeaponFamily::Dadao,
+            SimWeaponFamily::Qiang,
+            SimWeaponFamily::Tieshan,
+            SimWeaponFamily::Tiegon,
+            SimWeaponFamily::Shuangbi,
+        ];
+        for i in 0..primary.len() {
+            for j in (i + 1)..primary.len() {
+                let a = Vec3::from_array(FormaWeaponPalette::for_weapon_family(primary[i]).mid_hue);
+                let b = Vec3::from_array(FormaWeaponPalette::for_weapon_family(primary[j]).mid_hue);
+                let dist = a.distance(b);
+                assert!(
+                    dist >= 0.24,
+                    "weapon schools {:?} and {:?} mid_hue must stay visually distinct (dist={dist:.3})",
+                    primary[i],
+                    primary[j]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn w21_forma_vfx_combo_beat_escalation_is_strictly_monotonic_and_launches_finisher_waves() {
+        let l1 = ComboBeatVfxScale::for_beat(CombatBeatKind::Light1);
+        let l2 = ComboBeatVfxScale::for_beat(CombatBeatKind::Light2);
+        let l3 = ComboBeatVfxScale::for_beat(CombatBeatKind::Light3);
+        let hv = ComboBeatVfxScale::for_beat(CombatBeatKind::Heavy);
+
+        assert!(l1.crescent_width_mul < l2.crescent_width_mul);
+        assert!(l2.crescent_width_mul < l3.crescent_width_mul);
+        assert!(l3.crescent_width_mul < hv.crescent_width_mul);
+
+        assert!(l1.core_hdr_mul < l2.core_hdr_mul);
+        assert!(l2.core_hdr_mul < l3.core_hdr_mul);
+        assert!(l3.core_hdr_mul < hv.core_hdr_mul);
+
+        assert!(l1.tendril_weight < l2.tendril_weight);
+        assert!(l2.tendril_weight < l3.tendril_weight);
+        assert!(l3.tendril_weight < hv.tendril_weight);
+
+        assert!(l1.light_energy_mul < l2.light_energy_mul);
+        assert!(l2.light_energy_mul < l3.light_energy_mul);
+        assert!(l3.light_energy_mul < hv.light_energy_mul);
+
+        assert!(!l1.emits_sword_wave_arc && !l2.emits_sword_wave_arc);
+        assert!(l3.emits_sword_wave_arc && hv.emits_sword_wave_arc);
+    }
+
+    #[test]
+    fn w21_forma_vfx_dynamic_core_point_light_curve_is_zero_at_idle_and_weapon_tinted() {
+        // 1. Idle -> strictly 0.0 lumens, hidden (zero idle scene pollution!)
+        let idle = eval_forma_core_light(FormaCoreLightInput {
+            weapon: SimWeaponFamily::Jian,
+            beat: CombatBeatKind::Light1,
+            strike_phase: StrikePhase::None,
+            strike_progress_01: 0.0,
+            parry_phase: ParryPhase::None,
+            hitstop_ticks: 0,
+            is_indoors: false,
+            clash_active_01: 0.0,
+            prev_norm: 0.0,
+            dt_s: 1.0 / 60.0,
+        });
+        assert_eq!(idle.norm, 0.0);
+        assert_eq!(idle.lumens, 0.0);
+        assert!(!idle.visible);
+
+        // 2. Anticipation charge -> ~15% of peak (strictly in 0.10..=0.22)
+        let antic = eval_forma_core_light(FormaCoreLightInput {
+            weapon: SimWeaponFamily::Jian,
+            beat: CombatBeatKind::Heavy,
+            strike_phase: StrikePhase::Anticipation,
+            strike_progress_01: 0.5,
+            parry_phase: ParryPhase::None,
+            hitstop_ticks: 0,
+            is_indoors: false,
+            clash_active_01: 0.0,
+            prev_norm: 0.0,
+            dt_s: 1.0 / 60.0,
+        });
+        assert!(
+            (0.10..=0.22).contains(&antic.norm),
+            "Anticipation charge norm {} must sit around ~15%",
+            antic.norm
+        );
+        assert!(antic.visible && antic.lumens > 0.0);
+
+        // 3. ActiveStrike / ActiveDeflect / HitStop -> explosive 100% peak!
+        let active_peak = eval_forma_core_light(FormaCoreLightInput {
+            weapon: SimWeaponFamily::Jian,
+            beat: CombatBeatKind::Heavy,
+            strike_phase: StrikePhase::ActiveStrike,
+            strike_progress_01: 0.5,
+            parry_phase: ParryPhase::None,
+            hitstop_ticks: 0,
+            is_indoors: false,
+            clash_active_01: 0.0,
+            prev_norm: antic.norm,
+            dt_s: 1.0 / 60.0,
+        });
+        let deflect_peak = eval_forma_core_light(FormaCoreLightInput {
+            weapon: SimWeaponFamily::Jian,
+            beat: CombatBeatKind::Heavy,
+            strike_phase: StrikePhase::None,
+            strike_progress_01: 0.0,
+            parry_phase: ParryPhase::ActiveDeflect,
+            hitstop_ticks: 0,
+            is_indoors: false,
+            clash_active_01: 0.0,
+            prev_norm: 0.0,
+            dt_s: 1.0 / 60.0,
+        });
+        let hitstop_peak = eval_forma_core_light(FormaCoreLightInput {
+            weapon: SimWeaponFamily::Dadao,
+            beat: CombatBeatKind::Heavy,
+            strike_phase: StrikePhase::FollowThrough,
+            strike_progress_01: 0.3,
+            parry_phase: ParryPhase::None,
+            hitstop_ticks: 3,
+            is_indoors: false,
+            clash_active_01: 0.0,
+            prev_norm: 0.8,
+            dt_s: 1.0 / 60.0,
+        });
+        assert!((active_peak.norm - 1.0).abs() < 1e-4);
+        assert!((deflect_peak.norm - 1.0).abs() < 1e-4);
+        assert!((hitstop_peak.norm - 1.0).abs() < 1e-4);
+        assert!(active_peak.lumens > antic.lumens * 4.5);
+
+        // 4. Smooth exponential FollowThrough decay monotonically decreasing toward 0
+        let mut prev = active_peak.norm;
+        let mut prev_lum = active_peak.lumens;
+        for step in [0.15_f32, 0.45, 0.75, 0.98] {
+            let ft = eval_forma_core_light(FormaCoreLightInput {
+                weapon: SimWeaponFamily::Jian,
+                beat: CombatBeatKind::Heavy,
+                strike_phase: StrikePhase::FollowThrough,
+                strike_progress_01: step,
+                parry_phase: ParryPhase::None,
+                hitstop_ticks: 0,
+                is_indoors: false,
+                clash_active_01: 0.0,
+                prev_norm: prev,
+                dt_s: 1.0 / 60.0,
+            });
+            assert!(
+                ft.lumens < prev_lum,
+                "FollowThrough at prog={step} must decay monotonically ({} < {})",
+                ft.lumens,
+                prev_lum
+            );
+            prev = ft.norm;
+            prev_lum = ft.lumens;
+        }
+        assert!(prev < 0.08, "late FollowThrough must decay smoothly near 0");
+
+        // 5. Auto-tinted strictly to active weapon's mid_hue (Jian cool cyan-jade vs Dadao hot amber)
+        assert!(
+            active_peak.color_rgb[2] > active_peak.color_rgb[0] * 1.5,
+            "Jian core light must be cool celadon-jade ({:?})",
+            active_peak.color_rgb
+        );
+        assert!(
+            hitstop_peak.color_rgb[0] > hitstop_peak.color_rgb[2] * 2.5,
+            "Dadao core light must be warm vermilion-amber ({:?})",
+            hitstop_peak.color_rgb
+        );
+    }
+
+    #[test]
+    fn w21_forma_vfx_procedural_fallbacks_satisfy_rgba8_and_clean_border_contracts() {
+        let streak = build_fallback_forma_edge_streak_erosion_image();
+        assert_eq!(streak.texture_descriptor.format, TextureFormat::Rgba8Unorm);
+        let s_bytes = streak.data.as_ref().unwrap();
+        let w = streak.texture_descriptor.size.width as usize;
+        let h = streak.texture_descriptor.size.height as usize;
+        // Outer leading edge (top rows V < 0.15) must have significantly higher R density than inner tail (bottom rows V > 0.75)
+        let top_r: f32 = (0..(h / 8))
+            .flat_map(|y| (0..w).map(move |x| f32::from(s_bytes[(y * w + x) * 4])))
+            .sum::<f32>()
+            / ((h / 8) * w) as f32;
+        let bot_r: f32 = ((h * 3 / 4)..h)
+            .flat_map(|y| (0..w).map(move |x| f32::from(s_bytes[(y * w + x) * 4])))
+            .sum::<f32>()
+            / ((h - h * 3 / 4) * w) as f32;
+        assert!(
+            top_r > bot_r * 3.0 && top_r > 80.0,
+            "forma_edge_streak_erosion leading edge R ({top_r:.1}) must dominate inward tail ({bot_r:.1})"
+        );
+
+        let tendrils = build_fallback_forma_qi_tendrils_alpha_image();
+        assert_eq!(
+            tendrils.texture_descriptor.format,
+            TextureFormat::Rgba8Unorm
+        );
+        let t_bytes = tendrils.data.as_ref().unwrap();
+        let t_max = t_bytes
+            .iter()
+            .skip(3)
+            .step_by(4)
+            .copied()
+            .max()
+            .unwrap_or(0);
+        let t_min = t_bytes
+            .iter()
+            .skip(3)
+            .step_by(4)
+            .copied()
+            .min()
+            .unwrap_or(255);
+        assert!(t_max > 140 && t_min == 0);
+
+        let clash = build_fallback_forma_anamorphic_clash_image();
+        assert_eq!(clash.texture_descriptor.format, TextureFormat::Rgba8Unorm);
+        let c_bytes = clash.data.as_ref().unwrap();
+        let cw = clash.texture_descriptor.size.width as usize;
+        let ch = clash.texture_descriptor.size.height as usize;
+        // Center must be crisp white-hot (> 210), and ALL border pixels must be exact 0 (zero quad clipping!)
+        let center_a = c_bytes[((ch / 2) * cw + (cw / 2)) * 4 + 3];
+        assert!(
+            center_a > 210,
+            "clash nucleus alpha {center_a} must be crisp"
+        );
+        for x in 0..cw {
+            assert_eq!(c_bytes[x * 4 + 3], 0, "top border must be 0");
+            assert_eq!(
+                c_bytes[((ch - 1) * cw + x) * 4 + 3],
+                0,
+                "bottom border must be 0"
+            );
+        }
+        for y in 0..ch {
+            assert_eq!(c_bytes[(y * cw) * 4 + 3], 0, "left border must be 0");
+            assert_eq!(
+                c_bytes[(y * cw + (cw - 1)) * 4 + 3],
+                0,
+                "right border must be 0"
+            );
+        }
     }
 }

@@ -87,7 +87,7 @@ use bevy::{
         contrast_adaptive_sharpening::ContrastAdaptiveSharpening, taa::TemporalAntiAliasing,
     },
     app::ScheduleRunnerPlugin,
-    audio::{AudioPlugin, AudioSource, GlobalVolume, PlaybackSettings, Volume},
+    audio::{AudioPlugin, AudioSource, GlobalVolume, Volume},
     camera::{Exposure, Hdr, Projection, RenderTarget, ScalingMode},
     core_pipeline::{
         prepass::{DepthPrepass, MotionVectorPrepass, NormalPrepass},
@@ -175,9 +175,6 @@ use wuxia_overlay::{
     LivingActivityTagsState, spawn_wuxia_overlay, update_buff_tray, update_cinemascope_overlay,
     update_living_activity_tags, update_world_nameplates_and_popups,
 };
-
-#[derive(Component)]
-struct BgmTrackPlayer;
 
 /// Exact isometric-oblique octant angle inherited from sibling `E:\Dev\Bevy\survival-lab-audit`.
 pub(crate) const CAMERA_OFFSET: Vec3 = Vec3::new(36.0, 43.0, 40.0);
@@ -558,9 +555,7 @@ impl LaunchConfig {
     }
 }
 
-/// Shared deterministic per-frame staging for the long 30.0 s (`1,800`-frame) 3-Act
-/// `ShowcaseKind::SotaCombatVfx` showcase (called identically by BOTH `step_showcase_offscreen`
-/// and `precompute_fast_probe_keyframes` so full 60 fps MP4 and `--qa-probe-fast` stay 1:1):
+/// Apply the same combat staging to recorded movies and fast previews.
 /// - Rotates all 6 Northern Song sculpted weapon archetypes deterministically through `cycle_weapon`
 ///   (calling private `recompute_hero_stats()` and emitting `ForgeChime`):
 ///   `0 -> Jian`, `240 -> Tieshan`, `420 -> Shuangbi`, `640 -> Dadao`, `920 -> Jian`,
@@ -787,10 +782,6 @@ fn precompute_fast_probe_keyframes(
         return frames;
     }
     let mut sim = SimWorld::new(seed, population, visible_crowd, content);
-    if kind == ShowcaseKind::BattleStyleStress {
-        sim.set_combat_physics_v2_enabled(true);
-        sim.hero_build.uniform = jianghu_core::HeroUniformId::SixDoorsFeiyu;
-    }
     if kind == ShowcaseKind::InteractiveFestivalsM84 {
         showcase::review::prepare_festival_trip(&mut sim, record_fps);
     }
@@ -799,9 +790,6 @@ fn precompute_fast_probe_keyframes(
     let mut pinned = None;
     for frame in 0..dir.total_frames {
         let mut step = dir.evaluate(frame, &sim);
-        if kind == ShowcaseKind::BattleStyleStress {
-            showcase::stage_battle_style_stress_frame(frame, &mut sim, &mut step);
-        }
         if !dir.kind.at_counter() {
             sim.set_solar_clock(step.day_number, step.time_of_day);
         }
@@ -819,32 +807,7 @@ fn precompute_fast_probe_keyframes(
         if step.ensure_full_rage {
             sim.grant_rage_bps(RAGE_MAX_BPS);
         }
-        if let Some((tx, tz)) = step.teleport_mm {
-            sim.player.x_mm = tx;
-            sim.player.z_mm = tz;
-            sim.player.floor_level = step.teleport_floor.unwrap_or(0);
-            sim.player.elevation_mm = if let Some(idx) = sim.outer_bosses_crypts.active_crypt_idx {
-                sim.outer_bosses_crypts
-                    .crypts
-                    .get(usize::from(idx))
-                    .map_or(jianghu_world::TOMB_FLOOR_Y_MM, |c| c.floor_elev_mm)
-            } else if sim.active_tomb.active_inside {
-                jianghu_world::TOMB_FLOOR_Y_MM
-            } else if sim.player.floor_level > 0 {
-                let b_base = sim
-                    .scene
-                    .building_containing(tx, tz)
-                    .map_or(0, |b| sim.scene.building_base_y_mm(b.id));
-                b_base + i32::from(sim.player.floor_level) * 3_450 + 50
-            } else {
-                sim.scene.terrain_height_at(tx, tz, 50_000).0
-            };
-            sim.player.vel_x_mm = 0;
-            sim.player.vel_y_mm = 0;
-            sim.player.vel_z_mm = 0;
-            sim.player.air_jumps_used = 0;
-            sim.player.on_rooftop = false;
-        }
+        step.apply_cut(kind, &mut sim);
         let speed_mult = u32::from(step.sim_speed_mult.clamp(1, 5));
         let substeps = dir.exact_substeps_override.map_or_else(
             || (60 / record_fps.max(1)).max(1) * speed_mult,
@@ -1013,6 +976,21 @@ fn camera_and_cutaway() -> bevy::ecs::schedule::ScheduleConfigs<bevy::ecs::syste
 }
 
 fn main() -> AppExit {
+    // The cue sheet is self-contained. No content, device, or Bevy app is needed.
+    if env::args_os().nth(1).is_some_and(|x| x == "--remix-foley") {
+        let paths: Vec<_> = env::args_os().skip(2).map(PathBuf::from).collect();
+        let [src, out] = paths.as_slice() else {
+            eprintln!("usage: --remix-foley showcase_foley.json new-folder");
+            return AppExit::error();
+        };
+        return match audio_synth::remix(src, out) {
+            Ok(()) => AppExit::Success,
+            Err(error) => {
+                eprintln!("[foley] {error}");
+                AppExit::error()
+            }
+        };
+    }
     let mut cfg = LaunchConfig::parse();
     let content = ContentRegistry::load_or_empty(&cfg.repo_root);
     if cfg.qa_probe_fast
@@ -1312,7 +1290,7 @@ fn main() -> AppExit {
     app.init_resource::<chargen_v2::CharGenV2Telemetry>();
     app.init_resource::<interior_gi_m87::AfterlightGiState>();
     app.init_resource::<sku_anim_sfx::SkuAnimStateCache>();
-    app.init_resource::<sku_anim_sfx::LiveSkuAudioCursor>();
+    app.init_resource::<audio_synth::LiveAudioCursor>();
     app.init_resource::<sku_vfx_cgi::SkuVfxCgiCursor>();
     app.init_resource::<loco_sota::LocoStepEventBus>();
     app.init_resource::<loco_sota::LocoTelemetryBus>();
@@ -1339,6 +1317,10 @@ fn main() -> AppExit {
             actors::fabric::filter_costumes.before(chargen_v2::sync_chargen_v2_residents),
         );
     actors::install_fitted_materials(&mut app);
+    app.add_systems(
+        Update,
+        chargen_v2::likeness::apply.after(chargen_v2::sync_chargen_v2_residents),
+    );
     vfx::trail::install(&mut app);
     app.add_systems(
         Update,
@@ -1373,13 +1355,31 @@ fn main() -> AppExit {
     );
     app.add_systems(
         PostUpdate,
-        actors::presence::pose_gaze
+        (
+            actors::presence::companions,
+            actors::presence::studio,
+            actors::presence::pose_gaze,
+        )
+            .chain()
             .after(actors::footing::plant_lake_feet)
             .before(bevy::transform::TransformSystems::Propagate),
     );
     app.add_systems(
         PostUpdate,
         portrait::focus_portrait.after(bevy::transform::TransformSystems::Propagate),
+    );
+    // Project once the animated face, gameplay camera and cut lens agree.
+    // Update text and visibility before UI measurement in all three routes.
+    app.add_systems(
+        PostUpdate,
+        (
+            update_world_nameplates_and_popups,
+            update_living_activity_tags,
+        )
+            .after(bevy::transform::TransformSystems::Propagate)
+            .after(bevy::camera::CameraUpdateSystems)
+            .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate)
+            .before(bevy::ui::UiSystems::Content),
     );
     app.add_systems(
         PreUpdate,
@@ -1398,7 +1398,11 @@ fn main() -> AppExit {
             actors::presence::expression::hero,
             confectionery::performance::perform,
             actors::sleeves::fit,
+            companion_render::guqin::play,
+            companion_render::chain::draw,
             actors::sleeves::lamp::carry,
+            open_road_render::pannier::carry,
+            open_road_render::pannier::city_carry,
             actors::sleeves::flow::follow,
             confectionery::show_serving,
         )
@@ -1516,8 +1520,6 @@ fn main() -> AppExit {
                     .chain(),
                 (
                     update_buff_tray,
-                    update_world_nameplates_and_popups,
-                    update_living_activity_tags,
                     update_character_paperdoll,
                     update_character_drawer_left,
                     update_character_drawer_right,
@@ -1651,8 +1653,6 @@ fn main() -> AppExit {
                 hud::systems(),
                 guoman_story_ui::update_story_overlay_ui,
                 update_buff_tray,
-                update_world_nameplates_and_popups,
-                update_living_activity_tags,
                 update_character_paperdoll,
                 update_character_drawer_left,
                 update_character_drawer_right,
@@ -1681,6 +1681,8 @@ fn main() -> AppExit {
                         .after(bevy::camera::visibility::VisibilitySystems::CheckVisibility)
                         .after(portrait::focus_portrait),
                     track_qa::sample_counter,
+                    track_qa::sample_road,
+                    track_qa::sample_ride,
                     record_lifetime_track_frame,
                     request_capture_frame,
                 )
@@ -1702,7 +1704,7 @@ fn main() -> AppExit {
                 vfx::reload::retire.run_if(vfx::reload::world_changed),
                 options_menu::sync_live_hotkeys_to_options,
                 spec_playback::sync_spec_hot_reload_and_playback,
-                play_live_audio_queue,
+                live_audio(),
                 drain_and_spawn_vfx,
                 sync_settlement_state,
                 sync_m20_world_dynamics,
@@ -1801,8 +1803,6 @@ fn main() -> AppExit {
                 hud::systems(),
                 guoman_story_ui::update_story_overlay_ui,
                 update_buff_tray,
-                update_world_nameplates_and_popups,
-                update_living_activity_tags,
                 update_character_paperdoll,
                 update_character_drawer_left,
                 update_character_drawer_right,
@@ -1895,13 +1895,7 @@ fn setup_scene(
     if !cfg.offscreen()
         && let Some(mut sources) = audio_sources
     {
-        let bank = LiveAudioBank::build(&mut sources);
-        commands.spawn((
-            BgmTrackPlayer,
-            AudioPlayer::new(bank.theme_loops[ZoneTheme::MarketDay as usize].clone()),
-            PlaybackSettings::LOOP.with_volume(Volume::Linear(0.85)),
-        ));
-        commands.insert_resource(bank);
+        commands.insert_resource(LiveAudioBank::build(&mut sources));
     }
     let sim = &sim_res.0;
     ktx2_runtime::init_ktx2_pbr_registry(&mut commands, &cfg.repo_root, &asset_server);
@@ -2002,7 +1996,7 @@ fn setup_scene(
         &tex,
         &sim.scene,
     );
-    spawn_open_road_world(
+    let fittings = spawn_open_road_world(
         &mut commands,
         &mut meshes,
         &mut materials,
@@ -2017,6 +2011,7 @@ fn setup_scene(
         &mut anim_graphs,
         &tex,
         sim,
+        fittings,
     );
     spawn_convoy_ambush_raiders(&mut commands, &mut meshes, &mut materials, &tex);
     init_vfx(
@@ -2745,31 +2740,7 @@ fn step_showcase_offscreen(
     } else if matches!(cfg.showcase, Some(ShowcaseKind::BattleStyleStress)) {
         showcase::stage_battle_style_stress_frame(frame, sim, &mut step);
     }
-    if let Some((tx, tz)) = step.teleport_mm {
-        sim.player.x_mm = tx;
-        sim.player.z_mm = tz;
-        sim.player.floor_level = step.teleport_floor.unwrap_or(0);
-        sim.player.elevation_mm = if let Some(idx) = sim.outer_bosses_crypts.active_crypt_idx {
-            sim.outer_bosses_crypts
-                .crypts
-                .get(usize::from(idx))
-                .map_or(jianghu_world::TOMB_FLOOR_Y_MM, |c| c.floor_elev_mm)
-        } else if sim.active_tomb.active_inside {
-            jianghu_world::TOMB_FLOOR_Y_MM
-        } else if sim.player.floor_level > 0 {
-            let b_base = sim
-                .scene
-                .building_containing(tx, tz)
-                .map_or(0, |b| sim.scene.building_base_y_mm(b.id));
-            b_base + i32::from(sim.player.floor_level) * 3_450 + 50
-        } else {
-            sim.scene.terrain_height_at(tx, tz, 50_000).0
-        };
-        sim.player.vel_x_mm = 0;
-        sim.player.vel_y_mm = 0;
-        sim.player.vel_z_mm = 0;
-        sim.player.air_jumps_used = 0;
-        sim.player.on_rooftop = false;
+    if step.apply_cut(director.kind, sim) {
         rig.snap_camera = true;
     }
     if let Some((tab, res_idx)) = director.anatomy_hud_override {
@@ -2808,6 +2779,8 @@ fn step_showcase_offscreen(
     let max_disp_mm = director.max_frame_disp_mm_override;
     let start_pos_mm = (sim.player.x_mm, sim.player.z_mm);
     let start_tick = sim.tick;
+    let fps = cap.fps;
+    cap.audio.begin_frame(frame, fps, start_tick, substeps);
     let mut prev_tick_pos_mm = start_pos_mm;
     for sub in 0..substeps {
         if sub > 0
@@ -2872,7 +2845,6 @@ fn step_showcase_offscreen(
         }
         cap.audio.record(tick, sim.audio_queue.drain(..));
         cap.audio.record_sku_fx(tick, sim);
-        cap.audio.record_combat_acoustics(tick, sim);
     }
     rig.archviz_pose = step
         .archviz_pose
@@ -3453,49 +3425,19 @@ fn step_interactive_live(
     );
 }
 
-#[allow(clippy::too_many_arguments)]
-fn play_live_audio_queue(
-    mut commands: Commands,
-    mut sim_res: ResMut<SimRes>,
-    tod: Res<TimeOfDay>,
-    bank: Option<ResMut<LiveAudioBank>>,
-    sources: Option<ResMut<Assets<AudioSource>>>,
-    mut sku_cursor: Option<ResMut<sku_anim_sfx::LiveSkuAudioCursor>>,
-    bgm_q: Query<Entity, With<BgmTrackPlayer>>,
-    boat_lap_q: Query<Entity, With<audio_synth::BoatWaterLapAmbiencePlayer>>,
-) {
-    let sim = &mut sim_res.0;
-    let drained: Vec<_> = sim.audio_queue.drain(..).collect();
-    let desired_theme = ZoneTheme::pick_for_region(
-        sim.active_region,
-        m(sim.player.x_mm),
-        m(sim.player.z_mm),
-        tod.phase,
-        sim.player.combo_timer > 0,
-    );
-    if let Some(mut bank) = bank {
-        if let Some(mut sources) = sources {
-            bank.poll_deferred_assets(&mut sources, 8);
-        }
-        audio_synth::sync_live_boat_water_lap(&mut commands, sim, &mut bank, &boat_lap_q);
-        if bank.active_theme != desired_theme {
-            bank.active_theme = desired_theme;
-            for ent in &bgm_q {
-                commands.entity(ent).try_despawn();
-            }
-            commands.spawn((
-                BgmTrackPlayer,
-                AudioPlayer::new(bank.theme_loops[desired_theme as usize].clone()),
-                PlaybackSettings::LOOP.with_volume(Volume::Linear(0.85)),
-            ));
-        }
-        for ev in drained.into_iter().take(8) {
-            bank.spawn_event(&mut commands, ev);
-        }
-        if let Some(ref mut sc) = sku_cursor {
-            bank.dispatch_live_sku_fx(&mut commands, sim, sc);
-        }
-    }
+// The simulation owns its outgoing queue. All readers see the same batch
+// before the interactive driver retires it, even with no sound device.
+fn live_audio() -> bevy::ecs::schedule::ScheduleConfigs<bevy::ecs::system::ScheduleSystem> {
+    (
+        audio_synth::sync_live_audio_readonly.run_if(resource_exists::<LiveAudioBank>),
+        retire_live_audio,
+    )
+        .chain()
+}
+
+fn retire_live_audio(mut sim: ResMut<SimRes>, mut cursor: ResMut<audio_synth::LiveAudioCursor>) {
+    sim.0.audio_queue.clear();
+    cursor.batch_retired();
 }
 
 type PlayCamera = (With<Camera3d>, With<IsDefaultUiCamera>);
@@ -4725,7 +4667,7 @@ fn w10_ecs_schedule_sku_anim_and_audio_initializes_with_zero_b0001_conflicts() {
     world.insert_resource(sku_vfx_cgi::SkuVfxCgiCursor::default());
     world.insert_resource(audio_synth::LiveAudioCursor::default());
     let mut audio_sources = Assets::<AudioSource>::default();
-    let bank = LiveAudioBank::build(&mut audio_sources);
+    let bank = LiveAudioBank::ready_for_test(&mut audio_sources);
     world.insert_resource(audio_sources);
     world.insert_resource(bank);
     world.insert_resource(Assets::<Mesh>::default());
@@ -4742,7 +4684,8 @@ fn w10_ecs_schedule_sku_anim_and_audio_initializes_with_zero_b0001_conflicts() {
             sku_anim_sfx::sync_sku_anim_state,
             sync_hero_activity_bones_and_weapons,
             chargen_v2::sync_chargen_v2_residents,
-            audio_synth::sync_live_audio_readonly,
+            live_audio(),
+            audio_synth::sync_market_foley,
             (
                 sku_vfx_cgi::sync_sku_vfx_and_cgi_props,
                 tick_vfx_and_pools,
@@ -4983,8 +4926,7 @@ fn w12_taa_cut_reset_cinema_dof_stability_and_six_doors_eave_clearance() {
 }
 
 #[test]
-fn w13_qa_probe_fast_cli_and_horizon_chase_bamboo_tree_clearance_and_ecs_schedule() {
-    // 1. `--qa-probe-fast` enables `offscreen()` WITHOUT `--record`, matching `qa_runner.py` Tier 2!
+fn w13_qa_probe_fast_cli_can_capture_without_an_mp4() {
     let fast_cfg = LaunchConfig::parse_from([
         "--qa-probe-fast",
         "--living-day-tour",
@@ -5007,46 +4949,34 @@ fn w13_qa_probe_fast_cli_and_horizon_chase_bamboo_tree_clearance_and_ecs_schedul
     );
     let interactive_cfg = LaunchConfig::parse_from(["--living-day-tour"]);
     assert!(!interactive_cfg.qa_probe_fast && !interactive_cfg.offscreen());
+}
 
-    // 2. Deterministic dry-run precomputes all strictly ascending keyframes (+ native burst frames
-    //    on `LivingDayEcosystem`: 18 keyframes + 3 `qa/burst_00` frames = 21) across all 3
-    //    flagship release tours (`LivingDayEcosystem`, `HorizonOdyssey`, `LongExplorationOdyssey`)!
+#[test]
+fn fast_probe_keyframes_cover_the_tours_and_their_bursts() {
+    // Living Day follows arrivals and may need all 1,800 steps. A change
+    // to the bamboo camera must not have to rehearse the whole tour.
+    use ShowcaseKind::{HorizonOdyssey, LivingDayEcosystem, LongExplorationOdyssey, SotaCombatVfx};
     let content = ContentRegistry::default();
-    for (label, kind, expected_frames) in [
-        ("LivingDayEcosystem", ShowcaseKind::LivingDayEcosystem, 21),
-        ("HorizonOdyssey", ShowcaseKind::HorizonOdyssey, 18),
-        (
-            "LongExplorationOdyssey",
-            ShowcaseKind::LongExplorationOdyssey,
-            18,
-        ),
+    for (kind, fps, population, visible, expected) in [
+        (LivingDayEcosystem, 30, 64, 8, 18 + 3),
+        (HorizonOdyssey, 30, 64, 8, 18),
+        (LongExplorationOdyssey, 30, 64, 8, 18),
+        (SotaCombatVfx, 60, 256, 32, 24 + 6),
     ] {
-        let kfs = precompute_fast_probe_keyframes(42, kind, 30, 64, 8, &content);
-        assert_eq!(
-            kfs.len(),
-            expected_frames,
-            "{label} fast-probe precompute must discover all {expected_frames} frames (got {})",
-            kfs.len()
-        );
+        let frames = precompute_fast_probe_keyframes(42, kind, fps, population, visible, &content);
+        assert_eq!(frames.len(), expected, "{kind:?} lost a keyframe or burst");
         assert!(
-            kfs.windows(2).all(|w| w[0] < w[1]),
-            "{label} precomputed keyframes must be strictly ascending: {kfs:?}"
+            frames.windows(2).all(|pair| pair[0] < pair[1]),
+            "{kind:?} {frames:?}"
         );
+        if kind == LivingDayEcosystem {
+            assert!(frames.windows(3).any(|part| part == [900, 901, 902]));
+        }
     }
-    let sota_kfs =
-        precompute_fast_probe_keyframes(42, ShowcaseKind::SotaCombatVfx, 60, 256, 32, &content);
-    assert_eq!(
-        sota_kfs.len(),
-        30,
-        "SotaCombatVfx 3-Act fast-probe precompute must discover 24 keyframes + 6 burst frames (got {})",
-        sota_kfs.len()
-    );
-    assert!(
-        sota_kfs.windows(2).all(|w| w[0] < w[1]),
-        "SotaCombatVfx precomputed keyframes must be strictly ascending: {sota_kfs:?}"
-    );
+}
 
-    // 3. D1: Horizon Chase spring-arm + eye clamp clears `QINGHE_HERO_BAMBOO_GROVES` and tree trunks!
+#[test]
+fn w13_horizon_eye_clears_bamboo_and_wakes_before_culling() {
     let sim = jianghu_sim::SimWorld::new(42, 64, 8, &ContentRegistry::default());
     let occluders = crate::botaniq_flora::qinghe_botaniq_camera_occluders(&sim.scene.buildings);
     let &(bx, bz, bsc, _) = occluders
@@ -5084,11 +5014,7 @@ fn w13_qa_probe_fast_cli_and_horizon_chase_bamboo_tree_clearance_and_ecs_schedul
         1.58 * bsc
     );
 
-    // 4. Headless ECS schedule + live Bevy `check_visibility_cpu_culling` regression test:
-    //    `prepare_capture_camera` must initialize with 0 B0001 conflicts AND wake a paused camera
-    //    (`is_active = false -> true`, `taa.reset = true`, slot target bound) strictly BEFORE
-    //    `VisibilitySystems::CheckVisibility` runs, so every wake frame (stepped frame & ReviewView
-    //    probe) populates `ViewVisibility::VISIBLE` and `VisibleEntities` with zero blank flashes!
+    // Wake the same camera before visibility checks, including after an offscreen pause.
     #[derive(Resource, Default)]
     struct VisibilityProbe {
         saw_active_camera: bool,

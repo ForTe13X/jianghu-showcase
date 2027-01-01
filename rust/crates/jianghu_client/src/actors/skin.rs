@@ -1,8 +1,6 @@
 //! Bind actor-local finishes to the fitted traveller, Zhang and Gu.
 //! Other instances of the same GLB keep the shared source material.
-use crate::{
-    confectionery::performance::Performer, guoman_style::ActiveArtStyle, wave1_render::LakeResident,
-};
+use crate::{guoman_style::ActiveArtStyle, wave1_render::LakeResident};
 use bevy::{
     mesh::skinning::SkinnedMesh,
     pbr::{ExtendedMaterial, MaterialExtension},
@@ -73,11 +71,10 @@ impl Layer {
         }
         match node.rsplit_once("_27j_")?.1 {
             "BodyMesh" => Some(Self::Skin),
-            "OuterGarment" | "InnerShirt" | "SongJiaolingLapel" | "SongInnerCollar" => {
-                Some(Self::Cloth)
-            }
+            "OuterGarment" | "InnerShirt" | "SongJiaolingLapel" | "SongInnerCollar"
+            | "SongBeiziLapels" => Some(Self::Cloth),
             "SongRiverMantle" => Some(Self::Mantle),
-            "SongHairCap" | "Topknot" => Some(Self::Hair),
+            "SongHairCap" | "Topknot" | "MaidenBun" | "MaidenBackHair" => Some(Self::Hair),
             _ => None,
         }
     }
@@ -136,8 +133,8 @@ impl Source {
     }
 }
 
-fn portrait(performer: bool, resident: Option<&LakeResident>) -> bool {
-    performer || resident.is_some_and(|r| r.0 == LakeResident::BOATMAN)
+fn portrait(performer: bool, featured: bool, resident: Option<&LakeResident>) -> bool {
+    performer || featured || resident.is_some_and(|r| r.0 == LakeResident::BOATMAN)
 }
 
 type Loaded<'w, 's> = Query<
@@ -158,7 +155,7 @@ pub(crate) fn attach(
     loaded: Loaded,
     parents: Query<&ChildOf>,
     names: Query<&Name>,
-    cast: Query<(Has<Performer>, Option<&LakeResident>)>,
+    cast: Query<super::ActorRole>,
     meshes: Res<Assets<Mesh>>,
     surfaces: (Res<Assets<StandardMaterial>>, ResMut<Assets<Skin>>),
     style: Option<Res<ActiveArtStyle>>,
@@ -176,8 +173,13 @@ pub(crate) fn attach(
                 .get(mesh.id())
                 .is_some_and(|m| m.contains_attribute(Mesh::ATTRIBUTE_UV_1)))
             || !parents.iter_ancestors(entity).any(|e| {
-                cast.get(e)
-                    .is_ok_and(|(player, actor)| portrait(player, actor))
+                cast.get(e).is_ok_and(|role| {
+                    portrait(
+                        role.performer,
+                        role.companion || role.preview,
+                        role.resident,
+                    )
+                })
             })
         {
             continue;
@@ -383,12 +385,23 @@ mod tests {
         assert_eq!(lake_role(27), lake_role(29));
         for id in 24..=29 {
             assert_eq!(
-                portrait(false, Some(&LakeResident::new(id, None))),
+                portrait(false, false, Some(&LakeResident::new(id, None))),
                 id == 27
             );
         }
-        assert!(portrait(true, None));
-        assert!(!portrait(false, None));
+        assert!(portrait(true, false, None));
+        assert!(portrait(false, true, None));
+        assert!(!portrait(false, false, None));
+        for (part, layer) in [
+            ("MaidenBun", Layer::Hair),
+            ("MaidenBackHair", Layer::Hair),
+            ("SongBeiziLapels", Layer::Cloth),
+        ] {
+            assert_eq!(
+                Layer::for_node(&format!("song_heroine_linwan_27j_{part}")),
+                Some(layer)
+            );
+        }
     }
 
     #[test]

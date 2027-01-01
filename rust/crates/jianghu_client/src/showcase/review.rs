@@ -268,7 +268,7 @@ fn through_canopy(frame: u32, world: &SimWorld) -> ArchVizPose {
     camera(eye.to_array(), aim.to_array(), fov)
 }
 
-fn review(frame: u32, schedule: CaptureSchedule, caption: &'static str) -> ShowcaseStep {
+pub(super) fn review(frame: u32, schedule: CaptureSchedule, caption: &'static str) -> ShowcaseStep {
     ShowcaseStep {
         intent: PlayerIntent::default(),
         caption,
@@ -294,7 +294,7 @@ fn review(frame: u32, schedule: CaptureSchedule, caption: &'static str) -> Showc
 }
 
 impl ShowcaseDirector {
-    fn review_camera(&mut self, step: &mut ShowcaseStep, pose: ArchVizPose) {
+    pub(super) fn review_camera(&mut self, step: &mut ShowcaseStep, pose: ArchVizPose) {
         self.cinema_override = Some(CinemaScopeState {
             active: true,
             hud_clean: true,
@@ -588,6 +588,38 @@ mod tests {
         let mut s = SimWorld::new(42, 100_000, 96, &jianghu_core::ContentRegistry::default());
         let mut director = ShowcaseDirector::new(ShowcaseKind::QingheStudy);
         let mut bridge_crossers = std::collections::BTreeSet::new();
+        let mut progress = vec![None; s.agents.tier0_count];
+        let mut longest = 0;
+        let mut errand_step = |s: &SimWorld, f: u32| {
+            use jianghu_world::qinghe::traffic_area;
+            for resident in &s.life_sim.residents {
+                let i = resident.agent_idx;
+                let (x, z) = (s.agents.rel_x_mm[i], s.agents.rel_z_mm[i]);
+                if !traffic_area(x, z)
+                    || resident.wp_idx >= resident.wp_len
+                    || s.agents.ai_state[i] == jianghu_sim::AI_DEAD
+                {
+                    progress[i] = None;
+                    continue;
+                }
+                let goal = resident.waypoints[usize::from(resident.wp_idx)];
+                let distance =
+                    (i64::from(x - goal.0).pow(2) + i64::from(z - goal.1).pow(2)).isqrt();
+                // Turning back and forth on one spot is not progress.
+                if let Some((target, best, last)) = progress[i]
+                    && goal == target
+                    && distance + 200 >= best
+                {
+                    longest = longest.max(f - last);
+                    assert!(
+                        f - last < 6 * 60,
+                        "step {f} resident {i} stuck at {x},{z} going to {goal:?}"
+                    );
+                } else {
+                    progress[i] = Some((goal, distance, f));
+                }
+            }
+        };
         let mut positions = Vec::new();
         let mut steps = Vec::new();
         for f in 0..director.total_frames {
@@ -600,6 +632,7 @@ mod tests {
             let t0 = positions.len();
             positions.extend(s.companion_squad.members.iter().map(|m| (m.x_mm, m.z_mm)));
             s.step(view.intent);
+            errand_step(&s, f);
             let end = (s.player.x_mm, s.player.z_mm);
             assert!(s.scene.market_clear(start, end, 400, 0), "hero step {f}");
             if f < 296 {
@@ -679,52 +712,12 @@ mod tests {
         assert_eq!(s.hero_build.pantry.lotus_receipts, 1);
         // Settled walkaway mark calibrated to W15-1's bounded braking deceleration (`<= 15 m/s²`).
         assert_eq!((s.player.x_mm, s.player.z_mm), (18_600, 9107));
-    }
 
-    #[test]
-    fn qinghe_offscreen_errands_continue_after_the_purchase() {
-        use jianghu_world::qinghe::traffic_area;
-        // Keep the same customer in town for another 48 seconds. Three
-        // people used to converge on one marker at the bridge, and the
-        // west alley let a bare body pass but stopped a sleeve forever.
-        let mut s = SimWorld::new(42, 100_000, 96, &jianghu_core::ContentRegistry::default());
-        let mut director = ShowcaseDirector::new(ShowcaseKind::QingheStudy);
-        let mut progress = vec![None; s.agents.tier0_count];
-        let mut longest = 0;
-        for f in 0..director.total_frames + 48 * 60 {
-            let intent = if f < director.total_frames {
-                director.evaluate(f, &s).intent
-            } else {
-                PlayerIntent::default()
-            };
-            s.step(intent);
-            for resident in &s.life_sim.residents {
-                let i = resident.agent_idx;
-                let (x, z) = (s.agents.rel_x_mm[i], s.agents.rel_z_mm[i]);
-                if !traffic_area(x, z)
-                    || resident.wp_idx >= resident.wp_len
-                    || s.agents.ai_state[i] == jianghu_sim::AI_DEAD
-                {
-                    progress[i] = None;
-                    continue;
-                }
-                let goal = resident.waypoints[usize::from(resident.wp_idx)];
-                let distance =
-                    (i64::from(x - goal.0).pow(2) + i64::from(z - goal.1).pow(2)).isqrt();
-                // Turning back and forth on one spot is not progress.
-                if let Some((target, best, last)) = progress[i]
-                    && goal == target
-                    && distance + 200 >= best
-                {
-                    longest = longest.max(f - last);
-                    assert!(
-                        f - last < 6 * 60,
-                        "step {f} resident {i} stuck at {x},{z} going to {goal:?}"
-                    );
-                } else {
-                    progress[i] = Some((goal, distance, f));
-                }
-            }
+        // Stay with this same market after the camera stops. A bridge
+        // queue or an alley that catches a sleeve can stall for seconds.
+        for f in director.total_frames..director.total_frames + 48 * 60 {
+            s.step(PlayerIntent::default());
+            errand_step(&s, f);
         }
         eprintln!("Longest interval without advancing 200 mm: {longest} steps");
     }
@@ -934,8 +927,17 @@ mod tests {
         assert_eq!(a.len(), 2 * SHOP_FRAMES as usize);
         assert!(a == b && b == study);
     }
-    #[test]
-    fn linan_sailing_keeps_the_face_between_the_lanterns_and_posts() {
+
+    // Inspect the very same boat crossing used for movement and
+    // clearance. No second world or director is needed for these rays.
+    fn check_sailing_frame(
+        w: &SimWorld,
+        f: u32,
+        pose: &ArchVizPose,
+        groups: &[[bevy::prelude::Vec3; 3]],
+        occluded: &mut Vec<u32>,
+        cropped: &mut Vec<u32>,
+    ) {
         use bevy::prelude::Vec3;
         // Two-sided ray against the real door panels, roof, hooks and
         // lanterns. Only intersections in front of the head count.
@@ -959,185 +961,156 @@ mod tests {
             }
             (0.0..1.).contains(&(v.dot(n) / det))
         }
-        let groups = crate::wave1_render::west_lake::skiff::passenger_obstructions();
-        assert!(groups.len() > 500);
-        let mut w = SimWorld::new(42, 1200, 96, &jianghu_core::ContentRegistry::default());
-        arrive_west_lake(&mut w);
-        let mut director = ShowcaseDirector::new(ShowcaseKind::WestLakePassage);
-        let mut occluded = Vec::new();
-        let mut cropped = Vec::new();
-        for f in 0..715 {
-            let step = director.evaluate(f, &w);
-            w.set_solar_clock(step.day_number, step.time_of_day);
-            w.step(step.intent);
-            w.step(step.intent.held_only());
-            if f < 257 || (480..588).contains(&f) {
-                continue;
-            }
-            let pose = step.archviz_pose.unwrap();
-            let eye = Vec3::from_array(pose.eye_pos);
-            let dir = (Vec3::from_array(pose.look_target) - eye).normalize();
-            let right = dir.cross(Vec3::Y).normalize();
-            let up = right.cross(dir);
-            let boat = crate::m76_atmosphere_wildlife::lake_skiff_transform(
-                &w.festivals.lantern_boats[0],
-                w.tick as f32 / 60.,
-            );
-            let local = boat.compute_affine().inverse();
-            let origin = local.transform_point3(eye);
-            let player = &w.player;
-            let feet = Vec3::new(
-                player.x_mm as f32,
-                player.elevation_mm as f32,
-                player.z_mm as f32,
-            ) / 1000.;
-            if f >= 588 {
-                // An overhead cutaway hid an obstructed return. Require
-                // the head, shoulders, sash and feet to pass through
-                // the actual opening at every camera sample.
-                assert!(dir.y > -0.50, "overhead return at {f}");
-                for (height, spread) in [(0.04, 0.19), (0.81, 0.25), (1.31, 0.32), (1.87, 0.12)] {
-                    for offset in [-spread, 0., spread] {
-                        let target = feet + Vec3::Y * height + right * offset;
-                        let ray = local.transform_point3(target) - origin;
-                        let v = target - eye;
-                        let half = v.dot(dir) * (pose.fov_deg.to_radians() * 0.5).tan();
-                        if up.dot(v).abs() > half * 0.71 || right.dot(v).abs() > half * 1.69 {
-                            cropped.push(f);
-                        }
-                        if groups.iter().any(|&tri| cuts(origin, ray, tri)) {
-                            occluded.push(f);
-                        }
-                    }
-                }
-                continue;
-            }
-            // Keep the contact in frame at the threshold. The full
-            // projected foot box accounts for the support step.
-            if f <= 286 {
-                for offset in [-0.36, 0.36] {
-                    let v = feet + Vec3::Z * offset - eye;
+        let eye = Vec3::from_array(pose.eye_pos);
+        let dir = (Vec3::from_array(pose.look_target) - eye).normalize();
+        let right = dir.cross(Vec3::Y).normalize();
+        let up = right.cross(dir);
+        let boat = crate::m76_atmosphere_wildlife::lake_skiff_transform(
+            &w.festivals.lantern_boats[0],
+            w.tick as f32 / 60.,
+        );
+        let local = boat.compute_affine().inverse();
+        let origin = local.transform_point3(eye);
+        let player = &w.player;
+        let feet = Vec3::new(
+            player.x_mm as f32,
+            player.elevation_mm as f32,
+            player.z_mm as f32,
+        ) / 1000.;
+        if f >= 588 {
+            // An overhead cutaway hid an obstructed return. Require
+            // the head, shoulders, sash and feet to pass through
+            // the actual opening at every camera sample.
+            assert!(dir.y > -0.50, "overhead return at {f}");
+            for (height, spread) in [(0.04, 0.19), (0.81, 0.25), (1.31, 0.32), (1.87, 0.12)] {
+                for offset in [-spread, 0., spread] {
+                    let target = feet + Vec3::Y * height + right * offset;
+                    let ray = local.transform_point3(target) - origin;
+                    let v = target - eye;
                     let half = v.dot(dir) * (pose.fov_deg.to_radians() * 0.5).tan();
-                    if up.dot(v).abs() > half * 0.74 {
+                    if up.dot(v).abs() > half * 0.71 || right.dot(v).abs() > half * 1.69 {
                         cropped.push(f);
                     }
-                }
-            }
-            // After the turn, frame the lamp on the starboard side too.
-            // Keep the globe, tassel and wrist within the 2.39:1 crop.
-            if (290..346).contains(&f) {
-                for (height, station) in [(0.81, 0.54), (1.06, 0.54), (1.23, 0.54), (1.17, 0.28)] {
-                    let mark = feet + boat.rotation * Vec3::new(0.27, height, -station);
-                    for offset in [-0.145, 0., 0.145] {
-                        let target = mark + right * offset;
-                        let ray = local.transform_point3(target) - origin;
-                        let v = target - eye;
-                        let half = v.dot(dir) * (pose.fov_deg.to_radians() * 0.5).tan();
-                        assert!(
-                            up.dot(v).abs() < half * 0.74 && right.dot(v).abs() < half * 1.65,
-                            "carried lamp cropped at {f}"
-                        );
-                        assert!(
-                            !groups.iter().any(|&tri| cuts(origin, ray, tri)),
-                            "carried lamp obscured at {f}"
-                        );
+                    if groups.iter().any(|&tri| cuts(origin, ray, tri)) {
+                        occluded.push(f);
                     }
                 }
             }
-            // While the gangway is vertical, don't align it with
-            // the actor's profile, even though it is behind him.
-            if (306..346).contains(&f) {
-                let line = feet - eye;
-                let hinge = lake::PLANK[3].0 as f32 * 0.001;
-                let head_x = feet.x + (hinge - 1.1 - feet.z) * line.x / line.z;
-                assert!(
-                    (head_x - lake::PIER_X as f32 * 0.001).abs()
-                        > lake::GANGWAY_HALF as f32 * 0.001 + 0.24,
-                    "head aligned with the folded walk at {f}"
-                );
-            }
-            // A clear head alone can still leave a lantern filling
-            // a quarter of the portrait. Sample the middle three
-            // quarters of the image up to just before the passenger.
-            if f >= 435 {
-                // Test the silhouette too. A clear foreground ray can
-                // still leave the head of a distant person growing out
-                // of the passenger's topknot as the boat turns.
-                let p = feet + Vec3::Y * 1.72 - eye;
-                for r in w
-                    .life_sim
-                    .regional_citizens
-                    .iter()
-                    .filter(|r| r.region == w.active_region)
-                {
-                    let other = (Vec3::new(r.x_mm as f32, r.y_mm as f32 + 1860., r.z_mm as f32)
-                        * 0.001)
-                        - eye;
-                    if other.dot(dir) > p.dot(dir) + 1. {
-                        let diff = other * (p.dot(dir) / other.dot(dir)) - p;
-                        if right.dot(diff).abs() < 0.17 {
-                            assert!(up.dot(diff) < -0.022, "silhouette overlap at {f}");
-                        }
-                    }
+            return;
+        }
+        // Keep the contact in frame at the threshold. The full
+        // projected foot box accounts for the support step.
+        if f <= 286 {
+            for offset in [-0.36, 0.36] {
+                let v = feet + Vec3::Z * offset - eye;
+                let half = v.dot(dir) * (pose.fov_deg.to_radians() * 0.5).tan();
+                if up.dot(v).abs() > half * 0.74 {
+                    cropped.push(f);
                 }
-                // Look beyond the knot to the far crosshead as well.
-                // These rays leave a margin above the silhouetted hair.
-                for x in [-0.08, 0., 0.08] {
-                    let top = local.transform_point3(feet + Vec3::Y * 1.86 + right * x);
-                    let ray = (top - origin) * 2.25;
+            }
+        }
+        // After the turn, frame the lamp on the starboard side too.
+        // Keep the globe, tassel and wrist within the 2.39:1 crop.
+        if (290..346).contains(&f) {
+            for (height, station) in [(0.81, 0.54), (1.06, 0.54), (1.23, 0.54), (1.17, 0.28)] {
+                let mark = feet + boat.rotation * Vec3::new(0.27, height, -station);
+                for offset in [-0.145, 0., 0.145] {
+                    let target = mark + right * offset;
+                    let ray = local.transform_point3(target) - origin;
+                    let v = target - eye;
+                    let half = v.dot(dir) * (pose.fov_deg.to_radians() * 0.5).tan();
+                    assert!(
+                        up.dot(v).abs() < half * 0.74 && right.dot(v).abs() < half * 1.65,
+                        "carried lamp cropped at {f}"
+                    );
                     assert!(
                         !groups.iter().any(|&tri| cuts(origin, ray, tri)),
-                        "roof tangent at {f}"
+                        "carried lamp obscured at {f}"
                     );
                 }
-                let distance = dir.dot(feet - eye + Vec3::Y * 1.6) - 0.22;
-                let half = distance * (pose.fov_deg.to_radians() * 0.5).tan();
-                for x in -4..=4 {
-                    for y in -2..=2 {
-                        let target = eye
-                            + dir * distance
-                            + right * (half * x as f32 / 3.)
-                            + up * (half * y as f32 / 3.);
-                        let ray = local.transform_point3(target) - origin;
-                        if groups.iter().any(|&triangle| cuts(origin, ray, triangle)) {
-                            occluded.push(f);
-                        }
+            }
+        }
+        // While the gangway is vertical, don't align it with
+        // the actor's profile, even though it is behind him.
+        if (306..346).contains(&f) {
+            let line = feet - eye;
+            let hinge = lake::PLANK[3].0 as f32 * 0.001;
+            let head_x = feet.x + (hinge - 1.1 - feet.z) * line.x / line.z;
+            assert!(
+                (head_x - lake::PIER_X as f32 * 0.001).abs()
+                    > lake::GANGWAY_HALF as f32 * 0.001 + 0.24,
+                "head aligned with the folded walk at {f}"
+            );
+        }
+        // A clear head alone can still leave a lantern filling
+        // a quarter of the portrait. Sample the middle three
+        // quarters of the image up to just before the passenger.
+        if f >= 435 {
+            // Test the silhouette too. A clear foreground ray can
+            // still leave the head of a distant person growing out
+            // of the passenger's topknot as the boat turns.
+            let p = feet + Vec3::Y * 1.72 - eye;
+            for r in w
+                .life_sim
+                .regional_citizens
+                .iter()
+                .filter(|r| r.region == w.active_region)
+            {
+                let other =
+                    (Vec3::new(r.x_mm as f32, r.y_mm as f32 + 1860., r.z_mm as f32) * 0.001) - eye;
+                if other.dot(dir) > p.dot(dir) + 1. {
+                    let diff = other * (p.dot(dir) / other.dot(dir)) - p;
+                    if right.dot(diff).abs() < 0.17 {
+                        assert!(up.dot(diff) < -0.022, "silhouette overlap at {f}");
                     }
                 }
             }
-            for height in [1.47, 1.62, 1.78] {
-                for delta in [-0.135, 0., 0.135] {
-                    let head = feet + Vec3::Y * height + right * delta;
-                    let ray = local.transform_point3(head) - origin;
-                    let v = head - eye;
-                    let half = v.dot(dir) * (pose.fov_deg.to_radians() * 0.5).tan();
-                    if half < 0.
-                        || up.dot(v).abs() > half * 0.74
-                        || right.dot(v).abs() > half * 1.75
-                    {
-                        cropped.push(f);
-                    }
+            // Look beyond the knot to the far crosshead as well.
+            // These rays leave a margin above the silhouetted hair.
+            for x in [-0.08, 0., 0.08] {
+                let top = local.transform_point3(feet + Vec3::Y * 1.86 + right * x);
+                let ray = (top - origin) * 2.25;
+                assert!(
+                    !groups.iter().any(|&tri| cuts(origin, ray, tri)),
+                    "roof tangent at {f}"
+                );
+            }
+            let distance = dir.dot(feet - eye + Vec3::Y * 1.6) - 0.22;
+            let half = distance * (pose.fov_deg.to_radians() * 0.5).tan();
+            for x in -4..=4 {
+                for y in -2..=2 {
+                    let target = eye
+                        + dir * distance
+                        + right * (half * x as f32 / 3.)
+                        + up * (half * y as f32 / 3.);
+                    let ray = local.transform_point3(target) - origin;
                     if groups.iter().any(|&triangle| cuts(origin, ray, triangle)) {
                         occluded.push(f);
                     }
                 }
             }
         }
-        occluded.dedup();
-        cropped.dedup();
-        assert!(
-            occluded.is_empty() && cropped.is_empty(),
-            "blocked {occluded:?}, cropped {cropped:?}"
-        );
+        for height in [1.47, 1.62, 1.78] {
+            for delta in [-0.135, 0., 0.135] {
+                let head = feet + Vec3::Y * height + right * delta;
+                let ray = local.transform_point3(head) - origin;
+                let v = head - eye;
+                let half = v.dot(dir) * (pose.fov_deg.to_radians() * 0.5).tan();
+                if half < 0. || up.dot(v).abs() > half * 0.74 || right.dot(v).abs() > half * 1.75 {
+                    cropped.push(f);
+                }
+                if groups.iter().any(|&triangle| cuts(origin, ray, triangle)) {
+                    occluded.push(f);
+                }
+            }
+        }
     }
 
-    #[test]
-    fn linan_lens_tracks_gu_rather_than_the_player_at_the_ferry() {
-        let mut sim = SimWorld::new(42, 1200, 96, &jianghu_core::ContentRegistry::default());
-        arrive_for_resident(&mut sim);
+    // Run these three lenses on the exact shift-start state before either sampling path advances.
+    fn check_ferry_lens(sim: &SimWorld) {
         let mut director = ShowcaseDirector::new(ShowcaseKind::WestLakeResident);
         for f in [192, 230, 315] {
-            let shot = director.lake_resident(f, &sim);
+            let shot = director.lake_resident(f, sim);
             let pose = shot.archviz_pose.unwrap();
             let distance = director
                 .cinema_override
@@ -1156,6 +1129,9 @@ mod tests {
         let run = |paired: bool| {
             let mut world = SimWorld::new(42, 1200, 96, &jianghu_core::ContentRegistry::default());
             arrive_for_resident(&mut world);
+            if !paired {
+                check_ferry_lens(&world);
+            }
             let mut director = ShowcaseDirector::new(ShowcaseKind::WestLakeResident);
             let mut ends = 0;
             let mut steps = 0;
@@ -1458,6 +1434,11 @@ mod tests {
         arrive_west_lake(&mut world);
         let mut director = ShowcaseDirector::new(ShowcaseKind::WestLakePassage);
         let mut keys = 0;
+        let groups = crate::wave1_render::west_lake::skiff::passenger_obstructions();
+        assert!(groups.len() > 500);
+        let mut occluded = Vec::new();
+        let mut cropped = Vec::new();
+        let mut sailing_frames = 0;
         let mut peak = 0;
         let mut passing = 0;
         let mut party_crossed = [false; 3];
@@ -1497,6 +1478,17 @@ mod tests {
             world.step(step.intent.held_only());
             check_clearance(&world, f, &mut prior_group, &mut nearest);
             check_turn(&world, f);
+            if (257..480).contains(&f) || (588..715).contains(&f) {
+                check_sailing_frame(
+                    &world,
+                    f,
+                    step.archviz_pose.as_ref().unwrap(),
+                    &groups,
+                    &mut occluded,
+                    &mut cropped,
+                );
+                sailing_frames += 1;
+            }
             if f >= 1085 {
                 check_bridge_shot(step.archviz_pose.as_ref().unwrap(), &world, f);
             }
@@ -1568,6 +1560,13 @@ mod tests {
         eprintln!(
             "Nearest full-route clearance in mm {:?}, peak changes of velocity (mm/s, frame) {peaks:?}",
             nearest.map(i64::isqrt)
+        );
+        assert_eq!(sailing_frames, 350);
+        occluded.dedup();
+        cropped.dedup();
+        assert!(
+            occluded.is_empty() && cropped.is_empty(),
+            "blocked {occluded:?}, cropped {cropped:?}"
         );
         assert_eq!(keys, 16);
         assert_eq!(afloat, lake::PASSAGE_TICKS / 2);

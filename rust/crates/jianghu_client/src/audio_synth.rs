@@ -4,6 +4,14 @@
 //! recording (exact `800` stereo samples per 60 Hz sim tick) and renders a normalized 16-bit PCM
 //! WAV file that FFmpeg muxes into the final H.264 showcase MP4 as AAC stereo audio.
 
+pub(crate) mod balance;
+pub(crate) mod contact;
+pub(crate) mod foley;
+mod take;
+pub(crate) use take::remix;
+#[cfg(test)]
+mod review;
+
 use crate::loco_sota::{FootSurface, LocomotionStepEvent, StepEventKind};
 use bevy::{
     audio::{AudioSink, AudioSinkPlayback, AudioSource, PlaybackSettings, SpatialScale, Volume},
@@ -22,7 +30,7 @@ use std::{
     path::Path,
     sync::{
         Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicU64, Ordering},
         mpsc,
     },
 };
@@ -137,13 +145,13 @@ pub fn estimate_spatial_ear_gains(pan: f32) -> (f32, f32) {
     (l_diff * l_dist, r_diff * r_dist)
 }
 
-/// Builds spatialized stereo one-shot `PlaybackSettings` clamped safely within `[0.08, max_gain]`.
+/// Preserve quiet and silent sources after distance and overlap attenuation.
 #[inline]
 #[must_use]
 pub fn stereo_playback_settings(gain: f32, max_gain: f32) -> PlaybackSettings {
-    let safe_gain = if gain.is_finite() { gain } else { 0.5 };
+    let safe_gain = if gain.is_finite() { gain } else { 0.0 };
     PlaybackSettings::DESPAWN
-        .with_volume(Volume::Linear(safe_gain.clamp(0.08, max_gain)))
+        .with_volume(Volume::Linear(safe_gain.clamp(0.0, max_gain.max(0.0))))
         .with_spatial(true)
         .with_spatial_scale(LIVE_SPATIAL_SCALE)
 }
@@ -415,7 +423,7 @@ impl BgmDuckingState {
 }
 
 /// M78 Reactive Wildlife Spatial Audio Cue kinds (`鹤唳九皋` & `锦鲤跃波`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum M78AmbientCueKind {
     /// Resonant red-crowned crane thermal alarm call (`鹤唳九皋`).
     CraneCall,
@@ -424,7 +432,7 @@ pub enum M78AmbientCueKind {
 }
 
 /// M78 Spatial wildlife audio cue emitted by reactive cranes & pond koi.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct M78WildlifeCue {
     pub kind: M78AmbientCueKind,
     pub pan: f32,
@@ -547,6 +555,12 @@ impl LiveAudioCursor {
         self.total_dispatched
     }
 
+    // The next tick may append exactly as many events as the last one.
+    // Do not infer a drain by comparing lengths across frames.
+    pub(crate) fn batch_retired(&mut self) {
+        self.cursor_idx = 0;
+    }
+
     /// Reads newly appended events from `queue` without mutating `SimWorld`.
     /// Safely recovers if the world resets (`sim_tick < last_seen_tick`) or an external consumer
     /// trims/clears the queue (`queue.len() < cursor_idx`).
@@ -569,6 +583,17 @@ impl LiveAudioCursor {
             }
             if out.len() < max_batch {
                 out.push(ev);
+            } else if ev.kind == SimAudioKind::PerilousWarningGong
+                && !out.iter().any(|v| v.kind == ev.kind)
+                && let Some((quietest, _)) = out
+                    .iter()
+                    .enumerate()
+                    .min_by(|a, b| a.1.gain.total_cmp(&b.1.gain))
+            {
+                // Breaking a row of dishes must not swallow a combat warning.
+                // Retain the order of the remaining contacts.
+                out.remove(quietest);
+                out.push(ev);
             }
             self.last_seen_tick = self.last_seen_tick.max(ev.tick);
         }
@@ -576,20 +601,6 @@ impl LiveAudioCursor {
         self.last_seen_tick = self.last_seen_tick.max(sim_tick);
         self.total_dispatched = self.total_dispatched.saturating_add(out.len() as u64);
         out
-    }
-}
-
-/// Client-side queue of spatial wildlife cues (`CraneCall` / `KoiSplash`) consumed by live audio.
-#[allow(dead_code)]
-#[derive(Resource, Clone, Debug, Default)]
-pub struct LiveWildlifeCueQueue {
-    pub pending: Vec<M78WildlifeCue>,
-}
-
-#[allow(dead_code)]
-impl LiveWildlifeCueQueue {
-    pub fn push(&mut self, cue: M78WildlifeCue) {
-        self.pending.push(cue);
     }
 }
 
@@ -667,23 +678,23 @@ pub const MASTER_LIMITER_KNEE_START_LINEAR: f32 = 0.501_187_2;
 pub const MASTER_PROGRAM_MAX_CREST_LINEAR: f32 = 3.8;
 /// Maximum simultaneous cached live battle foley voices dispatched per simulation tick (`#935`).
 pub const MAX_SIMULTANEOUS_BATTLE_FOLEY_VOICES: usize = 8;
-/// Number of pre-baked, cached Wave-16 battle foley clips (`7` weapon swings + evade wind/cloth
-/// + forged-steel parry clang + hit cut + hitstop sub-bass vacuum punch).
-pub const BATTLE_FOLEY_CLIP_COUNT: usize = 11;
+/// Seven weapon swings, dodge, parry, impact, hitstop, stagger and fall.
+pub const BATTLE_FOLEY_CLIP_COUNT: usize = 13;
 
 /// Pre-baked, cached Northern Song martial battle foley clip archetypes (`W16-6`, zero per-frame FFT).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum BattleFoleyClipKind {
-    /// Straight sword (`剑`) — high-Q ringing steel whoosh (`1.8..3.3 kHz`).
+    /// Straight sword (`剑`) — bright edge above a short air rush.
     JianWhoosh = 0,
-    /// Broadsword (`大刀`) — heavy wide low-mid cleave air-tear (`150..520 Hz`).
+    /// Broadsword (`大刀`) — heavy low cleave and a delayed edge.
     DadaoCleave = 1,
-    /// Spear (`枪`) — sharp elastic shaft whip & thrust snap (`650 -> 2_350 Hz`).
+    /// Spear (`枪`) — quick forward shaft snap.
     QiangThrust = 2,
-    /// Iron fan (`铁扇`) — crisp silk-rib snap & jade whirlwind (`1.3..4.1 kHz`).
+    /// Iron fan (`铁扇`) — silk and a crisp rib snap.
     TieshanSnap = 3,
-    /// Iron staff (`铁棍`) — resonant hardwood/iron rush (`240..720 Hz`).
+    /// Iron staff (`铁棍`) — wooden knock under a broad rush.
     TiegonRush = 4,
     /// Twin blades (`双匕`) — rapid dual-phase crossed steel scissor zip.
     ShuangbiZip = 5,
@@ -691,12 +702,16 @@ pub enum BattleFoleyClipKind {
     UnarmedPalm = 6,
     /// Directional Qinggong evade air-rush & silk/linen cloth whip.
     EvadeWindCloth = 7,
-    /// Forged-steel inharmonic modal parry/deflect clang (`1.89 / 2.87 / 4.21 / 5.98 kHz`).
+    /// Forged-steel bind with a second, quieter contact.
     ParrySteelClang = 8,
     /// Martial blade/impact cut & flesh/armor body thud.
     HitImpactCut = 9,
     /// Hitstop sub-bass vacuum compression punch (`92 -> 38 Hz`).
     HitstopVacuumPunch = 10,
+    /// Weight shifts onto a skidding sole as the coat catches up.
+    Stagger = 11,
+    /// The knee meets the ground before the shoulder and the gear.
+    Fall = 12,
 }
 
 impl BattleFoleyClipKind {
@@ -712,6 +727,8 @@ impl BattleFoleyClipKind {
         Self::ParrySteelClang,
         Self::HitImpactCut,
         Self::HitstopVacuumPunch,
+        Self::Stagger,
+        Self::Fall,
     ];
 
     #[allow(dead_code)]
@@ -771,8 +788,8 @@ impl BattleFoleyClipKind {
             BattleCueKind::EvadeLaunch | BattleCueKind::EvadeBrake => {
                 (Some(Self::EvadeWindCloth), None)
             }
-            BattleCueKind::HitStagger => (Some(Self::HitImpactCut), None),
-            BattleCueKind::CollapseFall => (Some(Self::HitstopVacuumPunch), None),
+            BattleCueKind::HitStagger => (Some(Self::Stagger), None),
+            BattleCueKind::CollapseFall => (Some(Self::Fall), None),
         }
     }
 
@@ -791,12 +808,14 @@ impl BattleFoleyClipKind {
             Self::ParrySteelClang => 0.44,
             Self::HitImpactCut => 0.22,
             Self::HitstopVacuumPunch => 0.28,
+            Self::Stagger => 0.31,
+            Self::Fall => 0.54,
         }
     }
 }
 
 /// Offscreen-recorded spatial battle foley event mixed at native `48 kHz` stereo into MP4 WAVs.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct RecordedBattleFoley {
     pub rel_tick: u64,
     pub clip: BattleFoleyClipKind,
@@ -808,7 +827,7 @@ pub struct RecordedBattleFoley {
 }
 
 /// Offscreen-recorded spatial locomotion step event mixed at native `48 kHz` stereo into MP4 WAVs.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct RecordedLocomotionStep {
     pub rel_tick: u64,
     pub event: LocomotionStepEvent,
@@ -824,10 +843,11 @@ pub struct LiveAudioBank {
     pub active_theme: ZoneTheme,
     pub active_soundscape: Option<M78BiomeSoundscape>,
     pub bgm_ducking: BgmDuckingState,
-    clips: HashMap<u8, Handle<AudioSource>>,
+    clips: HashMap<(u8, usize), Handle<AudioSource>>,
     sku_clips: [Handle<AudioSource>; jianghu_core::sku_fx::SkuSfxClass::COUNT],
     locomotion_clips: [Handle<AudioSource>; LOCOMOTION_STEP_CLIP_COUNT],
     battle_foley_clips: [Handle<AudioSource>; BATTLE_FOLEY_CLIP_COUNT],
+    contact_clips: [Handle<AudioSource>; contact::COUNT],
     biome_loops: HashMap<M78BiomeSoundscape, Handle<AudioSource>>,
     boat_water_lap_clip: Handle<AudioSource>,
     active_indoor_mul: f32,
@@ -841,7 +861,6 @@ pub struct LiveAudioBank {
     locomotion_trigger_seq: AtomicU64,
     battle_foley_trigger_seq: AtomicU64,
     wildlife_trigger_seq: AtomicU64,
-    pending_perilous_cue: AtomicBool,
 }
 
 fn audio_kind_key(kind: SimAudioKind) -> u8 {
@@ -869,7 +888,13 @@ fn audio_kind_key(kind: SimAudioKind) -> u8 {
         SimAudioKind::DoorSmash => 15,
         SimAudioKind::PropBreak(PropMaterial::Ceramic) => 16,
         SimAudioKind::PropBreak(PropMaterial::Bamboo) => 17,
-        SimAudioKind::PropBreak(_) => 18,
+        SimAudioKind::PropBreak(PropMaterial::TimberCrate) => 18,
+        SimAudioKind::PropBreak(PropMaterial::PaperScreen) => 60,
+        SimAudioKind::PropBreak(PropMaterial::SilkLantern) => 61,
+        SimAudioKind::PropBreak(PropMaterial::LacquerWood) => 62,
+        SimAudioKind::PropBreak(PropMaterial::TimberDoor) => 63,
+        SimAudioKind::PropBreak(PropMaterial::WeaponRack) => 64,
+        SimAudioKind::PropBreak(PropMaterial::IronBrazier) => 65,
         SimAudioKind::UltimateRelease => 19,
         SimAudioKind::ElementalReaction => 20,
         SimAudioKind::DelayCancel => 21,
@@ -911,6 +936,7 @@ fn audio_kind_key(kind: SimAudioKind) -> u8 {
         SimAudioKind::DeathblowFinish => 57,
         SimAudioKind::PorcelainSlide => 58,
         SimAudioKind::PastryBite => 59,
+        SimAudioKind::HorseHind => 66,
     }
 }
 
@@ -1102,11 +1128,12 @@ pub fn synthesize_boat_water_lap_wav() -> Vec<u8> {
     encode_wav_bytes_at_rate(&dl, &dr, LIVE_SAMPLE_RATE)
 }
 
-fn synthesize_live_sfx_wav(kind: SimAudioKind, dur_s: f32, seed: &mut u64) -> Vec<u8> {
+fn synthesize_live_sfx_wav(cut: SfxCut, seed: &mut u64) -> Vec<u8> {
+    let dur_s = cut.duration();
     let n = ((dur_s * SAMPLE_RATE as f32) as usize).max(64);
     let mut l = vec![0.0f32; n];
     let mut r = vec![0.0f32; n];
-    mix_sfx_event(&mut l, &mut r, 0, kind, 0.78, 0.78, seed);
+    mix_sfx_event(&mut l, &mut r, 0, cut, 0.78, 0.78, seed);
     let (dl, dr) = decimate_2x_stereo(&l, &r);
     encode_wav_bytes_at_rate(&dl, &dr, LIVE_SAMPLE_RATE)
 }
@@ -1145,10 +1172,10 @@ const LIVE_SFX_VARIANTS: &[(SimAudioKind, f32)] = &[
     (SimAudioKind::MeridianDash, 0.46),
     (SimAudioKind::SnareNet, 0.28),
     (SimAudioKind::QiEmpower, 0.98),
-    (SimAudioKind::HitImpact, 0.14),
+    (SimAudioKind::HitImpact, 0.20),
     (SimAudioKind::Deflect, 0.50),
     (SimAudioKind::DoorSmash, 0.36),
-    (SimAudioKind::PropBreak(PropMaterial::Ceramic), 0.22),
+    (SimAudioKind::PropBreak(PropMaterial::Ceramic), 0.83),
     (SimAudioKind::PropBreak(PropMaterial::Bamboo), 0.16),
     (SimAudioKind::PropBreak(PropMaterial::TimberCrate), 0.24),
     (SimAudioKind::UltimateRelease, 1.35),
@@ -1184,7 +1211,7 @@ const LIVE_SFX_VARIANTS: &[(SimAudioKind, f32)] = &[
     (SimAudioKind::WaterShock, 0.68),
     (SimAudioKind::JadeShatter, 0.62),
     (SimAudioKind::HorseGallop, 0.24),
-    (SimAudioKind::HorseNeigh, 0.84),
+    (SimAudioKind::HorseNeigh, 1.86),
     (SimAudioKind::TigerRoar, 0.96),
     (SimAudioKind::PerilousWarningGong, 0.78),
     (SimAudioKind::SeeThroughBoom, 0.62),
@@ -1192,314 +1219,295 @@ const LIVE_SFX_VARIANTS: &[(SimAudioKind, f32)] = &[
     (SimAudioKind::DeathblowFinish, 1.15),
     (SimAudioKind::PorcelainSlide, 0.91),
     (SimAudioKind::PastryBite, 0.34),
+    (SimAudioKind::PropBreak(PropMaterial::PaperScreen), 0.29),
+    (SimAudioKind::PropBreak(PropMaterial::SilkLantern), 0.36),
+    (SimAudioKind::PropBreak(PropMaterial::LacquerWood), 0.31),
+    (SimAudioKind::PropBreak(PropMaterial::TimberDoor), 0.52),
+    (SimAudioKind::PropBreak(PropMaterial::WeaponRack), 0.57),
+    (SimAudioKind::PropBreak(PropMaterial::IronBrazier), 0.64),
+    (SimAudioKind::HorseHind, 0.24),
 ];
 
-impl LiveAudioBank {
-    /// Builds the live interactive audio bank without blocking startup on ~64 full-rate WAVs:
-    /// - Immediately synthesizes ONLY the lightweight initial `MarketDay` BGM loop (`6.4s @ 24 kHz`)
-    ///   so Frame-0 audio begins immediately.
-    /// - Reserves `Handle<AudioSource>` slots for the remaining 3 BGM themes, default M78 biome
-    ///   ambient bed, 2 wildlife cues, and 60 combat/world SFX, offloading their synthesis to a
-    ///   background worker thread drained smoothly via [`Self::poll_deferred_assets`].
-    pub fn build(sources: &mut Assets<AudioSource>) -> Self {
-        let market_loop = sources.add(AudioSource {
-            bytes: synthesize_live_theme_wav(ZoneTheme::MarketDay).into(),
+// Choose the same take for a recorded cue in the live bank and in the
+// offline mix. Changing the gain or seeking must not move a contact.
+#[derive(Clone, Copy)]
+struct SfxCut {
+    kind: SimAudioKind,
+    take: usize,
+}
+
+impl SfxCut {
+    fn primary(kind: SimAudioKind) -> Self {
+        Self { kind, take: 0 }
+    }
+
+    const MATERIALS: [SimAudioKind; 4] = [
+        SimAudioKind::PropBreak(PropMaterial::Ceramic),
+        SimAudioKind::SubstanceSplash,
+        SimAudioKind::ForgeChime,
+        SimAudioKind::OilIgnite,
+    ];
+
+    fn alternates() -> impl Iterator<Item = Self> {
+        let hooves = (1..foley::HOOF_TAKES).flat_map(|take| {
+            [SimAudioKind::HorseGallop, SimAudioKind::HorseHind].map(|kind| Self { kind, take })
         });
-        let sect_loop = sources.reserve_handle();
-        let dusk_loop = sources.reserve_handle();
-        let combat_loop = sources.reserve_handle();
-        let theme_loops = [
-            market_loop,
-            sect_loop.clone(),
-            dusk_loop.clone(),
-            combat_loop.clone(),
-        ];
-
-        let mut clips = HashMap::with_capacity(LIVE_SFX_VARIANTS.len());
-        let mut sfx_jobs: Vec<(Handle<AudioSource>, SimAudioKind, f32)> =
-            Vec::with_capacity(LIVE_SFX_VARIANTS.len());
-        for &(kind, dur) in LIVE_SFX_VARIANTS {
-            let h = sources.reserve_handle();
-            clips.insert(audio_kind_key(kind), h.clone());
-            sfx_jobs.push((h, kind, dur));
-        }
-        let sku_clips: [Handle<AudioSource>; jianghu_core::sku_fx::SkuSfxClass::COUNT] =
-            std::array::from_fn(|_| sources.reserve_handle());
-        let sku_jobs: Vec<(Handle<AudioSource>, jianghu_core::sku_fx::SkuSfxClass)> =
-            jianghu_core::sku_fx::SkuSfxClass::ALL
-                .iter()
-                .map(|&sfx| (sku_clips[sfx as usize].clone(), sfx))
-                .collect();
-        let locomotion_clips: [Handle<AudioSource>; LOCOMOTION_STEP_CLIP_COUNT] =
-            std::array::from_fn(|_| sources.reserve_handle());
-        let locomotion_jobs: Vec<(Handle<AudioSource>, FootSurface, StepEventKind, bool)> =
-            all_locomotion_clip_specs()
+        // Append after the feet so their original pitch sequence survives.
+        hooves.chain(
+            Self::MATERIALS
                 .into_iter()
-                .enumerate()
-                .map(|(idx, (surface, kind, wet))| {
-                    (locomotion_clips[idx].clone(), surface, kind, wet)
-                })
-                .collect();
-        let battle_foley_clips: [Handle<AudioSource>; BATTLE_FOLEY_CLIP_COUNT] =
-            std::array::from_fn(|_| sources.reserve_handle());
-        let battle_foley_jobs: Vec<(Handle<AudioSource>, BattleFoleyClipKind)> =
-            BattleFoleyClipKind::ALL
-                .iter()
-                .map(|&clip| (battle_foley_clips[clip as usize].clone(), clip))
-                .collect();
+                .flat_map(|kind| (1..foley::MATERIAL_TAKES).map(move |take| Self { kind, take })),
+        )
+    }
 
+    fn key(self) -> (u8, usize) {
+        (audio_kind_key(self.kind), self.take)
+    }
+
+    fn duration(self) -> f32 {
+        LIVE_SFX_VARIANTS[usize::from(audio_kind_key(self.kind))].1
+    }
+
+    fn for_event(ev: SimAudioEvent) -> Self {
+        let hind = match ev.kind {
+            SimAudioKind::HorseGallop => false,
+            SimAudioKind::HorseHind => true,
+            kind if Self::MATERIALS.contains(&kind) => {
+                // A sweep can topple a row of jars at once. Neighbouring
+                // pan bins use consecutive cuts, starting from a rotation
+                // keyed by the original tick. Keep the actual pan untouched.
+                let key = ev.tick ^ (u64::from(audio_kind_key(kind)) << 32);
+                let first = (splitmix64_mix(key) >> 62) as usize;
+                let bin = ((ev.pan.clamp(-1.0, 1.0) + 1.) * 16.) as usize;
+                return Self {
+                    kind,
+                    take: (first + bin) % foley::MATERIAL_TAKES,
+                };
+            }
+            _ => return Self::primary(ev.kind),
+        };
+        // A capped stride takes just over 18 ticks. Rotate the recordings
+        // for each foot at that rate and stagger the starting point every
+        // three strides. Only the existing pan sign identifies the side.
+        const PER_FOOT: u64 = (foley::HOOF_TAKES / 2) as u64;
+        const STRIDE: u64 = (1 << 16) / jianghu_sim::sim::SimHorseMount::MAX_PHASE_STEP as u64;
+        let side = u64::from(ev.pan > 0.0);
+        let leg = 2 * u64::from(hind) + side;
+        let stride = ev.tick / STRIDE;
+        let offset = splitmix64_mix(4 * (stride / PER_FOOT) + leg) % PER_FOOT;
+        let take = 2 * ((stride + offset) % PER_FOOT) + side;
+        Self {
+            kind: ev.kind,
+            take: take as usize,
+        }
+    }
+}
+
+// One ordered list for the background worker, the thread-creation
+// fallback and the warm test fixture. Order matters for the foley seed.
+#[derive(Clone, Copy)]
+enum PendingSound {
+    Theme(ZoneTheme),
+    Bed(M78BiomeSoundscape),
+    Boat,
+    Wildlife(M78AmbientCueKind, f32),
+    Battle(BattleFoleyClipKind),
+    Contact(usize),
+    Step(FootSurface, StepEventKind, bool),
+    Event(SfxCut),
+    Item(jianghu_core::sku_fx::SkuSfxClass),
+}
+type PendingClip = (Handle<AudioSource>, PendingSound);
+
+fn packets(clips: &[PendingClip]) -> impl Iterator<Item = DeferredAudioPacket> + '_ {
+    use PendingSound::*;
+    let mut seed = 0x517c_c1b7_2722_0a95u64;
+    clips.iter().map(move |(h, kind)| {
+        let wav = match *kind {
+            Theme(zone) => synthesize_live_theme_wav(zone),
+            Bed(scape) => synthesize_live_biome_wav(scape),
+            Boat => synthesize_boat_water_lap_wav(),
+            Wildlife(call, dur) => synthesize_live_wildlife_wav(call, dur),
+            Battle(clip) => synthesize_live_battle_foley_wav(clip, &mut seed),
+            Contact(slot) => contact::bake(slot),
+            Step(surface, kind, wet) => {
+                synthesize_live_locomotion_step_wav(surface, kind, wet, &mut seed)
+            }
+            Event(cut) => synthesize_live_sfx_wav(cut, &mut seed),
+            Item(item) => crate::sku_anim_sfx::synthesize_live_sku_sfx_wav(item, &mut seed),
+        };
+        (h.clone(), wav)
+    })
+}
+
+impl LiveAudioBank {
+    fn slots(sources: &mut Assets<AudioSource>, opening: AudioSource) -> (Self, Vec<PendingClip>) {
+        use PendingSound::*;
+        use jianghu_core::sku_fx::SkuSfxClass;
+
+        // Reserve in the original asset order. Each world owns its handles.
+        let theme_loops = [
+            sources.add(opening),
+            sources.reserve_handle(),
+            sources.reserve_handle(),
+            sources.reserve_handle(),
+        ];
+        let primary = || {
+            LIVE_SFX_VARIANTS
+                .iter()
+                .map(|&(kind, _)| SfxCut::primary(kind))
+        };
+        let clips: HashMap<_, _> = primary()
+            .chain(SfxCut::alternates())
+            .map(|cut| (cut.key(), sources.reserve_handle()))
+            .collect();
+        let sku_clips: [_; SkuSfxClass::COUNT] = std::array::from_fn(|_| sources.reserve_handle());
+        let locomotion_clips: [_; LOCOMOTION_STEP_CLIP_COUNT] =
+            std::array::from_fn(|_| sources.reserve_handle());
+        let battle_foley_clips: [_; BATTLE_FOLEY_CLIP_COUNT] =
+            std::array::from_fn(|_| sources.reserve_handle());
+        let contact_clips: [_; contact::COUNT] = std::array::from_fn(|_| sources.reserve_handle());
         let crane_call_clip = sources.reserve_handle();
         let koi_splash_clip = sources.reserve_handle();
         let boat_water_lap_clip = sources.reserve_handle();
-
         let default_scape =
             M78BiomeSoundscape::for_region(WorldRegionId::QingheTown, SongSeason::Spring);
         let default_biome_clip = sources.reserve_handle();
         let mut biome_loops = HashMap::with_capacity(8);
         biome_loops.insert(default_scape, default_biome_clip.clone());
 
-        let deferred_themes = [
-            (combat_loop, ZoneTheme::CombatFrenzy),
-            (dusk_loop, ZoneTheme::GardenDusk),
-            (sect_loop, ZoneTheme::SectCourtyard),
-        ];
-        let wildlife_jobs = [
+        let mut jobs = Vec::with_capacity(
+            7 + battle_foley_clips.len()
+                + contact_clips.len()
+                + locomotion_clips.len()
+                + clips.len()
+                + sku_clips.len(),
+        );
+        for theme in [
+            ZoneTheme::CombatFrenzy,
+            ZoneTheme::GardenDusk,
+            ZoneTheme::SectCourtyard,
+        ] {
+            jobs.push((theme_loops[theme as usize].clone(), Theme(theme)));
+        }
+        jobs.extend([
+            (default_biome_clip, Bed(default_scape)),
+            (boat_water_lap_clip.clone(), Boat),
             (
                 crane_call_clip.clone(),
-                M78AmbientCueKind::CraneCall,
-                0.95f32,
+                Wildlife(M78AmbientCueKind::CraneCall, 0.95),
             ),
             (
                 koi_splash_clip.clone(),
-                M78AmbientCueKind::KoiSplash,
-                0.42f32,
+                Wildlife(M78AmbientCueKind::KoiSplash, 0.42),
             ),
-        ];
-        let pending_deferred = deferred_themes.len()
-            + 2
-            + wildlife_jobs.len()
-            + battle_foley_jobs.len()
-            + locomotion_jobs.len()
-            + sfx_jobs.len()
-            + sku_jobs.len();
+        ]);
+        for &clip in &BattleFoleyClipKind::ALL {
+            jobs.push((battle_foley_clips[clip as usize].clone(), Battle(clip)));
+        }
+        for (slot, handle) in contact_clips.iter().enumerate() {
+            jobs.push((handle.clone(), Contact(slot)));
+        }
+        for (handle, (surface, kind, wet)) in
+            locomotion_clips.iter().zip(all_locomotion_clip_specs())
+        {
+            jobs.push((handle.clone(), Step(surface, kind, wet)));
+        }
+        let event = |cut: SfxCut| (clips[&cut.key()].clone(), Event(cut));
+        jobs.extend(primary().map(event));
+        for &sfx in &SkuSfxClass::ALL {
+            jobs.push((sku_clips[sfx as usize].clone(), Item(sfx)));
+        }
+        // Append extra cuts last to preserve the seed order of the base sounds.
+        jobs.extend(SfxCut::alternates().map(event));
+        (
+            Self {
+                theme_loops,
+                active_theme: ZoneTheme::MarketDay,
+                active_soundscape: None,
+                bgm_ducking: BgmDuckingState::default(),
+                clips,
+                sku_clips,
+                locomotion_clips,
+                battle_foley_clips,
+                contact_clips,
+                biome_loops,
+                boat_water_lap_clip,
+                active_indoor_mul: 1.0,
+                active_boat_lap_gain: 0.0,
+                crane_call_clip,
+                koi_splash_clip,
+                deferred_rx: None,
+                pending_deferred: 0,
+                sfx_trigger_seq: AtomicU64::new(0),
+                sku_trigger_seq: AtomicU64::new(0),
+                locomotion_trigger_seq: AtomicU64::new(0),
+                battle_foley_trigger_seq: AtomicU64::new(0),
+                wildlife_trigger_seq: AtomicU64::new(0),
+            },
+            jobs,
+        )
+    }
 
-        let boat_lap_job = boat_water_lap_clip.clone();
-        let (tx, rx) = mpsc::channel::<(Handle<AudioSource>, Vec<u8>)>();
+    fn opening() -> AudioSource {
+        AudioSource {
+            bytes: synthesize_live_theme_wav(ZoneTheme::MarketDay).into(),
+        }
+    }
+
+    /// Start the market immediately and stream the rest into the reserved
+    /// slots as the worker finishes. Dropping the bank cancels delivery.
+    pub fn build(sources: &mut Assets<AudioSource>) -> Self {
+        let (mut bank, jobs) = Self::slots(sources, Self::opening());
+        let jobs = std::sync::Arc::new(jobs);
+        let work = jobs.clone();
+        let (tx, rx) = mpsc::channel();
         let worker = std::thread::Builder::new()
             .name("jianghu-audio-synth".to_owned())
             .spawn(move || {
-                // Priority 1: Combat, Dusk & Courtyard BGM themes + initial M78 biome & boat-lap beds
-                for (handle, theme) in deferred_themes {
-                    if tx.send((handle, synthesize_live_theme_wav(theme))).is_err() {
-                        return;
-                    }
-                }
-                if tx
-                    .send((default_biome_clip, synthesize_live_biome_wav(default_scape)))
-                    .is_err()
-                {
-                    return;
-                }
-                if tx
-                    .send((boat_lap_job, synthesize_boat_water_lap_wav()))
-                    .is_err()
-                {
-                    return;
-                }
-                // Priority 2: Reactive M78 wildlife cues (`鹤唳九皋` & `锦鲤跃波`)
-                for (handle, kind, dur) in wildlife_jobs {
-                    if tx
-                        .send((handle, synthesize_live_wildlife_wav(kind, dur)))
-                        .is_err()
-                    {
-                        return;
-                    }
-                }
-                // Priority 2.2: All 11 Wave-16 cached weapon-family/evade/parry/hitstop battle foley clips
-                let mut seed = 0x517c_c1b7_2722_0a95u64;
-                for (handle, clip) in battle_foley_jobs {
-                    if tx
-                        .send((handle, synthesize_live_battle_foley_wav(clip, &mut seed)))
-                        .is_err()
-                    {
-                        return;
-                    }
-                }
-                // Priority 2.5: All 18 Northern Song material-aware footwear foley clips (Wave-15 W15-6A)
-                for (handle, surface, kind, wet) in locomotion_jobs {
-                    if tx
-                        .send((
-                            handle,
-                            synthesize_live_locomotion_step_wav(surface, kind, wet, &mut seed),
-                        ))
-                        .is_err()
-                    {
-                        return;
-                    }
-                }
-                // Priority 3: All 60 combat / world SFX clips
-                for (handle, kind, dur) in sfx_jobs {
-                    if tx
-                        .send((handle, synthesize_live_sfx_wav(kind, dur, &mut seed)))
-                        .is_err()
-                    {
-                        return;
-                    }
-                }
-                // Priority 4: All 16 Northern Song per-SKU procedural foley clips (`M118`)
-                for (handle, sfx) in sku_jobs {
-                    if tx
-                        .send((
-                            handle,
-                            crate::sku_anim_sfx::synthesize_live_sku_sfx_wav(sfx, &mut seed),
-                        ))
-                        .is_err()
-                    {
-                        return;
+                for packet in packets(&work) {
+                    if tx.send(packet).is_err() {
+                        break;
                     }
                 }
             });
-
-        let deferred_rx = match worker {
-            Ok(_) => Some(Mutex::new(rx)),
-            Err(_) => {
-                // Synchronous fallback only if OS thread creation fails.
-                let bank = Self {
-                    theme_loops,
-                    active_theme: ZoneTheme::MarketDay,
-                    active_soundscape: None,
-                    bgm_ducking: BgmDuckingState::default(),
-                    clips,
-                    sku_clips,
-                    locomotion_clips,
-                    battle_foley_clips,
-                    biome_loops,
-                    boat_water_lap_clip,
-                    active_indoor_mul: 1.0,
-                    active_boat_lap_gain: 0.0,
-                    crane_call_clip,
-                    koi_splash_clip,
-                    deferred_rx: None,
-                    pending_deferred: 0,
-                    sfx_trigger_seq: AtomicU64::new(0),
-                    sku_trigger_seq: AtomicU64::new(0),
-                    locomotion_trigger_seq: AtomicU64::new(0),
-                    battle_foley_trigger_seq: AtomicU64::new(0),
-                    wildlife_trigger_seq: AtomicU64::new(0),
-                    pending_perilous_cue: AtomicBool::new(false),
-                };
-                for theme in [
-                    ZoneTheme::CombatFrenzy,
-                    ZoneTheme::GardenDusk,
-                    ZoneTheme::SectCourtyard,
-                ] {
-                    let _ = sources.insert(
-                        bank.theme_loops[theme as usize].id(),
-                        AudioSource {
-                            bytes: synthesize_live_theme_wav(theme).into(),
-                        },
-                    );
-                }
-                if let Some(bh) = bank.biome_loops.get(&default_scape) {
-                    let _ = sources.insert(
-                        bh.id(),
-                        AudioSource {
-                            bytes: synthesize_live_biome_wav(default_scape).into(),
-                        },
-                    );
-                }
+        if worker.is_ok() {
+            bank.pending_deferred = jobs.len();
+            bank.deferred_rx = Some(Mutex::new(rx));
+        } else {
+            // The OS could not start a thread. Keep the same ordering.
+            for (handle, bytes) in packets(&jobs) {
                 let _ = sources.insert(
-                    bank.crane_call_clip.id(),
+                    handle.id(),
                     AudioSource {
-                        bytes: synthesize_live_wildlife_wav(M78AmbientCueKind::CraneCall, 0.95)
-                            .into(),
+                        bytes: bytes.into(),
                     },
                 );
-                let _ = sources.insert(
-                    bank.koi_splash_clip.id(),
-                    AudioSource {
-                        bytes: synthesize_live_wildlife_wav(M78AmbientCueKind::KoiSplash, 0.42)
-                            .into(),
-                    },
-                );
-                let _ = sources.insert(
-                    bank.boat_water_lap_clip.id(),
-                    AudioSource {
-                        bytes: synthesize_boat_water_lap_wav().into(),
-                    },
-                );
-                let mut seed = 0x517c_c1b7_2722_0a95u64;
-                for &clip in &BattleFoleyClipKind::ALL {
-                    let h = &bank.battle_foley_clips[clip as usize];
-                    let _ = sources.insert(
-                        h.id(),
-                        AudioSource {
-                            bytes: synthesize_live_battle_foley_wav(clip, &mut seed).into(),
-                        },
-                    );
-                }
-                for (idx, (surface, kind, wet)) in
-                    all_locomotion_clip_specs().into_iter().enumerate()
-                {
-                    let h = &bank.locomotion_clips[idx];
-                    let _ = sources.insert(
-                        h.id(),
-                        AudioSource {
-                            bytes: synthesize_live_locomotion_step_wav(
-                                surface, kind, wet, &mut seed,
-                            )
-                            .into(),
-                        },
-                    );
-                }
-                for &(kind, dur) in LIVE_SFX_VARIANTS {
-                    if let Some(h) = bank.clips.get(&audio_kind_key(kind)) {
-                        let _ = sources.insert(
-                            h.id(),
-                            AudioSource {
-                                bytes: synthesize_live_sfx_wav(kind, dur, &mut seed).into(),
-                            },
-                        );
-                    }
-                }
-                for &sfx in &jianghu_core::sku_fx::SkuSfxClass::ALL {
-                    let h = &bank.sku_clips[sfx as usize];
-                    let _ = sources.insert(
-                        h.id(),
-                        AudioSource {
-                            bytes: crate::sku_anim_sfx::synthesize_live_sku_sfx_wav(sfx, &mut seed)
-                                .into(),
-                        },
-                    );
-                }
-                return bank;
             }
-        };
-
-        Self {
-            theme_loops,
-            active_theme: ZoneTheme::MarketDay,
-            active_soundscape: None,
-            bgm_ducking: BgmDuckingState::default(),
-            clips,
-            sku_clips,
-            locomotion_clips,
-            battle_foley_clips,
-            biome_loops,
-            boat_water_lap_clip,
-            active_indoor_mul: 1.0,
-            active_boat_lap_gain: 0.0,
-            crane_call_clip,
-            koi_splash_clip,
-            deferred_rx,
-            pending_deferred,
-            sfx_trigger_seq: AtomicU64::new(0),
-            sku_trigger_seq: AtomicU64::new(0),
-            locomotion_trigger_seq: AtomicU64::new(0),
-            battle_foley_trigger_seq: AtomicU64::new(0),
-            wildlife_trigger_seq: AtomicU64::new(0),
-            pending_perilous_cue: AtomicBool::new(false),
         }
+        bank
+    }
+
+    /// Share only the immutable PCM data. The handles, cursors, counters
+    /// and runtime state belong to the requesting test's Bevy world.
+    #[cfg(test)]
+    pub(crate) fn ready_for_test(sources: &mut Assets<AudioSource>) -> Self {
+        use std::sync::OnceLock;
+        static OPEN: OnceLock<AudioSource> = OnceLock::new();
+        static SOUNDS: OnceLock<Vec<AudioSource>> = OnceLock::new();
+        let (bank, jobs) = Self::slots(sources, OPEN.get_or_init(Self::opening).clone());
+        let sounds = SOUNDS.get_or_init(|| {
+            packets(&jobs)
+                .map(|(_, bytes)| AudioSource {
+                    bytes: bytes.into(),
+                })
+                .collect()
+        });
+        assert_eq!(sounds.len(), jobs.len());
+        for ((handle, _), source) in jobs.into_iter().zip(sounds) {
+            sources.insert(handle.id(), source.clone()).unwrap();
+        }
+        bank
     }
 
     #[allow(dead_code)]
@@ -1603,19 +1611,10 @@ impl LiveAudioBank {
         deterministic_sfx_pitch_speed(kind, tick, seq)
     }
 
-    /// Consumes whether a `PerilousWarningGong` was recently spawned through [`Self::spawn_event`].
-    #[inline]
-    pub fn take_pending_perilous_cue(&self) -> bool {
-        self.pending_perilous_cue.swap(false, Ordering::Relaxed)
-    }
-
     /// Spawns a live combat/world SFX one-shot with calibrated stereo spatial panning from `ev.pan`
     /// and deterministic anti-machine-gun pitch/speed variation (`±9%`).
     pub fn spawn_event(&self, commands: &mut Commands, ev: SimAudioEvent) {
-        if ev.kind == SimAudioKind::PerilousWarningGong {
-            self.pending_perilous_cue.store(true, Ordering::Relaxed);
-        }
-        if let Some(clip) = self.clips.get(&audio_kind_key(ev.kind)) {
+        if let Some(clip) = self.clips.get(&SfxCut::for_event(ev).key()) {
             let pos = pan_to_spatial_emitter(ev.pan);
             let speed = self.next_sfx_pitch_speed(ev.kind, ev.tick);
             commands.spawn((
@@ -1675,22 +1674,6 @@ impl LiveAudioBank {
             Transform::from_translation(pos),
             GlobalTransform::from_translation(pos),
         ));
-    }
-
-    /// Strictly read-only dispatch of newly emitted `SimWorld::sku_fx_ring` foley cues (`<= 6` NPC
-    /// voices/tick, Protagonist uncapped, calibrated stereo pan + distance/floor attenuation).
-    pub fn dispatch_live_sku_fx(
-        &self,
-        commands: &mut Commands,
-        sim: &SimWorld,
-        cursor: &mut crate::sku_anim_sfx::LiveSkuAudioCursor,
-    ) -> usize {
-        let cues = cursor.collect_new_capped(sim);
-        let count = cues.len();
-        for (sfx, tick, pan, gain) in cues {
-            self.spawn_sku_fx_event(commands, sfx, tick, pan, gain);
-        }
-        count
     }
 
     /// Returns deterministic anti-machine-gun pitch/speed multiplier for a cached battle foley clip.
@@ -1846,9 +1829,9 @@ pub fn sync_live_boat_water_lap(
 
 /// Full read-only live audio playback system wiring region-scoped [`ZoneTheme::pick_for_region`],
 /// [`M78BiomeSoundscape`] ambient beds, [`LiveAudioCursor`] read-only SFX dispatch (no `SimWorld`
-/// mutable drain), queued [`M78WildlifeCue`] playback, deterministic SFX pitch jitter, calibrated
+/// mutable drain), deterministic SFX pitch jitter, calibrated
 /// stereo spatial panning, and smooth BGM ducking during active dialogue or perilous cues.
-#[allow(dead_code, clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)]
 pub fn sync_live_audio_readonly(
     mut commands: Commands,
     sim_res: Res<crate::SimRes>,
@@ -1858,8 +1841,6 @@ pub fn sync_live_audio_readonly(
     time: Option<Res<Time>>,
     mut bank: ResMut<LiveAudioBank>,
     mut cursor: ResMut<LiveAudioCursor>,
-    mut sku_cursor: Option<ResMut<crate::sku_anim_sfx::LiveSkuAudioCursor>>,
-    mut wildlife_queue: Option<ResMut<LiveWildlifeCueQueue>>,
     mut sources: ResMut<Assets<AudioSource>>,
     mut bgm_q: Query<(
         Entity,
@@ -1879,8 +1860,7 @@ pub fn sync_live_audio_readonly(
         .iter()
         .any(|ev| ev.kind == SimAudioKind::PerilousWarningGong);
     let dialogue_open = story_overlay.as_deref().is_some_and(|s| s.open);
-    let perilous_active =
-        is_perilous_cue_active(sim) || perilous_event || bank.take_pending_perilous_cue();
+    let perilous_active = is_perilous_cue_active(sim) || perilous_event;
     let raw_dt = time.as_deref().map_or(1.0 / 60.0, Time::delta_secs);
     let dt = if raw_dt > 0.0 { raw_dt } else { 1.0 / 60.0 };
     let duck_gain = bank.bgm_ducking.step(dt, dialogue_open, perilous_active);
@@ -1912,6 +1892,9 @@ pub fn sync_live_audio_readonly(
         ));
     } else {
         for (_, mut player, mut settings, sink) in &mut bgm_q {
+            if player.current_duck_gain == duck_gain {
+                continue;
+            }
             player.current_duck_gain = duck_gain;
             let eff_gain = player.effective_gain();
             settings.volume = Volume::Linear(eff_gain);
@@ -1921,17 +1904,41 @@ pub fn sync_live_audio_readonly(
         }
     }
 
-    for ev in events {
-        bank.spawn_event(&mut commands, ev);
+    for (&ev, scale) in balance::blend(&events, |ev| balance::effect(ev.tick, ev)) {
+        bank.spawn_event(
+            &mut commands,
+            SimAudioEvent {
+                gain: ev.gain * scale,
+                ..ev
+            },
+        );
     }
+}
 
-    if let Some(ref mut sc) = sku_cursor {
-        bank.dispatch_live_sku_fx(&mut commands, sim, sc);
+/// Market foley uses the final camera just like battle cues and footsteps.
+/// A movie can have several ticks of distance samples waiting for one view.
+pub(crate) fn sync_market_foley(
+    mut commands: Commands,
+    sim: Res<crate::SimRes>,
+    mut cursor: ResMut<crate::sku_anim_sfx::LiveSkuAudioCursor>,
+    view: Option<Res<crate::framing::PlayView>>,
+    bank: Option<Res<LiveAudioBank>>,
+    cap: Option<ResMut<crate::capture::OffscreenCapture>>,
+) {
+    let right = crate::acoustics_3d::listener_right(view.as_deref().map(|v| v.rotation)).xz();
+    if let Some(mut cap) = cap {
+        cap.audio.project_market(right);
     }
-
-    if let Some(ref mut wq) = wildlife_queue {
-        for cue in wq.pending.drain(..) {
-            bank.spawn_wildlife_cue(&mut commands, cue);
+    if let Some(bank) = bank {
+        let cues = cursor.collect_new_capped(&sim.0);
+        for (cue, scale) in balance::blend(&cues, |c| ((c.tick, c.sfx as u8), c.gain, false)) {
+            bank.spawn_sku_fx_event(
+                &mut commands,
+                cue.sfx,
+                cue.tick,
+                cue.pan(right),
+                cue.gain * scale,
+            );
         }
     }
 }
@@ -1939,41 +1946,105 @@ pub fn sync_live_audio_readonly(
 pub const SAMPLE_RATE: u32 = 48_000;
 const SAMPLES_PER_SIM_TICK: usize = (SAMPLE_RATE / 60) as usize; // 800 exact samples/tick
 
-pub struct ShowcaseAudioRecorder {
+/// Only event inputs go in the replay file. The scene, clocks and
+/// continuous beds stay with the recorder.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RecordedEffects {
     events: Vec<(u64, SimAudioEvent)>,
     sku_events: Vec<(u64, jianghu_core::sku_fx::SkuSfxClass, f32, f32)>,
-    last_sku_seq: u64,
     combat_acoustic_events: Vec<(u64, jianghu_sim::sim::SimAcousticCombatEvent)>,
     locomotion_steps: Vec<RecordedLocomotionStep>,
     battle_foley: Vec<RecordedBattleFoley>,
+    wildlife_cues: Vec<(u64, M78WildlifeCue)>,
+}
+
+pub struct ShowcaseAudioRecorder {
+    cues: RecordedEffects,
+    market: crate::sku_anim_sfx::LiveSkuAudioCursor,
+    waiting_for_view: Vec<crate::sku_anim_sfx::MarketCue>,
     themes: Vec<(u64, ZoneTheme)>,
     soundscapes: Vec<(u64, M78BiomeSoundscape)>,
-    wildlife_cues: Vec<(u64, M78WildlifeCue)>,
     acoustics: Vec<(u64, bool, bool, f32)>,
     /// Records stereo Jiangnan rain patter + Qinghe Rainbow Bridge canal-water ambience spans
     /// `(rel_tick, rain_gain, canal_gain)` strictly read-only for 3-Act offscreen WAV export.
     rain_canal: Vec<(u64, f32, f32)>,
     pub festival_bed_gain: f32,
-    base_tick: Option<u64>,
+    clock: Option<CueClock>,
     max_rel_tick: u64,
+}
+
+/// Stamp every sound against the output frame, including accelerated travel.
+/// The first step is visible on this frame. The next frame always starts a
+/// new span, even if the director cut the preceding move short.
+#[derive(Clone, Copy)]
+enum CueClock {
+    Ticks(u64),
+    Picture {
+        first: u64,
+        frame: u32,
+        fps: u32,
+        steps: u32,
+    },
+}
+
+impl CueClock {
+    fn at(self, tick: u64) -> u64 {
+        match self {
+            Self::Ticks(origin) => tick.saturating_sub(origin),
+            Self::Picture {
+                first,
+                frame,
+                fps,
+                steps,
+            } => {
+                let n = u64::from(steps);
+                let offset = tick.saturating_sub(first).min(n - 1);
+                (u64::from(frame) * n + offset) * 60 / (u64::from(fps) * n)
+            }
+        }
+    }
+}
+
+impl ShowcaseAudioRecorder {
+    pub(crate) fn begin_frame(&mut self, frame: u32, fps: u32, start_tick: u64, steps: u32) {
+        self.clock = Some(CueClock::Picture {
+            first: start_tick.saturating_add(1),
+            frame,
+            fps: fps.max(1),
+            steps: steps.max(1),
+        });
+    }
+
+    fn clock(&mut self, now: u64) -> CueClock {
+        // Direct WAV studies can also supply ticks without any picture.
+        let clock = *self
+            .clock
+            .get_or_insert(CueClock::Ticks(now.saturating_sub(2)));
+        self.max_rel_tick = self.max_rel_tick.max(clock.at(now));
+        clock
+    }
 }
 
 impl ShowcaseAudioRecorder {
     pub fn new() -> Self {
         Self {
-            events: Vec::with_capacity(512),
-            sku_events: Vec::with_capacity(256),
-            last_sku_seq: 0,
-            combat_acoustic_events: Vec::with_capacity(256),
-            locomotion_steps: Vec::with_capacity(512),
-            battle_foley: Vec::with_capacity(512),
+            cues: RecordedEffects {
+                events: Vec::with_capacity(512),
+                sku_events: Vec::with_capacity(256),
+                combat_acoustic_events: Vec::with_capacity(256),
+                locomotion_steps: Vec::with_capacity(512),
+                battle_foley: Vec::with_capacity(512),
+                wildlife_cues: Vec::with_capacity(128),
+            },
+            market: default(),
+            waiting_for_view: Vec::new(),
             themes: Vec::with_capacity(64),
             soundscapes: Vec::with_capacity(64),
-            wildlife_cues: Vec::with_capacity(128),
             acoustics: Vec::with_capacity(64),
             rain_canal: Vec::with_capacity(32),
             festival_bed_gain: 0.0,
-            base_tick: None,
+            clock: None,
             max_rel_tick: 0,
         }
     }
@@ -1992,15 +2063,14 @@ impl ShowcaseAudioRecorder {
         if !gain.is_finite() || gain < 0.012 {
             return;
         }
-        let base = *self.base_tick.get_or_insert(current_tick.saturating_sub(2));
+        let clock = self.clock(current_tick);
         let step_tick = if event.tick > 0 {
             event.tick
         } else {
             current_tick
         };
-        let rel = step_tick.saturating_sub(base);
-        self.max_rel_tick = self.max_rel_tick.max(rel);
-        self.locomotion_steps.push(RecordedLocomotionStep {
+        let rel = clock.at(step_tick);
+        self.cues.locomotion_steps.push(RecordedLocomotionStep {
             rel_tick: rel,
             event,
             pan: if pan.is_finite() {
@@ -2018,7 +2088,7 @@ impl ShowcaseAudioRecorder {
     #[inline]
     #[must_use]
     pub fn locomotion_step_count(&self) -> usize {
-        self.locomotion_steps.len()
+        self.cues.locomotion_steps.len()
     }
 
     /// Records a spatialized Wave-16 (`W16-6`) weapon-family / evade / parry / hitstop battle
@@ -2038,15 +2108,14 @@ impl ShowcaseAudioRecorder {
         if !gain.is_finite() || gain < 0.015 {
             return;
         }
-        let base = *self.base_tick.get_or_insert(current_tick.saturating_sub(2));
+        let clock = self.clock(current_tick);
         let eff_tick = if event_tick > 0 {
             event_tick
         } else {
             current_tick
         };
-        let rel = eff_tick.saturating_sub(base);
-        self.max_rel_tick = self.max_rel_tick.max(rel);
-        self.battle_foley.push(RecordedBattleFoley {
+        let rel = clock.at(eff_tick);
+        self.cues.battle_foley.push(RecordedBattleFoley {
             rel_tick: rel,
             clip,
             pan: if pan.is_finite() {
@@ -2069,75 +2138,46 @@ impl ShowcaseAudioRecorder {
     #[inline]
     #[must_use]
     pub fn battle_foley_count(&self) -> usize {
-        self.battle_foley.len()
+        self.cues.battle_foley.len()
     }
 
-    /// Records newly emitted per-SKU interaction foley from `SimWorld::sku_fx_ring` strictly
-    /// read-only for the 48 kHz stereo offscreen MP4 mix (Protagonist uncapped, `<= 6` NPC/tick).
+    /// Sample the listener's position at *every* substep. He can turn,
+    /// change floors, or leave the market before the next frame.
     pub fn record_sku_fx(&mut self, current_tick: u64, sim: &SimWorld) {
-        let base = *self.base_tick.get_or_insert(current_tick.saturating_sub(2));
-        let rel_now = current_tick.saturating_sub(base);
-        self.max_rel_tick = self.max_rel_tick.max(rel_now);
-        let latest = sim.sku_fx_ring.latest_seq();
-        if latest < self.last_sku_seq {
-            self.last_sku_seq = 0;
-        }
-        let mut npc_batch: Vec<(u64, jianghu_core::sku_fx::SkuSfxClass, f32, f32)> = Vec::new();
-        for ev in sim.sku_fx_ring.events_since(self.last_sku_seq) {
-            self.last_sku_seq = self.last_sku_seq.max(ev.seq);
-            let Some((pan, gain)) = crate::sku_anim_sfx::compute_sku_sfx_spatial(
-                ev,
-                sim.active_region,
-                sim.player.x_mm,
-                sim.player.z_mm,
-                sim.player.floor_level,
-            ) else {
-                continue;
-            };
-            let rel = u64::from(ev.tick).saturating_sub(base);
-            if ev.actor_kind.is_protagonist() {
-                self.sku_events.push((rel, ev.profile.sfx, pan, gain));
-            } else {
-                npc_batch.push((rel, ev.profile.sfx, pan, gain));
-            }
-        }
-        self.last_sku_seq = self.last_sku_seq.max(latest);
-        npc_batch.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.3.total_cmp(&a.3)));
-        let mut cur_rel = u64::MAX;
-        let mut per_tick = 0usize;
-        for entry in npc_batch {
-            if entry.0 != cur_rel {
-                cur_rel = entry.0;
-                per_tick = 0;
-            }
-            if per_tick < crate::sku_anim_sfx::MAX_NPC_SKU_SFX_PER_TICK {
-                self.sku_events.push(entry);
-                per_tick += 1;
-            }
+        let clock = self.clock(current_tick);
+        for mut cue in self.market.collect_new_capped(sim) {
+            cue.tick = clock.at(cue.tick);
+            self.waiting_for_view.push(cue);
         }
     }
 
-    /// Records Track 2 (`LWR-01`) Layer-A 3D OBVHS combat acoustic events strictly read-only
-    /// for Woodworth ITD/ILD + 6-room BFS + 4-ch Hadamard FDN mixing during offscreen WAV export.
-    pub fn record_combat_acoustics(&mut self, current_tick: u64, sim: &SimWorld) {
-        let evs = sim.acoustic_combat_events();
-        if evs.is_empty() {
-            return;
+    fn project_market(&mut self, right: Vec2) {
+        self.cues.sku_events.extend(
+            self.waiting_for_view
+                .drain(..)
+                .map(|cue| (cue.tick, cue.sfx, cue.pan(right), cue.gain)),
+        );
+    }
+
+    fn check_market(&self) -> Result<(), String> {
+        if self.waiting_for_view.is_empty() {
+            Ok(())
+        } else {
+            Err(String::from("Market foley is still waiting for the camera"))
         }
-        let base = *self.base_tick.get_or_insert(current_tick.saturating_sub(2));
-        let rel_now = current_tick.saturating_sub(base);
-        self.max_rel_tick = self.max_rel_tick.max(rel_now);
-        for &ev in evs {
-            let rel = ev.tick.saturating_sub(base);
-            self.combat_acoustic_events.push((rel, ev));
-        }
+    }
+
+    /// The view has resolved the pan. Keep every contact on its own tick,
+    /// including sustained blade friction and quiet voices below the live cap.
+    pub(crate) fn record_contact(&mut self, ev: jianghu_sim::sim::SimAcousticCombatEvent) {
+        let rel = self.clock(ev.tick).at(ev.tick);
+        self.cues.combat_acoustic_events.push((rel, ev));
     }
 
     /// Records indoor/subterranean acoustic occlusion and West Lake boat-hull water-lap state (`T5`).
     pub fn record_acoustics(&mut self, current_tick: u64, sim: &SimWorld) {
-        let base = *self.base_tick.get_or_insert(current_tick.saturating_sub(2));
-        let rel = current_tick.saturating_sub(base);
-        self.max_rel_tick = self.max_rel_tick.max(rel);
+        let clock = self.clock(current_tick);
+        let rel = clock.at(current_tick);
         let indoors = sim.player.is_indoors;
         let sub = crate::tomb_render::is_subterranean_active(sim);
         let boat_gain = boat_water_lap_gain(sim);
@@ -2188,16 +2228,16 @@ impl ShowcaseAudioRecorder {
     }
 
     pub fn record_theme(&mut self, current_tick: u64, theme: ZoneTheme) {
-        let base = *self.base_tick.get_or_insert(current_tick.saturating_sub(2));
-        let rel = current_tick.saturating_sub(base);
+        let clock = self.clock(current_tick);
+        let rel = clock.at(current_tick);
         if self.themes.last().map(|&(_, t)| t) != Some(theme) {
             self.themes.push((rel, theme));
         }
     }
 
     pub fn record_soundscape(&mut self, current_tick: u64, scape: M78BiomeSoundscape) {
-        let base = *self.base_tick.get_or_insert(current_tick.saturating_sub(2));
-        let rel = current_tick.saturating_sub(base);
+        let clock = self.clock(current_tick);
+        let rel = clock.at(current_tick);
         if self.soundscapes.last().map(|&(_, s)| s) != Some(scape) {
             self.soundscapes.push((rel, scape));
         }
@@ -2208,25 +2248,23 @@ impl ShowcaseAudioRecorder {
         current_tick: u64,
         cues: impl IntoIterator<Item = M78WildlifeCue>,
     ) {
-        let base = *self.base_tick.get_or_insert(current_tick.saturating_sub(2));
-        let rel = current_tick.saturating_sub(base);
-        self.max_rel_tick = self.max_rel_tick.max(rel);
+        let clock = self.clock(current_tick);
+        let rel = clock.at(current_tick);
         for cue in cues {
-            self.wildlife_cues.push((rel, cue));
+            self.cues.wildlife_cues.push((rel, cue));
         }
     }
 
     pub fn record(&mut self, current_tick: u64, drained: impl IntoIterator<Item = SimAudioEvent>) {
-        let base = *self.base_tick.get_or_insert(current_tick.saturating_sub(2));
-        let rel_now = current_tick.saturating_sub(base);
-        self.max_rel_tick = self.max_rel_tick.max(rel_now);
+        let clock = self.clock(current_tick);
         for ev in drained {
-            let rel = ev.tick.saturating_sub(base);
-            self.events.push((rel, ev));
+            let rel = clock.at(ev.tick);
+            self.cues.events.push((rel, ev));
         }
     }
 
     pub fn write_wav(&self, path: &Path, total_duration_secs: f32) -> Result<usize, String> {
+        self.check_market()?;
         let total_frames = ((total_duration_secs * SAMPLE_RATE as f32).round() as usize)
             .max((self.max_rel_tick as usize + 12) * SAMPLES_PER_SIM_TICK);
         let mut buf_l = vec![0.0f32; total_frames];
@@ -2327,19 +2365,34 @@ impl ShowcaseAudioRecorder {
             }
         }
 
+        let wav = self.cues.finish_mix(buf_l, buf_r);
+        let file = File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let mut w = BufWriter::new(file);
+        w.write_all(&wav).map_err(|e| e.to_string())?;
+        w.flush().map_err(|e| e.to_string())?;
+        Ok(self.cues.len())
+    }
+}
+
+impl RecordedEffects {
+    // The studio reel feeds silence into the same buses as the scored game capture.
+    fn finish_mix(&self, mut buf_l: Vec<f32>, mut buf_r: Vec<f32>) -> Vec<u8> {
+        let total_frames = buf_l.len().min(buf_r.len());
         // 2. Mix every deterministic spatial combat/destruction SFX cue
         let mut sfx_seed = 0x517c_c1b7_2722_0a95u64;
-        for &(rel_tick, ev) in &self.events {
+        for (&(rel_tick, ev), scale) in
+            balance::blend(&self.events, |(tick, ev)| balance::effect(*tick, ev))
+        {
             let start = rel_tick as usize * SAMPLES_PER_SIM_TICK;
             if start >= total_frames {
                 continue;
             }
-            let (gl, gr) = pan_gains(ev.pan, ev.gain);
+            let (gl, gr) = pan_gains(ev.pan, ev.gain * scale);
             mix_sfx_event(
                 &mut buf_l,
                 &mut buf_r,
                 start,
-                ev.kind,
+                SfxCut::for_event(ev),
                 gl,
                 gr,
                 &mut sfx_seed,
@@ -2356,12 +2409,16 @@ impl ShowcaseAudioRecorder {
         }
 
         // 2c. M118 Wave-10 16-Class Northern Song Per-SKU Foley Cues (48 kHz stereo spatial mix)
-        for &(rel_tick, sfx, pan, gain) in &self.sku_events {
+        for (&(rel_tick, sfx, pan, gain), scale) in
+            balance::blend(&self.sku_events, |&(t, sfx, _, gain)| {
+                ((t, sfx as u8), gain, false)
+            })
+        {
             let start = rel_tick as usize * SAMPLES_PER_SIM_TICK;
             if start >= total_frames {
                 continue;
             }
-            let (gl, gr) = pan_gains(pan, gain);
+            let (gl, gr) = pan_gains(pan, gain * scale);
             crate::sku_anim_sfx::mix_sku_sfx_event(
                 &mut buf_l,
                 &mut buf_r,
@@ -2405,31 +2462,20 @@ impl ShowcaseAudioRecorder {
         // 3. M18/M62 Studio Stereo Velvet-Noise Reverb + Wave-18 `-2.2 dBFS` Soft-Knee Master
         //    Limiter + Program Crest Headroom Guard + LWR-09 2-Pass `-9.0 dBFS` 0-Clip Gate
         apply_stereo_shimmer(&mut buf_l, &mut buf_r);
-        let _limiter_peak = apply_soft_knee_master_limiter(&mut buf_l, &mut buf_r);
         let _crest_peak = apply_program_crest_headroom_guard(&mut buf_l, &mut buf_r);
         let _broadcast_stats =
             jianghu_capture::normalize_broadcast_2pass_neg9_dbfs(&mut buf_l, &mut buf_r);
-        let wav = encode_wav_bytes(&buf_l, &buf_r);
-        let file = File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let mut w = BufWriter::new(file);
-        w.write_all(&wav).map_err(|e| e.to_string())?;
-        w.flush().map_err(|e| e.to_string())?;
-        Ok(self.events.len()
-            + self.wildlife_cues.len()
-            + self.sku_events.len()
-            + self.combat_acoustic_events.len()
-            + self.locomotion_steps.len()
-            + self.battle_foley.len())
+        encode_wav_bytes(&buf_l, &buf_r)
     }
 }
 
 /// M62 Studio Stereo Velvet-Noise Concert-Hall Reverb + Analog `tanh` Mastering Limiter
 /// (adapted from `survival-lab-audit` Report 49 §4: multi-tap damped hall tail with 3.8 kHz air
 /// roll-off, cross-channel stereo diffusion, and zero-NaN soft saturation before `-14 LUFS` mux).
-fn apply_stereo_shimmer(l: &mut [f32], r: &mut [f32]) {
+fn apply_stereo_shimmer(l: &mut [f32], r: &mut [f32]) -> f32 {
     let n = l.len().min(r.len());
     if n < 256 {
-        return;
+        return apply_soft_knee_master_limiter(l, r);
     }
     // 12 sparse prime-spaced stereo velvet-noise early & late hall reflections (29 ms .. 712 ms)
     const TAPS_MS: [(f32, f32, f32); 12] = [
@@ -2490,7 +2536,7 @@ fn apply_stereo_shimmer(l: &mut [f32], r: &mut [f32]) {
         l[i] = out_l;
         r[i] = out_r;
     }
-    let _ = apply_soft_knee_master_limiter(&mut l[..n], &mut r[..n]);
+    apply_soft_knee_master_limiter(&mut l[..n], &mut r[..n])
 }
 
 /// Wave-16 (`W16-6`, `#905 L5`) + Wave-18 (`W18-P2B`, `#1080 P1-5`): Stereo-linked soft-knee
@@ -2779,14 +2825,10 @@ pub(crate) fn encode_wav_bytes_at_rate(buf_l: &[f32], buf_r: &[f32], sample_rate
     out
 }
 
-// Small contact sounds for the rendered counter and the live audio bank.
-// The sliding foot ring excites a low wood resonance and higher modes
-// of the saucer. Pastry flakes break in an uneven, fast-decaying train.
-// Closed-form excitations use no randomness or per-sample allocations.
-fn counter_foley(left: &mut [f32], right: &mut [f32], start: usize, slide: bool, l: f32, r: f32) {
-    use std::f32::consts::TAU;
+// Dry pastry flakes breaking in an uneven, fast-decaying train.
+fn pastry_flakes(left: &mut [f32], right: &mut [f32], start: usize, l: f32, r: f32) {
     let sr = SAMPLE_RATE as f32;
-    let duration = if slide { 0.91 } else { 0.34 };
+    let duration = 0.34;
     let stop = start
         .saturating_add((duration * sr) as usize)
         .min(left.len())
@@ -2802,30 +2844,16 @@ fn counter_foley(left: &mut [f32], right: &mut [f32], start: usize, slide: bool,
             let energy = (1. - (-1800. * a).exp()) * (-decay * a).exp();
             energy * (phase.sin() + 0.47 * (phase * 1.76).sin() + 0.31 * (phase * 2.93).sin())
         };
-        let q = if slide {
-            let speed = (t * (60. / 50.)).clamp(0., 1.);
-            let envelope = 4. * speed * (1. - speed);
-            let path = speed * speed * (3. - 2. * speed);
-            let fine = TAU * (121. * t + 32. * path);
-            let resonant = (fine + (fine * 2.33).sin() * 1.6 + (fine * 4.19).sin() * 0.41).sin();
-            let rub = (fine * 3.77 + (fine * 7.11).sin() * 2.2 + (fine * 5.93).cos() * 1.2).sin();
-            0.069 * envelope * (resonant * 0.78 + rub * 0.55)
-                + 0.156 * pulse(0., 1273., 37.)
-                + 0.10 * pulse(0.009, 352., 27.)
-                + 0.073 * pulse(0.674, 1425., 54.)
-                + 0.122 * pulse(0.804, 1102., 58.)
-        } else {
-            0.152 * pulse(0., 1086., 119.)
-                + 0.23 * pulse(0.006, 2828., 184.)
-                + 0.154 * pulse(0.013, 711., 62.)
-                + 0.188 * pulse(0.029, 3861., 243.)
-                + 0.11 * pulse(0.042, 1984., 108.)
-                + 0.122 * pulse(0.067, 1622., 83.)
-                + 0.089 * pulse(0.083, 851., 79.)
-                + 0.071 * pulse(0.104, 2352., 163.)
-                + 0.052 * pulse(0.154, 1215., 86.)
-                + 0.044 * pulse(0.179, 2112., 128.)
-        };
+        let q = 0.152 * pulse(0., 1086., 119.)
+            + 0.23 * pulse(0.006, 2828., 184.)
+            + 0.154 * pulse(0.013, 711., 62.)
+            + 0.188 * pulse(0.029, 3861., 243.)
+            + 0.11 * pulse(0.042, 1984., 108.)
+            + 0.122 * pulse(0.067, 1622., 83.)
+            + 0.089 * pulse(0.083, 851., 79.)
+            + 0.071 * pulse(0.104, 2352., 163.)
+            + 0.052 * pulse(0.154, 1215., 86.)
+            + 0.044 * pulse(0.179, 2112., 128.);
         left[i] += l * q;
         right[i] += r * q;
     }
@@ -2835,26 +2863,43 @@ fn mix_sfx_event(
     buf_l: &mut [f32],
     buf_r: &mut [f32],
     start: usize,
-    kind: SimAudioKind,
+    cut: SfxCut,
     gl: f32,
     gr: f32,
     sfx_seed: &mut u64,
 ) {
+    use foley::*;
+    let SfxCut { kind, take } = cut;
+    let mut play = |sound: Voice| {
+        // Keep the same release time for a cached live clip and a cue in
+        // the middle of a long capture. Variant order is checked against
+        // the live bank, so this is a single lookup even for a crowd.
+        let len = (cut.duration() * SAMPLE_RATE as f32) as usize;
+        let sound = sound.pitched(1.0 + fast_noise(sfx_seed) * 0.046);
+        sound.mix(buf_l, buf_r, start, len, gl, gr);
+    };
     match kind {
-        SimAudioKind::PorcelainSlide | SimAudioKind::PastryBite => {
-            counter_foley(
+        SimAudioKind::PorcelainSlide => {
+            // Keep both contacts fixed to the dish's 50-tick slide.
+            voice([
+                POT.play(0.38, 0.97, 0),
+                GRIT.play(0.12, 0.33, 70),
+                CUP.play(0.30, 0.95, 775),
+            ])
+            .mix(
                 buf_l,
                 buf_r,
                 start,
-                kind == SimAudioKind::PorcelainSlide,
+                910 * SAMPLE_RATE as usize / 1000,
                 gl,
                 gr,
             );
         }
-        SimAudioKind::PageFlip => {
-            mix_noise_burst(buf_l, buf_r, start, 0.075, 0.28, 0.22, gl, gr, sfx_seed);
-            mix_sweep(buf_l, buf_r, start, 620.0, 1_120.0, 0.065, 0.14, gl, gr);
-        }
+        SimAudioKind::PastryBite => pastry_flakes(buf_l, buf_r, start, gl, gr),
+        SimAudioKind::PageFlip => play(voice([
+            SILK.play(0.30, 1.52, 0),
+            SLEEVE.play(0.20, 1.68, 0),
+        ])),
         SimAudioKind::ChargeStage(st) => {
             let f0 = if st >= 2 { 880.0 } else { 587.33 };
             mix_bell(buf_l, buf_r, start, f0, 0.42, 0.22, gl, gr);
@@ -2862,46 +2907,25 @@ fn mix_sfx_event(
                 mix_bell(buf_l, buf_r, start, f0 * 1.5, 0.48, 0.16, gl, gr);
             }
         }
-        SimAudioKind::Dash => {
-            mix_noise_burst(buf_l, buf_r, start, 0.16, 0.34, 0.16, gl, gr, sfx_seed);
-            mix_sweep(buf_l, buf_r, start, 480.0, 170.0, 0.15, 0.16, gl, gr);
-        }
-        SimAudioKind::BladeArc => {
-            mix_noise_burst(buf_l, buf_r, start, 0.24, 0.52, 0.34, gl, gr, sfx_seed);
-            mix_sweep(buf_l, buf_r, start, 1_320.0, 260.0, 0.20, 0.28, gl, gr);
-            mix_bell(buf_l, buf_r, start, 1_760.0, 0.22, 0.14, gl, gr);
-        }
-        SimAudioKind::Whirlwind => {
-            mix_noise_burst(buf_l, buf_r, start, 0.42, 0.56, 0.26, gl, gr, sfx_seed);
-            mix_sweep(buf_l, buf_r, start, 340.0, 760.0, 0.20, 0.26, gl, gr);
-            mix_sweep(
-                buf_l,
-                buf_r,
-                start + 6_400,
-                760.0,
-                210.0,
-                0.24,
-                0.26,
-                gl,
-                gr,
-            );
-        }
-        SimAudioKind::KnifeFan => {
-            for k in 0..4 {
-                let off = start + k * 1_650;
-                mix_sweep(
-                    buf_l,
-                    buf_r,
-                    off,
-                    2_400.0 + k as f32 * 180.0,
-                    920.0,
-                    0.08,
-                    0.18,
-                    gl,
-                    gr,
-                );
-            }
-        }
+        SimAudioKind::Dash => play(voice([
+            SLEEVE.play(0.54, 1.18, 0),
+            PASS.play(0.29, 1.44, 0),
+        ])),
+        SimAudioKind::BladeArc => play(voice([
+            ZIP.play(0.325, 1.18, 0),
+            PASS.play(0.115, 1.39, 6),
+            SLEEVE.play(0.23, 1.14, 26),
+        ])),
+        SimAudioKind::Whirlwind => play(voice([
+            WEIGHT.play(0.53, 1.01, 0),
+            ZIP.play(0.42, 0.94, 2),
+            CUT.play(0.51, 1.12, 141),
+        ])),
+        SimAudioKind::KnifeFan => play(voice([
+            PAIR.play(0.47, 1.18, 0),
+            FLICK.play(0.52, 1.24, 26),
+            FLICK.play(0.34, 1.44, 88),
+        ])),
         SimAudioKind::FireMeteor => {
             mix_sweep(buf_l, buf_r, start, 145.0, 36.0, 0.48, 0.62, gl, gr);
             mix_noise_burst(buf_l, buf_r, start, 0.54, 0.68, 0.11, gl, gr, sfx_seed);
@@ -2913,50 +2937,80 @@ fn mix_sfx_event(
             }
         }
         SimAudioKind::ThunderStrike => {
-            mix_noise_burst(buf_l, buf_r, start, 0.68, 0.78, 0.22, gl, gr, sfx_seed);
-            mix_sweep(buf_l, buf_r, start, 190.0, 28.0, 0.58, 0.72, gl, gr);
-            mix_sweep(buf_l, buf_r, start, 3_200.0, 420.0, 0.11, 0.32, gl, gr);
+            play(voice([
+                SLATS.play(0.58, 0.92, 0),
+                KICK.play(0.74, 0.59, 3),
+                WEIGHT.play(0.39, 0.83, 12),
+            ]));
+            mix_noise_burst(buf_l, buf_r, start, 0.62, 0.33, 0.12, gl, gr, sfx_seed);
+            mix_sweep(buf_l, buf_r, start, 94.0, 28.0, 0.58, 0.38, gl, gr);
         }
-        SimAudioKind::MeridianDash => {
-            mix_sweep(buf_l, buf_r, start, 1_640.0, 320.0, 0.22, 0.34, gl, gr);
-            mix_bell(buf_l, buf_r, start + 2_200, 1_174.6, 0.38, 0.24, gl, gr);
-        }
-        SimAudioKind::SnareNet => {
-            mix_noise_burst(buf_l, buf_r, start, 0.20, 0.40, 0.28, gl, gr, sfx_seed);
-            mix_sweep(buf_l, buf_r, start, 520.0, 240.0, 0.18, 0.20, gl, gr);
-        }
+        SimAudioKind::MeridianDash => play(voice([
+            ZIP.play(0.48, 1.14, 0),
+            PASS.play(0.33, 1.4, 0),
+            SILK.play(0.46, 0.88, 82),
+        ])),
+        SimAudioKind::SnareNet => play(voice([
+            SNAP.play(0.68, 0.81, 0),
+            SLEEVE.play(0.51, 0.98, 0),
+            SILK.play(0.42, 1.16, 35),
+        ])),
         SimAudioKind::QiEmpower => {
             mix_bell(buf_l, buf_r, start, 220.0, 0.92, 0.34, gl, gr);
             mix_bell(buf_l, buf_r, start, 440.0, 0.78, 0.22, gl, gr);
             mix_bell(buf_l, buf_r, start, 659.25, 0.68, 0.16, gl, gr);
         }
-        SimAudioKind::HitImpact => {
-            mix_sweep(buf_l, buf_r, start, 210.0, 62.0, 0.085, 0.32, gl, gr);
-            mix_noise_burst(buf_l, buf_r, start, 0.06, 0.26, 0.36, gl, gr, sfx_seed);
-        }
-        SimAudioKind::Deflect => {
-            mix_bell(buf_l, buf_r, start, 2_093.0, 0.45, 0.34, gl, gr);
-            mix_bell(buf_l, buf_r, start, 2_793.8, 0.38, 0.24, gl, gr);
-        }
-        SimAudioKind::DoorSmash => {
-            mix_sweep(buf_l, buf_r, start, 160.0, 44.0, 0.26, 0.56, gl, gr);
-            mix_noise_burst(buf_l, buf_r, start, 0.28, 0.58, 0.20, gl, gr, sfx_seed);
-        }
-        SimAudioKind::PropBreak(mat) => match mat {
-            PropMaterial::Ceramic => {
-                mix_noise_burst(buf_l, buf_r, start, 0.14, 0.32, 0.62, gl, gr, sfx_seed);
-                mix_bell(buf_l, buf_r, start, 1_820.0, 0.12, 0.15, gl, gr);
-                mix_bell(buf_l, buf_r, start + 900, 2_460.0, 0.10, 0.12, gl, gr);
+        SimAudioKind::HitImpact => play(voice([
+            KNOCK.play(0.345, 0.89, 14),
+            SNAP.play(0.18, 0.68, 0),
+            SLEEVE.play(0.34, 1.09, 9),
+        ])),
+        SimAudioKind::Deflect => play(voice([
+            STEEL_TOUCH.play(0.72, 0.91, 0),
+            TIMBER.play(0.34, 1.21, 0),
+        ])),
+        SimAudioKind::DoorSmash => play(voice([
+            KICK.play(0.72, 0.72, 0),
+            SLATS.play(0.87, 0.91, 8),
+            BOARD.play(0.44, 0.94, 66),
+        ])),
+        SimAudioKind::PropBreak(mat) => play(match mat {
+            PropMaterial::Ceramic => voice(CERAMIC[take]),
+            PropMaterial::Bamboo => voice([SLATS.play(0.65, 1.46, 0), SNAP.play(0.43, 0.94, 4)]),
+            PropMaterial::TimberCrate => {
+                voice([TIMBER.play(0.55, 0.92, 0), SLATS.play(0.67, 1.16, 8)])
             }
-            PropMaterial::Bamboo => {
-                mix_sweep(buf_l, buf_r, start, 680.0, 310.0, 0.09, 0.28, gl, gr);
-                mix_noise_burst(buf_l, buf_r, start, 0.07, 0.22, 0.42, gl, gr, sfx_seed);
-            }
-            _ => {
-                mix_noise_burst(buf_l, buf_r, start, 0.16, 0.30, 0.26, gl, gr, sfx_seed);
-                mix_sweep(buf_l, buf_r, start, 260.0, 78.0, 0.12, 0.24, gl, gr);
-            }
-        },
+            PropMaterial::PaperScreen => voice([
+                SILK.play(0.58, 1.08, 0),
+                SNAP.play(0.27, 1.44, 9),
+                SHUTTLE.play(0.31, 1.25, 35),
+            ]),
+            PropMaterial::SilkLantern => voice([
+                SLEEVE.play(0.60, 1.08, 0),
+                SHUTTLE.play(0.31, 1.13, 4),
+                SILK.play(0.32, 0.91, 104),
+            ]),
+            PropMaterial::LacquerWood => voice([
+                SNAP.play(0.48, 0.92, 0),
+                SHUTTLE.play(0.56, 1.09, 4),
+                BOARD.play(0.44, 1.18, 43),
+            ]),
+            PropMaterial::TimberDoor => voice([
+                KICK.play(0.65, 0.69, 0),
+                SLATS.play(0.54, 0.88, 12),
+                BOARD.play(0.47, 0.90, 120),
+            ]),
+            PropMaterial::WeaponRack => voice([
+                SLATS.play(0.62, 1.05, 0),
+                STEEL_TOUCH.play(0.51, 0.87, 58),
+                RINGS.play(0.26, 0.88, 138),
+            ]),
+            PropMaterial::IronBrazier => voice([
+                GUARD.play(0.62, 0.64, 0),
+                KNOCK.play(0.40, 0.85, 6),
+                RINGS.play(0.39, 0.78, 119),
+            ]),
+        }),
         SimAudioKind::UltimateRelease => {
             // M79: Deep ceremonial bronze gong + rising Longquan jade flying-sword harmonic choir
             mix_bell(buf_l, buf_r, start, 110.0, 1.32, 0.56, gl, gr);
@@ -2986,16 +3040,13 @@ fn mix_sfx_event(
             mix_sweep(buf_l, buf_r, start, 520.0, 140.0, 0.26, 0.30, gl, gr);
             mix_noise_burst(buf_l, buf_r, start, 0.18, 0.20, 0.28, gl, gr, sfx_seed);
         }
-        SimAudioKind::DelayCancel => {
-            // Snappy metallic sheath gleam acknowledging MFF `dc` recovery cancel
-            mix_bell(buf_l, buf_r, start, 1_320.0, 0.18, 0.28, gl, gr);
-            mix_sweep(buf_l, buf_r, start, 980.0, 1_760.0, 0.10, 0.18, gl, gr);
-        }
-        SimAudioKind::ForgeChime => {
-            // Warm Northern Song blacksmith anvil chime
-            mix_bell(buf_l, buf_r, start, 880.0, 0.44, 0.36, gl, gr);
-            mix_bell(buf_l, buf_r, start + 600, 1_318.5, 0.36, 0.22, gl, gr);
-        }
+        SimAudioKind::DelayCancel => play(voice([
+            EDGE_DRAG.play(0.45, 1.32, 0),
+            SHOE.play(0.35, 1.24, 65),
+        ])),
+        // Weapon changes share this event with the anvil. Let the guard
+        // settle into place with a single, short ring and a dry latch.
+        SimAudioKind::ForgeChime => play(voice(EQUIP[take])),
         SimAudioKind::KegExplosion => {
             // Heavy Song gunpowder-cask blast: sub-bass shockwave + crackling wood/shrapnel burst
             mix_sweep(buf_l, buf_r, start, 152.0, 32.0, 0.62, 0.68, gl, gr);
@@ -3018,28 +3069,24 @@ fn mix_sfx_event(
             mix_bell(buf_l, buf_r, start + 320, 440.0, 0.82, 0.24, gl, gr);
             mix_bell(buf_l, buf_r, start + 680, 659.25, 0.64, 0.14, gl, gr);
         }
-        SimAudioKind::StairStep => {
-            // Warm hollow lacquered timber staircase footstep thud + creak
-            mix_sweep(buf_l, buf_r, start, 195.0, 82.0, 0.085, 0.34, gl, gr);
-            mix_noise_burst(buf_l, buf_r, start, 0.06, 0.18, 0.16, gl, gr, sfx_seed);
-        }
+        SimAudioKind::StairStep => play(voice([
+            BOARD.play(0.52, 1.16, 0),
+            TIMBER.play(0.24, 1.08, 8),
+        ])),
         SimAudioKind::HerbGather => {
             // Crisp botanical leaf snip + soft breeze rustle + bright jade chime
             mix_noise_burst(buf_l, buf_r, start, 0.16, 0.24, 0.36, gl, gr, sfx_seed);
             mix_bell(buf_l, buf_r, start + 1_100, 1_174.6, 0.22, 0.22, gl, gr);
         }
-        SimAudioKind::CookSizzle => {
-            // Wok searing oil crackle + warm bubbling broth shimmer + cheerful pentatonic fifth
-            mix_noise_burst(buf_l, buf_r, start, 0.44, 0.30, 0.48, gl, gr, sfx_seed);
-            mix_bell(buf_l, buf_r, start + 4_200, 587.3, 0.34, 0.24, gl, gr);
-            mix_bell(buf_l, buf_r, start + 6_400, 880.0, 0.32, 0.20, gl, gr);
-        }
-        SimAudioKind::CoinClink => {
-            // Authentic Northern Song cast-bronze copper cash coins (`铜钱`) clinking on string
-            mix_bell(buf_l, buf_r, start, 2_489.0, 0.16, 0.24, gl, gr);
-            mix_bell(buf_l, buf_r, start + 1_400, 2_960.0, 0.18, 0.22, gl, gr);
-            mix_bell(buf_l, buf_r, start + 2_900, 2_217.0, 0.15, 0.18, gl, gr);
-        }
+        SimAudioKind::CookSizzle => play(voice([
+            STEEL_TOUCH.play(0.097, 0.64, 0),
+            SIZZLE.play(0.47, 0.94, 3),
+            LIFT.play(0.22, 1.31, 117),
+        ])),
+        SimAudioKind::CoinClink => play(voice([
+            COINS.play(0.68, 1.22, 0),
+            CASH.play(0.27, 1.21, 46),
+        ])),
         SimAudioKind::InnRestChime => {
             // Serene Northern Song *guqin* dawn harmonic arpeggio (D4 -> A4 -> D5 -> E5)
             mix_bell(buf_l, buf_r, start, 293.66, 0.96, 0.30, gl, gr);
@@ -3061,40 +3108,16 @@ fn mix_sfx_event(
             mix_bell(buf_l, buf_r, start + 4_600, 987.77, 0.44, 0.24, gl, gr);
             mix_bell(buf_l, buf_r, start + 8_200, 1_174.66, 0.56, 0.22, gl, gr);
         }
-        SimAudioKind::QinggongLeap => {
-            // Crisp bamboo-wind silk sleeve lift + ascending pentatonic jade cloud-step ping
-            mix_noise_burst(buf_l, buf_r, start, 0.26, 0.34, 0.36, gl, gr, sfx_seed);
-            mix_sweep(buf_l, buf_r, start, 310.0, 940.0, 0.24, 0.28, gl, gr);
-            mix_bell(buf_l, buf_r, start + 1_400, 1_318.5, 0.32, 0.18, gl, gr);
-        }
-        SimAudioKind::WindowSmash => {
-            // High-rise carved timber lattice shatter + oiled-paper tear + landing thud
-            mix_noise_burst(buf_l, buf_r, start, 0.28, 0.56, 0.48, gl, gr, sfx_seed);
-            mix_sweep(buf_l, buf_r, start, 180.0, 56.0, 0.22, 0.48, gl, gr);
-            mix_sweep(buf_l, buf_r, start + 700, 580.0, 170.0, 0.18, 0.36, gl, gr);
-            mix_sweep(
-                buf_l,
-                buf_r,
-                start + 2_100,
-                860.0,
-                250.0,
-                0.20,
-                0.30,
-                gl,
-                gr,
-            );
-            mix_noise_burst(
-                buf_l,
-                buf_r,
-                start + 3_400,
-                0.24,
-                0.38,
-                0.62,
-                gl,
-                gr,
-                sfx_seed,
-            );
-        }
+        SimAudioKind::QinggongLeap => play(voice([
+            STONE.play(0.48, 1.22, 0),
+            FLICK.play(0.36, 0.79, 16),
+            SLEEVE.play(0.57, 0.91, 34),
+        ])),
+        SimAudioKind::WindowSmash => play(voice([
+            SLATS.play(0.85, 1.14, 0),
+            SNAP.play(0.65, 0.75, 8),
+            BOARD.play(0.56, 0.76, 126),
+        ])),
         SimAudioKind::DragonRoar => {
             // Iconic `丐帮 · 天下无狗` tectonic earth split + resonant coiling dragon roar + jade-gold gong
             mix_sweep(buf_l, buf_r, start, 118.0, 32.0, 0.96, 0.68, gl, gr);
@@ -3254,10 +3277,7 @@ fn mix_sfx_event(
             mix_bell(buf_l, buf_r, start + 2_200, 783.99, 0.34, 0.20, gl, gr);
         }
         SimAudioKind::CoinSteal => {
-            // Crisp metallic copper-coin clink & pouch rustle
-            mix_bell(buf_l, buf_r, start, 2_240.0, 0.14, 0.26, gl, gr);
-            mix_bell(buf_l, buf_r, start + 1_800, 2_680.0, 0.16, 0.24, gl, gr);
-            mix_noise_burst(buf_l, buf_r, start, 0.14, 0.12, 0.18, gl, gr, sfx_seed);
+            play(voice([SILK.play(0.58, 0.76, 0), CASH.play(0.58, 1.24, 36)]))
         }
         SimAudioKind::GuqinChord => {
             // Plucked 7-string Northern Song *Guqin* pentatonic chord (`宫商角徵羽`)
@@ -3268,49 +3288,34 @@ fn mix_sfx_event(
                 mix_bell(buf_l, buf_r, start + k * 2_400, hz, 0.96, 0.24, gl, gr);
             }
         }
-        SimAudioKind::SubstanceSplash => {
-            mix_noise_burst(buf_l, buf_r, start, 0.36, 0.34, 0.32, gl, gr, sfx_seed);
-            mix_sweep(buf_l, buf_r, start, 520.0, 180.0, 0.28, 0.16, gl, gr);
-        }
+        SimAudioKind::SubstanceSplash => play(voice(SPILLS[take])),
         SimAudioKind::OilIgnite => {
-            mix_sweep(buf_l, buf_r, start, 160.0, 54.0, 0.62, 0.48, gl, gr);
-            mix_noise_burst(buf_l, buf_r, start, 0.68, 0.42, 0.46, gl, gr, sfx_seed);
+            // Let the air rushing in carry the attack. A short pressure
+            // pulse sits below the recorded flame and the spitting oil.
+            // Keep the old number of noise draws for later sounds.
+            let len = (cut.duration() * SAMPLE_RATE as f32) as usize;
+            voice(IGNITION[take]).mix(buf_l, buf_r, start, len, gl, gr);
+            mix_sweep(buf_l, buf_r, start, 121.0, 44.0, 0.34, 0.163, gl, gr);
+            mix_noise_burst(buf_l, buf_r, start, 0.68, 0.208, 0.12, gl, gr, sfx_seed);
         }
         SimAudioKind::IceFreeze => {
             mix_bell(buf_l, buf_r, start, 1_560.0, 0.56, 0.28, gl, gr);
             mix_bell(buf_l, buf_r, start + 1_600, 2_340.0, 0.48, 0.22, gl, gr);
             mix_sweep(buf_l, buf_r, start, 2_800.0, 920.0, 0.42, 0.18, gl, gr);
         }
-        SimAudioKind::WaterShock => {
-            mix_noise_burst(buf_l, buf_r, start, 0.44, 0.38, 0.82, gl, gr, sfx_seed);
-            mix_sweep(buf_l, buf_r, start, 980.0, 180.0, 0.52, 0.34, gl, gr);
-            mix_bell(buf_l, buf_r, start + 900, 1_920.0, 0.34, 0.22, gl, gr);
-        }
+        SimAudioKind::WaterShock => play(voice([
+            KICK.play(0.64, 0.88, 0),
+            SPLASH.play(0.65, 0.9, 0),
+            RINGS.play(0.12, 0.54, 16),
+        ])),
         SimAudioKind::JadeShatter => {
             for (k, &hz) in [1_320.0f32, 1_760.0, 2_640.0, 3_520.0].iter().enumerate() {
                 mix_bell(buf_l, buf_r, start + k * 700, hz, 0.48, 0.24, gl, gr);
             }
         }
-        SimAudioKind::HorseGallop => {
-            // Crisp double hoof-clip cadence on stone/earth
-            mix_sweep(buf_l, buf_r, start, 210.0, 68.0, 0.08, 0.30, gl, gr);
-            mix_sweep(buf_l, buf_r, start + 3_200, 240.0, 74.0, 0.08, 0.26, gl, gr);
-            mix_noise_burst(buf_l, buf_r, start, 0.09, 0.12, 0.25, gl, gr, sfx_seed);
-        }
-        SimAudioKind::HorseNeigh => {
-            mix_sweep(buf_l, buf_r, start, 460.0, 980.0, 0.28, 0.26, gl, gr);
-            mix_sweep(
-                buf_l,
-                buf_r,
-                start + 10_500,
-                920.0,
-                340.0,
-                0.48,
-                0.28,
-                gl,
-                gr,
-            );
-        }
+        SimAudioKind::HorseGallop => play(voice(FORE[take])),
+        SimAudioKind::HorseHind => play(voice(HIND[take])),
+        SimAudioKind::HorseNeigh => play(voice([NEIGH.play(0.52, 1.0, 0)])),
         SimAudioKind::TigerRoar => {
             mix_sweep(buf_l, buf_r, start, 220.0, 62.0, 0.86, 0.52, gl, gr);
             mix_noise_burst(buf_l, buf_r, start, 0.76, 0.36, 0.22, gl, gr, sfx_seed);
@@ -3322,24 +3327,24 @@ fn mix_sfx_event(
             mix_sweep(buf_l, buf_r, start, 1_960.0, 620.0, 0.22, 0.26, gl, gr);
             mix_noise_burst(buf_l, buf_r, start, 0.12, 0.18, 0.20, gl, gr, sfx_seed);
         }
-        SimAudioKind::SeeThroughBoom => {
-            // M80 Black Myth: Wukong resonant `识破` crimson-gold counter boom + crisp steel ring!
-            mix_bell(buf_l, buf_r, start, 2_637.0, 0.32, 0.26, gl, gr);
-            mix_bell(buf_l, buf_r, start + 180, 3_951.0, 0.26, 0.20, gl, gr);
-            mix_sweep(buf_l, buf_r, start, 260.0, 54.0, 0.44, 0.52, gl, gr);
-            mix_noise_burst(buf_l, buf_r, start, 0.22, 0.24, 0.16, gl, gr, sfx_seed);
-        }
-        SimAudioKind::ShadowCloneSnap => {
-            // M80 Black Myth: Wukong `聚形散气` golden mist-snap + wind whoosh!
-            mix_sweep(buf_l, buf_r, start, 1_480.0, 2_960.0, 0.16, 0.24, gl, gr);
-            mix_bell(buf_l, buf_r, start + 420, 1_760.0, 0.36, 0.18, gl, gr);
-            mix_noise_burst(buf_l, buf_r, start, 0.32, 0.22, 0.24, gl, gr, sfx_seed);
-        }
+        SimAudioKind::SeeThroughBoom => play(voice([
+            GUARD.play(0.59, 0.72, 0),
+            KICK.play(0.75, 0.65, 2),
+            WEIGHT.play(0.36, 1.16, 9),
+        ])),
+        SimAudioKind::ShadowCloneSnap => play(voice([
+            SNAP.play(0.65, 1.14, 0),
+            ZIP.play(0.50, 0.94, 0),
+            WEIGHT.play(0.33, 1.16, 42),
+        ])),
         SimAudioKind::DeathblowFinish => {
-            // M80 Sekiro/Wuxia `破防绝杀` visceral execution blade shear + solemn ceremonial gong!
-            mix_sweep(buf_l, buf_r, start, 3_400.0, 420.0, 0.24, 0.36, gl, gr);
-            mix_bell(buf_l, buf_r, start + 900, 130.81, 1.08, 0.56, gl, gr);
-            mix_bell(buf_l, buf_r, start + 1_300, 261.63, 0.88, 0.34, gl, gr);
+            play(voice([
+                SLATS.play(0.62, 0.78, 0),
+                CUT.play(0.48, 0.76, 6),
+                KICK.play(0.61, 0.76, 12),
+            ]));
+            mix_bell(buf_l, buf_r, start + 900, 130.81, 1.08, 0.31, gl, gr);
+            mix_bell(buf_l, buf_r, start + 1_300, 261.63, 0.88, 0.15, gl, gr);
             mix_sweep(buf_l, buf_r, start + 600, 220.0, 46.0, 0.52, 0.48, gl, gr);
             mix_noise_burst(buf_l, buf_r, start, 0.34, 0.28, 0.18, gl, gr, sfx_seed);
         }
@@ -3347,8 +3352,13 @@ fn mix_sfx_event(
 }
 
 #[inline]
+pub(crate) fn skip_noise(state: &mut u64, samples: usize) {
+    *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15_u64.wrapping_mul(samples as u64));
+}
+
+#[inline]
 pub(crate) fn fast_noise(state: &mut u64) -> f32 {
-    *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    skip_noise(state, 1);
     let mut z = *state;
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
@@ -3558,7 +3568,7 @@ pub fn mix_m78_biome_season_bed(
     }
 }
 
-/// M78 Reactive Wildlife Spatial SFX Synthesizer (`鹤唳九皋` crane call & `锦鲤跃波` koi splash).
+/// M78 reactive wildlife calls (`鹤唳九皋` crane call & `锦鲤跃波` koi splash).
 pub fn mix_m78_wildlife_cue(
     l: &mut [f32],
     r: &mut [f32],
@@ -3566,40 +3576,26 @@ pub fn mix_m78_wildlife_cue(
     cue: M78WildlifeCue,
     seed: &mut u64,
 ) {
+    use foley::*;
     let (gl, gr) = pan_gains(cue.pan, cue.gain);
-    match cue.kind {
-        M78AmbientCueKind::CraneCall => {
-            let dur_s = 0.78f32;
-            let len = (dur_s * SAMPLE_RATE as f32) as usize;
-            let mut phase = 0.0f32;
-            for k in 0..len {
-                let idx = start + k;
-                if idx >= l.len() {
-                    break;
-                }
-                let u = k as f32 / len.max(1) as f32;
-                let t = k as f32 / SAMPLE_RATE as f32;
-                let contour = if u < 0.28 {
-                    920.0 + (u / 0.28) * 410.0
-                } else {
-                    1_330.0 - ((u - 0.28) / 0.72) * 460.0
-                };
-                let freq = contour + 28.0 * (t * 26.0 * TAU).sin();
-                phase += freq * TAU / SAMPLE_RATE as f32;
-                let env = (u / 0.08).min(1.0) * (1.0 - u).powf(1.35);
-                let s =
-                    (phase.sin() * 0.62 + (phase * 2.0).sin() * 0.28 + (phase * 3.0).sin() * 0.12)
-                        * env
-                        * 0.24;
-                l[idx] += s * gl;
-                r[idx] += s * gr;
-            }
-        }
-        M78AmbientCueKind::KoiSplash => {
-            mix_sweep(l, r, start, 260.0, 820.0, 0.085, 0.20, gl, gr);
-            mix_noise_burst(l, r, start + 600, 0.19, 0.16, 0.34, gl, gr, seed);
-        }
-    }
+    let (sound, ms) = match cue.kind {
+        M78AmbientCueKind::CraneCall => (
+            voice([HERALD.play(0.14, 0.86, 0), BUGLE.play(0.18, 0.89, 458)]),
+            950,
+        ),
+        M78AmbientCueKind::KoiSplash => (
+            voice([LIFT.play(0.41, 1.32, 0), SPLASH.play(0.24, 1.53, 27)]),
+            420,
+        ),
+    };
+    sound.pitched(1.0 + 0.066 * fast_noise(seed)).mix(
+        l,
+        r,
+        start,
+        ms * SAMPLE_RATE as usize / 1000,
+        gl,
+        gr,
+    );
 }
 
 /// M82 Northern Song Festival Ceremonial Bed (`大宋灯节 · 鼓笛和鸣`):
@@ -3685,28 +3681,6 @@ fn all_locomotion_clip_specs() -> [(FootSurface, StepEventKind, bool); LOCOMOTIO
         (FootSurface::Stone, StepEventKind::PivotScuff, true),
     ]
 }
-
-/// Compact Chamberlin state-variable band-pass filter (`48 kHz`-stable for `freq_hz <= 9_000 Hz`).
-#[derive(Clone, Copy, Default)]
-struct SvfBandpass {
-    lp: f32,
-    bp: f32,
-}
-
-impl SvfBandpass {
-    #[inline]
-    fn tick(&mut self, input: f32, freq_hz: f32, damp: f32) -> f32 {
-        let f = (2.0
-            * (std::f32::consts::PI * freq_hz.clamp(60.0, 9_500.0) / SAMPLE_RATE as f32).sin())
-        .clamp(0.008, 0.85);
-        let q = damp.clamp(0.28, 1.65);
-        let hp = input - self.lp - q * self.bp;
-        self.bp = (self.bp + f * hp).clamp(-4.0, 4.0);
-        self.lp = (self.lp + f * self.bp).clamp(-4.0, 4.0);
-        self.bp
-    }
-}
-
 #[inline]
 fn soft_limit_foley(x: f32) -> f32 {
     if !x.is_finite() {
@@ -3758,7 +3732,7 @@ pub fn mix_locomotion_step_48khz(
     let wet_stone = is_rain_wet && event.surface == FootSurface::Stone;
 
     // Deterministic per-step local RNG so caller's shared seed advances predictably without drift.
-    let mut rng = splitmix64_mix(
+    let rng = splitmix64_mix(
         *seed
             ^ event.tick.wrapping_mul(0x9e37_79b9_7f4a_7c15)
             ^ ((event.surface as u64) << 8)
@@ -3769,262 +3743,20 @@ pub fn mix_locomotion_step_48khz(
 
     // Subtle pitch-center randomization (`±4.5%`) per step so consecutive strides sound alive.
     let pitch_jitter = 0.955 + (((rng >> 40) as f32) / ((1u32 << 24) as f32)) * 0.090;
-    let mut svf_main = SvfBandpass::default();
-    let mut svf_hi = SvfBandpass::default();
-    let mut svf_cloth = SvfBandpass::default();
+    let voice = foley::step(event.surface, event.kind, wet_stone, speed_norm).pitched(pitch_jitter);
     let mut indoor_lp = 0.0_f32;
-    let indoor_alpha = if indoors { 0.42_f32 } else { 1.0_f32 };
-
-    // Minnaert bubble/droplet schedule for Water & rain-slicked Stone.
-    const WATER_DROPS: [(f32, f32, f32, f32); 5] = [
-        (0.014, 0.024, 780.0, 1_120.0),
-        (0.036, 0.022, 1_040.0, 1_460.0),
-        (0.064, 0.026, 1_320.0, 1_780.0),
-        (0.098, 0.024, 920.0, 1_340.0),
-        (0.132, 0.026, 1_510.0, 1_960.0),
-    ];
-    // Granular pebble/loam micro-impulse cluster times for packed Dirt.
-    const DIRT_GRAINS: [(f32, f32, f32); 6] = [
-        (0.004, 0.011, 1.00),
-        (0.016, 0.013, 0.86),
-        (0.031, 0.015, 0.74),
-        (0.052, 0.016, 0.62),
-        (0.078, 0.018, 0.50),
-        (0.108, 0.020, 0.42),
-    ];
+    // Planks absorb the hard high-frequency click of the sole.
+    let surface_alpha = if event.surface == FootSurface::Timber {
+        0.32
+    } else {
+        1.0
+    };
+    let indoor_alpha = surface_alpha * if indoors { 0.42_f32 } else { 1.0_f32 };
+    let weight = speed_mul * kind_weight * stair_boost;
 
     for i in start..end {
         let off = i - start;
-        let t = off as f32 / SAMPLE_RATE as f32;
-        let u = off as f32 / len as f32;
-        let noise = fast_noise(&mut rng);
-
-        // Smooth click-free tail fade on the final 10% of the sample window.
-        let tail_fade = if u > 0.88 {
-            ((1.0 - u) / 0.12).clamp(0.0, 1.0)
-        } else {
-            1.0
-        };
-
-        let surface_sample = match event.surface {
-            FootSurface::Stone => match event.kind {
-                StepEventKind::HeelStrike => {
-                    let atk = (t / 0.0018).min(1.0);
-                    let click_env = atk * (-t * 78.0).exp();
-                    let body_env = atk * (-t * 42.0).exp();
-                    let grit_env = (t / 0.004).min(1.0) * (-t * 34.0).exp();
-                    let click =
-                        svf_main.tick(noise, 2_720.0 * pitch_jitter, 0.58) * click_env * 0.78;
-                    let slab = ((TAU * 335.0 * pitch_jitter * t).sin() * 0.48
-                        + (TAU * 760.0 * pitch_jitter * t).sin() * 0.30
-                        + (TAU * 1_410.0 * pitch_jitter * t).sin() * 0.16)
-                        * body_env
-                        * 0.42;
-                    let grit = svf_hi.tick(noise, 4_100.0 * pitch_jitter, 0.82) * grit_env * 0.24;
-                    click + slab + grit
-                }
-                StepEventKind::ToeOff => {
-                    let atk = (t / 0.003).min(1.0);
-                    let tap_env = atk * (-t * 62.0).exp();
-                    let tap = svf_main.tick(noise, 2_050.0 * pitch_jitter, 0.72) * tap_env * 0.56
-                        + (TAU * 255.0 * pitch_jitter * t).sin() * tap_env * 0.20;
-                    let grit = svf_hi.tick(noise, 3_600.0 * pitch_jitter, 0.90)
-                        * (t / 0.008).min(1.0)
-                        * (-t * 40.0).exp()
-                        * 0.22;
-                    tap + grit
-                }
-                StepEventKind::PivotScuff => {
-                    let env = (t / 0.012).min(1.0) * (1.0 - u).powf(1.45);
-                    let sweep_hz = (1_450.0 + 2_750.0 * u) * pitch_jitter;
-                    let shear = svf_main.tick(noise, sweep_hz, 0.52) * env * 0.72;
-                    let grit_pulse = 0.72 + 0.28 * (TAU * 48.0 * t).sin();
-                    let friction =
-                        (TAU * (460.0 + 180.0 * u) * pitch_jitter * t).sin() * env * 0.14
-                            + svf_hi.tick(noise, 4_650.0 * pitch_jitter, 0.85) * env * 0.22;
-                    (shear + friction) * grit_pulse
-                }
-            },
-            FootSurface::Timber => {
-                // Warm hollow cedar/oak Rainbow Bridge deck / wooden stair resonance + subtle creak.
-                let res_mul = if event.on_stairs { 1.16 } else { 1.0 };
-                match event.kind {
-                    StepEventKind::HeelStrike => {
-                        let atk = (t / 0.0028).min(1.0);
-                        let cavity_env = atk * (-t * 17.5).exp();
-                        let knock_env = atk * (-t * 54.0).exp();
-                        let cavity = ((TAU * 116.0 * pitch_jitter * t).sin() * 0.64
-                            + (TAU * 244.0 * pitch_jitter * t).sin() * 0.36
-                            + (TAU * 490.0 * pitch_jitter * t).sin() * 0.18)
-                            * cavity_env
-                            * 0.58
-                            * res_mul;
-                        let knock =
-                            svf_main.tick(noise, 980.0 * pitch_jitter, 0.62) * knock_env * 0.50;
-                        // Subtle wooden bridge plank creak harmonic (`0.040..0.135 s`).
-                        let creak = if (0.036..=0.142).contains(&t) {
-                            let cu = (t - 0.036) / 0.106;
-                            let cenv = (cu * std::f32::consts::PI).sin().powf(1.4);
-                            let chz = (355.0 + 78.0 * cu) * pitch_jitter;
-                            ((TAU * chz * t).sin() * 0.65 + (TAU * chz * 2.02 * t).sin() * 0.35)
-                                * cenv
-                                * (0.065 + 0.045 * speed_norm)
-                                * res_mul
-                        } else {
-                            0.0
-                        };
-                        cavity + knock + creak
-                    }
-                    StepEventKind::ToeOff => {
-                        let atk = (t / 0.004).min(1.0);
-                        let env = atk * (-t * 28.0).exp();
-                        let body = ((TAU * 142.0 * pitch_jitter * t).sin() * 0.56
-                            + (TAU * 290.0 * pitch_jitter * t).sin() * 0.28)
-                            * env
-                            * 0.42;
-                        let brush = svf_main.tick(noise, 1_180.0 * pitch_jitter, 0.85) * env * 0.30;
-                        body + brush
-                    }
-                    StepEventKind::PivotScuff => {
-                        let env = (t / 0.014).min(1.0) * (1.0 - u).powf(1.35);
-                        let scrape =
-                            svf_main.tick(noise, (860.0 + 1_150.0 * u) * pitch_jitter, 0.65)
-                                * env
-                                * 0.56;
-                        let creak_hz = (318.0 + 104.0 * u) * pitch_jitter;
-                        let creak = ((TAU * creak_hz * t).sin() * 0.6
-                            + (TAU * creak_hz * 1.98 * t).sin() * 0.4)
-                            * env
-                            * 0.20;
-                        let plank_thump = (TAU * 124.0 * pitch_jitter * t).sin()
-                            * (t / 0.006).min(1.0)
-                            * (-t * 22.0).exp()
-                            * 0.28;
-                        scrape + creak + plank_thump
-                    }
-                }
-            }
-            FootSurface::Dirt => {
-                // Soft earth compression thud + multi-grain stochastic packed-dirt/gravel crunch.
-                let grain_count = match event.kind {
-                    StepEventKind::HeelStrike => 4,
-                    StepEventKind::ToeOff => 2,
-                    StepEventKind::PivotScuff => 6,
-                };
-                let mut grain_env = 0.0_f32;
-                for &(gt, gdur, gamp) in DIRT_GRAINS.iter().take(grain_count) {
-                    if t >= gt && t < gt + gdur {
-                        let gu = (t - gt) / gdur;
-                        grain_env += (gu * std::f32::consts::PI).sin() * gamp;
-                    }
-                }
-                let atk = (t / 0.005).min(1.0);
-                let thud_env = atk * (-t * 32.0).exp();
-                let thud_weight = match event.kind {
-                    StepEventKind::HeelStrike => 0.46,
-                    StepEventKind::ToeOff => 0.22,
-                    StepEventKind::PivotScuff => 0.24,
-                };
-                let thud = (TAU * 86.0 * pitch_jitter * t).sin() * thud_env * thud_weight;
-                let base_env = (t / 0.010).min(1.0) * (1.0 - u).powf(1.6);
-                let crunch_mid = svf_main.tick(noise, (1_280.0 + 720.0 * u) * pitch_jitter, 0.56)
-                    * (0.28 * base_env + 0.72 * grain_env)
-                    * 0.62;
-                let crunch_hi = svf_hi.tick(noise, 3_150.0 * pitch_jitter, 0.74)
-                    * (0.22 * base_env + 0.85 * grain_env)
-                    * 0.42;
-                thud + crunch_mid + crunch_hi
-            }
-            FootSurface::Water => {
-                // Liquid cavity plash + sparkling high-band spray + Minnaert water-droplet bubbles.
-                let atk = (t / 0.004).min(1.0);
-                let plash_env = atk * (-t * 24.0).exp();
-                let plash_hz = (165.0 + 185.0 * (t / 0.045).min(1.0)) * pitch_jitter;
-                let plash_weight = match event.kind {
-                    StepEventKind::HeelStrike => 0.34,
-                    StepEventKind::ToeOff => 0.16,
-                    StepEventKind::PivotScuff => 0.22,
-                };
-                let plash = (TAU * plash_hz * t).sin() * plash_env * plash_weight;
-
-                let spray_env = match event.kind {
-                    StepEventKind::PivotScuff => (t / 0.018).min(1.0) * (1.0 - u).powf(1.25),
-                    _ => (t / 0.008).min(1.0) * (-t * 11.5).exp(),
-                };
-                let spray_lo =
-                    svf_main.tick(noise, (2_150.0 + 1_200.0 * (1.0 - u)) * pitch_jitter, 0.72)
-                        * spray_env
-                        * 0.48;
-                let spray_hi = svf_hi.tick(noise, 5_100.0 * pitch_jitter, 0.85) * spray_env * 0.46;
-
-                let drop_count = match event.kind {
-                    StepEventKind::HeelStrike => 4,
-                    StepEventKind::ToeOff => 2,
-                    StepEventKind::PivotScuff => 5,
-                };
-                let mut droplets = 0.0_f32;
-                for &(dt0, ddur, f0, f1) in WATER_DROPS.iter().take(drop_count) {
-                    if t >= dt0 && t < dt0 + ddur {
-                        let du = (t - dt0) / ddur;
-                        let denv = (du / 0.18).min(1.0) * (1.0 - du).powf(1.5);
-                        let dhz = (f0 + (f1 - f0) * du * du) * pitch_jitter;
-                        droplets += (TAU * dhz * (t - dt0)).sin() * denv * 0.16;
-                    }
-                }
-                plash + spray_lo + spray_hi + droplets
-            }
-            FootSurface::Grass => {
-                // Soft meadow turf cushion + smooth airy grass-blade swish (zero harsh click).
-                let atk = (t / 0.020).min(1.0);
-                let swish_env = match event.kind {
-                    StepEventKind::PivotScuff => atk * (1.0 - u).powf(1.25),
-                    _ => atk * (-t * 18.0).exp(),
-                };
-                let turf = (TAU * 72.0 * pitch_jitter * t).sin()
-                    * (t / 0.010).min(1.0)
-                    * (-t * 26.0).exp()
-                    * 0.18;
-                let blade_mid = svf_main.tick(noise, (1_850.0 + 950.0 * u) * pitch_jitter, 0.92)
-                    * swish_env
-                    * 0.46;
-                let blade_air = svf_hi.tick(noise, 3_650.0 * pitch_jitter, 1.05) * swish_env * 0.34;
-                turf + blade_mid + blade_air
-            }
-        };
-
-        // Optional wet puddle slap sheen on rain-slicked bluestone flagstones.
-        let wet_sheen = if wet_stone {
-            let w_env = (t / 0.005).min(1.0) * (-t * 26.0).exp();
-            let sheen_noise = svf_hi.tick(noise, 4_950.0 * pitch_jitter, 0.78) * w_env * 0.34;
-            let drop = if (0.014..=0.042).contains(&t) {
-                let du = (t - 0.014) / 0.028;
-                (TAU * (1_180.0 + 460.0 * du) * (t - 0.014)).sin()
-                    * (du * std::f32::consts::PI).sin()
-                    * 0.11
-            } else {
-                0.0
-            };
-            sheen_noise + drop
-        } else {
-            0.0
-        };
-
-        // Subtle Northern Song silk/cotton robe stride swoosh (`-16 dB` under sole transient).
-        let cloth_u = ((t - 0.008) / (dur_s * 0.78)).clamp(0.0, 1.0);
-        let cloth_env = if t >= 0.008 && cloth_u < 1.0 {
-            (cloth_u * std::f32::consts::PI).sin().powf(1.3)
-        } else {
-            0.0
-        };
-        let cloth_swoosh = svf_cloth.tick(noise, 1_320.0 * pitch_jitter, 1.15)
-            * cloth_env
-            * (0.055 + 0.055 * speed_norm);
-
-        let raw = (surface_sample + wet_sheen + cloth_swoosh)
-            * speed_mul
-            * kind_weight
-            * stair_boost
-            * tail_fade;
+        let raw = voice.at(off) * weight * foley::release(off, len);
         indoor_lp += (raw - indoor_lp) * indoor_alpha;
         let out = soft_limit_foley(indoor_lp);
         l[i] += out * gl;
@@ -4088,14 +3820,16 @@ pub fn mix_recorded_locomotion_steps_48khz(
     // heel strikes stay crisp without spiking track crest factor above `-1.5 dBFS` headroom (`#888`).
     let mut foley_l = vec![0.0_f32; n];
     let mut foley_r = vec![0.0_f32; n];
-    for &step in steps {
+    for (&step, scale) in balance::blend(steps, |s| {
+        balance::step(s.rel_tick, &s.event, s.is_rain_wet, s.gain)
+    }) {
         let base_start = (step.rel_tick as usize).saturating_mul(SAMPLES_PER_SIM_TICK);
         if base_start >= n {
             continue;
         }
         let azimuth = step.pan.clamp(-0.95, 0.95) * std::f32::consts::FRAC_PI_2;
         let itd = crate::acoustics_3d::woodworth_itd_ild(azimuth, 0.0);
-        let gain = (step.gain * 0.56).clamp(0.0, 0.48);
+        let gain = (step.gain * 0.56).clamp(0.0, 0.48) * scale;
         let (sl, sr) = synthesize_locomotion_step_48khz_stereo(
             step.event,
             0.0,
@@ -4134,7 +3868,6 @@ pub fn mix_recorded_locomotion_steps_48khz(
 /// all 7 Northern Song weapon families, directional evade wind/cloth, forged-steel parry clang,
 /// impact cut, and hitstop sub-bass vacuum punch — soft-limited strictly `<= -1.8 dBFS`.
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub fn synthesize_battle_foley_48khz_stereo(
     clip: BattleFoleyClipKind,
     pan: f32,
@@ -4161,196 +3894,38 @@ pub fn synthesize_battle_foley_48khz_stereo(
     let mut rng = splitmix64_mix(*seed ^ ((clip as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)));
     *seed = splitmix64_mix(*seed ^ 0xa076_1d64_78bd_642f);
 
-    let mut svf_a = SvfBandpass::default();
-    let mut svf_b = SvfBandpass::default();
-    let mut svf_c = SvfBandpass::default();
-    let mut lp_l = 0.0_f32;
-    let mut lp_r = 0.0_f32;
+    let pitch = 1.0 + 0.043 * fast_noise(&mut rng);
+    let voice = foley::battle(clip).pitched(pitch);
+    let (mut lp_l, mut lp_r) = (0.0_f32, 0.0_f32);
     let indoor_alpha = if indoors { 0.44_f32 } else { 1.0_f32 };
     let (base_gl, base_gr) = pan_gains(pan, safe_gain);
 
     for i in 0..len {
-        let t = i as f32 / SAMPLE_RATE as f32;
         let u = i as f32 / len as f32;
-        let n1 = fast_noise(&mut rng);
-        let n2 = fast_noise(&mut rng);
-        let tail_fade = if u > 0.86 {
-            ((1.0 - u) / 0.14).clamp(0.0, 1.0)
-        } else {
-            1.0
+        let mut sample = voice.at(i);
+        // Only hitstop gets the low descending pulse. Normal hits read as
+        // cloth against a solid body and a parry rings out on its own.
+        if clip == BattleFoleyClipKind::HitstopVacuumPunch {
+            let t = i as f32 / SAMPLE_RATE as f32;
+            let phase = TAU * (38.0 * t + (54.0 / 22.0) * (1.0 - (-22.0 * t).exp()));
+            sample += (phase.sin() * 0.36 + (2.0 * phase).sin() * 0.052)
+                * (t / 0.004).min(1.0)
+                * (-t * 11.5).exp();
+        }
+        let bias = match clip {
+            BattleFoleyClipKind::EvadeWindCloth => match evade_dir {
+                EvadeDirection::Left => -0.34,
+                EvadeDirection::Right => 0.34,
+                EvadeDirection::Forward => 0.10 * (1.0 - 2.0 * u),
+                EvadeDirection::Backward => -0.10 * (1.0 - 2.0 * u),
+            },
+            BattleFoleyClipKind::JianWhoosh | BattleFoleyClipKind::DadaoCleave => (u - 0.32) * 0.32,
+            BattleFoleyClipKind::ShuangbiZip => (0.38 - u) * 0.55,
+            _ => 0.0,
         };
-
-        let (raw_l, raw_r) = match clip {
-            BattleFoleyClipKind::JianWhoosh => {
-                // High-Q ringing spring-steel whistle + razor air-slice (`1.85..3.35 kHz`).
-                let env = (u / 0.18).min(1.0) * (1.0 - u).powf(1.35);
-                let sweep = 1_850.0 + 1_450.0 * (u * std::f32::consts::PI).sin();
-                let air = svf_a.tick(n1, sweep, 0.28) * 0.72 + svf_b.tick(n2, 3_650.0, 0.55) * 0.34;
-                let steel_sing = ((TAU * (2_420.0 + 380.0 * u) * t).sin() * 0.24
-                    + (TAU * 3_880.0 * t).sin() * 0.12)
-                    * (-t * 14.0).exp();
-                let s = (air + steel_sing) * env * 0.78;
-                (s * 0.94, s * 1.06)
-            }
-            BattleFoleyClipKind::DadaoCleave => {
-                // Heavy broadsword chesty low-mid air tear (`150..520 Hz`) + iron spine shudder.
-                let env = (u / 0.24).min(1.0) * (1.0 - u).powf(1.15);
-                let low_tear =
-                    svf_a.tick(n1, 165.0 + 340.0 * (u * std::f32::consts::PI).sin(), 0.48) * 0.95;
-                let mid_edge = svf_b.tick(n2, 680.0 + 420.0 * u, 0.65) * 0.44;
-                let spine = (TAU * (108.0 + 42.0 * (1.0 - u)) * t).sin() * 0.36;
-                let s = (low_tear + mid_edge + spine) * env * 0.88;
-                (s * 1.04, s * 0.96)
-            }
-            BattleFoleyClipKind::QiangThrust => {
-                // Elastic white-waxwood spear shaft whip crack + sharp forward air snap.
-                let snap_env = (t / 0.004).min(1.0) * (-t * 28.0).exp();
-                let chirp_hz = 650.0 + 1_720.0 * u.powf(0.65);
-                let whip = svf_a.tick(n1, chirp_hz, 0.34)
-                    * (u / 0.12).min(1.0)
-                    * (1.0 - u).powf(1.6)
-                    * 0.82;
-                let crack = svf_b.tick(n2, 3_200.0, 0.45) * snap_env * 0.56
-                    + (TAU * (420.0 + 520.0 * u) * t).sin() * snap_env * 0.28;
-                let s = (whip + crack) * 0.82;
-                (s, s)
-            }
-            BattleFoleyClipKind::TieshanSnap => {
-                // Crisp folding iron-rib snap + fluttering bamboo-silk whirlwind (`1.3..4.1 kHz`).
-                let rib_env = (t / 0.0025).min(1.0) * (-t * 68.0).exp();
-                let rib_click = svf_c.tick(n1, 2_850.0, 0.32) * rib_env * 0.72
-                    + (TAU * 1_640.0 * t).sin() * rib_env * 0.30;
-                let flutter = 0.62 + 0.38 * (TAU * 26.0 * t).sin();
-                let fan_env = (u / 0.15).min(1.0) * (1.0 - u).powf(1.25);
-                let silk = (svf_a.tick(n2, 1_420.0 + 1_650.0 * u, 0.52) * 0.64
-                    + svf_b.tick(n1, 3_850.0, 0.72) * 0.36)
-                    * fan_env
-                    * flutter;
-                let s = (rib_click + silk) * 0.78;
-                (
-                    s * (0.90 + 0.14 * (TAU * 9.0 * t).sin()),
-                    s * (0.90 - 0.14 * (TAU * 9.0 * t).sin()),
-                )
-            }
-            BattleFoleyClipKind::TiegonRush => {
-                // Resonant hardwood/iron-ferrule staff tube resonance (`240..720 Hz`).
-                let env = (u / 0.20).min(1.0) * (1.0 - u).powf(1.20);
-                let tube =
-                    svf_a.tick(n1, 260.0 + 440.0 * (u * std::f32::consts::PI).sin(), 0.34) * 0.88;
-                let wood_hum = ((TAU * (215.0 + 68.0 * u) * t).sin() * 0.42
-                    + (TAU * (438.0 + 112.0 * u) * t).sin() * 0.24)
-                    * env;
-                let s = (tube + wood_hum) * env * 0.84;
-                (s * 0.98, s * 1.02)
-            }
-            BattleFoleyClipKind::ShuangbiZip => {
-                // Dual-phase crossed twin-dagger stereo scissor zip (L first, R 55 ms later).
-                let e1 = if u < 0.62 {
-                    let u1 = u / 0.62;
-                    (u1 / 0.16).min(1.0) * (1.0 - u1).powf(1.5)
-                } else {
-                    0.0
-                };
-                let e2 = if u >= 0.28 {
-                    let u2 = (u - 0.28) / 0.72;
-                    (u2 / 0.16).min(1.0) * (1.0 - u2).powf(1.5)
-                } else {
-                    0.0
-                };
-                let z1 = (svf_a.tick(n1, 2_250.0 + 1_350.0 * u, 0.36) * 0.72
-                    + (TAU * 3_150.0 * t).sin() * 0.16)
-                    * e1;
-                let z2 = (svf_b.tick(n2, 2_650.0 + 1_450.0 * u, 0.36) * 0.72
-                    + (TAU * 3_520.0 * t).sin() * 0.16)
-                    * e2;
-                (
-                    (z1 * 0.95 + z2 * 0.32) * 0.82,
-                    (z1 * 0.32 + z2 * 0.95) * 0.82,
-                )
-            }
-            BattleFoleyClipKind::UnarmedPalm => {
-                // Dense compressed-air palm snap + low-mid qi pressure wave (`115..420 Hz`).
-                let snap_env = (t / 0.005).min(1.0) * (-t * 24.0).exp();
-                let body_env = (u / 0.18).min(1.0) * (1.0 - u).powf(1.35);
-                let pressure = (TAU * (128.0 - 44.0 * u) * t).sin() * snap_env * 0.62;
-                let palm_rush = svf_a.tick(n1, 290.0 + 360.0 * (1.0 - u), 0.56) * body_env * 0.74;
-                let air_snap = svf_b.tick(n2, 1_120.0, 0.68) * snap_env * 0.42;
-                let s = (pressure + palm_rush + air_snap) * 0.84;
-                (s, s)
-            }
-            BattleFoleyClipKind::EvadeWindCloth => {
-                // Directional Qinggong air-rush + layered silk/linen robe whip (`320..1_850 Hz`).
-                let wind_env = (u / 0.16).min(1.0) * (1.0 - u).powf(1.30);
-                let cloth_env = if (0.04..=0.22).contains(&t) {
-                    let cu = (t - 0.04) / 0.18;
-                    (cu * std::f32::consts::PI).sin().powf(1.2)
-                } else {
-                    0.0
-                };
-                let wind = svf_a.tick(n1, 360.0 + 820.0 * (u * std::f32::consts::PI).sin(), 0.58)
-                    * wind_env
-                    * 0.72;
-                let cloth = (svf_b.tick(n2, 1_480.0 + 620.0 * u, 0.54) * 0.58
-                    + svf_c.tick(n1, 2_850.0, 0.72) * 0.24)
-                    * cloth_env;
-                let dir_bias = match evade_dir {
-                    EvadeDirection::Left => -0.34,
-                    EvadeDirection::Right => 0.34,
-                    EvadeDirection::Forward => 0.10 * (1.0 - 2.0 * u),
-                    EvadeDirection::Backward => -0.10 * (1.0 - 2.0 * u),
-                };
-                let sl = (wind + cloth) * (1.0 - dir_bias).clamp(0.55, 1.35) * 0.76;
-                let sr = (wind + cloth) * (1.0 + dir_bias).clamp(0.55, 1.35) * 0.76;
-                (sl, sr)
-            }
-            BattleFoleyClipKind::ParrySteelClang => {
-                // Forged-steel inharmonic modal parry clang (`1.89 / 2.87 / 4.21 / 5.98 kHz`).
-                let atk = (t / 0.0012).min(1.0);
-                let ring_env = atk * (-t * 8.2).exp();
-                let hi_env = atk * (-t * 19.5).exp();
-                let bite_env = atk * (-t * 95.0).exp();
-                let modes = (TAU * 1_890.0 * t).sin() * 0.44 * ring_env
-                    + (TAU * 2_870.0 * t).sin() * 0.32 * ring_env
-                    + (TAU * 4_210.0 * t).sin() * 0.22 * hi_env
-                    + (TAU * 5_980.0 * t).sin() * 0.14 * hi_env;
-                let bite = svf_a.tick(n1, 3_600.0, 0.42) * bite_env * 0.65;
-                let s = (modes + bite) * 0.80;
-                (s * 0.96, s * 1.04)
-            }
-            BattleFoleyClipKind::HitImpactCut => {
-                // Dense martial body thud + crisp blade/armor bite.
-                let atk = (t / 0.0018).min(1.0);
-                let thud_env = atk * (-t * 24.0).exp();
-                let cut_env = atk * (-t * 48.0).exp();
-                let thud = (TAU * (118.0 - 46.0 * u) * t).sin() * thud_env * 0.66;
-                let cut = svf_a.tick(n1, 1_950.0, 0.48) * cut_env * 0.56
-                    + svf_b.tick(n2, 4_100.0, 0.65) * cut_env * 0.26;
-                let s = (thud + cut) * 0.84;
-                (s, s)
-            }
-            BattleFoleyClipKind::HitstopVacuumPunch => {
-                // Visceral hitstop sub-bass vacuum compression thump (`92 -> 38 Hz`) + brief air-suck.
-                let atk = (t / 0.004).min(1.0);
-                let sub_env = atk * (-t * 11.5).exp();
-                let hz = 38.0 + 54.0 * (-t * 22.0).exp();
-                let sub =
-                    ((TAU * hz * t).sin() * 0.78 + (TAU * hz * 2.0 * t).sin() * 0.18) * sub_env;
-                let suck_env = if t < 0.045 {
-                    (t / 0.022).min(1.0) * (1.0 - t / 0.045)
-                } else {
-                    0.0
-                };
-                let suck =
-                    svf_a.tick(n1, 620.0 + 980.0 * (t / 0.045).min(1.0), 0.55) * suck_env * 0.34;
-                let s = (sub + suck) * 0.84;
-                (s, s)
-            }
-        };
-
-        let scaled_l = raw_l * intensity * tail_fade;
-        let scaled_r = raw_r * intensity * tail_fade;
-        lp_l += (scaled_l - lp_l) * indoor_alpha;
-        lp_r += (scaled_r - lp_r) * indoor_alpha;
+        let signal = sample * intensity * foley::release(i, len);
+        lp_l += (signal * (1.0 - bias) - lp_l) * indoor_alpha;
+        lp_r += (signal * (1.0 + bias) - lp_r) * indoor_alpha;
         l[i] = lp_l * base_gl;
         r[i] = lp_r * base_gr;
     }
@@ -4387,14 +3962,16 @@ pub fn mix_recorded_battle_foley_48khz(
     }
     let mut sub_l = vec![0.0_f32; n];
     let mut sub_r = vec![0.0_f32; n];
-    for &cue in cues {
+    for (&cue, scale) in balance::blend(cues, |cue| {
+        balance::combat(cue.rel_tick, cue.clip, cue.gain)
+    }) {
         let base_start = (cue.rel_tick as usize).saturating_mul(SAMPLES_PER_SIM_TICK);
         if base_start >= n {
             continue;
         }
         let azimuth = cue.pan.clamp(-0.95, 0.95) * std::f32::consts::FRAC_PI_2;
         let itd = crate::acoustics_3d::woodworth_itd_ild(azimuth, 0.0);
-        let gain = (cue.gain * 0.60).clamp(0.0, 0.56);
+        let gain = (cue.gain * 0.60).clamp(0.0, 0.56) * scale;
         let (sl, sr) = synthesize_battle_foley_48khz_stereo(
             cue.clip,
             0.0,
@@ -4435,9 +4012,106 @@ mod tests {
     use super::*;
 
     #[test]
+    fn four_feet_rotate_distinct_recordings_without_moving_the_impact() {
+        use SimAudioKind::{HorseGallop, HorseHind, PageFlip};
+        let mut attacks = Vec::new();
+        for kind in [HorseGallop, HorseHind] {
+            for pan in [-0.13, 0.13] {
+                let mut picks = Vec::new();
+                // First three capped strides. Intervening sounds, gain
+                // changes or exporting a subrange must not shift the take.
+                for tick in [1, 19, 38] {
+                    let ev = SimAudioEvent {
+                        kind,
+                        tick,
+                        pan,
+                        gain: 0.42,
+                    };
+                    let cut = SfxCut::for_event(ev);
+                    let other = SfxCut::for_event(SimAudioEvent {
+                        kind: PageFlip,
+                        tick: u64::MAX,
+                        ..ev
+                    });
+                    assert_eq!(other.take, 0);
+                    assert_eq!(
+                        cut.key(),
+                        SfxCut::for_event(SimAudioEvent { gain: 0.1, ..ev }).key()
+                    );
+                    assert_eq!(cut.take % 2, usize::from(pan > 0.));
+                    assert!(!picks.contains(&cut.take));
+                    picks.push(cut.take);
+
+                    let mut seed = 73;
+                    let mut left = vec![0.; 48 * 250];
+                    let mut right = left.clone();
+                    mix_sfx_event(&mut left, &mut right, 64, cut, 1., 0.5, &mut seed);
+                    assert!(left[..64].iter().all(|x| *x == 0.));
+                    assert!(left[64..64 + 48 * 16].iter().any(|x| x.abs() > 0.08));
+                    assert!(left.iter().all(|x| x.abs() < 0.94));
+                    assert!(left[64 + 48 * 240..].iter().all(|x| *x == 0.));
+                    let attack = left[64..64 + 48 * 42].to_vec();
+                    assert!(!attacks.contains(&attack));
+                    attacks.push(attack);
+                }
+                assert_eq!(picks.len() * 2, foley::HOOF_TAKES);
+            }
+        }
+    }
+
+    #[test]
+    fn a_row_of_breaks_rotates_attacks_without_retiming_following_cues() {
+        for kind in SfxCut::MATERIALS {
+            let mut attacks = Vec::new();
+            let mut quiet = f32::MAX;
+            let mut loud = 0.0f32;
+            for bin in 0..foley::MATERIAL_TAKES {
+                let ev = SimAudioEvent {
+                    kind,
+                    tick: u64::MAX,
+                    pan: (bin as f32 - 1.5) / 16.,
+                    gain: 0.41,
+                };
+                let cut = SfxCut::for_event(ev);
+                assert_eq!(
+                    cut.key(),
+                    SfxCut::for_event(SimAudioEvent { gain: 0.0, ..ev }).key()
+                );
+                let mut seed = 71;
+                let mut expected = seed;
+                let draws = if kind == SimAudioKind::OilIgnite {
+                    (0.68 * SAMPLE_RATE as f32) as usize
+                } else {
+                    1
+                };
+                skip_noise(&mut expected, draws);
+                let mut l = vec![0.; SAMPLE_RATE as usize];
+                let mut r = l.clone();
+                mix_sfx_event(&mut l, &mut r, 32, cut, 1., 0., &mut seed);
+                assert_eq!(seed, expected);
+                assert!(r.iter().chain(&l[..32]).all(|x| *x == 0.));
+                assert!(
+                    l[32..32 + 48 * 20].iter().any(|x| x.abs() > 0.06),
+                    "{kind:?}"
+                );
+                assert!(l.iter().all(|x| x.abs() < 0.95), "{kind:?}");
+                let attack = l[32..32 + 48 * 60].to_vec();
+                assert!(!attacks.contains(&attack), "{kind:?} reuses an attack");
+                attacks.push(attack);
+                let power = l.iter().map(|x| x * x).sum::<f32>();
+                quiet = quiet.min(power);
+                loud = loud.max(power);
+            }
+            // Changing take should preserve the level of the cue within 5 dB.
+            assert!(quiet > loud * 0.317, "{kind:?} {quiet}..{loud}");
+        }
+    }
+
+    #[test]
     fn qinghe_contact_foley_is_bounded_panned_and_repeatable() {
         let n = SAMPLE_RATE as usize;
         let take = |kind| {
+            let kind = SfxCut::primary(kind);
             let mut left = vec![0.; n];
             let mut right = vec![0.; n + 3];
             let mut seed = 75;
@@ -4675,7 +4349,7 @@ mod tests {
         let mut sources = Assets::<AudioSource>::default();
         let mut bank = LiveAudioBank::build(&mut sources);
 
-        // Startup immediately populates MarketDay loop while deferring the remaining ~66 WAVs!
+        // Only the opening loop is needed before the background worker starts.
         let market_src = sources
             .get(&bank.theme_loops[ZoneTheme::MarketDay as usize])
             .expect("MarketDay loop must be ready synchronously on Frame 0");
@@ -4699,10 +4373,59 @@ mod tests {
         }
         assert!(sources.get(&bank.crane_call_clip).is_some());
         assert!(sources.get(&bank.koi_splash_clip).is_some());
-        assert_eq!(bank.clips.len(), LIVE_SFX_VARIANTS.len());
+        assert_eq!(
+            bank.clips.len(),
+            LIVE_SFX_VARIANTS.len() + SfxCut::alternates().count()
+        );
+        for (slot, &(kind, _)) in LIVE_SFX_VARIANTS.iter().enumerate() {
+            assert_eq!(
+                usize::from(audio_kind_key(kind)),
+                slot,
+                "wrong release for {kind:?}"
+            );
+        }
         for handle in bank.clips.values() {
             assert!(sources.get(handle).is_some());
         }
+        // The actual background worker and the warm fixture must
+        // agree for every slot. Offset the latter within the same asset
+        // store so sharing handles between worlds cannot accidentally pass.
+        let warm = LiveAudioBank::ready_for_test(&mut sources);
+        let other = LiveAudioBank::ready_for_test(&mut sources);
+        let order = |b: &LiveAudioBank| {
+            b.theme_loops
+                .iter()
+                .chain([
+                    &b.boat_water_lap_clip,
+                    &b.crane_call_clip,
+                    &b.koi_splash_clip,
+                ])
+                .chain(b.biome_loops.values())
+                .chain(&b.battle_foley_clips)
+                .chain(&b.contact_clips)
+                .chain(&b.locomotion_clips)
+                .chain(
+                    LIVE_SFX_VARIANTS
+                        .iter()
+                        .map(|&(kind, _)| SfxCut::primary(kind))
+                        .chain(SfxCut::alternates())
+                        .map(|cut| &b.clips[&cut.key()]),
+                )
+                .chain(&b.sku_clips)
+                .map(Handle::id)
+                .collect::<Vec<_>>()
+        };
+        let ids = order(&bank);
+        assert_eq!(ids.len(), loaded + 1);
+        for ((a, b), c) in ids.into_iter().zip(order(&warm)).zip(order(&other)) {
+            assert_ne!(a, b);
+            assert_ne!(b, c);
+            let read = |id| &sources.get(id).unwrap().bytes;
+            assert!(read(a) == read(b), "mismatch at {a:?}");
+            assert!(std::sync::Arc::ptr_eq(read(b), read(c)));
+        }
+        let pitch = warm.next_sfx_pitch_speed(SimAudioKind::BladeArc, 1);
+        assert_eq!(other.next_sfx_pitch_speed(SimAudioKind::BladeArc, 1), pitch);
     }
 
     #[test]
@@ -4728,15 +4451,16 @@ mod tests {
         let initial_queue_len = sim.audio_queue.len();
 
         let mut sources = Assets::<AudioSource>::default();
-        let mut bank = LiveAudioBank::build(&mut sources);
-        bank.ensure_all_loaded(&mut sources);
+        let bank = LiveAudioBank::ready_for_test(&mut sources);
 
-        let mut wildlife_q = LiveWildlifeCueQueue::default();
-        wildlife_q.push(M78WildlifeCue {
-            kind: M78AmbientCueKind::CraneCall,
-            pan: -0.6,
-            gain: 0.8,
-        });
+        bank.spawn_wildlife_cue(
+            &mut world.commands(),
+            M78WildlifeCue {
+                kind: M78AmbientCueKind::CraneCall,
+                pan: -0.6,
+                gain: 0.8,
+            },
+        );
 
         world.insert_resource(crate::SimRes(sim));
         world.insert_resource(crate::world_render::TimeOfDay {
@@ -4746,7 +4470,7 @@ mod tests {
         world.insert_resource(sources);
         world.insert_resource(bank);
         world.insert_resource(LiveAudioCursor::default());
-        world.insert_resource(wildlife_q);
+        world.flush();
 
         // Frame 1: Dusk non-combat in QingheTown -> GardenDusk BGM + Qinghe Spring M78 biome + 2 SFX + 1 CraneCall
         world
@@ -4888,8 +4612,7 @@ mod tests {
         // produces varied PlaybackSettings.speed inside [0.90, 1.12] with std_speed >= 0.03!
         let mut world = World::new();
         let mut sources = Assets::<AudioSource>::default();
-        let mut bank = LiveAudioBank::build(&mut sources);
-        bank.ensure_all_loaded(&mut sources);
+        let bank = LiveAudioBank::ready_for_test(&mut sources);
         world.insert_resource(sources);
         world.insert_resource(bank);
 
@@ -4975,8 +4698,7 @@ mod tests {
         let mut world = World::new();
         let sim = SimWorld::new(42, 512, 24, &ContentRegistry::default());
         let mut sources = Assets::<AudioSource>::default();
-        let mut bank = LiveAudioBank::build(&mut sources);
-        bank.ensure_all_loaded(&mut sources);
+        let bank = LiveAudioBank::ready_for_test(&mut sources);
 
         world.insert_resource(crate::SimRes(sim));
         world.insert_resource(crate::world_render::TimeOfDay::default());
@@ -5146,8 +4868,7 @@ mod tests {
         sim_live.player.is_indoors = true;
         sim_live.festivals.boat_ride.boarded_boat_idx = Some(0);
         let mut sources = Assets::<AudioSource>::default();
-        let mut bank = LiveAudioBank::build(&mut sources);
-        bank.ensure_all_loaded(&mut sources);
+        let bank = LiveAudioBank::ready_for_test(&mut sources);
         world.insert_resource(crate::SimRes(sim_live));
         world.insert_resource(crate::world_render::TimeOfDay::default());
         world.insert_resource(sources);
@@ -5189,8 +4910,7 @@ mod tests {
 
         // 1. LiveAudioBank loads all 16 SkuSfxClass WAVs & produces ±9% deterministic pitch jitter
         let mut sources = Assets::<AudioSource>::default();
-        let mut bank = LiveAudioBank::build(&mut sources);
-        bank.ensure_all_loaded(&mut sources);
+        let bank = LiveAudioBank::ready_for_test(&mut sources);
         let mut speeds = Vec::new();
         for &sfx in &SkuSfxClass::ALL {
             let src = sources
@@ -5258,8 +4978,14 @@ mod tests {
 
         let mut rec = ShowcaseAudioRecorder::new();
         rec.record_sku_fx(sim.tick, &sim);
+        rec.record_sku_fx(sim.tick, &sim);
+        assert!(rec.check_market().is_err());
+        rec.project_market(-Vec2::X);
+        assert!(rec.cues.sku_events.iter().all(|c| c.2 <= 0.));
+        assert!(rec.cues.sku_events.iter().any(|c| c.2 < -0.1));
+        assert_eq!(rec.cues.sku_events[0].2, 0.);
         assert_eq!(
-            rec.sku_events.len(),
+            rec.cues.sku_events.len(),
             1 + crate::sku_anim_sfx::MAX_NPC_SKU_SFX_PER_TICK,
             "offscreen recorder must keep Protagonist uncapped and cap NPCs at <= 6/tick"
         );
@@ -5274,14 +5000,28 @@ mod tests {
 
         let hash_before = sim.state_hash();
         world.insert_resource(crate::SimRes(sim));
-        world.insert_resource(crate::world_render::TimeOfDay::default());
         world.insert_resource(sources);
         world.insert_resource(bank);
-        world.insert_resource(LiveAudioCursor::default());
         world.insert_resource(crate::sku_anim_sfx::LiveSkuAudioCursor::default());
-        world
-            .run_system_cached(sync_live_audio_readonly)
-            .expect("sync_live_audio_readonly with SKU cursor");
+        world.insert_resource(crate::framing::PlayView {
+            rotation: Quat::from_rotation_y(std::f32::consts::PI),
+            ..default()
+        });
+        for _ in 0..2 {
+            world
+                .run_system_cached(sync_market_foley)
+                .expect("SKU listener");
+        }
+        let projected: Vec<_> = world
+            .query::<(&PlaybackSettings, &Transform)>()
+            .iter(&world)
+            .filter(|(s, _)| s.spatial)
+            .map(|(_, pose)| pose.translation.x)
+            .collect();
+        assert_eq!(projected.len(), rec.cues.sku_events.len());
+        for (&x, &(_, _, pan, _)) in projected.iter().zip(&rec.cues.sku_events) {
+            assert!((x - pan_to_spatial_emitter(pan).x).abs() < 1e-4);
+        }
         assert_eq!(
             world.resource::<crate::SimRes>().0.state_hash(),
             hash_before
@@ -5556,8 +5296,7 @@ mod tests {
 
         // LiveAudioBank builds & loads all 18 locomotion step WAV clips cleanly.
         let mut sources = Assets::<AudioSource>::default();
-        let mut bank = LiveAudioBank::build(&mut sources);
-        bank.ensure_all_loaded(&mut sources);
+        let bank = LiveAudioBank::ready_for_test(&mut sources);
         for (idx, h) in bank.locomotion_clips.iter().enumerate() {
             let src = sources.get(h).unwrap_or_else(|| {
                 panic!("locomotion clip {idx} missing from Assets<AudioSource>")
@@ -5645,10 +5384,9 @@ mod tests {
 
     #[test]
     fn w16_battle_foley_all_7_weapons_evade_parry_hitstop_distinct_and_under_neg1_8_dbfs() {
-        // 1. All 11 cached clips synthesize cleanly in LiveAudioBank with valid RIFF headers.
+        // Check every cached clip, including the reactions to a blow.
         let mut sources = Assets::<AudioSource>::default();
-        let mut bank = LiveAudioBank::build(&mut sources);
-        bank.ensure_all_loaded(&mut sources);
+        let bank = LiveAudioBank::ready_for_test(&mut sources);
         for &clip in &BattleFoleyClipKind::ALL {
             let src = sources
                 .get(&bank.battle_foley_clips[clip as usize])
@@ -5788,8 +5526,7 @@ mod tests {
         }
         let mut seed = 0x18B2_517C_1234_5678u64;
         mix_recorded_battle_foley_48khz(&batch, &mut l, &mut r, &mut seed);
-        apply_stereo_shimmer(&mut l, &mut r);
-        let lim_peak = apply_soft_knee_master_limiter(&mut l, &mut r);
+        let lim_peak = apply_stereo_shimmer(&mut l, &mut r);
         let lim_dbfs = 20.0 * lim_peak.max(1e-7).log10();
         assert!(
             lim_dbfs <= -2.18,

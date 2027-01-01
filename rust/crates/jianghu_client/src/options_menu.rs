@@ -16,8 +16,7 @@ use std::path::{Path, PathBuf};
 
 use bevy::{
     audio::{
-        AudioSink, AudioSinkPlayback, AudioSource, GlobalVolume, PlaybackMode, PlaybackSettings,
-        SpatialAudioSink, Volume,
+        AudioSink, AudioSinkPlayback, GlobalVolume, PlaybackSettings, SpatialAudioSink, Volume,
     },
     ecs::system::SystemParam,
     prelude::*,
@@ -39,7 +38,6 @@ use jianghu_sim::{PlayerIntent, SimWorld, WeatherRegime, sim::confection::Sale};
 use crate::{
     CameraRig, SimRes,
     anatomy_hud::SongAnatomyHudState,
-    audio_synth::{self, LiveAudioBank, M78BiomeAmbiencePlayer},
     character_ui::CharacterDrawerState,
     crowd_vat::CrowdBatch,
     guoman_story_ui::StoryOverlayState,
@@ -1289,19 +1287,15 @@ pub fn handle_options_menu_input(
     }
 }
 
-/// Bundled live audio, M78 biome ambient & BGM ducking system params for [`sync_options_to_live_systems`].
+/// The options system owns the master slider. The live mixer owns the
+/// relative levels, room sound and the dialogue and danger envelopes.
 #[derive(SystemParam)]
 pub struct OptionsLiveAudioParams<'w, 's> {
-    commands: Commands<'w, 's>,
     global_volume: Option<ResMut<'w, GlobalVolume>>,
     sinks: Query<
         'w,
         's,
-        (
-            &'static PlaybackSettings,
-            &'static mut AudioSink,
-            Option<&'static M78BiomeAmbiencePlayer>,
-        ),
+        (&'static PlaybackSettings, &'static mut AudioSink),
         Without<SpatialAudioSink>,
     >,
     spatial_sinks: Query<
@@ -1310,17 +1304,9 @@ pub struct OptionsLiveAudioParams<'w, 's> {
         (&'static PlaybackSettings, &'static mut SpatialAudioSink),
         Without<AudioSink>,
     >,
-    audio_sources: Option<ResMut<'w, Assets<AudioSource>>>,
-    live_audio: Option<ResMut<'w, LiveAudioBank>>,
-    biome_q: Query<'w, 's, Entity, With<M78BiomeAmbiencePlayer>>,
-    story_overlay: Option<Res<'w, StoryOverlayState>>,
-    time: Option<Res<'w, Time>>,
-    last_duck_gain: Local<'s, Option<f32>>,
 }
 
-/// Applies `UserOptionsState` changes to live camera, HUD, overlay, weather, and audio systems,
-/// drains deferred background audio synthesis & M78 biome ambience, drives smooth BGM ducking
-/// during dialogue/perilous cues, and auto-saves dirty changes.
+/// Apply live settings and persist edits outside the showcase.
 #[allow(clippy::too_many_arguments)]
 pub fn sync_options_to_live_systems(
     mut options_state: ResMut<UserOptionsState>,
@@ -1356,57 +1342,19 @@ pub fn sync_options_to_live_systems(
         let _ = autosave_if_dirty(&mut options_state, is_showcase);
     }
 
-    let mut bgm_duck_gain = 1.0f32;
-    if !is_showcase
-        && let (Some(ref mut bank), Some(ref mut sources)) = (
-            audio.live_audio.as_deref_mut(),
-            audio.audio_sources.as_deref_mut(),
-        )
-    {
-        audio_synth::sync_live_audio_bank_and_biome(
-            &mut audio.commands,
-            &sim_res.0,
-            bank,
-            sources,
-            &audio.biome_q,
-        );
-        let dialogue_open = audio.story_overlay.as_deref().is_some_and(|s| s.open);
-        let perilous_active =
-            audio_synth::is_perilous_cue_active(&sim_res.0) || bank.take_pending_perilous_cue();
-        let raw_dt = audio.time.as_deref().map_or(1.0 / 60.0, Time::delta_secs);
-        let dt = if raw_dt > 0.0 { raw_dt } else { 1.0 / 60.0 };
-        bgm_duck_gain = bank.bgm_ducking.step(dt, dialogue_open, perilous_active);
-    }
-
     let effective_pct = options_state.options.effective_audio_pct();
-    let master_changed = *last_audio_pct != Some(effective_pct);
-    let duck_changed = audio
-        .last_duck_gain
-        .is_none_or(|prev| (prev - bgm_duck_gain).abs() > 1e-3);
-    if master_changed || duck_changed {
+    if *last_audio_pct != Some(effective_pct) {
         let master_gain = f32::from(effective_pct) / 100.0;
-        if master_changed {
-            let master_vol = Volume::Linear(master_gain);
-            if let Some(ref mut gv) = audio.global_volume {
-                gv.volume = master_vol;
-            }
-            for (settings, mut sink) in &mut audio.spatial_sinks {
-                sink.set_volume(scaled_sink_volume(settings.volume, master_gain));
-            }
+        if let Some(ref mut gv) = audio.global_volume {
+            gv.volume = Volume::Linear(master_gain);
         }
-        for (settings, mut sink, biome_marker) in &mut audio.sinks {
-            let is_bgm_loop = biome_marker.is_none() && matches!(settings.mode, PlaybackMode::Loop);
-            if is_bgm_loop {
-                sink.set_volume(scaled_sink_volume(
-                    settings.volume,
-                    master_gain * bgm_duck_gain,
-                ));
-            } else if master_changed {
-                sink.set_volume(scaled_sink_volume(settings.volume, master_gain));
-            }
+        for (settings, mut sink) in &mut audio.spatial_sinks {
+            sink.set_volume(scaled_sink_volume(settings.volume, master_gain));
+        }
+        for (settings, mut sink) in &mut audio.sinks {
+            sink.set_volume(scaled_sink_volume(settings.volume, master_gain));
         }
         *last_audio_pct = Some(effective_pct);
-        *audio.last_duck_gain = Some(bgm_duck_gain);
     }
 }
 
@@ -2261,13 +2209,13 @@ mod tests {
         assert!(hc_text_cr > std_text_cr);
         assert!(hc_pill_cr > std_pill_cr);
 
-        // 5. Headless ECS check: `sync_options_to_live_systems` runs with zero query conflicts
-        //    and drives live BGM ducking (<= -3.0 dB) when `StoryOverlayState.open` is true!
+        // 5. Run the same options and audio systems as an interactive frame.
+        use crate::audio_synth::{BgmDuckingState, LiveAudioBank, LiveAudioCursor, LiveBgmPlayer};
+        use bevy::audio::AudioSource;
         let mut world = World::new();
         let (sim, rig, cam_mode, locale, m35, cinema, dbg, tod) = make_test_env();
         let mut sources = Assets::<AudioSource>::default();
-        let mut bank = LiveAudioBank::build(&mut sources);
-        bank.ensure_all_loaded(&mut sources);
+        let bank = LiveAudioBank::ready_for_test(&mut sources);
         world.insert_resource(UserOptionsState::from_options(
             UserOptions::default(),
             path.clone(),
@@ -2288,10 +2236,24 @@ mod tests {
             ..default()
         });
 
+        world.init_resource::<LiveAudioCursor>();
+        let mut schedule = Schedule::default();
+        schedule.add_systems((sync_options_to_live_systems, crate::live_audio()).chain());
+        let mut expected = BgmDuckingState::default();
         for _ in 0..35 {
-            world
-                .run_system_cached(sync_options_to_live_systems)
-                .expect("sync_options_to_live_systems");
+            schedule.run(&mut world);
+            let gain = expected.step(1.0 / 60.0, true, false);
+            let bank = world.resource::<LiveAudioBank>();
+            assert_eq!(
+                bank.bgm_ducking.current_gain, gain,
+                "advance the envelope once"
+            );
+            let (bgm, settings) = world
+                .query::<(&LiveBgmPlayer, &PlaybackSettings)>()
+                .single(&world)
+                .expect("one soundtrack");
+            assert_eq!(bgm.current_duck_gain, gain);
+            assert_eq!(settings.volume.to_linear(), bgm.effective_gain());
         }
         let duck_db = world
             .resource::<LiveAudioBank>()
@@ -2299,7 +2261,7 @@ mod tests {
             .current_duck_db();
         assert!(
             duck_db <= -3.0,
-            "sync_options_to_live_systems must duck live BGM by >= 3.0 dB during StoryOverlayState (got {duck_db:.2} dB)"
+            "open dialogue must duck live BGM by at least 3 dB (got {duck_db:.2} dB)"
         );
 
         let _ = std::fs::remove_file(&path);

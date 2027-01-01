@@ -771,10 +771,12 @@ impl Travel {
     }
 }
 
-// A change of gait mid-stride must keep the same leg under load. The
-// exported loops share a right heel strike at sample 17 and a setup cut
-// at sample 3. Their second half ends at sample 37 (walk) or 33 (run).
-// Transport time between these markers, including a quick reversal.
+// The Song loops start at the left strike and include a final copy of
+// frame zero. A transition carries the fraction of the stride completed
+// across both halves of the step, including changes during a fade.
+const SAMPLE_HZ: f32 = 30.;
+const WALK_FRAMES: f32 = 36.;
+const RUN_FRAMES: f32 = 32.;
 impl super::Hm08Gait {
     pub(crate) fn match_step(
         &self,
@@ -784,26 +786,21 @@ impl super::Hm08Gait {
     ) -> Option<f32> {
         let old = transitions.get_main_animation()?;
         let run = self.1?;
-        let scale = if old == self.0 && next == run {
-            16. / 20.
+        let (from, to) = if old == self.0 && next == run {
+            (WALK_FRAMES, RUN_FRAMES)
         } else if old == run && next == self.0 {
-            20. / 16.
+            (RUN_FRAMES, WALK_FRAMES)
         } else {
             return None;
         };
-        let sample = player.animation(old)?.seek_time() * 30.;
-        let t = if sample > 17. {
-            17. + (sample - 17.) * scale
-        } else {
-            sample
-        };
-        Some(t.clamp(3., if next == run { 32.999 } else { 36.999 }) / 30.)
+        let frame = player.animation(old)?.seek_time() * SAMPLE_HZ;
+        let phase = frame.rem_euclid(from) / from;
+        phase.is_finite().then_some(phase * to / SAMPLE_HZ)
     }
 }
 
-// HM08 stride phase is measured in the source's 30 Hz samples. Use the
-// *actual* dominant clip clock, including the 3-sample export cut. The right
-// limb is delayed by half of the original 36 / 32 sample motion cycle.
+// Read the dominant clip clock. Both contacts stay half a cycle
+// apart at every playback rate.
 #[derive(Clone, Copy, Debug)]
 struct Stride {
     run: bool,
@@ -851,7 +848,7 @@ impl Stride {
                     Self {
                         run,
                         sprint: if run { travel.sprint(a.speed()) } else { 0. },
-                        frame: 30.0 * a.seek_time(),
+                        frame: SAMPLE_HZ * a.seek_time(),
                     },
                 ));
             }
@@ -860,23 +857,20 @@ impl Stride {
     }
 
     fn for_side(self, side: usize) -> Phase {
-        // Above the source stride length, increase the flight fraction.
-        // The fast loop retains samples 3..33, so the two footfalls are
-        // fifteen samples apart. The forefoot bears the short, fast stance.
+        // A sprint shortens support to a quarter of the loop. The
+        // sampled run itself is still 32 frames long, even in flight.
         let s = self.sprint;
         let (period, start, duration, roll, length, pitch) = if self.run {
             (
-                32. - 2. * s,
+                RUN_FRAMES,
                 1. + 3.7 * s,
-                // Share the load through the end of the shortened
-                // source loop at walking speed.
-                14.5 - 7. * s + 1.6 * (1. - ease(s / 0.24)),
+                14.5 - 6.5 * s + 1.6 * (1. - ease(s / 0.24)),
                 2.,
                 0.168 - 0.094 * s,
                 0.065 + 0.045 * s,
             )
         } else {
-            (36., -1., 21., 4., 0.14, 0.040)
+            (WALK_FRAMES, -1., 21., 4., 0.14, 0.040)
         };
         let age = (self.frame - start - period * 0.5 * side as f32).rem_euclid(period);
         let air = (age - duration).max(0.);
@@ -2381,7 +2375,7 @@ mod tests {
             let s = Stride {
                 run: true,
                 sprint: 1.,
-                frame: 3. + i as f32 / 10.,
+                frame: RUN_FRAMES * i as f32 / 300.,
             };
             let support = [0, 1].map(|side| s.for_side(side).on_ground);
             assert_ne!(support, [true, true]);
@@ -2432,11 +2426,11 @@ mod tests {
         // walking speed. A running clip can still be the dominant node.
         for (speed, rate) in [(2.461, 2.20), (2.665, 1.303), (2.4, 1.1)] {
             let travel = Travel { speed, ..default() };
-            for i in 0..=300 {
+            for i in 0..=320 {
                 let stride = Stride {
                     run: true,
                     sprint: travel.sprint(rate),
-                    frame: 3. + i as f32 * 0.1,
+                    frame: i as f32 * 0.1,
                 };
                 assert!(
                     stride.for_side(0).on_ground || stride.for_side(1).on_ground,
@@ -2626,6 +2620,41 @@ mod tests {
     }
 
     #[test]
+    fn gait_clocks_match_the_shipped_walks_runs_and_retargeted_runs() {
+        use super::super::rig_test::{ROSTER, rig_header};
+        let check = |doc: &serde_json::Value, name: &str, period: f32| {
+            let clip = doc["animations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|a| a["name"] == name)
+                .unwrap();
+            let mut sampled = false;
+            for s in clip["samplers"].as_array().unwrap() {
+                let input = &doc["accessors"][s["input"].as_u64().unwrap() as usize];
+                let start = input["min"][0].as_f64().unwrap() as f32;
+                let end = input["max"][0].as_f64().unwrap() as f32;
+                assert_eq!(start, 0., "{name}");
+                assert!((end * SAMPLE_HZ - period).abs() < 1e-4, "{name}");
+                sampled |= input["count"].as_u64() == Some(period as u64 + 1);
+            }
+            assert!(sampled, "missing stride samples in {name}");
+        };
+        let extra = rig_header("companion_runs.glb");
+        for actor in ROSTER {
+            let doc = rig_header(&format!("song_{actor}_27j_fit.glb"));
+            check(&doc, "Walk_Natural", WALK_FRAMES);
+            match actor {
+                "merchant_zhang" => {}
+                "scholar_su" | "heroine_linwan" => {
+                    check(&extra, &format!("{actor}_run"), RUN_FRAMES)
+                }
+                _ => check(&doc, "Run_Strut_Fluid", RUN_FRAMES),
+            }
+        }
+    }
+
+    #[test]
     fn linan_changing_pace_carries_support_across_both_gait_clocks() {
         let [idle, walk, run] = [0, 1, 2].map(AnimationNodeIndex::new);
         let nodes = super::super::Hm08Gait(walk, Some(run));
@@ -2638,13 +2667,14 @@ mod tests {
         };
         play(&mut transitions, &mut player, idle, 13.);
         assert_eq!(nodes.match_step(&player, &transitions, run), None);
-        for i in 30..370 {
+        for i in 0..360 {
             let frame = i as f32 * 0.1;
             play(&mut transitions, &mut player, walk, frame);
             assert_eq!(nodes.match_step(&player, &transitions, idle), None);
             assert_eq!(nodes.match_step(&player, &transitions, walk), None);
             let mapped = nodes.match_step(&player, &transitions, run).unwrap() * 30.;
-            assert!((3.0..33.).contains(&mapped));
+            assert!((0.0..32.).contains(&mapped));
+            assert!((mapped / 32. - frame / 36.).abs() < 1e-6);
             let stance = |frame, run, side| {
                 Stride {
                     frame,
@@ -2661,6 +2691,34 @@ mod tests {
             play(&mut transitions, &mut player, run, mapped);
             let back = nodes.match_step(&player, &transitions, walk).unwrap() * 30.;
             assert!((back - frame).abs() < 0.001);
+        }
+        for (from, to, end) in [(walk, run, 36.), (run, walk, 32.)] {
+            play(&mut transitions, &mut player, from, end);
+            assert_eq!(nodes.match_step(&player, &transitions, to), Some(0.));
+        }
+    }
+
+    #[test]
+    fn support_and_clearance_repeat_at_the_run_seam_even_at_full_sprint() {
+        for sprint in [0., 0.25, 0.5, 0.75, 1.] {
+            let phase = |frame, side| {
+                Stride {
+                    run: true,
+                    sprint,
+                    frame,
+                }
+                .for_side(side)
+            };
+            for i in 0..128 {
+                let f = i as f32 / 4.;
+                let left = phase(f, 0);
+                for other in [phase(f + 32., 0), phase(f + 16., 1)] {
+                    assert_eq!(left.on_ground, other.on_ground);
+                    assert!((left.clearance - other.clearance).abs() < 1e-5);
+                    assert!((left.advance - other.advance).abs() < 1e-5);
+                    assert!((left.transfer - other.transfer).abs() < 1e-5);
+                }
+            }
         }
     }
 

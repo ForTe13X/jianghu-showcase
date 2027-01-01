@@ -1743,6 +1743,7 @@ pub fn sync_m76_atmosphere_and_wildlife(
     let player_disturbing = player_speed_mps > 1.85 || player_wuxia_burst;
 
     let cam_tf = cam_q.iter().next();
+    let right = crate::acoustics_3d::listener_right(cam_tf.map(|c| c.rotation)).xz();
     let cam_pos = cam_tf.map_or(player_pos + Vec3::new(0.0, 6.0, 12.0), |c| c.translation);
     // Pick a local copy of a world-space field. The camera can hide a
     // close petal, but orbiting must never move it with the view.
@@ -1792,7 +1793,7 @@ pub fn sync_m76_atmosphere_and_wildlife(
                 .advance(old, player_wuxia_burst && hdist < 36., dt, 1.25, 0.25);
         c.alarm_level = level;
         if called && sim.tick.saturating_sub(bus.last_crane_call_tick) >= 120 {
-            let pan = ((c.center.x - player_pos.x) / 24.0).clamp(-0.75, 0.75);
+            let pan = ((c.center - player_pos).xz().dot(right) / 24.0).clamp(-0.75, 0.75);
             emitted_cues.push(M78WildlifeCue {
                 kind: M78AmbientCueKind::CraneCall,
                 pan,
@@ -1895,7 +1896,7 @@ pub fn sync_m76_atmosphere_and_wildlife(
             if sim.tick.saturating_sub(bus.last_koi_splash_tick) >= 42 {
                 emitted_cues.push(M78WildlifeCue {
                     kind: M78AmbientCueKind::KoiSplash,
-                    pan: (away.x / 10.).clamp(-0.75, 0.75),
+                    pan: (away.dot(right) / 10.).clamp(-0.75, 0.75),
                     gain: 0.72,
                 });
                 bus.last_koi_splash_tick = sim.tick;

@@ -1,6 +1,5 @@
 //! HM08 expressions. Blink, cheek and brow actions are independent of
-//! speech. The imported Smile and Sneer both open the jaw, even with
-//! TalkOpen set to zero.
+//! speech. TalkOpen and Sneer both contribute to the strike exhale.
 use super::{Presence, blink};
 use crate::{SimRes, confectionery::performance::Performer, sku_anim_sfx::SkuAnimStateCache};
 use bevy::prelude::*;
@@ -9,19 +8,20 @@ use jianghu_sim::SimWorld;
 
 type Weights = [f32; 10];
 
-// The lower lip travels 32.8 mm on TalkOpen and another 12.9 on Sneer.
+// Across all six faces TalkOpen contributes 31.8–35.0 mm and Sneer
+// 12.5–13.7 mm. The brow no longer pulls the lips together.
 // Exhale once through contact and relax before returning to guard.
 fn strike(phase: f32) -> Weights {
     let pulse = (1. - (phase - 0.48).abs() * 3.6).clamp(0., 1.);
     let air = pulse * pulse * (3. - 2. * pulse);
     let mut w = [0.; 10];
-    w[2] = 0.115 * air;
+    w[2] = 0.11 * air;
     w[4] = 0.31 + 0.19 * air;
     w[7] = 0.10 * air;
     w
 }
 
-fn traveller(sim: &SimWorld) -> Weights {
+fn traveller(sim: &SimWorld, greeting: f32) -> Weights {
     let p = &sim.player;
     let t = sim.tick as f32 / 60.;
     let mut w = [0.; 10];
@@ -56,8 +56,15 @@ fn traveller(sim: &SimWorld) -> Weights {
         w[4] = 0.25;
         w[8] = 0.047;
     } else {
-        w[4] = 0.074;
-        w[8] = 0.071 + 0.022 * (t * 0.7).sin();
+        let welcome = if p.hp > 0 && p.active_activity == ActivityKind::None {
+            greeting
+        } else {
+            0.
+        };
+        w[1] = 0.48 * welcome;
+        w[3] = 0.13 * welcome;
+        w[4] = 0.074 * (1. - welcome);
+        w[8] = 0.071 + 0.022 * (t * 0.7).sin() + 0.064 * welcome;
     }
     w[0] = blink(sim.tick, 0);
     w
@@ -70,6 +77,7 @@ fn traveller(sim: &SimWorld) -> Weights {
 pub(crate) fn hero(
     sim: Res<SimRes>,
     sku: Option<Res<SkuAnimStateCache>>,
+    film: Option<Res<crate::showcase::ShowcaseDirector>>,
     mut players: Query<
         (Entity, &mut Presence, Option<&mut Performer>),
         With<super::super::PlayerSkinnedRig>,
@@ -82,7 +90,8 @@ pub(crate) fn hero(
         return;
     };
     let sim = &sim.0;
-    let mut w = traveller(sim);
+    let greeting = film.as_ref().map_or(0., |d| d.shot_anchor.greeting());
+    let mut w = traveller(sim, greeting);
     let mut grip = 0.;
     if sim.counter.phase != jianghu_sim::sim::confection::Sale::Ready
         && let Some(mut performer) = actor
@@ -176,25 +185,68 @@ mod tests {
     use super::super::super::Hm08NpcRig;
     use super::*;
 
-    // Measured vertical separation of 550 and 557 on the fitted traveller,
-    // in millimetres. Only the actions used for a strike or guard enter.
-    fn opening(w: Weights) -> f32 {
-        0.37 + 5.83 * w[1] + 32.83 * w[2] - 0.19 * w[4] - 0.73 * w[6] + 12.89 * w[7]
+    use crate::actors::rig_test::{ROSTER, Rig};
+
+    // Separation across the middle of the lips in bind millimetres.
+    // Read every action. A brow or smile can otherwise move the jaw
+    // without the dialogue and combat tests noticing.
+    fn opening(actor: &str) -> impl Fn(Weights) -> f32 {
+        let rig = Rig::open(&format!("song_{actor}_27j"));
+        let face = &rig.doc["meshes"][0]["primitives"][0];
+        let gap = |a: &serde_json::Value| {
+            let height = |i| rig.floats::<3>(&a["POSITION"], i)[1];
+            (height(550) - height(557)) * 1000.
+        };
+        let rest = gap(&face["attributes"]);
+        let morphs: Weights = std::array::from_fn(|i| gap(&face["targets"][i]));
+        move |w| {
+            rest + morphs
+                .iter()
+                .zip(w)
+                .map(|(d, weight)| d * weight)
+                .sum::<f32>()
+        }
+    }
+
+    #[test]
+    fn anticipation_keeps_the_mouth_closed_and_yields_to_a_strike() {
+        let mut s = SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+        let rest = traveller(&s, 0.);
+        let friendly = traveller(&s, 1.);
+        assert!(friendly[1] > rest[1] + 0.30 && friendly[4] < rest[4]);
+        assert_eq!(friendly[0], rest[0]);
+        let lips = opening(ROSTER[0]);
+        assert!(lips(friendly).abs() < 1.);
+        s.player.action_total = 20;
+        s.player.action_ticks = 10;
+        assert_eq!(traveller(&s, 0.), traveller(&s, 1.));
     }
 
     #[test]
     fn one_exhale_per_cut_and_a_closed_guard() {
-        let values = (0..=100)
-            .map(|i| opening(strike(i as f32 / 100.)))
-            .collect::<Vec<_>>();
-        assert!(values[0] < 0.5 && values[100] < 0.5);
-        assert!((4.5..5.8).contains(&values[48]));
-        assert!(values[..=48].windows(2).all(|w| w[0] <= w[1]));
-        assert!(values[48..].windows(2).all(|w| w[0] >= w[1]));
+        for actor in ROSTER {
+            let opening = opening(actor);
+            let values = (0..=100)
+                .map(|i| opening(strike(i as f32 / 100.)))
+                .collect::<Vec<_>>();
+            assert!(values[0] < 0.5 && values[100] < 0.5);
+            assert!((4.5..5.8).contains(&values[48]), "{actor} {:?}", values[48]);
+            assert!(values[..=48].windows(2).all(|w| w[0] <= w[1]));
+            assert!(values[48..].windows(2).all(|w| w[0] >= w[1]));
+        }
     }
 
     #[test]
     fn dialogue_is_separate_from_a_residents_mood() {
+        let faces = ROSTER.map(|actor| {
+            let opening = opening(actor);
+            for action in [1, 4, 6] {
+                let mut w = [0.; 10];
+                w[action] = 1.;
+                assert!((0.1..0.55).contains(&opening(w)), "{actor} action {action}");
+            }
+            (actor, opening)
+        });
         for mood in 0..=4 {
             let rig = Hm08NpcRig {
                 sim_idx: 17,
@@ -208,8 +260,14 @@ mod tests {
             for tick in 0..240 {
                 let waiting = resident(tick, &rig, Demeanour::Rest);
                 assert_eq!(waiting[2], 0.);
-                assert!((0.1..1.).contains(&opening(waiting)));
                 let reply = resident(tick, &rig, Demeanour::Speaking);
+                for (actor, opening) in &faces {
+                    let rest = opening(waiting);
+                    assert!((0.1..1.).contains(&rest), "{actor} {mood} {rest}");
+                    if reply[2] > 0.05 {
+                        assert!(opening(reply) > rest + 1.5, "{actor} {mood}");
+                    }
+                }
                 speak += usize::from(reply[2] > 0.05);
                 assert_eq!(waiting[0], reply[0]);
             }

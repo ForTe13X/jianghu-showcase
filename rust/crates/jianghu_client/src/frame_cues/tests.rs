@@ -84,6 +84,113 @@ fn sounds_and_visuals_keep_the_step_that_owns_them() {
 }
 
 #[test]
+fn a_moving_listener_hears_each_bind_once_and_the_eight_loudest_impacts() {
+    use crate::{
+        audio_synth::{LiveAudioBank, ShowcaseAudioRecorder, contact::bind},
+        capture::OffscreenCapture,
+        framing::PlayView,
+    };
+    use bevy::audio::PlaybackSettings;
+    use jianghu_sim::sim::SimAcousticEventKind;
+    let (mut sim, _) = setup();
+    let mut cues = FrameCues::default();
+    // Four simulation steps before one draw. Camera right points down -Z.
+    for tick in 1..=4 {
+        sim.step(default());
+        assert!(sim.acoustic_combat_events().is_empty());
+        sim.player.x_mm = 1_800;
+        sim.player.z_mm = if tick < 3 { 2_500 } else { -1_500 };
+        for n in 0..if tick == 3 { 10 } else { 1 } {
+            let mut e = bind(tick);
+            e.source_id = (10 * tick + n) as u16;
+            if tick == 3 {
+                e.kind = SimAcousticEventKind::WallClank;
+                if n < 2 {
+                    e.linear_gain_bps = 200;
+                    e.pos_mm[2] = -3_500;
+                }
+            } else if tick == 4 {
+                e.direct_lpf_hz = 1_600;
+            }
+            cues.sounds.push(e);
+        }
+        cues.collect(&sim);
+    }
+    let original = cues.sounds.clone();
+    let mut assets = Assets::<AudioSource>::default();
+    let bank = LiveAudioBank::ready_for_test(&mut assets);
+    let mut capture = OffscreenCapture::new_for_test(
+        640,
+        360,
+        15,
+        8,
+        default(),
+        default(),
+        default(),
+        ShowcaseAudioRecorder::new(),
+    );
+    capture.audio.begin_frame(0, 15, 0, 4);
+    let mut app = App::new();
+    app.insert_resource(SimRes(sim))
+        .insert_resource(cues)
+        .insert_resource(PlayView {
+            rotation: Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+            ..default()
+        })
+        .insert_resource(bank)
+        .insert_resource(capture)
+        .init_resource::<Acoustics3dState>()
+        .add_systems(Update, sync_acoustics_3d_readonly);
+    app.update();
+    app.update();
+    let w = app.world_mut();
+    let players = w
+        .query::<(&AudioPlayer, &PlaybackSettings, &Transform)>()
+        .iter(w)
+        .collect::<Vec<_>>();
+    assert_eq!(players.len(), 10);
+    assert!(
+        players
+            .iter()
+            .all(|(p, s, _)| assets.contains(p.0.id()) && s.spatial)
+    );
+    assert_eq!(
+        players
+            .iter()
+            .filter(|(_, _, p)| p.translation.x > 5.99)
+            .count(),
+        1
+    );
+    assert_eq!(
+        players
+            .iter()
+            .filter(|(_, _, p)| p.translation.x < -5.99)
+            .count(),
+        9
+    );
+    assert_eq!(
+        players
+            .iter()
+            .map(|(p, _, _)| p.0.id())
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        3
+    );
+    assert_eq!(w.resource::<FrameCues>().sounds, original);
+    let recorded = w.resource::<OffscreenCapture>().audio.recorded_contacts();
+    assert_eq!(recorded.len(), original.len());
+    for (&(rel, e), mut input) in recorded.iter().zip(original) {
+        assert_eq!(rel, input.tick - 1);
+        input.pan_bps = if input.tick < 3 || input.pos_mm[2] < 0 {
+            10_000
+        } else {
+            -10_000
+        };
+        assert_eq!(e, input);
+    }
+}
+
+#[test]
 fn a_same_tick_slot_swap_retires_both_channels_and_the_old_listener() {
     let (mut sim, jars) = setup();
     let save = sim.export_world_save_v2();

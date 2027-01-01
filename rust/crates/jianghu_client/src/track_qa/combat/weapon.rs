@@ -46,6 +46,8 @@ struct Drawn {
 #[derive(Serialize)]
 struct Contact {
     opponent: Blade,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    drawn: Option<Drawn>,
     toi_q16: i32,
     point_mm: [i32; 3],
     normal_q16: [i32; 3],
@@ -70,26 +72,34 @@ impl From<&DuelistCombatSnapshot> for Blade {
     }
 }
 
+impl From<BladeObservation> for Drawn {
+    fn from(d: BladeObservation) -> Self {
+        Self {
+            class: d.class,
+            grip_m: d.grip.affine().to_cols_array(),
+            offhand_m: d.mate.map(|t| t.affine().to_cols_array()),
+            tip_m: d.tip.to_array(),
+            mounted: d.mounted,
+        }
+    }
+}
+
 impl Frame {
     pub(super) fn read<'a>(
         snap: &SimCombatPhysicsSnapshot,
         impacts: impl Iterator<Item = WeaponContact<'a>>,
         drawn: Option<BladeObservation>,
+        mut opponent: impl FnMut(i32) -> Option<BladeObservation>,
     ) -> Option<Self> {
         Some(Self {
             tick: snap.tick,
             bind_events_total: snap.bind_events_total,
             hero: snap.hero()?.into(),
-            drawn: drawn.map(|d| Drawn {
-                class: d.class,
-                grip_m: d.grip.affine().to_cols_array(),
-                offhand_m: d.mate.map(|t| t.affine().to_cols_array()),
-                tip_m: d.tip.to_array(),
-                mounted: d.mounted,
-            }),
+            drawn: drawn.map(Into::into),
             contacts: impacts
                 .map(|hit| Contact {
                     opponent: hit.opponent.into(),
+                    drawn: opponent(hit.opponent.agent_idx).map(Into::into),
                     toi_q16: hit.toi_q16,
                     point_mm: hit.point_mm,
                     normal_q16: hit.normal_q16,
@@ -127,7 +137,7 @@ mod tests {
     #[test]
     fn hidden_weapon_and_absent_hero_are_distinct() {
         let mut snap = pose();
-        let v = to_value(Frame::read(&snap, std::iter::empty(), None).unwrap()).unwrap();
+        let v = to_value(Frame::read(&snap, std::iter::empty(), None, |_| None).unwrap()).unwrap();
         assert!(v["drawn"].is_null());
         assert_eq!(v["hero"]["class"], "Qiang");
         assert_eq!(v["tick"], 58);
@@ -138,7 +148,7 @@ mod tests {
             to_value(snap.duelists[0].sword_hand_pos_mm).unwrap()
         );
         snap.enabled = false;
-        assert!(Frame::read(&snap, std::iter::empty(), None).is_none());
+        assert!(Frame::read(&snap, std::iter::empty(), None, |_| None).is_none());
         let envelope = to_value(super::super::CombatSample::default()).unwrap();
         assert!(envelope.get("weapon").is_none());
     }
@@ -169,7 +179,15 @@ mod tests {
             mounted: false,
             mate: None,
         };
-        let v = to_value(Frame::read(&snap, std::iter::once(hit), Some(seen)).unwrap()).unwrap();
+        let v = to_value(
+            Frame::read(&snap, std::iter::once(hit), Some(seen), |id| {
+                assert_eq!(id, -2);
+                None
+            })
+            .unwrap(),
+        )
+        .unwrap();
+        assert!(v["contacts"][0].get("drawn").is_none());
         assert_eq!(v["hero"]["class"], "Qiang");
         assert_eq!(v["drawn"]["class"], "Dadao");
         assert_eq!(v["drawn"]["tip_m"][0], 0.25);

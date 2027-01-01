@@ -1,6 +1,6 @@
 //! Reversible material selection for the fitted player. The imported mesh
 //! and the scene's shared materials always remain available for undressing.
-use super::{ActorMaterials, PlayerSkinnedRig, dead_blend::HeroLocoSotaRuntime, skin};
+use super::{ActorMaterials, dead_blend::HeroLocoSotaRuntime, skin};
 use crate::{
     SimRes,
     chargen_v2::SeasonalAttireMode,
@@ -125,6 +125,9 @@ struct Dye {
 #[derive(Component)]
 pub(super) struct Fitted {
     piece: Piece,
+    // The equipment model shares the dye. Only the world rig owns the
+    // moving mantle, live skirt controls and combat telemetry.
+    world: bool,
     mesh: Option<Tints>,
     dye: Option<Dye>,
     previous_visibility: Option<Visibility>,
@@ -149,18 +152,22 @@ pub(super) fn fit(
     added: NewPrimitives,
     parents: Query<&ChildOf>,
     names: Query<&Name>,
-    player: Query<(), With<PlayerSkinnedRig>>,
+    models: Query<super::ActorRole>,
 ) {
     for entity in &added {
         let mut piece = None;
         for parent in parents.iter_ancestors(entity) {
-            if player.contains(parent) {
+            if let Ok(role) = models.get(parent)
+                && (role.player || role.preview)
+            {
+                let world = role.player;
                 if let Some(piece) = piece {
-                    if piece == Piece::Coat {
+                    if world && piece == Piece::Coat {
                         commands.entity(entity).insert(super::yoke::FittedCoat);
                     }
                     commands.entity(entity).insert(Fitted {
                         piece,
+                        world,
                         mesh: None,
                         dye: None,
                         previous_visibility: None,
@@ -289,7 +296,7 @@ pub(super) fn dress(
         .iter()
         .any(|(actor, vis)| actor.actor_idx == -1 && *vis != Visibility::Hidden);
     for (mut item, mut mesh, mut visibility, cloth, standard) in &mut garments {
-        if item.piece == Piece::Mantle {
+        if item.world && item.piece == Piece::Mantle {
             item.mantle(flowing, &mut visibility);
         }
         // The traveller's design uses the original skirt shading. An
@@ -577,7 +584,7 @@ pub(super) fn damp_mantle_drape_and_flare_skirt(
         rt.latest_leg_forward_z,
     );
     for (fitted, mut morph) in &mut skirt_morphs {
-        if !matches!(fitted.piece, Piece::Coat | Piece::Lining) {
+        if !fitted.world || !matches!(fitted.piece, Piece::Coat | Piece::Lining) {
             continue;
         }
         let weights = morph.weights_mut();

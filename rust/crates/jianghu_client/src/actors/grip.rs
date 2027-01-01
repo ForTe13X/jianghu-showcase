@@ -3,6 +3,7 @@
 //! Coordinates here are metres in the animated chest frame. The world
 //! reducer continues to own weapon reach, contacts and damage.
 
+mod brace;
 mod joints;
 mod line;
 use super::HeroRightHandItem;
@@ -10,8 +11,22 @@ use super::combat_pose::weapon_grip_spec;
 use super::presence::finger_rotation;
 use crate::biomech_v11::SongHandPropKind;
 use bevy::prelude::*;
+pub(super) use brace::Wield;
 use jianghu_core::WeaponClass;
 use joints::Wrist;
+
+/// Support point on the rendered shaft, relative to its guard.
+/// Keep the forward hand inside the shoulder span during a thrust.
+pub(super) fn support_station(weapon: WeaponClass) -> f32 {
+    use jianghu_core::WeaponClass::{Dadao, Qiang, Tiegon};
+    let station = weapon_grip_spec(weapon).secondary_along_blade_m;
+    match weapon {
+        Dadao => station.clamp(-0.26, -0.22),
+        Qiang => station.clamp(0.42, 0.50),
+        Tiegon => station.clamp(0.40, 0.48),
+        _ => 0.,
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Palm {
@@ -22,28 +37,78 @@ struct Palm {
 }
 
 impl Palm {
-    fn new(item: Held, left: bool) -> Self {
-        // HM08 palm section at local Z = 0. Centre in millimetres,
-        // handle slopes, proximal rotation in radians and closure of
-        // the two unrigged knuckles. Match the actual handle profile.
+    fn rein(left: bool) -> Self {
         let side = if left { 1. } else { -1. };
-        let (x, y, slope, pitch, flex, wrap) = match item {
-            Held::Weapon(WeaponClass::Jian) => (41.3, 85.7, 0.678, 0.159, 1.162, 0.918),
-            Held::Weapon(WeaponClass::Tieshan) => (41.6, 85., 0.68, 0.192, 1.135, 1.),
-            Held::Weapon(WeaponClass::Shuangbi) => (45.3, 92., 0.672, 0.193, 1.092, 0.91),
-            Held::Weapon(WeaponClass::Dadao) => (48.6, 82., 0.613, 0.193, 1.135, 0.687),
-            Held::Weapon(WeaponClass::Qiang) => (43.6, 84.4, 0.681, 0.185, 1.101, 0.888),
-            Held::Weapon(WeaponClass::Tiegon) => (49.7, 79.8, 0.618, 0.213, 1.063, 0.705),
-            Held::Lantern => (41.3, 89.7, 0.62, 0.132, 1.189, 1.),
-            Held::Umbrella => (42.72, 83.08, 0.6565, 0.2148, 1.1529, 0.9122),
-        };
         Self {
-            center: Vec3::new(side * x, y, 0.) * 0.001,
-            axis: Vec3::new(side * slope, pitch, 1.).normalize(),
+            center: Vec3::new(0.03614 * side, 0.08875, 0.),
+            axis: Vec3::new(0.6602 * side, 0.3274, 1.).normalize(),
+            flex: 1.078,
+            wrap: 0.80,
+        }
+    }
+
+    fn new(item: Held, left: bool) -> Self {
+        // Fit the actual handle surface against the palm, thumb and four
+        // wrapped fingers. The slide along the shaft leaves room between
+        // the thumb and the guard. Positions and slide are millimetres.
+        let side = if left { 1. } else { -1. };
+        let (x, y, slope, pitch, slide, flex, wrap) = match item {
+            Held::Weapon(WeaponClass::Jian) => {
+                (46.024, 76.726, 0.61827, 0.40006, 10.179, 1.12097, 0.8232)
+            }
+            Held::Weapon(WeaponClass::Tieshan) => {
+                (45.947, 75.219, 0.66148, 0.35019, -4.822, 1.16235, 0.83242)
+            }
+            Held::Weapon(WeaponClass::Shuangbi) => {
+                (42.576, 82.02, 0.58522, 0.50322, 9.524, 1.09276, 1.)
+            }
+            Held::Weapon(WeaponClass::Dadao) => {
+                (52.046, 72.551, 0.57899, 0.35381, 7.182, 1.15615, 0.51021)
+            }
+            Held::Weapon(WeaponClass::Qiang) => {
+                (47.611, 77.573, 0.59297, 0.43033, 0., 1.0563, 0.82599)
+            }
+            Held::Weapon(WeaponClass::Tiegon) => {
+                (53.404, 74.34, 0.55525, 0.40601, 0., 1.03947, 0.62505)
+            }
+            Held::Lantern => (41.3, 89.7, 0.62, 0.132, 0., 1.189, 1.),
+            Held::Umbrella => (42.72, 83.08, 0.6565, 0.2148, 0., 1.1529, 0.9122),
+        };
+        let axis = Vec3::new(side * slope, pitch, 1.).normalize();
+        Self {
+            center: (Vec3::new(side * x, y, 0.) + axis * slide) * 0.001,
+            axis,
             flex,
             wrap,
         }
     }
+}
+
+/// Keep contact relative to the wrist, even when the arm passes from
+/// the reach solver to a strike. The unused hand keeps its own gesture.
+pub(super) fn grasp(weapon: WeaponClass, left: bool) -> Option<(Quat, f32)> {
+    grasp_for(super::fitted::Model::Xingzhe, weapon, left)
+}
+
+pub(super) fn grasp_for(
+    model: super::fitted::Model,
+    weapon: WeaponClass,
+    left: bool,
+) -> Option<(Quat, f32)> {
+    let held = Held::Weapon(weapon);
+    if left && !held.both() {
+        return None;
+    }
+    let palm = Palm::new(held, left);
+    Some((model.turn(left, palm.flex), palm.wrap))
+}
+
+pub(super) fn finger_wrap(weapon: WeaponClass) -> [f32; 2] {
+    Held::Weapon(weapon).closure().to_array()
+}
+
+pub(super) fn rein_wrap() -> f32 {
+    Palm::rein(false).wrap
 }
 
 /// Only for a forged model whose immediate parent is the hand. A positive
@@ -75,14 +140,26 @@ pub(super) struct Guide {
 pub(crate) struct Hand {
     pub(super) draw: Option<Draw>,
     pub(super) blade: Option<WorldBlade>,
+    pub(super) wield: Option<Wield>,
 }
 
 #[derive(Clone, Copy)]
 pub(super) struct WorldBlade {
     root: Vec3,
-    hilt: Vec3,
-    tip: Vec3,
+    offsets: Measure,
 }
+
+/// Live sword or pole and any impact on the same step. Used in the
+/// animated chest frame, or as root-relative offsets in WorldBlade.
+#[derive(Clone, Copy)]
+pub(super) struct Measure {
+    pub(super) line: Line,
+    contact: Option<Vec3>,
+    phase_bps: u16,
+}
+
+// The forged ring saber curves away from the spindle towards local +X.
+const SABER_TIP_X: f32 = 0.032;
 
 #[derive(Clone, Copy)]
 pub(super) struct Line {
@@ -321,6 +398,7 @@ type Pair = [Rotations; 2];
 /// can blend from the last rendered arms without reusing another actor.
 #[derive(Default)]
 pub(super) struct Reach {
+    brace: Option<brace::Brace>,
     stamp: Option<(u64, u64)>,
     held: Option<Held>,
     aim: Option<Aim>,
@@ -338,7 +416,8 @@ impl Reach {
         arms: [Arm; 2],
         measured: Option<Line>,
     ) -> Option<Pair> {
-        if input.dt == 0. && self.stamp == Some(input.stamp) {
+        self.brace = None;
+        if input.dt == 0. && self.stamp == Some(input.stamp) && self.held == input.held {
             return self
                 .last
                 .filter(|_| self.held.is_some() || self.start.is_some());

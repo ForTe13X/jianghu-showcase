@@ -4,16 +4,26 @@
 //! `苍狼` mountain wolves, `山猪` wild boars), focus aim telegraph, and airborne projectiles.
 
 pub mod battle_motion;
+mod courser;
+#[cfg(test)]
+use courser::eval_coach_draft_horse_limb_delta;
+use courser::eval_seated_cavalry_kinematics;
+pub(crate) use courser::sync_horse_mounts;
+pub(crate) mod carried;
 pub mod combat_pose;
 pub mod dead_blend;
 mod equipment;
 pub(crate) mod fabric;
+mod fitted;
 pub(crate) mod footing;
 mod grip;
 pub(crate) mod headwear;
+mod opponents;
 #[cfg(test)]
 mod pose_clock;
 pub(crate) mod presence;
+#[cfg(test)]
+pub(crate) mod rig_test;
 pub(crate) mod skin;
 pub(crate) mod sleeves;
 mod wardrobe;
@@ -29,9 +39,8 @@ pub(crate) use equipment::{BladeObservation, DrawnBlade, HeroWeaponVisual};
 use crate::chargen_v2::near_camera_actor_visibility_range;
 use crate::{
     chargen_v2::{
-        LiveSong72JRigSpawned, NearCameraActorCulled, PreservedActorPropChild,
-        SONG_CITIZEN_72J_RIG_REL_PATH, should_hide_near_perspective_actor,
-        verify_song_citizen_72j_rig_glb,
+        LiveSong72JRigSpawned, NearCameraActorCulled, SONG_CITIZEN_72J_RIG_REL_PATH,
+        should_hide_near_perspective_actor, verify_song_citizen_72j_rig_glb,
     },
     textures::{ProceduralTextures, SongMaterialFactory},
 };
@@ -240,6 +249,7 @@ fn qinghe_readback_waits_cannot_relax_an_actor_between_ticks() {
     }
 }
 
+#[cfg(test)]
 /// All 16 non-empty Northern Song carried 3D props (`N3` + Wave-7 `W4` + Wave-9 `VAR-3` living craft & market).
 pub const ALL_CARRIED_PROP_KINDS: [jianghu_sim::CarriedPropKind; 16] = [
     jianghu_sim::CarriedPropKind::LacquerFoodBox,
@@ -270,7 +280,9 @@ pub struct NpcCarriedFoodBox {
 
 /// Shared GPU mesh & material handles for spawning all 16 `CarriedPropKind` assemblies with zero per-NPC allocation.
 #[derive(Clone)]
+#[cfg_attr(test, derive(Default))]
 pub struct CarriedPropPalette {
+    fittings: crate::open_road_render::pannier::Fittings,
     pub cube: Handle<Mesh>,
     pub cyl: Handle<Mesh>,
     pub sphere: Handle<Mesh>,
@@ -291,88 +303,38 @@ pub struct CarriedPropPalette {
     pub paper_ivory_mat: Handle<StandardMaterial>,
 }
 
-impl CarriedPropPalette {
-    /// Builds a self-contained shared tangent-bearing mesh/material palette for all 16 Northern Song
-    /// carried props (reused by all 18 outer macro-cities in `wave1_render` and headless tests).
-    pub fn from_assets(
+#[cfg(test)]
+impl ActorMaterials {
+    /// The headless world needs valid primitive buffers without texture files.
+    pub(crate) fn for_goods(
         meshes: &mut Assets<Mesh>,
         materials: &mut Assets<StandardMaterial>,
     ) -> Self {
         use crate::foliage_arch::with_tangents;
+        let surface = materials.add(StandardMaterial::default());
         Self {
-            cube: meshes.add(with_tangents(Cuboid::from_length(1.0).into())),
-            cyl: meshes.add(with_tangents(Cylinder::new(0.5, 1.0).into())),
-            sphere: meshes.add(with_tangents(Sphere::new(0.5).into())),
-            torus_rim: meshes.add(with_tangents(Torus::new(0.115, 0.132).into())),
-            torus_arch: meshes.add(with_tangents(Torus::new(0.105, 0.120).into())),
-            bamboo_mat: materials.add(StandardMaterial {
-                base_color: Color::srgb(0.80, 0.67, 0.39),
-                perceptual_roughness: 0.78,
-                ..default()
-            }),
-            dark_wood_mat: materials.add(StandardMaterial {
-                base_color: Color::srgb(0.36, 0.25, 0.16),
-                perceptual_roughness: 0.76,
-                ..default()
-            }),
-            lacquer_mat: materials.add(StandardMaterial {
-                base_color: Color::srgb(0.68, 0.16, 0.10),
-                perceptual_roughness: 0.30,
-                ..default()
-            }),
-            celadon_mat: materials.add(StandardMaterial {
-                base_color: Color::srgb(0.56, 0.76, 0.68),
-                perceptual_roughness: 0.24,
-                ..default()
-            }),
-            stoneware_mat: materials.add(StandardMaterial {
-                base_color: Color::srgb(0.42, 0.33, 0.25),
-                perceptual_roughness: 0.56,
-                ..default()
-            }),
-            herb_green_mat: materials.add(StandardMaterial {
-                base_color: Color::srgb(0.32, 0.56, 0.28),
-                perceptual_roughness: 0.78,
-                ..default()
-            }),
-            peach_mat: materials.add(StandardMaterial {
-                base_color: Color::srgb(0.96, 0.48, 0.38),
-                perceptual_roughness: 0.36,
-                ..default()
-            }),
-            gold_mat: materials.add(StandardMaterial {
-                base_color: Color::srgb(0.92, 0.74, 0.24),
-                perceptual_roughness: 0.28,
-                metallic: 0.88,
-                ..default()
-            }),
-            burlap_mat: materials.add(StandardMaterial {
-                base_color: Color::srgb(0.76, 0.65, 0.46),
-                perceptual_roughness: 0.90,
-                ..default()
-            }),
-            silk_indigo_mat: materials.add(StandardMaterial {
-                base_color: Color::srgb(0.20, 0.34, 0.56),
-                perceptual_roughness: 0.56,
-                ..default()
-            }),
-            lantern_glow_mat: materials.add(StandardMaterial {
-                base_color: Color::srgb(1.0, 0.86, 0.52),
-                emissive: LinearRgba::new(2.8, 1.55, 0.38, 1.0),
-                perceptual_roughness: 0.45,
-                ..default()
-            }),
-            bronze_mat: materials.add(StandardMaterial {
-                base_color: Color::srgb(0.46, 0.39, 0.24),
-                perceptual_roughness: 0.42,
-                metallic: 0.72,
-                ..default()
-            }),
-            paper_ivory_mat: materials.add(StandardMaterial {
-                base_color: Color::srgb(0.90, 0.87, 0.79),
-                perceptual_roughness: 0.84,
-                ..default()
-            }),
+            carried: CarriedPropPalette {
+                fittings: crate::open_road_render::pannier::Fittings::new(meshes, surface.clone()),
+                cube: meshes.add(with_tangents(Cuboid::from_length(1.0).into())),
+                cyl: meshes.add(with_tangents(Cylinder::new(0.5, 1.0).into())),
+                sphere: meshes.add(with_tangents(Sphere::new(0.5).into())),
+                torus_rim: meshes.add(with_tangents(Torus::new(0.115, 0.132).into())),
+                torus_arch: meshes.add(with_tangents(Torus::new(0.105, 0.120).into())),
+                bamboo_mat: surface.clone(),
+                dark_wood_mat: surface.clone(),
+                lacquer_mat: surface.clone(),
+                celadon_mat: surface.clone(),
+                stoneware_mat: surface.clone(),
+                herb_green_mat: surface.clone(),
+                peach_mat: surface.clone(),
+                gold_mat: surface.clone(),
+                burlap_mat: surface.clone(),
+                silk_indigo_mat: surface.clone(),
+                lantern_glow_mat: surface.clone(),
+                bronze_mat: surface.clone(),
+                paper_ivory_mat: surface,
+            },
+            ..default()
         }
     }
 }
@@ -537,6 +499,23 @@ pub fn hero_umbrella_transform_for_camera(
     }
 }
 
+const ENCOUNTER_RANGE_MM: i32 = 18_500;
+
+/// The active lair remembers the last awakened squad even across travel.
+/// Only a local encounter should occupy the hero's hand and the buff tray.
+pub(crate) fn near_active_lair(sim: &SimWorld) -> bool {
+    let Some(id) = sim.squads_lairs.active_lair else {
+        return false;
+    };
+    if crate::tomb_render::is_subterranean_active(sim) {
+        return false;
+    }
+    let (x, z, _) = jianghu_sim::WuxiaLegendBossId::from_u8(id).arena_center_mm();
+    let dx = i64::from(sim.player.x_mm) - i64::from(x);
+    let dz = i64::from(sim.player.z_mm) - i64::from(z);
+    dx * dx + dz * dz <= i64::from(ENCOUNTER_RANGE_MM).pow(2)
+}
+
 /// Wave-11 (`V3`): Single source of truth for the Hero's right-hand item.
 #[must_use]
 pub fn resolve_hero_right_hand_item(
@@ -549,11 +528,14 @@ pub fn resolve_hero_right_hand_item(
 
     let p = &sim.player;
     let act = p.active_activity;
+    if courser::holding_reins(sim) {
+        return HeroRightHandItem::None;
+    }
     let in_combat = p.action_ticks > 0
         || p.combo_timer > 0
         || matches!(act, ActivityKind::Hostile | ActivityKind::Robbery)
-        || sim.squads_lairs.active_lair.is_some()
-        || sim.nearest_awake_boss(18_500).is_some();
+        || near_active_lair(sim)
+        || sim.nearest_awake_boss(ENCOUNTER_RANGE_MM).is_some();
 
     if in_combat {
         return if matches!(
@@ -654,6 +636,19 @@ pub struct PlayerCrestCrown;
 pub struct PlayerSuperArmorHalo;
 #[derive(Component)]
 pub struct PlayerSkinnedRig;
+
+/// Roles may be split across ancestors (a rig inside a preview, for example).
+/// Read on import, without adding another marker or copying a role to each bone.
+#[derive(bevy::ecs::query::QueryData)]
+pub(crate) struct ActorRole {
+    player: Has<PlayerSkinnedRig>,
+    preview: Has<crate::character_ui::preview::Turntable>,
+    companion: Has<crate::companion_render::CompanionActorVis>,
+    performer: Has<crate::confectionery::performance::Performer>,
+    npc: Has<Hm08NpcRig>,
+    resident: Option<&'static crate::wave1_render::LakeResident>,
+}
+
 #[derive(Component)]
 pub struct PlayerStaticHead;
 #[derive(Component)]
@@ -680,9 +675,9 @@ pub enum HeroBonePoseMode {
     FullOverride,
 }
 
-/// Canonical 13 bound hero skeleton slots (`12` core limbs/torso + `neck` for horizon stabilization).
+/// Body joints plus ankle and thumb pivots that maintain contact while riding.
 #[cfg(test)]
-pub const HERO_CANONICAL_BONE_SLOTS: [&str; 13] = [
+pub const HERO_CANONICAL_BONE_SLOTS: [&str; 17] = [
     "pelvis",
     "spine",
     "chest",
@@ -696,11 +691,15 @@ pub const HERO_CANONICAL_BONE_SLOTS: [&str; 13] = [
     "shin_l",
     "thigh_r",
     "shin_r",
+    "foot_l",
+    "foot_r",
+    "thumb_l",
+    "thumb_r",
 ];
 
-/// Canonical 13 HM08 joint names present inside `song_hero_xingzhe_27j.glb`.
+/// In canonical slot order, checked against the shipped skin.
 #[cfg(test)]
-pub const HERO_HM08_GLTF_BONE_NAMES: [&str; 13] = [
+pub const HERO_HM08_GLTF_BONE_NAMES: [&str; 17] = [
     "Hips",
     "Spine",
     "Chest",
@@ -714,10 +713,14 @@ pub const HERO_HM08_GLTF_BONE_NAMES: [&str; 13] = [
     "L_Shin",
     "R_Thigh",
     "R_Shin",
+    "L_Foot",
+    "R_Foot",
+    "L_Thumb",
+    "R_Thumb",
 ];
 
 /// Maps real HM08 glTF joint names (`Hips`, `L_Thigh`, ...) and legacy lowercase aliases onto
-/// canonical `HeroBoneJoint::bone` slot identifiers (`M1`, `12/12` + `Neck` = `13/13` bound!).
+/// canonical `HeroBoneJoint::bone` slot identifiers.
 #[must_use]
 pub fn map_hero_bone_joint_name(bname: &str) -> Option<&'static str> {
     match bname {
@@ -734,6 +737,10 @@ pub fn map_hero_bone_joint_name(bname: &str) -> Option<&'static str> {
         "L_Shin" | "shin_l" => Some("shin_l"),
         "R_Thigh" | "thigh_r" => Some("thigh_r"),
         "R_Shin" | "shin_r" => Some("shin_r"),
+        "L_Foot" | "foot_l" => Some("foot_l"),
+        "R_Foot" | "foot_r" => Some("foot_r"),
+        "L_Thumb" | "thumb_l" => Some("thumb_l"),
+        "R_Thumb" | "thumb_r" => Some("thumb_r"),
         _ => None,
     }
 }
@@ -781,125 +788,6 @@ impl HeroBoneJoint {
             override_weight: 0.0,
             pose_mode: HeroBonePoseMode::AnimationOwned,
         }
-    }
-}
-
-/// Calibrated seated cavalry kinematic metrics on `song_warhorse.glb` (`MOT-04`).
-#[derive(Clone, Copy, Debug)]
-pub struct SeatedCavalryKinematics {
-    pub gallop_env: f32,
-    pub thigh_pitch_rad: f32,
-    pub thigh_abduction_rad: f32,
-    pub knee_flexion_rad: f32,
-    pub pelvis_y_offset_m: f32,
-    pub spine_pitch_rad: f32,
-    pub chest_pitch_rad: f32,
-    pub neck_pitch_rad: f32,
-    pub head_pitch_rad: f32,
-    pub turn_bank_rad: f32,
-}
-
-/// Evaluates 4-beat gallop-coupled seated cavalry saddle biomechanics (`MOT-04`):
-/// - `thigh_abduction_rad >= 0.45 rad` (`0.62 rad`) so knees (`±0.389 m`) clear the `0.36 m` horse barrel
-/// - `knee_flexion_rad >= 0.65 rad` (`0.83..0.93 rad`) tucking boots cleanly into stirrups (`±0.37 m, y = 0.80 m`)
-/// - `pelvis_y_offset_m`, `spine`, `chest`, `neck`, `head` oscillate smoothly in phase with `gallop_phase_u16`
-///   plus speed-scaled turn-lean banking!
-#[must_use]
-pub fn eval_seated_cavalry_kinematics(
-    gallop_phase_u16: u16,
-    horse_speed_mm_s: i32,
-    yaw_rate_rad_s: f32,
-) -> SeatedCavalryKinematics {
-    let gp = (f32::from(gallop_phase_u16) / 65_536.0) * std::f32::consts::TAU;
-    let gallop_env = ((horse_speed_mm_s as f32 - 300.0) / 4_200.0).clamp(0.0, 1.0);
-    let g_sin = gp.sin() * gallop_env;
-    let g_cos = gp.cos() * gallop_env;
-    let turn_bank_rad = (-yaw_rate_rad_s * 0.042 * gallop_env.max(0.25)).clamp(-0.18, 0.18);
-    let base_lean = 0.14 + 0.12 * gallop_env;
-    SeatedCavalryKinematics {
-        gallop_env,
-        thigh_pitch_rad: 0.78 + g_sin * 0.045,
-        thigh_abduction_rad: 0.62,
-        knee_flexion_rad: 0.88 - g_cos * 0.055,
-        pelvis_y_offset_m: -0.05 + g_sin * 0.036,
-        spine_pitch_rad: base_lean + g_cos * 0.085,
-        chest_pitch_rad: 0.06 + 0.05 * gallop_env + g_sin * 0.055,
-        neck_pitch_rad: -(0.08 + 0.06 * gallop_env) - g_cos * 0.045,
-        head_pitch_rad: -(0.10 + 0.06 * gallop_env) - g_cos * 0.040,
-        turn_bank_rad,
-    }
-}
-
-/// Evaluates HM08-local `(d_pos, d_euler_xyz)` for a bound hero bone while seated on a warhorse (`M1` / `MOT-04`).
-#[must_use]
-pub fn eval_seated_cavalry_bone_pose(
-    bone: &str,
-    gallop_phase_u16: u16,
-    horse_speed_mm_s: i32,
-    yaw_rate_rad_s: f32,
-) -> (Vec3, Vec3) {
-    let k = eval_seated_cavalry_kinematics(gallop_phase_u16, horse_speed_mm_s, yaw_rate_rad_s);
-    let gp = (f32::from(gallop_phase_u16) / 65_536.0) * std::f32::consts::TAU;
-    let g_sin = gp.sin() * k.gallop_env;
-    let g_cos = gp.cos() * k.gallop_env;
-    match bone {
-        "pelvis" => (
-            Vec3::new(0.0, k.pelvis_y_offset_m, 0.0),
-            Vec3::new(g_sin * 0.035, 0.0, k.turn_bank_rad * 0.25),
-        ),
-        "spine" => (
-            Vec3::ZERO,
-            Vec3::new(
-                k.spine_pitch_rad,
-                k.turn_bank_rad * 0.20,
-                k.turn_bank_rad * 0.55 + g_sin * 0.025,
-            ),
-        ),
-        "chest" => (
-            Vec3::ZERO,
-            Vec3::new(
-                k.chest_pitch_rad,
-                -0.06 + k.turn_bank_rad * 0.22,
-                k.turn_bank_rad * 0.45,
-            ),
-        ),
-        "neck" => (
-            Vec3::ZERO,
-            Vec3::new(
-                k.neck_pitch_rad,
-                -k.turn_bank_rad * 0.18,
-                -k.turn_bank_rad * 0.30,
-            ),
-        ),
-        "head" => (
-            Vec3::ZERO,
-            Vec3::new(
-                k.head_pitch_rad,
-                0.04 - k.turn_bank_rad * 0.32,
-                -k.turn_bank_rad * 0.35,
-            ),
-        ),
-        // Left hand reaches forward over the pommel holding the leather bridle reins
-        "upper_arm_l" => (Vec3::ZERO, Vec3::new(0.58 + g_cos * 0.08, 0.0, 0.24)),
-        "forearm_l" => (Vec3::ZERO, Vec3::new(0.42 - g_sin * 0.06, 0.0, 0.16)),
-        // Right arm poised cleanly at rider's flank
-        "upper_arm_r" => (Vec3::ZERO, Vec3::new(0.36 + g_sin * 0.10, 0.0, 0.26)),
-        "forearm_r" => (Vec3::ZERO, Vec3::new(0.52 + g_cos * 0.06, 0.0, -0.12)),
-        // On HM08 `L_Thigh`/`R_Thigh` (`local +X = -X_world`, `local +Y = -Y_world`, `local +Z = +Z_world`):
-        // `+pitch_x` lifts knee forward, `+roll_z` abducts `L_Thigh` outward (`+X_world`), `-roll_z` abducts `R_Thigh` outward (`-X_world`)!
-        "thigh_l" => (
-            Vec3::ZERO,
-            Vec3::new(k.thigh_pitch_rad, -0.20, k.thigh_abduction_rad),
-        ),
-        "thigh_r" => (
-            Vec3::ZERO,
-            Vec3::new(k.thigh_pitch_rad, 0.20, -k.thigh_abduction_rad),
-        ),
-        // On HM08 `L_Shin`/`R_Shin`: `-pitch_x` flexes knee anatomically backward (`>= 0.65 rad`),
-        // `-/+roll_z` aligns lower leg vertically into the stirrup irons (`±0.40 m`)!
-        "shin_l" => (Vec3::ZERO, Vec3::new(-k.knee_flexion_rad, 0.0, -0.36)),
-        "shin_r" => (Vec3::ZERO, Vec3::new(-k.knee_flexion_rad, 0.0, 0.36)),
-        _ => (Vec3::ZERO, Vec3::ZERO),
     }
 }
 
@@ -1024,9 +912,8 @@ pub enum CreatureLimbOwner {
     Wildling(usize),
 }
 
-/// M34/Wave-5 — Named anatomical limb pivot inside `song_warhorse.glb` / `mountain_tiger.glb`
-/// (`0=leg_fl, 1=leg_fr, 2=leg_bl, 3=leg_br, 4=neck_head, 5=tail`), covering ridable warhorses,
-/// harnessed open-road coach draft horses, and wild mountain tigers.
+/// Parts 0..3 are the limb roots, 4 the neck and 5 the tail.
+/// Horses also bind the forearm, cannon and pastern for each foot.
 #[derive(Component)]
 pub struct CreatureLimbPivot {
     pub owner: CreatureLimbOwner,
@@ -1131,9 +1018,8 @@ pub struct Hm08AnimLibrary {
     pub runs: [Option<AnimationNodeIndex>; 5],
 }
 
-/// The first three 30 Hz samples of Walk_Natural and Run_Strut_Fluid
-/// contain export setup poses. Skip that lead-in at the *sampling* boundary,
-/// including outgoing fades. Never rescale wall time or edit source clips.
+/// Walk and optional run on an HM08 graph. The current Song clips
+/// are periodic from zero. Imported clips may have a setup interval.
 #[derive(Component)]
 pub(crate) struct Hm08Gait(AnimationNodeIndex, Option<AnimationNodeIndex>);
 
@@ -1149,20 +1035,14 @@ impl Hm08Gait {
     }
 }
 
-/// Returns `true` when every curve in `clip` starts cleanly at `t[0] <= 0.01 s` (W15-4 repaired
-/// periodic zero-setup-pose HM08 clips — `#855`), so legacy `trim_hm08_gait` skips trimming!
+/// The earliest finite curve start identifies a zero-based clip.
+/// Stop on the first such curve rather than scanning the full skeleton.
 #[must_use]
 pub(crate) fn hm08_clip_starts_at_zero(clip: &AnimationClip) -> bool {
-    let mut min_start = f32::INFINITY;
-    for curves in clip.curves().values() {
-        for vc in curves {
-            let s = vc.0.domain().start();
-            if s.is_finite() {
-                min_start = min_start.min(s);
-            }
-        }
-    }
-    min_start.is_finite() && min_start <= 0.01
+    clip.curves().values().flatten().any(|curve| {
+        let start = curve.0.domain().start();
+        start.is_finite() && start <= 0.01
+    })
 }
 
 pub(crate) fn trim_hm08_gait(
@@ -1175,13 +1055,17 @@ pub(crate) fn trim_hm08_gait(
     )>,
 ) {
     for (gait, graph_h, mut player) in &mut actors {
-        let graph = graph_h
-            .zip(graphs.as_deref())
-            .and_then(|(h, gs)| gs.get(&h.0));
         for node in gait.iter() {
-            // W15-3 / #855: Skip legacy 0.10 s setup-pose trim whenever the clip already starts
-            // cleanly at `t[0] <= 0.01 s` (zero-seam periodic loops from W15-4)!
-            if let Some(g) = graph
+            let Some(active) = player.animation(node) else {
+                continue;
+            };
+            let t = active.seek_time();
+            if t >= 0.10 && !active.just_completed() {
+                continue;
+            }
+            if let Some(g) = graph_h
+                .zip(graphs.as_deref())
+                .and_then(|(h, gs)| gs.get(&h.0))
                 && let Some(gn) = g.get(node)
                 && let bevy::animation::graph::AnimationNodeType::Clip(ref clip_h) = gn.node_type
                 && let Some(clip) = clips.as_deref().and_then(|cs| cs.get(clip_h))
@@ -1190,10 +1074,7 @@ pub(crate) fn trim_hm08_gait(
                 continue;
             }
             if let Some(a) = player.animation_mut(node) {
-                let t = a.seek_time();
-                if t < 0.10 || a.just_completed() {
-                    a.set_seek_time(t + 0.10);
-                }
+                a.set_seek_time(t + 0.10);
             }
         }
     }
@@ -1216,6 +1097,29 @@ pub struct Hm08NpcRig {
     pub active_clip: usize,
     pub clip_time: f32,
     pub seed_phase: f32,
+}
+
+impl Hm08NpcRig {
+    /// The fitted GLBs have different physical statures. Normalize to
+    /// the imported body, keeping the shoulder and waist proportions.
+    /// Named captains and Hu already have an authored combat silhouette.
+    pub(crate) fn fit_stature(&self, shape: Vec3, height_mm: u16, boss: bool) -> Vec3 {
+        use fitted::Model;
+        let model = match self.archetype {
+            0 => Model::Lin,
+            1 => Model::Su,
+            2 => Model::Zhang,
+            3 => Model::Zhan,
+            4 => Model::Hu,
+            _ => return shape,
+        };
+        let target = if boss {
+            1.
+        } else {
+            f32::from(height_mm) * 0.001 / model.height()
+        };
+        shape * (target / shape.y)
+    }
 }
 
 /// Per-HM08-NPC locomotion hysteresis, turn-banking & footstep event state (`W15-3`).
@@ -1451,6 +1355,8 @@ pub fn select_npc_detail_visible_hysteresis(dist_m: f32, cutoff_m: f32, was_visi
 #[derive(Resource)]
 #[cfg_attr(test, derive(Default))]
 pub struct ActorMaterials {
+    pub(crate) carried: CarriedPropPalette,
+    foodbox: Option<Handle<WorldAsset>>,
     pub hero_coat_mat: Handle<StandardMaterial>,
     pub hero_cloak_mat: Handle<StandardMaterial>,
     pub hero_sash_mat: Handle<StandardMaterial>,
@@ -1571,6 +1477,7 @@ pub fn spawn_actors(
     graphs: &mut Assets<AnimationGraph>,
     tex: &ProceduralTextures,
     sim: &SimWorld,
+    fittings: crate::open_road_render::pannier::Fittings,
 ) {
     let (rig_graph, rig_nodes, upper_combat_node) =
         build_hero_masked_animation_graph(&tex.m38_hero_anims);
@@ -2121,6 +2028,7 @@ pub fn spawn_actors(
         0.0,
     );
     let carried_prop_pal = CarriedPropPalette {
+        fittings,
         cube: meshes.add(crate::foliage_arch::with_tangents(
             Cuboid::from_length(1.0).into(),
         )),
@@ -2162,13 +2070,6 @@ pub fn spawn_actors(
         // the customer, even when its simulation slot follows the crowd.
         let stationed =
             jianghu_world::qinghe::on_market(sim.agents.home_x_mm[i], sim.agents.home_z_mm[i]);
-        let scale = if seller || (is_boss && stationed) {
-            1.
-        } else if is_boss {
-            1.28
-        } else {
-            0.94 + ((sim.agents.seed_id[i] & 0xF) as f32 * 0.008)
-        };
         let has_hat = sim.agents.has_hat[i] != 0;
         let use_hm08_boss = is_boss && !dense_crowd;
         let use_hm08_citizen = !is_boss
@@ -2177,6 +2078,15 @@ pub fn spawn_actors(
                     && (i < 64 || bound_resident.is_some() || stationed)
                     && fac != Faction::Monk));
         let has_hm08_rig = !is_wildling && (use_hm08_boss || use_hm08_citizen);
+        // Fitted actors get one stature adjustment, on the imported rig.
+        // Leave the proxy fallback and animal silhouettes unchanged.
+        let scale = if has_hm08_rig || seller || (is_boss && stationed) {
+            1.
+        } else if is_boss {
+            1.28
+        } else {
+            0.94 + ((sim.agents.seed_id[i] & 0xF) as f32 * 0.008)
+        };
 
         let npc_ent = commands
             .spawn((
@@ -2258,7 +2168,7 @@ pub fn spawn_actors(
                 }
 
                 // M38 Massive Character Overhaul:
-                // - All named Tier-0 raid bosses spawn our 27-joint + 10-FACS `song_warlord_hu_27j.glb` (191 cm)!
+                // - Named commanders keep the authored stature of Hu (191 cm) or Zhan (183 cm).
                 // - Front-row Tier-0 Qinghe townsfolk/scholars/merchants/constables/bandits (`<= 48`) spawn
                 //   all 5 distinct anatomical MakeHuman HM08 Northern Song archetypes (`162.5 cm -> 191 cm`,
                 //   authentic Song coiffures, *dongpojin*, *zhanjiao futou*, live C2 animations + 10-FACS)!
@@ -2300,13 +2210,13 @@ pub fn spawn_actors(
                         Visibility::Inherited,
                     ));
                 } else if use_hm08_citizen {
-                    let (archetype, glb_handle, mood, scale_adj) = if seller {
-                        (2u8, tex.glb_m38_merchant_zhang.clone(), 1u8, 1.)
+                    let (archetype, glb_handle, mood) = if seller {
+                        (2u8, tex.glb_m38_merchant_zhang.clone(), 1u8)
                     } else {
                         match fac {
-                            Faction::Scholar => (1u8, tex.glb_m38_scholar_su.clone(), 0u8, 1.0),
+                            Faction::Scholar => (1u8, tex.glb_m38_scholar_su.clone(), 0u8),
                             Faction::SixDoorsConstable => {
-                                (3u8, tex.glb_m38_constable_zhan.clone(), 2u8, 1.0)
+                                (3u8, tex.glb_m38_constable_zhan.clone(), 2u8)
                             }
                             Faction::BlackwindBandit => {
                                 // Wave-11 (`V7`): Reserve horned 191 cm Shanwenjia Warlord armor strictly
@@ -2315,19 +2225,19 @@ pub fn spawn_actors(
                                 let in_bandit_fort = sim.agents.home_x_mm[i].abs() > 42_000
                                     || sim.agents.home_z_mm[i] < -38_000;
                                 if in_bandit_fort && (i % 3) == 0 {
-                                    (4u8, tex.glb_m38_warlord_hu.clone(), 3u8, 0.94)
+                                    (4u8, tex.glb_m38_warlord_hu.clone(), 3u8)
                                 } else if (i % 2) == 0 {
-                                    (2u8, tex.glb_m38_merchant_zhang.clone(), 3u8, 1.00)
+                                    (2u8, tex.glb_m38_merchant_zhang.clone(), 3u8)
                                 } else {
-                                    (3u8, tex.glb_m38_constable_zhan.clone(), 3u8, 0.97)
+                                    (3u8, tex.glb_m38_constable_zhan.clone(), 3u8)
                                 }
                             }
                             _ => {
                                 // Alternate authentic Song maiden (`Lin Wan`, 162.5cm) & merchant (`Zhang`, 171.5cm)
                                 if (i % 2) == 0 {
-                                    (0u8, tex.glb_m38_heroine_linwan.clone(), 0u8, 1.0)
+                                    (0u8, tex.glb_m38_heroine_linwan.clone(), 0u8)
                                 } else {
-                                    (2u8, tex.glb_m38_merchant_zhang.clone(), 1u8, 1.0)
+                                    (2u8, tex.glb_m38_merchant_zhang.clone(), 1u8)
                                 }
                             }
                         }
@@ -2342,9 +2252,9 @@ pub fn spawn_actors(
                             seed_phase: (i as f32) * 1.31,
                         },
                         WorldAssetRoot(glb_handle),
-                        Transform::from_xyz(0.0, 0.0, 0.0)
-                            .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2))
-                            .with_scale(Vec3::splat(scale_adj)),
+                        Transform::from_rotation(Quat::from_rotation_y(
+                            std::f32::consts::FRAC_PI_2,
+                        )),
                         Visibility::Inherited,
                     ));
                     if seller {
@@ -2583,13 +2493,9 @@ pub fn spawn_actors(
         let is_logistics_carrier =
             sim.is_porter(i) || sim.porter_carriers.iter().any(|c| c.agent_idx == i);
         if !is_wildling && (bound_resident.is_some() || is_logistics_carrier) {
-            spawn_all_carried_prop_assemblies(
-                commands,
-                npc_ent,
-                i,
-                &carried_prop_pal,
-                Some(tex.glb_m39_lacquer_foodbox.clone()),
-            );
+            commands
+                .entity(npc_ent)
+                .insert(carried::CarrySlot::default());
         }
     }
 
@@ -2662,7 +2568,7 @@ pub fn spawn_actors(
         commands
             .spawn((
                 HorseMountVisual { idx },
-                Transform::from_xyz(m(h.x_mm), hy + 0.02, m(h.z_mm))
+                Transform::from_xyz(m(h.x_mm), hy, m(h.z_mm))
                     .with_rotation(sim_yaw_quat(h.yaw_u16)),
                 Visibility::Visible,
             ))
@@ -2674,8 +2580,9 @@ pub fn spawn_actors(
                     Transform::from_xyz(0.0, 0.013, 0.0).with_scale(Vec3::new(2.35, 1.0, 1.25)),
                 ));
                 p.spawn((
+                    courser::MountedBody,
                     WorldAssetRoot(tex.glb_song_warhorse.clone()),
-                    Transform::from_scale(Vec3::splat(1.02)),
+                    Transform::from_scale(Vec3::splat(courser::SCALE)),
                 ));
             });
     }
@@ -3115,6 +3022,8 @@ pub fn spawn_actors(
     }
 
     commands.insert_resource(ActorMaterials {
+        carried: carried_prop_pal,
+        foodbox: Some(tex.glb_m39_lacquer_foodbox.clone()),
         hero_coat_mat: hero_robe,
         hero_cloak_mat: hero_mantle,
         hero_sash_mat: hero_sash,
@@ -3302,7 +3211,10 @@ pub fn sync_player_and_telegraph(
 
     if let Ok(mut ptf) = player_q.single_mut() {
         let dt = dt_step.seconds.clamp(0.0, 0.05);
-        let raw_yaw = sim_yaw_rad(p.yaw_u16);
+        let horse = p
+            .mounted_horse_idx
+            .and_then(|i| sim.horse_mounts.get(usize::from(i)));
+        let raw_yaw = sim_yaw_rad(horse.map_or(p.yaw_u16, |h| h.yaw_u16));
         let vel_mps = m(p.vel_x_mm).hypot(m(p.vel_z_mm));
         let mut travel = Vec2::ZERO;
         let speed_mps = match smoother.prev_pos_mm {
@@ -3343,7 +3255,9 @@ pub fn sync_player_and_telegraph(
                 || sim.deck.charging
         });
         let on_foot = p.mounted_horse_idx.is_none();
-        let yaw_delta = if fighting && dt > 0. && on_foot {
+        // The horse already has a turn limit. A second filter would
+        // rotate the boots away from their stirrups on every bend.
+        let yaw_delta = if horse.is_some() || (fighting && dt > 0. && on_foot) {
             yaw_err
         } else if on_foot
             && matches!(p.anim_state, ANIM_RUN | ANIM_WALK)
@@ -3398,7 +3312,7 @@ pub fn sync_player_and_telegraph(
         };
         let ult_lift = if p.ultimate_iframe_ticks > 0 {
             let u = 1.0 - (f32::from(p.ultimate_iframe_ticks) / 42.0).clamp(0.0, 1.0);
-            (u * std::f32::consts::PI).sin() * 1.18
+            (u * std::f32::consts::PI).sin() * ULTIMATE_LIFT_M
         } else {
             0.0
         };
@@ -3800,49 +3714,37 @@ pub fn sync_hero_skinned_animation(
     let sleeping = activity == ActivityKind::Sleep;
     let relaxing = activity == ActivityKind::Relax;
     let mounted = p.mounted_horse_idx.is_some();
-    let mount_bob = p
+    if let Some(h) = p
         .mounted_horse_idx
-        .and_then(|hi| sim_res.0.horse_mounts.get(hi as usize))
-        .map(|h| {
-            let gp = (f32::from(h.gallop_phase_u16) / 65_536.0) * std::f32::consts::TAU;
-            if h.speed_mm_s > 400 {
-                gp.sin().abs() * 0.075
-            } else {
-                (t * 2.0).sin() * 0.010
-            }
-        })
-        .unwrap_or(0.0);
-    // M34 root-cause saddle calibration: pelvis sits squarely inside `song_warhorse.glb` leather saddle
-    // (`saddle_seat Z = 1.44 m`) instead of floating 40 cm above the horse!
-    let base_y_off = if mounted {
-        0.58 + mount_bob
-    } else if sleeping {
-        0.26
-    } else if relaxing {
-        -0.36
+        .and_then(|i| sim_res.0.horse_mounts.get(usize::from(i)))
+    {
+        *rig_tf = courser::seat(&sim_res.0, h);
     } else {
-        0.0
-    };
-    rig_tf.translation.x = if mounted { -0.05 } else { 0.0 };
-    rig_tf.translation.y = base_y_off;
-    rig_tf.rotation = if sleeping {
-        Quat::from_euler(EulerRot::YXZ, std::f32::consts::FRAC_PI_2, -1.46, 0.16)
-    } else if airborne {
-        Quat::from_euler(
-            EulerRot::YXZ,
-            std::f32::consts::FRAC_PI_2 + extra_spin,
-            forward_pitch,
-            bank_roll,
-        )
-    } else {
-        // W15-3: Remove legacy root double-tilt on ground! Slope/speed lean & centripetal
-        // banking live anatomically on skeletal pelvis/spine/chest inside `loco_sota`,
-        // keeping boots planted flush on flagstones and sloped bridges.
-        Quat::from_rotation_y(std::f32::consts::FRAC_PI_2 + extra_spin)
-    };
-    // M39 ROOT-CAUSE FIX: Keep uniform `1.0` scale on HM08 skeleton (no rubber vertical squash-stretch;
-    // chest/ribcage breathing comes organically from the 27-joint skeletal animation!).
-    rig_tf.scale = Vec3::ONE;
+        let y = if sleeping {
+            0.26
+        } else if relaxing {
+            -0.36
+        } else {
+            0.
+        };
+        rig_tf.translation = Vec3::Y * y;
+        rig_tf.rotation = if sleeping {
+            Quat::from_euler(EulerRot::YXZ, std::f32::consts::FRAC_PI_2, -1.46, 0.16)
+        } else if airborne {
+            Quat::from_euler(
+                EulerRot::YXZ,
+                std::f32::consts::FRAC_PI_2 + extra_spin,
+                forward_pitch,
+                bank_roll,
+            )
+        } else {
+            // W15-3: Remove legacy root double-tilt on ground! Slope/speed lean & centripetal
+            // banking live anatomically on skeletal pelvis/spine/chest inside `loco_sota`,
+            // keeping boots planted flush on flagstones and sloped bridges.
+            Quat::from_rotation_y(std::f32::consts::FRAC_PI_2 + extra_spin)
+        };
+        rig_tf.scale = Vec3::ONE;
+    }
 
     // Velocity-hysteresis locomotion tier driven strictly by post-collision displacement speed
     // (`MOT-01`: `0.0` stride advance when blocked against walls; standing starts in Lin'an retain
@@ -3930,8 +3832,7 @@ pub fn sync_hero_skinned_animation(
             }
             let (has_wep, has_off, has_armor, has_joint) =
                 sock_q.get(ent).unwrap_or((false, false, false, false));
-            // M1: Bind all 12/12 (+ Neck = 13) real HM08 skeleton joints (`Hips`, `Spine`, `Chest`,
-            // `Neck`, `Head`, `L/R_UpperArm`, `L/R_Forearm`, `L/R_Thigh`, `L/R_Shin`) + legacy aliases!
+            // Keep the skin's actual bind rotation, including the angled foot pivots.
             if !has_joint
                 && let Some(static_name) = map_hero_bone_joint_name(bname)
                 && let Ok(btf) = bone_tf_q.get(ent)
@@ -4375,6 +4276,7 @@ pub(crate) fn install_fitted_materials(app: &mut App) {
         (
             calibrate_hm08_character_pbr_quality.before(skin::attach),
             skin::attach.after(headwear::fit_headwear),
+            courser::paint_mounts.after(crate::ktx2_runtime::bind_wave5_ktx2_materials),
         ),
     );
     // WorldAssetRoot changes must precede SpawnScene, including new hand sockets.
@@ -4716,12 +4618,11 @@ pub fn sync_hero_activity_bones_and_weapons(
         1.0
     };
 
-    // Precompute horse gallop phase & speed when mounted (`MOT-04`)
-    let (horse_gp_u16, horse_spd_mm_s) = p
+    // Solve once per actor. No clock or history on individual bones.
+    let seat = p
         .mounted_horse_idx
-        .and_then(|hi| sim.horse_mounts.get(hi as usize))
-        .map(|h| (h.gallop_phase_u16, h.speed_mm_s))
-        .unwrap_or((0, 0));
+        .and_then(|i| sim.horse_mounts.get(usize::from(i)))
+        .map(|h| eval_seated_cavalry_kinematics(h.gallop_phase_u16, h.speed_mm_s, yaw_rate));
 
     let guard_needs_override = if loco_sota_rt.is_some() {
         hero_armed_guard_active(sim, hand_item)
@@ -4752,8 +4653,8 @@ pub fn sync_hero_activity_bones_and_weapons(
             Visibility::Hidden
         };
     }
-    // Describe the hand once on its skeleton. Yield `grip::Draw` when `BattleMotionGraph` drives
-    // active 4-phase slashes or directional 3-phase evades so `sleeves::fit` never box-clamps wide arcs!
+    // Yield the ordinary draw while the battle graph owns the swing.
+    // The visible model still needs its wrist history through a handoff.
     let battle_graph_owns_arms = battle_graph_owns_hero
         && (p.combat_style_state.strike_phase.is_active()
             || p.combat_style_state.evade_phase.is_active()
@@ -4770,13 +4671,25 @@ pub fn sync_hero_activity_bones_and_weapons(
             martial.map(|m| m.guide()),
         )
     };
-    let blade = if show_weapon {
-        grip::WorldBlade::measured(draw, hero)
+    let wield = (show_weapon && !busy && !hero_has_sku_cgi && active_hero_sku.is_none()).then_some(
+        grip::Wield {
+            class: wc,
+            stamp: (sim.world_loads(), sim.tick),
+            dt,
+        },
+    );
+    // A single blade can catch only one crossing at a time. Follow the
+    // earliest actual sweep. Keep roster order for a simultaneous pair.
+    let point = if wield.is_some() && snap.bind_active {
+        sim.weapon_contacts()
+            .min_by_key(|c| c.toi_q16)
+            .map(|c| c.point_mm)
     } else {
         None
     };
+    let blade = grip::WorldBlade::measured(wield, hero, point);
     for mut hand in &mut hands {
-        *hand = grip::Hand { draw, blade };
+        *hand = grip::Hand { draw, blade, wield };
     }
     let (slope_pitch, bank_roll, gaze_yaw, gaze_pitch) = if !full_override_active {
         eval_ground_additive_upper_body(sim, yaw_rate, ground_spd_mps)
@@ -4798,6 +4711,19 @@ pub fn sync_hero_activity_bones_and_weapons(
     // their blend until time advances or the world is replaced.
     for (mut jb, mut tf) in &mut bone_q {
         if held && !jb.is_added() {
+            continue;
+        }
+        // The idle clip curls both thumbs another 20 degrees through the
+        // leather. The rein solve fits the bent fingers against the thumb
+        // at bind. Release the pivots as soon as their contact ends.
+        let release = match jb.bone {
+            "foot_l" | "foot_r" => !mounted,
+            "thumb_l" | "thumb_r" => !courser::holding_reins(sim),
+            _ => false,
+        };
+        if release {
+            jb.pose_mode = HeroBonePoseMode::AnimationOwned;
+            jb.override_weight = 0.;
             continue;
         }
         let mut d_pos = Vec3::ZERO;
@@ -4999,13 +4925,8 @@ pub fn sync_hero_activity_bones_and_weapons(
             d_pos *= env;
             let arm_base = hm08_relaxed_arm_base_euler(jb.bone);
             d_euler = arm_base.lerp(d_euler, env);
-        } else if mounted {
-            // M1 / MOT-04 Calibrated HM08 Seated Warhorse Saddle Biomechanics (`eval_seated_cavalry_bone_pose`):
-            // Abducted thighs (`0.62 rad >= 0.45`) & flexed knees (`0.83..0.93 rad >= 0.65`) gripping
-            // the outer saddlecloth clear of `horse_barrel` (`±0.36 m`), left hand on bridle reins,
-            // right hand poised, and 4-beat gallop pelvis/spine/chest/neck/head shock-absorption!
-            (d_pos, d_euler) =
-                eval_seated_cavalry_bone_pose(jb.bone, horse_gp_u16, horse_spd_mm_s, yaw_rate);
+        } else if let Some(k) = seat {
+            (d_pos, d_euler) = k.bone(jb.bone);
         } else if p.ultimate_iframe_ticks > 0 {
             // M35 Dramatic Mythic Ascension Choreography (`九霄御龙绝学降世`):
             // Deep coiled draw -> soaring mid-air 360° imperial flourish -> slamming descent!
@@ -5152,7 +5073,9 @@ pub fn sync_hero_activity_bones_and_weapons(
         let target_pos = jb.rest_pos + d_pos;
         let target_rot =
             jb.rest_rot * Quat::from_euler(EulerRot::XYZ, d_euler.x, d_euler.y, d_euler.z);
-        if mounted && jb.pose_mode != HeroBonePoseMode::FullOverride {
+        // An extra pose spring between the shared phase and the ankle
+        // would leave the boot behind its moving iron.
+        if mounted {
             jb.cur_pos = target_pos;
             jb.drive_rot = target_rot;
         } else if alpha > 0.0 {
@@ -5202,6 +5125,7 @@ pub fn sync_boss_skinned_animations(
         let a = &sim.agents;
         let trading = jianghu_world::qinghe::on_market(a.rel_x_mm[i], a.rel_z_mm[i]);
         if a.ai_state[i] != AI_DEAD
+            && opponents::fighter(sim, i).is_none()
             && (!trading
                 || a.anim_state[i] == ANIM_ATTACK
                 || matches!(
@@ -5774,6 +5698,8 @@ pub fn sync_npcs_and_projectiles(
             Has<NearCameraActorCulled>,
             Has<FarDistanceActorCulled>,
             Has<LiveSong72JRigSpawned>,
+            Option<&crate::chargen_v2::ResidentDnaComponent>,
+            Option<&mut carried::CarrySlot>,
         ),
         (
             Without<NpcArmSwing>,
@@ -5785,9 +5711,10 @@ pub fn sync_npcs_and_projectiles(
             Without<NpcStunHalo>,
         ),
     >,
-    mut foodbox_q: Query<
-        (&NpcCarriedFoodBox, &mut Transform, &mut Visibility),
+    mut cargo_q: Query<
+        &mut Transform,
         (
+            With<NpcCarriedFoodBox>,
             Without<NpcRoot>,
             Without<NpcArmSwing>,
             Without<WildlingNeck>,
@@ -5894,8 +5821,18 @@ pub fn sync_npcs_and_projectiles(
             .resize(sim.agents.tier0_count, u8::MAX);
     }
     let mut lod_counts = [0usize; 3];
-    for (npc_ent, tag, mut sm, mut tf, mut vis, is_near_culled, is_far_culled, is_live_72j) in
-        &mut npc_q
+    for (
+        npc_ent,
+        tag,
+        mut sm,
+        mut tf,
+        mut vis,
+        is_near_culled,
+        is_far_culled,
+        is_live_72j,
+        body,
+        slot,
+    ) in &mut npc_q
     {
         if allow_live_72j_tier0
             && !tag.is_wildling
@@ -5946,6 +5883,26 @@ pub fn sync_npcs_and_projectiles(
             if !is_near_culled {
                 vis.set_if_neq(Visibility::Visible);
             }
+        }
+        if let Some(mut slot) = slot {
+            let kind = rendered_agent_prop(sim, i);
+            let target = (kind != jianghu_sim::CarriedPropKind::None).then(|| {
+                let moving = matches!(sim.agents.anim_state[i], ANIM_WALK | ANIM_RUN)
+                    && (sim.agents.vel_x_mm[i] != 0 || sim.agents.vel_z_mm[i] != 0);
+                (
+                    carried::Article::Goods(kind),
+                    compute_carried_prop_transform(kind, sim.agents.anim_phase[i], moving),
+                )
+            });
+            slot.present(&mut commands, npc_ent, target, &mut cargo_q, |root, _| {
+                attach_agent_prop(
+                    root,
+                    i,
+                    kind,
+                    &actor_res.carried,
+                    actor_res.foodbox.as_ref(),
+                );
+            });
         }
         let prev_tier = actor_res
             .npc_lod_tiers
@@ -6098,7 +6055,14 @@ pub fn sync_npcs_and_projectiles(
                 }
             }
         }
-        tf.scale = Vec3::splat(tag.base_scale);
+        // A promoted citizen keeps its DNA fit on every update. Only
+        // proxy geometry uses the original random size, including while
+        // the new skin is still waiting to bind.
+        tf.scale = if is_live_72j && let Some(body) = body {
+            body.applied_scale
+        } else {
+            Vec3::splat(tag.base_scale)
+        };
         // [F10] ArchViz perspective near-camera actor occlusion guard (`VIS-10`):
         // hides any Tier-0 NPC stepping within `0.15..0.90 m` of the lens so back-of-head never blocks >52% of frame.
         let hide_near = cam_perspective_pos.is_some_and(|cam_p| {
@@ -6113,32 +6077,6 @@ pub fn sync_npcs_and_projectiles(
         }
     }
     actor_res.lod_counts = lod_counts;
-
-    // N3 + Wave-7 (`W4`): Toggle & animate all 9 carried Northern Song props (`朱漆食盒`, `竹编菜篮`,
-    // `建盏茶盘`, `泥封酒坛`, `采药竹篓`, `水桶扁担`, `粮袋面囊`, `宋锦布卷`, `更夫灯锣`) reading
-    // `sim.agents.agent_carried_prop(idx)` across BOTH the 32 living residents AND all 6 `porter_carriers`!
-    for (fb, mut ftf, mut fvis) in &mut foodbox_q {
-        let i = fb.idx;
-        let active_prop = resolve_agent_carried_prop(sim, i);
-        let dropped_in_combat = sim.combat_physics_v2_enabled
-            && i < sim.agents.tier0_count
-            && (sim.agents.ai_state[i] == jianghu_sim::AI_FLEE
-                || sim.agents.ai_state[i] == AI_DEAD
-                || sim.agents.agent_is_indoors(i));
-        let show = !dropped_in_combat
-            && active_prop != jianghu_sim::CarriedPropKind::None
-            && active_prop == fb.kind;
-        *fvis = if show {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
-        if show {
-            let moving = matches!(sim.agents.anim_state[i], ANIM_WALK | ANIM_RUN)
-                && (sim.agents.vel_x_mm[i] != 0 || sim.agents.vel_z_mm[i] != 0);
-            *ftf = compute_carried_prop_transform(fb.kind, sim.agents.anim_phase[i], moving);
-        }
-    }
 
     for (neck, mut tf) in &mut npc_neck_q {
         let i = neck.idx;
@@ -6319,65 +6257,8 @@ pub fn compute_horse_slope_pitch_rad(
     ((h_front - h_back) / 1.8).atan().clamp(-0.34, 0.34)
 }
 
-/// Evaluates the 2-beat diagonal working trot limb rotation delta for a harnessed trade-coach
-/// draft horse driven smoothly by `coach.wheel_phase_u16`.
-#[inline]
-pub fn eval_coach_draft_horse_limb_delta(wheel_phase_u16: u16, part: u8, coach_id: u8) -> Quat {
-    // Diagonal trot phase offsets: FL & BR move together, FR & BL move half-cycle opposite.
-    const TROT_OFFSETS: [f32; 4] = [0.0, std::f32::consts::PI, std::f32::consts::PI, 0.0];
-    // One wheel revolution (~3.33 m) corresponds to ~1.5 equine trot strides.
-    let stride_phase = (f32::from(wheel_phase_u16) / 65_536.0) * std::f32::consts::TAU * 1.5;
-    match part {
-        0..=3 => {
-            let swing = (stride_phase + TROT_OFFSETS[part as usize]).sin() * 0.44;
-            Quat::from_rotation_z(swing)
-        }
-        4 => {
-            // Steady harness head-bob on each trot beat
-            Quat::from_rotation_z((stride_phase * 2.0).cos() * 0.09 - 0.06)
-        }
-        _ => {
-            let swish = (stride_phase + f32::from(coach_id)).sin() * 0.18;
-            Quat::from_euler(EulerRot::XYZ, 0.0, swish, 0.16)
-        }
-    }
-}
-
-/// M33/M34 — Synchronizes ridable Northern Song Warhorses with `SimWorld::horse_mounts`,
-/// grounding unmounted mounts via `ground_height_mm` and pitching bodies smoothly along bridge slopes.
-pub fn sync_horse_mounts(
-    sim_res: Res<crate::SimRes>,
-    mut q: Query<(&HorseMountVisual, &mut Transform)>,
-) {
-    let sim = &sim_res.0;
-    let t = sim.tick as f32 / 60.0;
-    for (hv, mut tf) in &mut q {
-        let Some(h) = sim.horse_mounts.get(hv.idx) else {
-            continue;
-        };
-        let is_ridden = sim.player.mounted_horse_idx == Some(hv.idx as u8);
-        let base_y = if is_ridden {
-            m(sim.player.elevation_mm)
-        } else {
-            m(sim.scene.ground_height_mm(h.x_mm, h.z_mm))
-        };
-        let gp = (f32::from(h.gallop_phase_u16) / 65_536.0) * std::f32::consts::TAU;
-        let moving = is_ridden && h.speed_mm_s > 400;
-        let bob = if moving {
-            gp.sin().abs() * 0.10
-        } else {
-            (t * 1.8 + hv.idx as f32).sin() * 0.012
-        };
-        let gallop_pitch = if moving { gp.cos() * 0.08 } else { 0.0 };
-        let slope_pitch = compute_horse_slope_pitch_rad(&sim.scene, h.x_mm, h.z_mm, h.yaw_u16);
-        tf.translation = Vec3::new(m(h.x_mm), base_y + 0.02 + bob, m(h.z_mm));
-        tf.rotation = sim_yaw_quat(h.yaw_u16) * Quat::from_rotation_z(slope_pitch + gallop_pitch);
-    }
-}
-
-/// M34/Wave-5 — Binds named Blender limb pivots (`leg_fl/fr/bl/br`, `neck_head`, `tail`) on ridable
-/// warhorses, harnessed open-road coach draft horses, and wildlings once loaded, then smoothly animates
-/// articulated quadruped legs + NPC sleeved arms!
+/// Bind a streamed quadruped once, then apply its joint offsets and
+/// drive the separate sleeved arms on human NPCs.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn sync_articulated_npc_and_creature_limbs(
     mut commands: Commands,
@@ -6393,146 +6274,63 @@ pub fn sync_articulated_npc_and_creature_limbs(
     pivot_tf_q: Query<&Transform, (Without<CreatureLimbPivot>, Without<NpcLimbArm>)>,
     mut limb_q: Query<(&CreatureLimbPivot, &mut Transform), Without<NpcLimbArm>>,
     mut npc_arm_q: Query<(&NpcLimbArm, &mut Transform), Without<CreatureLimbPivot>>,
+    mut horses: Local<courser::Herd>,
 ) {
     let sim = &sim_res.0;
     let t = sim.tick as f32 / 60.0;
 
-    // 1. One-time binding of Blender articulated limb pivots on Warhorses, Coach Draft Horses & Tigers
-    let part_code = |s: &str| -> Option<u8> {
-        match s {
-            "leg_fl" => Some(0),
-            "leg_fr" => Some(1),
-            "leg_bl" => Some(2),
-            "leg_br" => Some(3),
-            "neck_head" => Some(4),
-            "tail" => Some(5),
-            _ => None,
+    let bind = |commands: &mut Commands, root_e, owner| {
+        let mut found = false;
+        for e in children_q.iter_descendants(root_e) {
+            if let Ok(nm) = name_q.get(e)
+                && let Some(part) = courser::joint_index(nm.as_str())
+                && (part < 6 || !matches!(owner, CreatureLimbOwner::Wildling(_)))
+                && let Ok(ptf) = pivot_tf_q.get(e)
+            {
+                commands.entity(e).insert(CreatureLimbPivot {
+                    owner,
+                    part,
+                    rest_rot: ptf.rotation,
+                });
+                found = true;
+            }
+        }
+        if found {
+            commands.entity(root_e).insert(CreatureRigBound);
         }
     };
-    for (root_e, hv) in &unbound_horses {
-        let mut stack = vec![root_e];
-        let mut found_any = false;
-        while let Some(e) = stack.pop() {
-            if let Ok(nm) = name_q.get(e)
-                && let Some(part) = part_code(nm.as_str())
-                && let Ok(ptf) = pivot_tf_q.get(e)
-            {
-                commands.entity(e).insert(CreatureLimbPivot {
-                    owner: CreatureLimbOwner::HorseMount(hv.idx),
-                    part,
-                    rest_rot: ptf.rotation,
-                });
-                found_any = true;
-            }
-            if let Ok(kids) = children_q.get(e) {
-                stack.extend(kids.iter());
-            }
-        }
-        if found_any {
-            commands.entity(root_e).insert(CreatureRigBound);
+    for (root, hv) in &unbound_horses {
+        bind(&mut commands, root, CreatureLimbOwner::HorseMount(hv.idx));
+    }
+    for (root, ch) in &unbound_coach_horses {
+        bind(
+            &mut commands,
+            root,
+            CreatureLimbOwner::CoachHorse(ch.coach_id),
+        );
+    }
+    for (root, nr) in &unbound_wilds {
+        if nr.is_wildling {
+            bind(&mut commands, root, CreatureLimbOwner::Wildling(nr.idx));
+        } else {
+            commands.entity(root).insert(CreatureRigBound);
         }
     }
-    for (root_e, ch) in &unbound_coach_horses {
-        let mut stack = vec![root_e];
-        let mut found_any = false;
-        while let Some(e) = stack.pop() {
-            if let Ok(nm) = name_q.get(e)
-                && let Some(part) = part_code(nm.as_str())
-                && let Ok(ptf) = pivot_tf_q.get(e)
-            {
-                commands.entity(e).insert(CreatureLimbPivot {
-                    owner: CreatureLimbOwner::CoachHorse(ch.coach_id),
-                    part,
-                    rest_rot: ptf.rotation,
-                });
-                found_any = true;
-            }
-            if let Ok(kids) = children_q.get(e) {
-                stack.extend(kids.iter());
-            }
-        }
-        if found_any {
-            commands.entity(root_e).insert(CreatureRigBound);
-        }
-    }
-    for (root_e, nr) in &unbound_wilds {
-        if !nr.is_wildling {
-            commands.entity(root_e).insert(CreatureRigBound);
-            continue;
-        }
-        let mut stack = vec![root_e];
-        let mut found_any = false;
-        while let Some(e) = stack.pop() {
-            if let Ok(nm) = name_q.get(e)
-                && let Some(part) = part_code(nm.as_str())
-                && let Ok(ptf) = pivot_tf_q.get(e)
-            {
-                commands.entity(e).insert(CreatureLimbPivot {
-                    owner: CreatureLimbOwner::Wildling(nr.idx),
-                    part,
-                    rest_rot: ptf.rotation,
-                });
-                found_any = true;
-            }
-            if let Ok(kids) = children_q.get(e) {
-                stack.extend(kids.iter());
-            }
-        }
-        if found_any {
-            commands.entity(root_e).insert(CreatureRigBound);
-        }
-    }
-
-    // 2. Drive authentic 4-beat gallop on Warhorses, 2-beat trot on Coach Horses & feline gait on Tigers
-    const GALLOP_OFFSETS: [f32; 4] = [0.0, 1.38, 3.26, 4.65]; // FL, FR, BL, BR
+    horses.sample(sim, t);
     const STALK_OFFSETS: [f32; 4] = [0.0, std::f32::consts::PI, std::f32::consts::PI, 0.0];
     for (piv, mut tf) in &mut limb_q {
         let delta = match piv.owner {
-            CreatureLimbOwner::HorseMount(owner_idx) => {
-                let Some(h) = sim.horse_mounts.get(owner_idx) else {
+            CreatureLimbOwner::HorseMount(id) => {
+                let Some(delta) = horses.ridden(id, piv.part) else {
                     continue;
                 };
-                let moving =
-                    sim.player.mounted_horse_idx == Some(owner_idx as u8) && h.speed_mm_s > 400;
-                let gp = (f32::from(h.gallop_phase_u16) / 65_536.0) * std::f32::consts::TAU;
-                match piv.part {
-                    0..=3 => {
-                        if moving {
-                            let ph = gp + GALLOP_OFFSETS[piv.part as usize];
-                            let swing = ph.sin() * 0.62;
-                            Quat::from_rotation_z(swing)
-                        } else {
-                            let shift = (t * 1.1 + owner_idx as f32 + piv.part as f32).sin() * 0.03;
-                            Quat::from_rotation_z(shift)
-                        }
-                    }
-                    4 => {
-                        // Rhythmic equine neck extension during gallop / calm grazing nod when hitched
-                        if moving {
-                            Quat::from_rotation_z(gp.cos() * 0.16 - 0.10)
-                        } else {
-                            Quat::from_euler(
-                                EulerRot::XYZ,
-                                0.0,
-                                (t * 0.75 + owner_idx as f32).sin() * 0.18,
-                                (t * 1.35 + owner_idx as f32).sin() * 0.12 - 0.08,
-                            )
-                        }
-                    }
-                    _ => {
-                        // Flowing tail stream at gallop / gentle fly-swish at rest
-                        let lift = if moving { 0.42 } else { 0.06 };
-                        let swish = (t * if moving { 9.0 } else { 2.6 } + owner_idx as f32).sin()
-                            * if moving { 0.22 } else { 0.28 };
-                        Quat::from_euler(EulerRot::XYZ, 0.0, swish, lift)
-                    }
-                }
+                delta
             }
-            CreatureLimbOwner::CoachHorse(coach_id) => {
-                let Some(c) = sim.open_road.coaches.get(coach_id as usize) else {
+            CreatureLimbOwner::CoachHorse(id) => {
+                let Some(delta) = horses.draft(id, piv.part) else {
                     continue;
                 };
-                eval_coach_draft_horse_limb_delta(c.wheel_phase_u16, piv.part, coach_id)
+                delta
             }
             CreatureLimbOwner::Wildling(i) => {
                 if i >= sim.agents.tier0_count || sim.agents.ai_state[i] == AI_DEAD {
@@ -6706,11 +6504,15 @@ pub fn resolve_tier0_npc_umbrella_allowed(sim: &SimWorld, agent_idx: usize) -> b
 pub(crate) fn sync_hero_rim_light(
     sim_res: Res<crate::SimRes>,
     view: Res<crate::framing::PlayView>,
+    director: Option<Res<crate::showcase::ShowcaseDirector>>,
     mut rim_q: Query<&mut Transform, With<HeroRimLight>>,
 ) {
     if let Ok(mut rtf) = rim_q.single_mut() {
         let hero_fwd = sim_yaw_quat(sim_res.0.player.yaw_u16) * Vec3::X;
-        rtf.translation = hero_rim_position(view.hero.sole, view.hero.eye, hero_fwd);
+        rtf.translation = director
+            .as_ref()
+            .and_then(|d| d.shot_anchor.road_fill(&sim_res.0, view.hero.eye))
+            .unwrap_or_else(|| hero_rim_position(view.hero.sole, view.hero.eye, hero_fwd));
     }
 }
 
@@ -7275,6 +7077,7 @@ pub fn sync_m85_biomech_v11_and_hand_props(
                 .is_some_and(|a| a.is_boss)
             || !alive
             || attacking
+            || opponents::fighter(sim, rig.sim_idx).is_some()
             || drop_witness_prop
         {
             None
@@ -7657,8 +7460,8 @@ fn t4_warhorse_slope_pitch_climbs_hongqiao_and_west_lake_arch_bridges() {
 #[cfg(test)]
 #[test]
 fn t3_coach_draft_horse_trots_with_wheel_phase_and_binds_limbs() {
-    // At quarter-stride phase, FL/BR swing opposite FR/BL (2-beat diagonal working trot)
-    let phase = 10_922u16; // ~pi/2 in stride_phase (= wheel_phase * 1.5)
+    // At this phase FL and BR swing opposite FR and BL.
+    let phase = 10_922u16; // One sixth of the continuous wheel cycle.
     let fl = eval_coach_draft_horse_limb_delta(phase, 0, 0);
     let fr = eval_coach_draft_horse_limb_delta(phase, 1, 0);
     let bl = eval_coach_draft_horse_limb_delta(phase, 2, 0);
@@ -7724,6 +7527,10 @@ pub(crate) fn active_subterranean_floor_mm(sim: &jianghu_sim::SimWorld) -> Optio
         })
     }
 }
+
+/// The visual root rises this far at the apex. Camera blocking needs
+/// the same envelope from take-off to landing.
+pub(crate) const ULTIMATE_LIFT_M: f32 = 1.18;
 
 /// Resolves the hero's rendered base elevation (`m`): uses `player.elevation_mm` directly while
 /// inside any subterranean space (M88 Tomb or M106 Outer Secret Crypt) so surface terrain
@@ -7830,9 +7637,7 @@ pub fn compute_carried_prop_transform(
             )),
         K::HerbSatchel => Transform::from_xyz(-0.23, 1.06 + bob2 * 0.022, 0.0)
             .with_rotation(Quat::from_euler(EulerRot::XYZ, swing * 0.05, 0.0, -0.08)),
-        K::WaterBucketYoke => Transform::from_xyz(0.0, 1.44 + bob2 * 0.018, 0.21).with_rotation(
-            Quat::from_euler(EulerRot::XYZ, swing * 0.05, 0.0, -swing * 0.18),
-        ),
+        K::WaterBucketYoke | K::PeddlerPoleRack => crate::open_road_render::pannier::mount(),
         K::GrainFlourSack => Transform::from_xyz(-0.15, 1.40 + bob2 * 0.020, -0.18).with_rotation(
             Quat::from_euler(EulerRot::XYZ, 0.12, 0.10, -0.26 + swing * 0.10),
         ),
@@ -7849,9 +7654,6 @@ pub fn compute_carried_prop_transform(
                 0.0,
                 -swing * 0.22,
             )),
-        K::PeddlerPoleRack => Transform::from_xyz(0.0, 1.46 + bob2 * 0.018, 0.22).with_rotation(
-            Quat::from_euler(EulerRot::XYZ, swing * 0.04, 0.0, -swing * 0.14),
-        ),
         K::PipaGuqinCase => Transform::from_xyz(-0.20, 1.08 + bob2 * 0.018, -0.02).with_rotation(
             Quat::from_euler(EulerRot::XYZ, 0.42 + swing * 0.05, 0.06, -0.10),
         ),
@@ -8117,56 +7919,8 @@ pub fn spawn_carried_prop_geometry(
                 ));
             });
         }
-        K::WaterBucketYoke => {
-            // 6. `水桶扁担` — arched bamboo shoulder pole (`扁担`) + twin ropes + twin lidded cedar buckets
-            root.with_children(|yk| {
-                // Main flat bamboo yoke bar running fore-and-aft (`-0.64..+0.64 m` along +X)
-                yk.spawn((
-                    Mesh3d(pal.cyl.clone()),
-                    MeshMaterial3d(pal.bamboo_mat.clone()),
-                    Transform::from_xyz(0.0, 0.0, 0.0)
-                        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2))
-                        .with_scale(Vec3::new(0.038, 1.28, 0.052)),
-                ));
-                // Twin front & rear suspended stave cedar water buckets with hoops & splash lids
-                for end_x in [-0.54f32, 0.54] {
-                    // Hemp suspension cord
-                    yk.spawn((
-                        Mesh3d(pal.cyl.clone()),
-                        MeshMaterial3d(pal.burlap_mat.clone()),
-                        Transform::from_xyz(end_x, -0.22, 0.0)
-                            .with_scale(Vec3::new(0.016, 0.42, 0.016)),
-                    ));
-                    // Iron bucket bail ring
-                    yk.spawn((
-                        Mesh3d(pal.torus_arch.clone()),
-                        MeshMaterial3d(pal.stoneware_mat.clone()),
-                        Transform::from_xyz(end_x, -0.40, 0.0)
-                            .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
-                            .with_scale(Vec3::splat(0.82)),
-                    ));
-                    // Cedar bucket body
-                    yk.spawn((
-                        Mesh3d(pal.cyl.clone()),
-                        MeshMaterial3d(pal.dark_wood_mat.clone()),
-                        Transform::from_xyz(end_x, -0.54, 0.0)
-                            .with_scale(Vec3::new(0.22, 0.28, 0.22)),
-                    ));
-                    // Iron barrel binding hoop
-                    yk.spawn((
-                        Mesh3d(pal.torus_rim.clone()),
-                        MeshMaterial3d(pal.stoneware_mat.clone()),
-                        Transform::from_xyz(end_x, -0.52, 0.0).with_scale(Vec3::splat(0.92)),
-                    ));
-                    // Fitted wooden splash lid
-                    yk.spawn((
-                        Mesh3d(pal.cyl.clone()),
-                        MeshMaterial3d(pal.bamboo_mat.clone()),
-                        Transform::from_xyz(end_x, -0.395, 0.0)
-                            .with_scale(Vec3::new(0.205, 0.022, 0.205)),
-                    ));
-                }
-            });
+        K::WaterBucketYoke | K::PeddlerPoleRack => {
+            pal.fittings.attach(root, kind == K::PeddlerPoleRack)
         }
         K::GrainFlourSack => {
             // 7. `粮袋面囊` — hoisted plump burlap grain/flour sack slung over shoulder with red granary seal
@@ -8295,70 +8049,6 @@ pub fn spawn_carried_prop_geometry(
                     Transform::from_xyz(0.08, -0.06, -0.14)
                         .with_rotation(Quat::from_rotation_x(0.45))
                         .with_scale(Vec3::new(0.024, 0.24, 0.024)),
-                ));
-            });
-        }
-        K::PeddlerPoleRack => {
-            // 10. `货郎担` — Northern Song *huolang* shoulder pole with twin tiered display racks & wares
-            root.with_children(|pr| {
-                // Main flat bamboo carrying pole (`-0.62..+0.62 m` along +X)
-                pr.spawn((
-                    Mesh3d(pal.cyl.clone()),
-                    MeshMaterial3d(pal.bamboo_mat.clone()),
-                    NotShadowCaster,
-                    Transform::from_xyz(0.0, 0.0, 0.0)
-                        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2))
-                        .with_scale(Vec3::new(0.036, 1.24, 0.048)),
-                ));
-                for end_x in [-0.48f32, 0.48] {
-                    // Twin hemp suspension cords
-                    pr.spawn((
-                        Mesh3d(pal.cyl.clone()),
-                        MeshMaterial3d(pal.burlap_mat.clone()),
-                        NotShadowCaster,
-                        Transform::from_xyz(end_x, -0.17, 0.0)
-                            .with_scale(Vec3::new(0.015, 0.34, 0.015)),
-                    ));
-                    // Lower wooden display shelf box
-                    pr.spawn((
-                        Mesh3d(pal.cube.clone()),
-                        MeshMaterial3d(pal.dark_wood_mat.clone()),
-                        NotShadowCaster,
-                        Transform::from_xyz(end_x, -0.44, 0.0)
-                            .with_scale(Vec3::new(0.22, 0.16, 0.20)),
-                    ));
-                    // Upper crimson-lacquer trinket tray tier
-                    pr.spawn((
-                        Mesh3d(pal.cube.clone()),
-                        MeshMaterial3d(pal.lacquer_mat.clone()),
-                        NotShadowCaster,
-                        Transform::from_xyz(end_x, -0.32, 0.0)
-                            .with_scale(Vec3::new(0.20, 0.035, 0.18)),
-                    ));
-                    // Miniature celadon jar & silk pouch wares
-                    pr.spawn((
-                        Mesh3d(pal.sphere.clone()),
-                        MeshMaterial3d(pal.celadon_mat.clone()),
-                        NotShadowCaster,
-                        Transform::from_xyz(end_x - 0.04, -0.26, 0.03)
-                            .with_scale(Vec3::new(0.055, 0.075, 0.055)),
-                    ));
-                    pr.spawn((
-                        Mesh3d(pal.cube.clone()),
-                        MeshMaterial3d(pal.peach_mat.clone()),
-                        NotShadowCaster,
-                        Transform::from_xyz(end_x + 0.04, -0.27, -0.03)
-                            .with_scale(Vec3::new(0.065, 0.048, 0.065)),
-                    ));
-                }
-                // Hanging brass/gold rattle-drum (`拨浪鼓`) on front rack corner
-                pr.spawn((
-                    Mesh3d(pal.cyl.clone()),
-                    MeshMaterial3d(pal.gold_mat.clone()),
-                    NotShadowCaster,
-                    Transform::from_xyz(0.56, -0.20, 0.09)
-                        .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
-                        .with_scale(Vec3::new(0.065, 0.032, 0.065)),
                 ));
             });
         }
@@ -8658,31 +8348,31 @@ pub fn spawn_carried_prop_geometry(
     }
 }
 
-/// Spawns distinct, metric-proportioned Northern Song visual assemblies for ALL 16 non-empty
-/// `CarriedPropKind` variants onto a resident-backed or logistics-carrier `NpcRoot` (`N3` + `W4` + `VAR-3`).
-pub fn spawn_all_carried_prop_assemblies(
-    commands: &mut Commands,
-    npc_entity: Entity,
+/// Reduction and settlement still own the carried item. Combat only
+/// suppresses its presentation for the duration of the drop.
+pub(crate) fn rendered_agent_prop(sim: &SimWorld, idx: usize) -> jianghu_sim::CarriedPropKind {
+    let kind = resolve_agent_carried_prop(sim, idx);
+    if kind == jianghu_sim::CarriedPropKind::None
+        || opponents::fighter(sim, idx).is_some()
+        || (sim.combat_physics_v2_enabled
+            && (sim.agents.ai_state[idx] == jianghu_sim::AI_FLEE
+                || sim.agents.agent_is_indoors(idx)))
+    {
+        jianghu_sim::CarriedPropKind::None
+    } else {
+        kind
+    }
+}
+
+fn attach_agent_prop(
+    root: &mut EntityCommands,
     idx: usize,
-    pal: &CarriedPropPalette,
-    foodbox_glb: Option<Handle<WorldAsset>>,
+    kind: jianghu_sim::CarriedPropKind,
+    palette: &CarriedPropPalette,
+    foodbox: Option<&Handle<WorldAsset>>,
 ) {
-    commands.entity(npc_entity).with_children(|p| {
-        for kind in ALL_CARRIED_PROP_KINDS {
-            let mut root = p.spawn((
-                NpcCarriedFoodBox { idx, kind },
-                PreservedActorPropChild,
-                compute_carried_prop_transform(kind, 0, false),
-                Visibility::Hidden,
-            ));
-            let glb = if kind == jianghu_sim::CarriedPropKind::LacquerFoodBox {
-                foodbox_glb.clone()
-            } else {
-                None
-            };
-            spawn_carried_prop_geometry(&mut root, kind, pal, glb);
-        }
-    });
+    root.insert(NpcCarriedFoodBox { idx, kind });
+    spawn_carried_prop_geometry(root, kind, palette, foodbox.cloned());
 }
 
 #[cfg(test)]
@@ -8690,21 +8380,17 @@ mod w6_hero_biomech_tests {
     use super::*;
 
     #[test]
-    fn mot04_hm08_hero_joint_names_and_armor_slots_bind_all_12_plus_neck_bones() {
-        // Verify all 13 real HM08 glTF joint names from `song_hero_xingzhe_27j.glb` bind cleanly!
-        let mut bound_slots = Vec::new();
-        for &gltf_name in &HERO_HM08_GLTF_BONE_NAMES {
-            let slot = map_hero_bone_joint_name(gltf_name)
-                .unwrap_or_else(|| panic!("HM08 glTF joint `{gltf_name}` failed to bind"));
-            if !bound_slots.contains(&slot) {
-                bound_slots.push(slot);
-            }
+    fn mot04_hm08_binds_body_saddle_contacts_and_armor_sockets() {
+        for (gltf_name, slot) in HERO_HM08_GLTF_BONE_NAMES
+            .into_iter()
+            .zip(HERO_CANONICAL_BONE_SLOTS)
+        {
+            assert_eq!(
+                map_hero_bone_joint_name(gltf_name),
+                Some(slot),
+                "{gltf_name}"
+            );
         }
-        assert_eq!(
-            bound_slots.len(),
-            HERO_CANONICAL_BONE_SLOTS.len(),
-            "All 12/12 core HM08 joints + Neck (13 total) must bind distinctly"
-        );
         // Legacy lowercase aliases must continue binding identically.
         for &legacy in &HERO_CANONICAL_BONE_SLOTS {
             assert_eq!(map_hero_bone_joint_name(legacy), Some(legacy));
@@ -8716,7 +8402,7 @@ mod w6_hero_biomech_tests {
         assert_eq!(map_hero_armor_slot("Hips"), Some(3));
         assert_eq!(map_hero_armor_slot("Head"), Some(4));
 
-        // Verify actual `song_hero_xingzhe_27j.glb` on disk contains all 13 bound HM08 joint names!
+        // An unrelated node with the same name cannot substitute for a skin joint.
         let glb_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/models/m38_chars/song_hero_xingzhe_27j.glb");
         let bytes = std::fs::read(&glb_path).expect("song_hero_xingzhe_27j.glb must exist");
@@ -8724,18 +8410,17 @@ mod w6_hero_biomech_tests {
         let gltf_json: serde_json::Value =
             serde_json::from_slice(&bytes[20..20 + json_len]).expect("valid glTF JSON chunk");
         let nodes = gltf_json["nodes"].as_array().expect("glTF nodes array");
-        let mut matched_in_glb = 0usize;
-        for node in nodes {
-            if let Some(name) = node["name"].as_str()
-                && map_hero_bone_joint_name(name).is_some()
-            {
-                matched_in_glb += 1;
-            }
+        let joints = gltf_json["skins"][0]["joints"].as_array().unwrap();
+        for name in HERO_HM08_GLTF_BONE_NAMES {
+            assert_eq!(
+                joints
+                    .iter()
+                    .filter(|i| nodes[i.as_u64().unwrap() as usize]["name"] == name)
+                    .count(),
+                1,
+                "expected exactly one {name} in the HM08 skin"
+            );
         }
-        assert!(
-            matched_in_glb >= 12,
-            "song_hero_xingzhe_27j.glb must match >= 12 HeroBoneJoints (got {matched_in_glb})"
-        );
     }
 
     #[test]
@@ -8782,48 +8467,33 @@ mod w6_hero_biomech_tests {
             max_y - min_y
         );
 
-        // 3. ECS Post-`AnimationPlayer` authority test:
-        //    Simulate `sync_hero_activity_bones_and_weapons` -> `AnimationPlayer` clobbering bone
-        //    transforms -> `apply_post_anim_hero_bone_poses` restoring seated cavalry pose when
-        //    mounted, while leaving `Hips` + legs untouched (`AnimationOwned`) during ground run!
-        let mut app = App::new();
-        let mut sim =
-            jianghu_sim::SimWorld::new(42, 32, 4, &jianghu_core::ContentRegistry::default());
+        // Exercise the very first mounted frame through the same transition
+        // filter used after animation, with a ground pose still in flight.
+        let mut app = pose_clock::rig();
+        let bone_entities = HERO_CANONICAL_BONE_SLOTS.map(|b| (b, pose_clock::bind(&mut app, b)));
+        let sim = &mut app.world_mut().resource_mut::<crate::SimRes>().0;
         assert!(
             !sim.horse_mounts.is_empty(),
             "SimWorld must spawn warhorses"
         );
         sim.player.mounted_horse_idx = Some(0);
         sim.horse_mounts[0].speed_mm_s = 11_700;
-        sim.horse_mounts[0].gallop_phase_u16 = 16_384; // +pi/2 peak
-        app.insert_resource(crate::SimRes(sim));
-        app.insert_resource(crate::FrameSimDelta {
-            seconds: 1.0 / 30.0,
-            move_requested: false,
-        });
-        app.insert_resource(HeroMotionSmoother::default());
+        sim.horse_mounts[0].gallop_phase_u16 = 16_384;
+        let blend = &mut app
+            .world_mut()
+            .resource_mut::<dead_blend::HeroDeadBlendController>()
+            .dead_blend;
+        blend.reset(&[Quat::from_rotation_x(-0.86); dead_blend::DEAD_BLEND_BONE_SLOTS]);
+        blend.trigger_transition(0.18);
+        app.world_mut()
+            .resource_mut::<crate::FrameSimDelta>()
+            .seconds = 1. / 30.;
+        app.update();
 
-        let mut bone_entities = Vec::new();
-        for &b in &HERO_CANONICAL_BONE_SLOTS {
-            let e = app
-                .world_mut()
-                .spawn((
-                    HeroBoneJoint::new(b, Vec3::Y * 0.9, Quat::IDENTITY),
-                    Transform::IDENTITY,
-                ))
-                .id();
-            bone_entities.push((b, e));
-        }
-        app.add_systems(Update, sync_hero_activity_bones_and_weapons);
-        for _ in 0..8 {
-            app.update();
-        }
-
-        // Simulate Bevy `animate_targets` in `PostUpdate` overwriting all transforms back to clip identity,
-        // followed immediately by `apply_post_anim_hero_bone_poses` (called by `plant_lake_feet`).
+        // Simulate the idle clip rotating ankles and thumbs before the final pose pass.
         for &(_, e) in &bone_entities {
             let mut tf = app.world_mut().get_mut::<Transform>(e).unwrap();
-            *tf = Transform::from_xyz(0.0, 0.9, 0.0);
+            *tf = Transform::from_xyz(0., 0.9, 0.).with_rotation(Quat::from_rotation_x(0.23));
         }
         let mut sys = bevy::ecs::system::SystemState::<(
             Query<(Entity, &HeroBoneJoint)>,
@@ -8834,6 +8504,20 @@ mod w6_hero_biomech_tests {
             apply_post_anim_hero_bone_poses(&hb, &mut tfs);
         }
 
+        let seat = eval_seated_cavalry_kinematics(16_384, 11_700, 0.);
+        for &(b, e) in &bone_entities {
+            let actual = app.world().get::<Transform>(e).unwrap();
+            let (offset, angle) = seat.bone(b);
+            let expected = Quat::from_euler(EulerRot::XYZ, angle.x, angle.y, angle.z);
+            assert!(
+                actual.rotation.angle_between(expected) < 0.001,
+                "first mounted draw, {b}"
+            );
+            assert!(
+                actual.translation.distance(Vec3::Y * 0.9 + offset) < 1e-6,
+                "seat height, {b}"
+            );
+        }
         let thigh_l_e = bone_entities
             .iter()
             .find(|(b, _)| *b == "thigh_l")
@@ -8865,7 +8549,15 @@ mod w6_hero_biomech_tests {
             sim_res.0.player.mounted_horse_idx = None;
             sim_res.0.player.vel_x_mm = 4_200;
         }
-        for _ in 0..30 {
+        app.update();
+        for &(b, e) in &bone_entities {
+            if matches!(b, "foot_l" | "foot_r" | "thumb_l" | "thumb_r") {
+                let j = app.world().get::<HeroBoneJoint>(e).unwrap();
+                assert_eq!(j.pose_mode, HeroBonePoseMode::AnimationOwned);
+                assert_eq!(j.override_weight, 0.);
+            }
+        }
+        for _ in 1..30 {
             app.update();
         }
         for &(b, e) in &bone_entities {
@@ -8931,7 +8623,7 @@ mod w6_hero_biomech_tests {
         let mut world = World::new();
         let mut meshes = Assets::<Mesh>::default();
         let mut materials = Assets::<StandardMaterial>::default();
-        let pal = CarriedPropPalette::from_assets(&mut meshes, &mut materials);
+        let pal = ActorMaterials::for_goods(&mut meshes, &mut materials).carried;
         // Verify all shared carried-prop primitives carry generated MikkTSpace tangents!
         for mesh_h in [
             &pal.cube,
@@ -8950,7 +8642,14 @@ mod w6_hero_biomech_tests {
         {
             let mut queue = bevy::ecs::world::CommandQueue::default();
             let mut commands = Commands::new(&mut queue, &world);
-            spawn_all_carried_prop_assemblies(&mut commands, npc_ent, 7, &pal, None);
+            for kind in ALL_CARRIED_PROP_KINDS {
+                let mut root = commands.spawn((
+                    ChildOf(npc_ent),
+                    compute_carried_prop_transform(kind, 0, false),
+                    Visibility::Inherited,
+                ));
+                attach_agent_prop(&mut root, 7, kind, &pal, None);
+            }
             queue.apply(&mut world);
         }
 
@@ -9331,6 +9030,33 @@ mod w6_hero_biomech_tests {
     }
 
     #[test]
+    fn travel_leaves_the_lair_awake_but_releases_the_sword_and_indoor_tray() {
+        use jianghu_sim::{PlayerIntent, WuxiaLegendBossId};
+        use jianghu_world::WorldRegionId::{LinanWestLake, LuoyangLongmen};
+        let mut sim = SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+        let hand = |sim: &SimWorld| resolve_hero_right_hand_item(sim, 0.35, 0.0, false);
+        sim.travel_to_region(LuoyangLongmen);
+        sim.step(PlayerIntent::default());
+        let lair = Some(WuxiaLegendBossId::LiuGuyun as u8);
+        assert_eq!(sim.squads_lairs.active_lair, lair);
+        assert!(near_active_lair(&sim));
+        assert_eq!(hand(&sim), HeroRightHandItem::Weapon);
+        sim.travel_to_region(LinanWestLake);
+        sim.weather.wetness_bps = 0;
+        sim.weather.precip_bps = 0;
+        let before = sim.state_hash();
+        assert_eq!(sim.squads_lairs.active_lair, lair);
+        assert!(!near_active_lair(&sim));
+        assert_eq!(hand(&sim), HeroRightHandItem::None);
+        assert_eq!(sim.state_hash(), before);
+        sim.player.is_indoors = true;
+        assert!(crate::wuxia_overlay::should_hide_buff_tray(true, &sim));
+        sim.player.action_ticks = 1;
+        assert!(!crate::wuxia_overlay::should_hide_buff_tray(true, &sim));
+        assert_eq!(hand(&sim), HeroRightHandItem::Weapon);
+    }
+
+    #[test]
     fn hero_masked_animation_graph_splits_lower_locomotion_and_upper_combat_u64() {
         let clips = std::array::from_fn(|_| Handle::<AnimationClip>::default());
         let (mut graph, nodes, upper_combat_node) = build_hero_masked_animation_graph(&clips);
@@ -9403,6 +9129,8 @@ mod w6_hero_biomech_tests {
             outfit: None,
             lake_robe: None,
             feiyu: None,
+            carried: default(),
+            foodbox: None,
             blade_glow: Handle::default(),
             weapon_cube: Handle::default(),
             weapon_cyl: Handle::default(),
@@ -9492,18 +9220,9 @@ mod w6_hero_biomech_tests {
                 Visibility::Visible,
             ))
             .id();
-        let child_prop = app
-            .world_mut()
-            .spawn((
-                ChildOf(carrier_ent),
-                NpcCarriedFoodBox {
-                    idx: carrier_idx,
-                    kind: jianghu_sim::CarriedPropKind::TeaTray,
-                },
-                Transform::IDENTITY,
-                Visibility::Inherited,
-            ))
-            .id();
+        app.world_mut()
+            .entity_mut(carrier_ent)
+            .insert(carried::CarrySlot::default());
         let child_headgear = app
             .world_mut()
             .spawn((
@@ -9515,6 +9234,21 @@ mod w6_hero_biomech_tests {
             .id();
 
         app.update();
+
+        let child_prop = {
+            let w = app.world_mut();
+            let mut q = w.query::<(Entity, &NpcCarriedFoodBox, &ChildOf)>();
+            let (id, prop, parent) = q.single(w).unwrap();
+            assert_eq!(
+                (prop.idx, prop.kind, parent.parent()),
+                (
+                    carrier_idx,
+                    jianghu_sim::CarriedPropKind::TeaTray,
+                    carrier_ent
+                )
+            );
+            id
+        };
 
         // 1. Mid-commute HM08 resident must stay upright (NOT supine) and visible near hero!
         let tf_near = app.world().get::<Transform>(npc_ent).unwrap();
@@ -9607,6 +9341,86 @@ mod w6_hero_biomech_tests {
             *app.world().get::<InheritedVisibility>(child_prop).unwrap(),
             InheritedVisibility::VISIBLE
         );
+
+        // A change of goods removes only the equipped subtree. Its
+        // descendants must not survive a replacement or a combat drop.
+        let cargo_mesh = app.world().get::<Children>(child_prop).unwrap()[0];
+        app.world_mut()
+            .resource_mut::<crate::SimRes>()
+            .0
+            .agents
+            .set_agent_activity(
+                carrier_idx,
+                LiveActivityGoal::HaulingLogistics,
+                jianghu_sim::CarriedPropKind::GrainFlourSack,
+            );
+        app.update();
+        let new_prop = {
+            let w = app.world_mut();
+            assert!(w.get_entity(child_prop).is_err() && w.get_entity(cargo_mesh).is_err());
+            let (id, prop) = w.query::<(Entity, &NpcCarriedFoodBox)>().single(w).unwrap();
+            assert_eq!(prop.kind, jianghu_sim::CarriedPropKind::GrainFlourSack);
+            id
+        };
+        let saved = {
+            let sim = &mut app.world_mut().resource_mut::<crate::SimRes>().0;
+            let before = (
+                sim.combat_physics_v2_enabled,
+                sim.agents.ai_state[carrier_idx],
+            );
+            sim.combat_physics_v2_enabled = true;
+            sim.agents.ai_state[carrier_idx] = jianghu_sim::AI_FLEE;
+            before
+        };
+        app.update();
+        assert!(app.world().get_entity(new_prop).is_err());
+        assert_eq!(
+            app.world()
+                .resource::<crate::SimRes>()
+                .0
+                .agents
+                .agent_carried_prop(carrier_idx),
+            jianghu_sim::CarriedPropKind::GrainFlourSack
+        );
+
+        {
+            let sim = &mut app.world_mut().resource_mut::<crate::SimRes>().0;
+            (
+                sim.combat_physics_v2_enabled,
+                sim.agents.ai_state[carrier_idx],
+            ) = saved;
+        }
+        app.update();
+        let w = app.world_mut();
+        assert_eq!(
+            w.query::<&NpcCarriedFoodBox>().single(w).unwrap().kind,
+            jianghu_sim::CarriedPropKind::GrainFlourSack
+        );
+
+        // Reuse the carrier after it returns to the camera. A delayed
+        // promotion should survive two ordinary NPC updates.
+        let dna = crate::chargen_v2::derive_dna_for_road_traveler(
+            42,
+            3,
+            jianghu_sim::open_road::RoadRole::Peddler,
+        );
+        let body = crate::chargen_v2::ResidentDnaComponent::from_dna(dna, Vec3::ONE);
+        let size = body.applied_scale;
+        assert_ne!(size, Vec3::ONE);
+        app.world_mut()
+            .entity_mut(carrier_ent)
+            .insert((body, LiveSong72JRigSpawned));
+        for _ in 0..2 {
+            app.update();
+            assert_eq!(
+                app.world().get::<Transform>(carrier_ent).unwrap().scale,
+                size
+            );
+            assert_eq!(
+                app.world().get::<Transform>(npc_ent).unwrap().scale,
+                Vec3::ONE
+            );
+        }
     }
 
     #[test]
@@ -9746,6 +9560,8 @@ mod w6_hero_biomech_tests {
             outfit: None,
             lake_robe: None,
             feiyu: None,
+            carried: default(),
+            foodbox: None,
             blade_glow: dummy_mat.clone(),
             weapon_cube: Handle::default(),
             weapon_cyl: Handle::default(),

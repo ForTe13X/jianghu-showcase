@@ -307,6 +307,16 @@ impl Default for GroundSample {
 /// Pluggable ground/bridge/stair sampler decouples `loco_sota` from Bevy physics or BVH internals.
 pub trait GroundSampler {
     fn sample_ground(&self, x: f32, z: f32, ref_y: f32) -> GroundSample;
+
+    /// Sample the deck once for this root and the signed pitch across a 70 cm stride.
+    /// Both the walking controller and a full-body handoff use the same footprint.
+    fn center_and_pitch(&self, root: Vec3, forward: Vec3) -> (GroundSample, f32) {
+        let center = self.sample_ground(root.x, root.z, root.y);
+        let reach = forward * 0.35;
+        let front = self.sample_ground(root.x + reach.x, root.z + reach.z, center.height_y);
+        let rear = self.sample_ground(root.x - reach.x, root.z - reach.z, center.height_y);
+        (center, ((front.height_y - rear.height_y) / 0.70).atan())
+    }
 }
 
 /// Flat stone courtyard ground sampler (`y = base_y`, `normal = +Y`).
@@ -1023,6 +1033,9 @@ pub struct LocoSotaController {
     pub last_intent: LocoIntent,
     pub pending_step_events: Vec<LocomotionStepEvent>,
     pub last_pose: WorldSkeletonPose,
+    // The final upper body may come from combat even while this
+    // controller keeps stepping the legs underneath a sword stroke.
+    upper_overridden: bool,
     pub last_sample: LocomotionTelemetrySample,
     /// W18-2: Prior outer-frame root state for zero-alloc internal `<= 1/60 s` substepping
     /// (eliminates 30fps `LivingDay` Scooby-Doo kneeling-slide & `38°` slew saturation!).
@@ -1048,6 +1061,7 @@ impl LocoSotaController {
             last_intent: LocoIntent::Idle,
             pending_step_events: Vec::with_capacity(8),
             last_pose: WorldSkeletonPose::default(),
+            upper_overridden: false,
             last_sample: LocomotionTelemetrySample::default(),
             prev_step_root_pos: None,
             prev_step_facing_yaw: 0.0,
@@ -1061,6 +1075,13 @@ impl LocoSotaController {
 
     pub fn for_citizen_72j(scale: f32) -> Self {
         Self::new(RigSkeletonSpec::canonical_72j(scale))
+    }
+
+    /// Preserve the displayed pose until the next ground target exists.
+    /// Feet keep their own contact history, including during masked strikes.
+    pub(crate) fn accept_battle_pose(&mut self, displayed: &WorldSkeletonPose) {
+        self.last_pose.clone_from(displayed);
+        self.upper_overridden = true;
     }
 
     /// Drains all authoritative [`LocomotionStepEvent`]s fired during the last step(s).
@@ -1152,6 +1173,8 @@ impl LocoSotaController {
         };
         let sub_dt = eff_dt_total / substeps as f32;
 
+        let resume = std::mem::take(&mut self.upper_overridden)
+            && self.last_pose.root_pos.distance_squared(input.root_pos) <= 9.;
         let events_before = self.pending_step_events.len();
         let mut final_pose = WorldSkeletonPose::default();
         let mut final_upper = None;
@@ -1180,15 +1203,18 @@ impl LocoSotaController {
                 .gait
                 .solve_upper_body(&sub_input, &self.spec, &matched, ground);
 
-            let _upper_step_deg = if !self.inertializer.initialized {
+            let warm = self.inertializer.initialized;
+            if !warm {
                 self.inertializer.reset(&pose);
-                0.0
-            } else {
-                if si == 1 && (switched_clip || intent_changed) {
-                    self.inertializer.trigger_transition(&pose, sub_dt);
-                }
-                self.inertializer.apply(&mut pose, sub_dt)
-            };
+            } else if si == 1 && (switched_clip || intent_changed) {
+                self.inertializer.trigger_transition(&pose, sub_dt);
+            }
+            if si == 1 && resume {
+                self.inertializer.resume_upper(&self.last_pose, &pose);
+            }
+            if warm || resume {
+                self.inertializer.apply(&mut pose, sub_dt);
+            }
 
             let mut leg = self.gait.solve_zero_skate_3rocker_legs(
                 &mut pose,
@@ -1200,6 +1226,12 @@ impl LocoSotaController {
                 &mut self.pending_step_events,
             );
 
+            // For a multi-tick frame, the previous substep was never
+            // displayed. Measure and bound the visible upper-body arc as
+            // well. The foot solve still follows each ground substep.
+            if si > 1 && si == substeps && self.inertializer.has_prev_final {
+                self.inertializer.reference_upper(&self.last_pose);
+            }
             // Post-IK hemisphere-canonicalized 25-bone slew limiter (`dt`-scaled across substeps!)
             let (sub_pop, sub_leg_step) = self
                 .inertializer
@@ -2043,30 +2075,67 @@ mod tests {
                 1.45,
             ),
         ];
-        // Verify AABB-pruned query returns the EXACT same global optimum as brute-force scan!
-        for q in &test_queries {
-            let (aabb_idx, _) = db.search_nearest(q, 0, 0.0, None, 0.0);
-            let mut q_norm = [0.0_f32; MM_FEATURE_DIM];
-            for d in 0..MM_FEATURE_DIM {
-                q_norm[d] = (q[d] - db.feat_mean[d]) * db.feat_inv_std_w[d];
-            }
-            let mut brute_idx = 0usize;
-            let mut brute_best = f32::INFINITY;
-            for (idx, fr) in db.frames.iter().enumerate() {
-                let mut c = 0.0_f32;
-                for (&q_val, &f_val) in q_norm.iter().zip(&fr.feature_norm) {
-                    let diff = q_val - f_val;
-                    c += diff * diff;
+        // Match the exhaustive index and cost. Visit the seed and successor
+        // first so ties have the same stable order as the runtime search.
+        let check = |q: &[f32; MM_FEATURE_DIM],
+                     seed: usize,
+                     continuation: f32,
+                     preferred: Option<MotionClipKind>,
+                     intent: f32| {
+            let nearest = db.search_nearest(q, seed, continuation, preferred, intent);
+            let seed = seed.min(db.frames.len() - 1);
+            let mut best = (seed, f32::INFINITY);
+            for idx in (seed..(seed + 2).min(db.frames.len())).chain(0..db.frames.len()) {
+                let fr = &db.frames[idx];
+                let mut cost = 0.;
+                for (d, &sample) in q.iter().enumerate() {
+                    let value = (sample - db.feat_mean[d]) * db.feat_inv_std_w[d];
+                    let delta = value - fr.feature_norm[d];
+                    cost += delta * delta;
                 }
-                if c < brute_best {
-                    brute_best = c;
-                    brute_idx = idx;
+                if idx == seed || idx == seed + 1 {
+                    cost -= continuation;
+                }
+                if preferred == Some(fr.clip) {
+                    cost -= intent;
+                }
+                if cost < best.1 {
+                    best = (idx, cost);
                 }
             }
             assert_eq!(
-                aabb_idx, brute_idx,
-                "AABB branch-and-bound pruning must match exact brute-force optimum"
+                nearest,
+                (best.0, best.1.max(0.)),
+                "seed {seed}, preference {preferred:?}"
             );
+        };
+        for q in &test_queries {
+            check(q, 0, 0., None, 0.);
+        }
+        // Nearly stationary. An idle phase must keep the tie over frame
+        // zero even if the query contains a little horizontal drift.
+        // Summing the hip terms first for challengers alone used to make
+        // the exact same pose score one ULP lower than the current one.
+        let mut idle = db.frames[5].feature_raw;
+        idle[0] += 0.001;
+        idle[1] += 0.001;
+        idle[24] += 0.004;
+        check(&idle, 5, 0., None, 0.);
+        // A clip boundary can be the continuation. Constant-trajectory
+        // clips also exercise every phase having the same first 12 values.
+        for (i, frame) in db.frames.iter().enumerate() {
+            if i > 0 && db.frames[i - 1].clip == frame.clip {
+                continue;
+            }
+            check(
+                &frame.feature_raw,
+                i.wrapping_sub(1),
+                0.12,
+                Some(frame.clip),
+                0.58,
+            );
+            check(&test_queries[i % 4], i + 5, -0.12, Some(frame.clip), -0.26);
+            check(&test_queries[(i + 1) % 4], i, 0.25, Some(frame.clip), 2.6);
         }
     }
 
@@ -2751,6 +2820,14 @@ mod tests {
             .map(|s| s.sprint_elbow_flex_deg)
             .sum::<f32>()
             / sprint_samples.len().max(1) as f32;
+        // A long run can hide a straight arm through the entire launch.
+        let drive = &sprint_samples[..18];
+        let initial_elbow =
+            drive.iter().map(|s| s.sprint_elbow_flex_deg).sum::<f32>() / drive.len() as f32;
+        assert!(
+            initial_elbow >= 72.0,
+            "first 300 ms of sprint elbow drive {initial_elbow:.2}°"
+        );
         let mean_sprint_palm = sprint_samples
             .iter()
             .map(|s| s.palm_inward_dot)

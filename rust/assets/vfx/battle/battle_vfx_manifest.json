@@ -2,8 +2,8 @@
   "schema_version": 1,
   "houdini_version": "22.0.508",
   "license_category": "Indie",
-  "total_vram_bytes": 10747904,
-  "total_vram_mib": 10.25,
+  "total_vram_bytes": 13893632,
+  "total_vram_mib": 13.25,
   "assets": [
     {
       "id": "blade_slash_ink_flow",
@@ -603,6 +603,171 @@
           "max": 1.0,
           "mean": 1.0,
           "std": 0.0
+        }
+      }
+    },
+    {
+      "id": "forma_edge_streak_erosion",
+      "set": "forma_vfx",
+      "file": "forma_edge_streak_erosion.png",
+      "width": 512,
+      "height": 512,
+      "cols": 1,
+      "rows": 1,
+      "flow_scale_cell": 0.0,
+      "vram_bytes": 1048576,
+      "disk_bytes": 407823,
+      "sha256": "265deeeeecc0baf8d17e0a5e636745c1061d0a43bd4e5e357d178ccbeb25d2b4",
+      "houdini_nodes": [
+        "attribwrangle",
+        "sopimport",
+        "rasterizecurves",
+        "curlnoise",
+        "worleynoise",
+        "fractalnoise",
+        "distort",
+        "streakblur",
+        "sdfshape",
+        "sdftomono",
+        "glow",
+        "heatdistort",
+        "blur",
+        "rop_image"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.1942,
+          "std": 0.3534
+        },
+        "g": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.4854,
+          "std": 0.2277
+        },
+        "b": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.2062,
+          "std": 0.1898
+        },
+        "a": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.2742,
+          "std": 0.3472
+        }
+      }
+    },
+    {
+      "id": "forma_qi_tendrils_alpha",
+      "set": "forma_vfx",
+      "file": "forma_qi_tendrils_alpha.png",
+      "width": 512,
+      "height": 512,
+      "cols": 1,
+      "rows": 1,
+      "flow_scale_cell": 0.0,
+      "vram_bytes": 1048576,
+      "disk_bytes": 530147,
+      "sha256": "db7b634493f5fb32fd1506960cf68b8bb56ec9ff48d69de63a66b323f23d9bb7",
+      "houdini_nodes": [
+        "attribwrangle",
+        "sopimport",
+        "rasterizecurves",
+        "curlnoise",
+        "worleynoise",
+        "fractalnoise",
+        "distort",
+        "streakblur",
+        "sdfshape",
+        "sdftomono",
+        "glow",
+        "heatdistort",
+        "blur",
+        "rop_image"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.131,
+          "std": 0.2582
+        },
+        "g": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.1122,
+          "std": 0.1891
+        },
+        "b": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.177,
+          "std": 0.2169
+        },
+        "a": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.1708,
+          "std": 0.2544
+        }
+      }
+    },
+    {
+      "id": "forma_anamorphic_clash",
+      "set": "forma_vfx",
+      "file": "forma_anamorphic_clash.png",
+      "width": 512,
+      "height": 512,
+      "cols": 1,
+      "rows": 1,
+      "flow_scale_cell": 0.0,
+      "vram_bytes": 1048576,
+      "disk_bytes": 92899,
+      "sha256": "5887b9eb9dac922fdd310fb4f74264687252055c85184362b5b54cff470d6a2a",
+      "houdini_nodes": [
+        "attribwrangle",
+        "sopimport",
+        "rasterizecurves",
+        "curlnoise",
+        "worleynoise",
+        "fractalnoise",
+        "distort",
+        "streakblur",
+        "sdfshape",
+        "sdftomono",
+        "glow",
+        "heatdistort",
+        "blur",
+        "rop_image"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0468,
+          "std": 0.1597
+        },
+        "g": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.049,
+          "std": 0.161
+        },
+        "b": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0494,
+          "std": 0.1587
+        },
+        "a": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0404,
+          "std": 0.1457
         }
       }
     }

@@ -161,6 +161,58 @@ fn the_emitter_can_turn_off_or_change_power_during_suppression() {
 }
 
 #[test]
+fn equipment_lights_follow_the_drawer_outside_the_world_budget() {
+    use crate::character_ui::{CharacterDrawerState, preview};
+    let (mut app, world_camera) = room();
+    app.init_resource::<Time>()
+        .insert_resource(CharacterDrawerState::default())
+        .add_systems(Update, preview::sync_character_preview_studio);
+    let mut images = Assets::<Image>::default();
+    let mut materials = Assets::<StandardMaterial>::default();
+    let mut meshes = Assets::<Mesh>::default();
+    preview::spawn(
+        &mut app.world_mut().commands(),
+        &mut images,
+        &mut meshes,
+        &mut materials,
+        Handle::default(),
+        Handle::default(),
+    );
+    app.world_mut().flush();
+    let world = app.world_mut();
+    let (cam, layers) = world
+        .query_filtered::<(Entity, &RenderLayers), With<preview::PreviewCamera>>()
+        .single(world)
+        .map(|(e, l)| (e, l.clone()))
+        .unwrap();
+    assert!(!layers.intersects(&RenderLayers::layer(0)));
+    assert_ne!(cam, world_camera);
+    assert!(world.get::<bevy::light::AmbientLight>(cam).is_some());
+    let mut views = world.query_filtered::<Entity, preview::WorldView>();
+    assert_eq!(views.single(world).unwrap(), world_camera);
+    let mut fixtures = world.query_filtered::<(Entity, &RenderLayers), With<PointLight>>();
+    let lights: Vec<_> = fixtures
+        .iter(world)
+        .map(|(e, l)| {
+            assert_eq!(l, &layers);
+            e
+        })
+        .collect();
+    assert_eq!(lights.len(), 3);
+    let street = lamp(&mut app, Vec3::Z, 1200.);
+    for open in [false, true, false, true] {
+        app.world_mut().resource_mut::<CharacterDrawerState>().open = open;
+        app.update();
+        assert_eq!(app.world().get::<Camera>(cam).unwrap().is_active, open);
+        for &e in &lights {
+            assert!(power(&app, e) > 0.);
+            assert_eq!(lit(&app, e), open);
+        }
+        assert!(lit(&app, street));
+    }
+}
+
+#[test]
 fn a_hidden_switch_and_a_preview_layer_are_owned_by_the_source() {
     let (mut app, _) = room();
     let studio = lamp(&mut app, Vec3::X * 81., 800.);

@@ -4,22 +4,41 @@
 use super::*;
 use jianghu_sim::sim::DuelistCombatSnapshot;
 
+impl Hand {
+    pub(in crate::actors) fn opponent(
+        actor: &DuelistCombatSnapshot,
+        contact: Option<[i32; 3]>,
+        stamp: (u64, u64),
+        dt: f32,
+    ) -> Self {
+        let class = actor.weapon;
+        Self {
+            draw: Some(Draw {
+                stamp,
+                dt,
+                held: Some(Held::Weapon(class)),
+                guide: None,
+            }),
+            blade: WorldBlade::project(actor, contact.filter(|_| actor.in_bind)),
+            wield: Some(Wield { class, stamp, dt }),
+        }
+    }
+}
+
 impl WorldBlade {
     pub(in crate::actors) fn measured(
-        draw: Option<Draw>,
+        wield: Option<Wield>,
         hero: Option<&DuelistCombatSnapshot>,
+        contact: Option<[i32; 3]>,
     ) -> Option<Self> {
         let actor = hero?;
-        let Held::Weapon(kind) = draw?.held? else {
-            return None;
-        };
-        if !actor.active || actor.agent_idx != -1 || kind != actor.weapon {
+        if !actor.active || actor.agent_idx != -1 || wield?.class != actor.weapon {
             return None;
         }
-        Self::project(actor)
+        Self::project(actor, contact.filter(|_| actor.in_bind))
     }
 
-    fn project(actor: &DuelistCombatSnapshot) -> Option<Self> {
+    fn project(actor: &DuelistCombatSnapshot, contact: Option<[i32; 3]>) -> Option<Self> {
         // Cancel millimetre offsets before conversion. At a distant settlement,
         // rounding both ends to world-space f32 first can shorten a blade.
         let root = actor.pos_mm;
@@ -32,13 +51,16 @@ impl WorldBlade {
         let tip = relative(actor.blade_tip_mm);
         (tip.distance_squared(hilt) > 0.04).then_some(Self {
             root: Vec3::from_array(root.map(super::super::m)),
-            hilt,
-            tip,
+            offsets: Measure {
+                line: Line { hilt, tip },
+                contact: contact.map(relative),
+                phase_bps: actor.attack_phase_bps,
+            },
         })
     }
 
     pub(in crate::actors) fn in_facing(actor: &DuelistCombatSnapshot) -> Option<Line> {
-        let Self { hilt, tip, .. } = Self::project(actor)?;
+        let Line { hilt, tip } = Self::project(actor, None)?.offsets.line;
         let inv = Quat::from_rotation_y(-(actor.facing_yaw_mrad as f32) * 0.001);
         Some(Line {
             hilt: inv * hilt,
@@ -46,16 +68,24 @@ impl WorldBlade {
         })
     }
 
-    pub(in crate::actors) fn in_chest(self, chest: GlobalTransform) -> Option<Line> {
+    pub(in crate::actors) fn in_chest(self, chest: GlobalTransform) -> Option<Measure> {
         let frame = chest.affine();
         if !frame.is_finite() || frame.matrix3.determinant().abs() < 1e-8 {
             return None;
         }
         let inverse = frame.matrix3.inverse();
         let offset = self.root - chest.translation();
-        let hilt = inverse * (offset + self.hilt);
-        let tip = inverse * (offset + self.tip);
-        (hilt.is_finite() && tip.is_finite()).then_some(Line { hilt, tip })
+        let local = |point| inverse * (offset + point);
+        let hilt = local(self.offsets.line.hilt);
+        let tip = local(self.offsets.line.tip);
+        let contact = self.offsets.contact.map(local);
+        (hilt.is_finite() && tip.is_finite() && contact.is_none_or(Vec3::is_finite)).then_some(
+            Measure {
+                line: Line { hilt, tip },
+                contact,
+                phase_bps: self.offsets.phase_bps,
+            },
+        )
     }
 }
 
@@ -85,7 +115,7 @@ impl Line {
                 // point using the actual wrist roll. Repeat once to account
                 // for the small change in roll introduced by that correction.
                 let reach = spec.nominal_blade_len_m - station;
-                let offset = socket(weapon, false).rotation * (0.032 * Vec3::X);
+                let offset = socket(weapon, false).rotation * (SABER_TIP_X * Vec3::X);
                 let mut fit = saber_grip(origin, self.tip, reach)?;
                 for _ in 0..2 {
                     let (mid, dir) = fit;

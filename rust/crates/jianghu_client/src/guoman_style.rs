@@ -907,7 +907,7 @@ pub fn apply_art_style_preset(
             Has<IsDefaultUiCamera>,
             Has<bevy::anti_alias::taa::TemporalAntiAliasing>,
         ),
-        With<Camera3d>,
+        crate::character_ui::preview::WorldView,
     >,
     mut lantern_lights_q: Query<
         (
@@ -2283,6 +2283,19 @@ mod tests {
             ))
             .id();
 
+        let studio = world
+            .spawn((
+                Camera3d::default(),
+                crate::character_ui::preview::PreviewCamera,
+                Exposure { ev100: 7.25 },
+                Tonemapping::AgX,
+            ))
+            .id();
+        let check_studio = |w: &World| {
+            assert_eq!(w.get::<Exposure>(studio).unwrap().ev100, 7.25);
+            assert_eq!(w.get::<Tonemapping>(studio), Some(&Tonemapping::AgX));
+        };
+
         // 1. Apply GuomanHuijuan preset
         world.run_system_cached(apply_art_style_preset).unwrap();
         let guoman_sun = *world.get::<DirectionalLight>(sun_ent).unwrap();
@@ -2296,6 +2309,7 @@ mod tests {
             .unwrap()
             .clone();
         let guoman_exp = world.get::<Exposure>(cam_ent).unwrap().ev100;
+        check_studio(&world);
 
         assert!((guoman_sun.illuminance - 62_500.0).abs() < 1.0);
         assert_eq!(guoman_grade.shadows, guoman_grade.highlights);
@@ -2320,6 +2334,7 @@ mod tests {
             .unwrap()
             .clone();
         let photo_exp = world.get::<Exposure>(cam_ent).unwrap().ev100;
+        check_studio(&world);
 
         assert!((photo_sun.illuminance - 54_000.0).abs() < 1.0);
         assert_ne!(guoman_sun.illuminance, photo_sun.illuminance);

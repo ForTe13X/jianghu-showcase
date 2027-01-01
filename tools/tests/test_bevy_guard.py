@@ -17,6 +17,7 @@ from tools import bevy_guard as guard
 from tools import bevy_capture as capture
 from tools import bevy_continuity as continuity
 from tools import bevy_storage as storage
+from tools import staged_files
 
 if os.name == "nt":
     import ctypes as ct
@@ -65,6 +66,25 @@ sys.exit(37)
                 pick(3, 3, bad)
         with self.assertRaises(ValueError):
             pick(0, 0xffff, 1)
+
+    def test_checks_share_a_cpu_only_when_there_is_no_free_slot(self):
+        hint = "Local\\Jianghu.Test." + self.file.parent.name + "."
+        mask = 0xffffffff
+
+        def place(stack, budget, allowed=mask):
+            return job._placement(stack, allowed, mask, budget)
+
+        with mock.patch.object(job, "_CPU_HINT", hint), job.ExitStack() as outer:
+            self.assertEqual(place(outer, 1)[:2], (1 << 24, 1 << 24))
+            with job.ExitStack() as build:
+                pair, first, spare = place(build, 2)
+                self.assertEqual((pair, first), (0x14000000, 1 << 26))
+                self.assertEqual(place(outer, 4)[:2], (1 << 30, 1 << 30))
+                # The narrower parent leaves no alternative.
+                self.assertEqual(place(outer, 1, 1 << 28)[0], 1 << 28)
+                spare.close()
+                self.assertEqual(place(outer, 1)[0], 1 << 28)
+            self.assertEqual(place(outer, 1)[0], 1 << 26)
 
     def test_pressure_distinguishes_bursts_and_sustained_load(self):
         ram = [3000]
@@ -149,7 +169,10 @@ assert os.path.isfile(sys.argv[3])
 assert mask() == int(sys.argv[2])
 assert k.GetPriorityClass(c.c_void_p(-1)) == 0x4000
 """
-        with mock.patch.object(job, "_ticks", side_effect=ticks()), \
+        # Isolate the synthetic load from any real jobs on this desktop.
+        hint = "Local\\Jianghu.Test." + self.file.parent.name + "."
+        with mock.patch.object(job, "_CPU_HINT", hint), \
+                mock.patch.object(job, "_ticks", side_effect=ticks()), \
                 mock.patch.object(job, "_set_job", side_effect=set_limits), \
                 mock.patch.object(job._Pressure, "summary", return_value="synthetic pressure test"):
             rc = job.run(python(code, str(self.file), str(one), str(reduced)), 12, 256, logical_cpus=2)
@@ -181,16 +204,16 @@ assert k.GetPriorityClass(c.c_void_p(-1)) == 0x4000
         finally:
             job._close(handle)
 
-    def descendants(self, wait):
+    def descendants(self, wait, child=sys.executable):
         code = """
 import os, subprocess, sys, time
-p = subprocess.Popen([sys.executable, '-I', '-B', '-S', '-c', 'import time;time.sleep(10)'])
+p = subprocess.Popen([sys.argv[3], '-I', '-B', '-S', '-c', 'import time;time.sleep(10)'])
 with open(sys.argv[1]+'.tmp', 'w', encoding='ascii') as f:
     f.write(str(p.pid))
 os.replace(sys.argv[1]+'.tmp', sys.argv[1])
 time.sleep(float(sys.argv[2]))
 """
-        return python(code, str(self.file), str(wait))
+        return python(code, str(self.file), str(wait), str(child))
 
     def test_stalled_capture_callback_reaps_its_job(self):
         def stall(now, members):
@@ -242,11 +265,15 @@ time.sleep(float(sys.argv[2]))
             self.assertIsNone(guard.cargo_linker_helper())
 
     def test_verified_helper_is_reaped_and_basename_match_is_insufficient(self):
-        wrong = self.file.parent / Path(sys.executable).name
+        # A Windows venv launcher starts the base interpreter as another
+        # process. Model the one approved linker helper with a single image.
+        helper = Path(getattr(sys, "_base_executable", sys.executable)).resolve(strict=True)
+        wrong = self.file.parent / helper.name
         with self.assertRaisesRegex(RuntimeError, "live descendants"):
-            job.run(self.descendants(0), 8, 256, linker_helper=wrong)
+            job.run(self.descendants(0, helper), 8, 256, linker_helper=wrong)
         self.assert_exited(int(self.file.read_text()))
-        self.assertEqual(job.run(self.descendants(0), 8, 256, linker_helper=sys.executable), 0)
+        self.file.unlink()
+        self.assertEqual(job.run(self.descendants(0, helper), 8, 256, linker_helper=helper), 0)
         self.assert_exited(int(self.file.read_text()))
 
     def test_parent_exit_aborts_command(self):
@@ -444,6 +471,20 @@ run(sys.argv[1:], 12, 256)
             self.assertNotEqual(ff.drive.upper(), guard.SYSTEM_DRIVE)
 
 
+def emit_tracks(folder, rows):
+    (folder / capture.FOLEY).write_bytes(json.dumps({
+        "format": 1, "frames": len(rows), "fps": 60, "ticks_per_second": 60,
+        "cues": {bus: [] for bus in capture.EFFECT_BUSES},
+    }).encode())
+    for row in rows:
+        row.setdefault("tick", row["frame"] + 1)
+    for name in capture.TRACKS:
+        stream = rows if name == capture.TRACK else (
+            {"frame": row["frame"], "tick": row["tick"], "source": name} for row in rows
+        )
+        (folder / name).write_bytes(b"".join(json.dumps(row).encode() + b"\n" for row in stream))
+
+
 def add_combat_samples(rows, submitted):
     review = capture._combat_effects()
     for row in rows:
@@ -472,6 +513,8 @@ class Publication(unittest.TestCase):
         self.video.write_bytes(b"original")
         self.trace = self.folder / capture.TRACK
         self.trace.write_bytes(b"previous")
+        for name in capture.TRACKS[1:]:
+            (self.folder / name).write_bytes(b"old sample")
         self.telemetry = self.folder / capture.TELEMETRY
         self.telemetry.write_bytes(b"previous telemetry")
         self.unrelated = self.folder / "my-notes.txt"
@@ -493,19 +536,22 @@ class Publication(unittest.TestCase):
         if "--track-log" in args:
             self.assertEqual(Path(args[args.index("--track-log") + 1]), folder / capture.TRACK)
         target.write_bytes(b"movie")
-        for name in capture.SIDECARS:
+        for name in ("ecology_metrics.json", "showcase_audio.wav"):
             (folder / name).write_bytes(b"generated")
         (folder / capture.TELEMETRY).write_bytes(json.dumps(self.report(frames)).encode())
-        (folder / capture.TRACK).write_bytes(b'{"frame":0,"keyframe":"m97_00"}\n{"frame":1}\n')
+        emit_tracks(folder, [{"frame": 0, "keyframe": "m97_00"}, {"frame": 1}])
         (folder / "m97_00.png").write_bytes(b"frame")
         return 0
 
     def assert_preserved(self):
         self.assertEqual(self.video.read_bytes(), b"original")
         self.assertEqual(self.trace.read_bytes(), b"previous")
+        for name in capture.TRACKS[1:]:
+            self.assertEqual((self.folder / name).read_bytes(), b"old sample")
         self.assertEqual(self.telemetry.read_bytes(), b"previous telemetry")
         self.assertEqual(self.unrelated.read_bytes(), b"stay")
         self.assertFalse((self.folder / "showcase_audio.wav").exists())
+        self.assertFalse((self.folder / capture.FOLEY).exists())
         self.assertFalse((self.folder / "m97_00.png").exists())
         self.assertFalse(list(self.folder.glob(".jianghu-run-*")))
         self.assertFalse(list(self.video.parent.glob(".jianghu-run-*")))
@@ -554,9 +600,66 @@ class Publication(unittest.TestCase):
             self.assertEqual(capture.record(args, self.emit), 0)
             self.assertEqual(self.video.read_bytes(), b"movie")
             self.assertEqual(capture.keyframes(self.trace), (2, {"m97_00.png"}))
+            for name in capture.TRACKS[1:]:
+                self.assertEqual([r["source"] for r in capture.track_records(self.folder / name)], [name] * 2)
             self.assertEqual(json.loads(self.telemetry.read_bytes()), self.report(2))
             self.assertEqual(self.unrelated.read_bytes(), b"stay")
             self.assertFalse(list(self.folder.glob(".jianghu-run-*")))
+            self.assertEqual(json.loads((self.folder / capture.FOLEY).read_bytes())["frames"], 2)
+
+    def test_foley_must_match_the_edit_before_replacing_picture(self):
+        def render(args):
+            self.emit(args)
+            sheet = Path(args[args.index("--frames-dir") + 1]) / capture.FOLEY
+            doc = json.loads(sheet.read_bytes())
+            sheet.write_bytes(json.dumps({**doc, **corruption}).encode())
+            return 0
+
+        for corruption in ({"frames": 3}, {"fps": 30}, {"format": True}, {"cues": {}}, {"ticks_per_second": 24}):
+            with self.subTest(corruption=corruption), self.assertRaisesRegex(ValueError, "foley"):
+                capture.record([*self.command, "--record-fps", "60"], render)
+            self.assert_preserved()
+
+        # 120 is clamped by the client. A valid take at 60 must publish.
+        capture.record([*self.command, "--record-fps", "120"], self.emit)
+        self.assertEqual(json.loads((self.folder / capture.FOLEY).read_bytes())["fps"], 60)
+
+    def test_sidecars_must_cover_the_same_frames_and_ticks_before_publication(self):
+        first = b'{"frame":0,"tick":1}\n'
+        last = b'{"frame":1,"tick":2}\n'
+        for name in capture.TRACKS[1:]:
+            for bad in (None, first, first + first, first + last[:-1], first + last + b'{"frame":2,"tick":3}\n',
+                        first + b'{"frame":1,"tick":1}\n', b'{"frame":0,"tick":true}\n' + last):
+                def corrupt(args):
+                    self.emit(args)
+                    path = Path(args[-1]).with_name(name)
+                    if bad is None:
+                        path.unlink()
+                    else:
+                        path.write_bytes(bad)
+                    return 0
+
+                with self.subTest(name=name, bad=bad), self.assertRaises((ValueError, FileNotFoundError)):
+                    capture.record(self.command, corrupt)
+                self.assert_preserved()
+
+    def test_m38_replaces_rigid_meshes_with_the_matching_trace(self):
+        command = self.command + ["--m38-showcase"]
+        outfit = self.trace.with_name("road_outfit.json")
+        outfit.write_bytes(b"previous geometry")
+        with self.assertRaises((FileNotFoundError, ValueError)):
+            capture.record(command, self.emit)
+        self.assert_preserved()
+        self.assertEqual(outfit.read_bytes(), b"previous geometry")
+
+        def complete(args):
+            self.emit(args)
+            trace = Path(args[args.index("--track-log") + 1])
+            trace.with_name(outfit.name).write_bytes(b"load and hat")
+            return 0
+
+        self.assertEqual(capture.record(command, complete), 0)
+        self.assertEqual(outfit.read_bytes(), b"load and hat")
 
     def test_recording_publishes_telemetry_at_suite_root_for_frames_subdirectories(self):
         frames = self.video.parent / "Frames_guoman"
@@ -618,7 +721,7 @@ class Publication(unittest.TestCase):
             capture.record(self.command, interrupt)
         self.assert_preserved()
 
-    def test_combat_prevents_unseen_broken_intermediate_frames_replacing_the_last_take(self):
+    def test_shot_checks_protect_the_last_take_between_keyframes(self):
         def render(args):
             self.emit(args, frames=3)
             folder = Path(args[args.index("--frames-dir") + 1])
@@ -628,7 +731,7 @@ class Publication(unittest.TestCase):
                 {"frame": 2, "shot_anchor": "hero", "hero_box": [39, 20, 45, 48], "anomalies": []},
             ]
             add_combat_samples(records, range(3))
-            (folder / capture.TRACK).write_bytes(b"".join(json.dumps(r).encode() + b"\n" for r in records))
+            emit_tracks(folder, records)
             return 0
 
         command = [*self.command, "--showcase-sota-combat-vfx"]
@@ -638,6 +741,10 @@ class Publication(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "frame 1"):
                 capture.record(command, render)
             self.assert_preserved()
+        shot = {**good, "anomalies": ["SHOT_SQUAD_CLIPPED(林晚)"]}
+        with self.assertRaisesRegex(ValueError, "SHOT_SQUAD_CLIPPED.*frame 1"):
+            capture.record([*self.command, "--m89-companion-squad"], render)
+        self.assert_preserved()
         shot = good
         sidecar = self.video.with_suffix(".shots.json")
         sidecar.write_bytes(b"prior review")
@@ -675,14 +782,39 @@ class Publication(unittest.TestCase):
         self.assertEqual(json.loads(self.telemetry.read_bytes()), self.report(3))
         self.assertEqual(self.video.read_bytes(), b"movie")
 
+    def test_recording_survives_a_short_trace_lock_and_rolls_back_a_persistent_one(self):
+        original = Path.rename
+        locks = []
+        def reader(src, dest):
+            if dest == self.trace and src.name == capture.TRACK and locks:
+                error = PermissionError("trace is still open")
+                error.winerror = locks.pop()
+                raise error
+            return original(src, dest)
+
+        with mock.patch.object(Path, "rename", reader), mock.patch.object(staged_files.time, "sleep") as pause:
+            locks.extend([32] * 32)
+            with self.assertRaises(PermissionError):
+                capture.record(self.command, self.emit)
+            self.assert_preserved()
+            self.assertGreater(pause.call_count, 0)
+            self.assertLess(sum(call.args[0] for call in pause.call_args_list), 3.)
+            pause.reset_mock()
+            locks[:] = [33, 32]
+            self.assertEqual(capture.record(self.command, self.emit), 0)
+            self.assertEqual(pause.call_count, 2)
+            self.assertEqual(capture.keyframes(self.trace), (2, {"m97_00.png"}))
+
     def test_late_publish_error_restores_already_replaced_files(self):
         original = Path.rename
         def fail_movie(src, dest):
             if src.name == "capture.mp4":
                 raise PermissionError("destination locked")
             return original(src, dest)
-        with mock.patch.object(Path, "rename", fail_movie), self.assertRaises(PermissionError):
-            capture.record(self.command, self.emit)
+        with mock.patch.object(Path, "rename", fail_movie), mock.patch.object(staged_files.time, "sleep") as pause:
+            with self.assertRaises(PermissionError):
+                capture.record(self.command, self.emit)
+            pause.assert_not_called()
         self.assert_preserved()
 
     def test_stale_keyframes_are_never_silently_included_or_removed(self):
@@ -709,6 +841,26 @@ class Publication(unittest.TestCase):
 
 
 class ProbePublication(unittest.TestCase):
+    def test_preview_link_option_only_applies_to_test_profile_client_probes(self):
+        args = ["run", "--locked", "--profile=test", "--offline", "-p", "jianghu_client",
+                "--", "--repo-root", "root", "--qa-probe-fast"]
+        with mock.patch.object(guard.os, "name", "nt"):
+            self.assertEqual(guard.preview_link_arg("cargo", args, {}), "/DEBUG:NONE")
+            remix = args[:args.index("--") + 1] + ["--remix-foley", "take.json", "new"]
+            self.assertEqual(guard.preview_link_arg("cargo", remix, {}), "/DEBUG:NONE")
+            self.assertIsNone(guard.preview_link_arg("cargo", remix, {"JIANGHU_QA_PDB": "1"}))
+            self.assertIsNone(guard.preview_link_arg("cargo", [*remix, "--record"], {}))
+            for key in ("_LINK_", "JIANGHU_QA_PDB", "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER"):
+                self.assertIsNone(guard.preview_link_arg("cargo", args, {key: "custom"}))
+            for original, other in (("--profile=test", "--release"), ("--qa-probe-fast", "--record"),
+                                    ("jianghu_client", "jianghu_bench"), ("run", "build"), ("--", "--release")):
+                changed = [other if x == original else x for x in args]
+                self.assertIsNone(guard.preview_link_arg("cargo", changed, {}))
+            self.assertIsNone(guard.preview_link_arg("cargo", args + ["--record"], {}))
+            self.assertIsNone(guard.preview_link_arg("python", args, {}))
+        with mock.patch.object(guard.os, "name", "posix"):
+            self.assertIsNone(guard.preview_link_arg("cargo", args, {}))
+
     def setUp(self):
         scratch = guard.resolve_temp_dir()
         scratch.mkdir(parents=True, exist_ok=True)
@@ -748,7 +900,7 @@ class ProbePublication(unittest.TestCase):
         if fault == "schedule":
             rows[2]["combat"]["fractures"]["camera_active"] = False
             rows[6]["combat"]["fractures"]["camera_active"] = True
-        (frames / capture.TRACK).write_bytes(b"".join(json.dumps(r).encode() + b"\n" for r in rows))
+        emit_tracks(frames, rows)
         (frames / "ecology_metrics.json").write_bytes(b"{}")
         # Frame 40 has three PNG destinations and exactly one readback.
         for name, first in (("00", 39), ("start_seg", 40), ("mid_seg", 90), ("end_seg", 120)):
@@ -809,6 +961,9 @@ class ProbePublication(unittest.TestCase):
     def test_counts_unique_frames_across_named_and_segment_outputs(self):
         self.assertEqual(capture.record(self.command, self.emit), 0)
         self.assertEqual(len(list(self.base.rglob("*.png"))), 14)
+        self.assertEqual(json.loads((self.frames / capture.FOLEY).read_bytes())["frames"], 180)
+        for name in capture.TRACKS[1:]:
+            self.assertEqual(len(list(capture.track_records(self.frames / name))), 180)
         self.assertTrue((self.base / "qa/burst_start_seg/burst_meta.json").is_file())
         self.assertTrue((self.frames / "qa/burst_00/frame_0040.png").is_file())
         self.assertEqual(json.loads((self.base / capture.TELEMETRY).read_bytes())["readback_frames"], 11)

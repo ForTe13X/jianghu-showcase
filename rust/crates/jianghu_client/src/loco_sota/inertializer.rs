@@ -2,8 +2,8 @@
 //!
 //! Covers the **full 25-bone skeleton** (`Hips`, `Spine`, `Chest`, `Neck`, `Head`,
 //! `Clavicle/UpperArm/Forearm/Hand/Fingers/Thumb L/R`, `Thigh/Shin/Foot/Toe L/R`) with exact
-//! velocity-continuous quaternion & hip-translation offset decay (`tau = 115 ms`), guaranteeing
-//! `0` joint pop spikes `> 45°/tick` across every locomotion, combat, and interaction transition!
+//! quaternion and hip-translation offset decay. The step limit applies
+//! to the poses passed through the final post-IK guard.
 
 use bevy::prelude::*;
 use std::f32::consts::PI;
@@ -125,6 +125,37 @@ impl InertializerC1 {
         self.transition_count = self.transition_count.saturating_add(1);
     }
 
+    pub(super) fn reference_upper(&mut self, displayed: &WorldSkeletonPose) {
+        for id in LocoBoneId::ALL {
+            if id != LocoBoneId::Hips && !id.is_leg_bone() {
+                self.prev_final_rot[id.idx()] = displayed.bone_world_rot[id.idx()];
+            }
+        }
+    }
+
+    /// The source clip can be unchanged throughout a masked attack.
+    /// Rebase the spring on the outgoing visible pose, including the full
+    /// shortest arc of the wrist. The usual clip switch trims that arc.
+    pub(super) fn resume_upper(
+        &mut self,
+        displayed: &WorldSkeletonPose,
+        target: &WorldSkeletonPose,
+    ) {
+        self.reference_upper(displayed);
+        self.has_prev_final = true;
+        for id in LocoBoneId::ALL {
+            if id == LocoBoneId::Hips || id.is_leg_bone() {
+                continue;
+            }
+            let i = id.idx();
+            let from = displayed.bone_world_rot[i];
+            self.prev_out_rot[i] = from;
+            self.rot_off[i] = quat_log_diff(target.bone_world_rot[i], from);
+            // Do not carry angular velocity from the hidden idle clip.
+            self.ang_vel_off[i] = Vec3::ZERO;
+        }
+    }
+
     /// Evaluates one timestep of exact C1 critically-damped inertialization on `target`.
     /// Returns the peak joint orientation step (`deg`) observed across all driven joints this tick.
     pub fn apply(&mut self, target: &mut WorldSkeletonPose, dt: f32) -> f32 {
@@ -141,7 +172,16 @@ impl InertializerC1 {
         self.prev_src_hips = target.hips_world_pos;
         self.prev_src_rot = target.bone_world_rot;
 
-        decay_critically_damped_vec3(&mut self.hips_off, &mut self.hips_vel_off, y, dt);
+        // Every joint follows the same spring for this step. Keep the
+        // multiply order and share the exponential across the skeleton.
+        let t = y * dt;
+        let e = (-t).exp();
+        let decay = |x: &mut Vec3, v: &mut Vec3| {
+            let j1 = *v + *x * y;
+            *x = (*x + j1 * dt) * e;
+            *v = (*v - j1 * t) * e;
+        };
+        decay(&mut self.hips_off, &mut self.hips_vel_off);
         target.hips_world_pos += Vec3::new(
             self.hips_off.x * 0.45,
             self.hips_off.y * 0.35,
@@ -154,7 +194,7 @@ impl InertializerC1 {
             let i = bid.idx();
             let drive_bone = self.inertialize_legs || !bid.is_leg_bone();
             if drive_bone {
-                decay_critically_damped_vec3(&mut self.rot_off[i], &mut self.ang_vel_off[i], y, dt);
+                decay(&mut self.rot_off[i], &mut self.ang_vel_off[i]);
                 if self.rot_off[i].length_squared() > 1e-10 {
                     let q_off = Quat::from_scaled_axis(self.rot_off[i]);
                     target.bone_world_rot[i] = (q_off * target.bone_world_rot[i]).normalize();
@@ -162,15 +202,14 @@ impl InertializerC1 {
             }
 
             // Hard C1 orientation step guard (`<= 42°/tick`, zero spikes `> 45°/tick`)
-            let step_ang = self.prev_out_rot[i].angle_between(target.bone_world_rot[i]);
+            let mut step_ang = self.prev_out_rot[i].angle_between(target.bone_world_rot[i]);
             if step_ang > MAX_JOINT_STEP_RAD {
                 let frac = (MAX_JOINT_STEP_RAD / step_ang).clamp(0.0, 1.0);
                 target.bone_world_rot[i] =
                     self.prev_out_rot[i].slerp(target.bone_world_rot[i], frac);
+                step_ang = self.prev_out_rot[i].angle_between(target.bone_world_rot[i]);
             }
-            let final_deg = self.prev_out_rot[i]
-                .angle_between(target.bone_world_rot[i])
-                .to_degrees();
+            let final_deg = step_ang.to_degrees();
             tick_max_deg = tick_max_deg.max(final_deg);
             self.max_step_deg = self.max_step_deg.max(final_deg);
             if final_deg > 45.0 {
@@ -236,7 +275,7 @@ impl InertializerC1 {
             if q.dot(prev) < 0.0 {
                 q = -q;
             }
-            let step_ang = prev.angle_between(q);
+            let mut step_ang = prev.angle_between(q);
             if step_ang > max_step_rad {
                 let frac = (max_step_rad / step_ang).clamp(0.0, 1.0);
                 q = prev.slerp(q, frac).normalize();
@@ -246,8 +285,9 @@ impl InertializerC1 {
                 if bid.is_leg_bone() {
                     any_leg_clamped = true;
                 }
+                step_ang = prev.angle_between(q);
             }
-            let final_deg = prev.angle_between(q).to_degrees();
+            let final_deg = step_ang.to_degrees();
             pose.bone_world_rot[i] = q;
             self.prev_final_rot[i] = q;
             if self.inertialize_legs || !bid.is_leg_bone() {
@@ -311,14 +351,4 @@ pub(crate) fn quat_log_diff(target: Quat, current: Quat) -> Vec3 {
     } else {
         Vec3::ZERO
     }
-}
-
-#[inline]
-pub(crate) fn decay_critically_damped_vec3(x: &mut Vec3, v: &mut Vec3, y: f32, dt: f32) {
-    let e = (-y * dt).exp();
-    let j1 = *v + *x * y;
-    let next_x = (*x + j1 * dt) * e;
-    let next_v = (*v - j1 * (y * dt)) * e;
-    *x = next_x;
-    *v = next_v;
 }

@@ -824,7 +824,7 @@ impl ParticlePool {
         stage: u8,
         sota_physical: bool,
     ) {
-        if sota_physical {
+        if sota_physical && kind != SimVfxKind::GuqinResonance {
             // Crisp physical forged-steel sparks (`0.18 m x 0.014 m`), fine hot cinders & ink-water droplets
             let n_steel = match kind {
                 SimVfxKind::BladeArcWave
@@ -1838,6 +1838,32 @@ impl ParticlePool {
                         ..Default::default()
                     };
                     self.emit(slot);
+                }
+            }
+            SimVfxKind::GuqinResonance => {
+                // Five short fans of gold along the strings. No sword rain
+                // or overhead guardian masking the hands or partner.
+                for band in -2..=2 {
+                    let line = band as f32;
+                    for side in [-1., 1.] {
+                        for lane in 0..3 {
+                            let speed = 1.35 + lane as f32 * 0.83;
+                            self.emit(ParticleSlot {
+                                kind: ParticleKind::GoldFlare,
+                                pos: pos + right * (side * 0.18) + Vec3::Y * (line * 0.048),
+                                vel: right * (side * speed)
+                                    + fwd * (0.18 * line)
+                                    + Vec3::Y * (0.52 + line * 0.12),
+                                gravity: -1.75,
+                                drag: 0.984,
+                                lifetime: 0.42 + 0.055 * lane as f32,
+                                size_start: Vec2::new(0.115, 0.012),
+                                size_end: Vec2::new(0.036, 0.003),
+                                stretch_vel: true,
+                                ..Default::default()
+                            });
+                        }
+                    }
                 }
             }
             SimVfxKind::StarChartMythicArray => {
@@ -3031,6 +3057,21 @@ mod tests {
         assert!(cinder.stretch_vel && (-4.88..-4.80).contains(&cinder.pos.y));
         assert!(cinder.pos.xz().length() < 0.75);
         assert_eq!(app.world().resource::<SimRes>().0.state_hash(), before);
+    }
+
+    #[test]
+    fn scholar_wave_stays_near_the_cast_on_both_render_paths() {
+        let start = Vec3::new(-3.2, -11.5, 2.);
+        for physical in [false, true] {
+            let mut pool = ParticlePool::headless_default();
+            pool.burst_for_vfx(SimVfxKind::GuqinResonance, start, 0.6, 3.2, 2, physical);
+            assert_eq!(pool.active_count(), 30);
+            for p in pool.slots.iter().filter(|s| s.active) {
+                assert!(matches!(p.kind, ParticleKind::GoldFlare));
+                assert!((p.pos - start).length() < 0.22 && p.vel.is_finite());
+                assert!(p.stretch_vel && p.lifetime < 0.6);
+            }
+        }
     }
 
     #[test]

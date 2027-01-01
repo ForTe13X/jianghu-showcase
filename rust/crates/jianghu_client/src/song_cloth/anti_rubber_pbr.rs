@@ -37,7 +37,7 @@ use crate::{
         CharGenGarmentSlot, LiveSong72JRigSpawned, PreservedActorPropChild, ResidentDnaComponent,
         SeasonalAttireMode, blend_seasonal_garment_material, resolve_seasonal_attire_mode,
     },
-    companion_render::{CompanionActorVis, CompanionComboAuraVis, CompanionRainUmbrellaVis},
+    companion_render::{CompanionActorVis, CompanionComboAuraVis, CompanionProp},
     confectionery::performance::Performer,
     guoman_style::ActiveArtStyle,
     wave1_render::LakeResident,
@@ -706,7 +706,7 @@ type CharacterCandidates<'w, 's> = Query<
         Without<PreservedActorPropChild>,
         Without<HeroActivityProp>,
         Without<NpcCarriedFoodBox>,
-        Without<CompanionRainUmbrellaVis>,
+        Without<CompanionProp>,
         Without<CompanionComboAuraVis>,
     ),
 >;
@@ -727,7 +727,7 @@ type CharacterAncestorFlags<'w, 's> = Query<
         Has<PreservedActorPropChild>,
         Has<HeroActivityProp>,
         Has<NpcCarriedFoodBox>,
-        Has<CompanionRainUmbrellaVis>,
+        Has<CompanionProp>,
         Has<CompanionComboAuraVis>,
     ),
 >;
@@ -781,11 +781,11 @@ fn attach_and_calibrate_character_pbr(
                 is_prop,
                 is_act_prop,
                 is_food,
-                is_umb,
+                is_companion_prop,
                 is_aura,
             )) = ancestors.get(anc)
             {
-                if is_prop || is_act_prop || is_food || is_umb || is_aura {
+                if is_prop || is_act_prop || is_food || is_companion_prop || is_aura {
                     info.excluded_prop = true;
                     break;
                 }
@@ -1294,6 +1294,35 @@ mod tests {
             .spawn((MeshMaterial3d(gold_std.clone()), ChildOf(pin_node)))
             .id();
 
+        // A held prop can have a material on the socket or on a glTF
+        // descendant. Even a boot-like name must keep the prop material.
+        let fittings = [
+            CompanionProp::Umbrella(0),
+            CompanionProp::FrostJian,
+            CompanionProp::Guqin(comp_root),
+            CompanionProp::Chain(comp_root),
+        ]
+        .map(|prop| {
+            let root = app
+                .world_mut()
+                .spawn((
+                    prop,
+                    ChildOf(comp_root),
+                    Name::new("BootUpper_R"),
+                    MeshMaterial3d(boot_std.clone()),
+                ))
+                .id();
+            let child = app
+                .world_mut()
+                .spawn((
+                    ChildOf(root),
+                    Name::new("BootUpper_L"),
+                    MeshMaterial3d(boot_std.clone()),
+                ))
+                .id();
+            [root, child]
+        });
+
         // Spawn second actor (`NpcRoot`) sharing `hair_std` to verify cache deduplication!
         let npc_root = app
             .world_mut()
@@ -1345,6 +1374,18 @@ mod tests {
             .id();
 
         app.update();
+
+        for id in fittings.into_iter().flatten() {
+            let fitting = app.world().entity(id);
+            assert_eq!(
+                fitting
+                    .get::<MeshMaterial3d<StandardMaterial>>()
+                    .unwrap()
+                    .id(),
+                boot_std.id()
+            );
+            assert!(!fitting.contains::<AntiRubberCharacterCalibrated>());
+        }
 
         // 72J citizen must wait until `applied_visuals == true` before upgrading!
         assert!(

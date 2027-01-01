@@ -12,6 +12,8 @@
 //!   grass understory tufts (ZERO sphere lollipop trees!)
 //! - Roadside animated 27-joint + 10-FACS HM08 Northern Song travelers & villagers!
 
+mod gate;
+
 use bevy::{
     asset::RenderAssetUsages,
     light::NotShadowCaster,
@@ -77,7 +79,7 @@ pub struct ContinentChunkStreamer {
     timber_mat: Handle<StandardMaterial>,
     stone_mat: Handle<StandardMaterial>,
     banner_mat: Handle<StandardMaterial>,
-    tomb_glow_mat: Handle<StandardMaterial>,
+    tomb_finish: [gate::Finish; 3],
     bark_mat: Handle<StandardMaterial>,
     birch_bark_mat: Handle<StandardMaterial>,
     rock_mat: Handle<StandardMaterial>,
@@ -218,12 +220,7 @@ pub fn init_continent_chunk_streamer(
     let banner_mat =
         tex.linen_fabric
             .to_material(materials, Color::srgb(0.76, 0.22, 0.16), 0.76, 0.0);
-    let tomb_glow_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.24, 0.86, 0.72),
-        emissive: LinearRgba::new(0.45, 2.2, 1.8, 1.0),
-        perceptual_roughness: 0.25,
-        ..default()
-    });
+    let tomb_finish = gate::build(meshes, materials, tex);
     let bark_mat = tex
         .deep_bark
         .to_material(materials, Color::srgb(0.84, 0.78, 0.70), 0.94, 0.0);
@@ -323,7 +320,7 @@ pub fn init_continent_chunk_streamer(
         timber_mat,
         stone_mat,
         banner_mat,
-        tomb_glow_mat,
+        tomb_finish,
         bark_mat,
         birch_bark_mat,
         rock_mat,
@@ -1059,17 +1056,14 @@ fn spawn_chunk_entity(
                             Visibility::Inherited,
                         ))
                         .with_children(|tm| {
-                            tm.spawn((
-                                WorldAssetRoot(st.glb_tomb_arch.clone()),
-                                Transform::from_xyz(0.0, -0.15, 0.0),
-                            ));
-                            tm.spawn((
-                                Mesh3d(st.cube_mesh.clone()),
-                                MeshMaterial3d(st.tomb_glow_mat.clone()),
-                                Transform::from_xyz(0.0, 1.95, -0.25)
-                                    .with_scale(Vec3::new(1.8, 3.2, 0.25)),
-                                NotShadowCaster,
-                            ));
+                            tm.spawn((WorldAssetRoot(st.glb_tomb_arch.clone()), gate::arch()));
+                            for (mesh, finish) in &st.tomb_finish {
+                                tm.spawn((
+                                    Mesh3d(mesh.clone()),
+                                    MeshMaterial3d(finish.clone()),
+                                    Transform::IDENTITY,
+                                ));
+                            }
                             for sx in [-3.1, 3.1] {
                                 tm.spawn((
                                     WorldAssetRoot(st.glb_stone_lantern.clone()),

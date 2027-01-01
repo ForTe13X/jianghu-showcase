@@ -6,17 +6,17 @@
   "assets": [
     {
       "file": "m89_guqin_zither_prop.glb",
-      "bytes": 1401716,
-      "triangles": 2724,
+      "bytes": 1669720,
+      "triangles": 12214,
       "has_tangents": true,
       "y_min": 0.0,
       "bounds_m": [
         1.28,
-        0.91,
-        0.44
+        0.86,
+        0.458
       ],
       "description": "Song Zhongni-style Lacquered Guqin on Blackwood Recital Table",
-      "elapsed_s": 5.33
+      "surface": "tools/art/guqin.py"
     },
     {
       "file": "m89_iron_chain_hook_weapon.glb",

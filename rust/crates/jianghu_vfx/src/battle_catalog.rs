@@ -18,8 +18,8 @@ pub const BATTLE_VFX_DIR_REL: &str = "rust/assets/vfx/battle";
 pub const BATTLE_VFX_ASSET_PREFIX: &str = "vfx/battle";
 /// Manifest filename inside [`BATTLE_VFX_DIR_REL`].
 pub const BATTLE_VFX_MANIFEST_FILE: &str = "battle_vfx_manifest.json";
-/// Hard decoded RGBA8 GPU VRAM budget (MiB) across all 6 battle VFX sets.
-pub const MAX_BATTLE_VFX_VRAM_MIB: f64 = 12.0;
+/// Hard decoded RGBA8 GPU VRAM budget (MiB) across all 7 battle VFX sets (12 core + 3 FORMA).
+pub const MAX_BATTLE_VFX_VRAM_MIB: f64 = 16.0;
 
 pub const BLADE_SLASH_INK_FLOW_PNG: &str = "blade_slash_ink_flow.png";
 pub const BLADE_SLASH_FLOW_UV_PNG: &str = "blade_slash_flow_uv.png";
@@ -33,8 +33,11 @@ pub const BATTLE_EMBER_WAKE_FLOW_PNG: &str = "battle_ember_wake_flow.png";
 pub const BATTLE_DUST_KICK_6WAY_PNG: &str = "battle_dust_kick_6way.png";
 pub const BATTLE_DUST_KICK_6WAY_NEG_PNG: &str = "battle_dust_kick_6way_neg.png";
 pub const BATTLE_DUST_KICK_FLOW_PNG: &str = "battle_dust_kick_flow.png";
+pub const FORMA_EDGE_STREAK_EROSION_PNG: &str = "forma_edge_streak_erosion.png";
+pub const FORMA_QI_TENDRILS_ALPHA_PNG: &str = "forma_qi_tendrils_alpha.png";
+pub const FORMA_ANAMORPHIC_CLASH_PNG: &str = "forma_anamorphic_clash.png";
 
-/// Canonical set of all 12 Houdini 22.0.508 Indie battle VFX textures.
+/// Canonical set of all 15 Houdini 22.0.508 Indie battle VFX textures (12 core + 3 FORMA).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum BattleVfxAssetId {
@@ -50,10 +53,13 @@ pub enum BattleVfxAssetId {
     BattleDustKick6Way,
     BattleDustKick6WayNeg,
     BattleDustKickFlow,
+    FormaEdgeStreakErosion,
+    FormaQiTendrilsAlpha,
+    FormaAnamorphicClash,
 }
 
 impl BattleVfxAssetId {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 15] = [
         Self::BladeSlashInkFlow,
         Self::BladeSlashFlowUv,
         Self::EvadeWindShearAtlas,
@@ -66,6 +72,9 @@ impl BattleVfxAssetId {
         Self::BattleDustKick6Way,
         Self::BattleDustKick6WayNeg,
         Self::BattleDustKickFlow,
+        Self::FormaEdgeStreakErosion,
+        Self::FormaQiTendrilsAlpha,
+        Self::FormaAnamorphicClash,
     ];
 
     #[must_use]
@@ -83,6 +92,9 @@ impl BattleVfxAssetId {
             Self::BattleDustKick6Way => "battle_dust_kick_6way",
             Self::BattleDustKick6WayNeg => "battle_dust_kick_6way_neg",
             Self::BattleDustKickFlow => "battle_dust_kick_flow",
+            Self::FormaEdgeStreakErosion => "forma_edge_streak_erosion",
+            Self::FormaQiTendrilsAlpha => "forma_qi_tendrils_alpha",
+            Self::FormaAnamorphicClash => "forma_anamorphic_clash",
         }
     }
 
@@ -101,6 +113,9 @@ impl BattleVfxAssetId {
             Self::BattleDustKick6Way => BATTLE_DUST_KICK_6WAY_PNG,
             Self::BattleDustKick6WayNeg => BATTLE_DUST_KICK_6WAY_NEG_PNG,
             Self::BattleDustKickFlow => BATTLE_DUST_KICK_FLOW_PNG,
+            Self::FormaEdgeStreakErosion => FORMA_EDGE_STREAK_EROSION_PNG,
+            Self::FormaQiTendrilsAlpha => FORMA_QI_TENDRILS_ALPHA_PNG,
+            Self::FormaAnamorphicClash => FORMA_ANAMORPHIC_CLASH_PNG,
         }
     }
 
@@ -347,7 +362,7 @@ impl BattleVfxCatalog {
         let mib = sum_vram as f64 / (1024.0 * 1024.0);
         require(
             mib > 0.0 && mib <= MAX_BATTLE_VFX_VRAM_MIB,
-            "battle VFX VRAM exceeds 12 MiB budget",
+            "battle VFX VRAM exceeds 16 MiB budget",
         )?;
         Ok(Self {
             folder: folder.to_owned(),
@@ -444,7 +459,7 @@ impl BattleVfxCatalog {
         Ok(img)
     }
 
-    /// Verify all 12 canonical battle VFX textures on disk (SHA-256, RGBA8, dimensions, entropy).
+    /// Verify all 15 canonical battle VFX textures on disk (SHA-256, RGBA8, dimensions, entropy).
     pub fn verify_all_assets(&self) -> io::Result<u64> {
         let mut total_vram = 0u64;
         for id in BattleVfxAssetId::ALL {

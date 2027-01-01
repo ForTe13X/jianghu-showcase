@@ -13,7 +13,6 @@
 
 use std::{
     f32::consts::{PI, TAU},
-    fs,
     path::Path,
     time::Instant,
 };
@@ -27,7 +26,7 @@ use bevy::{
     mesh::{Indices, PrimitiveTopology, VertexAttributeValues},
     prelude::*,
 };
-use serde::Deserialize;
+use jianghu_vfx::surface::{Rig as FlowRig, SurfaceFlowGraph, SurfaceFlowNode};
 
 use crate::{
     arena::{
@@ -56,49 +55,6 @@ pub enum ElementalCrawlKind {
     Frost = 1,
     Ember = 2,
     Qi = 3,
-}
-
-#[derive(Deserialize, Debug)]
-struct BakedSurfaceFlowFile {
-    #[allow(dead_code)]
-    schema_version: u32,
-    rig_id: String,
-    vertex_count: usize,
-    #[allow(dead_code)]
-    k_neighbors: usize,
-    joint_names: Vec<String>,
-    bones: Vec<u16>,
-    rest_pos_mm: Vec<[i32; 3]>,
-    local_pos_mm: Vec<[i32; 3]>,
-    smooth_nrm_q1000: Vec<[i32; 3]>,
-    local_nrm_q1000: Vec<[i32; 3]>,
-    flow_tan_q1000: Vec<[i32; 3]>,
-    neighbors: Vec<[u16; 6]>,
-    edge_mm: Vec<[u16; 6]>,
-    transport_mrad: Vec<[i16; 6]>,
-}
-
-/// Cache-friendly precomputed Vector-Heat manifold node (`0` trig / `0` division in hot loop).
-#[derive(Clone, Copy, Debug)]
-struct SurfaceFlowNode {
-    bone_idx: u16,
-    local_pos: Vec3,
-    local_nrm: Vec3,
-    rest_pos: Vec3,
-    smooth_nrm: Vec3,
-    neighbors: [u16; 6],
-    inv_edge_len: [f32; 6],
-    edge_dir_2d: [[f32; 2]; 6],
-    transport_cs: [[f32; 2]; 6],
-}
-
-/// Loaded Vector-Heat surface traversal manifold for a skeletal rig (`HM08 27J` or `72J Citizen`).
-#[derive(Clone, Debug)]
-pub struct SurfaceFlowGraph {
-    #[allow(dead_code)]
-    pub rig_id: String,
-    pub joint_names: Vec<String>,
-    nodes: Vec<SurfaceFlowNode>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -148,126 +104,9 @@ const fn pcg32(v_in: u32) -> u32 {
     (word >> 22) ^ word
 }
 
-fn build_graph_from_baked(file: BakedSurfaceFlowFile) -> Option<SurfaceFlowGraph> {
-    let n = file.vertex_count;
-    if n < 8
-        || file.bones.len() != n
-        || file.rest_pos_mm.len() != n
-        || file.local_pos_mm.len() != n
-        || file.smooth_nrm_q1000.len() != n
-        || file.local_nrm_q1000.len() != n
-        || file.flow_tan_q1000.len() != n
-        || file.neighbors.len() != n
-        || file.edge_mm.len() != n
-        || file.transport_mrad.len() != n
-    {
-        return None;
-    }
-
-    let mut rest_positions = Vec::with_capacity(n);
-    let mut smooth_normals = Vec::with_capacity(n);
-    let mut flow_us = Vec::with_capacity(n);
-    let mut flow_vs = Vec::with_capacity(n);
-
-    for i in 0..n {
-        let rp = Vec3::new(
-            file.rest_pos_mm[i][0] as f32 * 0.001,
-            file.rest_pos_mm[i][1] as f32 * 0.001,
-            file.rest_pos_mm[i][2] as f32 * 0.001,
-        );
-        let sn = Vec3::new(
-            file.smooth_nrm_q1000[i][0] as f32 * 0.001,
-            file.smooth_nrm_q1000[i][1] as f32 * 0.001,
-            file.smooth_nrm_q1000[i][2] as f32 * 0.001,
-        )
-        .normalize_or(Vec3::Y);
-        let raw_u = Vec3::new(
-            file.flow_tan_q1000[i][0] as f32 * 0.001,
-            file.flow_tan_q1000[i][1] as f32 * 0.001,
-            file.flow_tan_q1000[i][2] as f32 * 0.001,
-        );
-        // Project strictly into tangent plane orthogonal to Gaussian crease-smoothed normal
-        let u_proj = (raw_u - sn * raw_u.dot(sn)).normalize_or(if sn.y.abs() < 0.9 {
-            sn.cross(Vec3::Y).normalize_or(Vec3::X)
-        } else {
-            sn.cross(Vec3::X).normalize_or(Vec3::Z)
-        });
-        let v_proj = sn.cross(u_proj).normalize_or(Vec3::Z);
-        rest_positions.push(rp);
-        smooth_normals.push(sn);
-        flow_us.push(u_proj);
-        flow_vs.push(v_proj);
-    }
-
-    let mut nodes = Vec::with_capacity(n);
-    for i in 0..n {
-        let lp = Vec3::new(
-            file.local_pos_mm[i][0] as f32 * 0.001,
-            file.local_pos_mm[i][1] as f32 * 0.001,
-            file.local_pos_mm[i][2] as f32 * 0.001,
-        );
-        let ln = Vec3::new(
-            file.local_nrm_q1000[i][0] as f32 * 0.001,
-            file.local_nrm_q1000[i][1] as f32 * 0.001,
-            file.local_nrm_q1000[i][2] as f32 * 0.001,
-        )
-        .normalize_or(Vec3::Y);
-
-        let mut neighbors = [0u16; 6];
-        let mut inv_edge_len = [8.0_f32; 6];
-        let mut edge_dir_2d = [[1.0_f32, 0.0]; 6];
-        let mut transport_cs = [[1.0_f32, 0.0]; 6];
-
-        let rp_i = rest_positions[i];
-        let u_i = flow_us[i];
-        let v_i = flow_vs[i];
-
-        for k in 0..6 {
-            let mut nb = file.neighbors[i][k] as usize;
-            if nb >= n || nb == i {
-                nb = (i + k + 1) % n;
-            }
-            neighbors[k] = nb as u16;
-            let len_m = (file.edge_mm[i][k] as f32 * 0.001).clamp(0.015, 0.45);
-            inv_edge_len[k] = 1.0 / len_m;
-
-            let d3 = rest_positions[nb] - rp_i;
-            let dx = d3.dot(u_i);
-            let dy = d3.dot(v_i);
-            let dl = dx.hypot(dy);
-            if dl > 1e-5 {
-                edge_dir_2d[k] = [dx / dl, dy / dl];
-            } else {
-                let ang = k as f32 * (TAU / 6.0);
-                edge_dir_2d[k] = [ang.cos(), ang.sin()];
-            }
-            let tr = file.transport_mrad[i][k] as f32 * 0.001;
-            transport_cs[k] = [tr.cos(), tr.sin()];
-        }
-
-        nodes.push(SurfaceFlowNode {
-            bone_idx: file.bones[i],
-            local_pos: lp,
-            local_nrm: ln,
-            rest_pos: rp_i,
-            smooth_nrm: smooth_normals[i],
-            neighbors,
-            inv_edge_len,
-            edge_dir_2d,
-            transport_cs,
-        });
-    }
-
-    Some(SurfaceFlowGraph {
-        rig_id: file.rig_id,
-        joint_names: file.joint_names,
-        nodes,
-    })
-}
-
 /// Deterministic embedded humanoid torso/collar/shoulder/limb manifold fallback (`512` nodes,
 /// `k = 6` geodesic connectivity, sharp `90°` collar crease smoothed with `r = 8 cm` Gaussian kernel)
-/// used only if a sidecar JSON file is absent on disk.
+/// used when a sidecar is missing or invalid.
 fn build_procedural_surface_flow_graph(rig_id: &str) -> SurfaceFlowGraph {
     let rings = 32usize;
     let sectors = 16usize;
@@ -333,20 +172,11 @@ fn build_procedural_surface_flow_graph(rig_id: &str) -> SurfaceFlowGraph {
     }
 }
 
-/// Loads `rust/assets/rigs/flow/<filename>` with deterministic procedural fallback.
-pub fn load_surface_flow_graph(
-    asset_root: &Path,
-    filename: &str,
-    rig_id: &str,
-) -> SurfaceFlowGraph {
-    let path = asset_root.join("rigs/flow").join(filename);
-    if let Ok(raw) = fs::read_to_string(&path)
-        && let Ok(parsed) = serde_json::from_str::<BakedSurfaceFlowFile>(&raw)
-        && let Some(graph) = build_graph_from_baked(parsed)
-    {
-        return graph;
-    }
-    build_procedural_surface_flow_graph(rig_id)
+fn load_surface_flow_graph(root: &Path, rig: FlowRig) -> SurfaceFlowGraph {
+    rig.load(root).unwrap_or_else(|err| {
+        warn!("Using the procedural arc surface for {}: {err}", rig.id());
+        build_procedural_surface_flow_graph(rig.id())
+    })
 }
 
 fn spawn_initial_walkers(
@@ -598,9 +428,8 @@ fn setup_surface_arcs(
     mut telemetry: ResMut<PocVfxTelemetry>,
 ) {
     let asset_root = resolve_assets_root();
-    let hm08_graph = load_surface_flow_graph(&asset_root, "hm08_surface_flow.json", "hm08_27j");
-    let citizen72_graph =
-        load_surface_flow_graph(&asset_root, "citizen_72j_surface_flow.json", "citizen_72j");
+    let hm08_graph = load_surface_flow_graph(&asset_root, FlowRig::Hm08);
+    let citizen72_graph = load_surface_flow_graph(&asset_root, FlowRig::Citizen);
 
     let walkers = spawn_initial_walkers(
         hm08_graph.nodes.len(),
@@ -901,8 +730,8 @@ fn sync_surface_arcs(
 /// - `vfx_atlas_vram_mib <= 14.0` (exact decoded GPU bytes across active runtime VFX + VAT textures)
 pub fn bench_r2_surface_arcs() -> R2SurfaceArcsBench {
     let asset_root = resolve_assets_root();
-    let hm08 = load_surface_flow_graph(&asset_root, "hm08_surface_flow.json", "hm08_27j");
-    let c72 = load_surface_flow_graph(&asset_root, "citizen_72j_surface_flow.json", "citizen_72j");
+    let hm08 = load_surface_flow_graph(&asset_root, FlowRig::Hm08);
+    let c72 = load_surface_flow_graph(&asset_root, FlowRig::Citizen);
     let mut walkers =
         spawn_initial_walkers(hm08.nodes.len(), c72.nodes.len(), SURFACE_ARC_WALKER_COUNT);
 
@@ -1015,8 +844,8 @@ mod tests {
     #[test]
     fn baked_hm08_and_72j_flow_sidecars_load_with_valid_manifolds() {
         let root = resolve_assets_root();
-        let hm08 = load_surface_flow_graph(&root, "hm08_surface_flow.json", "hm08_27j");
-        let c72 = load_surface_flow_graph(&root, "citizen_72j_surface_flow.json", "citizen_72j");
+        let hm08 = load_surface_flow_graph(&root, FlowRig::Hm08);
+        let c72 = load_surface_flow_graph(&root, FlowRig::Citizen);
         assert_eq!(hm08.rig_id, "hm08_27j");
         assert_eq!(c72.rig_id, "citizen_72j");
         assert_eq!(hm08.nodes.len(), 512);

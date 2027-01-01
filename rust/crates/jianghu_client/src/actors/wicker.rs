@@ -39,6 +39,20 @@ pub(crate) fn brim() -> Mesh {
         ],
         48,
     );
+    // A stitched sweatband sits on the hair inside the woven cone.
+    // Use the same mesh and reed texture for the turned inner edge.
+    let start = body.points.len();
+    body.turn(
+        Vec3::ZERO,
+        &[
+            (0.029, 0.067),
+            (-0.041, 0.069),
+            (-0.043, 0.075),
+            (0.026, 0.078),
+        ],
+        24,
+    );
+    body.glaze(start, |_, _| Vec3::new(0.33, 0.23, 0.18));
     body.project_xz(2., 0.5);
     body.mesh()
 }

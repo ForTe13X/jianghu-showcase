@@ -1,7 +1,7 @@
 //! Sleeve room in a fitted coat. Work in the rest frame of the pelvis,
 //! after sampling and reaching. No queries against every other actor or
 //! their triangles. Restoring the input first matters for held poses.
-use super::{HeroWeaponVisual, grip};
+use super::{HeroWeaponVisual, fitted::Model, grip};
 use crate::biomech_v11::{SongHandPropKind, SongHandPropVisual};
 use bevy::{mesh::skinning::SkinnedMesh, prelude::*, transform::helper::TransformHelper};
 
@@ -30,7 +30,8 @@ const NAMES: [&str; 12] = [
 pub(crate) struct Sleeves {
     chain: [Entity; 12],
     pelvis: Transform,
-    apron: bool,
+    model: Model,
+    npc: Option<Entity>,
     gu: bool,
     /// True for the playable Hero rig so `open()` yields cleanly to `loco_sota` / `BattleMotionGraph`.
     hero: bool,
@@ -48,15 +49,52 @@ impl Sleeves {
 
 // Body morphs live on the named parent of the skinned primitive.
 #[derive(Component)]
-pub(crate) struct Fingers(Entity);
+pub(crate) struct Fingers {
+    hips: Entity,
+    right_hand: Entity,
+    // Fingers then thumb on each side. These are children of the wrist.
+    digits: [Entity; 4],
+    previous: [Option<(Quat, Quat)>; 4],
+}
+
+impl Fingers {
+    pub(super) fn from_skin(joints: &[Entity]) -> Self {
+        Self {
+            hips: joints[0],
+            right_hand: joints[24],
+            digits: [15, 16, 25, 26].map(|k| joints[k]),
+            previous: [None; 4],
+        }
+    }
+
+    // Apply the two bind-relative rotations and the distal shape as one
+    // contact. Never move the wrist, which also controls the blade.
+    fn close(
+        &mut self,
+        weapon: jianghu_core::WeaponClass,
+        joints: &Query<&super::HeroBoneJoint>,
+        transforms: &mut Query<&mut Transform>,
+    ) -> [Option<f32>; 2] {
+        [0, 1].map(|i| {
+            let (flex, wrap) = grip::grasp(weapon, i == 0)?;
+            let ids = [self.digits[2 * i], self.digits[2 * i + 1]];
+            let thumb = joints.get(ids[1]).ok()?.rest_rot;
+            let pair = transforms.get_many_mut(ids).ok()?;
+            for (j, (mut tf, rotation)) in pair.into_iter().zip([flex, thumb]).enumerate() {
+                self.previous[2 * i + j] = Some((tf.rotation, rotation));
+                tf.rotation = rotation;
+            }
+            Some(wrap)
+        })
+    }
+}
 
 pub(crate) fn bind(
     mut commands: Commands,
     parts: Query<(&SkinnedMesh, &ChildOf), Added<SkinnedMesh>>,
     names: Query<&Name>,
     parents: Query<&ChildOf>,
-    residents: Query<&crate::wave1_render::LakeResident>,
-    heroes: Query<(), With<super::PlayerSkinnedRig>>,
+    cast: Query<super::ActorRole>,
 ) {
     for (skin, parent) in &parts {
         if skin.joints.len() != 27 {
@@ -66,9 +104,15 @@ pub(crate) fn bind(
             continue;
         };
         if n.as_str() == super::presence::HERO_BODY {
-            commands
-                .entity(parent.parent())
-                .try_insert(Fingers(skin.joints[0]));
+            // A turntable does not share the live player's weapon or grip.
+            if !parents
+                .iter_ancestors(skin.joints[0])
+                .any(|e| cast.get(e).is_ok_and(|role| role.preview))
+            {
+                commands
+                    .entity(parent.parent())
+                    .try_insert(Fingers::from_skin(&skin.joints));
+            }
             continue;
         }
         if n.as_str() == flow::NODE {
@@ -90,36 +134,41 @@ pub(crate) fn bind(
         }
         // A single right cuff per fitted actor. Dimensions are in metres,
         // independent of where and at what scale the instance was placed.
-        let (height, depth, pitch, apron) = match n.as_str() {
-            "song_merchant_zhang_27j_Cuff_R" => (0.9150, -0.1087, -0.34706, true),
-            "song_hero_xingzhe_27j_Cuff_R" => (0.9440, -0.1175, -0.34563, false),
-            "song_scholar_su_27j_Cuff_R" => (0.9341, -0.1130, -0.3464, false),
-            "song_constable_zhan_27j_Cuff_R" => (0.9681, -0.1185, -0.3460, false),
-            _ => continue,
+        let Some((model, "Cuff_R")) = Model::part(n.as_str()) else {
+            continue;
         };
+        let apron = model == Model::Zhang;
         let chain = CHAIN.map(|j| skin.joints[j]);
         if chain
             .iter()
             .zip(NAMES)
             .all(|(&e, expected)| names.get(e).is_ok_and(|n| n.as_str() == expected))
         {
-            let pelvis =
-                Transform::from_xyz(0., height, depth).with_rotation(Quat::from_rotation_x(pitch));
-            let is_hero = n.as_str() == "song_hero_xingzhe_27j_Cuff_R"
-                || parents
-                    .iter_ancestors(skin.joints[0])
-                    .any(|e| heroes.contains(e));
+            let pelvis = model.pelvis();
+            let mut player = model == Model::Xingzhe;
+            let mut preview = false;
+            let mut npc = None;
+            let mut boatman = false;
+            for e in parents.iter_ancestors(skin.joints[0]) {
+                let Ok(role) = cast.get(e) else {
+                    continue;
+                };
+                player |= role.player;
+                preview |= role.preview;
+                if (role.npc || role.companion) && !role.performer {
+                    npc.get_or_insert(e);
+                }
+                boatman |= role
+                    .resident
+                    .is_some_and(|who| who.0 == crate::wave1_render::LakeResident::BOATMAN);
+            }
             commands.entity(skin.joints[0]).try_insert(Sleeves {
                 chain,
                 pelvis,
-                apron,
-                gu: apron
-                    && parents.iter_ancestors(skin.joints[0]).any(|e| {
-                        residents
-                            .get(e)
-                            .is_ok_and(|who| who.0 == crate::wave1_render::LakeResident::BOATMAN)
-                    }),
-                hero: is_hero,
+                model,
+                npc,
+                gu: apron && boatman,
+                hero: player && !preview,
                 hold: [0.; 2],
                 reach: None,
                 last: [None; 2],
@@ -207,6 +256,72 @@ fn open(
     (swing != Quat::IDENTITY || bend != Quat::IDENTITY).then_some([swing, bend])
 }
 
+// The outer edge is rounded in plan. A free hand can swing in front
+// of the lap even when the side panels are wide. Compute all distances
+// in metres in the fitted pelvis frame, before the actor's world scale.
+fn layer_open(points: [Vec3; 5], side: f32, model: Model, hold: f32) -> Option<[Quat; 2]> {
+    if hold >= 1. {
+        return None;
+    }
+    let [a, e, w, knuckle, tip] = points;
+    let gap = |radius: f32, p: Vec3| farther(radius - side * p.x, 0.);
+    let (upper, carried, [wrist, palm, end], limit) = match model {
+        Model::Hu => {
+            // The split plates reach 351 mm from centre at rest.
+            let reach = |p: Vec3, margin: f32| {
+                let radius = 0.322 + 0.047 * smooth(1.24, 0.97, p.y);
+                let width = (radius + margin) * smooth(0.575, 0.122, (p.z + 0.069).abs());
+                gap(width, p) * smooth(1.41, 1.14, p.y)
+            };
+            let shoulder =
+                gap(0.344, e) * smooth(1.47, 1.26, e.y) * smooth(0.394, 0.179, (e.z + 0.09).abs());
+            let upper = nearer(shoulder, 0.121);
+            let room = [reach(w, 0.026), reach(knuckle, 0.015), reach(tip, 0.022)];
+            (upper, upper, room, 0.145)
+        }
+        Model::Lin => {
+            // The short upper arm follows the narrow bodice. At a table
+            // the wrist still needs to clear the flared front of the skirt.
+            let reach = |p: Vec3, margin: f32| {
+                let radius = 0.205 + 0.076 * smooth(1.02, 0.76, p.y);
+                let width = (radius + margin) * smooth(0.463, 0.074, (p.z + 0.055).abs());
+                gap(width, p) * smooth(1.23, 1.01, p.y)
+            };
+            let shoulder =
+                gap(0.221, e) * smooth(1.33, 1.06, e.y) * smooth(0.313, 0.134, (e.z + 0.06).abs());
+            let upper = nearer(shoulder, 0.084);
+            let room = [reach(w, 0.047), reach(knuckle, 0.033), reach(tip, 0.022)];
+            (upper, upper * smooth(0.31, 0.12, w.z), room, 0.154)
+        }
+        _ => return open(points, side, model == Model::Zhang, hold),
+    };
+    // Subtract the clearance already carried by the elbow, then
+    // account for the different lever arms to the hand and fingertips.
+    let hand = farther(wrist - carried, 0.78 * (palm - carried));
+    let lower = farther(hand, 0.67 * (end - carried));
+    // A rounded max of two zero requests is positive. Fade that
+    // margin out as the entire arm leaves the garment.
+    let contact = smooth(0., 0.032, upper + wrist + palm + end);
+    let lower = nearer(farther(lower, -0.049), limit) * contact;
+    let amount = side * (1. - hold);
+    let swing = tilt(e - a, upper * amount);
+    let bend = tilt(w - e, lower * amount);
+    (swing != Quat::IDENTITY || bend != Quat::IDENTITY).then_some([swing, bend])
+}
+
+// A hard max changes hand velocity abruptly as the closest point on
+// the coat moves between the wrist and fingers. Use a quadratic join
+// within 32 mm. It gives up to 8 mm extra room, and is exact outside.
+fn farther(a: f32, b: f32) -> f32 {
+    const BLEND: f32 = 0.032;
+    let overlap = (BLEND - (a - b).abs()).max(0.);
+    a.max(b) + overlap * overlap * (0.25 / BLEND)
+}
+
+fn nearer(a: f32, b: f32) -> f32 {
+    -farther(-a, -b)
+}
+
 // Gu carries his arms close until the cuff actually approaches the
 // travelling hand or the pouch. Work on the already-opened chain so
 // the fingers get to keep their clearance on the backswing.
@@ -224,8 +339,44 @@ fn walking([a, e, w, f, _]: [Vec3; 5], [swing, bend]: [Quat; 2], side: f32) -> [
     ]
 }
 
-pub(crate) fn restore(mut rigs: Query<&mut Sleeves>, mut limbs: Query<&mut Transform>) {
+// The new forearm is bend * parent. Re-express the hand in its new
+// parent without erasing either the fitted elbow or the blade's turn.
+fn carry_orientation(hand: Quat, parent: Quat, bend: Quat, grip: f32) -> Quat {
+    if grip <= 0. || bend == Quat::IDENTITY {
+        return hand;
+    }
+    let fitted = (bend * parent).inverse() * parent * hand;
+    hand.slerp(fitted.normalize(), grip).normalize()
+}
+
+pub(crate) fn restore(
+    mut rigs: Query<&mut Sleeves>,
+    mut fingers: Query<&mut Fingers>,
+    mut limbs: Query<&mut Transform>,
+) {
+    // Undo the last contact before the enclosing sleeve solve. Preserve
+    // any newer rotation that another performance has already written.
+    for mut hand in &mut fingers {
+        for (id, saved) in hand.digits.into_iter().zip(&mut hand.previous) {
+            if let Some((raw, fitted)) = saved.take()
+                && let Ok(mut tf) = limbs.get_mut(id)
+                && tf.rotation == fitted
+            {
+                tf.rotation = raw;
+            }
+        }
+    }
     for mut rig in &mut rigs {
+        if let Some((raw, applied)) = rig.reach.as_deref().and_then(grip::Reach::clavicles) {
+            for (i, start) in [2, 7].into_iter().enumerate() {
+                if raw[i] != applied[i]
+                    && let Ok(mut tf) = limbs.get_mut(rig.chain[start])
+                    && tf.rotation == applied[i]
+                {
+                    tf.rotation = raw[i];
+                }
+            }
+        }
         for (arm, start) in [3, 8].into_iter().enumerate() {
             if let Some((raw, solved)) = rig.last[arm].take() {
                 for k in 0..4 {
@@ -254,6 +405,9 @@ pub(crate) fn compute_hero_hand_wrap_weights(sim: &jianghu_sim::SimWorld) -> [f3
     let p = &sim.player;
     if p.hp <= 0 {
         return [0.30, 0.30];
+    }
+    if super::courser::holding_reins(sim) {
+        return [grip::rein_wrap(); 2];
     }
     let speed_mps = (p.vel_x_mm as f32 * 0.001).hypot(p.vel_z_mm as f32 * 0.001);
     let st = &p.combat_style_state;
@@ -302,12 +456,15 @@ pub(crate) fn compute_hero_hand_wrap_weights(sim: &jianghu_sim::SimWorld) -> [f3
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn fit(
-    mut rigs: Query<&mut Sleeves>,
+    mut rigs: Query<(Entity, &mut Sleeves)>,
+    faces: Query<&super::presence::Presence>,
+    mut opponents: super::opponents::Armory,
     mut transforms: ParamSet<(TransformHelper, Query<&mut Transform>)>,
     mut cloth: Query<(&Pleats, &mut MorphWeights)>,
-    mut fingers: Query<(&Fingers, &mut MorphWeights), Without<Pleats>>,
+    mut fingers: Query<(&mut Fingers, &mut MorphWeights), Without<Pleats>>,
+    bones: Query<&super::HeroBoneJoint>,
     hands: Query<(&grip::Hand, &Children)>,
-    weapons: Query<&HeroWeaponVisual>,
+    weapons: Query<(&HeroWeaponVisual, &Visibility)>,
     props: Query<(&SongHandPropVisual, &Visibility)>,
     sota_ctx: (
         Option<Res<crate::SimRes>>,
@@ -316,6 +473,9 @@ pub(crate) fn fit(
     ),
 ) {
     let (sim_res, loco_rt, battle_rt) = sota_ctx;
+    let steering = sim_res
+        .as_deref()
+        .is_some_and(|sim| super::courser::holding_reins(&sim.0));
     let hero_sota_owned = loco_rt.as_deref().is_some_and(|rt| rt.active_loco_sota)
         || battle_rt
             .as_deref()
@@ -326,13 +486,36 @@ pub(crate) fn fit(
             panel.fit(&mut weights, &limbs);
         }
     }
-    for mut rig in &mut rigs {
+    let mounted = |children: &Children| {
+        children.iter().find_map(|e| {
+            let (slot, vis) = weapons.get(e).ok()?;
+            if *vis == Visibility::Hidden {
+                return None;
+            }
+            slot.mounted_class()
+        })
+    };
+    for (hips, mut rig) in &mut rigs {
         let protected = std::mem::take(&mut rig.hold);
+        let rival = if !rig.hero
+            && let (Some(model), Some(sim)) = (rig.npc, sim_res.as_deref())
+        {
+            opponents.equip(
+                model,
+                [rig.chain[5], rig.chain[10]],
+                &sim.0,
+                protected != [0.; 2],
+            )
+        } else {
+            None
+        };
         let issued = hands.get(rig.chain[10]).ok();
         // Transform propagation has not run yet. Read this tick's animated
         // parents, before borrowing either arm for sleeve clearance.
-        let target = issued
-            .and_then(|(hand, _)| hand.blade)
+        let target = rival
+            .as_ref()
+            .or_else(|| issued.map(|(hand, _)| hand))
+            .and_then(|hand| hand.blade)
             .filter(|_| protected == [0.; 2])
             .and_then(|b| {
                 let chest = transforms
@@ -342,14 +525,36 @@ pub(crate) fn fit(
                 b.in_chest(chest)
             });
         let mut limbs = transforms.p1();
+        let rider = if steering && rig.hero && protected == [0.; 2] {
+            limbs.get(hips).ok().copied()
+        } else {
+            None
+        };
         let Ok(mut joints) = limbs.get_many_mut(rig.chain) else {
             rig.reach = None;
             continue;
         };
+        if let Some(hips) = rider {
+            rig.reach = None;
+            rig.last = [None; 2];
+            let chest = super::courser::seat_local()
+                .mul_transform(hips)
+                .mul_transform(*joints[0])
+                .mul_transform(*joints[1]);
+            let [l, r] = arm_chains(&joints);
+            if let (Some(left), Some(right)) = (l.rein(chest, true), r.rein(chest, false)) {
+                apply_grip(&mut rig, &mut joints, [left, right]);
+            }
+            continue;
+        }
         // Wave-17 (`W17-3`, `#993`): Yield `sleeves::open()`'s wide `±0.351 m` (`70 cm` wingspan!)
         // arm-shove whenever `loco_sota` or `BattleMotionGraph` owns Hero (`loco_sota` already solves
         // torso-SDF arm clearance cleanly — killing "invisible lat syndrome"!).
-        if !(rig.hero && hero_sota_owned) {
+        // A strike must keep the same arm and finger pose. The face
+        // system has already resolved the current motion owner.
+        let performer = rig.npc.and_then(|id| faces.get(id).ok());
+        let occupied = rival.is_some() || performer.is_some_and(|face| face.yield_hands);
+        if !(occupied || rig.hero && hero_sota_owned) {
             let chest = rig
                 .pelvis
                 .mul_transform(*joints[0])
@@ -371,7 +576,7 @@ pub(crate) fn fit(
                     fingers.transform_point(Vec3::Y * 0.073),
                 ];
                 let side = if arm == 0 { 1. } else { -1. };
-                let opening = open(points, side, rig.apron, protected[arm]);
+                let opening = layer_open(points, side, rig.model, protected[arm]);
                 let [swing, bend] = if rig.gu && protected[arm] == 0. {
                     walking(points, opening.unwrap_or([Quat::IDENTITY; 2]), side)
                 } else if let Some(rotations) = opening {
@@ -381,20 +586,51 @@ pub(crate) fn fit(
                 };
                 let raw: grip::Rotations = std::array::from_fn(|k| joints[start + k].rotation);
                 let q = swing * upper.rotation;
+                let grip = performer.map_or(0., |face| face.prop_grip(rig.chain[start + 2]));
                 let solved = [
                     (shoulder.rotation.inverse() * q).normalize(),
                     (q.inverse() * bend * elbow.rotation).normalize(),
-                    raw[2],
+                    carry_orientation(raw[2], elbow.rotation, bend, grip),
                     raw[3],
                 ];
                 if solved.iter().all(|v| v.is_finite()) {
                     joints[start].rotation = solved[0];
                     joints[start + 1].rotation = solved[1];
+                    if grip > 0. {
+                        joints[start + 2].rotation = solved[2];
+                    }
                     rig.last[arm] = Some((raw, solved));
                 }
             }
         } else {
             rig.last = [None; 2];
+        }
+        let wielding = rival.as_ref().or_else(|| {
+            let (hand, kids) = issued?;
+            (rig.hero && mounted(kids) == Some(hand.wield?.class)).then_some(hand)
+        });
+        if protected == [0.; 2]
+            && let Some(hand) = wielding
+            && let Some(wield) = hand.wield
+        {
+            let arms = arm_chains(&joints);
+            let pivots = [*joints[2], *joints[7]];
+            let reach = rig.reach.get_or_insert_with(Default::default);
+            if let Some((mut pose, turns)) = reach.mount(wield, arms, pivots, hand.draw, target) {
+                // Each archetype has a different rest angle at the first knuckle.
+                if rival.is_some() {
+                    for (side, arm) in pose.iter_mut().enumerate() {
+                        if let Some((bend, _)) = grip::grasp_for(rig.model, wield.class, side == 0)
+                        {
+                            arm[3] = (arm[2] * bend).normalize();
+                        }
+                    }
+                }
+                joints[2].rotation = turns[0];
+                joints[7].rotation = turns[1];
+                apply_grip(&mut rig, &mut joints, pose);
+                continue;
+            }
         }
         let Some((hand, children)) = issued else {
             rig.reach = None;
@@ -408,10 +644,11 @@ pub(crate) fn fit(
         let mut cover = None;
         match draw.held {
             Some(grip::Held::Weapon(class)) => {
-                if !children
-                    .iter()
-                    .any(|e| weapons.get(e).is_ok_and(|v| v.mounted_on_hand(class)))
-                {
+                if !children.iter().any(|e| {
+                    weapons
+                        .get(e)
+                        .is_ok_and(|(v, _)| v.mounted_class() == Some(class))
+                }) {
                     rig.reach = None;
                     continue;
                 }
@@ -438,7 +675,7 @@ pub(crate) fn fit(
             None if rig.reach.is_none() => continue,
             None => {}
         }
-        if grasp(&mut rig, &mut joints, draw, target)
+        if grasp(&mut rig, &mut joints, draw, target.map(|m| m.line))
             && let Some(id) = cover
             && let Ok(mut prop) = limbs.get_mut(id)
         {
@@ -448,21 +685,28 @@ pub(crate) fn fit(
     let base_wrap = sim_res
         .as_deref()
         .map_or([0.52, 0.52], |s| compute_hero_hand_wrap_weights(&s.0));
-    for (node, mut shapes) in &mut fingers {
-        // Counter service (`weights[10] > 0`) owns the hand while serving at the confectionery
-        // counter; outside counter service, drive `L_Wrap`/`R_Wrap` (`weights[11..13]`) smoothly
-        // across `[0.52..0.96]` (and take max with any active `grip::Reach` wrap) so HM08 fingers
-        // ALWAYS flex naturally through PIP+DIP instead of hard-zeroing to `[0.0, 0.0]`!
+    for (mut node, mut shapes) in &mut fingers {
+        // Only the forged scene actually attached to this hand owns its
+        // grip. A combat pose may bypass the ordinary reach solver.
         if shapes.weights().len() != 13 {
             continue;
         }
-        let target = if shapes.weights()[10] > 0.0 {
+        let serving = shapes.weights()[10] > 0.0;
+        let weapon = hands
+            .get(node.right_hand)
+            .ok()
+            .filter(|_| !steering && !serving)
+            .and_then(|(_, children)| mounted(children));
+        let grasp = weapon.map_or([None; 2], |class| {
+            node.close(class, &bones, &mut transforms.p1())
+        });
+        let target = if serving {
             [0.0, 0.0]
         } else {
             let reach_wrap = rigs
-                .get(node.0)
+                .get(node.hips)
                 .ok()
-                .and_then(|rig| rig.reach.as_deref())
+                .and_then(|(_, rig)| rig.reach.as_deref())
                 .map_or([0.0, 0.0], |reach| reach.wrap.to_array());
             [
                 base_wrap[0].max(reach_wrap[0]).clamp(0.0, 1.0),
@@ -471,8 +715,14 @@ pub(crate) fn fit(
         };
         let cur = [shapes.weights()[11], shapes.weights()[12]];
         let next = [0, 1].map(|i| {
+            if let Some(wrap) = grasp[i] {
+                return wrap;
+            }
             // Seed immediately from uninitialized `0.0` so frame 0 renders relaxed curled hands.
-            if (cur[i] <= 1e-4 && target[i] > 0.0) || (target[i] - cur[i]).abs() <= 0.002 {
+            if steering
+                || (cur[i] <= 1e-4 && target[i] > 0.0)
+                || (target[i] - cur[i]).abs() <= 0.002
+            {
                 target[i]
             } else {
                 cur[i] + (target[i] - cur[i]) * 0.35
@@ -493,16 +743,7 @@ fn grasp(
     input: grip::Draw,
     target: Option<grip::Line>,
 ) -> bool {
-    let starts = [3, 8];
-    let arms = starts.map(|start| {
-        let mut parent = *joints[start - 1];
-        grip::Arm {
-            joints: std::array::from_fn(|k| {
-                parent = parent.mul_transform(*joints[start + k]);
-                parent
-            }),
-        }
-    });
+    let arms = arm_chains(joints);
     let Some(pair) = rig
         .reach
         .get_or_insert_with(Default::default)
@@ -510,7 +751,25 @@ fn grasp(
     else {
         return false;
     };
-    for (arm, start) in starts.into_iter().enumerate() {
+    apply_grip(rig, joints, pair);
+    true
+}
+
+fn arm_chains(joints: &[Mut<Transform>; 12]) -> [grip::Arm; 2] {
+    let starts = [3, 8];
+    starts.map(|start| {
+        let mut parent = *joints[start - 1];
+        grip::Arm {
+            joints: std::array::from_fn(|k| {
+                parent = parent.mul_transform(*joints[start + k]);
+                parent
+            }),
+        }
+    })
+}
+
+fn apply_grip(rig: &mut Sleeves, joints: &mut [Mut<Transform>; 12], pair: [grip::Rotations; 2]) {
+    for (arm, start) in [3, 8].into_iter().enumerate() {
         let mut parent = joints[start - 1].rotation;
         let solved = pair[arm].map(|absolute| {
             let q = (parent.inverse() * absolute).normalize();
@@ -526,12 +785,26 @@ fn grasp(
         }
         rig.last[arm] = Some((raw, solved));
     }
-    true
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fitted_elbow_does_not_reverse_the_drawn_blade() {
+        let hand = Quat::from_rotation_z(-1.01);
+        let parent = Quat::from_euler(EulerRot::YXZ, 0.6, 0.2, -1.3);
+        for angle in [-0.46, 0.18, 0.52] {
+            let bend = Quat::from_rotation_y(angle);
+            let after = |grip| carry_orientation(hand, parent, bend, grip);
+            assert_eq!(after(0.), hand);
+            for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
+                assert!((bend * parent * after(1.) * axis).abs_diff_eq(parent * hand * axis, 1e-5));
+            }
+            assert!((hand.angle_between(after(0.5)) - angle.abs() * 0.5).abs() < 2e-5);
+        }
+    }
 
     #[test]
     fn qinghe_sleeve_opens_on_either_side_but_never_overrides_the_grip() {
@@ -584,6 +857,59 @@ mod tests {
     }
 
     #[test]
+    fn iron_tassets_leave_room_for_the_trailing_fingertips() {
+        // Hu's Walk_Natural at the start of the passing step, in
+        // metres relative to the fitted bind frame. Mirror the arm.
+        for sign in [-1., 1.] {
+            let [a, e, w, k, t] = [
+                [0.228, 1.507, -0.152],
+                [0.253, 1.250, -0.240],
+                [0.225, 0.998, -0.136],
+                [0.175, 0.905, -0.090],
+                [0.118, 0.866, -0.113],
+            ]
+            .map(|[x, y, z]| Vec3::new(sign * x, y, z));
+            let limb = [a, e, w, k, t];
+            let [upper, lower] = layer_open(limb, sign, Model::Hu, 0.).unwrap();
+            let moved = a + upper * (e - a);
+            let tip = moved + lower * (t - e);
+            assert!(sign * tip.x > 0.389 && sign * tip.x < 0.43);
+            assert!((tip.distance(moved) - e.distance(t)).abs() < 1e-6);
+            assert!(layer_open(limb, sign, Model::Hu, 1.).is_none());
+            assert!(layer_open(limb.map(|p| p + Vec3::Z * 0.85), sign, Model::Hu, 0.).is_none());
+        }
+    }
+
+    #[test]
+    fn beizi_allows_a_low_elbow_without_resting_the_hand_inside_the_skirt() {
+        // Linwan, Idle_Relaxed, first sample. Mirror both sides.
+        for side in [-1., 1.] {
+            let arm = [
+                [0.1346, 1.2890, -0.0788],
+                [0.1735, 1.0537, -0.0791],
+                [0.1803, 0.8580, 0.0092],
+                [0.1655, 0.7786, 0.0535],
+                [0.1095, 0.7319, 0.0508],
+            ]
+            .map(|[x, y, z]| Vec3::new(side * x, y, z));
+            let [a, e, _, _, t] = arm;
+            let [swing, bend] = layer_open(arm, side, Model::Lin, 0.).unwrap();
+            let elbow = a + swing * (e - a);
+            let tip = elbow + bend * (t - e);
+            assert!((0.20..0.24).contains(&(side * elbow.x)));
+            assert!((0.29..0.35).contains(&(side * tip.x)));
+            assert!((tip.distance(elbow) - t.distance(e)).abs() < 1e-6);
+            assert!(layer_open(arm, side, Model::Lin, 1.).is_none());
+            assert!(layer_open(arm.map(|p| p + Vec3::Z * 0.6), side, Model::Lin, 0.).is_none());
+        }
+        // As the closest landmark changes the hand cannot jerk outwards.
+        let room = |x: f32| farther(0.10 + x, 0.10 - x);
+        assert!((room(0.) - 0.108).abs() < 1e-6);
+        assert!((room(0.001) - room(0.)).abs() < 0.0001);
+        assert_eq!(room(0.03), 0.10 + 0.03);
+    }
+
+    #[test]
     fn qinghe_trailing_curl_and_fold_clear_their_own_side() {
         let elbow = Vec3::new(0.292, 1.158, -0.202);
         let wrist = Vec3::new(0.334, 0.917, -0.086);
@@ -625,10 +951,15 @@ mod tests {
             };
             app.world_mut().spawn(Transform::from_translation(p)).id()
         });
+        let actor = app
+            .world_mut()
+            .spawn(super::super::presence::Presence::default())
+            .id();
         app.world_mut().spawn(Sleeves {
             chain,
             pelvis: Transform::IDENTITY,
-            apron: true,
+            model: Model::Zhang,
+            npc: Some(actor),
             gu: false,
             hero: false,
             hold: [0.; 2],
@@ -644,6 +975,18 @@ mod tests {
             app.update();
             assert_eq!(rot(&app), q);
         }
+        app.world_mut()
+            .get_mut::<super::super::presence::Presence>(actor)
+            .unwrap()
+            .yield_hands = true;
+        app.update();
+        assert_eq!(rot(&app), Quat::IDENTITY);
+        app.world_mut()
+            .get_mut::<super::super::presence::Presence>(actor)
+            .unwrap()
+            .yield_hands = false;
+        app.update();
+        assert_eq!(rot(&app), q);
     }
 
     #[test]
@@ -699,7 +1042,8 @@ mod tests {
             .spawn(Sleeves {
                 chain,
                 pelvis: Transform::IDENTITY,
-                apron: false,
+                model: Model::Xingzhe,
+                npc: None,
                 gu: false,
                 hero: true,
                 hold: [0.; 2],
@@ -710,7 +1054,17 @@ mod tests {
         let body_morph_ent = app
             .world_mut()
             .spawn((
-                Fingers(rig_ent),
+                Fingers {
+                    hips: rig_ent,
+                    right_hand: chain[10],
+                    digits: [
+                        chain[6],
+                        Entity::PLACEHOLDER,
+                        chain[11],
+                        Entity::PLACEHOLDER,
+                    ],
+                    previous: [None; 4],
+                },
                 MorphWeights::new(vec![0.0; 13], None).unwrap(),
             ))
             .id();

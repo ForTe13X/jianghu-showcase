@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Wave-16 (`M124`) Track `W16-2` — Native Houdini 22.0.508 Indie Premium Battle VFX Baker.
+"""Wave-16 (`M124`) Track `W16-2` + Wave-21 (`M129`) Track `W21-1` — Native Houdini 22.0.508 Indie Battle VFX Baker.
 
 Uses 100% NATIVE SideFX Houdini 22.0.508 Indie nodes (ZERO SideFX Labs dependencies, ZERO `C:` writes,
 Charter Law 10 portable lazy tool lookup via `tools/art/tool_paths.py`) combining Copernicus 2.0
-(`sopimport`, `rasterizecurves`, `curlnoise`, `fractalnoise`, `flow_projectnondivergentmultigrid`,
-`flow_block_begin`, `flow_block_end`, `distort`, `streakblur`, `heatdistort`, `sdfshape`,
-`heighttonormal`, `refractfromheight`, `channelextract`, `bright`, `rop_image`) and Sparse 3D Pyro
-(`pyrosolver`, `volumerasterizeattributes`, `volumewrangle`) to bake 6 high-craft wuxia battle VFX
-asset sets (12 RGBA8 PNGs + `battle_vfx_manifest.json`, total VRAM = 10.25 MiB <= 12.0 MiB):
+(`sopimport`, `rasterizecurves`, `curlnoise`, `worleynoise`, `fractalnoise`, `flow_projectnondivergentmultigrid`,
+`flow_block_begin`, `flow_block_end`, `distort`, `streakblur`, `glow`, `heatdistort`, `sdfshape`,
+`sdftomono`, `heighttonormal`, `refractfromheight`, `channelextract`, `bright`, `blur`, `rop_image`) and Sparse 3D Pyro
+(`pyrosolver`, `volumerasterizeattributes`, `volumewrangle`) to bake 7 high-craft wuxia battle VFX
+asset sets (15 RGBA8 PNGs + `battle_vfx_manifest.json`, total VRAM = 13.25 MiB <= 16.0 MiB):
 
   1. `blade_slash_ink_flow.png` (1024x512) + `blade_slash_flow_uv.png` (512x256)
   2. `evade_wind_shear_atlas.png` (512x512 4x4) + `evade_wind_shear_flow.png` (256x256 4x4)
@@ -15,26 +15,34 @@ asset sets (12 RGBA8 PNGs + `battle_vfx_manifest.json`, total VRAM = 10.25 MiB <
   4. `qi_shockwave_refract.png` (512x512)
   5. `battle_ember_wake_6way.png` (512x512 4x4) + `battle_ember_wake_6way_neg.png` (512x512 4x4) + `battle_ember_wake_flow.png` (256x256 4x4)
   6. `battle_dust_kick_6way.png` (512x512 4x4) + `battle_dust_kick_6way_neg.png` (512x512 4x4) + `battle_dust_kick_flow.png` (256x256 4x4)
+  7. `forma_vfx` (Wave-21 FORMA wuxia sword-wave & steel-clash Copernicus pack, 3x 512x512 linear RGBA8):
+     - `forma_edge_streak_erosion.png` (512x512, U-tiled leading edge / Worley-FBM erosion / velocity streaks / alpha)
+     - `forma_qi_tendrils_alpha.png` (512x512, U-tiled Worley F2-F1 + curl-advected branching qi tendrils)
+     - `forma_anamorphic_clash.png` (512x512, horizontal anamorphic steel-clash cross + tight radial spark needles)
 
-Usage:
-    python tools/art/bake_battle_vfx_houdini22.py --help
+Example commands
+    python tools/art/bake_battle_vfx_houdini22.py --battle-set blade_slash --check
+    python tools/art/bake_battle_vfx_houdini22.py --forma-only --ocl-device CPU --max-threads 8 [--preview-out <png>]
     python tools/art/bake_battle_vfx_houdini22.py --audit
     python tools/art/bake_battle_vfx_houdini22.py --write [--preview-out <png>]
 """
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
+from contextlib import nullcontext
 import hashlib
+import io
 import json
 import math
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
 import time
-from typing import Any
+from typing import Any, NamedTuple
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -47,12 +55,15 @@ from tools.art.tool_paths import (  # noqa: E402
     build_houdini_safe_env,
     find_houdini_executable,
     houdini_batch_session,
+    houdini_review_dir,
+    houdini_scene_extension,
+    houdini_scratch_dir,
     resolve_temp_dir,
 )
 
 DEFAULT_OUT_DIR = REPO_ROOT / "rust" / "assets" / "vfx" / "battle"
 MANIFEST_NAME = "battle_vfx_manifest.json"
-MAX_VRAM_MIB = 12.0
+MAX_VRAM_MIB = 16.0
 VOL_RES = 56
 
 
@@ -1227,66 +1238,973 @@ def _raymarch_6way_cell(
     return _to_u8(pos_cell), _to_u8(neg_cell), _to_u8(flow_cell)
 
 
-def bake_sparse_pyro_set(hou: Any, key: str) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[str]]:
-    spec = PYRO_BATTLE_SPECS[key]
-    vw = _build_sparse_pyro_solver(hou, spec)
+# One recipe owns every atlas and its optional flow. Keep the output
+# order identical for a single study and a production pack.
+class BattleSet(NamedTuple):
+    maps: dict[str, tuple[int, int]]
+    grid: int
+    flow_scale: float
+
+
+def _pyro_layout(key: str, spec: dict[str, Any]) -> BattleSet:
+    grid = spec["grid"]
+    side, flow = grid * spec["cell_size"], grid * spec["flow_cell_size"]
+    return BattleSet({
+        key + "_6way": (side, side), key + "_6way_neg": (side, side), key + "_flow": (flow, flow),
+    }, grid, spec["flow_scale_cell"])
+
+
+BATTLE_SETS = {
+    "blade_slash": BattleSet({"blade_slash_ink_flow": (1024, 512), "blade_slash_flow_uv": (512, 256)}, 1, 0.14),
+    "evade_wind_shear": BattleSet({"evade_wind_shear_atlas": (512, 512), "evade_wind_shear_flow": (256, 256)}, 4, 0.15),
+    "parry_clash_sparks": BattleSet({"parry_clash_sparks_atlas": (512, 512)}, 4, 0.0),
+    "qi_shockwave_refract": BattleSet({"qi_shockwave_refract": (512, 512)}, 1, 0.0),
+    **{key: _pyro_layout(key, spec) for key, spec in PYRO_BATTLE_SPECS.items()},
+}
+
+FORMA_VFX_SETS: dict[str, BattleSet] = {
+    "forma_vfx": BattleSet(
+        {
+            "forma_edge_streak_erosion": (512, 512),
+            "forma_qi_tendrils_alpha": (512, 512),
+            "forma_anamorphic_clash": (512, 512),
+        },
+        1,
+        0.0,
+    ),
+}
+
+ALL_BATTLE_SETS: dict[str, BattleSet] = {**BATTLE_SETS, **FORMA_VFX_SETS}
+
+
+def _selected(keys: list[str]) -> tuple[str, ...]:
+    if not keys or len(keys) != len(set(keys)) or set(keys).difference(ALL_BATTLE_SETS):
+        raise ValueError("Choose one or more distinct battle effects")
+    return tuple(k for k in ALL_BATTLE_SETS if k in keys)
+
+
+# ---------------------------------------------------------------------------
+# Set 7 (Wave-21 `W21-1`): FORMA-Style Wuxia Copernicus 2.0 VFX Maps (`3x 512x512`)
+# ---------------------------------------------------------------------------
+
+
+def _set_parm_if_exists(node: Any, name: str, value: Any) -> None:
+    parm = node.parm(name)
+    if parm is None:
+        return
+    if isinstance(value, str):
+        pt = parm.parmTemplate()
+        menu = getattr(pt, "menuItems", lambda: ())()
+        if menu and value in menu and getattr(pt, "type", lambda: None)() != getattr(type(pt), "String", None):
+            try:
+                parm.set(value)
+                return
+            except TypeError:
+                parm.set(list(menu).index(value))
+                return
+    parm.set(value)
+
+
+def _u_seam_error(arr_u8: np.ndarray) -> float:
+    """Mean normalized absolute delta between column 0 and column W-1 across RGBA."""
+    f = arr_u8.astype(np.float32) / 255.0
+    return float(np.mean(np.abs(f[:, 0, :] - f[:, -1, :])))
+
+
+def _u_interior_grad(arr_u8: np.ndarray) -> float:
+    """Mean normalized absolute delta between horizontally adjacent interior columns."""
+    f = arr_u8.astype(np.float32) / 255.0
+    return float(np.mean(np.abs(f[:, 1:, :] - f[:, :-1, :])))
+
+
+def _border_max_u8(arr_u8: np.ndarray, margin: int = 2) -> int:
+    """Maximum pixel value across all 4 outer borders (RGB + A)."""
+    return int(
+        max(
+            arr_u8[:margin, :, :].max(),
+            arr_u8[-margin:, :, :].max(),
+            arr_u8[:, :margin, :].max(),
+            arr_u8[:, -margin:, :].max(),
+        )
+    )
+
+
+def bake_set7_forma_vfx(
+    hou: Any,
+    tmp_dir: Path,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[str]]:
+    """Native Houdini 22.0.508 Indie Copernicus 2.0 FORMA-style wuxia VFX pack (3x 512x512 linear RGBA8).
+
+    1. `forma_edge_streak_erosion.png` (U-tiled, V=0 leading edge -> V=1 rear tail):
+       - R: razor-crisp leading-edge streak density (V=0.0..0.15 taut core -> sleek jagged fibrous decay)
+       - G: multi-scale Worley/FBM erosion mask for smooth `smoothstep` rear sword-wave dissolution
+       - B: high-frequency directional velocity streak filaments for slash interior energy
+       - A: combined crisp leading-edge + eroding tail alpha envelope
+    2. `forma_qi_tendrils_alpha.png` (U-tiled, V=0 outer rim -> V=1 inward falloff):
+       - R: primary razor branching electric/qi core ridges (Worley F2-F1 `border` + VEX lightning forks)
+       - G: secondary fine high-frequency branching crackle forks
+       - B: tight luminous qi corona hugging primary tendrils
+       - A: crisp silhouette-breakup alpha mask with clean negative space between filaments
+    3. `forma_anamorphic_clash.png` (centered impact sprite, strict 0 RGBA outer borders):
+       - Razor-sharp horizontal anamorphic steel-clash optical flare cross (`rasterizecurves` + `streakblur`
+         + anisotropic `glow` + `sdfshape`) + 34 continuous tapered radial forged-steel spark needles
+         (2x supersampled `1024x1024` -> `512x512`, strict 0-border guard, zero cartoon orange blob).
+    """
+    hou.hipFile.clear(suppress_save_prompt=True)
+    hou.setFps(24)
+    hou.setFrame(1)
+    obj = hou.node("/obj")
+    sz = 512
+    ss = 1024  # 2x supersampled Copernicus curve rasterization -> silky razor-sharp continuous lines
+    yy, xx = np.mgrid[0:sz, 0:sz].astype(np.float32)
+    u = (xx + 0.5) / float(sz)
+    v = (yy + 0.5) / float(sz)  # 0.0 = top (leading cutting edge), 1.0 = bottom (rear tail)
+
+    # =========================================================================
+    # 7A. `forma_edge_streak_erosion.png` (Copernicus 2.0 U-tiled sword-wave map)
+    # =========================================================================
+    geo_edge = obj.createNode("geo", "forma_edge_geo")
+    for ch in list(geo_edge.children()):
+        ch.destroy()
+
+    # Band A + B: razor leading-edge speedlines & sleek swept jagged fibrous teeth (U-periodic: x-2, x, x+2)
+    wr_lead = geo_edge.createNode("attribwrangle", "forma_lead_fibers")
+    wr_lead.parm("class").set(0)
+    wr_lead.parm("snippet").set(
+        """
+// 10 razor-taut leading-edge speedlines across y in [0.73 .. 0.96] (V in [0.02 .. 0.135])
+for (int s = 0; s < 10; s++) {
+    float frac = float(s) / 9.0;
+    float y0 = 0.965 - frac * 0.22;
+    float freq = 2.0 + float(s % 3);
+    float phase = float(s) * 1.37;
+    float w_base = 0.015 - 0.005 * frac;
+    for (int wrap = -1; wrap <= 1; wrap++) {
+        float xshift = float(wrap) * 2.0;
+        int prim = addprim(0, "polyline");
+        for (int i = 0; i <= 96; i++) {
+            float uu = float(i) / 96.0;
+            float x = -1.0 + 2.0 * uu + xshift;
+            float y = y0 + 0.011 * sin(uu * 6.2831853 * freq + phase)
+                         + 0.004 * cos(uu * 12.5663706 + phase * 1.7);
+            int pt = addpoint(0, set(x, y, 0.0));
+            setpointattrib(0, "width", pt, w_base * (0.76 + 0.24 * sin(uu * 6.2831853 * 2.0 + phase)));
+            addvertex(0, prim, pt);
+        }
+    }
+}
+// 30 sleek swept jagged fibrous speed-teeth peeling back from V=0.05 to V=0.62
+for (int t = 0; t < 30; t++) {
+    float h0 = frac(sin(float(t + 1) * 12.9898) * 43758.5453);
+    float h1 = frac(sin(float(t + 1) * 78.2330) * 43758.5453);
+    float h2 = frac(sin(float(t + 1) * 39.4250) * 43758.5453);
+    float x_start = -1.0 + 2.0 * (float(t) / 30.0 + (h0 - 0.5) * 0.035);
+    float x_len = 0.52 + 0.85 * h1;
+    float y_top = 0.90 - 0.14 * h2;
+    float y_drop = 0.24 + 0.78 * pow(h0, 1.15);
+    float w_root = 0.014 + 0.014 * h1;
+    for (int wrap = -1; wrap <= 1; wrap++) {
+        float xshift = float(wrap) * 2.0;
+        int prim = addprim(0, "polyline");
+        for (int i = 0; i <= 32; i++) {
+            float k = float(i) / 32.0;
+            float x = x_start + x_len * k + xshift;
+            float y = y_top - y_drop * pow(k, 0.92) + 0.010 * sin(k * 12.56637 + h2 * 6.28318) * k;
+            int pt = addpoint(0, set(x, y, 0.0));
+            setpointattrib(0, "width", pt, max(0.0020, w_root * pow(1.0 - k, 1.45)));
+            addvertex(0, prim, pt);
+        }
+    }
+}
+"""
+    )
+    wr_lead.cook(force=True)
+
+    # Band C: high-frequency interior directional velocity streak filaments (U-periodic)
+    wr_vel = geo_edge.createNode("attribwrangle", "forma_vel_filaments")
+    wr_vel.parm("class").set(0)
+    wr_vel.parm("snippet").set(
+        """
+for (int s = 0; s < 42; s++) {
+    float h0 = frac(sin(float(s + 17) * 91.3458) * 47453.5453);
+    float h1 = frac(sin(float(s + 17) * 41.1234) * 23421.6311);
+    float h2 = frac(sin(float(s + 17) * 19.7711) * 15973.1234);
+    float y0 = 0.90 - (float(s) / 41.0) * 1.72 + (h0 - 0.5) * 0.035;
+    float x_start = -1.0 + 2.0 * h1;
+    float x_len = 0.55 + 1.05 * h2;
+    float tilt = -0.045 - 0.055 * h0;
+    float w_base = 0.0052 + 0.0062 * h1;
+    for (int wrap = -1; wrap <= 1; wrap++) {
+        float xshift = float(wrap) * 2.0;
+        int prim = addprim(0, "polyline");
+        for (int i = 0; i <= 28; i++) {
+            float k = float(i) / 28.0;
+            float x = x_start + x_len * k + xshift;
+            float y = y0 + tilt * k + 0.012 * sin(k * 6.2831853 * 2.0 + h2 * 6.28318);
+            int pt = addpoint(0, set(x, y, 0.0));
+            float env = sin(k * 3.14159265);
+            setpointattrib(0, "width", pt, max(0.0018, w_base * (0.28 + 0.72 * env)));
+            addvertex(0, prim, pt);
+        }
+    }
+}
+"""
+    )
+    wr_vel.cook(force=True)
+
+    cn_edge = obj.createNode("copnet", "forma_edge_cop")
+    si_lead = cn_edge.createNode("sopimport", "imp_lead")
+    si_lead.parm("usesoppath").set(1)
+    si_lead.parm("soppath").set(wr_lead.path())
+    rc_lead = cn_edge.createNode("rasterizecurves", "rc_lead")
+    rc_lead.setInput(1, si_lead, 0)
+    rc_lead.parm("units").set("image")
+    rc_lead.parm("width").set(1.0)
+    _set_parm_if_exists(rc_lead, "border", "wrap")
+
+    si_vel = cn_edge.createNode("sopimport", "imp_vel")
+    si_vel.parm("usesoppath").set(1)
+    si_vel.parm("soppath").set(wr_vel.path())
+    rc_vel = cn_edge.createNode("rasterizecurves", "rc_vel")
+    rc_vel.setInput(1, si_vel, 0)
+    rc_vel.parm("units").set("image")
+    rc_vel.parm("width").set(1.0)
+    _set_parm_if_exists(rc_vel, "border", "wrap")
+
+    # U-tiled curl velocity distortion field (exact integer period across tilesizex=2.0)
+    edge_curl = cn_edge.createNode("curlnoise", "edge_curl")
+    edge_curl.parm("istiled").set(1)
+    edge_curl.parm("tilesizex").set(2.0)
+    edge_curl.parm("tilesizey").set(2.0)
+    edge_curl.parm("elementsize").set(0.25)
+    edge_curl.parm("elementscalex").set(2.0)
+    edge_curl.parm("elementscaley").set(0.50)
+    edge_curl.parm("maxoctaves").set(4)
+    _set_parm_if_exists(edge_curl, "roughness", 0.54)
+    edge_curl.parm("amplitude").set(0.72)
+
+    # Multi-scale organic U-tiled Worley (coarse + fine) + Alligator FBM erosion noises (exact period into tilesizex=2.0!)
+    edge_worley_c = cn_edge.createNode("worleynoise", "edge_worley_coarse")
+    edge_worley_c.parm("dotiled").set(1)
+    edge_worley_c.parm("tilesizex").set(2.0)
+    edge_worley_c.parm("tilesizey").set(2.0)
+    edge_worley_c.parm("elementsize").set(0.25)
+    edge_worley_c.parm("elementscalex").set(1.6)
+    edge_worley_c.parm("elementscaley").set(0.8)
+    edge_worley_c.parm("jitter").set(0.88)
+
+    edge_worley_f = cn_edge.createNode("worleynoise", "edge_worley_fine")
+    edge_worley_f.parm("dotiled").set(1)
+    edge_worley_f.parm("tilesizex").set(2.0)
+    edge_worley_f.parm("tilesizey").set(2.0)
+    edge_worley_f.parm("elementsize").set(0.125)
+    edge_worley_f.parm("elementscalex").set(2.0)
+    edge_worley_f.parm("elementscaley").set(0.8)
+    edge_worley_f.parm("jitter").set(0.92)
+
+    edge_fbm = cn_edge.createNode("fractalnoise", "edge_fbm")
+    edge_fbm.parm("noisetype").set("alligator")
+    edge_fbm.parm("dotiled").set(1)
+    edge_fbm.parm("tilesizex").set(2.0)
+    edge_fbm.parm("tilesizey").set(2.0)
+    edge_fbm.parm("elementsize").set(0.20)
+    edge_fbm.parm("elementscalex").set(2.0)
+    edge_fbm.parm("elementscaley").set(0.625)
+    _set_parm_if_exists(edge_fbm, "octaves", 5)
+    _set_parm_if_exists(edge_fbm, "roughness", 0.58)
+
+    # High-frequency stretched directional velocity streaks
+    edge_fstreak = cn_edge.createNode("fractalnoise", "edge_fstreak")
+    edge_fstreak.parm("noisetype").set("perlin")
+    edge_fstreak.parm("dotiled").set(1)
+    edge_fstreak.parm("tilesizex").set(2.0)
+    edge_fstreak.parm("tilesizey").set(2.0)
+    edge_fstreak.parm("elementsize").set(0.125)
+    edge_fstreak.parm("elementscalex").set(8.0)
+    edge_fstreak.parm("elementscaley").set(0.16)
+    _set_parm_if_exists(edge_fstreak, "octaves", 4)
+    _set_parm_if_exists(edge_fstreak, "roughness", 0.55)
+
+    # Long sleek fibrous chop noise carving dynamic anime/FORMA edge teeth
+    edge_chop = cn_edge.createNode("fractalnoise", "edge_chop")
+    edge_chop.parm("noisetype").set("alligator")
+    edge_chop.parm("dotiled").set(1)
+    edge_chop.parm("tilesizex").set(2.0)
+    edge_chop.parm("tilesizey").set(2.0)
+    edge_chop.parm("elementsize").set(0.25)
+    edge_chop.parm("elementscalex").set(4.0)
+    edge_chop.parm("elementscaley").set(0.4)
+    _set_parm_if_exists(edge_chop, "octaves", 4)
+    _set_parm_if_exists(edge_chop, "roughness", 0.55)
+
+    # Advect & directional streakblur with strict horizontal wrap border
+    dist_lead = cn_edge.createNode("distort", "dist_lead")
+    dist_lead.setInput(0, rc_lead, 0)
+    dist_lead.setInput(1, edge_curl, 0)
+    dist_lead.parm("border").set("wrap")
+    dist_lead.parm("scale").set(0.015)
+
+    sb_lead = cn_edge.createNode("streakblur", "sb_lead")
+    sb_lead.setInput(0, dist_lead, 0)
+    _set_parm_if_exists(sb_lead, "border", "wrap")
+    sb_lead.parm("angle").set(0.0)
+    sb_lead.parm("length").set(0.085)
+
+    dist_vel = cn_edge.createNode("distort", "dist_vel")
+    dist_vel.setInput(0, rc_vel, 0)
+    dist_vel.setInput(1, edge_curl, 0)
+    dist_vel.parm("border").set("wrap")
+    dist_vel.parm("scale").set(0.014)
+
+    sb_vel = cn_edge.createNode("streakblur", "sb_vel")
+    sb_vel.setInput(0, dist_vel, 0)
+    _set_parm_if_exists(sb_vel, "border", "wrap")
+    sb_vel.parm("angle").set(0.0)
+    sb_vel.parm("length").set(0.105)
+
+    dist_wc = cn_edge.createNode("distort", "dist_worley_c")
+    dist_wc.setInput(0, edge_worley_c, 0)  # output 0 = dist1
+    dist_wc.setInput(1, edge_curl, 0)
+    dist_wc.parm("border").set("wrap")
+    dist_wc.parm("scale").set(0.055)
+
+    dist_wf = cn_edge.createNode("distort", "dist_worley_f")
+    dist_wf.setInput(0, edge_worley_f, 0)  # output 0 = dist1
+    dist_wf.setInput(1, edge_curl, 0)
+    dist_wf.parm("border").set("wrap")
+    dist_wf.parm("scale").set(0.045)
+
+    dist_fbm = cn_edge.createNode("distort", "dist_fbm")
+    dist_fbm.setInput(0, edge_fbm, 0)
+    dist_fbm.setInput(1, edge_curl, 0)
+    dist_fbm.parm("border").set("wrap")
+    dist_fbm.parm("scale").set(0.048)
+
+    sb_erode = cn_edge.createNode("streakblur", "sb_erode")
+    sb_erode.setInput(0, dist_fbm, 0)
+    _set_parm_if_exists(sb_erode, "border", "wrap")
+    sb_erode.parm("angle").set(0.0)
+    sb_erode.parm("length").set(0.026)
+
+    dist_chop = cn_edge.createNode("distort", "dist_chop")
+    dist_chop.setInput(0, edge_chop, 0)
+    dist_chop.setInput(1, edge_curl, 0)
+    dist_chop.parm("border").set("wrap")
+    dist_chop.parm("scale").set(0.036)
+
+    sb_chop = cn_edge.createNode("streakblur", "sb_chop")
+    sb_chop.setInput(0, dist_chop, 0)
+    _set_parm_if_exists(sb_chop, "border", "wrap")
+    sb_chop.parm("angle").set(0.0)
+    sb_chop.parm("length").set(0.095)
+
+    sb_fstreak = cn_edge.createNode("streakblur", "sb_fstreak")
+    sb_fstreak.setInput(0, edge_fstreak, 0)
+    _set_parm_if_exists(sb_fstreak, "border", "wrap")
+    sb_fstreak.parm("angle").set(0.0)
+    sb_fstreak.parm("length").set(0.090)
+
+    lead_c = _norm01(_resize_f32(_mono(_render_cop(cn_edge, sb_lead, 0, tmp_dir / "_f1_lead.png", w=ss, h=ss, border="wrap")), sz, sz), 1.0, 99.4)
+    vel_c = _norm01(_resize_f32(_mono(_render_cop(cn_edge, sb_vel, 0, tmp_dir / "_f1_vel.png", w=ss, h=ss, border="wrap")), sz, sz), 1.0, 99.2)
+    wc_c = _norm01(_mono(_render_cop(cn_edge, dist_wc, 0, tmp_dir / "_f1_wc.png", w=sz, h=sz, border="wrap")), 2.0, 98.0)
+    wf_c = _norm01(_mono(_render_cop(cn_edge, dist_wf, 0, tmp_dir / "_f1_wf.png", w=sz, h=sz, border="wrap")), 2.0, 98.0)
+    erode_c = _norm01(_mono(_render_cop(cn_edge, sb_erode, 0, tmp_dir / "_f1_erode.png", w=sz, h=sz, border="wrap")), 2.0, 98.0)
+    chop_c = _norm01(_mono(_render_cop(cn_edge, sb_chop, 0, tmp_dir / "_f1_chop.png", w=sz, h=sz, border="wrap")), 2.0, 98.5)
+    fstr_c = _norm01(_mono(_render_cop(cn_edge, sb_fstreak, 0, tmp_dir / "_f1_fstr.png", w=sz, h=sz, border="wrap")), 2.0, 98.5)
+
+    # Pack `forma_edge_streak_erosion.png` linear RGBA8 channels
+    # R: razor-taut leading edge (V=0.0..0.15) tearing cleanly into sleek directional fibrous streaks toward V=1.0
+    top_aa = 0.82 + 0.18 * _smoothstep(0.0, 0.008, v)
+    taut_spine = top_aa * (1.0 - _smoothstep(0.095, 0.175, v)) * (0.88 + 0.12 * fstr_c)
+    jag_reach = 0.15 + 0.42 * np.power(chop_c, 1.15) + 0.30 * lead_c
+    jag_band = (1.0 - _smoothstep(jag_reach * 0.44, jag_reach, v)) * (0.38 + 0.78 * lead_c)
+    jag_band *= 1.0 - _smoothstep(0.66, 0.93, v)
+    edge_r = np.clip(
+        np.maximum(taut_spine, jag_band * 0.94) + lead_c * (1.0 - _smoothstep(0.18, 0.72, v)) * 0.44,
+        0.0,
+        1.0,
+    )
+
+    # G: multi-scale organic Worley (coarse + fine) + Alligator FBM + gentle directional sweep (zero zebra banding!)
+    edge_g = _norm01(
+        0.34 * (1.0 - wc_c) + 0.24 * (1.0 - wf_c) + 0.30 * erode_c + 0.12 * fstr_c,
+        1.0,
+        99.0,
+    )
+
+    # B: crisp high-frequency directional velocity streak filaments
+    edge_b = np.clip(
+        0.78 * np.power(vel_c, 0.85)
+        + 0.48 * np.power(fstr_c, 1.75) * (0.45 + 0.55 * edge_g)
+        + 0.28 * lead_c * (1.0 - _smoothstep(0.12, 0.58, v)),
+        0.0,
+        1.0,
+    )
+
+    # A: combined razor leading-edge + eroding calligraphic tail alpha envelope
+    lead_env = _smoothstep(0.0, 0.010, v) * (1.0 - _smoothstep(0.10, 0.20, v))
+    tail_env = (1.0 - _smoothstep(0.10, 0.90, v)) * np.clip(
+        0.60 * edge_r + 0.38 * edge_b + 0.36 * np.power(edge_g, 1.25),
+        0.0,
+        1.0,
+    )
+    edge_a = np.clip(
+        np.maximum(lead_env * (0.92 + 0.08 * edge_r), tail_env * 1.18) * (1.0 - _smoothstep(0.84, 0.985, v)),
+        0.0,
+        1.0,
+    )
+    forma_edge_u8 = _to_u8(np.stack([edge_r, edge_g, edge_b, edge_a], axis=-1))
+
+    # =========================================================================
+    # 7B. `forma_qi_tendrils_alpha.png` (Bold continuous Worley F2-F1 ridges + 2x SS VEX lightning forks)
+    # =========================================================================
+    geo_tend = obj.createNode("geo", "forma_tendril_geo")
+    for ch in list(geo_tend.children()):
+        ch.destroy()
+
+    # Author 24 bold sinuous crackling qi-arc whips + 72 forked secondary lightning offshoots (U-periodic)
+    wr_tend = geo_tend.createNode("attribwrangle", "forma_qi_forks")
+    wr_tend.parm("class").set(0)
+    wr_tend.parm("snippet").set(
+        """
+for (int b = 0; b < 24; b++) {
+    float h0 = frac(sin(float(b + 3) * 17.131) * 43758.5453);
+    float h1 = frac(sin(float(b + 3) * 63.719) * 29183.7131);
+    float h2 = frac(sin(float(b + 3) * 41.917) * 19583.3119);
+    int is_rim = (b < 14) ? 1 : 0;
+    float x0 = -1.0 + 2.0 * (float(b) / 24.0 + (h0 - 0.5) * 0.04);
+    float y0 = is_rim ? (0.94 - 0.34 * h1) : (0.52 - 1.05 * h1);
+    float x_span = is_rim ? (0.44 + 0.52 * h2) : (0.42 + 0.58 * h2);
+    float y_drift = is_rim ? (-0.28 - 0.30 * h0) : (-0.36 - 0.34 * h0);
+    float w_main = is_rim ? (0.0145 + 0.0065 * h1) : (0.0115 + 0.0055 * h1);
+
+    for (int wrap = -2; wrap <= 2; wrap++) {
+        float xshift = float(wrap) * 2.0;
+        int prim = addprim(0, "polyline");
+        vector branch_pts[];
+        for (int i = 0; i <= 32; i++) {
+            float k = float(i) / 32.0;
+            // Jagged electric lightning steps along sweeping qi whip
+            float kink = 0.052 * sin(k * 15.70796 + h2 * 6.28318)
+                       + 0.024 * cos(k * 34.55752 + h0 * 12.5663);
+            float x = x0 + x_span * k + 0.025 * sin(k * 9.42478 + h1 * 6.28318) + xshift;
+            float y = y0 + y_drift * k + kink * (0.30 + 0.70 * sin(k * 3.14159));
+            int pt = addpoint(0, set(x, y, 0.0));
+            float taper = pow(sin(clamp(k, 0.03, 0.97) * 3.14159265), 0.45);
+            setpointattrib(0, "width", pt, max(0.0032, w_main * taper));
+            addvertex(0, prim, pt);
+            if (i == 6 || i == 14 || i == 22) {
+                append(branch_pts, set(x, y, 0.0));
+            }
+        }
+        // 3 crisp forked electric offshoots per primary qi arc
+        for (int f = 0; f < len(branch_pts); f++) {
+            vector root = branch_pts[f];
+            float sign_y = (f % 2 == 0) ? 1.0 : -1.0;
+            float dir_y = sign_y * (0.14 + 0.16 * h0) - 0.06;
+            float dir_x = 0.18 + 0.24 * ((f == 0) ? h1 : h2);
+            int fprim = addprim(0, "polyline");
+            for (int j = 0; j <= 14; j++) {
+                float fk = float(j) / 14.0;
+                float jag = 0.022 * sin(fk * 22.0 + float(b + f) * 2.3) * fk;
+                float fx = root.x + dir_x * fk;
+                float fy = root.y + dir_y * fk + jag;
+                int fpt = addpoint(0, set(fx, fy, 0.0));
+                setpointattrib(0, "width", fpt, max(0.0024, w_main * 0.68 * (1.0 - 0.75 * fk)));
+                addvertex(0, fprim, fpt);
+            }
+        }
+    }
+}
+"""
+    )
+    wr_tend.cook(force=True)
+
+    cn_tend = obj.createNode("copnet", "forma_tendril_cop")
+    si_tend = cn_tend.createNode("sopimport", "imp_tendrils")
+    si_tend.parm("usesoppath").set(1)
+    si_tend.parm("soppath").set(wr_tend.path())
+    rc_tend = cn_tend.createNode("rasterizecurves", "rc_tendrils")
+    rc_tend.setInput(1, si_tend, 0)
+    rc_tend.parm("units").set("image")
+    rc_tend.parm("width").set(1.0)
+    _set_parm_if_exists(rc_tend, "border", "wrap")
+
+    # Sinuous U-tiled curl turbulence with exact integer cell count into tilesizex=2.0 (seamless U!)
+    tend_curl1 = cn_tend.createNode("curlnoise", "tend_curl_macro")
+    tend_curl1.parm("istiled").set(1)
+    tend_curl1.parm("tilesizex").set(2.0)
+    tend_curl1.parm("tilesizey").set(2.0)
+    tend_curl1.parm("elementsize").set(0.25)
+    tend_curl1.parm("elementscalex").set(2.0)
+    tend_curl1.parm("elementscaley").set(1.0)
+    tend_curl1.parm("maxoctaves").set(3)
+    _set_parm_if_exists(tend_curl1, "roughness", 0.52)
+    tend_curl1.parm("amplitude").set(0.75)
+
+    tend_curl2 = cn_tend.createNode("curlnoise", "tend_curl_crackle")
+    tend_curl2.parm("istiled").set(1)
+    tend_curl2.parm("tilesizex").set(2.0)
+    tend_curl2.parm("tilesizey").set(2.0)
+    tend_curl2.parm("elementsize").set(0.125)
+    tend_curl2.parm("elementscalex").set(1.6)
+    tend_curl2.parm("elementscaley").set(1.0)
+    tend_curl2.parm("maxoctaves").set(3)
+    _set_parm_if_exists(tend_curl2, "roughness", 0.55)
+    tend_curl2.parm("amplitude").set(0.45)
+
+    # Primary & secondary U-tiled Worley F2-F1 (`border` output index 2!) with exact integer tilesizex=2.0 divisors!
+    w_prim = cn_tend.createNode("worleynoise", "tend_worley_primary")
+    w_prim.parm("dotiled").set(1)
+    w_prim.parm("tilesizex").set(2.0)
+    w_prim.parm("tilesizey").set(2.0)
+    w_prim.parm("elementsize").set(0.25)
+    w_prim.parm("elementscalex").set(1.6)
+    w_prim.parm("elementscaley").set(0.8)
+    w_prim.parm("jitter").set(0.90)
+
+    w_fine = cn_tend.createNode("worleynoise", "tend_worley_fine")
+    w_fine.parm("dotiled").set(1)
+    w_fine.parm("tilesizex").set(2.0)
+    w_fine.parm("tilesizey").set(2.0)
+    w_fine.parm("elementsize").set(0.125)
+    w_fine.parm("elementscalex").set(2.0)
+    w_fine.parm("elementscaley").set(1.0)
+    w_fine.parm("jitter").set(0.94)
+
+    # Broad organic loop-breaker mask (exact integer period into tilesizex=2.0!)
+    fn_open = cn_tend.createNode("fractalnoise", "tend_loop_breaker")
+    fn_open.parm("noisetype").set("perlin")
+    fn_open.parm("dotiled").set(1)
+    fn_open.parm("tilesizex").set(2.0)
+    fn_open.parm("tilesizey").set(2.0)
+    fn_open.parm("elementsize").set(0.25)
+    fn_open.parm("elementscalex").set(2.0)
+    fn_open.parm("elementscaley").set(1.0)
+    _set_parm_if_exists(fn_open, "octaves", 3)
+    _set_parm_if_exists(fn_open, "roughness", 0.50)
+
+    # Smooth sinuous curl advection preserving continuous bright Y-junction lightning filaments
+    d_w1a = cn_tend.createNode("distort", "dist_w1a")
+    d_w1a.setInput(0, w_prim, 2)  # output 2 = `border` (F2 - F1 ridge distance)
+    d_w1a.setInput(1, tend_curl1, 0)
+    d_w1a.parm("border").set("wrap")
+    d_w1a.parm("scale").set(0.052)
+
+    d_w1b = cn_tend.createNode("distort", "dist_w1b")
+    d_w1b.setInput(0, d_w1a, 0)
+    d_w1b.setInput(1, tend_curl2, 0)
+    d_w1b.parm("border").set("wrap")
+    d_w1b.parm("scale").set(0.011)
+
+    d_w2a = cn_tend.createNode("distort", "dist_w2a")
+    d_w2a.setInput(0, w_fine, 2)  # output 2 = `border` (F2 - F1 ridge distance)
+    d_w2a.setInput(1, tend_curl1, 0)
+    d_w2a.parm("border").set("wrap")
+    d_w2a.parm("scale").set(0.046)
+
+    d_w2b = cn_tend.createNode("distort", "dist_w2b")
+    d_w2b.setInput(0, d_w2a, 0)
+    d_w2b.setInput(1, tend_curl2, 0)
+    d_w2b.parm("border").set("wrap")
+    d_w2b.parm("scale").set(0.012)
+
+    d_open = cn_tend.createNode("distort", "dist_open")
+    d_open.setInput(0, fn_open, 0)
+    d_open.setInput(1, tend_curl1, 0)
+    d_open.parm("border").set("wrap")
+    d_open.parm("scale").set(0.042)
+
+    d_forks = cn_tend.createNode("distort", "dist_forks")
+    d_forks.setInput(0, rc_tend, 0)
+    d_forks.setInput(1, tend_curl2, 0)
+    d_forks.parm("border").set("wrap")
+    d_forks.parm("scale").set(0.010)
+
+    bl_forks = cn_tend.createNode("blur", "tend_halo_blur")
+    bl_forks.setInput(0, d_forks, 0)
+    bl_forks.parm("units").set("pixels")
+    bl_forks.parm("size_pixel").set(9.0)
+
+    w1_b = _mono(_render_cop(cn_tend, d_w1b, 0, tmp_dir / "_f2_w1.png", w=sz, h=sz, border="wrap"))
+    w2_b = _mono(_render_cop(cn_tend, d_w2b, 0, tmp_dir / "_f2_w2.png", w=sz, h=sz, border="wrap"))
+    open_c = _norm01(_mono(_render_cop(cn_tend, d_open, 0, tmp_dir / "_f2_open.png", w=sz, h=sz, border="wrap")), 2.0, 98.0)
+    forks_c = _norm01(_resize_f32(_mono(_render_cop(cn_tend, d_forks, 0, tmp_dir / "_f2_forks.png", w=ss, h=ss, border="wrap")), sz, sz), 0.2, 99.4)
+    fhalo_c = _norm01(_resize_f32(_mono(_render_cop(cn_tend, bl_forks, 0, tmp_dir / "_f2_halo.png", w=ss, h=ss, border="wrap")), sz, sz), 0.5, 99.0)
+
+    # Convert Worley F2-F1 border distance (`0` on ridge) into bold razor-sharp continuous electric filaments
+    w1_scale = max(float(np.percentile(w1_b, 95.0)), 0.08)
+    w2_scale = max(float(np.percentile(w2_b, 95.0)), 0.08)
+    w1_n = np.clip(w1_b / w1_scale, 0.0, 1.0)
+    w2_n = np.clip(w2_b / w2_scale, 0.0, 1.0)
+
+    ridge1 = np.exp(-w1_n * 11.5)
+    ridge1_halo = np.exp(-w1_n * 4.8)
+    ridge2 = np.exp(-w2_n * 14.5)
+
+    # Smooth organic loop-opener leaving long sinuous branching arcs & crisp dark negative space
+    open_primary = _smoothstep(0.32, 0.68, open_c)
+    open_fine = _smoothstep(0.28, 0.66, open_c)
+
+    # Crisp top anti-alias + bold outer-rim crackling band (`V < 0.22`) tapering cleanly to 0 at `V >= 0.97`
+    v_tend_env = _smoothstep(0.0, 0.012, v) * (1.0 - _smoothstep(0.84, 0.98, v))
+    rim_boost = 1.0 + 0.52 * (1.0 - _smoothstep(0.06, 0.28, v))
+
+    tend_r = np.clip(np.maximum(forks_c * 1.25, ridge1 * open_primary * 0.95) * rim_boost * v_tend_env, 0.0, 1.0)
+    tend_g = np.clip(
+        (np.maximum(ridge2 * open_fine * 0.92, forks_c * 0.72) + ridge1 * open_primary * 0.30) * rim_boost * v_tend_env,
+        0.0,
+        1.0,
+    )
+    tend_b = np.clip(
+        (fhalo_c * 0.85 + ridge1_halo * open_primary * 0.58 + ridge2 * open_fine * 0.25) * v_tend_env,
+        0.0,
+        1.0,
+    )
+    tend_a = np.clip(
+        np.maximum(tend_r, np.maximum(tend_g * 0.82, tend_b * 0.48)) * v_tend_env,
+        0.0,
+        1.0,
+    )
+    # Periodic boundary weld (only 4% seam collar) eliminates any residual Copernicus blur/subpixel U-seam
+    seam_w = _smoothstep(0.0, 0.045, u) * (1.0 - _smoothstep(0.955, 1.0, u))
+    tend_r = tend_r * seam_w + (0.5 * tend_r + 0.5 * np.roll(tend_r, sz // 2, axis=1)) * (1.0 - seam_w)
+    tend_g = tend_g * seam_w + (0.5 * tend_g + 0.5 * np.roll(tend_g, sz // 2, axis=1)) * (1.0 - seam_w)
+    tend_b = tend_b * seam_w + (0.5 * tend_b + 0.5 * np.roll(tend_b, sz // 2, axis=1)) * (1.0 - seam_w)
+    tend_a = tend_a * seam_w + (0.5 * tend_a + 0.5 * np.roll(tend_a, sz // 2, axis=1)) * (1.0 - seam_w)
+    forma_tendril_u8 = _to_u8(np.stack([tend_r, tend_g, tend_b, tend_a], axis=-1))
+
+    # =========================================================================
+    # 7C. `forma_anamorphic_clash.png` (Cinema horizontal anamorphic steel-clash cross + 34 continuous needles)
+    # =========================================================================
+    geo_clash = obj.createNode("geo", "forma_clash_geo")
+    for ch in list(geo_clash.children()):
+        ch.destroy()
+
+    # Razor-tapered optical cross blades (wide horizontal anamorphic blade + delicate vertical cross + shear glints)
+    wr_cross = geo_clash.createNode("attribwrangle", "forma_clash_cross")
+    wr_cross.parm("class").set(0)
+    wr_cross.parm("snippet").set(
+        """
+// Primary razor-tapered horizontal anamorphic steel-clash blade (-0.86 .. +0.86)
+int ph = addprim(0, "polyline");
+for (int i = 0; i <= 96; i++) {
+    float k = float(i) / 96.0;
+    float x = -0.86 + 1.72 * k;
+    float d = abs(x) / 0.86;
+    int pt = addpoint(0, set(x, 0.0, 0.0));
+    float w = 0.036 * exp(-d * 4.6) + 0.0095 * pow(max(0.0, 1.0 - d), 1.65);
+    setpointattrib(0, "width", pt, max(0.0014, w));
+    addvertex(0, ph, pt);
+}
+// Delicate tighter vertical optical cross-glint (-0.36 .. +0.36, ~3x narrower/shorter than horizontal!)
+int pv = addprim(0, "polyline");
+for (int i = 0; i <= 48; i++) {
+    float k = float(i) / 48.0;
+    float y = -0.36 + 0.72 * k;
+    float d = abs(y) / 0.36;
+    int pt = addpoint(0, set(0.0, y, 0.0));
+    float w = 0.020 * exp(-d * 5.2) + 0.0052 * pow(max(0.0, 1.0 - d), 1.85);
+    setpointattrib(0, "width", pt, max(0.0012, w));
+    addvertex(0, pv, pt);
+}
+// Subtle crisp diagonal parry-shear micro-glints (+/- 20 deg, -0.28 .. +0.28)
+for (int diag = 0; diag < 2; diag++) {
+    float ang = (diag == 0) ? 0.3490 : -0.3490;
+    int pd = addprim(0, "polyline");
+    for (int i = 0; i <= 28; i++) {
+        float k = float(i) / 28.0;
+        float s = -0.28 + 0.56 * k;
+        float d = abs(s) / 0.28;
+        int pt = addpoint(0, set(cos(ang) * s, sin(ang) * s, 0.0));
+        setpointattrib(0, "width", pt, max(0.0012, 0.0095 * pow(max(0.0, 1.0 - d), 2.0)));
+        addvertex(0, pd, pt);
+    }
+}
+"""
+    )
+    wr_cross.cook(force=True)
+
+    # 34 continuous razor-tapered radial forged-steel spark needles (12 hero lances + 22 fine darting needles)
+    wr_needles = geo_clash.createNode("attribwrangle", "forma_clash_needles")
+    wr_needles.parm("class").set(0)
+    wr_needles.parm("snippet").set(
+        """
+int total = 34;
+for (int i = 0; i < total; i++) {
+    float h0 = frac(sin(float(i + 1) * 19.193) * 43758.5453);
+    float h1 = frac(sin(float(i + 1) * 73.417) * 28411.9173);
+    float h2 = frac(sin(float(i + 1) * 47.829) * 19283.4151);
+    float base_ang = (float(i) / float(total)) * 6.2831853 + (h0 - 0.5) * 0.14;
+    // Leave subtle breathing room right beside the pure horizontal optical bar so the anamorphic flare dominates!
+    float horiz_prox = abs(sin(base_ang));
+    if (horiz_prox < 0.09) {
+        base_ang += (sin(base_ang) >= 0.0 ? 0.10 : -0.10);
+    }
+    int is_hero = (i % 3 == 0) ? 1 : 0;
+    float horiz_boost = 0.72 + 0.38 * pow(abs(cos(base_ang)), 1.4);
+    float r0 = is_hero ? (0.024 + 0.032 * h1) : (0.045 + 0.065 * h1);
+    float r1 = min(0.74, (is_hero ? (0.36 + 0.34 * h2) : (0.18 + 0.28 * pow(h2, 0.85))) * horiz_boost);
+    float bend = (h0 - 0.5) * 0.11;
+    float w_root = is_hero ? (0.0095 + 0.0055 * h1) : (0.0058 + 0.0038 * h1);
+
+    int prim = addprim(0, "polyline");
+    for (int s = 0; s <= 18; s++) {
+        float k = float(s) / 18.0;
+        float rr = lerp(r0, r1, k);
+        float aa = base_ang + bend * k * k;
+        int pt = addpoint(0, set(cos(aa) * rr, sin(aa) * rr, 0.0));
+        float w = max(0.0018, w_root * pow(1.0 - k, 1.38));
+        setpointattrib(0, "width", pt, w);
+        addvertex(0, prim, pt);
+    }
+    // Detached high-velocity micro-streak fleck flying just past hero needles
+    if (is_hero && r1 < 0.62) {
+        float fr0 = r1 + 0.032 + 0.030 * h0;
+        float fr1 = min(0.77, fr0 + 0.062 + 0.042 * h1);
+        int fp = addprim(0, "polyline");
+        for (int s = 0; s <= 6; s++) {
+            float k = float(s) / 6.0;
+            float rr = lerp(fr0, fr1, k);
+            float aa = base_ang + bend * (1.0 + 0.18 * k);
+            int pt = addpoint(0, set(cos(aa) * rr, sin(aa) * rr, 0.0));
+            setpointattrib(0, "width", pt, max(0.0018, 0.0054 * (1.0 - 0.65 * k)));
+            addvertex(0, fp, pt);
+        }
+    }
+}
+"""
+    )
+    wr_needles.cook(force=True)
+
+    cn_clash = obj.createNode("copnet", "forma_clash_cop")
+
+    si_cross = cn_clash.createNode("sopimport", "imp_cross")
+    si_cross.parm("usesoppath").set(1)
+    si_cross.parm("soppath").set(wr_cross.path())
+    rc_cross = cn_clash.createNode("rasterizecurves", "rc_cross")
+    rc_cross.setInput(1, si_cross, 0)
+    rc_cross.parm("units").set("image")
+    rc_cross.parm("width").set(1.0)
+    _set_parm_if_exists(rc_cross, "border", "constant")
+
+    si_needles = cn_clash.createNode("sopimport", "imp_needles")
+    si_needles.parm("usesoppath").set(1)
+    si_needles.parm("soppath").set(wr_needles.path())
+    rc_needles = cn_clash.createNode("rasterizecurves", "rc_needles")
+    rc_needles.setInput(1, si_needles, 0)
+    rc_needles.parm("units").set("image")
+    rc_needles.parm("width").set(1.0)
+    _set_parm_if_exists(rc_needles, "border", "constant")
+
+    # Pinpoint incandescent clash core via native Copernicus `sdfshape` + `sdftomono`
+    sdf_core = cn_clash.createNode("sdfshape", "clash_core_sdf")
+    sdf_core.parm("basictype").set("circle")
+    sdf_core.parm("circle_radius").set(0.048)
+    core_mask = cn_clash.createNode("sdftomono", "clash_core_mask")
+    core_mask.setInput(0, sdf_core, 0)
+
+    # Pure tapered cinema horizontal anamorphic lens flare (`streakblur` + anisotropic Gaussian `glow`)
+    sb_horiz = cn_clash.createNode("streakblur", "clash_anamorphic_streak")
+    sb_horiz.setInput(0, rc_cross, 0)
+    _set_parm_if_exists(sb_horiz, "border", "constant")
+    sb_horiz.parm("angle").set(0.0)
+    sb_horiz.parm("length").set(0.24)
+
+    gl_horiz = cn_clash.createNode("glow", "clash_horiz_glow")
+    gl_horiz.setInput(0, rc_cross, 0)
+    gl_horiz.parm("threshold").set(0.02)
+    gl_horiz.parm("units").set("pixels")
+    gl_horiz.parm("size_pixel").set(20.0)
+    gl_horiz.parm("scalesx").set(4.8)
+    gl_horiz.parm("scalesy").set(0.24)
+    gl_horiz.parm("bright").set(1.75)
+
+    gl_core = cn_clash.createNode("glow", "clash_core_glow")
+    gl_core.setInput(0, core_mask, 0)
+    gl_core.parm("threshold").set(0.04)
+    gl_core.parm("units").set("pixels")
+    gl_core.parm("size_pixel").set(24.0)
+    gl_core.parm("scalesx").set(1.65)
+    gl_core.parm("scalesy").set(0.85)
+    gl_core.parm("bright").set(1.35)
+
+    # Keep sharp needle cores 100% continuous (NO destructive chop); apply heat shimmer ONLY to spark halo!
+    bl_needles_core = cn_clash.createNode("blur", "clash_needles_aa")
+    bl_needles_core.setInput(0, rc_needles, 0)
+    bl_needles_core.parm("units").set("pixels")
+    bl_needles_core.parm("size_pixel").set(1.2)
+
+    hd_needles = cn_clash.createNode("heatdistort", "clash_needles_heat")
+    hd_needles.setInput(0, rc_needles, 0)
+    hd_needles.parm("globaldistortscale").set(0.0045)
+
+    bl_needles_halo = cn_clash.createNode("blur", "clash_needles_halo")
+    bl_needles_halo.setInput(0, hd_needles, 0)
+    bl_needles_halo.parm("units").set("pixels")
+    bl_needles_halo.parm("size_pixel").set(6.5)
+
+    cross_sharp = _norm01(_resize_f32(_mono(_render_cop(cn_clash, rc_cross, 0, tmp_dir / "_f3_cross.png", w=ss, h=ss, border="clamp")), sz, sz), 0.0, 99.9)
+    horiz_streak = _norm01(_resize_f32(_mono(_render_cop(cn_clash, sb_horiz, 0, tmp_dir / "_f3_streak.png", w=ss, h=ss, border="clamp")), sz, sz), 0.0, 99.85)
+    horiz_glow = _norm01(_mono(_render_cop(cn_clash, gl_horiz, 0, tmp_dir / "_f3_hglow.png", w=sz, h=sz, border="clamp")), 0.0, 99.85)
+    core_halo = _norm01(_mono(_render_cop(cn_clash, gl_core, 0, tmp_dir / "_f3_cglow.png", w=sz, h=sz, border="clamp")), 0.0, 99.85)
+    needles_sharp = _norm01(_resize_f32(_mono(_render_cop(cn_clash, bl_needles_core, 0, tmp_dir / "_f3_nsharp.png", w=ss, h=ss, border="clamp")), sz, sz), 0.0, 99.85)
+    needles_halo = _norm01(_resize_f32(_mono(_render_cop(cn_clash, bl_needles_halo, 0, tmp_dir / "_f3_nhalo.png", w=ss, h=ss, border="clamp")), sz, sz), 0.0, 99.7)
+
+    # Strict zero-border guard (0 RGB and 0 Alpha across all 4 edges -> ZERO rectangular quad clipping!)
+    nx = u * 2.0 - 1.0
+    ny = v * 2.0 - 1.0
+    rad = np.hypot(nx, ny)
+    rad_ellip = np.hypot(nx / 0.94, ny / 0.84)
+    edge_dist = np.minimum(np.minimum(u, 1.0 - u), np.minimum(v, 1.0 - v))
+    guard = _smoothstep(0.024, 0.095, edge_dist) * (1.0 - _smoothstep(0.76, 0.95, rad_ellip))
+
+    # Optical Lorentzian-tapered horizontal anamorphic lens flare + delicate vertical glint reinforcing Copernicus streak/glow
+    opt_horiz = np.exp(-np.abs(nx) * 2.05) / (1.0 + (ny / 0.014) ** 2)
+    opt_horiz_glow = np.exp(-np.abs(nx) * 1.65) / (1.0 + (ny / 0.058) ** 2)
+    opt_vert = np.exp(-np.abs(ny) * 5.2) / (1.0 + (nx / 0.011) ** 2)
+    pin_core = np.exp(-((rad / 0.044) ** 2)) * 1.25 + 0.44 * core_halo * np.exp(-((rad / 0.21) ** 2))
+
+    anamorphic_spine = np.clip(
+        cross_sharp * 1.18 + horiz_streak * 0.92 + opt_horiz * 1.05 + opt_vert * 0.62,
+        0.0,
+        1.65,
+    )
+    anamorphic_halo = np.clip(horiz_glow * 0.92 + opt_horiz_glow * 0.62, 0.0, 1.25)
+    needle_energy = np.clip(needles_sharp * 1.32 + needles_halo * 0.56, 0.0, 1.50)
+
+    # Forged-steel optical linear HDR palette:
+    # - White-hot clash core + cool forged silver-azure horizontal anamorphic lens bar
+    # - Hot white-gold steel spark needles cooling to forged amber-copper only at outer tips (ZERO cartoon orange!)
+    spark_cool = np.clip((rad - 0.14) / 0.56, 0.0, 1.0)
+    needle_r = needle_energy * (1.00 - 0.05 * spark_cool)
+    needle_g = needle_energy * (0.93 - 0.30 * spark_cool)
+    needle_b = needle_energy * (0.76 - 0.48 * spark_cool)
+
+    flare_r = pin_core * 1.00 + anamorphic_spine * 0.92 + anamorphic_halo * 0.62
+    flare_g = pin_core * 0.99 + anamorphic_spine * 0.96 + anamorphic_halo * 0.82
+    flare_b = pin_core * 0.98 + anamorphic_spine * 1.00 + anamorphic_halo * 1.00
+
+    cl_r = np.clip((flare_r + needle_r * 0.96) * guard, 0.0, 1.0)
+    cl_g = np.clip((flare_g + needle_g * 0.96) * guard, 0.0, 1.0)
+    cl_b = np.clip((flare_b + needle_b * 0.96) * guard, 0.0, 1.0)
+    cl_a = np.clip(
+        np.maximum(
+            np.clip(pin_core * 1.05 + anamorphic_spine * 0.92 + anamorphic_halo * 0.55, 0.0, 1.0),
+            np.clip(needle_energy * 0.98, 0.0, 1.0),
+        )
+        * guard,
+        0.0,
+        1.0,
+    )
+    # Enforce exact zero border margin (4px all around) for guaranteed clip-free additive/alpha sprites
+    for ch in (cl_r, cl_g, cl_b, cl_a):
+        ch[:4, :] = 0.0
+        ch[-4:, :] = 0.0
+        ch[:, :4] = 0.0
+        ch[:, -4:] = 0.0
+    forma_clash_u8 = _to_u8(np.stack([cl_r, cl_g, cl_b, cl_a], axis=-1))
+
+    nodes = [
+        "attribwrangle",
+        "sopimport",
+        "rasterizecurves",
+        "curlnoise",
+        "worleynoise",
+        "fractalnoise",
+        "distort",
+        "streakblur",
+        "sdfshape",
+        "sdftomono",
+        "glow",
+        "heatdistort",
+        "blur",
+        "rop_image",
+    ]
+    return forma_edge_u8, forma_tendril_u8, forma_clash_u8, nodes
+
+
+def project_battle(
+    spec: dict[str, Any], sample: Callable[[int], tuple[np.ndarray, ...]], frame: int | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Light sampled fields. A single cell keeps its original tail fade and optical flow."""
     grid = int(spec["grid"])
     csz = int(spec["cell_size"])
     fsz = int(spec["flow_cell_size"])
     n_cells = grid * grid
     stride = int(spec["frame_stride"])
-    start_f = int(spec["sim_start_frame"])
-    dt_step = float(stride) * float(spec["timescale"]) / 24.0
-
-    atlas_pos = np.zeros((grid * csz, grid * csz, 4), dtype=np.uint8)
-    atlas_neg = np.zeros((grid * csz, grid * csz, 4), dtype=np.uint8)
-    atlas_flow = np.zeros((grid * fsz, grid * fsz, 4), dtype=np.uint8)
-    atlas_flow[:, :, 0:2] = 128
-    atlas_flow[:, :, 3] = 255
-
-    edge_3d = _spherical_edge_mask(VOL_RES)
-    mask_c = _cell_border_mask(csz)
-    mask_f = _cell_border_mask(fsz)
-
-    for ci in range(n_cells):
-        sim_f = start_f + ci * stride
-        hou.setFrame(sim_f)
-        prims = {p.attribValue("name"): p for p in vw.geometry().prims()}
-        shape = prims["density"].resolution()[::-1]
-        d_vol = np.frombuffer(prims["density"].allVoxelsAsString(), dtype=np.float32).reshape(shape)
-        t_vol = np.frombuffer(prims["temperature"].allVoxelsAsString(), dtype=np.float32).reshape(shape)
-        vx_vol = np.frombuffer(prims["vx"].allVoxelsAsString(), dtype=np.float32).reshape(shape)
-        vy_vol = np.frombuffer(prims["vy"].allVoxelsAsString(), dtype=np.float32).reshape(shape)
-
-        prog = ci / float(max(n_cells - 1, 1))
-        c_pos, c_neg, c_flow = _raymarch_6way_cell(
-            d_vol, t_vol, vx_vol, vy_vol, spec,
-            edge_mask_3d=edge_3d,
-            mask_c=mask_c,
-            mask_f=mask_f,
-            frame_progress=prog,
-            dt_step=dt_step,
+    start = int(spec["sim_start_frame"])
+    frames = range(start, start + stride * n_cells, stride)
+    if frame is not None and frame not in frames:
+        raise ValueError(f"Frame {frame} is outside the sampled Houdini timeline {frames}")
+    dt_step = stride * float(spec["timescale"]) / 24.0
+    side = grid if frame is None else 1
+    sheets = tuple(np.empty((side * n, side * n, 4), dtype=np.uint8) for n in (csz, csz, fsz))
+    edge = _spherical_edge_mask(VOL_RES)
+    masks = (_cell_border_mask(csz), _cell_border_mask(fsz))
+    for index, number in enumerate(frames if frame is None else (frame,)):
+        cells = _raymarch_6way_cell(
+            *sample(number), spec, edge_mask_3d=edge, mask_c=masks[0], mask_f=masks[1],
+            frame_progress=frames.index(number) / max(n_cells - 1, 1), dt_step=dt_step,
         )
-        rr, cc = divmod(ci, grid)
-        atlas_pos[rr * csz : (rr + 1) * csz, cc * csz : (cc + 1) * csz] = c_pos
-        atlas_neg[rr * csz : (rr + 1) * csz, cc * csz : (cc + 1) * csz] = c_neg
-        atlas_flow[rr * fsz : (rr + 1) * fsz, cc * fsz : (cc + 1) * fsz] = c_flow
+        y, x = divmod(index, side)
+        for atlas, tile, n in zip(sheets, cells, (csz, csz, fsz), strict=True):
+            atlas[y*n:(y+1)*n, x*n:(x+1)*n] = tile
+    return sheets
 
-    nodes = [
-        "isooffset",
-        "scatter",
-        "attribwrangle",
-        "volumerasterizeattributes",
-        "pyrosolver",
-        "volume",
-        "volumewrangle",
-    ]
-    return atlas_pos, atlas_neg, atlas_flow, nodes
+
+def bake_sparse_pyro_set(
+    hou: Any, key: str, study: Path | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[str]]:
+    spec = PYRO_BATTLE_SPECS[key]
+    vw = _build_sparse_pyro_solver(hou, spec)
+    recording = (ZipFile(study / (key + ".zip"), "x", ZIP_DEFLATED, compresslevel=1)
+                 if study else nullcontext())
+    with recording as archive:
+        def sample(frame: int) -> tuple[np.ndarray, ...]:
+            hou.setFrame(frame)
+            prims = {p.attribValue("name"): p for p in vw.geometry().prims()}
+            shape = (VOL_RES,) * 3
+            channels = ("density", "temperature", "vx", "vy")
+            if any(tuple(prims[name].resolution()) != shape for name in channels):
+                raise ValueError(f"{key} frame {frame} has the wrong grid")
+            fields = tuple(np.frombuffer(prims[name].allVoxelsAsString(), dtype=np.float32).reshape(shape)
+                           for name in channels)
+            if archive is not None:
+                archive.writestr(f"{frame}.f32", np.asarray(fields, dtype="<f4").tobytes())
+            return fields
+
+        pos, neg, flow = project_battle(spec, sample)
+    if study:
+        vw.setDisplayFlag(True)
+        vw.parent().layoutChildren()
+        hou.playbar.setPlaybackRange(spec["sim_start_frame"], hou.frame())
+    nodes = ["isooffset", "scatter", "attribwrangle", "volumerasterizeattributes",
+             "pyrosolver", "volume", "volumewrangle"]
+    return pos, neg, flow, nodes
 
 
 # ---------------------------------------------------------------------------
 # Annotated 6-Panel Visual Contact Sheet Renderer (1:1 Artistic Inspection)
 # ---------------------------------------------------------------------------
+
+
+def relight_battle(key: str, p: np.ndarray, n: np.ndarray) -> np.ndarray:
+    """Same composite for the production contact sheet and a single lighting edit."""
+    bg_dark = np.array([[[0.07, 0.09, 0.13]]], dtype=np.float32)
+    if key == "battle_ember_wake":
+        e_lit = np.clip(0.45 * p[:, :, 0:1] + 0.65 * p[:, :, 1:2] + 0.40 * p[:, :, 2:3] + 0.25 * n[:, :, 2:3], 0.0, 1.0)
+        e_core = n[:, :, 3:4]
+        e_smoke = np.array([[[0.18, 0.16, 0.15]]]) * (0.45 + 0.85 * e_lit)
+        e_fire = np.array([[[1.0, 0.42, 0.08]]]) * e_core * 1.45 + np.array([[[1.0, 0.92, 0.55]]]) * np.power(e_core, 2.2) * 1.4
+        e_a = p[:, :, 3:4]
+        return np.clip(bg_dark * (1.0 - e_a) + (e_smoke + e_fire) * e_a, 0.0, 1.0)
+    if key != "battle_dust_kick":
+        raise ValueError(f"Unknown Pyro set {key}")
+    d_lit = np.clip(0.50 * p[:, :, 0:1] + 0.72 * p[:, :, 1:2] + 0.35 * p[:, :, 2:3] + 0.30 * n[:, :, 2:3], 0.0, 1.0)
+    d_a = p[:, :, 3:4]
+    d_col = np.array([[[0.78, 0.72, 0.62]]]) * (0.32 + 0.88 * d_lit) + np.array([[[0.95, 0.88, 0.75]]]) * n[:, :, 3:4] * 0.25
+    return np.clip(bg_dark * (1.0 - d_a) + d_col * d_a, 0.0, 1.0)
 
 
 def render_contact_sheet(out_dir: Path, preview_path: Path, manifest: dict[str, Any]) -> None:
@@ -1359,12 +2277,7 @@ def render_contact_sheet(out_dir: Path, preview_path: Path, manifest: dict[str, 
     ep = _load("battle_ember_wake_6way.png")
     en = _load("battle_ember_wake_6way_neg.png")
     ef = _load("battle_ember_wake_flow.png")
-    e_lit = np.clip(0.45 * ep[:, :, 0:1] + 0.65 * ep[:, :, 1:2] + 0.40 * ep[:, :, 2:3] + 0.25 * en[:, :, 2:3], 0.0, 1.0)
-    e_core = en[:, :, 3:4]
-    e_smoke = np.array([[[0.18, 0.16, 0.15]]]) * (0.45 + 0.85 * e_lit)
-    e_fire = np.array([[[1.0, 0.42, 0.08]]]) * e_core * 1.45 + np.array([[[1.0, 0.92, 0.55]]]) * np.power(e_core, 2.2) * 1.4
-    e_a = ep[:, :, 3:4]
-    e_rgb = np.clip(bg_dark * (1.0 - e_a) + (e_smoke + e_fire) * e_a, 0.0, 1.0)
+    e_rgb = relight_battle("battle_ember_wake", ep, en)
     im_em = Image.fromarray(_to_u8(e_rgb)).resize((430, 430), Image.Resampling.LANCZOS)
     im_ef = Image.fromarray(_to_u8(ef[:, :, :3])).resize((145, 145), Image.Resampling.LANCZOS)
 
@@ -1372,10 +2285,7 @@ def render_contact_sheet(out_dir: Path, preview_path: Path, manifest: dict[str, 
     dp = _load("battle_dust_kick_6way.png")
     dn = _load("battle_dust_kick_6way_neg.png")
     df = _load("battle_dust_kick_flow.png")
-    d_lit = np.clip(0.50 * dp[:, :, 0:1] + 0.72 * dp[:, :, 1:2] + 0.35 * dp[:, :, 2:3] + 0.30 * dn[:, :, 2:3], 0.0, 1.0)
-    d_a = dp[:, :, 3:4]
-    d_col = np.array([[[0.78, 0.72, 0.62]]]) * (0.32 + 0.88 * d_lit) + np.array([[[0.95, 0.88, 0.75]]]) * dn[:, :, 3:4] * 0.25
-    d_rgb = np.clip(bg_dark * (1.0 - d_a) + d_col * d_a, 0.0, 1.0)
+    d_rgb = relight_battle("battle_dust_kick", dp, dn)
     im_du = Image.fromarray(_to_u8(d_rgb)).resize((430, 430), Image.Resampling.LANCZOS)
     im_df = Image.fromarray(_to_u8(df[:, :, :3])).resize((145, 145), Image.Resampling.LANCZOS)
 
@@ -1426,18 +2336,236 @@ def render_contact_sheet(out_dir: Path, preview_path: Path, manifest: dict[str, 
     print(f"[contact_sheet] saved -> {preview_path}", flush=True)
 
 
+def render_forma_contact_sheet(out_dir: Path, preview_path: Path, manifest: dict[str, Any]) -> None:
+    """Render an annotated 3-panel visual inspection sheet for Wave-21 FORMA Copernicus VFX maps."""
+    W, H = 1920, 1140
+    canvas = Image.new("RGB", (W, H), (11, 14, 20))
+    dr = ImageDraw.Draw(canvas)
+    try:
+        f_title = ImageFont.truetype("arial.ttf", 26)
+        f_sub = ImageFont.truetype("arial.ttf", 17)
+        f_sm = ImageFont.truetype("arial.ttf", 14)
+        f_xs = ImageFont.truetype("arial.ttf", 12)
+    except Exception:
+        f_title = f_sub = f_sm = f_xs = ImageFont.load_default()
+
+    by_id = {row["id"]: row for row in manifest.get("assets", [])}
+    forma_ids = ("forma_edge_streak_erosion", "forma_qi_tendrils_alpha", "forma_anamorphic_clash")
+    forma_disk_kib = sum(by_id[k]["disk_bytes"] for k in forma_ids if k in by_id) / 1024.0
+    forma_vram_mib = sum(by_id[k]["vram_bytes"] for k in forma_ids if k in by_id) / (1024.0 * 1024.0)
+
+    dr.text(
+        (28, 16),
+        f"Wave-21 (W21-1) Native Houdini {manifest['houdini_version']} {manifest['license_category']} Copernicus 2.0 FORMA Wuxia VFX Maps",
+        fill=(242, 246, 252),
+        font=f_title,
+    )
+    dr.text(
+        (28, 50),
+        (
+            f"3x 512x512 Linear RGBA8 (is_srgb=false) | FORMA Disk={forma_disk_kib:.1f} KiB | "
+            f"FORMA VRAM={forma_vram_mib:.2f} MiB | Pack Total={manifest['total_vram_mib']:.2f} / {MAX_VRAM_MIB:.1f} MiB "
+            f"({len(manifest['assets'])} PNGs, 0 Labs nodes)"
+        ),
+        fill=(136, 226, 184),
+        font=f_sub,
+    )
+
+    def _load_u8(name: str) -> np.ndarray:
+        return np.asarray(Image.open(out_dir / f"{name}.png").convert("RGBA"), dtype=np.uint8)
+
+    edge_u8 = _load_u8("forma_edge_streak_erosion")
+    tend_u8 = _load_u8("forma_qi_tendrils_alpha")
+    clash_u8 = _load_u8("forma_anamorphic_clash")
+
+    edge_f = edge_u8.astype(np.float32) / 255.0
+    tend_f = tend_u8.astype(np.float32) / 255.0
+    clash_f = clash_u8.astype(np.float32) / 255.0
+
+    bg = np.array([[[0.055, 0.070, 0.105]]], dtype=np.float32)
+
+    # Panel 1 hero: 2x horizontal U-tiled sword-wave composite (V=0.0..0.15 forged silver-white core -> azure-cyan streaks)
+    e2 = np.concatenate([edge_f, edge_f], axis=1)  # 512 x 1024
+    ea = e2[:, :, 3:4]
+    e_rgb = np.clip(
+        bg * (1.0 - ea)
+        + (
+            np.array([[[0.98, 0.99, 1.00]]]) * e2[:, :, 0:1] * 1.15
+            + np.array([[[0.22, 0.72, 0.96]]]) * e2[:, :, 2:3] * 0.95
+            + np.array([[[0.12, 0.36, 0.62]]]) * e2[:, :, 1:2] * 0.45
+        )
+        * ea,
+        0.0,
+        1.0,
+    )
+    im_edge_hero = Image.fromarray(_to_u8(e_rgb)).resize((584, 340), Image.Resampling.LANCZOS)
+
+    # Panel 2 hero: 2x horizontal U-tiled outer-rim crackling qi tendrils composite over deep wuxia indigo night
+    t2 = np.concatenate([tend_f, tend_f], axis=1)
+    ta = t2[:, :, 3:4]
+    t_rgb = np.clip(
+        bg * (1.0 - ta)
+        + (
+            np.array([[[0.96, 0.99, 1.00]]]) * t2[:, :, 0:1] * 1.25
+            + np.array([[[0.36, 0.86, 1.00]]]) * t2[:, :, 1:2] * 0.95
+            + np.array([[[0.18, 0.46, 0.92]]]) * t2[:, :, 2:3] * 0.75
+        )
+        * np.clip(ta * 1.2, 0.0, 1.0),
+        0.0,
+        1.0,
+    )
+    im_tend_hero = Image.fromarray(_to_u8(t_rgb)).resize((584, 340), Image.Resampling.LANCZOS)
+
+    # Panel 3 hero: full 512x512 horizontal anamorphic steel-clash cross + radial forged-steel spark needles
+    ca = clash_f[:, :, 3:4]
+    c_rgb = np.clip(bg * (1.0 - ca * 0.85) + clash_f[:, :, :3] * 1.15, 0.0, 1.0)
+    im_clash_hero = Image.fromarray(_to_u8(c_rgb)).resize((340, 340), Image.Resampling.LANCZOS)
+    # Center 2x magnified inset of clash core + needle root precision
+    c_crop = c_rgb[128:384, 128:384, :]
+    im_clash_zoom = Image.fromarray(_to_u8(c_crop)).resize((232, 232), Image.Resampling.LANCZOS)
+
+    panel_specs = [
+        (
+            24,
+            90,
+            628,
+            1114,
+            "1. forma_edge_streak_erosion.png (512x512, U-Repeat / V-Clamp)",
+            edge_u8,
+            edge_f,
+            ["R: Leading Edge + Teeth", "G: Worley/FBM Erosion", "B: Velocity Filaments", "A: Combined Alpha"],
+            f"U-seam MAE={_u_seam_error(edge_u8):.4f} (<0.04) | Disk={by_id['forma_edge_streak_erosion']['disk_bytes']//1024} KiB | "
+            f"V=0..0.15 taut leading core -> jagged fibrous decay",
+        ),
+        (
+            652,
+            90,
+            1256,
+            1114,
+            "2. forma_qi_tendrils_alpha.png (512x512, U-Repeat / V-Clamp)",
+            tend_u8,
+            tend_f,
+            ["R: Primary F2-F1 + Forks", "G: Fine Crackle Forks", "B: Qi Corona Halo", "A: Silhouette Breakup"],
+            f"U-seam MAE={_u_seam_error(tend_u8):.4f} (<0.04) | Disk={by_id['forma_qi_tendrils_alpha']['disk_bytes']//1024} KiB | "
+            f"Worley F2-F1 ridges + curl-advected VEX forks (V<0.22 rim)",
+        ),
+        (
+            1280,
+            90,
+            1896,
+            1114,
+            "3. forma_anamorphic_clash.png (512x512, Strict 0-Border)",
+            clash_u8,
+            clash_f,
+            ["R: Steel/Spark Linear R", "G: Steel/Spark Linear G", "B: Anamorphic Cyan B", "A: Zero-Border Alpha"],
+            f"Border max={_border_max_u8(clash_u8, margin=4)}/255 (==0) | Disk={by_id['forma_anamorphic_clash']['disk_bytes']//1024} KiB | "
+            f"Horizontal anamorphic cross + 34 forged-steel spark needles",
+        ),
+    ]
+
+    for idx, (x0, y0, x1, y1, title, arr_u8, arr_f, ch_labels, footer) in enumerate(panel_specs):
+        dr.rectangle([x0, y0, x1, y1], fill=(19, 24, 33), outline=(66, 80, 102), width=2)
+        dr.text((x0 + 12, y0 + 10), title, fill=(235, 242, 250), font=f_sub)
+
+        if idx == 0:
+            hx, hy = x0 + 10, y0 + 44
+            canvas.paste(im_edge_hero, (hx, hy))
+            # Draw subtle U=1.0 seam guide & V=0.15 leading-edge guide with crisp dark pills
+            sx = hx + 292
+            for dy in range(0, 340, 10):
+                dr.line([(sx, hy + dy), (sx, hy + min(dy + 5, 340))], fill=(255, 110, 110), width=1)
+            vy = hy + int(340 * 0.15)
+            dr.line([(hx, vy), (hx + 584, vy)], fill=(255, 220, 110), width=1)
+            dr.rectangle([sx + 4, hy + 4, sx + 132, hy + 22], fill=(12, 16, 24))
+            dr.text((sx + 8, hy + 6), "U=1.0 seam (2x tile)", fill=(255, 150, 150), font=f_xs)
+            dr.rectangle([hx + 4, vy + 4, hx + 132, vy + 22], fill=(12, 16, 24))
+            dr.text((hx + 8, vy + 6), "V=0.15 leading edge", fill=(255, 228, 130), font=f_xs)
+        elif idx == 1:
+            hx, hy = x0 + 10, y0 + 44
+            canvas.paste(im_tend_hero, (hx, hy))
+            sx = hx + 292
+            for dy in range(0, 340, 10):
+                dr.line([(sx, hy + dy), (sx, hy + min(dy + 5, 340))], fill=(255, 110, 110), width=1)
+            vy = hy + int(340 * 0.22)
+            dr.line([(hx, vy), (hx + 584, vy)], fill=(120, 235, 255), width=1)
+            dr.rectangle([sx + 4, hy + 4, sx + 132, hy + 22], fill=(12, 16, 24))
+            dr.text((sx + 8, hy + 6), "U=1.0 seam (2x tile)", fill=(255, 150, 150), font=f_xs)
+            dr.rectangle([hx + 4, vy + 4, hx + 190, vy + 22], fill=(12, 16, 24))
+            dr.text((hx + 8, vy + 6), "V=0.22 outer-rim tendril band", fill=(140, 238, 255), font=f_xs)
+        else:
+            hx, hy = x0 + 12, y0 + 44
+            canvas.paste(im_clash_hero, (hx, hy))
+            dr.rectangle([hx, hy, hx + 340, hy + 340], outline=(85, 102, 128), width=1)
+            zx, zy = hx + 354, hy + 26
+            canvas.paste(im_clash_zoom, (zx, zy))
+            dr.rectangle([zx, zy, zx + 232, zy + 232], outline=(110, 195, 240), width=1)
+            dr.text((zx, hy + 4), "2x Core + Needle Inset", fill=(160, 215, 245), font=f_sm)
+            dr.text(
+                (zx, zy + 242),
+                f"4px Border Max:\nRGBA = {_border_max_u8(arr_u8, margin=4)}/255\n0-clipping verified",
+                fill=(136, 232, 178),
+                font=f_sm,
+            )
+
+        # 2x2 per-channel linear R/G/B/A inspection tiles below the hero composite
+        grid_y0 = y0 + 402
+        tile_sz = 278
+        gap = 12
+        for c_idx in range(4):
+            row_i, col_i = divmod(c_idx, 2)
+            tx = x0 + 12 + col_i * (tile_sz + gap)
+            ty = grid_y0 + row_i * (tile_sz + 30)
+            ch_arr = arr_f[:, :, c_idx]
+            ch_img = Image.fromarray(_to_u8(np.repeat(ch_arr[:, :, None], 3, axis=-1))).resize(
+                (tile_sz, tile_sz), Image.Resampling.LANCZOS
+            )
+            canvas.paste(ch_img, (tx, ty + 20))
+            dr.rectangle([tx, ty + 20, tx + tile_sz, ty + 20 + tile_sz], outline=(62, 74, 92), width=1)
+            st = _channel_stats(arr_u8)[("r", "g", "b", "a")[c_idx]]
+            dr.text(
+                (tx, ty + 2),
+                f"{ch_labels[c_idx]}  (mean={st['mean']:.2f} std={st['std']:.2f})",
+                fill=(196, 214, 234),
+                font=f_xs,
+            )
+
+        dr.text((x0 + 12, y1 - 24), footer, fill=(158, 224, 198), font=f_xs)
+
+    preview_path.parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(preview_path, format="PNG")
+    print(f"[forma_contact_sheet] saved -> {preview_path}", flush=True)
+
+
 # ---------------------------------------------------------------------------
 # Houdiniless Offline Manifest & Asset Auditor
 # ---------------------------------------------------------------------------
 
 
 def audit_battle_vfx(out_dir: Path) -> list[str]:
-    """Verify battle_vfx_manifest.json + all 12 RGBA8 PNGs without requiring Houdini."""
+    """A study never satisfies the complete game pack audit."""
+    try:
+        man = json.loads((out_dir / MANIFEST_NAME).read_bytes())
+        return _audit_maps(out_dir, man, tuple(ALL_BATTLE_SETS))
+    except (OSError, TypeError, ValueError, KeyError, IndexError, AttributeError, OverflowError, Image.DecompressionBombError) as exc:
+        return [f"Invalid battle VFX pack at {out_dir}. {exc}"]
+
+
+def _audit_maps(out_dir: Path, man: dict[str, Any], keys: tuple[str, ...]) -> list[str]:
     errors: list[str] = []
-    man_path = out_dir / MANIFEST_NAME
-    if not man_path.is_file():
-        return [f"Missing manifest: {man_path}"]
-    man = json.loads(man_path.read_text(encoding="utf-8"))
+    expected = {name: key for key in keys for name in ALL_BATTLE_SETS[key].maps}
+    assets = man.get("assets", [])
+    if len(assets) != len(expected) or {row["id"] for row in assets} != set(expected):
+        return [f"Expected {len(expected)} distinct battle VFX assets for {', '.join(keys)}"]
+    for row in assets:
+        name = row["id"]
+        key = expected[name]
+        _, grid, scale = ALL_BATTLE_SETS[key]
+        if (row["file"], row["set"], row["cols"], row["rows"], row["flow_scale_cell"]) != (
+            name + ".png", key, grid, grid, scale,
+        ):
+            return [f"Wrong file, set, grid or flow scale for {name}"]
+        if (row["width"], row["height"]) != ALL_BATTLE_SETS[key].maps[name]:
+            return [f"Wrong atlas dimensions for {name}"]
     if man.get("schema_version") != 1:
         errors.append(f"Unexpected schema_version={man.get('schema_version')}")
     if not str(man.get("houdini_version", "")).startswith("22.0."):
@@ -1445,15 +2573,11 @@ def audit_battle_vfx(out_dir: Path) -> list[str]:
     if man.get("license_category") not in ("Indie", "Commercial"):
         errors.append(f"Invalid license_category={man.get('license_category')}")
 
-    assets = man.get("assets", [])
-    if len(assets) != 12:
-        errors.append(f"Expected 12 battle VFX assets, found {len(assets)}")
-
     vram_sum = 0
     for item in assets:
         fp = out_dir / item["file"]
-        if not fp.is_file():
-            errors.append(f"Missing PNG: {item['file']}")
+        if fp.is_symlink() or not fp.is_file():
+            errors.append(f"Missing or linked PNG: {item['file']}")
             continue
         raw = fp.read_bytes()
         if len(raw) != item["disk_bytes"]:
@@ -1461,28 +2585,25 @@ def audit_battle_vfx(out_dir: Path) -> list[str]:
         sha = hashlib.sha256(raw).hexdigest()
         if sha != item["sha256"]:
             errors.append(f"{item['file']}: sha256 mismatch")
-        with Image.open(fp) as im:
-            if im.mode != "RGBA":
-                errors.append(f"{item['file']}: mode={im.mode} != RGBA")
-            if im.size != (item["width"], item["height"]):
-                errors.append(f"{item['file']}: size={im.size} != {(item['width'], item['height'])}")
+        with Image.open(io.BytesIO(raw)) as im:
+            if im.format != "PNG" or im.mode != "RGBA" or im.size != (item["width"], item["height"]):
+                errors.append(f"{item['file']}: expected an RGBA PNG of the specified size")
+                continue
             arr = np.asarray(im, dtype=np.uint8)
         vram = int(item["width"]) * int(item["height"]) * 4
         if vram != item["vram_bytes"]:
             errors.append(f"{item['file']}: vram_bytes={item['vram_bytes']} != {vram}")
         vram_sum += vram
         # Verify non-constant entropy + normalized [0.0..1.0] channel_stats parity
-        f32 = arr.astype(np.float32) / 255.0
-        stds_norm = [float(f32[:, :, c].std()) for c in range(4)]
-        if max(stds_norm) < 0.005:
-            errors.append(f"{item['file']}: constant/blank image (max_std={max(stds_norm):.4f})")
-        rep_stats = item.get("channel_stats", {})
-        for c_idx, ch in enumerate(("r", "g", "b", "a")):
-            rep_std = float(rep_stats.get(ch, {}).get("std", -1.0))
-            if abs(rep_std - stds_norm[c_idx]) > 0.002:
-                errors.append(
-                    f"{item['file']}: channel_stats.{ch}.std={rep_std:.4f} != actual {stds_norm[c_idx]:.4f}"
-                )
+        stats = _channel_stats(arr)
+        if max(s["std"] for s in stats.values()) < 0.005:
+            errors.append(f"{item['file']}: constant/blank image")
+        for channel, values in stats.items():
+            reported = item.get("channel_stats", {}).get(channel, {})
+            for metric, actual in values.items():
+                value = reported.get(metric)
+                if type(value) not in (float, int) or not math.isclose(value, actual, abs_tol=0.002):
+                    errors.append(f"{item['file']}: channel_stats.{channel}.{metric}={value} != {actual}")
         # Verify strict zero-bleed cell border alpha on flipbooks (non-flow)
         if item["cols"] > 1 and "flow" not in item["id"]:
             cw = item["width"] // item["cols"]
@@ -1494,10 +2615,25 @@ def audit_battle_vfx(out_dir: Path) -> list[str]:
                     bmax = max(bmax, int(cell_a[0, :].max()), int(cell_a[-1, :].max()), int(cell_a[:, 0].max()), int(cell_a[:, -1].max()))
             if bmax > 2:
                 errors.append(f"{item['file']}: flipbook cell border alpha {bmax} > 2/255")
+        # Wave-21 FORMA hygiene checks: strict 0-border clash sprite + seamless U-tiling ribbon maps
+        if item["id"] == "forma_anamorphic_clash":
+            bmax = _border_max_u8(arr, margin=2)
+            if bmax > 2:
+                errors.append(f"{item['file']}: non-zero clash outer border RGBA {bmax} > 2/255")
+        elif item["id"] in ("forma_edge_streak_erosion", "forma_qi_tendrils_alpha"):
+            seam = _u_seam_error(arr)
+            interior = max(_u_interior_grad(arr), 1e-4)
+            ratio = seam / interior
+            if seam > 0.05 or ratio > 1.35:
+                errors.append(
+                    f"{item['file']}: U-tile wrap seam MAE={seam:.4f} (interior={interior:.4f}, ratio={ratio:.2f}x)"
+                )
 
     if vram_sum != man.get("total_vram_bytes"):
         errors.append(f"total_vram_bytes={man.get('total_vram_bytes')} != sum {vram_sum}")
     mib = vram_sum / (1024.0 * 1024.0)
+    if round(mib, 4) != man.get("total_vram_mib"):
+        errors.append(f"Incorrect total_vram_mib, expected {mib:.4f}")
     if mib > MAX_VRAM_MIB:
         errors.append(f"total_vram_mib={mib:.3f} > {MAX_VRAM_MIB} MiB budget")
     return errors
@@ -1508,130 +2644,263 @@ def audit_battle_vfx(out_dir: Path) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
+def _record(path: Path, key: str, name: str, image: np.ndarray, nodes: list[str]) -> dict[str, Any]:
+    _, grid, scale = ALL_BATTLE_SETS[key]
+    filename = f"{name}.png"
+    h, w, channels = image.shape
+    if image.dtype != np.uint8 or channels != 4:
+        raise ValueError(f"{filename} must be RGBA8")
+    disk_bytes, sha = _save_rgba_png(path / filename, image)
+    print(f"  [baked] {filename:32s} {w:4d}x{h:<4d} {disk_bytes // 1024:4d} KiB", flush=True)
+    return {
+        "id": name,
+        "set": key,
+        "file": filename,
+        "width": int(w),
+        "height": int(h),
+        "cols": grid,
+        "rows": grid,
+        "flow_scale_cell": round(float(scale), 4),
+        "vram_bytes": int(w) * int(h) * 4,
+        "disk_bytes": disk_bytes,
+        "sha256": sha,
+        "houdini_nodes": nodes,
+        "channel_stats": _channel_stats(image),
+    }
+
+
+def _cook(hou: Any, dest: Path, keys: tuple[str, ...], *, scenes: bool) -> dict[str, Any]:
+    cop = {
+        "blade_slash": bake_set1_blade_slash,
+        "evade_wind_shear": bake_set2_evade_wind_shear,
+        "parry_clash_sparks": bake_set3_parry_sparks,
+        "qi_shockwave_refract": bake_set4_qi_shockwave,
+        "forma_vfx": bake_set7_forma_vfx,
+    }
+    entries = []
+    scratch = resolve_temp_dir("jianghu")
+    scratch.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="w16_battle_vfx_", dir=scratch) as temp:
+        for key in keys:
+            start = time.perf_counter()
+            print(f"  [cooking] {key}", flush=True)
+            names, grid, _ = ALL_BATTLE_SETS[key]
+            if key in PYRO_BATTLE_SPECS:
+                *images, nodes = bake_sparse_pyro_set(hou, key, dest if scenes else None)
+            else:
+                *images, nodes = cop[key](hou, Path(temp))
+            for name, image in zip(names, images, strict=True):
+                entries.append(_record(dest, key, name, image, nodes))
+            if scenes:
+                # Each following recipe starts by clearing Houdini's scene.
+                obj = hou.node("/obj")
+                for network in obj.children():
+                    network.layoutChildren()
+                obj.layoutChildren()
+                if key in cop and grid > 1:
+                    hou.playbar.setPlaybackRange(1, grid * grid)
+                    hou.setFrame(1)
+                path = dest / (key + houdini_scene_extension(hou))
+                hou.hipFile.save(file_name=str(path), save_to_recent_files=False)
+                if not path.is_file() or not path.stat().st_size:
+                    raise ValueError(f"Houdini did not save {path.name}")
+            print(f"  [cooked] {key} {time.perf_counter() - start:.2f}s", flush=True)
+    total = sum(e["vram_bytes"] for e in entries)
+    return {
+        "schema_version": 1,
+        "houdini_version": hou.applicationVersionString(),
+        "license_category": str(hou.licenseCategory()).split(".")[-1],
+        "total_vram_bytes": total,
+        "total_vram_mib": round(total / (1024 * 1024), 4),
+        "assets": entries,
+    }
+
+
+def _write_json(target: Path, data: dict[str, Any]) -> None:
+    target.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
 def _run_inside_hython(out_dir: Path, preview_out: Path | None) -> int:
     hou = houdini_batch_session()
     t0 = time.perf_counter()
-    hver = hou.applicationVersionString()
-    lic = str(hou.licenseCategory()).split(".")[-1]
-    print(f"[bake_battle_vfx_houdini22] Houdini {hver} ({lic}) -> {out_dir}", flush=True)
+    manifest = _cook(hou, out_dir, tuple(ALL_BATTLE_SETS), scenes=False)
+    _write_json(out_dir / MANIFEST_NAME, manifest)
+    if errors := audit_battle_vfx(out_dir):
+        raise RuntimeError("Self-audit failed\n" + "\n".join(errors))
+    if preview_out is not None:
+        render_contact_sheet(out_dir, preview_out, manifest)
+    print(
+        f"[bake_battle_vfx_houdini22 DONE] {len(manifest['assets'])} RGBA8 PNGs | "
+        f"VRAM={manifest['total_vram_mib']:.3f} MiB (<= {MAX_VRAM_MIB:.1f} MiB) | "
+        f"elapsed={time.perf_counter() - t0:.2f}s",
+        flush=True,
+    )
+    return 0
 
-    scratch = resolve_temp_dir("jianghu")
-    scratch.mkdir(parents=True, exist_ok=True)
-    tmp_dir = Path(tempfile.mkdtemp(prefix="w16_battle_vfx_", dir=str(scratch)))
-    try:
-        entries: list[dict[str, Any]] = []
 
-        def _record(
-            asset_id: str,
-            set_name: str,
-            filename: str,
-            u8: np.ndarray,
-            *,
-            cols: int,
-            rows: int,
-            flow_scale_cell: float,
-            nodes: list[str],
-        ) -> None:
-            h, w, _ = u8.shape
-            disk_bytes, sha = _save_rgba_png(out_dir / filename, u8)
-            vram_bytes = int(w) * int(h) * 4
-            entries.append({
-                "id": asset_id,
-                "set": set_name,
-                "file": filename,
-                "width": int(w),
-                "height": int(h),
-                "cols": int(cols),
-                "rows": int(rows),
-                "flow_scale_cell": round(float(flow_scale_cell), 4),
-                "vram_bytes": vram_bytes,
-                "disk_bytes": disk_bytes,
-                "sha256": sha,
-                "houdini_nodes": nodes,
-                "channel_stats": _channel_stats(u8),
-            })
-            print(f"  [baked] {filename:32s} {w:4d}x{h:<4d} ({vram_bytes / (1024*1024):.2f} MiB, {disk_bytes // 1024:4d} KiB PNG)", flush=True)
+def _run_forma_only_inside_hython(out_dir: Path, preview_out: Path | None) -> int:
+    """Cook ONLY the 3 Wave-21 FORMA Copernicus maps while preserving all 12 core PNGs untouched."""
+    manifest_path = out_dir / MANIFEST_NAME
+    if not manifest_path.is_file():
+        raise RuntimeError(f"Existing {MANIFEST_NAME} required for --forma-only at {out_dir}")
+    existing = json.loads(manifest_path.read_text(encoding="utf-8"))
+    core_assets = [row for row in existing.get("assets", []) if row.get("set") in BATTLE_SETS]
+    core_vram = sum(int(row["vram_bytes"]) for row in core_assets)
+    core_check_man = dict(
+        existing,
+        assets=core_assets,
+        total_vram_bytes=core_vram,
+        total_vram_mib=round(core_vram / (1024 * 1024), 4),
+    )
+    if core_errs := _audit_maps(out_dir, core_check_man, tuple(BATTLE_SETS)):
+        raise RuntimeError("Existing 12 core battle VFX PNGs failed pre-check:\n" + "\n".join(core_errs))
 
-        # Set 1: Blade Slash Ink-Flow
-        slash_u8, slash_fl_u8, n1 = bake_set1_blade_slash(hou, tmp_dir)
-        _record("blade_slash_ink_flow", "blade_slash", "blade_slash_ink_flow.png", slash_u8, cols=1, rows=1, flow_scale_cell=0.14, nodes=n1)
-        _record("blade_slash_flow_uv", "blade_slash", "blade_slash_flow_uv.png", slash_fl_u8, cols=1, rows=1, flow_scale_cell=0.14, nodes=n1)
+    hou = houdini_batch_session()
+    t0 = time.perf_counter()
+    cooked = _cook(hou, out_dir, ("forma_vfx",), scenes=False)
+    combined_assets = [*core_assets, *cooked["assets"]]
+    total_vram = sum(int(row["vram_bytes"]) for row in combined_assets)
+    merged = {
+        "schema_version": 1,
+        "houdini_version": cooked["houdini_version"],
+        "license_category": cooked["license_category"],
+        "total_vram_bytes": total_vram,
+        "total_vram_mib": round(total_vram / (1024 * 1024), 4),
+        "assets": combined_assets,
+    }
+    _write_json(manifest_path, merged)
+    if errors := audit_battle_vfx(out_dir):
+        raise RuntimeError("Self-audit failed after --forma-only bake:\n" + "\n".join(errors))
+    if preview_out is not None:
+        render_forma_contact_sheet(out_dir, preview_out, merged)
+    print(
+        f"[bake_battle_vfx_houdini22 FORMA DONE] 3 FORMA + 12 preserved = {len(merged['assets'])} RGBA8 PNGs | "
+        f"VRAM={merged['total_vram_mib']:.3f} MiB (<= {MAX_VRAM_MIB:.1f} MiB) | "
+        f"elapsed={time.perf_counter() - t0:.2f}s",
+        flush=True,
+    )
+    return 0
 
-        # Set 2: Evade Wind-Shear 4x4 Flipbook + Flow
-        ev_u8, ev_fl_u8, n2 = bake_set2_evade_wind_shear(hou, tmp_dir)
-        _record("evade_wind_shear_atlas", "evade_wind_shear", "evade_wind_shear_atlas.png", ev_u8, cols=4, rows=4, flow_scale_cell=0.15, nodes=n2)
-        _record("evade_wind_shear_flow", "evade_wind_shear", "evade_wind_shear_flow.png", ev_fl_u8, cols=4, rows=4, flow_scale_cell=0.15, nodes=n2)
 
-        # Set 3: Parry Clash Sparks 4x4 Flipbook
-        sp_u8, n3 = bake_set3_parry_sparks(hou, tmp_dir)
-        _record("parry_clash_sparks_atlas", "parry_clash_sparks", "parry_clash_sparks_atlas.png", sp_u8, cols=4, rows=4, flow_scale_cell=0.0, nodes=n3)
+def _match_images(folder: Path, rows: list[dict[str, Any]]) -> None:
+    published = json.loads((folder / MANIFEST_NAME).read_bytes())
+    game = {a["id"]: a for a in published["assets"]}
+    if len(game) != len(published["assets"]):
+        raise ValueError("Duplicate asset in published manifest")
+    for row in rows:
+        item = game[row["id"]]
+        name = row["file"]
+        if row != item or hashlib.sha256((folder / name).read_bytes()).hexdigest() != row["sha256"]:
+            raise ValueError(f"{name} differs from the game. Use a new study to inspect the draft.")
 
-        # Set 4: Qi Shockwave Air-Refraction
-        sw_u8, n4 = bake_set4_qi_shockwave(hou, tmp_dir)
-        _record("qi_shockwave_refract", "qi_shockwave_refract", "qi_shockwave_refract.png", sw_u8, cols=1, rows=1, flow_scale_cell=0.0, nodes=n4)
 
-        # Set 5: Battle Ember Wake 6-Way Sparse 3D Pyro
-        ep_u8, en_u8, ef_u8, n5 = bake_sparse_pyro_set(hou, "battle_ember_wake")
-        ef_sc = float(PYRO_BATTLE_SPECS["battle_ember_wake"]["flow_scale_cell"])
-        _record("battle_ember_wake_6way", "battle_ember_wake", "battle_ember_wake_6way.png", ep_u8, cols=4, rows=4, flow_scale_cell=ef_sc, nodes=n5)
-        _record("battle_ember_wake_6way_neg", "battle_ember_wake", "battle_ember_wake_6way_neg.png", en_u8, cols=4, rows=4, flow_scale_cell=ef_sc, nodes=n5)
-        _record("battle_ember_wake_flow", "battle_ember_wake", "battle_ember_wake_flow.png", ef_u8, cols=4, rows=4, flow_scale_cell=ef_sc, nodes=n5)
+def _study(keys: tuple[str, ...], review: Path | None, verify: bool) -> None:
+    target = houdini_review_dir(review) if review else None
+    parent = target.parent if target else houdini_scratch_dir(resolve_temp_dir())
+    parent.mkdir(parents=True, exist_ok=True)
+    hou = houdini_batch_session()
+    with tempfile.TemporaryDirectory(prefix="battle-review-", dir=parent) as temp:
+        stage = Path(temp) / "output"
+        stage.mkdir()
+        manifest = _cook(hou, stage, keys, scenes=target is not None)
+        if target is not None:
+            from tools.art.review_pyro import verify_battle_study
 
-        # Set 6: Battle Dust Kick 6-Way Sparse 3D Pyro
-        dp_u8, dn_u8, df_u8, n6 = bake_sparse_pyro_set(hou, "battle_dust_kick")
-        df_sc = float(PYRO_BATTLE_SPECS["battle_dust_kick"]["flow_scale_cell"])
-        _record("battle_dust_kick_6way", "battle_dust_kick", "battle_dust_kick_6way.png", dp_u8, cols=4, rows=4, flow_scale_cell=df_sc, nodes=n6)
-        _record("battle_dust_kick_6way_neg", "battle_dust_kick", "battle_dust_kick_6way_neg.png", dn_u8, cols=4, rows=4, flow_scale_cell=df_sc, nodes=n6)
-        _record("battle_dust_kick_flow", "battle_dust_kick", "battle_dust_kick_flow.png", df_u8, cols=4, rows=4, flow_scale_cell=df_sc, nodes=n6)
+            manifest["sets"] = list(keys)
+            manifest["matched_game"] = verify
+            manifest["sha256"] = {
+                p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                for p in sorted(stage.iterdir()) if p.is_file() and p.suffix != ".png"
+            }
+            manifest["effects"] = {k: PYRO_BATTLE_SPECS[k] for k in keys if k in PYRO_BATTLE_SPECS}
+            manifest["resolution"] = VOL_RES
+            manifest["format"] = "JH_BATTLE_STUDY_V1"
+            _write_json(stage / "battle_study.json", manifest)
+            # Validate the saved manifest once, including the COP-only case.
+            manifest = verify_battle_study(stage)
+        elif errors := _audit_maps(stage, manifest, keys):
+            raise ValueError("\n".join(errors))
+        if verify:
+            _match_images(DEFAULT_OUT_DIR, manifest["assets"])
+            print(f"Matched {len(manifest['assets'])} game textures for {', '.join(keys)}.", flush=True)
+        if target is not None:
+            stage.rename(houdini_review_dir(target))
+            print(f"Saved battle study to {target}", flush=True)
 
-        total_vram = sum(e["vram_bytes"] for e in entries)
-        manifest = {
-            "schema_version": 1,
-            "houdini_version": hver,
-            "license_category": lic,
-            "total_vram_bytes": total_vram,
-            "total_vram_mib": round(total_vram / (1024.0 * 1024.0), 4),
-            "assets": entries,
-        }
-        man_path = out_dir / MANIFEST_NAME
-        man_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-        errs = audit_battle_vfx(out_dir)
-        if errs:
-            raise RuntimeError("Self-audit failed:\n" + "\n".join(errs))
+def compare_studies(folders: list[Path]) -> tuple[str, ...]:
+    """Recheck disjoint, already cooked studies against the current game."""
+    from tools.art.review_pyro import verify_battle_study
 
-        if preview_out is not None:
-            render_contact_sheet(out_dir, preview_out, manifest)
-
-        print(
-            f"[bake_battle_vfx_houdini22 DONE] {len(entries)} RGBA8 PNGs | "
-            f"VRAM={manifest['total_vram_mib']:.3f} MiB (<= {MAX_VRAM_MIB:.1f} MiB) | "
-            f"elapsed={time.perf_counter() - t0:.2f}s",
-            flush=True,
-        )
-        return 0
-    finally:
-        shutil.rmtree(tmp_dir, ignore_errors=True)
+    # Do not rely on matched_game. A study can predate a texture change
+    # or have been exported for editing with no comparison at all.
+    keys: list[str] = []
+    rows = []
+    for folder in folders:
+        index = verify_battle_study(folder)
+        keys.extend(index["sets"])
+        rows.extend(index["assets"])
+    selection = _selected(keys)
+    _match_images(DEFAULT_OUT_DIR, rows)
+    return selection
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="Output directory for tracked battle VFX PNGs & manifest")
-    parser.add_argument("--write", action="store_true", help="Execute live Houdini 22.0.508 Indie bake into --out-dir")
-    parser.add_argument("--audit", action="store_true", help="Verify existing battle_vfx_manifest.json and all 12 PNGs without Houdini")
-    parser.add_argument("--preview-out", type=Path, default=None, help="Optional path to render the 6-panel visual contact sheet PNG")
-    parser.add_argument("--ocl-device", choices=("GPU", "CPU"), default="GPU", help="OpenCL device for Copernicus 2.0 (GPU recommended when Bevy is idle)")
+    parser.add_argument("--write", action="store_true", help="Execute live Houdini 22.0.508 Indie bake of all 7 sets into --out-dir")
+    parser.add_argument("--forma-only", action="store_true", help="Cook ONLY the 3 Wave-21 FORMA Copernicus PNGs, preserving the 12 core PNGs untouched")
+    parser.add_argument("--audit", action="store_true", help="Verify existing battle_vfx_manifest.json and all tracked PNGs without Houdini")
+    parser.add_argument("--preview-out", type=Path, default=None, help="Optional path to render the visual contact sheet PNG")
+    parser.add_argument("--ocl-device", choices=("GPU", "CPU"), default="GPU", help="OpenCL device for Copernicus 2.0 (CPU recommended when GPU is busy)")
     parser.add_argument("--max-threads", type=int, default=8, help="HOUDINI_MAXTHREADS worker limit")
+    parser.add_argument("--battle-set", choices=tuple(ALL_BATTLE_SETS), action="append", default=[],
+                        help="Cook only this effect outside the game. Repeat for multiple sets.")
+    parser.add_argument("--review-dir", type=Path, help="New folder for selected images, native scenes and Pyro inputs")
+    parser.add_argument("--check", action="store_true", help="Require selected results to match the shipped pack")
+    parser.add_argument("--compare-studies", type=Path, nargs="+", metavar="FOLDER",
+                        help="Compare saved, non-overlapping battle studies with the game without cooking")
     args = parser.parse_args(argv)
 
-    if args.audit and not args.write:
+    if args.compare_studies:
+        if (args.battle_set or args.check or args.review_dir or args.write or args.forma_only or args.audit
+                or args.preview_out or args.out_dir != DEFAULT_OUT_DIR):
+            parser.error("Use --compare-studies on its own")
+        try:
+            keys = compare_studies(args.compare_studies)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError,
+                OverflowError, BadZipFile, Image.DecompressionBombError) as exc:
+            print(f"Saved battle study comparison failed: {exc}", file=sys.stderr)
+            return 1
+        count = sum(len(ALL_BATTLE_SETS[k].maps) for k in keys)
+        denom = len(ALL_BATTLE_SETS) if any(k in FORMA_VFX_SETS for k in keys) else len(BATTLE_SETS)
+        print(f"Saved studies matched {count} game textures across {len(keys)}/{denom} "
+              f"effects ({', '.join(keys)}). No Houdini cook.")
+        return 0
+
+    if args.forma_only and (args.write or args.audit or args.battle_set or args.check or args.review_dir is not None):
+        parser.error("Use --forma-only on its own (optionally with --out-dir, --preview-out, --ocl-device, --max-threads)")
+
+    if args.battle_set or args.check or args.review_dir is not None:
+        if args.write or args.forma_only or args.audit or args.preview_out or args.out_dir != DEFAULT_OUT_DIR:
+            parser.error("Use --battle-set separately from full-pack operations")
+        if not args.check and args.review_dir is None:
+            parser.error("Supply --review-dir for a study or --check to verify existing images")
+        try:
+            _selected(args.battle_set)
+            if args.review_dir is not None:
+                houdini_review_dir(args.review_dir)
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
+    elif args.audit and not args.write:
         errs = audit_battle_vfx(args.out_dir)
         if errs:
             print("[battle_vfx_audit FAIL]\n" + "\n".join(f"  - {e}" for e in errs), file=sys.stderr)
             return 1
         man = json.loads((args.out_dir / MANIFEST_NAME).read_text(encoding="utf-8"))
+        expected_total = sum(len(s.maps) for s in ALL_BATTLE_SETS.values())
         print(
-            f"[battle_vfx_audit PASS] {len(man['assets'])}/12 PNGs verified | "
+            f"[battle_vfx_audit PASS] {len(man['assets'])}/{expected_total} PNGs verified | "
             f"Houdini {man['houdini_version']} ({man['license_category']}) | "
             f"VRAM={man['total_vram_mib']:.3f} MiB <= {MAX_VRAM_MIB:.1f} MiB"
         )
@@ -1639,11 +2908,19 @@ def main(argv: list[str] | None = None) -> int:
             render_contact_sheet(args.out_dir, args.preview_out, man)
         return 0
 
-    if not args.write:
+    if not args.write and not args.forma_only and not args.battle_set:
         parser.print_help()
         return 0
 
     if "hou" in sys.modules or Path(sys.executable).stem.lower() == "hython":
+        if args.battle_set:
+            _study(_selected(args.battle_set), args.review_dir, args.check)
+            return 0
+        if args.forma_only:
+            return _run_forma_only_inside_hython(
+                args.out_dir.resolve(),
+                args.preview_out.resolve() if args.preview_out else None,
+            )
         return _run_inside_hython(args.out_dir.resolve(), args.preview_out.resolve() if args.preview_out else None)
 
     hython = find_houdini_executable("hython")
@@ -1651,19 +2928,23 @@ def main(argv: list[str] | None = None) -> int:
         print("ERROR: Houdini hython executable not found (set JIANGHU_HYTHON or install Houdini 22).", file=sys.stderr)
         return 2
     env = build_houdini_safe_env(ocl_device=args.ocl_device, max_threads=args.max_threads)
-    cmd = [
-        str(hython),
-        str(Path(__file__).resolve()),
-        "--write",
-        "--out-dir",
-        str(args.out_dir.resolve()),
-        "--ocl-device",
-        args.ocl_device,
-        "--max-threads",
-        str(args.max_threads),
-    ]
-    if args.preview_out is not None:
-        cmd.extend(["--preview-out", str(args.preview_out.resolve())])
+    cmd = [str(hython), str(Path(__file__).resolve()), "--ocl-device", args.ocl_device,
+           "--max-threads", str(args.max_threads)]
+    if args.battle_set:
+        for key in _selected(args.battle_set):
+            cmd.extend(["--battle-set", key])
+        if args.check:
+            cmd.append("--check")
+        if args.review_dir is not None:
+            cmd.extend(["--review-dir", str(houdini_review_dir(args.review_dir))])
+    elif args.forma_only:
+        cmd.extend(["--forma-only", "--out-dir", str(args.out_dir.resolve())])
+        if args.preview_out is not None:
+            cmd.extend(["--preview-out", str(args.preview_out.resolve())])
+    else:
+        cmd.extend(["--write", "--out-dir", str(args.out_dir.resolve())])
+        if args.preview_out is not None:
+            cmd.extend(["--preview-out", str(args.preview_out.resolve())])
     return subprocess.run(cmd, env=env, check=False).returncode
 
 

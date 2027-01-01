@@ -374,20 +374,7 @@ mod tests {
         let mut world = World::new();
         // The fixed product of joint rotations is only valid when no
         // twist bones intervene. Test the actual fitted actor's hierarchy.
-        use std::io::Read;
-        let mut file = std::fs::File::open(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../assets/models/m38_chars/song_hero_xingzhe_27j_fit.glb"),
-        )
-        .unwrap();
-        let mut head = [0u8; 20];
-        file.read_exact(&mut head).unwrap();
-        assert_eq!(&head[..4], b"glTF");
-        let size = u32::from_le_bytes(head[12..16].try_into().unwrap()) as usize;
-        assert!(size < 2_000_000);
-        let mut payload = vec![0u8; size];
-        file.read_exact(&mut payload).unwrap();
-        let glb: serde_json::Value = serde_json::from_slice(&payload).unwrap();
+        let glb = crate::actors::rig_test::rig_header("song_hero_xingzhe_27j_fit.glb");
         let nodes = glb["nodes"].as_array().unwrap();
         let idx = LINKS.map(|name| nodes.iter().position(|n| n["name"] == name).unwrap());
         let base = idx.map(|id| {

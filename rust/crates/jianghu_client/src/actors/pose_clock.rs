@@ -4,7 +4,7 @@ use crate::{FrameSimDelta, SimRes};
 use jianghu_core::ContentRegistry;
 use jianghu_sim::SimWorld;
 
-fn rig() -> App {
+pub(super) fn rig() -> App {
     let mut app = App::new();
     app.insert_resource(SimRes(SimWorld::new(
         42,
@@ -22,7 +22,7 @@ fn rig() -> App {
     app
 }
 
-fn bind(app: &mut App, bone: &'static str) -> Entity {
+pub(super) fn bind(app: &mut App, bone: &'static str) -> Entity {
     app.world_mut()
         .spawn((
             HeroBoneJoint::new(bone, Vec3::Y * 0.9, Quat::IDENTITY),

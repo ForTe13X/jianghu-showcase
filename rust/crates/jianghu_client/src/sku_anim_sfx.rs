@@ -6,7 +6,7 @@
 //!      without mutating `SimWorld` / `StateHash` or introducing any Bevy ECS `B0001` conflict.
 //!   2. 12-class HM08 + 72J upper-body kinematic & FACS evaluators (`SkuAnimClass`) with smooth
 //!      C² ease-in/out envelopes and zero lower-body / foot-sliding perturbation.
-//!   3. 16-class pure-Rust procedural Northern Song stereo foley synthesizers (`SkuSfxClass`)
+//!   3. 16 classes of sampled and synthesized Northern Song stereo foley (`SkuSfxClass`)
 //!      feeding BOTH live interactive (`LiveAudioBank` + `LiveSkuAudioCursor`, `<= 6` NPC voices/tick,
 //!      Protagonist uncapped, `±9%` pitch jitter, distance attenuation) AND offscreen 48 kHz MP4
 //!      exports (`ShowcaseAudioRecorder::record_sku_fx`).
@@ -623,104 +623,96 @@ pub fn apply_sku_facs24_overlay(facs: &mut Facs24Targets, anim: SkuAnimClass, pr
     blend_ch(&mut facs.weights_bps[21], f10[5]);
 }
 
-/// Computes stereo pan `[-0.92, +0.92]` and distance/floor-attenuated gain for a `SkuInteractionFxEvent`
-/// relative to the active listener (Protagonist). Returns `None` if out-of-region or out of earshot.
-#[must_use]
-pub fn compute_sku_sfx_spatial(
-    ev: &SkuInteractionFxEvent,
-    listener_region: WorldRegionId,
-    listener_x_mm: i32,
-    listener_z_mm: i32,
-    listener_floor: u8,
-) -> Option<(f32, f32)> {
-    if ev.region != listener_region {
-        return None;
-    }
-    let intensity = (f32::from(ev.profile.intensity_bps) / 10_000.0).clamp(0.35, 1.0);
-    if ev.actor_kind.is_protagonist() {
-        return Some((0.0, (0.64 * intensity).clamp(0.24, 0.78)));
-    }
-    let dx_m = (ev.x_mm - listener_x_mm) as f32 * 0.001;
-    let dz_m = (ev.z_mm - listener_z_mm) as f32 * 0.001;
-    let dist_m = dx_m.hypot(dz_m);
-    if !dist_m.is_finite() || dist_m > SKU_SFX_MAX_HEAR_DIST_M {
-        return None;
-    }
-    let rolloff = (1.0 - (dist_m / SKU_SFX_MAX_HEAR_DIST_M).powi(2)).max(0.0);
-    let atten = rolloff / (1.0 + (dist_m / 7.5).powf(1.35));
-    let floor_mul = if ev.floor_level == listener_floor {
-        1.0
-    } else {
-        0.65
-    };
-    let gain = 0.46 * intensity * atten * floor_mul;
-    if gain < 0.04 {
-        return None;
-    }
-    let pan = (dx_m / 12.0).clamp(-0.92, 0.92);
-    Some((pan, gain.clamp(0.04, 0.62)))
+/// The listener may turn after these events were emitted. Keep the source
+/// offset at contact and pan in the view that will actually reach the screen.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MarketCue {
+    pub sfx: SkuSfxClass,
+    pub tick: u64,
+    pub gain: f32,
+    offset: Vec2,
 }
 
-/// Read-only live cursor over `SimWorld::sku_fx_ring` enforcing `<= 6` NPC SKU foley voices per tick
-/// while leaving Protagonist SKU foley completely uncapped.
+impl MarketCue {
+    fn hear(ev: &SkuInteractionFxEvent, sim: &SimWorld) -> Option<Self> {
+        if ev.region != sim.active_region {
+            return None;
+        }
+        let intensity = (f32::from(ev.profile.intensity_bps) / 10_000.0).clamp(0.35, 1.0);
+        let mut cue = Self {
+            sfx: ev.profile.sfx,
+            tick: u64::from(ev.tick),
+            gain: (0.64 * intensity).clamp(0.24, 0.78),
+            offset: Vec2::ZERO,
+        };
+        if ev.actor_kind.is_protagonist() {
+            return Some(cue);
+        }
+        cue.offset = Vec2::new(
+            ev.x_mm.saturating_sub(sim.player.x_mm) as f32,
+            ev.z_mm.saturating_sub(sim.player.z_mm) as f32,
+        ) * 0.001;
+        let dist_m = cue.offset.x.hypot(cue.offset.y);
+        if dist_m > SKU_SFX_MAX_HEAR_DIST_M {
+            return None;
+        }
+        let rolloff = (1.0 - (dist_m / SKU_SFX_MAX_HEAR_DIST_M).powi(2)).max(0.0);
+        let atten = rolloff / (1.0 + (dist_m / 7.5).powf(1.35));
+        let floor = if ev.floor_level == sim.player.floor_level {
+            1.0
+        } else {
+            0.65
+        };
+        cue.gain = 0.46 * intensity * atten * floor;
+        (cue.gain >= 0.04).then_some(cue)
+    }
+
+    pub fn pan(self, right: Vec2) -> f32 {
+        (self.offset.dot(right) / 12.).clamp(-0.92, 0.92)
+    }
+}
+
+/// The live player and recorder have separate cursors over the same read-only ring.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct LiveSkuAudioCursor {
     pub last_seq: u64,
     last_sim_tick: u64,
+    world_loads: u64,
     pub total_dispatched: u64,
 }
 
 impl LiveSkuAudioCursor {
-    /// Collects newly emitted audible `(sfx, tick, pan, gain)` cues strictly read-only from
-    /// `sim.sku_fx_ring`, always keeping ALL Protagonist cues and capping NPC cues to
-    /// `MAX_NPC_SKU_SFX_PER_TICK` (`<= 6` loudest/closest per tick).
-    pub fn collect_new_capped(&mut self, sim: &SimWorld) -> Vec<(SkuSfxClass, u64, f32, f32)> {
+    pub(crate) fn collect_new_capped(&mut self, sim: &SimWorld) -> Vec<MarketCue> {
         let latest = sim.sku_fx_ring.latest_seq();
-        if sim.tick < self.last_sim_tick || latest < self.last_seq {
+        if sim.world_loads() != self.world_loads
+            || sim.tick < self.last_sim_tick
+            || latest < self.last_seq
+        {
+            self.world_loads = sim.world_loads();
             self.last_seq = 0;
-            self.last_sim_tick = 0;
         }
-        let mut hero_cues: Vec<(SkuSfxClass, u64, f32, f32)> = Vec::new();
-        let mut npc_cues: Vec<(u32, SkuSfxClass, u64, f32, f32)> = Vec::new();
-
-        for ev in sim.sku_fx_ring.events_since(self.last_seq) {
-            self.last_seq = self.last_seq.max(ev.seq);
-            let Some((pan, gain)) = compute_sku_sfx_spatial(
-                ev,
-                sim.active_region,
-                sim.player.x_mm,
-                sim.player.z_mm,
-                sim.player.floor_level,
-            ) else {
-                continue;
-            };
-            if ev.actor_kind.is_protagonist() {
-                hero_cues.push((ev.profile.sfx, u64::from(ev.tick), pan, gain));
-            } else {
-                npc_cues.push((ev.tick, ev.profile.sfx, u64::from(ev.tick), pan, gain));
+        let mut out = Vec::new();
+        let mut npcs = Vec::new();
+        for event in sim.sku_fx_ring.events_since(self.last_seq) {
+            if let Some(cue) = MarketCue::hear(event, sim) {
+                if event.actor_kind.is_protagonist() {
+                    out.push(cue);
+                } else {
+                    npcs.push(cue);
+                }
             }
         }
-        self.last_seq = self.last_seq.max(latest);
+        self.last_seq = latest;
         self.last_sim_tick = sim.tick;
-
-        // Sort NPC cues by (tick asc, gain desc) and cap strictly <= MAX_NPC_SKU_SFX_PER_TICK per tick!
-        npc_cues.sort_by(|a, b| {
-            a.0.cmp(&b.0)
-                .then_with(|| b.4.total_cmp(&a.4))
-                .then_with(|| (a.1 as u8).cmp(&(b.1 as u8)))
+        // Rank by source tick before compressing travel into movie frames.
+        npcs.sort_by(|a, b| {
+            a.tick
+                .cmp(&b.tick)
+                .then_with(|| b.gain.total_cmp(&a.gain))
+                .then_with(|| (a.sfx as u8).cmp(&(b.sfx as u8)))
         });
-        let mut out = hero_cues;
-        let mut cur_tick = u32::MAX;
-        let mut count_in_tick = 0usize;
-        for (ev_tick, sfx, tick_u64, pan, gain) in npc_cues {
-            if ev_tick != cur_tick {
-                cur_tick = ev_tick;
-                count_in_tick = 0;
-            }
-            if count_in_tick < MAX_NPC_SKU_SFX_PER_TICK {
-                out.push((sfx, tick_u64, pan, gain));
-                count_in_tick += 1;
-            }
+        for simultaneous in npcs.chunk_by(|a, b| a.tick == b.tick) {
+            out.extend(simultaneous.iter().take(MAX_NPC_SKU_SFX_PER_TICK).copied());
         }
         self.total_dispatched = self.total_dispatched.saturating_add(out.len() as u64);
         out
@@ -751,7 +743,7 @@ pub const fn sku_sfx_duration_secs(sfx: SkuSfxClass) -> f32 {
     }
 }
 
-/// Pure-Rust 48 kHz stereo procedural Northern Song foley mixer covering ALL 16/16 `SkuSfxClass`es.
+/// Mix 48 kHz stereo wares for both the live clip bank and capture.
 /// Guaranteed distinct acoustic signatures, strictly finite output, and peak-bounded soft limiting.
 pub fn mix_sku_sfx_event(
     buf_l: &mut [f32],
@@ -765,8 +757,15 @@ pub fn mix_sku_sfx_event(
     let sr = SAMPLE_RATE as f32;
     let dur = sku_sfx_duration_secs(sfx);
     let len = ((dur * sr) as usize).max(64);
-    let end = (start + len).min(buf_l.len()).min(buf_r.len());
+    let end = start.saturating_add(len).min(buf_l.len()).min(buf_r.len());
     if start >= end {
+        return;
+    }
+    if let Some(sound) = crate::audio_synth::foley::market(sfx) {
+        let pitch = 1.0 + fast_noise(seed) * 0.059;
+        // Advance the existing audio stream by exactly the old sample count.
+        crate::audio_synth::skip_noise(seed, end - start - 1);
+        sound.pitched(pitch).mix(buf_l, buf_r, start, len, gl, gr);
         return;
     }
     let mut lp1 = 0.0f32;
@@ -778,41 +777,6 @@ pub fn mix_sku_sfx_event(
         let t = local as f32 / sr;
         let n = fast_noise(seed);
         let sample = match sfx {
-            SkuSfxClass::CeramicClinkPour => {
-                // High-Q Ru/Jingdezhen celadon porcelain rim ping + rising tea pour liquid trickle
-                let clink_env = (-t * 24.0).exp();
-                let clink = ((t * 2_840.0 * TAU).sin() * 0.55
-                    + (t * 4_310.0 * TAU).sin() * 0.30
-                    + (t * 6_120.0 * TAU).sin() * 0.15)
-                    * clink_env
-                    * 0.52;
-                let pour_t = (t - 0.05).max(0.0);
-                let pour_env = if t >= 0.05 {
-                    ((pour_t / 0.06).min(1.0) * (-pour_t * 4.5).exp()).clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
-                lp1 += (n - lp1) * 0.18;
-                let hp = n - lp1;
-                let bubble_f = 520.0 + 380.0 * (pour_t / dur);
-                let bubble = (t * bubble_f * TAU).sin() * ((t * 28.0 * TAU).sin().max(0.0)) * 0.24;
-                clink + (hp * 0.28 + bubble) * pour_env
-            }
-            SkuSfxClass::HotSizzleSlurp => {
-                // Crisp wok/broth high-frequency sizzle + warm rising broth slurp formant
-                let sizzle_env = ((t / 0.025).min(1.0) * (-t * 4.2).exp()).clamp(0.0, 1.0);
-                let hp = n - hp_prev;
-                hp_prev = n * 0.82 + hp_prev * 0.18;
-                let slurp_t = (t - 0.10).max(0.0);
-                let slurp_env = if (0.10..0.38).contains(&t) {
-                    ((slurp_t / 0.28) * PI).sin()
-                } else {
-                    0.0
-                };
-                let slurp_f = 380.0 + 340.0 * (slurp_t / 0.28).min(1.0);
-                let slurp = (t * slurp_f * TAU).sin() * 0.22 * slurp_env;
-                hp * 0.38 * sizzle_env + slurp
-            }
             SkuSfxClass::CrispPastryCrunch => {
                 // Four staggered crisp flaky Song pastry fracture micro-bursts
                 let mut acc = 0.0f32;
@@ -829,15 +793,6 @@ pub fn mix_sku_sfx_event(
                     }
                 }
                 acc
-            }
-            SkuSfxClass::SilkClothRustle => {
-                // Silky band-passed sheen swish with dual graceful sleeve-drape swells
-                lp1 += (n - lp1) * 0.34;
-                lp2 += (lp1 - lp2) * 0.08;
-                let band = lp1 - lp2;
-                let swell1 = (t / 0.24 * PI).sin().max(0.0);
-                let swell2 = ((t - 0.14).max(0.0) / 0.26 * PI).sin().max(0.0) * 0.72;
-                band * 0.95 * (swell1 + swell2).min(1.0)
             }
             SkuSfxClass::BronzeChimeBell => {
                 // Cast Song bronze bell/chime inharmonic partials with warm temple shimmer
@@ -869,20 +824,6 @@ pub fn mix_sku_sfx_event(
                 }
                 ember + spark
             }
-            SkuSfxClass::WarmWaterSplash => {
-                // Wooden ladle water plunge + aerated bathhouse droplet cascade
-                let plunge_f = 245.0 - 115.0 * (t / 0.16).min(1.0);
-                let plunge = (t * plunge_f * TAU).sin() * (-t * 16.0).exp() * 0.46;
-                lp1 += (n - lp1) * 0.16;
-                let splash_env = ((t / 0.03).min(1.0) * (-t * 5.2).exp()).clamp(0.0, 1.0);
-                let drop = if t >= 0.18 {
-                    let dt = t - 0.18;
-                    (dt * (720.0 + dt * 1_400.0) * TAU).sin() * (-dt * 34.0).exp() * 0.26
-                } else {
-                    0.0
-                };
-                plunge + lp1 * 0.68 * splash_env + drop
-            }
             SkuSfxClass::BambooPaperRustle => {
                 // Dry crisp mulberry/bamboo-pulp sheet crinkle (sharper high-mid than silk)
                 let hp = n - hp_prev;
@@ -892,35 +833,6 @@ pub fn mix_sku_sfx_event(
                     * (-t * 6.5).exp();
                 hp * 0.54 * mod_env
             }
-            SkuSfxClass::IronForgeRing => {
-                // Bright tempered-steel Song anvil strike + metallic ring decay
-                let hit = n * (-t * 160.0).exp() * 0.42;
-                let ring = ((t * 1_480.0 * TAU).sin() * 0.42
-                    + (t * 2_790.0 * TAU).sin() * 0.30
-                    + (t * 4_490.0 * TAU).sin() * 0.18
-                    + (t * 6_820.0 * TAU).sin() * 0.10)
-                    * (-t * 6.2).exp()
-                    * 0.62;
-                hit + ring
-            }
-            SkuSfxClass::LoomShuttleClack => {
-                // Authentic double hardwood silk-loom shuttle throw (`t=0.00`) + reed beat-up (`t=0.14`)
-                let mut acc = 0.0f32;
-                for &(onset, f1, f2, amp) in &[
-                    (0.00f32, 540.0f32, 1_180.0f32, 0.62f32),
-                    (0.14, 460.0, 1_040.0, 0.56),
-                ] {
-                    if t >= onset {
-                        let dt = t - onset;
-                        let clack = ((dt * f1 * TAU).sin() * 0.55
-                            + (dt * f2 * TAU).sin() * 0.30
-                            + n * 0.25)
-                            * (-dt * 42.0).exp();
-                        acc += clack * amp;
-                    }
-                }
-                acc
-            }
             SkuSfxClass::StoneMillGrind => {
                 // Deep granite millstone / ceramic apothecary mortar resonant scrape
                 lp1 += (n - lp1) * 0.09;
@@ -928,26 +840,6 @@ pub fn mix_sku_sfx_event(
                 let grit = 0.65 + 0.35 * (t * 11.5 * TAU).sin();
                 let body = ((t * 138.0 * TAU).sin() * 0.35 + (t * 262.0 * TAU).sin() * 0.22) * grit;
                 (lp1 * 0.85 + body) * env * 0.58
-            }
-            SkuSfxClass::CopperCoinCascade => {
-                // Five tumbling Northern Song bronze-cash coin clinks
-                let mut acc = 0.0f32;
-                for &(onset, f1, f2, amp) in &[
-                    (0.000f32, 3_820.0f32, 5_640.0f32, 0.44f32),
-                    (0.048, 4_290.0, 6_380.0, 0.40),
-                    (0.102, 3_610.0, 5_290.0, 0.36),
-                    (0.165, 4_740.0, 7_110.0, 0.32),
-                    (0.235, 4_060.0, 6_020.0, 0.28),
-                ] {
-                    if t >= onset {
-                        let dt = t - onset;
-                        let env = (-dt * 26.0).exp();
-                        acc += ((dt * f1 * TAU).sin() * 0.58 + (dt * f2 * TAU).sin() * 0.42)
-                            * env
-                            * amp;
-                    }
-                }
-                acc
             }
             SkuSfxClass::InkBrushScrollUnroll => {
                 // Soft silk-scroll rod unfurl followed by velvety wolf-hair brush glide on Xuan paper
@@ -987,29 +879,7 @@ pub fn mix_sku_sfx_event(
                 };
                 p1 + p2 + pick
             }
-            SkuSfxClass::WoodenClapperOpera => {
-                // Crisp Song rosewood *paiban* clapper strike + brief sharp follow-tap
-                let mut acc = 0.0f32;
-                for &(onset, amp) in &[(0.00f32, 0.68f32), (0.095, 0.44)] {
-                    if t >= onset {
-                        let dt = t - onset;
-                        let body = ((dt * 940.0 * TAU).sin() * 0.50
-                            + (dt * 1_890.0 * TAU).sin() * 0.34
-                            + (dt * 2_950.0 * TAU).sin() * 0.16)
-                            * (-dt * 54.0).exp();
-                        acc += (body + n * 0.20 * (-dt * 120.0).exp()) * amp;
-                    }
-                }
-                acc
-            }
-            SkuSfxClass::CrateTimberThud => {
-                // Heavy hollow cedar shipping crate drop + timber panel resonance
-                let f_drop = 94.0 - 40.0 * (t / 0.14).min(1.0);
-                let thump = (t * f_drop * TAU).sin() * (-t * 15.0).exp() * 0.64;
-                let knock = (t * 318.0 * TAU).sin() * (-t * 36.0).exp() * 0.28;
-                lp1 += (n - lp1) * 0.14;
-                thump + knock + lp1 * (-t * 28.0).exp() * 0.26
-            }
+            _ => unreachable!("sampled market sound was already mixed"),
         };
         let limited = if sample.is_finite() {
             (sample * 0.85).tanh()
@@ -1137,7 +1007,12 @@ mod tests {
             let n = ((dur * SAMPLE_RATE as f32) as usize).max(64);
             let mut l = vec![0.0f32; n];
             let mut r = vec![0.0f32; n];
+            let mut expected = seed;
+            for _ in 0..n {
+                fast_noise(&mut expected);
+            }
             mix_sku_sfx_event(&mut l, &mut r, 0, sfx, 0.85, 0.85, &mut seed);
+            assert_eq!(seed, expected, "changed the next sound after {sfx:?}");
 
             let mut peak = 0.0f32;
             let mut energy = 0.0f32;
@@ -1252,6 +1127,10 @@ mod tests {
         assert_eq!(sim.state_hash(), hash_before);
         // Voice cap: 2 uncapped Protagonist + <= 6 NPC cues = 8 total!
         assert_eq!(cues.len(), 2 + MAX_NPC_SKU_SFX_PER_TICK);
+        assert!(cues[..2].iter().all(|c| c.pan(Vec2::Y) == 0.));
+        let off_axis = cues[2..].iter().find(|c| c.pan(Vec2::X) > 0.1).unwrap();
+        assert_eq!(off_axis.pan(-Vec2::X), -off_axis.pan(Vec2::X));
+        assert_eq!(off_axis.pan(Vec2::Y), 0.);
         // Active animation cache tracks Protagonist + resident agents cleanly
         assert!(cache.has_active_cgi_prop_for_protagonist(105));
         assert!(cache.has_active_cgi_prop_for_agent(0, 105));

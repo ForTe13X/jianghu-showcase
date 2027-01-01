@@ -111,6 +111,11 @@ pub const LENS_SAMPLES: u8 = 8;
 
 /// Trait implemented by client/POC deterministic 48 kHz stereo WAV synthesizers.
 pub trait AudioCaptureSink: Send + Sync + 'static {
+    /// Called for probes as well as movies. The standalone POC has no event recorder.
+    fn write_cues(&self, _path: &Path, _frames: u32, _fps: u32) -> Result<(), String> {
+        Ok(())
+    }
+
     fn write_wav(&self, path: &Path, duration_secs: f32) -> Result<usize, String>;
 }
 
@@ -457,7 +462,7 @@ impl<A: AudioCaptureSink> OffscreenCapture<A> {
         if !self.assets_loaded_logged {
             self.assets_loaded_logged = true;
             println!(
-                "[capture] Assets loaded at {:.2}s, draining {} GPU upload settle frames",
+                "[capture] Assets loaded at {:.2}s, draining {} upload updates before the detail probe",
                 elapsed.as_secs_f64(),
                 self.warmup_frames
             );
@@ -563,6 +568,11 @@ impl<A: AudioCaptureSink> OffscreenCapture<A> {
         }
         if self.captured_frames == self.total_frames {
             finish_track(self.total_frames)?;
+            self.audio.write_cues(
+                &self.frames_dir.join("showcase_foley.json"),
+                self.total_frames,
+                self.fps,
+            )?;
             if !fast_probe {
                 let duration = self.total_frames as f32 / self.fps as f32;
                 let wav = self.frames_dir.join("showcase_audio.wav");
@@ -1508,7 +1518,11 @@ pub fn prepare_capture_camera_for<A: AudioCaptureSink, CamFilter: QueryFilter + 
     // 1. Startup asset & scene-detail warmup / readiness probe on slot 0
     if !cap.scene_ready {
         set_render_target_slot(&mut render_target, &pipe.targets[0]);
-        pipe.set_camera_active(&mut cam, taa_opt.as_deref_mut(), true);
+        // Upload and bind assets for all startup updates. Only the
+        // probe needs the final TAA window, exactly like a keyframe.
+        // Waking the camera still resets history before visibility runs.
+        let draw = !pipe.is_fast_probe() || cap.warmup_frames <= FAST_PROBE_TAA_SETTLE_FRAMES;
+        pipe.set_camera_active(&mut cam, taa_opt.as_deref_mut(), draw);
         pipe.prepared_tick = Some(PreparedCaptureTick::WarmupOrProbe);
         return;
     }

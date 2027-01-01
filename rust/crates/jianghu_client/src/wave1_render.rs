@@ -33,10 +33,10 @@ use west_lake::m;
 use crate::{
     SimRes,
     actors::{
-        ALL_CARRIED_PROP_KINDS, CarriedPropPalette, Hm08AnimLibrary,
+        CarriedPropPalette, Hm08AnimLibrary,
+        carried::{Article, CarrySlot},
         compute_carried_prop_transform, spawn_carried_prop_geometry,
     },
-    chargen_v2::PreservedActorPropChild,
     foliage_arch::{
         build_bamboo_spray_card, build_botanical_tree_meshes, build_understory_tuft_mesh,
         tiled_box_mesh, with_tangents,
@@ -81,16 +81,6 @@ pub struct Wave1RegionalCitizenVis {
     pub last_walking: bool,
 }
 
-/// Marker on outer-city `Wave1RegionalCitizenVis` roots once all 9 sculpted `CarriedPropKind`
-/// assemblies have been lazily attached inside a `-FRAC_PI_2` `PreservedActorPropChild` pivot (`W4`).
-#[derive(Component)]
-pub struct RegionalCarriedPropsBound;
-
-/// Coordinate-frame pivot (`-FRAC_PI_2` around Y) mapping `+X`-forward `NpcRoot` carried-prop
-/// sockets onto `+Z`-forward `Wave1RegionalCitizenVis` space across all 18 outer macro-cities.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RegionalCarriedPropPivot;
-
 /// One sculpted carried 3D prop attached to an outer-city `RegionalCitizenLive` (`R15–R31`).
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RegionalCarriedPropVisual {
@@ -120,65 +110,74 @@ pub fn outer_citizen_umbrella_visible(sim: &SimWorld, citizen_idx: usize) -> boo
         && sim.outer_citizen_should_hold_umbrella(citizen_idx)
 }
 
-/// Spawns all 9 sculpted Northern Song `CarriedPropKind` visual assemblies plus a rain-umbrella
-/// visual onto an outer-city `Wave1RegionalCitizenVis` root inside a `PreservedActorPropChild`
-/// pivot rotated `-FRAC_PI_2` so every prop aligns identically with the `+Z` forward citizen rig!
-pub fn spawn_regional_carried_props(
-    commands: &mut Commands,
-    root_e: Entity,
-    citizen_idx: usize,
-    pal: &CarriedPropPalette,
-) {
-    commands.entity(root_e).with_children(|root| {
-        root.spawn((
-            RegionalCarriedPropPivot,
-            PreservedActorPropChild,
-            Transform::from_rotation(Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2)),
-            Visibility::Inherited,
-        ))
-        .with_children(|pivot| {
-            for kind in ALL_CARRIED_PROP_KINDS {
-                let mut prop_root = pivot.spawn((
-                    RegionalCarriedPropVisual { citizen_idx, kind },
-                    PreservedActorPropChild,
-                    compute_carried_prop_transform(kind, 0, false),
-                    Visibility::Hidden,
+/// The same suppression rule drives both the attached object and arm loading.
+pub(crate) fn regional_goods(
+    rc: &jianghu_sim::RegionalCitizenLive,
+) -> jianghu_sim::CarriedPropKind {
+    if crate::actors::suppresses_carried_prop(rc.goal) || rc.region == WorldRegionId::LinanWestLake
+    {
+        jianghu_sim::CarriedPropKind::None
+    } else {
+        rc.carried_prop
+    }
+}
+
+fn carried_target(sim: &SimWorld, idx: usize) -> Option<(Article, Transform)> {
+    let rc = sim.life_sim.regional_citizens.get(idx)?;
+    // Convert Qinghe's +X forward socket to the regional rig's +Z forward.
+    let pivot = Transform::from_rotation(Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2));
+    let moving = rc.speed_mm_s > 60;
+    let kind = regional_goods(rc);
+    if kind != jianghu_sim::CarriedPropKind::None {
+        let socket = compute_carried_prop_transform(kind, rc.gait_phase_u16, moving);
+        return Some((Article::Goods(kind), pivot.mul_transform(socket)));
+    }
+    if !outer_citizen_umbrella_visible(sim, idx) {
+        return None;
+    }
+    let phase = (f32::from(rc.gait_phase_u16) / 65_536.) * std::f32::consts::TAU;
+    let bob = if moving {
+        (phase * 2.).cos().abs() * 0.018
+    } else {
+        0.
+    };
+    let sway = if moving { phase.sin() * 0.05 } else { 0. };
+    let grip =
+        Transform::from_xyz(0.22, 1.18 + bob, 0.25).with_rotation(Quat::from_rotation_z(-sway));
+    Some((Article::Umbrella, pivot.mul_transform(grip)))
+}
+
+fn equip(root: &mut EntityCommands, citizen_idx: usize, item: Article, pal: &CarriedPropPalette) {
+    match item {
+        Article::Goods(kind) => {
+            root.insert(RegionalCarriedPropVisual { citizen_idx, kind });
+            spawn_carried_prop_geometry(root, kind, pal, None);
+        }
+        Article::Umbrella => {
+            root.insert(RegionalRainUmbrellaVisual { citizen_idx });
+            root.with_children(|umb| {
+                // Slender bamboo handle shaft
+                umb.spawn((
+                    Mesh3d(pal.cyl.clone()),
+                    MeshMaterial3d(pal.dark_wood_mat.clone()),
+                    Transform::from_xyz(0.0, 0.34, 0.0).with_scale(Vec3::new(0.022, 0.96, 0.022)),
                 ));
-                spawn_carried_prop_geometry(&mut prop_root, kind, pal, None);
-            }
-            // Sculpted Song oiled-paper rain umbrella (`油纸伞`) held aloft by right hand (`+Z`)
-            pivot
-                .spawn((
-                    RegionalRainUmbrellaVisual { citizen_idx },
-                    PreservedActorPropChild,
-                    Transform::from_xyz(0.22, 1.18, 0.25),
-                    Visibility::Hidden,
-                ))
-                .with_children(|umb| {
-                    // Slender bamboo handle shaft
-                    umb.spawn((
-                        Mesh3d(pal.cyl.clone()),
-                        MeshMaterial3d(pal.dark_wood_mat.clone()),
-                        Transform::from_xyz(0.0, 0.34, 0.0)
-                            .with_scale(Vec3::new(0.022, 0.96, 0.022)),
-                    ));
-                    // Flared oiled-paper parasol canopy (`NotShadowCaster` prevents dark blob)
-                    umb.spawn((
-                        Mesh3d(pal.sphere.clone()),
-                        MeshMaterial3d(pal.bamboo_mat.clone()),
-                        NotShadowCaster,
-                        Transform::from_xyz(0.0, 0.80, 0.0).with_scale(Vec3::new(0.92, 0.22, 0.92)),
-                    ));
-                    // Lacquered top finial cap
-                    umb.spawn((
-                        Mesh3d(pal.cyl.clone()),
-                        MeshMaterial3d(pal.lacquer_mat.clone()),
-                        Transform::from_xyz(0.0, 0.91, 0.0)
-                            .with_scale(Vec3::new(0.065, 0.045, 0.065)),
-                    ));
-                });
-        });
-    });
+                // Flared oiled-paper parasol canopy (`NotShadowCaster` prevents dark blob)
+                umb.spawn((
+                    Mesh3d(pal.sphere.clone()),
+                    MeshMaterial3d(pal.bamboo_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.80, 0.0).with_scale(Vec3::new(0.92, 0.22, 0.92)),
+                ));
+                // Lacquered top finial cap
+                umb.spawn((
+                    Mesh3d(pal.cyl.clone()),
+                    MeshMaterial3d(pal.lacquer_mat.clone()),
+                    Transform::from_xyz(0.0, 0.91, 0.0).with_scale(Vec3::new(0.065, 0.045, 0.065)),
+                ));
+            });
+        }
+    }
 }
 
 /// Builds a crisp world-scale UV-tiled water plane mesh with tangents so `SongWaterMaterial`
@@ -1580,31 +1579,23 @@ pub fn sync_wave1_regional_citizens(
     dt_step: Res<crate::FrameSimDelta>,
     hm08_lib: Option<Res<Hm08AnimLibrary>>,
     (names, children_q): (Query<&Name>, Query<&Children>),
-    mut prop_assets: (
-        Option<ResMut<Assets<Mesh>>>,
-        Option<ResMut<Assets<StandardMaterial>>>,
-        Local<Option<CarriedPropPalette>>,
-    ),
+    actors: Option<Res<crate::actors::ActorMaterials>>,
     mut anim_q: Query<(&mut AnimationPlayer, Option<&mut AnimationTransitions>)>,
     mut q: Query<(
         Entity,
         &mut Wave1RegionalCitizenVis,
         &mut Transform,
         Option<&mut LakeResident>,
-        Has<RegionalCarriedPropsBound>,
+        Option<&mut CarrySlot>,
     )>,
     mut prop_q: Query<
-        (&RegionalCarriedPropVisual, &mut Transform, &mut Visibility),
+        &mut Transform,
         (
             Without<Wave1RegionalCitizenVis>,
-            Without<RegionalRainUmbrellaVisual>,
-        ),
-    >,
-    mut umbrella_q: Query<
-        (&RegionalRainUmbrellaVisual, &mut Transform, &mut Visibility),
-        (
-            Without<Wave1RegionalCitizenVis>,
-            Without<RegionalCarriedPropVisual>,
+            Or<(
+                With<RegionalCarriedPropVisual>,
+                With<RegionalRainUmbrellaVisual>,
+            )>,
         ),
     >,
 ) {
@@ -1615,8 +1606,7 @@ pub fn sync_wave1_regional_citizens(
     }
     let citizens = &sim.0.life_sim.regional_citizens;
     let dt = dt_step.seconds.max(1.0 / 60.0);
-    let (ref mut meshes_opt, ref mut materials_opt, ref mut pal_cache) = prop_assets;
-    for (root_e, mut vis, mut tf, mut identity, has_carried_props) in &mut q {
+    for (root_e, mut vis, mut tf, mut identity, mut slot) in &mut q {
         if let Some(stable) = identity.as_deref()
             && citizens.get(vis.citizen_idx).map(|c| c.id) != Some(stable.0)
         {
@@ -1626,6 +1616,9 @@ pub fn sync_wave1_regional_citizens(
             vis.citizen_idx = idx;
         }
         let Some(rc) = citizens.get(vis.citizen_idx) else {
+            if let Some(mut slot) = slot {
+                slot.clear(&mut commands);
+            }
             continue;
         };
         let x = rc.x_mm as f32 * 0.001;
@@ -1638,18 +1631,29 @@ pub fn sync_wave1_regional_citizens(
         tf.translation = Vec3::new(x, vis.base_y, z);
         tf.rotation = regional_rotation(rc.region, yaw);
 
-        // Wave-7 (`W4`): Lazily attach sculpted carried-prop assemblies across all 18 outer macro-cities
-        // while keeping `LinanWestLake` (`LakeResident`) bit-exact & untouched!
-        if identity.is_none()
-            && rc.region != WorldRegionId::LinanWestLake
-            && !has_carried_props
-            && let (Some(meshes), Some(materials)) =
-                (meshes_opt.as_deref_mut(), materials_opt.as_deref_mut())
-        {
-            let pal =
-                pal_cache.get_or_insert_with(|| CarriedPropPalette::from_assets(meshes, materials));
-            spawn_regional_carried_props(&mut commands, root_e, vis.citizen_idx, pal);
-            commands.entity(root_e).insert(RegionalCarriedPropsBound);
+        if identity.is_none() && rc.region != WorldRegionId::LinanWestLake {
+            let target = carried_target(&sim.0, vis.citizen_idx);
+            if let Some(target) = target
+                && let Some(actors) = actors.as_ref()
+            {
+                let pal = &actors.carried;
+                let mut fresh = CarrySlot::default();
+                slot.as_deref_mut().unwrap_or(&mut fresh).present(
+                    &mut commands,
+                    root_e,
+                    Some(target),
+                    &mut prop_q,
+                    |root, item| equip(root, vis.citizen_idx, item, pal),
+                );
+                if slot.is_none() {
+                    commands.entity(root_e).insert(fresh);
+                }
+            } else if let Some(mut slot) = slot {
+                slot.clear(&mut commands);
+            }
+        } else if let Some(mut slot) = slot {
+            slot.clear(&mut commands);
+            commands.entity(root_e).remove::<CarrySlot>();
         }
 
         // Bind & play real HM08 skeletal Idle(0) / Walk(1) clips once glTF scene descendants spawn!
@@ -1753,59 +1757,12 @@ pub fn sync_wave1_regional_citizens(
             }
         }
     }
-
-    // Wave-7 (`W4`): Toggle & animate carried 3D props across all outer-city `RegionalCitizenLive`
-    // residents visiting `MacroCivicAnnex`es (hiding props while resting/sleeping, bathing, or in latrine stalls).
-    for (prop_vis, mut ptf, mut pvis) in &mut prop_q {
-        let Some(rc) = citizens.get(prop_vis.citizen_idx) else {
-            *pvis = Visibility::Hidden;
-            continue;
-        };
-        let suppress = crate::actors::suppresses_carried_prop(rc.goal);
-        let show = !suppress
-            && rc.carried_prop != jianghu_sim::CarriedPropKind::None
-            && rc.carried_prop == prop_vis.kind;
-        *pvis = if show {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
-        if show {
-            let moving = rc.speed_mm_s > 60;
-            *ptf = compute_carried_prop_transform(prop_vis.kind, rc.gait_phase_u16, moving);
-        }
-    }
-
-    // Wave-8 (`PARITY-4`): Toggle & gently sway outer-city oiled-paper umbrellas strictly via
-    // `SimWorld::outer_citizen_should_hold_umbrella(citizen_idx)` (`0` umbrellas indoors or in Lin'an!).
-    for (umb, mut utf, mut uvis) in &mut umbrella_q {
-        let show = outer_citizen_umbrella_visible(&sim.0, umb.citizen_idx);
-        *uvis = if show {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
-        if show && let Some(rc) = citizens.get(umb.citizen_idx) {
-            let phase = (f32::from(rc.gait_phase_u16) / 65_536.0) * std::f32::consts::TAU;
-            let bob = if rc.speed_mm_s > 60 {
-                (phase * 2.0).cos().abs() * 0.018
-            } else {
-                0.0
-            };
-            let sway = if rc.speed_mm_s > 60 {
-                phase.sin() * 0.05
-            } else {
-                0.0
-            };
-            *utf = Transform::from_xyz(0.22, 1.18 + bob, 0.25)
-                .with_rotation(Quat::from_rotation_z(-sway));
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chargen_v2::PreservedActorPropChild;
     use jianghu_core::ContentRegistry;
     use jianghu_sim::SimWorld;
 
@@ -1875,8 +1832,14 @@ mod tests {
         use jianghu_sim::{CarriedPropKind as K, LiveActivityGoal as G};
 
         let mut world = World::new();
-        world.insert_resource(Assets::<Mesh>::default());
-        world.insert_resource(Assets::<StandardMaterial>::default());
+        let mut meshes = Assets::default();
+        let mut materials = Assets::default();
+        world.insert_resource(crate::actors::ActorMaterials::for_goods(
+            &mut meshes,
+            &mut materials,
+        ));
+        world.insert_resource(meshes);
+        world.insert_resource(materials);
 
         let mut sim = SimWorld::new(42, 400, 64, &ContentRegistry::default());
         assert!(sim.life_sim.regional_citizens.len() >= 3);
@@ -1955,29 +1918,49 @@ mod tests {
 
         let mut sched = Schedule::default();
         sched.add_systems(sync_wave1_regional_citizens);
-        // Pass 1 lazily attaches the 9 sculpted carried-prop assemblies; pass 2 toggles visibility & transforms!
+        // Every actor gets exactly its current article on the first pass.
         sched.run(&mut world);
+        let mut active = world.query::<(Entity, &RegionalCarriedPropVisual, &ChildOf)>();
+        let live: Vec<_> = active
+            .iter(&world)
+            .map(|(e, _, p)| (e, p.parent()))
+            .collect();
+        assert_eq!(live.len(), 2);
+        for &(e, parent) in &live {
+            assert!(world.get::<PreservedActorPropChild>(e).is_some());
+            assert!(parent == e_wuchang || parent == e_chengdu);
+        }
+        assert_eq!(
+            world
+                .query::<&RegionalRainUmbrellaVisual>()
+                .iter(&world)
+                .count(),
+            0
+        );
         sched.run(&mut world);
+        assert_eq!(
+            active
+                .iter(&world)
+                .map(|(e, _, p)| (e, p.parent()))
+                .collect::<Vec<_>>(),
+            live
+        );
+        world.resource_mut::<crate::FrameSimDelta>().seconds = 0.;
+        sched.run(&mut world);
+        world.resource_mut::<crate::FrameSimDelta>().seconds = 1. / 60.;
+        assert_eq!(active.iter(&world).count(), 2);
 
+        assert!(world.entity(e_wuchang).contains::<CarrySlot>());
+        assert!(world.entity(e_chengdu).contains::<CarrySlot>());
         assert!(
-            world
-                .entity(e_wuchang)
-                .contains::<RegionalCarriedPropsBound>()
-        );
-        assert!(
-            world
-                .entity(e_chengdu)
-                .contains::<RegionalCarriedPropsBound>()
-        );
-        assert!(
-            !world.entity(e_lake).contains::<RegionalCarriedPropsBound>(),
+            !world.entity(e_lake).contains::<CarrySlot>(),
             "LinanWestLake LakeResident must remain bit-exact untouched"
         );
 
         let visible_props: Vec<(usize, K)> = world
             .query::<(&RegionalCarriedPropVisual, &Visibility)>()
             .iter(&world)
-            .filter(|(_, vis)| **vis == Visibility::Visible)
+            .filter(|(_, vis)| **vis == Visibility::Inherited)
             .map(|(p, _)| (p.citizen_idx, p.kind))
             .collect();
         assert_eq!(visible_props.len(), 2);
@@ -1990,17 +1973,19 @@ mod tests {
         let visible_after_sleep: Vec<(usize, K)> = world
             .query::<(&RegionalCarriedPropVisual, &Visibility)>()
             .iter(&world)
-            .filter(|(_, vis)| **vis == Visibility::Visible)
+            .filter(|(_, vis)| **vis == Visibility::Inherited)
             .map(|(p, _)| (p.citizen_idx, p.kind))
             .collect();
         assert_eq!(visible_after_sleep, vec![(1, K::WaterBucketYoke)]);
 
         world.resource_mut::<SimRes>().0.life_sim.regional_citizens[1].goal = G::BathingWashing;
         sched.run(&mut world);
+        assert!(live.iter().all(|(e, _)| world.get_entity(*e).is_err()));
+        assert_eq!(world.query::<&Mesh3d>().iter(&world).count(), 0);
         let visible_after_bath = world
             .query::<(&RegionalCarriedPropVisual, &Visibility)>()
             .iter(&world)
-            .filter(|(_, vis)| **vis == Visibility::Visible)
+            .filter(|(_, vis)| **vis == Visibility::Inherited)
             .count();
         assert_eq!(
             visible_after_bath, 0,
@@ -2038,7 +2023,7 @@ mod tests {
         let visible_umbrellas: Vec<usize> = world
             .query::<(&RegionalRainUmbrellaVisual, &Visibility)>()
             .iter(&world)
-            .filter(|(_, vis)| **vis == Visibility::Visible)
+            .filter(|(_, vis)| **vis == Visibility::Inherited)
             .map(|(u, _)| u.citizen_idx)
             .collect();
         assert_eq!(
@@ -2071,17 +2056,24 @@ mod tests {
             sim_mut.life_sim.regional_citizens[1].is_indoors = false;
         }
         sched.run(&mut world);
+        assert_eq!(
+            world
+                .query::<&RegionalRainUmbrellaVisual>()
+                .iter(&world)
+                .count(),
+            0
+        );
         let visible_w9_props: Vec<(usize, K)> = world
             .query::<(&RegionalCarriedPropVisual, &Visibility)>()
             .iter(&world)
-            .filter(|(_, vis)| **vis == Visibility::Visible)
+            .filter(|(_, vis)| **vis == Visibility::Inherited)
             .map(|(p, _)| (p.citizen_idx, p.kind))
             .collect();
         assert_eq!(visible_w9_props.len(), 2);
         assert!(visible_w9_props.contains(&(0, K::PeddlerPoleRack)));
         assert!(visible_w9_props.contains(&(1, K::ScholarFoldingFan)));
         assert!(
-            !world.entity(e_lake).contains::<RegionalCarriedPropsBound>(),
+            !world.entity(e_lake).contains::<CarrySlot>(),
             "LinanWestLake LakeResident must stay untouched after Wave-9 prop expansion"
         );
     }

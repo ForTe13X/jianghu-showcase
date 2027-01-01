@@ -797,10 +797,10 @@ fn w13_fast_probe_executes_without_ffmpeg_and_writes_keyframes_bursts_and_teleme
         SilentWavSink,
     )
     .unwrap();
-    cap.scene_ready = true;
-    cap.warmup_frames = 0;
+    cap.started_at = Instant::now() - Duration::from_secs(2);
+    let updates = cap.warmup_frames;
     let plan = FastProbePlan::build(10, &[2, 9], &frames_dir);
-    let mut pipe = CapturePipelineState::new_fast_probe(
+    let pipe = CapturePipelineState::new_fast_probe(
         &mut images,
         cap.target.clone(),
         640,
@@ -809,6 +809,52 @@ fn w13_fast_probe_executes_without_ffmpeg_and_writes_keyframes_bursts_and_teleme
         plan,
     )
     .unwrap();
+
+    // Exercise the real wake before culling. Count down all upload
+    // updates and draw the settle window before the first detail check.
+    let mut app = App::new();
+    app.insert_resource(cap)
+        .insert_resource(pipe)
+        .add_systems(Update, prepare_capture_camera_for::<SilentWavSink, ()>);
+    let eye = app
+        .world_mut()
+        .spawn((
+            Camera::default(),
+            RenderTarget::default(),
+            Projection::default(),
+        ))
+        .id();
+    let mut drawn = 0;
+    for remaining in (0..=updates).rev() {
+        app.update();
+        let active = app.world().get::<Camera>(eye).unwrap().is_active;
+        let (request, exit) = app.world_mut().resource_scope(
+            |world, mut cap: Mut<OffscreenCapture<SilentWavSink>>| {
+                let mut pipe = world.resource_mut::<CapturePipelineState>();
+                assert!(!pipe.can_step_sim(&cap));
+                submit_capture_tick(&mut cap, Some(&mut pipe), true, Some(true), |_| {
+                    panic!("premature publication")
+                })
+            },
+        );
+        assert!(exit.is_none());
+        assert_eq!(request.is_some(), remaining == 0);
+        if active {
+            drawn += 1;
+        }
+    }
+    assert_eq!(drawn, FAST_PROBE_TAA_SETTLE_FRAMES + 1);
+    let mut cap = app
+        .world_mut()
+        .remove_resource::<OffscreenCapture<SilentWavSink>>()
+        .unwrap();
+    let mut pipe = app
+        .world_mut()
+        .remove_resource::<CapturePipelineState>()
+        .unwrap();
+    cap.accept(pixels(640, 360), |_| panic!("startup advanced movie"))
+        .unwrap();
+    assert!(cap.scene_ready && cap.captured_frames == 0);
 
     let rgba = vec![180u8; 640 * 360 * 4];
     // The real submission ledger is ordered even when a callback arrives early.

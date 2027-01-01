@@ -26,6 +26,7 @@ pub(crate) struct FrameCues {
 // sound queue drains at the same rate and earlier flashes age correctly.
 struct Boundary {
     tick: u64,
+    listener_mm: [i32; 2],
     venue: AcousticVenueKind,
     indoors: bool,
     requests: usize,
@@ -35,6 +36,7 @@ struct Boundary {
 
 pub(crate) struct Step<'a> {
     pub tick: u64,
+    pub listener_mm: [i32; 2],
     pub venue: AcousticVenueKind,
     pub indoors: bool,
     pub requests: Range<usize>,
@@ -71,6 +73,7 @@ impl FrameCues {
             .extend_from_slice(world.acoustic_combat_events());
         self.steps.push(Boundary {
             tick: world.tick,
+            listener_mm: [world.player.x_mm, world.player.z_mm],
             venue: AcousticVenueKind::at_player(world),
             indoors: world.player.is_indoors,
             // The high-level queue only appends until visual dispatch.
@@ -89,6 +92,7 @@ impl FrameCues {
         self.steps.iter().map(move |s| {
             let step = Step {
                 tick: s.tick,
+                listener_mm: s.listener_mm,
                 venue: s.venue,
                 indoors: s.indoors,
                 requests: requests..s.requests,

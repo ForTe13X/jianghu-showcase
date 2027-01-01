@@ -488,6 +488,34 @@ def cargo_linker_helper() -> Path | None:
     return helper if linker.is_file() and helper.is_file() else None
 
 
+def quick_link_arg(env):
+    """Skip the automatic MSVC PDB for short-lived local test binaries.
+
+    LINK.EXE writes it even with strip=debuginfo. RUSTFLAGS would change
+    the dependency fingerprint. Caller flags always take precedence.
+    """
+    if os.name == "nt" and {
+        "LINK", "_LINK_", "JIANGHU_QA_PDB", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS",
+        "CARGO_PROFILE_TEST_DEBUG", "CARGO_BUILD_TARGET", "CARGO_BUILD_RUSTFLAGS",
+        "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER", "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS",
+    }.isdisjoint(env):
+        return "/DEBUG:NONE"
+    return None
+
+
+def preview_link_arg(tool, args, env):
+    if tool != "cargo" or not args or args[0] != "run" or "--" not in args:
+        return None
+    split = args.index("--")
+    cargo, client = args[:split], args[split + 1:]
+    # Offline foley and picture probes share the test-profile client.
+    preview = "--qa-probe-fast" in client or (client and client[0] == "--remix-foley")
+    if ("--profile=test" in cargo and "jianghu_client" in cargo and "--release" not in cargo
+            and preview and "--record" not in client):
+        return quick_link_arg(env)
+    return None
+
+
 def main(timeout: str, memory: str, adapter: str, tool: str, *args: str) -> int:
     sys.path.insert(0, str(TOOLS))
     from bevy_windows_job import run
@@ -508,6 +536,9 @@ def main(timeout: str, memory: str, adapter: str, tool: str, *args: str) -> int:
         else:
             raise ValueError(f"unknown guard option {tool!r}")
         tool, *args = args
+    # Inspect caller intent before configure installs its own SDK and
+    # normalises Cargo's environment.
+    preview_link = preview_link_arg(tool, args, os.environ)
     configure(adapter)
     if wgpu_backend is not None:
         os.environ["WGPU_BACKEND"] = wgpu_backend
@@ -515,6 +546,20 @@ def main(timeout: str, memory: str, adapter: str, tool: str, *args: str) -> int:
         os.environ["WGPU_BACKEND"] = "dx12"
     helper = cargo_linker_helper() if tool == "cargo" else None
     argv = command(tool, list(args))
+
+    def launch(cmd, progress=None):
+        if preview_link:
+            os.environ["_LINK_"] = preview_link
+            print(f"[bevy_guard] preview link {preview_link} (JIANGHU_QA_PDB=1 keeps symbols)",
+                  flush=True)
+        try:
+            return run(
+                cmd, int(timeout), int(memory), linker_helper=helper, progress=progress,
+                logical_cpus=logical_cpus,
+            )
+        finally:
+            if preview_link:
+                os.environ.pop("_LINK_", None)
 
     if tool == "cargo" and ("--record" in args or "--qa-probe-fast" in args):
         from bevy_capture import CaptureProgress, TRACK, record
@@ -527,10 +572,7 @@ def main(timeout: str, memory: str, adapter: str, tool: str, *args: str) -> int:
             bin_name = _detect_cargo_bin(list(args))
             clients = tuple(target / mode / f"{bin_name}.exe" for mode in ("release", "debug"))
             progress = CaptureProgress(trace, clients, rehearsal="--qa-probe-fast" in args)
-            return run(
-                cmd, int(timeout), int(memory), linker_helper=helper, progress=progress,
-                logical_cpus=logical_cpus,
-            )
+            return launch(cmd, progress)
 
         def review_combat(movie, trace):
             script = require_file(TOOLS / "bevy_shot_review.py")
@@ -538,7 +580,7 @@ def main(timeout: str, memory: str, adapter: str, tool: str, *args: str) -> int:
             return run(cmd, int(timeout), int(memory), logical_cpus=logical_cpus)
 
         return record(argv, capture, review_combat=review_combat)
-    return run(argv, int(timeout), int(memory), linker_helper=helper, logical_cpus=logical_cpus)
+    return launch(argv)
 
 
 if __name__ == "__main__":

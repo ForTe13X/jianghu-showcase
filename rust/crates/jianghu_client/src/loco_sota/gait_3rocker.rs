@@ -397,21 +397,9 @@ impl Gait3RockerState {
         //    so `29.1°` Rainbow Bridge slopes are sensed accurately (`real_slope_deg`, zero slope blindness!).
         let root_rot = Quat::from_rotation_y(input.facing_yaw);
         let fwd_dir = (root_rot * Vec3::Z).normalize_or(Vec3::Z);
-        let g_center = ground.sample_ground(input.root_pos.x, input.root_pos.z, input.root_pos.y);
-        let g_fwd = ground.sample_ground(
-            input.root_pos.x + fwd_dir.x * 0.35,
-            input.root_pos.z + fwd_dir.z * 0.35,
-            g_center.height_y,
-        );
-        let g_back = ground.sample_ground(
-            input.root_pos.x - fwd_dir.x * 0.35,
-            input.root_pos.z - fwd_dir.z * 0.35,
-            g_center.height_y,
-        );
+        let (g_center, pitch) = ground.center_and_pitch(input.root_pos, fwd_dir);
         let center_nrm = clamp_surface_normal(g_center.normal);
-        let geom_slope_rad = ((g_fwd.height_y - g_back.height_y) / 0.70)
-            .atan()
-            .clamp(-MAX_SLOPE_NORMAL_RAD, MAX_SLOPE_NORMAL_RAD);
+        let geom_slope_rad = pitch.clamp(-MAX_SLOPE_NORMAL_RAD, MAX_SLOPE_NORMAL_RAD);
         let nrm_slope_deg = center_nrm.angle_between(Vec3::Y).to_degrees();
         let real_slope_deg = nrm_slope_deg.max(geom_slope_rad.abs().to_degrees());
         let alpha_slope = 1.0 - (-10.0 * dt).exp();
@@ -677,13 +665,12 @@ impl Gait3RockerState {
         // 5. Perry-Winter 3D Pelvic Lissajous + W20-1 Spring-Mass Running & Organic Idle!
         let phi = self.gait_phase;
         let speed_amp = (speed / 1.45).clamp(0.35, 1.30) * gb;
-        // W20-1: Crisp `wn = 10.5` arm/speed response (50% snappier than M127's 7.0 with zero
-        // Jog->Sprint crossover jerk spikes!).
+        const ARM_RESPONSE: f32 = 10.5;
         step_implicit_spring(
             &mut self.smoothed_arm_speed,
             &mut self.smoothed_arm_speed_vel,
             speed,
-            10.5,
+            ARM_RESPONSE,
             0.98,
             dt,
         );
@@ -883,8 +870,14 @@ impl Gait3RockerState {
         self.smoothed_martial_carry = self.smoothed_martial_carry.clamp(0.0, 1.0);
         let martial_w = self.smoothed_martial_carry;
 
-        let jog_blend = ((smooth_spd - 2.30) / 1.50).clamp(0.0, 1.0);
-        let sprint_blend = ((smooth_spd - 3.90) / 1.20).clamp(0.0, 1.0);
+        // Each elbow has its own damped response to the speed envelope.
+        // Lead the first stride by up to half the settling interval
+        // during acceleration. Do not predict past the measured speed
+        // or straighten the elbow early under braking.
+        let advance = 1.5 * self.smoothed_arm_speed_vel.max(0.) / ARM_RESPONSE;
+        let drive = smooth_spd + advance.min((speed - smooth_spd).max(0.));
+        let jog_blend = ((drive - 2.30) / 1.50).clamp(0.0, 1.0);
+        let sprint_blend = ((drive - 3.90) / 1.20).clamp(0.0, 1.0);
         let uphill_drive =
             (self.smoothed_slope_pitch_rad.max(0.0) / 28.0_f32.to_radians()).clamp(0.0, 1.0) * gb;
         let walk_w = speed_amp.min(1.0);

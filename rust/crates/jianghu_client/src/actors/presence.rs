@@ -1,8 +1,10 @@
 //! A small performance layer for HM08. No camera input. Read the selected
 //! character's neighbours, bind once, then pose the skeleton after sampling.
+use super::fitted::Model;
 use crate::{FrameSimDelta, SimRes, wave1_render::LakeResident};
 use bevy::prelude::*;
 mod balance;
+pub(crate) mod combo;
 pub(crate) mod expression;
 
 #[derive(Component, Default)]
@@ -11,17 +13,26 @@ pub(crate) struct Presence {
     drivers: Option<[Joint; 4]>,
     carriage: Option<Box<balance::Balance>>,
     swing: Option<balance::Swing>,
+    combo: Option<Box<combo::UpperBody>>,
     fingers: Option<[Joint; 2]>,
     wrists: Option<[Joint; 2]>,
-    palm: Palm,
+    palm: Model,
+    body: Option<BoundBody>,
     idle: bool,
     /// Yields hand/finger posing when `BattleMotionGraph` or active counter `Performer` owns an NPC.
-    yield_hands: bool,
+    pub(super) yield_hands: bool,
     /// Marks a loaded non-27J skeleton (e.g. 72J `CharGenResidentV2`) for O(1) skip.
     non_27j_skeleton: bool,
     wrist_pronate: f32,
     pub(super) grip: [f32; 2],
     pub(super) gaze: Gaze,
+}
+
+/// Keep the named body when several expression surfaces have the same
+/// channel count. On the residents, hand controls precede the face profile.
+struct BoundBody {
+    node: Entity,
+    applied: Option<[f32; 2]>,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -81,27 +92,18 @@ impl Joint {
 pub(crate) const HERO_BODY: &str = "song_hero_xingzhe_27j_BodyMesh";
 pub(crate) const SELLER_BODY: &str = "song_merchant_zhang_27j_BodyMesh";
 
-// Ten expression channels followed by eight signed resident coordinates.
-// An unrelated garment can have the same number of shape keys.
-pub(crate) fn resident_face(count: usize, node: Option<&str>) -> bool {
-    count == 18
-        && matches!(
-            node,
-            Some(
-                "song_constable_zhan_27j_BodyMesh"
-                    | "song_constable_zhan_27j_LashesAndBrowsMesh"
-                    | "song_scholar_su_27j_BodyMesh"
-                    | "song_scholar_su_27j_LashesAndBrowsMesh"
-                    | "song_scholar_su_27j_SongFacialHair"
-            )
-        )
+/// Preserve the ten expression controls and any intervening hand
+/// channels. Only a complete matching profile can be driven by DNA.
+pub(crate) fn resident_profile(count: usize, node: Option<&str>) -> Option<std::ops::Range<usize>> {
+    let (model, part) = Model::part(node?)?;
+    model.profile(part).filter(|range| range.end == count)
 }
 
 pub(crate) fn known_face(count: usize, node: Option<&str>) -> bool {
     matches!(count, 10 | 11)
         || (count == 12 && node == Some(SELLER_BODY))
         || (count == 13 && node == Some(HERO_BODY))
-        || resident_face(count, node)
+        || resident_profile(count, node).is_some()
 }
 
 pub(super) fn apply_face(
@@ -125,7 +127,7 @@ pub(super) fn apply_face(
     // full blink, a changed mood or an interrupted conversation.
     let n = match n {
         13 => 11,
-        18 => 10,
+        18 | 20 => 10,
         _ => n,
     };
     if weights.weights()[..n] != desired[..n] {
@@ -135,6 +137,63 @@ pub(super) fn apply_face(
 }
 
 impl Presence {
+    fn bind_palm(&mut self, palm: Option<(Model, Entity)>) {
+        self.palm = palm.map(|p| p.0).unwrap_or_default();
+        if self.body.as_ref().map(|b| b.node) != palm.map(|p| p.1) {
+            self.body = palm.map(|(_, node)| BoundBody {
+                node,
+                applied: None,
+            });
+        }
+    }
+
+    fn wrap_fingers(&mut self, shapes: &mut Query<&mut MorphWeights>) {
+        self.set_fingers(shapes, None);
+    }
+
+    fn set_fingers(
+        &mut self,
+        shapes: &mut Query<&mut MorphWeights>,
+        weapon: Option<jianghu_core::WeaponClass>,
+    ) {
+        if self.palm.profile("BodyMesh").is_none() {
+            return;
+        }
+        let Some(wrap) = &mut self.body else { return };
+        let Ok(mut shape) = shapes.get_mut(wrap.node) else {
+            return;
+        };
+        if shape.weights().len() != 20 {
+            return;
+        }
+        let current = &shape.weights()[10..12];
+        let target = if let Some(weapon) = weapon {
+            let tips = super::grip::finger_wrap(weapon);
+            wrap.applied = Some(tips);
+            tips
+        } else if self.yield_hands {
+            // Undo our own last idle pose once on a handover. A new
+            // combat pose can already be present in the same frame.
+            let Some(previous) = wrap.applied.take() else {
+                return;
+            };
+            if current != previous {
+                return;
+            }
+            [0.; 2]
+        } else {
+            // The two measured guqin contacts use knuckle flexion alone.
+            // Release the distal joints before the fingers reach the silk.
+            let curl = self.combo.as_deref().map_or(1., |body| body.fingertips());
+            let tips = self.grip.map(|f| curl * f.clamp(0., 1.));
+            wrap.applied = Some(tips);
+            tips
+        };
+        if current != target {
+            shape.weights_mut()[10..12].copy_from_slice(&target);
+        }
+    }
+
     pub(crate) fn eye_nodes(&self) -> Option<[Entity; 2]> {
         let [_, _, l, r] = self.drivers.as_ref()?;
         Some([l.id, r.id])
@@ -147,13 +206,7 @@ impl Presence {
         names: &Query<&Name>,
         shapes: &Query<&mut MorphWeights>,
     ) {
-        // Body, lashes, teeth and tongue can arrive separately. Su's
-        // beard needs its own expression sample, even on a late load.
-        let expected = if matches!(self.palm, Palm::Scholar) {
-            6
-        } else {
-            5
-        };
+        let expected = self.palm.surfaces();
         if self.drivers.is_some()
             && self.fingers.is_some()
             && self.wrists.is_some()
@@ -175,8 +228,8 @@ impl Presence {
             }
             if let Ok(n) = names.get(id) {
                 let label = n.as_str();
-                if let Some(binding) = Palm::of(label) {
-                    palm = Some(binding);
+                if let Some(binding) = Model::body(label) {
+                    palm = Some((binding, id));
                 }
                 if let Some(k) = ["Neck", "Head", "Eye.L", "Eye.R"]
                     .iter()
@@ -192,9 +245,9 @@ impl Presence {
                 }
             }
         }
-        self.palm = palm.unwrap_or_default();
+        self.bind_palm(palm);
         // W16 R2-2 (`P0-3`): Bind `self.fingers` unconditionally whenever `["L_Fingers", "R_Fingers"]`
-        // exist (defaulting `self.palm` to `Palm::Service`), so Six Doors Crimson Brocade and any
+        // exist (defaulting `self.palm` to `Model::Zhang`), so Six Doors Crimson Brocade and any
         // custom HM08 hero outfit mesh ALWAYS receive natural relaxed knuckle curl!
         if let [Some(l), Some(r)] = digits {
             let same = self
@@ -228,7 +281,7 @@ impl Presence {
         }
     }
 
-    /// Binds ONLY the 27J `L_Fingers`/`R_Fingers`, `L_Hand`/`R_Hand`, and `Palm` archetype for
+    /// Binds ONLY the 27J `L_Fingers`/`R_Fingers`, `L_Hand`/`R_Hand`, and model for
     /// Qinghe & outer-region street/town 27J NPCs without touching head/eye `drivers` or FACS
     /// `channels` (already owned by `sync_hm08_facs_and_npc_clips`). Zero per-frame heap allocs
     /// and O(1) early-out once bound or once a 72J `CharGenResidentV2` skeleton is detected.
@@ -250,8 +303,8 @@ impl Presence {
                     saw_72j = true;
                     break;
                 }
-                if let Some(binding) = Palm::of(label) {
-                    palm = Some(binding);
+                if let Some(binding) = Model::body(label) {
+                    palm = Some((binding, id));
                 }
                 if let Some(k) = ["L_Fingers", "R_Fingers"].iter().position(|&s| s == label) {
                     digits[k] = Some(id);
@@ -267,9 +320,7 @@ impl Presence {
             self.wrists = None;
             return;
         }
-        if let Some(binding) = palm {
-            self.palm = binding;
-        }
+        self.bind_palm(palm);
         if let [Some(l), Some(r)] = digits {
             let same = self
                 .fingers
@@ -290,9 +341,17 @@ impl Presence {
         }
     }
 
-    /// Read the displayed body after animation, including the optional
-    /// hand shapes. Reject incomplete or divergent facial surfaces.
-    pub(crate) fn displayed_body<'a>(&self, shapes: &'a Query<&MorphWeights>) -> Option<&'a [f32]> {
+    /// Read the displayed body after animation. Reject missing or
+    /// divergent surfaces even if the requested expression looks plausible.
+    fn matching_body<'a>(
+        &self,
+        shapes: &'a Query<&MorphWeights>,
+        count: usize,
+        select: impl Fn(Entity, usize) -> bool,
+    ) -> Option<&'a [f32]> {
+        if self.channels.len() != count {
+            return None;
+        }
         let mut body = None;
         let mut shared = None;
         for &id in &self.channels {
@@ -302,11 +361,26 @@ impl Presence {
                 return None;
             }
             shared = Some(face);
-            if matches!(weights.len(), 11 | 13) && body.replace(weights).is_some() {
+            if select(id, weights.len()) && body.replace(weights).is_some() {
                 return None;
             }
         }
-        if self.channels.len() == 5 { body } else { None }
+        body
+    }
+
+    pub(crate) fn displayed_body<'a>(&self, shapes: &'a Query<&MorphWeights>) -> Option<&'a [f32]> {
+        self.matching_body(shapes, 5, |_, n| matches!(n, 11 | 13))
+    }
+
+    pub(crate) fn displayed_companion<'a>(
+        &self,
+        shapes: &'a Query<&MorphWeights>,
+    ) -> Option<&'a [f32]> {
+        let body = self.body.as_ref()?.node;
+        let width = self.palm.profile("BodyMesh")?.end;
+        self.matching_body(shapes, self.palm.surfaces(), |id, n| {
+            id == body && n == width
+        })
     }
 
     fn expression(
@@ -416,6 +490,7 @@ pub(crate) fn compute_npc_relaxed_hand_pose(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn lake_faces(
     mut commands: Commands,
+    sku: Option<Res<crate::sku_anim_sfx::SkuAnimStateCache>>,
     sim: Res<SimRes>,
     dt: Res<FrameSimDelta>,
     kids: Query<&Children>,
@@ -480,7 +555,17 @@ pub(crate) fn lake_faces(
         face.idle = true;
         face.grip = grip;
         face.wrist_pronate = wrist_pronate;
-        face.yield_hands = yield_hands;
+        let weapon = hm08_rig
+            .filter(|r| {
+                !has_performer
+                    && !sku
+                        .as_deref()
+                        .is_some_and(|c| c.has_active_cgi_prop_for_agent(r.sim_idx, s.tick))
+            })
+            .and_then(|r| super::opponents::fighter(s, r.sim_idx))
+            .map(|d| d.weapon);
+        face.yield_hands = yield_hands || weapon.is_some();
+        face.set_fingers(&mut shapes, weapon);
     }
 
     if s.active_region != jianghu_world::WorldRegionId::LinanWestLake {
@@ -515,6 +600,7 @@ pub(crate) fn lake_faces(
             face.wrist_pronate = 0.12;
         }
         face.yield_hands = false;
+        face.wrap_fingers(&mut shapes);
         let nod = face.gaze.head.x.abs().min(0.36);
         // Several exports persist a broad grin and open jaw as defaults.
         // A greeting here is a glance, never a spoken line.
@@ -676,46 +762,140 @@ fn eye_rotation(e: Vec2) -> Quat {
     Quat::from_rotation_z(e.x) * Quat::from_rotation_x(-e.y)
 }
 
-// The original walk twists the four fingers together about the long
-// axis. In this rest frame the knuckles need flexion about wrist Z.
-#[derive(Clone, Copy, Default)]
-enum Palm {
-    #[default]
-    Service,
-    Scholar,
-    Constable,
-    Heroine,
-    Warlord,
+// The service pose and its contact markers use Zhang's palm frame.
+pub(crate) fn finger_rotation(left: bool, flex: f32) -> Quat {
+    Model::Zhang.turn(left, flex)
 }
 
-impl Palm {
-    fn of(name: &str) -> Option<Self> {
-        match name {
-            SELLER_BODY | HERO_BODY => Some(Self::Service),
-            "song_scholar_su_27j_BodyMesh" => Some(Self::Scholar),
-            "song_constable_zhan_27j_BodyMesh" => Some(Self::Constable),
-            "song_heroine_linwan_27j_BodyMesh" => Some(Self::Heroine),
-            "song_warlord_hu_27j_BodyMesh" => Some(Self::Warlord),
-            _ => None,
+/// The drawer shares the hero asset. Its hands, blink and eyeline follow
+/// the turntable, independent of attacks and weather in the world.
+pub(crate) fn studio(
+    time: Res<Time>,
+    drawer: Res<crate::character_ui::CharacterDrawerState>,
+    kids: Query<&Children>,
+    names: Query<&Name>,
+    mut tables: Query<(Entity, &mut Presence), With<crate::character_ui::preview::Turntable>>,
+    mut shapes: Query<&mut MorphWeights>,
+) {
+    if !drawer.open {
+        return;
+    }
+    for (root, mut face) in &mut tables {
+        face.bind(root, &kids, &names, &shapes);
+        face.idle = false;
+        face.wrist_pronate = 0.14;
+        face.grip = [0.46, 0.48];
+        let yaw = -drawer.preview_yaw.sin() * drawer.preview_yaw.cos().max(0.);
+        face.gaze
+            .follow(Vec2::new(0.4 * yaw, 0.), time.delta_secs().min(0.05));
+        let mut expression = [0.; 10];
+        expression[0] = blink((time.elapsed_secs_f64() * 60.) as u64, 5);
+        expression[1] = 0.12;
+        face.expression(expression, &mut shapes, &names, false, 0.);
+        if let Some(body) = face.body.as_ref()
+            && let Ok(mut w) = shapes.get_mut(body.node)
+            && w.weights().len() == 13
+            && w.weights()[11..] != [0.52; 2]
+        {
+            w.weights_mut()[11..].fill(0.52);
         }
     }
-
-    fn turn(self, left: bool, flex: f32) -> Quat {
-        let side = if left { -1. } else { 1. };
-        // Rest orientation of the proximal row in each exported palm.
-        let [x, y, z, w] = match self {
-            Self::Service => [-0.123_204, 0.176_767, 0.177_658, 0.960_214],
-            Self::Scholar => [-0.122_615, 0.174_765, 0.175_561, 0.961_042],
-            Self::Constable => [-0.122_226, 0.173_447, 0.174_184, 0.961_580],
-            Self::Heroine => [-0.129_878, 0.145_699, 0.171_739, 0.965_613],
-            Self::Warlord => [-0.122_861, 0.176_044, 0.176_865, 0.960_537],
-        };
-        let rest = Quat::from_xyzw(x, y * side, z * side, w).normalize();
-        Quat::from_rotation_z(side * flex) * rest
-    }
 }
-pub(crate) fn finger_rotation(left: bool, flex: f32) -> Quat {
-    Palm::Service.turn(left, flex)
+
+/// Companions have their own animation players. Bind the sampled skin here,
+/// after locomotion and before the shared gaze and sleeve systems.
+pub(crate) fn companions(
+    sim: Res<SimRes>,
+    dt: Res<FrameSimDelta>,
+    kids: Query<&Children>,
+    names: Query<&Name>,
+    mut actors: Query<(
+        Entity,
+        &crate::companion_render::CompanionActorVis,
+        &Transform,
+        &mut Presence,
+    )>,
+    mut shapes: Query<&mut MorphWeights>,
+) {
+    use crate::companion_render::companion_umbrella_visible;
+    use jianghu_sim::CompanionId;
+
+    let world = &sim.0;
+    for (root, actor, tf, mut face) in &mut actors {
+        let Some(member) = world.companion_squad.members.get(actor.idx) else {
+            continue;
+        };
+        let amount = face.direct_combo(
+            member.id,
+            if member.recruited {
+                member.active_combo_ticks
+            } else {
+                0
+            },
+            root,
+            &kids,
+            &names,
+        );
+        if !member.recruited {
+            // A hidden actor can be recruited again without a new scene.
+            // Release only our own rotations and fingertip corrections.
+            face.idle = true;
+            face.yield_hands = true;
+            face.gaze = Gaze::default();
+            face.wrap_fingers(&mut shapes);
+            continue;
+        }
+        face.bind(root, &kids, &names, &shapes);
+        face.idle = false;
+        face.yield_hands = false;
+        let ready = member.active_combo_ticks != 0;
+        let umbrella = actor.umbrella.is_some() && companion_umbrella_visible(world, actor.idx);
+        face.grip = if umbrella {
+            [0.45, 0.84]
+        } else {
+            let close = match member.id {
+                CompanionId::LinWan => [0.65, 1.0],
+                CompanionId::SuShusheng => [0.23, 0.40],
+                CompanionId::ZhanButou => [0.87; 2],
+            };
+            std::array::from_fn(|k| {
+                let w = if k == 1 && member.id == CompanionId::LinWan {
+                    combo::hand_weight(member.active_combo_ticks)
+                } else {
+                    amount
+                };
+                [0.45, 0.48][k] * (1. - w) + close[k] * w
+            })
+        };
+        face.wrist_pronate = if umbrella { 0. } else { 0.12 };
+        face.wrap_fingers(&mut shapes);
+
+        let hero = &world.player;
+        let attention = if ready {
+            Vec2::ZERO
+        } else {
+            // The simulation turns a stopped companion toward the player.
+            // The eyes can lead a nearby glance but never steer the root.
+            let speed = super::m(member.vx_mm).hypot(super::m(member.vz_mm));
+            let peer = Vec3::new(
+                super::m(hero.x_mm),
+                super::m(hero.elevation_mm),
+                super::m(hero.z_mm),
+            );
+            let focus = (1. - speed / 1.45).clamp(0., 1.);
+            passing_look(tf, peer).map_or(Vec2::ZERO, |(_, v)| focus * v)
+        };
+        face.gaze.follow(attention, dt.seconds);
+        let mut w = [0.; 10];
+        w[0] = blink(world.tick, actor.idx as u64 + 1);
+        match member.id {
+            CompanionId::LinWan => w[1] = (0.10 + 0.18 * face.gaze.head.x.abs()) * (1. - amount),
+            CompanionId::SuShusheng => w[8] = 0.12 * (1. - amount),
+            CompanionId::ZhanButou => w[4] = 0.16 * (1. - amount),
+        }
+        w[4] += 0.34 * amount;
+        face.expression(w, &mut shapes, &names, false, 0.);
+    }
 }
 
 #[allow(clippy::type_complexity)]
@@ -745,6 +925,15 @@ pub(crate) fn pose_gaze(
         if let Some(upper) = carriage {
             upper.pose(&mut joints, swing.as_mut(), grip);
         }
+        if let Some(combo) = &mut face.combo
+            && !combo.pose(&mut joints)
+        {
+            face.combo = None;
+        }
+        let cues = face
+            .combo
+            .as_deref()
+            .map_or([None; 2], combo::UpperBody::cues);
         let pronate = face.wrist_pronate;
         let mut drop_wrists = false;
         if let Some(wrists) = &mut face.wrists {
@@ -766,7 +955,9 @@ pub(crate) fn pose_gaze(
             } else {
                 for (i, joint) in wrists.iter_mut().enumerate() {
                     if let Ok(mut tf) = joints.get_mut(joint.id) {
-                        if pronate > 0.001 {
+                        if let Some(aim) = cues[i] {
+                            aim.apply(joint, &mut tf);
+                        } else if pronate > 0.001 {
                             let sign = if i == 0 { 1.0 } else { -1.0 };
                             let delta = Quat::from_rotation_y(sign * pronate)
                                 * Quat::from_rotation_z(-sign * pronate * 0.45);
@@ -784,46 +975,31 @@ pub(crate) fn pose_gaze(
         if drop_wrists {
             face.wrists = None;
         }
+        let grip = face.grip;
+        let palm = face.palm;
+        let curl = !yield_npc_hands && (!face.idle || grip[0] > 0.01 || grip[1] > 0.01);
+        let mut drop_fingers = false;
+        for (i, joint) in face.fingers.iter_mut().flatten().enumerate() {
+            if yield_hand_to_sota {
+                // The hero locomotion or battle controller owns both joints.
+                joint.previous = None;
+                continue;
+            }
+            let Ok(mut tf) = joints.get_mut(joint.id) else {
+                drop_fingers = true;
+                break;
+            };
+            joint.reset(&mut tf);
+            if curl {
+                let raw = tf.rotation;
+                tf.rotation = palm.turn(i == 0, grip[i]);
+                joint.previous = Some((raw, tf.rotation));
+            }
+        }
+        if drop_fingers {
+            face.fingers = None;
+        }
         if face.idle {
-            let grip = face.grip;
-            let palm = face.palm;
-            let mut drop_fingers = false;
-            if let Some(ids) = &mut face.fingers {
-                if yield_hand_to_sota {
-                    // Let `loco_sota` / `BattleMotionGraph` + `sleeves.rs` `L_Wrap`/`R_Wrap`
-                    // morphs own Hero's fingers cleanly without duplicate overwrites.
-                    for joint in ids.iter_mut() {
-                        joint.previous = None;
-                    }
-                } else if yield_npc_hands {
-                    for joint in ids.iter_mut() {
-                        if let Ok(mut tf) = joints.get_mut(joint.id) {
-                            joint.reset(&mut tf);
-                        } else {
-                            drop_fingers = true;
-                            break;
-                        }
-                    }
-                } else {
-                    let apply_curl = grip[0] > 0.01 || grip[1] > 0.01;
-                    for (i, joint) in ids.iter_mut().enumerate() {
-                        if let Ok(mut tf) = joints.get_mut(joint.id) {
-                            joint.reset(&mut tf);
-                            if apply_curl {
-                                let raw = tf.rotation;
-                                tf.rotation = palm.turn(i == 0, grip[i]);
-                                joint.previous = Some((raw, tf.rotation));
-                            }
-                        } else {
-                            drop_fingers = true;
-                            break;
-                        }
-                    }
-                }
-            }
-            if drop_fingers {
-                face.fingers = None;
-            }
             let eyes = combat
                 .as_ref()
                 .filter(|_| hero)
@@ -837,40 +1013,6 @@ pub(crate) fn pose_gaze(
                 }
             }
             continue;
-        }
-        let grip = face.grip;
-        let palm = face.palm;
-        let mut drop_fingers = false;
-        if let Some(ids) = &mut face.fingers {
-            if yield_hand_to_sota {
-                for joint in ids.iter_mut() {
-                    joint.previous = None;
-                }
-            } else if yield_npc_hands {
-                for joint in ids.iter_mut() {
-                    if let Ok(mut tf) = joints.get_mut(joint.id) {
-                        joint.reset(&mut tf);
-                    } else {
-                        drop_fingers = true;
-                        break;
-                    }
-                }
-            } else {
-                for (i, joint) in ids.iter_mut().enumerate() {
-                    if let Ok(mut tf) = joints.get_mut(joint.id) {
-                        joint.reset(&mut tf);
-                        let raw = tf.rotation;
-                        tf.rotation = palm.turn(i == 0, grip[i]);
-                        joint.previous = Some((raw, tf.rotation));
-                    } else {
-                        drop_fingers = true;
-                        break;
-                    }
-                }
-            }
-        }
-        if drop_fingers {
-            face.fingers = None;
         }
         let Gaze {
             head: mut h,
@@ -921,12 +1063,13 @@ mod tests {
         let cloth = mesh(12);
         let older = mesh(11);
         let hero = mesh(13);
-        let constable = mesh(18);
+        let constable = mesh(20);
+        let captain = mesh(20);
         let profile = [-1., 0.4, 0., 0.13, -0.91, -0.65, 0.22, 1.];
         world
             .get_mut::<MorphWeights>(constable)
             .unwrap()
-            .weights_mut()[10..]
+            .weights_mut()[12..]
             .copy_from_slice(&profile);
         world.get_mut::<MorphWeights>(hero).unwrap().weights_mut()[11..]
             .copy_from_slice(&[0.31, 0.95]);
@@ -954,8 +1097,27 @@ mod tests {
             1.,
             false
         ));
-        assert_eq!(&sample(&world, constable)[10..], &profile);
-        for id in [gu, shop, older, hero, constable] {
+        assert_eq!(&sample(&world, constable)[10..12], &[0.; 2]);
+        assert_eq!(&sample(&world, constable)[12..], &profile);
+        let hu = "song_warlord_hu_27j_BodyMesh";
+        let range = resident_profile(20, Some(hu)).unwrap();
+        assert_eq!(range, 12..20);
+        {
+            let mut m = world.get_mut::<MorphWeights>(captain).unwrap();
+            m.weights_mut()[10..12].copy_from_slice(&[0.4, 0.7]);
+            m.weights_mut()[range].copy_from_slice(&profile);
+        }
+        assert!(!drive(
+            &mut world,
+            captain,
+            Some("song_warlord_hu_27j_FacialStubbleMesh"),
+            0.,
+            false
+        ));
+        assert!(drive(&mut world, captain, Some(hu), 0., false));
+        assert_eq!(&sample(&world, captain)[10..12], &[0.4, 0.7]);
+        assert_eq!(&sample(&world, captain)[12..], &profile);
+        for id in [gu, shop, older, hero, constable, captain] {
             assert_eq!(&sample(&world, id)[..10], &smile);
         }
         assert_eq!(&sample(&world, gu)[10..], &[0., 1.]);
@@ -997,66 +1159,81 @@ mod tests {
     }
 
     #[test]
-    fn linan_profiles_and_relaxed_fingers_match_the_passing_rigs() {
-        use std::io::Read;
-        use std::path::Path;
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/models/m38_chars");
-        for actor in ["scholar_su", "constable_zhan"] {
-            let mut asset =
-                std::fs::File::open(dir.join(format!("song_{actor}_27j_fit.glb"))).unwrap();
-            let mut header = [0u8; 20];
-            asset.read_exact(&mut header).unwrap();
-            assert_eq!(&header[16..], b"JSON");
-            let len = u32::from_le_bytes(header[12..16].try_into().unwrap()) as usize;
-            assert!(len < 1_000_000);
-            let mut data = vec![0u8; len];
-            asset.read_exact(&mut data).unwrap();
-            let doc: serde_json::Value = serde_json::from_slice(&data).unwrap();
+    fn fitted_profiles_palms_and_pelvis_match_all_six_rigs() {
+        use super::super::rig_test::{ROSTER, rig_header};
+        for actor in ROSTER {
+            let doc = rig_header(&format!("song_{actor}_27j_fit.glb"));
             let nodes = doc["nodes"].as_array().unwrap();
             let body = format!("song_{actor}_27j_BodyMesh");
             assert!(nodes.iter().any(|n| n["name"] == body.as_str()));
+            let model = Model::body(&body).unwrap();
             let meshes = doc["meshes"].as_array().unwrap();
-            let mut surfaces = vec!["BodyMesh", "LashesAndBrowsMesh"];
-            if actor == "scholar_su" {
-                surfaces.push("SongFacialHair");
-            }
-            for part in surfaces {
-                let name = format!("song_{actor}_27j_{part}");
-                let node = nodes.iter().find(|n| n["name"] == name).unwrap();
-                let mesh = &meshes[node["mesh"].as_u64().unwrap() as usize];
-                let keys = mesh["extras"]["targetNames"].as_array().unwrap();
-                assert!(resident_face(keys.len(), Some(&name)));
+            let mut channels = 0;
+            let mut profiles = 0;
+            for node in nodes {
+                let Some(mesh_id) = node["mesh"].as_u64() else {
+                    continue;
+                };
+                let name = node["name"].as_str().unwrap();
+                let mesh = &meshes[mesh_id as usize];
+                let Some(keys) = mesh["extras"]["targetNames"].as_array() else {
+                    continue;
+                };
+                channels += usize::from(known_face(keys.len(), Some(name)));
+                let Some(range) = resident_profile(keys.len(), Some(name)) else {
+                    continue;
+                };
+                profiles += 1;
                 assert!(
-                    keys[10..]
+                    keys[range.clone()]
                         .iter()
-                        .map(|v| v.as_str().unwrap())
+                        .map(|k| k.as_str().unwrap())
                         .eq(jianghu_core::resident_dna::FACE_PCA_AXIS_NAMES)
                 );
+                if range.start == 12 {
+                    assert_eq!(name, body);
+                    assert_eq!(keys[10], "L_Wrap");
+                    assert_eq!(keys[11], "R_Wrap");
+                }
                 assert_eq!(
                     mesh["primitives"][0]["targets"].as_array().unwrap().len(),
                     keys.len()
                 );
-                assert!(
-                    mesh["weights"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .all(|n| n.as_f64() == Some(0.))
-                );
+                let weights = mesh["weights"].as_array().unwrap();
+                assert_eq!(weights.len(), keys.len());
+                assert!(weights.iter().all(|n| n.as_f64() == Some(0.)));
             }
-            let palm = Palm::of(&body).unwrap();
+            assert_eq!(channels, model.surfaces(), "{actor}");
+            assert_eq!(
+                profiles,
+                match actor {
+                    "hero_xingzhe" | "merchant_zhang" => 0,
+                    "scholar_su" => 3,
+                    "warlord_hu" => 4,
+                    _ => 2,
+                }
+            );
+            let hips = nodes.iter().find(|n| n["name"] == "Hips").unwrap();
+            let offset =
+                Vec3::from_array(serde_json::from_value(hips["translation"].clone()).unwrap());
+            let orientation =
+                Quat::from_array(serde_json::from_value(hips["rotation"].clone()).unwrap())
+                    .normalize();
+            let bind = model.pelvis();
+            assert!(bind.translation.abs_diff_eq(offset, 0.000_05), "{actor}");
+            assert!(bind.rotation.abs_diff_eq(orientation, 0.000_05), "{actor}");
             for (left, name) in [(true, "L_Fingers"), (false, "R_Fingers")] {
                 let finger = nodes.iter().find(|n| n["name"] == name).unwrap();
                 let rest =
                     Quat::from_array(serde_json::from_value(finger["rotation"].clone()).unwrap())
                         .normalize();
-                assert!(palm.turn(left, 0.).abs_diff_eq(rest, 0.000_002));
-                let movement = palm.turn(left, 0.35) * rest.inverse();
+                assert!(model.turn(left, 0.).abs_diff_eq(rest, 0.000_002));
+                let movement = model.turn(left, 0.35) * rest.inverse();
                 let knuckle = movement * Vec3::Y;
                 assert!((knuckle.x > 0.) == left && knuckle.y > 0.92 && knuckle.z.abs() < 0.000_01);
             }
         }
-        assert!(Palm::of("song_scholar_su_27j_Cuff_L").is_none());
+        assert!(Model::body("song_scholar_su_27j_Cuff_L").is_none());
     }
 
     #[test]
@@ -1118,7 +1295,7 @@ mod tests {
                         previous: None,
                     },
                 ]),
-                palm: Palm::Service,
+                palm: Model::Zhang,
                 idle: true,
                 grip: idle_grip,
                 ..Default::default()
@@ -1128,8 +1305,8 @@ mod tests {
         app.update();
         let l_rot = app.world().get::<Transform>(l_finger).unwrap().rotation;
         let r_rot = app.world().get::<Transform>(r_finger).unwrap().rotation;
-        let l_flat = Palm::Service.turn(true, 0.0);
-        let r_flat = Palm::Service.turn(false, 0.0);
+        let l_flat = Model::Zhang.turn(true, 0.0);
+        let r_flat = Model::Zhang.turn(false, 0.0);
         assert!(
             l_rot.angle_between(l_flat).to_degrees() > 15.0
                 && r_rot.angle_between(r_flat).to_degrees() > 15.0,
@@ -1150,10 +1327,10 @@ mod tests {
         );
 
         // Simulate the Six Doors Crimson Brocade hero mesh whose body mesh name is NOT in
-        // `Palm::of(...)` (`Palm::of == None`), verifying unconditional `self.fingers` +
+        // `Model::body(...)` (`Model::body == None`), verifying unconditional `self.fingers` +
         // `self.wrists` binding and soft relaxed anatomical curl + inward wrist pronation!
         let unknown_body = "six_doors_crimson_brocade_hero_BodyMesh";
-        assert!(Palm::of(unknown_body).is_none());
+        assert!(Model::body(unknown_body).is_none());
 
         let mut app = App::new();
         app.insert_resource(crate::SimRes(sim));
@@ -1203,7 +1380,7 @@ mod tests {
         let presence = app.world().get::<Presence>(rig_root).unwrap();
         assert!(
             presence.fingers.is_some(),
-            "Six Doors Crimson Brocade hero MUST bind self.fingers even when Palm::of is None"
+            "Six Doors Crimson Brocade hero MUST bind self.fingers even when Model::body is None"
         );
         assert!(
             presence.wrists.is_some(),
@@ -1212,8 +1389,8 @@ mod tests {
 
         let l_rot = app.world().get::<Transform>(l_finger).unwrap().rotation;
         let r_rot = app.world().get::<Transform>(r_finger).unwrap().rotation;
-        let l_flat = Palm::Service.turn(true, 0.0);
-        let r_flat = Palm::Service.turn(false, 0.0);
+        let l_flat = Model::Zhang.turn(true, 0.0);
+        let r_flat = Model::Zhang.turn(false, 0.0);
         assert!(
             l_rot.angle_between(l_flat).to_degrees() >= 25.0
                 && r_rot.angle_between(r_flat).to_degrees() >= 25.0,
@@ -1286,7 +1463,7 @@ mod tests {
                         previous: None,
                     },
                 ]),
-                palm: Palm::Service,
+                palm: Model::Zhang,
                 idle: true,
                 wrist_pronate: 0.18,
                 grip: [0.52, 0.52],
@@ -1308,7 +1485,7 @@ mod tests {
                     previous: None,
                 },
             ]),
-            palm: Palm::Scholar,
+            palm: Model::Su,
             idle: false,
             grip: [0.42, 0.44],
             ..Default::default()
@@ -1328,7 +1505,7 @@ mod tests {
             "pose_gaze must NOT overwrite loco_sota Hero L_Fingers"
         );
         let npc_rot = app.world().get::<Transform>(npc_lf).unwrap().rotation;
-        let npc_flat = Palm::Scholar.turn(true, 0.0);
+        let npc_flat = Model::Su.turn(true, 0.0);
         assert!(
             npc_rot.angle_between(npc_flat).to_degrees() >= 20.0,
             "HM08 NPCs must retain relaxed finger curl in pose_gaze"
@@ -1340,39 +1517,6 @@ mod tests {
         let mut sim =
             jianghu_sim::SimWorld::new(42, 32, 4, &jianghu_core::ContentRegistry::default());
         sim.active_region = jianghu_world::WorldRegionId::QingheTown;
-
-        // Verify all 5 27J GLB rest rotations (including Heroine & Warlord) match `Palm::turn(0.0)`
-        let dir =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/models/m38_chars");
-        for (file, body_name) in [
-            ("song_merchant_zhang_27j_fit.glb", SELLER_BODY),
-            (
-                "song_heroine_linwan_27j.glb",
-                "song_heroine_linwan_27j_BodyMesh",
-            ),
-            ("song_warlord_hu_27j.glb", "song_warlord_hu_27j_BodyMesh"),
-        ] {
-            use std::io::Read;
-            let mut f = std::fs::File::open(dir.join(file)).unwrap();
-            let mut hdr = [0u8; 20];
-            f.read_exact(&mut hdr).unwrap();
-            let len = u32::from_le_bytes(hdr[12..16].try_into().unwrap()) as usize;
-            let mut buf = vec![0u8; len];
-            f.read_exact(&mut buf).unwrap();
-            let doc: serde_json::Value = serde_json::from_slice(&buf).unwrap();
-            let nodes = doc["nodes"].as_array().unwrap();
-            let palm = Palm::of(body_name).unwrap();
-            for (left, jname) in [(true, "L_Fingers"), (false, "R_Fingers")] {
-                let node = nodes.iter().find(|n| n["name"] == jname).unwrap();
-                let rest =
-                    Quat::from_array(serde_json::from_value(node["rotation"].clone()).unwrap())
-                        .normalize();
-                assert!(
-                    palm.turn(left, 0.0).abs_diff_eq(rest, 0.000_002),
-                    "{file} {jname} rest mismatch"
-                );
-            }
-        }
 
         // Verify ECS schedule: `lake_faces`, `lake_hero`, and `pose_gaze` initialize with 0 B0001
         // conflicts AND attach relaxed ~0.46 rad curl + inward wrist ease to Qinghe `Hm08NpcRig`
@@ -1424,6 +1568,11 @@ mod tests {
         // 2. Outer-region 27J citizen (`Wave1RegionalCitizenVis`, heroine archetype)
         let (r_lh, r_rh, r_lf, r_rf, r_body) =
             spawn_27j(&mut world, "song_heroine_linwan_27j_BodyMesh");
+        let mut regional_shape = vec![0.125; 20];
+        regional_shape[12..].fill(-0.27);
+        world
+            .entity_mut(r_body)
+            .insert(MorphWeights::new(regional_shape.clone(), None).unwrap());
         let regional_root = world
             .spawn((
                 crate::wave1_render::Wave1RegionalCitizenVis {
@@ -1536,11 +1685,11 @@ mod tests {
         let m_rf_rot = world.get::<Transform>(m_rf).unwrap().rotation;
         assert!(
             m_lf_rot
-                .angle_between(Palm::Service.turn(true, 0.0))
+                .angle_between(Model::Zhang.turn(true, 0.0))
                 .to_degrees()
                 >= 24.0
                 && m_rf_rot
-                    .angle_between(Palm::Service.turn(false, 0.0))
+                    .angle_between(Model::Zhang.turn(false, 0.0))
                     .to_degrees()
                     >= 24.0,
             "Qinghe 27J merchant fingers must curl ~26° (~0.46 rad) naturally"
@@ -1558,7 +1707,7 @@ mod tests {
         let r_lf_rot = world.get::<Transform>(r_lf).unwrap().rotation;
         assert!(
             r_lf_rot
-                .angle_between(Palm::Heroine.turn(true, 0.0))
+                .angle_between(Model::Lin.turn(true, 0.0))
                 .to_degrees()
                 >= 24.0,
             "regional 27J heroine citizen must receive relaxed curl using Heroine rest frame"
@@ -1571,10 +1720,49 @@ mod tests {
                 .is_some()
         );
 
+        regional_shape[10..12].copy_from_slice(&[0.45, 0.48]);
+        assert_eq!(
+            world.get::<MorphWeights>(r_body).unwrap().weights(),
+            regional_shape
+        );
         // Active attacking combatant must retain its BattleMotionGraph hand & finger pose untouched
         assert!(world.get::<Presence>(combat_root).unwrap().yield_hands);
         assert_eq!(world.get::<Transform>(c_lh).unwrap().rotation, battle_hand);
         assert_eq!(world.get::<Transform>(c_lf).unwrap().rotation, battle_fin);
+
+        // Same body moves from ambient to active. Release the applied
+        // tips, then let an incoming action supply its own hand shape.
+        let actor = || super::super::Hm08NpcRig {
+            sim_idx: 1,
+            archetype: 0,
+            mood: 2,
+            active_clip: 0,
+            clip_time: 0.,
+            seed_phase: 0.,
+        };
+        world.entity_mut(regional_root).insert(actor());
+        sched.run(&mut world);
+        regional_shape[10..12].fill(0.);
+        assert_eq!(
+            world.get::<MorphWeights>(r_body).unwrap().weights(),
+            regional_shape
+        );
+        world
+            .entity_mut(regional_root)
+            .remove::<super::super::Hm08NpcRig>();
+        sched.run(&mut world);
+        world.entity_mut(regional_root).insert(actor());
+        regional_shape[10..12].copy_from_slice(&[0.18, 0.9]);
+        world
+            .get_mut::<MorphWeights>(r_body)
+            .unwrap()
+            .weights_mut()
+            .copy_from_slice(&regional_shape);
+        sched.run(&mut world);
+        assert_eq!(
+            world.get::<MorphWeights>(r_body).unwrap().weights(),
+            regional_shape
+        );
 
         // 72J citizen must be flagged `non_27j_skeleton` and leave its 72J bone untouched
         let p72 = world.get::<Presence>(citizen_72j).unwrap();

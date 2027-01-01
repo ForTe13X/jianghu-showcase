@@ -2,7 +2,7 @@
 //! (`> 91.5%`, `0%` Knee Pop), Local-Pitch-First `EulerRot::XYZ` VOR Gaze (`125 ms` Eye-Lead-Head),
 //! Phase-Matched Swing Chaining, Layer-B 15-Body Active Ragdoll & `SotaAnimClothPlugin`.
 //!
-//! Strictly ONE-WAY (`PostUpdate`, zero mutation back into `SimWorld`):
+//! Solve contacts in `Update`. The skeletal pass is strictly one way.
 //! - Ordered `.after(bevy::app::AnimationSystems).before(actors::footing::plant_lake_feet).before(TransformSystems::Propagate)`.
 //! - Integrates the 15-body Dual-Space PD Active Ragdoll via a fixed `1/240 s` sub-accumulator so
 //!   `30 / 60 / 144 Hz` client frame rates match within `< 1.5%` drift (`LWR-07`).
@@ -63,6 +63,13 @@ impl Plugin for SotaAnimClothPlugin {
             .init_resource::<SharedMotionDatabase>()
             .init_resource::<HeroLocoSotaRuntime>()
             .init_resource::<super::battle_motion::BattleMotionRuntime>()
+            .add_systems(
+                Update,
+                advance_hero_gait
+                    .in_set(crate::ClientUpdatePhase::ParallelVisualReaders)
+                    .after(crate::ClientUpdatePhase::ActorTransformSync)
+                    .before(crate::acoustics_3d::sync_locomotion_step_foley),
+            )
             .add_systems(
                 PostUpdate,
                 (
@@ -1344,7 +1351,10 @@ pub fn sync_combat_pose_pd_and_dead_blend(
     if region_jump || !focus {
         dead_ctrl.vor_gaze = VorGazeState::default();
     }
-    if region_jump {
+    // The saddle, irons and rider share one sampled phase. Extrapolating
+    // a previous ground pose here would break their contacts for several
+    // frames. Seed any later combat blend from the current seat instead.
+    if region_jump || (super::courser::holding_reins(sim) && ragdoll_weight <= 0.01) {
         dead_ctrl.dead_blend.reset(&target_rots);
     } else if any_full_override && dt > 0.0 {
         let mut filtered = dead_ctrl.dead_blend.evaluate(&target_rots, dt);
@@ -1926,30 +1936,22 @@ pub(crate) fn resolve_hero_desired_facing_yaw(
     crate::loco_sota::gait_3rocker::wrap_angle(facing_yaw + lead)
 }
 
-/// Wave-15 (`W15-3`) `PostUpdate` Hero 27J `loco_sota` unification system:
-/// - Runs after `AnimationSystems` + `sync_combat_pose_pd_and_dead_blend`, before `plant_lake_feet`
-///   and `TransformSystems::Propagate`.
-/// - Drives the grounded Hero 27J skeleton with 22-clip 8-way Motion Matching, 25-bone C1
-///   Inertializer, Perry-Winter 3-rocker zero-skate stance pinning, `±0.45 m` pelvis slope drop,
-///   `±32°` surface-normal ankle alignment, pelvic Lissajous, thoracic counter-rotation, `+75 ms`
-///   arm pendulums, `125 ms` VOR gaze, and `< 1.2°` head horizon stabilization.
-/// - Emits every authoritative `LocomotionStepEvent` into `LocoStepEventBus` and records every
-///   frame's non-tautological `LocomotionTelemetrySample` into `LocoTelemetryBus`!
+/// Advance the hero once after the root moves, alongside the other walkers.
+/// Sound, ripples and dust need the contact before their Update pass. The
+/// resulting local pose survives Bevy's subsequent animation evaluation.
 #[allow(clippy::too_many_arguments)]
-pub fn sync_hero_loco_sota_post_anim(
+fn advance_hero_gait(
     sim_res: Res<SimRes>,
     dt_step: Res<FrameSimDelta>,
     smoother: Option<Res<super::HeroMotionSmoother>>,
     bvh_cache: Option<Res<ZeroClipSceneCache>>,
     motion_db: Res<SharedMotionDatabase>,
-    sku_anim: Option<Res<crate::sku_anim_sfx::SkuAnimStateCache>>,
     mut loco_rt: ResMut<HeroLocoSotaRuntime>,
     mut step_bus: Option<ResMut<LocoStepEventBus>>,
     mut tel_bus: Option<ResMut<LocoTelemetryBus>>,
     mut sota_tel: Option<ResMut<SotaAnimClothTelemetry>>,
     rig_roots: Query<Entity, With<super::PlayerSkinnedRig>>,
     (kids, names): (Query<&Children>, Query<&Name>),
-    mut tfs: Query<&mut Transform>,
 ) {
     let sim = &sim_res.0;
     let p = &sim.player;
@@ -1976,29 +1978,17 @@ pub fn sync_hero_loco_sota_post_anim(
     );
     let sim_omega = resolve_effective_loco_omega(p, vel_world, raw_sim_omega);
 
-    // Sample real local ground slope even when footing is disabled (mounted/combat/sailing)
-    // so `LocoTelemetryBus::latest_slope_deg` NEVER goes stale or fakes `0.0°` on sloped bridges!
-    let gs_center = sampler.sample_ground(root_pos.x, root_pos.z, root_pos.y);
-    let fwd = Quat::from_rotation_y(facing_yaw) * Vec3::Z;
-    let gs_fwd = sampler.sample_ground(
-        root_pos.x + fwd.x * 0.35,
-        root_pos.z + fwd.z * 0.35,
-        gs_center.height_y,
-    );
-    let gs_back = sampler.sample_ground(
-        root_pos.x - fwd.x * 0.35,
-        root_pos.z - fwd.z * 0.35,
-        gs_center.height_y,
-    );
-    let chord_slope_deg = ((gs_fwd.height_y - gs_back.height_y) / 0.70)
-        .atan()
-        .abs()
-        .to_degrees();
-    let probe_slope_deg = gs_center
-        .normal
-        .angle_between(Vec3::Y)
-        .to_degrees()
-        .max(chord_slope_deg);
+    // The gait solver already takes this probe when it owns the feet.
+    // During a handoff publish only what was actually measured this update.
+    let sense_ground = || {
+        let forward = Quat::from_rotation_y(facing_yaw) * Vec3::Z;
+        let (center, pitch) = sampler.center_and_pitch(root_pos, forward);
+        center
+            .normal
+            .angle_between(Vec3::Y)
+            .max(pitch.abs())
+            .to_degrees()
+    };
 
     let on_west_lake_boat_or_gangway = sim.active_region == WorldRegionId::LinanWestLake
         && (sim.festivals.west_pier.walking() || sim.festivals.west_pier.engaged());
@@ -2012,85 +2002,32 @@ pub fn sync_hero_loco_sota_post_anim(
         loco_rt.last_root_pos = Some(root_pos);
         loco_rt.last_facing_yaw = facing_yaw;
         loco_rt.last_vel_world = vel_world;
-        loco_rt.latest_slope_deg = probe_slope_deg;
+        loco_rt.latest_slope_deg = sense_ground();
         loco_rt.latest_skirt_flare_front_rad *= 0.85;
         loco_rt.latest_skirt_flare_back_rad *= 0.85;
         if let Some(ref mut tb) = tel_bus {
-            tb.latest_slope_deg = probe_slope_deg;
+            tb.record_ground_only(sim.tick, loco_rt.latest_slope_deg);
         }
         return;
     }
 
-    let sku_upper_active = sku_anim
-        .as_deref()
-        .and_then(|cache| cache.active_for_protagonist(sim.tick))
-        .is_some();
-
-    let Ok(rig_root) = rig_roots.single() else {
-        // Still step controller headlessly when no visual rig entity exists (e.g. unit/headless tests!)
-        let dt = dt_step.seconds.clamp(0.0, 0.05);
-        if dt > 0.0 {
-            let raw_intent = map_sim_loco_intent(p.loco_intent, vel_world, facing_yaw);
-            let intent = stabilize_hero_loco_intent(
-                raw_intent,
-                vel_world,
-                facing_yaw,
-                &mut loco_rt.pivot_exit_hold_ticks,
-            );
-            let desired_facing_yaw =
-                resolve_hero_desired_facing_yaw(p, facing_yaw, sim_omega, vel_world, intent);
-            let target_martial = resolve_hero_martial_carry_target(sim, vel_world);
-            loco_rt.smoothed_martial_carry_weight = step_smoothed_martial_carry_weight(
-                loco_rt.smoothed_martial_carry_weight,
-                target_martial,
-                dt,
-            );
-            let input = LocoInput {
-                tick: sim.tick,
-                dt_s: dt,
-                root_pos,
-                vel_world,
-                accel_world: (vel_world - loco_rt.last_vel_world) / dt.max(1.0 / 120.0),
-                facing_yaw,
-                desired_facing_yaw,
-                facing_omega: sim_omega,
-                path_omega: sim_omega,
-                intent,
-                on_stairs: p.on_stairs,
-                look_target_world: None,
-                carry_load: 0.0,
-                martial_carry_weight: loco_rt.smoothed_martial_carry_weight,
-            };
-            let (_, sample) = loco_rt.controller.step(&input, &motion_db.0, &sampler);
-            loco_rt.last_root_pos = Some(root_pos);
-            loco_rt.last_facing_yaw = facing_yaw;
-            loco_rt.last_vel_world = vel_world;
-            loco_rt.latest_slope_deg = sample.real_slope_deg;
-            loco_rt.latest_foot_gap_m = sample.foot_ground_gap_mm * 0.001;
-            if let Some(ref mut bus) = step_bus {
-                bus.push_steps(loco_rt.controller.drain_step_events());
-            }
-            if let Some(ref mut tb) = tel_bus {
-                tb.record_hero_sample(sample);
-            }
-        }
-        return;
-    };
-
-    if !loco_rt.bind_bones_if_needed(rig_root, &kids, &names) {
+    // A headless actor shares the complete solver and event timing.
+    // A half-streamed skeleton must wait before we write any joints.
+    let rig = rig_roots.single().ok();
+    if let Some(root) = rig
+        && !loco_rt.bind_bones_if_needed(root, &kids, &names)
+    {
         loco_rt.active_loco_sota = false;
         if let Some(ref mut tb) = tel_bus {
-            tb.latest_slope_deg = probe_slope_deg;
+            tb.record_ground_only(sim.tick, sense_ground());
         }
         return;
     }
 
     let dt = dt_step.seconds.clamp(0.0, 0.05);
     if dt <= 1e-6 {
-        if loco_rt.active_loco_sota
-            && let Some(hm08) = loco_rt.last_hm08_pose.clone()
-        {
-            loco_rt.apply_hm08_pose(&hm08, sku_upper_active, &mut tfs);
+        if let Some(ref mut tb) = tel_bus {
+            tb.record_ground_only(sim.tick, sense_ground());
         }
         return;
     }
@@ -2179,9 +2116,7 @@ pub fn sync_hero_loco_sota_post_anim(
             - pose.bone_world_pos[LocoBoneId::RThigh.idx()]))
     .z;
     let hm08 = loco_rt.controller.current_hm08_pose();
-    loco_rt.apply_hm08_pose(&hm08, sku_upper_active, &mut tfs);
-
-    loco_rt.active_loco_sota = true;
+    loco_rt.active_loco_sota = rig.is_some();
     loco_rt.last_root_pos = Some(root_pos);
     loco_rt.last_facing_yaw = facing_yaw;
     loco_rt.last_vel_world = vel_world;
@@ -2190,7 +2125,7 @@ pub fn sync_hero_loco_sota_post_anim(
     loco_rt.latest_leg_forward_z = [l_knee_z, r_knee_z];
     loco_rt.latest_slope_deg = sample.real_slope_deg;
     loco_rt.latest_foot_gap_m = sample.foot_ground_gap_mm * 0.001;
-    loco_rt.last_hm08_pose = Some(hm08);
+    loco_rt.last_hm08_pose = rig.map(|_| hm08);
 
     if let Some(ref mut bus) = step_bus {
         bus.push_steps(loco_rt.controller.drain_step_events());
@@ -2211,6 +2146,25 @@ pub fn sync_hero_loco_sota_post_anim(
         tel.joint_pop_spikes_gt45deg = tel
             .joint_pop_spikes_gt45deg
             .max(loco_rt.controller.inertializer.pop_spikes_gt45deg);
+    }
+}
+
+/// Install the same pose after animation on every draw, including held
+/// frames. This pass cannot tick the gait or emit another contact.
+pub fn sync_hero_loco_sota_post_anim(
+    sim: Res<SimRes>,
+    sku_anim: Option<Res<crate::sku_anim_sfx::SkuAnimStateCache>>,
+    loco_rt: Res<HeroLocoSotaRuntime>,
+    mut tfs: Query<&mut Transform>,
+) {
+    if loco_rt.active_loco_sota
+        && let Some(hm08) = &loco_rt.last_hm08_pose
+    {
+        let sku_upper_active = sku_anim
+            .as_deref()
+            .and_then(|cache| cache.active_for_protagonist(sim.0.tick))
+            .is_some();
+        loco_rt.apply_hm08_pose(hm08, sku_upper_active, &mut tfs);
     }
 }
 
@@ -2459,12 +2413,10 @@ mod tests {
             seconds: 1.0 / 60.0,
             move_requested: true,
         })
-        .init_resource::<SharedMotionDatabase>()
-        .init_resource::<HeroLocoSotaRuntime>()
+        .init_resource::<crate::frame_cues::FrameCues>()
         .init_resource::<LocoStepEventBus>()
         .init_resource::<LocoTelemetryBus>()
-        .init_resource::<SotaAnimClothTelemetry>()
-        .add_systems(Update, sync_hero_loco_sota_post_anim);
+        .add_plugins((SotaAnimClothPlugin, crate::acoustics_3d::Acoustics3dPlugin));
 
         // Spawn a canonical 25-bone Hero `PlayerSkinnedRig` hierarchy
         let rig_root = app
@@ -2495,6 +2447,7 @@ mod tests {
         app.insert_resource(SimRes(sim));
 
         let mut max_slope_deg = 0.0_f32;
+        let mut timber = 0;
         for tick in 0..160u64 {
             {
                 let mut sim_res = app.world_mut().resource_mut::<SimRes>();
@@ -2505,7 +2458,30 @@ mod tests {
             }
             app.update();
             let tb = app.world().resource::<LocoTelemetryBus>();
-            max_slope_deg = max_slope_deg.max(tb.latest_slope_deg);
+            let Some(crate::loco_sota::telemetry::HeroTelemetry::Pose(sample)) = tb.latest_hero
+            else {
+                panic!("Missing bridge pose on tick {}", tick + 1);
+            };
+            assert_eq!(sample.tick, tick + 1);
+            max_slope_deg = max_slope_deg.max(sample.real_slope_deg);
+            let audio = app
+                .world()
+                .resource::<crate::acoustics_3d::Acoustics3dState>();
+            let steps = app.world().resource::<LocoStepEventBus>();
+            let fx = app
+                .world()
+                .resource::<crate::acoustics_3d::LocomotionStepVfxFrame>();
+            assert!(
+                steps.pending.is_empty(),
+                "bridge footfall missed the sound and ripple pass on tick {}",
+                tick + 1
+            );
+            assert_eq!(audio.locomotion_steps_ingested_total, steps.total_emitted);
+            assert_eq!(fx.total_forwarded, steps.total_emitted);
+            for event in &fx.events {
+                assert_eq!(event.tick, tick + 1, "old contact played on the next draw");
+                timber += usize::from(event.surface == FootSurface::Timber);
+            }
         }
 
         let rt = app.world().resource::<HeroLocoSotaRuntime>();
@@ -2519,17 +2495,17 @@ mod tests {
             (18.0..=34.5).contains(&max_slope_deg),
             "Rainbow Bridge walk must sense real steep deck slope (~24-34 deg, zero slope blindness!), got {max_slope_deg:.2} deg"
         );
+        assert_eq!(rt.controller.recorder.samples().len(), 160);
+        let Some(crate::loco_sota::telemetry::HeroTelemetry::Pose(sample)) = tb.latest_hero else {
+            panic!("Missing final bridge pose");
+        };
         assert!(
-            tb.latest_hero.is_some() && tb.history.len() >= 150,
-            "LocoTelemetryBus must record live non-tautological hero samples every frame"
+            sample.foot_ground_gap_mm < 5.0,
+            "Hero foot gap {:.3} mm on Rainbow Bridge must stay < 5 mm",
+            sample.foot_ground_gap_mm
         );
         assert!(
-            tb.latest_foot_gap_m < 0.005,
-            "Hero foot gap {:.4} m on Rainbow Bridge must stay < 5 mm",
-            tb.latest_foot_gap_m
-        );
-        assert!(
-            bus.total_emitted >= 6 && bus.pending.iter().any(|e| e.surface == FootSurface::Timber),
+            bus.total_emitted >= 6 && timber > 0,
             "LocoStepEventBus must receive live Timber HeelStrike/ToeOff events (emitted={})",
             bus.total_emitted
         );
@@ -2587,7 +2563,7 @@ mod tests {
         assert!((yaw_sm - (0.42 + FRAC_PI_2)).abs() < 1e-5);
         assert!((omega_sm - 1.35).abs() < 1e-5);
 
-        // Step `sync_hero_loco_sota_post_anim` through a curved left jog (`yaw_vel_u16 < 0`)
+        // Step `advance_hero_gait` through a curved left jog (`yaw_vel_u16 < 0`)
         // and verify inward centripetal banking + leftward VOR gaze (`smoothed_vor_yaw_rad > 0`)!
         let mut app = App::new();
         app.insert_resource(FrameSimDelta {
@@ -2597,7 +2573,7 @@ mod tests {
         .init_resource::<SharedMotionDatabase>()
         .init_resource::<HeroLocoSotaRuntime>()
         .init_resource::<LocoTelemetryBus>()
-        .add_systems(Update, sync_hero_loco_sota_post_anim);
+        .add_systems(Update, advance_hero_gait);
 
         sim.player.x_mm = 0;
         sim.player.z_mm = 0;
@@ -2684,7 +2660,7 @@ mod tests {
         );
         sim.player.mounted_horse_idx = None;
 
-        // Verify sync_hero_loco_sota_post_anim steps & publishes telemetry during guard strafe.
+        // Verify advance_hero_gait steps & publishes telemetry during guard strafe.
         let mut app = App::new();
         app.insert_resource(FrameSimDelta {
             seconds: 1.0 / 60.0,
@@ -2693,7 +2669,7 @@ mod tests {
         .init_resource::<SharedMotionDatabase>()
         .init_resource::<HeroLocoSotaRuntime>()
         .init_resource::<LocoTelemetryBus>()
-        .add_systems(Update, sync_hero_loco_sota_post_anim);
+        .add_systems(Update, advance_hero_gait);
 
         sim.player.x_mm = 0;
         sim.player.z_mm = 0;
@@ -2714,14 +2690,32 @@ mod tests {
             app.update();
         }
         let tel = app.world().resource::<LocoTelemetryBus>();
-        assert!(
-            tel.latest_hero.is_some(),
-            "grounded guard strafe must publish live hero LocoTelemetrySample"
-        );
-        assert!(
-            !tel.history.is_empty(),
-            "grounded guard strafe must record telemetry history"
-        );
+        use crate::loco_sota::telemetry::HeroTelemetry;
+        let Some(HeroTelemetry::Pose(last)) = tel.latest_hero else {
+            panic!("Grounded guard strafe must publish a live hero sample");
+        };
+        let rt = app.world().resource::<HeroLocoSotaRuntime>();
+        assert_eq!(rt.controller.recorder.latest().unwrap().tick, last.tick);
+        let poses = rt.controller.recorder.samples().len();
+        let handoff = {
+            let mut sim_res = app.world_mut().resource_mut::<SimRes>();
+            let s = &mut sim_res.0;
+            s.tick += 1;
+            s.player.dash_ticks = 2;
+            s.player.x_mm = -4_400;
+            s.player.z_mm = 12_000;
+            s.player.elevation_mm = s.scene.ground_height_mm(-4_400, 12_000);
+            s.tick
+        };
+        app.update();
+        let tel = app.world().resource::<LocoTelemetryBus>();
+        let Some(HeroTelemetry::GroundOnly { tick, slope_deg }) = tel.latest_hero else {
+            panic!("Full-body dash must release the old walk pose");
+        };
+        assert_eq!(tick, handoff);
+        assert!((22.0..=34.0).contains(&slope_deg), "{slope_deg}");
+        let rt = app.world().resource::<HeroLocoSotaRuntime>();
+        assert_eq!(rt.controller.recorder.samples().len(), poses);
     }
 
     #[test]
