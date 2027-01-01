@@ -3,6 +3,12 @@
 //! canal and lotus pond shaders, octagonal gazebos, 3-storey watchtower, crop terraces, undulating
 //! terrain knolls, 5-species mixed forest, 360+ groundcover tufts, soaring egrets, and fireflies.
 
+mod floors;
+pub(crate) mod hongqiao;
+mod mist;
+mod prop_pose;
+mod walls;
+
 use crate::{
     botaniq_flora::{
         BotaniqWindTree, PendingWindFoliage, WindFoliageSlot,
@@ -63,10 +69,40 @@ pub const EMEI_CLOUD_PUFF_Y_LIFT_M: f32 = 4.0;
 /// Vertical squash factor flattening spherical cloud puffs into layered Song mountain mist strata (`V6c`).
 pub const EMEI_CLOUD_PUFF_Y_FLATTEN: f32 = 0.45;
 
-/// Wave-13 (`M121`, `tour_15.png`): Lifted subtle cavern slate `ClearColor` RGB eliminating
-/// pitch-black `SHADOW_CRUSH` void around subterranean M106 cutaway chambers while preserving
-/// cool-stone underground chiaroscuro depth.
-pub const SUBTERRANEAN_CRYPT_CLEAR_RGB: [f32; 3] = [0.11, 0.14, 0.18];
+/// Wave-14 (`M122`, `tour_15/16`): Deepened cool cavern slate `ClearColor` RGB restoring
+/// dramatic torchlit chiaroscuro (`mean_luma ~60`) while keeping `SHADOW_CRUSH < 2%`.
+pub const SUBTERRANEAN_CRYPT_CLEAR_RGB: [f32; 3] = [0.08, 0.10, 0.13];
+/// Wave-14 (`M122`, `tour_15/16`): Calibrated subterranean ambient fill brightness (cd/m^2).
+pub const SUBTERRANEAN_CRYPT_AMBIENT_BRIGHTNESS: f32 = 520.0;
+/// Wave-14 (`M122`, `tour_15/16`): Restrained subterranean directional rim illuminance (lux).
+pub const SUBTERRANEAN_CRYPT_SUN_ILLUMINANCE: f32 = 7_200.0;
+/// Wave-14 (`M122`, `tour_15/16`): Restrained subterranean IBL intensity for chiaroscuro depth.
+pub const SUBTERRANEAN_CRYPT_IBL_INTENSITY: f32 = 0.88;
+/// Wave-19 Pass #2 (`W19-P2A`, `#1162 P0-1`): Pure-Lambertian-diffuse outdoor daylight
+/// `GlobalAmbientLight` brightness (`1_160.0`, lifted from R1 `620.0`, still below M126 `1_400.0`).
+/// Because Bevy `GlobalAmbientLight` is 100% diffuse with zero specular contribution, this restores
+/// luminous Song shadow/interior legibility and cool sky balance without returning rubber glare.
+pub const DAYLIGHT_GLOBAL_AMBIENT_BRIGHTNESS: f32 = 1_160.0;
+/// Wave-19 Pass #2 (`W19-P2A`, `#1162 P0-1`): Calibrated outdoor daylight
+/// `AtmosphereEnvironmentMapLight` IBL intensity (`1.58`, balanced between R1 `1.15` and M126
+/// `2.34`) providing rich atmospheric fill while staying ~44% below M126 sky specular washout.
+pub const DAYLIGHT_SKY_IBL_INTENSITY: f32 = 1.58;
+/// Wave-19 Pass #2 (`W19-P2A`, `#1162 P0-1`): Pure-Lambertian diffuse indoor ArchViz bounce lift
+/// for ordinary non-tavern Song rooms (`LivingDay` residences, `HorizonOdyssey` tower rooms) where
+/// direct sunlight is occluded by roofs/walls and lower IBL would otherwise crush shadow corners.
+pub const INDOOR_ARCHVIZ_AMBIENT_LIFT: f32 = 220.0;
+/// Wave-19 Pass #2 (`W19-P2A`, `#1162 P0-2`): Calm matte fired-clay roof albedo tint scale
+/// (trimmed from `1.24..1.32 -> 1.04`) so sunlit Song barrel-tile roofs never blow out in morning sun.
+pub const CLAY_ROOF_TINT_MULTIPLIER: f32 = 1.04;
+/// Wave-19 Pass #2 (`W19-P2A`, `#1162 P0-2`): Matte fired-clay roof dielectric reflectance (`0.12`,
+/// Bevy `f90 ~ 0.11`) eliminating grazing sky/sun mirror glare on curved `living_05` tiles.
+pub const CLAY_ROOF_REFLECTANCE: f32 = 0.12;
+/// Wave-14 (`M122`, `sota_vfx_16`): Flush `-X` plane (m) of Song timber wainscoting/mullions
+/// dressing the solid east partition wall (`x = 0.38..0.62, z = -12.2..-8.2`) in `清河酒楼 1F`.
+pub(crate) const TAVERN_1F_EAST_PARTITION_DRESSING_X_M: f32 = 0.35;
+/// Wave-14 (`M122`, `sota_vfx_16`): Center `(x, z)` (m) of the woven Northern Song brocade grand-aisle
+/// runner inside `清河酒楼 1F 大堂` (clear of crane rug at `(-5.6, -6.1)` & east tables at `x = -2.2`).
+pub(crate) const TAVERN_1F_AISLE_RUNNER_XZ: (f32, f32) = (-3.55, -4.20);
 
 /// Wave-13 (`M121`, `tour_07.png` D2): Minimum horizontal clearance (m) between any rendered
 /// `SettlementScene::trees` trunk and an exterior market `StallDef` or ground-level craft/market
@@ -669,6 +705,7 @@ impl CutawayGroup {
 #[derive(Component)]
 pub struct PropIntactRoot {
     pub prop_idx: usize,
+    rest_rotation: Quat,
 }
 
 #[derive(Component)]
@@ -975,6 +1012,14 @@ fn m(mm: i32) -> f32 {
     mm as f32 * 0.001
 }
 
+fn roof_elevation(base: f32, wall: f32, floors: u8) -> f32 {
+    match floors {
+        3.. => base + wall * 2.0 + 3.02,
+        2 => base + wall + 3.12,
+        _ => base + wall + 0.10,
+    }
+}
+
 #[inline]
 fn yaw_to_quat(yaw_u16: u16) -> Quat {
     Quat::from_rotation_y(-(f32::from(yaw_u16) / 65_536.0) * TAU)
@@ -1190,6 +1235,7 @@ pub fn spawn_settlement(
         base: StandardMaterial {
             base_color: Color::srgba(0.11, 0.38, 0.34, 0.90),
             perceptual_roughness: 0.07,
+            reflectance: 0.82,
             alpha_mode: AlphaMode::Blend,
             ..default()
         },
@@ -1241,6 +1287,7 @@ pub fn spawn_settlement(
     // M62/Wave-11 (`V5`): Ground/water-hugging Localized Volumetric Mist `FogVolume` AABBs
     // (`sy <= 6.5 m`, `fy <= 2.2 m`, outer voxel shell strictly 0 with `smooth^3` falloff inside
     // `r <= 0.76`, perspective density reduced 41%) — zero translucent glass curtains against sky!
+    let rooms = mist::enclosures(scene);
     let mut fog_volume_entities = Vec::with_capacity(8);
     for (fx, fy, fz, sx, sy, sz, col, density) in localized_fog_volume_specs() {
         let fog_ent = commands
@@ -1259,15 +1306,18 @@ pub fn spawn_settlement(
                 Transform::from_xyz(fx, fy, fz).with_scale(Vec3::new(sx, sy, sz)),
             ))
             .id();
-        fog_volume_entities.push(fog_ent);
+        fog_volume_entities.push((fog_ent, Vec3::new(fx, fy, fz), Vec3::new(sx, sy, sz)));
     }
     commands.queue(move |world: &mut World| {
-        let density_tex = world
-            .resource_mut::<Assets<Image>>()
-            .add(build_radial_fog_density_texture());
-        for ent in fog_volume_entities {
-            if let Some(mut fv) = world.get_mut::<FogVolume>(ent) {
-                fv.density_texture = Some(density_tex.clone());
+        let radial = build_radial_fog_density_texture();
+        let shared = world.resource_mut::<Assets<Image>>().add(radial.clone());
+        for (ent, center, size) in fog_volume_entities {
+            let texture = match mist::outside(&radial, center, size, &rooms) {
+                Some(img) => world.resource_mut::<Assets<Image>>().add(img),
+                None => shared.clone(),
+            };
+            if let Some(mut volume) = world.get_mut::<FogVolume>(ent) {
+                volume.density_texture = Some(texture);
             }
         }
     });
@@ -1277,158 +1327,155 @@ pub fn spawn_settlement(
     // (`cinema_flagstone`, `cinema_courtyard`, `cinema_harbor_timber`) with zero border seam & crisp interior grain!
     let mat_flagstone =
         tex.cinema_flagstone
-            .to_material(materials, Color::srgb(0.84, 0.84, 0.80), 0.78, 0.0);
+            .to_material(materials, Color::srgb(0.84, 0.84, 0.80), 1.0, 0.0);
     let mat_courtyard =
         tex.cinema_courtyard
-            .to_material(materials, Color::srgb(0.82, 0.80, 0.74), 0.78, 0.0);
+            .to_material(materials, Color::srgb(0.82, 0.80, 0.74), 1.0, 0.0);
     let mat_setts = tex
         .clay_setts
-        .to_material(materials, Color::srgb(0.62, 0.57, 0.50), 0.82, 0.0);
-    let mat_pine = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.64, 0.54, 0.42),
-        base_color_texture: Some(tex.reading_oak.diffuse.clone()),
-        normal_map_texture: Some(tex.reading_oak.normal.clone()),
-        occlusion_texture: Some(tex.reading_oak.arm.clone()),
-        metallic_roughness_texture: Some(tex.reading_oak.arm.clone()),
-        perceptual_roughness: 0.44,
-        reflectance: 0.48,
-        ..default()
-    });
+        .to_material(materials, Color::srgb(0.62, 0.57, 0.50), 1.0, 0.0);
+    // Use the fine-grained board set already loaded with the settlement.
+    // The warm tint compensates for its neutral diffuse texture.
+    let mat_pine = tex
+        .wood_floor
+        .to_material(materials, Color::srgb(0.68, 0.49, 0.30), 0.90, 0.0);
     let mat_oak =
         tex.inlaid_parquet
-            .to_material(materials, Color::srgb(0.68, 0.60, 0.50), 0.48, 0.0);
+            .to_material(materials, Color::srgb(0.68, 0.60, 0.50), 0.88, 0.0);
     let mat_celadon =
         tex.celadon_glaze
-            .to_material(materials, Color::srgb(0.84, 0.88, 0.85), 0.30, 0.04);
+            .to_material(materials, Color::srgb(0.84, 0.88, 0.85), 0.52, 0.0);
     let mat_slate = tex
         .slate_yard
-        .to_material(materials, Color::srgb(0.50, 0.53, 0.58), 0.76, 0.0);
+        .to_material(materials, Color::srgb(0.50, 0.53, 0.58), 1.0, 0.0);
     let mat_brick = tex
         .red_brick
-        .to_material(materials, Color::srgb(0.58, 0.44, 0.38), 0.84, 0.0);
+        .to_material(materials, Color::srgb(0.58, 0.44, 0.38), 1.0, 0.0);
     let mat_bridge_stone =
         tex.cinema_flagstone
-            .to_material(materials, Color::srgb(0.76, 0.74, 0.70), 0.76, 0.0);
+            .to_material(materials, Color::srgb(0.76, 0.74, 0.70), 1.0, 0.0);
     let mat_bridge_timber =
         tex.cinema_harbor_timber
-            .to_material(materials, Color::srgb(0.82, 0.74, 0.64), 0.78, 0.0);
+            .to_material(materials, Color::srgb(0.82, 0.74, 0.64), 0.94, 0.0);
     let mat_gravel =
         tex.garden_mulch
-            .to_material(materials, Color::srgb(0.68, 0.63, 0.56), 0.92, 0.0);
+            .to_material(materials, Color::srgb(0.68, 0.63, 0.56), 1.0, 0.0);
     let mat_apron =
         tex.alluvial_silt
-            .to_material(materials, Color::srgb(0.56, 0.53, 0.48), 0.82, 0.0);
+            .to_material(materials, Color::srgb(0.56, 0.53, 0.48), 1.0, 0.0);
     let mat_lawn = tex
         .lawn
-        .to_material(materials, Color::srgb(0.56, 0.65, 0.48), 0.92, 0.0);
+        .to_material(materials, Color::srgb(0.56, 0.65, 0.48), 1.0, 0.0);
     let mat_woodland =
         tex.forest_floor
-            .to_material(materials, Color::srgb(0.62, 0.59, 0.51), 0.95, 0.0);
+            .to_material(materials, Color::srgb(0.62, 0.59, 0.51), 1.0, 0.0);
     let mat_dirt = tex
         .dirt
-        .to_material(materials, Color::srgb(0.66, 0.58, 0.48), 0.95, 0.0);
+        .to_material(materials, Color::srgb(0.66, 0.58, 0.48), 1.0, 0.0);
     let mat_farm = tex
         .field_loam
-        .to_material(materials, Color::srgb(0.58, 0.48, 0.38), 0.94, 0.0);
+        .to_material(materials, Color::srgb(0.58, 0.48, 0.38), 1.0, 0.0);
     let mat_fortress_ashlar =
         tex.slate_yard
-            .to_material(materials, Color::srgb(0.64, 0.63, 0.60), 0.82, 0.0);
+            .to_material(materials, Color::srgb(0.64, 0.63, 0.60), 1.0, 0.0);
     let mat_quarry_hall =
         tex.quarry_tile
-            .to_material(materials, Color::srgb(0.66, 0.59, 0.50), 0.72, 0.0);
+            .to_material(materials, Color::srgb(0.66, 0.59, 0.50), 0.92, 0.0);
     let mat_imperial_parquet =
         tex.weathered_plank
-            .to_material(materials, Color::srgb(0.58, 0.44, 0.30), 0.46, 0.02);
+            .to_material(materials, Color::srgb(0.58, 0.44, 0.30), 0.88, 0.0);
     let mat_jade_marble =
         tex.cinema_courtyard
-            .to_material(materials, Color::srgb(0.88, 0.87, 0.82), 0.74, 0.04);
+            .to_material(materials, Color::srgb(0.88, 0.87, 0.82), 0.86, 0.0);
     let mat_mossy_plaza =
         tex.cinema_flagstone
-            .to_material(materials, Color::srgb(0.92, 0.92, 0.88), 0.76, 0.0);
+            .to_material(materials, Color::srgb(0.92, 0.92, 0.88), 1.0, 0.0);
 
     // M62/M63 Report-48 Bimodal Patchy Rain-Puddle Outdoor Pavements backed by M63 1K Scharr PBR triples
+    // Wave-19 (`W19-3`, `#1120` Tile A/8): ARM drives dry matte roughness (`1.0`, `metallic: 0.0`,
+    // `reflectance: 0.22..0.28`) so dry clay brick alleys & flagstones never glare like wet epoxy!
     let wet_flagstone = tex.cinema_flagstone.to_wet_pavement_material(
         wet_materials,
         Color::srgb(0.84, 0.84, 0.80),
-        0.78,
+        1.0,
         0.0,
         1.0,
     );
     let wet_courtyard = tex.cinema_courtyard.to_wet_pavement_material(
         wet_materials,
         Color::srgb(0.82, 0.80, 0.74),
-        0.78,
+        1.0,
         0.0,
         1.05,
     );
     let wet_setts = tex.clay_setts.to_wet_pavement_material(
         wet_materials,
         Color::srgb(0.62, 0.57, 0.50),
-        0.82,
+        1.0,
         0.0,
         1.15,
     );
     let wet_slate = tex.slate_yard.to_wet_pavement_material(
         wet_materials,
         Color::srgb(0.50, 0.53, 0.58),
-        0.76,
+        1.0,
         0.0,
         1.0,
     );
     let wet_bridge_stone = tex.cinema_flagstone.to_wet_pavement_material(
         wet_materials,
         Color::srgb(0.76, 0.74, 0.70),
-        0.76,
+        1.0,
         0.0,
         1.20,
     );
     let wet_bridge_timber = tex.cinema_harbor_timber.to_wet_pavement_material(
         wet_materials,
         Color::srgb(0.82, 0.74, 0.64),
-        0.78,
+        1.0,
         0.0,
         1.30,
     );
     let wet_apron = tex.alluvial_silt.to_wet_pavement_material(
         wet_materials,
         Color::srgb(0.56, 0.53, 0.48),
-        0.82,
+        1.0,
         0.0,
         0.95,
     );
     let wet_fortress_ashlar = tex.slate_yard.to_wet_pavement_material(
         wet_materials,
         Color::srgb(0.64, 0.63, 0.60),
-        0.82,
+        1.0,
         0.0,
         0.95,
     );
     let wet_jade_marble = tex.cinema_courtyard.to_wet_pavement_material(
         wet_materials,
         Color::srgb(0.88, 0.87, 0.82),
-        0.74,
-        0.04,
+        1.0,
+        0.0,
         1.10,
     );
     let wet_mossy_plaza = tex.cinema_flagstone.to_wet_pavement_material(
         wet_materials,
         Color::srgb(0.92, 0.92, 0.88),
-        0.76,
+        1.0,
         0.0,
         1.0,
     );
     let wet_cliff_top_stone = tex.cinema_courtyard.to_wet_pavement_material(
         wet_materials,
         Color::srgb(0.84, 0.82, 0.78),
-        0.78,
+        1.0,
         0.0,
         1.0,
     );
     let wet_cliff_celadon = tex.celadon_glaze.to_wet_pavement_material(
         wet_materials,
         Color::srgb(0.76, 0.82, 0.80),
-        0.42,
-        0.04,
+        0.64,
+        0.0,
         1.15,
     );
     commands.insert_resource(WetPavementHandles(vec![
@@ -1452,67 +1499,56 @@ pub fn spawn_settlement(
         let cx = m(f.min_x + f.max_x) * 0.5;
         let cz = m(f.min_z + f.max_z) * 0.5;
         let y = m(f.y_mm);
+        let surface = floors::surface(meshes, f);
         let outdoor_wet = if f.building_id.is_none() {
             match f.style {
-                FloorStyle::FlagstoneStreet => Some((wet_flagstone.clone(), 2.15)),
-                FloorStyle::CourtyardStone => Some((wet_courtyard.clone(), 1.95)),
-                FloorStyle::ClaySettsLane => Some((wet_setts.clone(), 1.75)),
-                FloorStyle::ConstableSlate => Some((wet_slate.clone(), 1.85)),
-                FloorStyle::BridgeStone => Some((wet_bridge_stone.clone(), 1.80)),
-                FloorStyle::BridgeTimber => Some((wet_bridge_timber.clone(), 1.80)),
-                FloorStyle::RiverApron => Some((wet_apron.clone(), 1.90)),
-                FloorStyle::FortressAshlar => Some((wet_fortress_ashlar.clone(), 1.75)),
-                FloorStyle::JadeMarbleDais => Some((wet_jade_marble.clone(), 1.65)),
-                FloorStyle::MossyPlazaFlagstone => Some((wet_mossy_plaza.clone(), 2.10)),
+                FloorStyle::FlagstoneStreet => Some(wet_flagstone.clone()),
+                FloorStyle::CourtyardStone => Some(wet_courtyard.clone()),
+                FloorStyle::ClaySettsLane => Some(wet_setts.clone()),
+                FloorStyle::ConstableSlate => Some(wet_slate.clone()),
+                FloorStyle::BridgeStone => Some(wet_bridge_stone.clone()),
+                FloorStyle::BridgeTimber => Some(wet_bridge_timber.clone()),
+                FloorStyle::RiverApron => Some(wet_apron.clone()),
+                FloorStyle::FortressAshlar => Some(wet_fortress_ashlar.clone()),
+                FloorStyle::JadeMarbleDais => Some(wet_jade_marble.clone()),
+                FloorStyle::MossyPlazaFlagstone => Some(wet_mossy_plaza.clone()),
                 _ => None,
             }
         } else {
             None
         };
-        let mut fl_cmd = if let Some((wmat, tile_m)) = outdoor_wet {
+        let mut fl_cmd = if let Some(wmat) = outdoor_wet {
             commands.spawn((
-                Mesh3d(tiled_plane(
-                    meshes,
-                    w,
-                    d,
-                    (w / tile_m).max(1.0),
-                    (d / tile_m).max(1.0),
-                )),
+                Mesh3d(surface),
                 MeshMaterial3d(wmat),
                 Transform::from_xyz(cx, y, cz),
             ))
         } else {
-            let (mat, tile_m) = match f.style {
-                FloorStyle::FlagstoneStreet => (mat_flagstone.clone(), 2.15),
-                FloorStyle::CourtyardStone => (mat_courtyard.clone(), 1.95),
-                FloorStyle::ClaySettsLane => (mat_setts.clone(), 1.75),
-                FloorStyle::WarmPinePlank => (mat_pine.clone(), 1.85),
-                FloorStyle::OakParlorPlank => (mat_oak.clone(), 1.70),
-                FloorStyle::CeladonParlorTile => (mat_celadon.clone(), 1.75),
-                FloorStyle::ConstableSlate => (mat_slate.clone(), 1.85),
-                FloorStyle::ForgeBrick => (mat_brick.clone(), 1.80),
-                FloorStyle::BridgeStone => (mat_bridge_stone.clone(), 1.80),
-                FloorStyle::BridgeTimber => (mat_bridge_timber.clone(), 1.80),
-                FloorStyle::GravelGarden => (mat_gravel.clone(), 2.0),
-                FloorStyle::RiverApron => (mat_apron.clone(), 1.90),
-                FloorStyle::ManicuredLawn => (mat_lawn.clone(), 4.2),
-                FloorStyle::WoodlandFloor => (mat_woodland.clone(), 3.6),
-                FloorStyle::DirtTrail => (mat_dirt.clone(), 3.0),
-                FloorStyle::FarmlandSoil => (mat_farm.clone(), 2.8),
-                FloorStyle::FortressAshlar => (mat_fortress_ashlar.clone(), 1.75),
-                FloorStyle::QuarryHallStone => (mat_quarry_hall.clone(), 1.55),
-                FloorStyle::ImperialParquet => (mat_imperial_parquet.clone(), 1.35),
-                FloorStyle::JadeMarbleDais => (mat_jade_marble.clone(), 1.65),
-                FloorStyle::MossyPlazaFlagstone => (mat_mossy_plaza.clone(), 2.10),
+            let mat = match f.style {
+                FloorStyle::FlagstoneStreet => mat_flagstone.clone(),
+                FloorStyle::CourtyardStone => mat_courtyard.clone(),
+                FloorStyle::ClaySettsLane => mat_setts.clone(),
+                FloorStyle::WarmPinePlank => mat_pine.clone(),
+                FloorStyle::OakParlorPlank => mat_oak.clone(),
+                FloorStyle::CeladonParlorTile => mat_celadon.clone(),
+                FloorStyle::ConstableSlate => mat_slate.clone(),
+                FloorStyle::ForgeBrick => mat_brick.clone(),
+                FloorStyle::BridgeStone => mat_bridge_stone.clone(),
+                FloorStyle::BridgeTimber => mat_bridge_timber.clone(),
+                FloorStyle::GravelGarden => mat_gravel.clone(),
+                FloorStyle::RiverApron => mat_apron.clone(),
+                FloorStyle::ManicuredLawn => mat_lawn.clone(),
+                FloorStyle::WoodlandFloor => mat_woodland.clone(),
+                FloorStyle::DirtTrail => mat_dirt.clone(),
+                FloorStyle::FarmlandSoil => mat_farm.clone(),
+                FloorStyle::FortressAshlar => mat_fortress_ashlar.clone(),
+                FloorStyle::QuarryHallStone => mat_quarry_hall.clone(),
+                FloorStyle::ImperialParquet => mat_imperial_parquet.clone(),
+                FloorStyle::JadeMarbleDais => mat_jade_marble.clone(),
+                FloorStyle::MossyPlazaFlagstone => mat_mossy_plaza.clone(),
             };
             commands.spawn((
-                Mesh3d(tiled_plane(
-                    meshes,
-                    w,
-                    d,
-                    (w / tile_m).max(1.0),
-                    (d / tile_m).max(1.0),
-                )),
+                Mesh3d(surface),
                 MeshMaterial3d(mat),
                 Transform::from_xyz(cx, y, cz),
             ))
@@ -1579,7 +1615,8 @@ pub fn spawn_settlement(
         base: StandardMaterial {
             base_color: Color::WHITE,
             base_color_texture: Some(tex.lattice_window.clone()),
-            perceptual_roughness: 0.32,
+            perceptual_roughness: 0.42,
+            reflectance: 0.32,
             ..default()
         },
         extension: SongLatticeWindowExt {
@@ -1594,32 +1631,33 @@ pub fn spawn_settlement(
     });
     let dark_timber_mat =
         tex.weathered_plank
-            .to_material(materials, Color::srgb(0.36, 0.24, 0.17), 0.74, 0.0);
+            .to_material(materials, Color::srgb(0.36, 0.24, 0.17), 0.92, 0.0);
     let door_timber_mat =
         tex.weathered_plank
-            .to_material(materials, Color::srgb(0.52, 0.22, 0.17), 0.62, 0.0);
+            .to_material(materials, Color::srgb(0.52, 0.22, 0.17), 0.88, 0.0);
     let ridge_gold_mat =
         tex.brass
             .to_material(materials, Color::srgb(0.76, 0.61, 0.30), 0.36, 0.72);
     let crimson_col_mat =
         tex.weathered_plank
-            .to_material(materials, Color::srgb(0.54, 0.16, 0.12), 0.48, 0.0);
+            .to_material(materials, Color::srgb(0.54, 0.16, 0.12), 0.88, 0.0);
     let slate_col_mat =
         tex.weathered_plank
-            .to_material(materials, Color::srgb(0.24, 0.29, 0.36), 0.56, 0.0);
+            .to_material(materials, Color::srgb(0.24, 0.29, 0.36), 0.88, 0.0);
     let jade_col_mat =
         tex.weathered_plank
-            .to_material(materials, Color::srgb(0.21, 0.36, 0.30), 0.54, 0.0);
+            .to_material(materials, Color::srgb(0.21, 0.36, 0.30), 0.88, 0.0);
     let scroll_mat = materials.add(StandardMaterial {
         base_color_texture: Some(tex.ink_screen.clone()),
-        perceptual_roughness: 0.76,
+        perceptual_roughness: 0.88,
+        reflectance: 0.20,
         ..default()
     });
     let song_factory = crate::textures::SongMaterialFactory::from_textures(tex, materials);
     let garden_wall_mat = tex.cinema_ashlar_wall.to_weathered_facade_material(
         facade_materials,
         Color::srgb(0.94, 0.92, 0.88),
-        0.86,
+        1.0,
         0.0,
         1.05,
         0.90,
@@ -1630,12 +1668,12 @@ pub fn spawn_settlement(
         0.55,
     );
     tracked_facades.push(garden_wall_mat.clone());
-    // Wave-11 (`V8`): Clamp garden wall cap roughness (`>= 0.72`, `metallic: 0.0`) so wet rain
-    // conditions never turn courtyard wall caps into mirror-chrome strips (`living_11`).
+    // Wave-11 (`V8`) + Wave-19 (`W19-3`): Full ARM roughness (`1.0`, `metallic: 0.0`) so courtyard
+    // wall caps read as dry fired clay rather than mirror-chrome strips (`living_11`).
     let garden_cap_mat = tex.cinema_glazed_tile.to_weathered_facade_material(
         facade_materials,
         Color::srgb(0.84, 0.88, 0.91),
-        0.72,
+        1.0,
         0.0,
         0.85,
         1.05,
@@ -1645,16 +1683,21 @@ pub fn spawn_settlement(
         0.8,
         1.15,
     );
+    if let Some(mut mat) = facade_materials.get_mut(&garden_cap_mat) {
+        mat.base.reflectance = CLAY_ROOF_REFLECTANCE;
+    }
     tracked_facades.push(garden_cap_mat.clone());
     let fire_core_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(1.0, 0.66, 0.24),
         base_color_texture: Some(tex.red_brick.diffuse.clone()),
         emissive: LinearRgba::new(11.0, 4.8, 0.95, 1.0),
-        perceptual_roughness: 0.82,
+        perceptual_roughness: 0.88,
+        reflectance: 0.18,
         ..default()
     });
 
     // --- 5. Walls (permanent stone plinth + upper plaster bay with instant front-wall cutaway) ---
+    let mut wall_assets = walls::WallAssets::default();
     for w in &scene.walls {
         let sx = m(w.max_x - w.min_x);
         let sz = m(w.max_z - w.min_z);
@@ -1672,9 +1715,9 @@ pub fn spawn_settlement(
             continue;
         }
         if w.is_garden_wall {
-            let gw_mesh = meshes.add(tiled_box_mesh(sx, full_h - 0.18, sz, 2.8));
+            let gw_mesh = wall_assets.panel(meshes, sx, full_h - 0.18, sz, 2.8);
             commands.spawn((
-                Mesh3d(meshes.add(tiled_box_mesh(sx + 0.06, 0.36, sz + 0.06, 2.0))),
+                Mesh3d(wall_assets.panel(meshes, sx + 0.06, 0.36, sz + 0.06, 2.0)),
                 MeshMaterial3d(plinth_mat.clone()),
                 Transform::from_xyz(cx, 0.18, cz),
             ));
@@ -1684,7 +1727,7 @@ pub fn spawn_settlement(
                 Transform::from_xyz(cx, full_h * 0.5 + 0.12, cz),
             ));
             commands.spawn((
-                Mesh3d(meshes.add(tiled_box_mesh(sx + 0.30, 0.20, sz + 0.30, 1.8))),
+                Mesh3d(wall_assets.panel(meshes, sx + 0.30, 0.20, sz + 0.30, 1.8)),
                 MeshMaterial3d(garden_cap_mat.clone()),
                 Transform::from_xyz(cx, full_h + 0.14, cz),
             ));
@@ -1694,57 +1737,6 @@ pub fn spawn_settlement(
         let building = w
             .building_id
             .and_then(|id| scene.buildings.iter().find(|b| b.id == id));
-        let tint = building
-            .map(|b| b.plaster_tint)
-            .unwrap_or([0.88, 0.84, 0.75]);
-        let is_fortress_bldg = building.is_some_and(|b| b.district_zh == "听风悬城");
-        let is_suzhou_bldg = building.is_some_and(|b| b.district_zh == "姑苏桃花坞");
-        let wall_mat = if is_fortress_bldg {
-            tex.running_bond_stone.to_weathered_facade_material(
-                facade_materials,
-                Color::srgb(tint[0] * 0.78, tint[1] * 0.76, tint[2] * 0.72),
-                0.86,
-                0.0,
-                1.10,
-                0.95,
-                1.05,
-                0.85,
-                0.68,
-                1.65,
-                0.70,
-            )
-        } else if is_suzhou_bldg {
-            tex.cinema_ashlar_wall.to_weathered_facade_material(
-                facade_materials,
-                Color::srgb(tint[0] * 1.00, tint[1] * 0.98, tint[2] * 0.94),
-                0.84,
-                0.0,
-                0.95,
-                0.85,
-                0.95,
-                1.00,
-                0.76,
-                1.45,
-                0.50,
-            )
-        } else {
-            // M64: World-space aged Song limewash over Qing-zhuan brick masonry (plinth damp,
-            // rainwater drip streaks, eave soot & macro mineral patina eliminating sterile walls!)
-            tex.cinema_ashlar_wall.to_weathered_facade_material(
-                facade_materials,
-                Color::srgb(tint[0] * 0.98, tint[1] * 0.96, tint[2] * 0.92),
-                0.86,
-                0.0,
-                1.00,
-                0.78,
-                1.00,
-                1.00,
-                0.78,
-                1.45,
-                0.45,
-            )
-        };
-        tracked_facades.push(wall_mat.clone());
         let is_shell = building.is_some_and(|b| b.is_background_shell);
         let base_y = m(w.base_y_mm);
         let plinth_h = if is_shell {
@@ -1754,7 +1746,7 @@ pub fn spawn_settlement(
         } else {
             0.42
         };
-        let plinth_mesh = meshes.add(tiled_box_mesh(sx + 0.04, plinth_h, sz + 0.04, 2.0));
+        let plinth_mesh = wall_assets.panel(meshes, sx + 0.04, plinth_h, sz + 0.04, 2.0);
         let mut plinth = if w.floor_level > 0 {
             commands.spawn((
                 Mesh3d(plinth_mesh),
@@ -1791,18 +1783,12 @@ pub fn spawn_settlement(
             }
         }
         let upper_h = (full_h - plinth_h).max(0.2);
-        let upper_mesh = meshes.add(tiled_box_mesh(
-            sx,
-            upper_h,
-            sz,
-            if is_fortress_bldg { 1.75 } else { 2.8 },
-        ));
+        let lattice = walls::Lattice::new(sx.max(sz), w.has_lattice_window && !w.is_partition);
         if w.is_partition {
-            // Wave-11 (`P4.1`): Two-tier Song interior partition (dark cypress wainscoting `h=1.05 m`
-            // + clean warm Song limewash plaster upper face, zero flat dark solid slabs!)
             let dado_h = (1.05 - plinth_h).clamp(0.25, upper_h * 0.55);
             let top_h = (upper_h - dado_h).max(0.20);
-            let dado_m = meshes.add(tiled_box_mesh(sx, dado_h, sz, 1.8));
+            let (dado_m, top_m) =
+                wall_assets.interior(meshes, Vec3::new(sx, dado_h, sz), top_h, lattice);
             let mut dado = commands.spawn((
                 Mesh3d(dado_m),
                 MeshMaterial3d(song_factory.dark_wainscoting.clone()),
@@ -1811,7 +1797,6 @@ pub fn spawn_settlement(
             if let Some(bid) = w.building_id {
                 dado.insert(wall_cutaway_tag(bid));
             }
-            let top_m = meshes.add(tiled_box_mesh(sx, top_h, sz, 2.2));
             let mut top = commands.spawn((
                 Mesh3d(top_m),
                 MeshMaterial3d(song_factory.warm_interior_plaster.clone()),
@@ -1821,6 +1806,12 @@ pub fn spawn_settlement(
                 top.insert(wall_cutaway_tag(bid));
             }
         } else {
+            let finish = walls::Finish::of(building);
+            let tile = finish.tile();
+            let wall_mat = wall_assets.facade(finish, &mut tracked_facades, || {
+                finish.make(tex, facade_materials)
+            });
+            let upper_mesh = wall_assets.panel(meshes, sx, upper_h, sz, tile);
             let mut upper = commands.spawn((
                 Mesh3d(upper_mesh),
                 MeshMaterial3d(wall_mat),
@@ -1858,22 +1849,17 @@ pub fn spawn_settlement(
                 };
                 let dado_h = 1.05f32.min(full_h * 0.45);
                 let plaster_h = (full_h - dado_h - 0.12).max(0.25);
-                let dado_mesh = meshes.add(tiled_box_mesh(lsx, dado_h, lsz, 1.8));
-                let plaster_mesh = meshes.add(tiled_box_mesh(lsx, plaster_h, lsz, 2.2));
-                let tag = wall_cutaway_tag(b.id);
+                let (dado_mesh, plaster_mesh) =
+                    wall_assets.interior(meshes, Vec3::new(lsx, dado_h, lsz), plaster_h, lattice);
                 commands.spawn((
-                    CutawayGroup {
-                        building_id: tag.building_id,
-                        rule: tag.rule,
-                        cutaway_box: tag.cutaway_box,
-                    },
+                    wall_cutaway_tag(b.id),
                     Mesh3d(dado_mesh),
                     MeshMaterial3d(song_factory.dark_wainscoting.clone()),
                     bevy::light::NotShadowCaster,
                     Transform::from_xyz(lx, base_y + dado_h * 0.5, lz),
                 ));
                 commands.spawn((
-                    tag,
+                    wall_cutaway_tag(b.id),
                     Mesh3d(plaster_mesh),
                     MeshMaterial3d(song_factory.warm_interior_plaster.clone()),
                     bevy::light::NotShadowCaster,
@@ -1916,43 +1902,33 @@ pub fn spawn_settlement(
                 )),
             ));
         }
-        if w.has_lattice_window && !w.is_partition {
-            let horiz = sx >= sz;
-            let span = if horiz { sx } else { sz };
-            if span >= 3.4 {
-                let count = ((span / 3.4).floor() as i32).clamp(1, 3);
-                for k in 0..count {
-                    let off = ((k as f32 + 0.5) / count as f32 - 0.5) * (span - 1.4);
-                    let (wx, wz, wsx, wsz) = if horiz {
-                        (cx + off, cz, 1.52, sz + LATTICE_WINDOW_WALL_PROTRUSION_M)
-                    } else {
-                        (cx, cz + off, sx + LATTICE_WINDOW_WALL_PROTRUSION_M, 1.52)
-                    };
-                    let mut win = commands.spawn((
-                        Mesh3d(cube_m.clone()),
-                        MeshMaterial3d(lattice_mat.clone()),
-                        Transform::from_xyz(wx, base_y + 1.78, wz)
-                            .with_scale(Vec3::new(wsx, 1.32, wsz)),
-                    ));
-                    if let Some(bid) = w.building_id {
-                        if w.cutaway_front {
-                            win.insert(
-                                CutawayGroup::front_wall(bid, w.floor_level)
-                                    .with_box(wall_box_center, wall_box_half),
-                            );
-                        } else if w.floor_level > 0 {
-                            win.insert(
-                                CutawayGroup::upper_storey(bid, w.floor_level)
-                                    .with_box(wall_box_center, wall_box_half),
-                            );
-                        } else if !is_shell {
-                            win.insert(
-                                CutawayGroup::interior_wall(bid, w.floor_level)
-                                    .with_box(wall_box_center, wall_box_half),
-                            );
-                        }
-                    }
-                }
+        for off in lattice.offsets() {
+            let (wx, wz, wsx, wsz) = if sx >= sz {
+                (
+                    cx + off,
+                    cz,
+                    walls::WINDOW_WIDTH,
+                    sz + LATTICE_WINDOW_WALL_PROTRUSION_M,
+                )
+            } else {
+                (
+                    cx,
+                    cz + off,
+                    sx + LATTICE_WINDOW_WALL_PROTRUSION_M,
+                    walls::WINDOW_WIDTH,
+                )
+            };
+            let mut win =
+                commands.spawn((
+                    Mesh3d(cube_m.clone()),
+                    MeshMaterial3d(lattice_mat.clone()),
+                    Transform::from_xyz(wx, base_y + walls::WINDOW_CENTER, wz)
+                        .with_scale(Vec3::new(wsx, walls::WINDOW_HEIGHT, wsz)),
+                ));
+            if let Some(bid) = w.building_id
+                && (!is_shell || w.cutaway_front || w.floor_level > 0)
+            {
+                win.insert(wall_cutaway_tag(bid));
             }
         }
     }
@@ -2105,19 +2081,23 @@ pub fn spawn_settlement(
         } else {
             &tex.cinema_glazed_tile
         };
+        // Wave-19 Pass #2 (`W19-P2A`, `#1162 P0-2` Tile 9 `living_05` mirror roof):
+        // Calm `roof_tint` (`1.24..1.32 -> 1.04`), full ARM roughness (`1.0`), and matte fired-clay
+        // reflectance (`0.12`, Bevy `f90 ~ 0.11`) eliminate grazing solar mirror glare.
         let roof_mat = facade_materials.add(ExtendedMaterial {
             base: StandardMaterial {
                 base_color: Color::srgb(
-                    b.roof_tint[0] * 1.24,
-                    b.roof_tint[1] * 1.26,
-                    b.roof_tint[2] * 1.32,
+                    b.roof_tint[0] * CLAY_ROOF_TINT_MULTIPLIER,
+                    b.roof_tint[1] * CLAY_ROOF_TINT_MULTIPLIER,
+                    b.roof_tint[2] * CLAY_ROOF_TINT_MULTIPLIER,
                 ),
                 base_color_texture: Some(src_roof.diffuse.clone()),
                 normal_map_texture: Some(src_roof.normal.clone()),
                 occlusion_texture: Some(src_roof.arm.clone()),
                 metallic_roughness_texture: Some(src_roof.arm.clone()),
-                perceptual_roughness: 0.62,
-                reflectance: 0.44,
+                perceptual_roughness: 1.0,
+                reflectance: CLAY_ROOF_REFLECTANCE,
+                metallic: 0.0,
                 ..default()
             },
             extension: SongWeatheredFacadeExt {
@@ -2129,11 +2109,12 @@ pub fn spawn_settlement(
             },
         });
         tracked_facades.push(roof_mat.clone());
-        let trim_mat = tex.door_timber.to_material(
+        let trim_mat = tex.door_timber.to_material_calibrated(
             materials,
             Color::srgb(b.trim_tint[0], b.trim_tint[1], b.trim_tint[2]),
-            0.52,
-            0.04,
+            0.90,
+            0.0,
+            0.24,
         );
         let upper_plaster = tex.cinema_ashlar_wall.to_weathered_facade_material(
             facade_materials,
@@ -2142,7 +2123,7 @@ pub fn spawn_settlement(
                 b.plaster_tint[1] * 0.94,
                 b.plaster_tint[2] * 0.90,
             ),
-            0.86,
+            1.0,
             0.0,
             1.00,
             0.72,
@@ -2153,14 +2134,25 @@ pub fn spawn_settlement(
             0.40,
         );
         tracked_facades.push(upper_plaster.clone());
-        // Authentic Northern Song glazed charcoal-slate ceramic roof ridges with muted bronze chiwen finials
+        // Authentic Northern Song stoneware charcoal-slate roof ridges (`metallic: 0.0`,
+        // `perceptual_roughness: 0.58`, `reflectance: 0.34`) with muted bronze chiwen finials.
         let is_featured = !b.is_background_shell;
         let ridge_ceramic_mat = if is_featured {
-            tex.slate_yard
-                .to_material(materials, Color::srgb(0.28, 0.30, 0.33), 0.46, 0.18)
+            tex.slate_yard.to_material_calibrated(
+                materials,
+                Color::srgb(0.28, 0.30, 0.33),
+                0.58,
+                0.0,
+                0.34,
+            )
         } else {
-            tex.slate_yard
-                .to_material(materials, Color::srgb(0.36, 0.37, 0.39), 0.62, 0.06)
+            tex.slate_yard.to_material_calibrated(
+                materials,
+                Color::srgb(0.36, 0.37, 0.39),
+                0.76,
+                0.0,
+                0.26,
+            )
         };
         let finial_bronze_mat = if is_featured {
             tex.brass
@@ -2170,13 +2162,7 @@ pub fn spawn_settlement(
         };
 
         let floors_count = scene.building_floors_count(b.id);
-        let roof_base_y = if floors_count >= 3 {
-            b_elev_y + m(b.wall_height_mm) * 2.0 + 3.02
-        } else if floors_count == 2 {
-            b_elev_y + m(b.wall_height_mm) + 3.12
-        } else {
-            base_y
-        };
+        let roof_base_y = roof_elevation(b_elev_y, m(b.wall_height_mm), floors_count);
         let mut root_cmd = commands.spawn((
             Transform::from_xyz(cx, roof_base_y, cz),
             Visibility::Visible,
@@ -2427,9 +2413,12 @@ pub fn spawn_settlement(
                 base_color: Color::srgb(0.84, 0.22, 0.16),
                 base_color_texture: Some(tex.linen_fabric.diffuse.clone()),
                 normal_map_texture: Some(tex.linen_fabric.normal.clone()),
+                occlusion_texture: Some(tex.linen_fabric.arm.clone()),
                 metallic_roughness_texture: Some(tex.linen_fabric.arm.clone()),
                 emissive: LinearRgba::new(0.18, 0.04, 0.02, 1.0),
-                perceptual_roughness: 0.72,
+                perceptual_roughness: 1.0,
+                reflectance: 0.22,
+                metallic: 0.0,
                 ..default()
             });
             commands.spawn((
@@ -2453,8 +2442,8 @@ pub fn spawn_settlement(
     let pav_roof_mat = tex.cinema_glazed_tile.to_weathered_facade_material(
         facade_materials,
         Color::srgb(0.74, 0.90, 0.88),
-        0.56,
-        0.04,
+        1.0,
+        0.0,
         0.85,
         1.05,
         0.68,
@@ -2463,6 +2452,9 @@ pub fn spawn_settlement(
         0.5,
         1.25,
     );
+    if let Some(mut mat) = facade_materials.get_mut(&pav_roof_mat) {
+        mat.base.reflectance = CLAY_ROOF_REFLECTANCE;
+    }
     tracked_facades.push(pav_roof_mat.clone());
     let oct_roof = meshes.add(build_curved_oct_roof_mesh());
     let oct_cyl = meshes.add(with_tangents(
@@ -2545,8 +2537,8 @@ pub fn spawn_settlement(
     let tower_roof_mat = tex.cinema_glazed_tile.to_weathered_facade_material(
         facade_materials,
         Color::srgb(0.82, 0.88, 0.96),
-        0.60,
-        0.04,
+        1.0,
+        0.0,
         0.88,
         1.05,
         0.74,
@@ -2555,6 +2547,9 @@ pub fn spawn_settlement(
         0.5,
         1.25,
     );
+    if let Some(mut mat) = facade_materials.get_mut(&tower_roof_mat) {
+        mat.base.reflectance = CLAY_ROOF_REFLECTANCE;
+    }
     tracked_facades.push(tower_roof_mat.clone());
     let tower_plaster = tex.cinema_ashlar_wall.to_weathered_facade_material(
         facade_materials,
@@ -2650,11 +2645,12 @@ pub fn spawn_settlement(
                             span + 0.85,
                         )),
                     ));
-                    let tower_ridge_mat = tex.slate_yard.to_material(
+                    let tower_ridge_mat = tex.slate_yard.to_material_calibrated(
                         materials,
                         Color::srgb(0.26, 0.28, 0.32),
-                        0.48,
-                        0.16,
+                        0.58,
+                        0.0,
+                        0.34,
                     );
                     spawn_curved_song_roof(
                         p,
@@ -2700,36 +2696,25 @@ pub fn spawn_settlement(
     }
 
     // --- 10b. M3 Arched *Hongqiao* Rainbow Bridge, Granite Curbs, Promenade Lamps, Curved Walks & Coves ---
-    for br in &scene.bridges {
-        if !br.is_timber {
-            let bx = m(br.min_x + br.max_x) * 0.5;
+    for span in hongqiao::spans(scene) {
+        commands.spawn((
+            WorldAssetRoot(tex.glb_hongqiao_bridge.clone()),
+            Transform::from_translation(span.origin),
+        ));
+        for (k, pos) in span.lamps().into_iter().enumerate() {
             commands.spawn((
-                WorldAssetRoot(tex.glb_hongqiao_bridge.clone()),
-                Transform::from_xyz(bx, 0.0, 15.7),
+                PointLight {
+                    color: Color::srgb(1.0, 0.68, 0.24),
+                    intensity: 28_000.0,
+                    range: 13.5,
+                    ..default()
+                },
+                Transform::from_translation(pos),
+                DuskLampLight {
+                    base_intensity: 88_000.0,
+                    phase: k as f32 * 1.7,
+                },
             ));
-            for (k, &(ox, oz)) in [
-                (-2.56f32, -4.20f32),
-                (2.56, -4.20),
-                (-2.56, 4.20),
-                (2.56, 4.20),
-            ]
-            .iter()
-            .enumerate()
-            {
-                commands.spawn((
-                    PointLight {
-                        color: Color::srgb(1.0, 0.68, 0.24),
-                        intensity: 28_000.0,
-                        range: 13.5,
-                        ..default()
-                    },
-                    Transform::from_xyz(bx + ox, 2.82, 15.7 + oz),
-                    DuskLampLight {
-                        base_intensity: 88_000.0,
-                        phase: k as f32 * 1.7,
-                    },
-                ));
-            }
         }
     }
 
@@ -2984,7 +2969,13 @@ pub fn spawn_settlement(
     }
     // 6. `花朝宫灯彩楼` Song Festive Street Archways (`盛世太平` Calligraphy, 4.7 m clear span — M66 adds Bianjing Imperial Boulevard!)
     for (ax, ay, az, ayaw, asc) in [
-        (-4.2, 0.0, 20.6, std::f32::consts::PI, 1.0),
+        (
+            hongqiao::SOUTH_ARCH_XZ.0,
+            0.0,
+            hongqiao::SOUTH_ARCH_XZ.1,
+            std::f32::consts::PI,
+            1.0,
+        ),
         (0.0, 0.0, 162.8, std::f32::consts::PI, 1.0),
         (111.0, 0.0, 95.8, std::f32::consts::PI, 1.16),
     ] {
@@ -3782,14 +3773,16 @@ pub fn spawn_settlement(
     let sign_quad = meshes.add(Rectangle::new(1.0, 1.0));
     let sign_pole_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.26, 0.16, 0.09),
-        perceptual_roughness: 0.74,
+        perceptual_roughness: 0.86,
+        reflectance: 0.22,
         ..default()
     });
     let sign_mats: [Handle<StandardMaterial>; 14] = std::array::from_fn(|idx| {
         let is_cloth = (6..=9).contains(&idx);
         materials.add(StandardMaterial {
             base_color_texture: Some(tex.m39_signage[idx].clone()),
-            perceptual_roughness: if is_cloth { 0.84 } else { 0.42 },
+            perceptual_roughness: if is_cloth { 0.90 } else { 0.68 },
+            reflectance: if is_cloth { 0.20 } else { 0.28 },
             cull_mode: None,
             // Subtle warm museum readability under indoor/dusk lanterns without neon washout
             emissive: LinearRgba::new(0.045, 0.038, 0.026, 1.0),
@@ -4017,6 +4010,76 @@ pub fn spawn_settlement(
         1.92,
         false,
     ); // Side partition Su Dongpo scroll right beside the east flagship banquet table!
+    // Wave-14 (`M122`, `sota_vfx_16`): Dress the solid north-east partition wall
+    // (`x = 0.38..0.62, z = -12.2..-8.2`) and central grand-aisle planks of `清河酒楼 1F 大堂`
+    // with authentic Northern Song tavern carpentry (`隔扇护墙 / 水牌`) and a woven Song brocade
+    // aisle runner (`NotShadowCaster`, zero walk-space or table overlap) so `center_flat < 28%`!
+    spawn_sign(
+        commands,
+        12,
+        Vec3::new(TAVERN_1F_EAST_PARTITION_DRESSING_X_M - 0.03, 1.82, -10.20),
+        -std::f32::consts::FRAC_PI_2,
+        1.24,
+        1.84,
+        false,
+    );
+    let tavern_gilt_trim_mat =
+        tex.brass
+            .to_material(materials, Color::srgb(0.82, 0.64, 0.28), 0.38, 0.72);
+    // Flush carved dark-timber wainscoting dado rail, upper frieze cornice & 4 vertical Song mullions
+    for &(y_pos, h_size, z_pos, d_size) in &[
+        (0.92f32, 0.09f32, -10.20f32, 3.70f32),
+        (2.68, 0.10, -10.20, 3.70),
+        (0.46, 0.84, -11.45, 0.74),
+        (0.46, 0.84, -8.95, 0.74),
+        (1.40, 2.66, -11.85, 0.07),
+        (1.40, 2.66, -11.05, 0.07),
+        (1.40, 2.66, -9.35, 0.07),
+        (1.40, 2.66, -8.55, 0.07),
+    ] {
+        commands.spawn((
+            OverworldGroundSlab,
+            bevy::light::NotShadowCaster,
+            Mesh3d(cube_m.clone()),
+            MeshMaterial3d(dark_timber_mat.clone()),
+            Transform::from_xyz(TAVERN_1F_EAST_PARTITION_DRESSING_X_M, y_pos, z_pos)
+                .with_scale(Vec3::new(0.055, h_size, d_size)),
+        ));
+    }
+    // Flanking Song gilt-bronze lattice transoms breaking up the upper plaster bays
+    for &z_bay in &[-11.45f32, -8.95f32] {
+        for &y_bar in &[1.62f32, 2.26f32] {
+            commands.spawn((
+                OverworldGroundSlab,
+                bevy::light::NotShadowCaster,
+                Mesh3d(cube_m.clone()),
+                MeshMaterial3d(tavern_gilt_trim_mat.clone()),
+                Transform::from_xyz(TAVERN_1F_EAST_PARTITION_DRESSING_X_M - 0.015, y_bar, z_bay)
+                    .with_scale(Vec3::new(0.032, 0.055, 0.68)),
+            ));
+        }
+    }
+    // Woven Northern Song crimson-gold brocade grand-aisle runner down `清河酒楼 1F 大堂`
+    let tavern_runner_mat =
+        tex.char_song_brocade
+            .to_material(materials, Color::srgb(0.68, 0.24, 0.18), 0.78, 0.0);
+    let (rx, rz) = TAVERN_1F_AISLE_RUNNER_XZ;
+    commands.spawn((
+        OverworldGroundSlab,
+        bevy::light::NotShadowCaster,
+        Mesh3d(tiled_plane(meshes, 1.65, 5.80, 2.0, 6.0)),
+        MeshMaterial3d(tavern_runner_mat),
+        Transform::from_xyz(rx, 0.058, rz),
+    ));
+    for sx in [rx - 0.84, rx + 0.84] {
+        commands.spawn((
+            OverworldGroundSlab,
+            bevy::light::NotShadowCaster,
+            Mesh3d(tiled_plane(meshes, 0.09, 5.80, 1.0, 8.0)),
+            MeshMaterial3d(tavern_gilt_trim_mat.clone()),
+            Transform::from_xyz(sx, 0.060, rz),
+        ));
+    }
     // Indoor 1F Flagship Banquet Feasts (`(-2.2, -4.8)` & `(-8.8, -6.4)`) are parented directly
     // beneath their real `PropKind::TeaTable` `PropIntactRoot` below so breaking the table drops/
     // hides the tabletop dishes atomically (zero mid-air floating tabletop/plates!).
@@ -4243,6 +4306,7 @@ pub fn spawn_settlement(
     let crop_soil_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.26, 0.20, 0.14),
         perceptual_roughness: 0.95,
+        reflectance: 0.18,
         ..default()
     });
     let make_crop_tuft_mat = |mats: &mut Assets<StandardMaterial>, tint: [f32; 3]| {
@@ -4250,7 +4314,8 @@ pub fn spawn_settlement(
             base_color: Color::srgb(tint[0], tint[1], tint[2]),
             base_color_texture: Some(tex.prairie_understory.diffuse.clone()),
             occlusion_texture: Some(tex.prairie_understory.arm.clone()),
-            perceptual_roughness: 0.88,
+            perceptual_roughness: 0.90,
+            reflectance: 0.20,
             alpha_mode: AlphaMode::Mask(0.38),
             cull_mode: None,
             double_sided: true,
@@ -4703,6 +4768,7 @@ pub fn spawn_settlement(
         base_color_texture: Some(tex.red_brick.diffuse.clone()),
         emissive: LinearRgba::new(2.2, 0.65, 0.12, 1.0),
         perceptual_roughness: 0.90,
+        reflectance: 0.18,
         ..default()
     });
     let mat_brazier_outer = materials.add(StandardMaterial {
@@ -4728,13 +4794,13 @@ pub fn spawn_settlement(
     let mat_orchard_leaf = spray_mat(materials, &tex.oak_spray, [0.34, 0.56, 0.24], 0.34, 0.30);
     let mat_orchard_peach =
         tex.plaster_wall
-            .to_material(materials, Color::srgb(0.88, 0.44, 0.30), 0.42, 0.0);
+            .to_material(materials, Color::srgb(0.88, 0.44, 0.30), 0.78, 0.0);
     let mat_orchard_citrus =
         tex.plaster_wall
-            .to_material(materials, Color::srgb(0.90, 0.58, 0.18), 0.40, 0.0);
+            .to_material(materials, Color::srgb(0.90, 0.58, 0.18), 0.76, 0.0);
     let mat_stage_brocade =
         tex.char_song_brocade
-            .to_material(materials, Color::srgb(0.56, 0.42, 0.36), 0.64, 0.03);
+            .to_material(materials, Color::srgb(0.56, 0.42, 0.36), 0.86, 0.0);
     let street_props = world_street_props::StreetPropAssets::build(meshes, materials, tex);
     let civic_fixtures = CivicFixtureAssets::build(meshes, materials, tex);
     let stall_wares = StallWareAssets::build(meshes, materials, tex);
@@ -4746,7 +4812,10 @@ pub fn spawn_settlement(
 
         commands
             .spawn((
-                PropIntactRoot { prop_idx: idx },
+                PropIntactRoot {
+                    prop_idx: idx,
+                    rest_rotation: rot,
+                },
                 Transform::from_translation(base_pos).with_rotation(rot),
                 Visibility::Visible,
             ))
@@ -5634,10 +5703,12 @@ pub fn spawn_settlement(
                 base_color: Color::srgb(c[0], c[1], c[2]),
                 base_color_texture: Some(src.diffuse.clone()),
                 normal_map_texture: Some(src.normal.clone()),
+                occlusion_texture: Some(src.arm.clone()),
                 metallic_roughness_texture: Some(src.arm.clone()),
                 emissive: LinearRgba::new(c[0] * 0.45, c[1] * 0.45, c[2] * 0.45, 1.0),
-                perceptual_roughness: 0.46,
-                metallic: if is_ore { 0.55 } else { 0.05 },
+                perceptual_roughness: if is_ore { 0.82 } else { 1.0 },
+                reflectance: if is_ore { 0.42 } else { 0.22 },
+                metallic: if is_ore { 0.55 } else { 0.0 },
                 ..default()
             })
         })
@@ -5784,7 +5855,8 @@ pub fn spawn_settlement(
     let clue_scroll_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.96, 0.90, 0.74),
         emissive: LinearRgba::new(1.45, 1.12, 0.42, 1.0),
-        perceptual_roughness: 0.48,
+        perceptual_roughness: 0.84,
+        reflectance: 0.20,
         ..default()
     });
     let clue_halo_mat = materials.add(StandardMaterial {
@@ -5898,15 +5970,21 @@ pub fn spawn_settlement(
         0.95,
     );
     tracked_facades.push(cliff_top_stone_mat.clone());
-    let sky_bridge_rail_mat =
-        tex.aged_wood
-            .to_material(materials, Color::srgb(0.66, 0.20, 0.14), 0.46, 0.0);
+    // Wave-19 (`W19-3`, `#1120` Tile 7 red Lego bridge rail): aged painted timber (`0.92`, `0.28`)
+    // instead of `0.46 * arm.g` injection-molded glossy plastic!
+    let sky_bridge_rail_mat = tex.aged_wood.to_material_calibrated(
+        materials,
+        Color::srgb(0.66, 0.20, 0.14),
+        0.92,
+        0.0,
+        0.28,
+    );
     let taiji_jade_mat =
         tex.celadon_glaze
-            .to_material(materials, Color::srgb(0.42, 0.64, 0.58), 0.44, 0.04);
+            .to_material(materials, Color::srgb(0.42, 0.64, 0.58), 0.60, 0.0);
     let taiji_ivory_mat =
         tex.terrazzo_marble
-            .to_material(materials, Color::srgb(0.82, 0.80, 0.75), 0.62, 0.02);
+            .to_material(materials, Color::srgb(0.82, 0.80, 0.75), 0.86, 0.0);
     for plat in &scene.terrain_platforms {
         let w = m(plat.max_x - plat.min_x);
         let d = m(plat.max_z - plat.min_z);
@@ -6390,6 +6468,7 @@ pub fn spawn_settlement(
         emissive: LinearRgba::new(0.08, 0.34, 0.44, 1.0),
         alpha_mode: AlphaMode::Blend,
         perceptual_roughness: 0.14,
+        reflectance: 0.72,
         ..default()
     });
     for (idx, wf) in scene.waterfalls.iter().enumerate() {
@@ -6453,7 +6532,8 @@ pub fn spawn_settlement(
         base_color_texture: Some(tex.lattice_window.clone()),
         base_color: Color::srgb(1.0, 0.92, 0.74),
         emissive: LinearRgba::new(2.35, 1.68, 0.52, 1.0),
-        perceptual_roughness: 0.42,
+        perceptual_roughness: 0.56,
+        reflectance: 0.30,
         ..default()
     });
     for bw in &scene.breakable_windows {
@@ -6680,13 +6760,15 @@ pub fn spawn_settlement(
     }
     let maple_petal_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.88, 0.28, 0.16),
-        perceptual_roughness: 0.65,
+        perceptual_roughness: 0.82,
+        reflectance: 0.20,
         cull_mode: None,
         ..default()
     });
     let blossom_petal_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.96, 0.78, 0.82),
-        perceptual_roughness: 0.60,
+        perceptual_roughness: 0.80,
+        reflectance: 0.20,
         cull_mode: None,
         ..default()
     });
@@ -6730,24 +6812,35 @@ pub fn spawn_settlement(
 }
 
 fn tiled_plane(meshes: &mut Assets<Mesh>, w: f32, d: f32, rep_u: f32, rep_v: f32) -> Handle<Mesh> {
+    offset_plane(meshes, w, d, Vec2::ZERO, Vec2::new(rep_u, rep_v))
+}
+
+fn offset_plane(
+    meshes: &mut Assets<Mesh>,
+    w: f32,
+    d: f32,
+    origin: Vec2,
+    repeat: Vec2,
+) -> Handle<Mesh> {
     let mut mesh = Plane3d::default().mesh().size(w, d).build();
     if let Some(bevy::mesh::VertexAttributeValues::Float32x2(uvs)) =
         mesh.attribute_mut(Mesh::ATTRIBUTE_UV_0)
     {
         for uv in uvs {
-            uv[0] *= rep_u;
-            uv[1] *= rep_v;
+            uv[0] = origin.x + uv[0] * repeat.x;
+            uv[1] = origin.y + uv[1] * repeat.y;
         }
     }
     meshes.add(with_tangents(mesh))
 }
 
-#[allow(clippy::type_complexity, clippy::too_many_arguments)]
-pub fn sync_settlement_state(
+/// Wall visibility follows the play camera after it has moved, independently
+/// of the earlier water, actor and prop updates.
+#[allow(clippy::type_complexity)]
+pub(crate) fn sync_settlement_cutaway(
     sim_res: Res<crate::SimRes>,
     cam_mode: Res<CameraMode>,
-    water_handles: Res<WaterHandles>,
-    mut water_mats: ResMut<Assets<SongWaterMaterial>>,
+    view: Res<crate::framing::PlayView>,
     mut cutaways: Query<
         (&CutawayGroup, &mut Visibility),
         (
@@ -6765,6 +6858,40 @@ pub fn sync_settlement_state(
             Without<PropRemnantRoot>,
         ),
     >,
+) {
+    let sim = &sim_res.0;
+    let active_b = sim.player.active_building;
+    let p_floor = sim.player.floor_level;
+    let is_archviz = *cam_mode == CameraMode::ArchVizPerspective;
+    let in_tomb = crate::tomb_render::is_subterranean_active(sim);
+    for (group, mut vis) in &mut cutaways {
+        let hide = if is_archviz {
+            group.is_hidden_archviz(active_b, p_floor, view.hero.eye, view.hero.wall_target())
+        } else {
+            group.is_hidden(active_b, p_floor)
+        };
+        *vis = if hide {
+            Visibility::Hidden
+        } else {
+            Visibility::Visible
+        };
+    }
+    let ceil_vis = if is_archviz && !in_tomb {
+        Visibility::Visible
+    } else {
+        Visibility::Hidden
+    };
+    for mut vis in &mut archviz_ceilings {
+        *vis = ceil_vis;
+    }
+}
+
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+pub fn sync_settlement_state(
+    sim_res: Res<crate::SimRes>,
+    cam_mode: Res<CameraMode>,
+    water_handles: Res<WaterHandles>,
+    mut water_mats: ResMut<Assets<SongWaterMaterial>>,
     mut intact_q: Query<
         (&PropIntactRoot, &mut Visibility, &mut Transform),
         (
@@ -6845,16 +6972,11 @@ pub fn sync_settlement_state(
             Without<FireflyMote>,
         ),
     >,
-    tod_and_cam: (
-        Option<Res<TimeOfDay>>,
-        Query<&GlobalTransform, With<Camera3d>>,
-    ),
+    tod_opt: Option<Res<TimeOfDay>>,
 ) {
-    let (tod_opt, cam_tf_q) = tod_and_cam;
     let sim = &sim_res.0;
     let t = sim.tick as f32 / 60.0;
     let tod_phase = tod_opt.as_deref().map_or(0.0, |td| td.phase);
-    let cam_pos = cam_tf_q.iter().next().map(|gt| gt.translation());
     for h in &water_handles.0 {
         if let Some(mut wm) = water_mats.get_mut(h) {
             wm.extension.water.bounds_z.w = t;
@@ -6868,29 +6990,7 @@ pub fn sync_settlement_state(
     let p_floor = sim.player.floor_level;
     let px_mm = sim.player.x_mm;
     let pz_mm = sim.player.z_mm;
-    let hero_pos = Vec3::new(m(px_mm), m(sim.player.elevation_mm) + 1.15, m(pz_mm));
     let is_archviz = *cam_mode == CameraMode::ArchVizPerspective;
-    let in_tomb = crate::tomb_render::is_subterranean_active(sim);
-    for (group, mut vis) in &mut cutaways {
-        let hide = if is_archviz {
-            group.is_hidden_archviz(active_b, p_floor, cam_pos, hero_pos)
-        } else {
-            group.is_hidden(active_b, p_floor)
-        };
-        *vis = if hide {
-            Visibility::Hidden
-        } else {
-            Visibility::Visible
-        };
-    }
-    let ceil_vis = if is_archviz && !in_tomb {
-        Visibility::Visible
-    } else {
-        Visibility::Hidden
-    };
-    for mut vis in &mut archviz_ceilings {
-        *vis = ceil_vis;
-    }
     for (tag, mut vis, mut tf) in &mut intact_q {
         let prop = &sim.scene.props[tag.prop_idx];
         let hide_cutaway_prop = match prop.kind {
@@ -6921,13 +7021,8 @@ pub fn sync_settlement_state(
             Visibility::Visible
         };
         if !prop.is_destroyed {
-            let jitter = if prop.hit_flash > 0 {
-                ((sim.tick as i32 % 2) * 2 - 1) as f32 * 0.09
-            } else {
-                0.0
-            };
-            tf.translation.x = m(prop.x_mm) + jitter;
-            tf.translation.z = m(prop.z_mm) - jitter * 0.6;
+            let pose = prop_pose::intact(sim, tag, prop);
+            tf.set_if_neq(pose);
         }
     }
     for (tag, mut vis) in &mut remnant_q {
@@ -7207,40 +7302,33 @@ pub fn sync_m3_atmosphere_and_traffic(
         };
         let gi_sky = gi_state.active_cube.sky_ceiling_bounce();
         let gi_warm = gi_state.active_cube.warm_floor_bounce();
-        // Wave-13 (`M121`, `tour_15.png`): Lifted subtle cavern slate clear & fog work alongside
-        // `OuterCryptBedrockApronVis` to eliminate `SHADOW_CRUSH` & `FLAT_SURFACE` around crypts!
+        // Wave-14 (`M122`, `tour_15/16`): Deepened cool cavern slate clear & restrained ambient/IBL
+        // restore dramatic torchlit chiaroscuro (`mean_luma ~60`) while keeping `SHADOW_CRUSH < 2%`.
         clear.0 = Color::srgb(
             SUBTERRANEAN_CRYPT_CLEAR_RGB[0],
             SUBTERRANEAN_CRYPT_CLEAR_RGB[1],
             SUBTERRANEAN_CRYPT_CLEAR_RGB[2],
         );
         ambient.color = Color::srgb(
-            (theme_rgb[0] * 0.95 + gi_warm.x * 0.32 + 0.22).clamp(0.36, 0.62),
-            (theme_rgb[1] * 1.12 + gi_sky.y * 0.36 + 0.26).clamp(0.42, 0.70),
-            (theme_rgb[2] * 1.32 + gi_sky.z * 0.40 + 0.30).clamp(0.48, 0.80),
+            (theme_rgb[0] * 0.82 + gi_warm.x * 0.24 + 0.16).clamp(0.28, 0.52),
+            (theme_rgb[1] * 0.96 + gi_sky.y * 0.28 + 0.20).clamp(0.34, 0.60),
+            (theme_rgb[2] * 1.14 + gi_sky.z * 0.32 + 0.24).clamp(0.40, 0.70),
         );
-        ambient.brightness = 960.0;
+        ambient.brightness = SUBTERRANEAN_CRYPT_AMBIENT_BRIGHTNESS;
         if let Ok((mut sun, mut stf)) = sun_q.single_mut() {
-            sun.color = Color::srgb(0.66, 0.84, 0.98);
-            sun.illuminance = 13_500.0;
+            sun.color = Color::srgb(0.60, 0.78, 0.94);
+            sun.illuminance = SUBTERRANEAN_CRYPT_SUN_ILLUMINANCE;
             *stf = Transform::from_xyz(26.0, 38.0, 20.0).looking_at(Vec3::ZERO, Vec3::Y);
         }
         if let Ok((_, mut bloom, mut exposure, mut env_ibl, mut fog, mut vig, mut dof_opt)) =
             cam_fx_q.single_mut()
         {
-            exposure.ev100 = (crate::interior_gi_m87::calibrated_chiaroscuro_ev100(
-                p,
-                0.0,
-                true,
-                true,
-                gi_state.active_cube.sky_occlusion,
-            ) - 0.65)
-                .max(8.20);
-            env_ibl.intensity = 1.35;
-            bloom.intensity = 0.16;
-            fog.color = Color::srgba(0.075, 0.098, 0.125, 1.0);
-            fog.directional_light_color = Color::srgba(0.36, 0.70, 0.88, 0.34);
-            vig.intensity = if cinema.active { 0.22 } else { 0.14 };
+            exposure.ev100 = (gi_state.calibrated_ev100 - 0.50).max(8.45);
+            env_ibl.intensity = SUBTERRANEAN_CRYPT_IBL_INTENSITY;
+            bloom.intensity = 0.15;
+            fog.color = Color::srgba(0.052, 0.068, 0.092, 1.0);
+            fog.directional_light_color = Color::srgba(0.32, 0.62, 0.82, 0.30);
+            vig.intensity = if cinema.active { 0.24 } else { 0.16 };
             if let Some(ref mut dof) = dof_opt {
                 dof.aperture_f_stops = 64.0;
             }
@@ -7296,9 +7384,14 @@ pub fn sync_m3_atmosphere_and_traffic(
             | jianghu_sim::WeatherRegime::GoldenAfterglow => 1.04,
             _ => 0.98,
         };
-    ambient.brightness =
-        (1_400.0 * (1.0 - p * 0.76) + 250.0 * p) * (0.90 + fog_fac * 0.14) * overcast_fill
-            + if indoor_archviz { 60.0 } else { 0.0 };
+    ambient.brightness = (DAYLIGHT_GLOBAL_AMBIENT_BRIGHTNESS * (1.0 - p * 0.76) + 145.0 * p)
+        * (0.90 + fog_fac * 0.14)
+        * overcast_fill
+        + if indoor_archviz {
+            INDOOR_ARCHVIZ_AMBIENT_LIFT
+        } else {
+            0.0
+        };
 
     if let Ok((mut sun, mut stf)) = sun_q.single_mut() {
         let ag_warm = if is_afterglow { 0.06 } else { 0.0 };
@@ -7318,21 +7411,9 @@ pub fn sync_m3_atmosphere_and_traffic(
         cam_fx_q.single_mut()
     {
         cam_pos_world = Some(cam_tf.translation);
-        let weather_ev_comp = match weather_regime {
-            jianghu_sim::WeatherRegime::MonsoonSquall => 0.18,
-            jianghu_sim::WeatherRegime::JiangnanRain => 0.14,
-            jianghu_sim::WeatherRegime::MountainMist => 0.08,
-            jianghu_sim::WeatherRegime::GoldenAfterglow => 0.04,
-            _ => 0.0,
-        };
-        exposure.ev100 = crate::interior_gi_m87::calibrated_chiaroscuro_ev100(
-            p,
-            weather_ev_comp,
-            indoor_archviz,
-            false,
-            gi_state.active_cube.sky_occlusion,
-        );
-        env_ibl.intensity = (2.34 * (1.0 - p * 0.72) + 0.42 * p) * (0.93 + w_sun_mul * 0.11);
+        exposure.ev100 = gi_state.calibrated_ev100;
+        env_ibl.intensity =
+            (DAYLIGHT_SKY_IBL_INTENSITY * (1.0 - p * 0.72) + 0.30 * p) * (0.93 + w_sun_mul * 0.11);
         // M62 Report-48 Optical Halation (`FOG_GLOW` equivalent via `Bloom::NATURAL`)
         let cinema_bloom = if cinema.active { 0.032 } else { 0.0 };
         bloom.intensity = 0.085 + p * 0.12 + if is_afterglow { 0.025 } else { 0.0 } + cinema_bloom;
@@ -7442,11 +7523,8 @@ pub fn sync_m3_atmosphere_and_traffic(
                 Vec4::new(puddle_rgb.x, puddle_rgb.y, puddle_rgb.z, ps);
         }
     }
-    for h in &mats.facade_handles.0 {
-        if let Some(mut fm) = mats.facade_mats.get_mut(h) {
-            fm.extension.facade_cfg.weather_params.x = wetness;
-        }
-    }
+    mats.facade_handles
+        .set_wetness(&mut mats.facade_mats, wetness);
     for h in &mats.geo_handles.0 {
         if let Some(mut gm) = mats.geo_mats.get_mut(h) {
             gm.extension.geo.weather = Vec4::new(wetness, rain_rate, t, night_glow);
@@ -7971,7 +8049,8 @@ fn spawn_m24_geological_terrain(
     let terrain_mat = geo_materials.add(ExtendedMaterial {
         base: StandardMaterial {
             base_color: Color::WHITE,
-            perceptual_roughness: 0.86,
+            perceptual_roughness: 0.90,
+            reflectance: 0.20,
             metallic: 0.0,
             ..default()
         },
@@ -8105,26 +8184,26 @@ impl CivicFixtureAssets {
             cedar_wood: tex.oak_plank.to_material(
                 materials,
                 Color::srgb(0.74, 0.56, 0.36),
-                0.70,
-                0.02,
+                0.90,
+                0.0,
             ),
             lacquer_wood: tex.door_timber.to_material(
                 materials,
                 Color::srgb(0.44, 0.24, 0.15),
-                0.56,
-                0.05,
+                0.76,
+                0.0,
             ),
             aged_timber: tex.aged_wood.to_material(
                 materials,
                 Color::srgb(0.38, 0.27, 0.18),
-                0.78,
-                0.02,
+                0.92,
+                0.0,
             ),
             bamboo_pole: tex.oak_plank.to_material(
                 materials,
                 Color::srgb(0.76, 0.66, 0.38),
-                0.58,
-                0.03,
+                0.86,
+                0.0,
             ),
             iron_hoop: tex.roof_slate.to_material(
                 materials,
@@ -8141,50 +8220,50 @@ impl CivicFixtureAssets {
             mill_granite: tex.limestone.to_material(
                 materials,
                 Color::srgb(0.58, 0.57, 0.54),
-                0.86,
-                0.03,
+                1.0,
+                0.0,
             ),
             mill_groove_stone: tex.cinema_flagstone.to_material(
                 materials,
                 Color::srgb(0.45, 0.44, 0.42),
-                0.88,
-                0.02,
+                1.0,
+                0.0,
             ),
             burlap_sack: tex.linen_fabric.to_material(
                 materials,
                 Color::srgb(0.74, 0.65, 0.48),
-                0.90,
+                1.0,
                 0.0,
             ),
             linen_towel: tex.linen_fabric.to_material(
                 materials,
                 Color::srgb(0.86, 0.83, 0.76),
-                0.84,
+                1.0,
                 0.0,
             ),
             silk_indigo: tex.linen_fabric.to_material(
                 materials,
                 Color::srgb(0.18, 0.30, 0.48),
-                0.62,
-                0.02,
+                0.86,
+                0.0,
             ),
             silk_cinnabar: tex.linen_fabric.to_material(
                 materials,
                 Color::srgb(0.68, 0.22, 0.18),
-                0.60,
-                0.02,
+                0.86,
+                0.0,
             ),
             silk_celadon: tex.linen_fabric.to_material(
                 materials,
                 Color::srgb(0.42, 0.62, 0.54),
-                0.58,
-                0.02,
+                0.86,
+                0.0,
             ),
             silk_ochre: tex.linen_fabric.to_material(
                 materials,
                 Color::srgb(0.80, 0.68, 0.42),
-                0.62,
-                0.02,
+                0.86,
+                0.0,
             ),
             warm_bath_water: materials.add(StandardMaterial {
                 base_color: Color::srgba(0.18, 0.48, 0.46, 0.82),
@@ -8894,10 +8973,14 @@ impl StallWareAssets {
             rough: f32,
             metal: f32,
         ) -> Handle<StandardMaterial> {
+            let cal_metal = crate::textures::PbrTriple::calibrate_dielectric_metallic(metal);
+            let cal_refl =
+                crate::textures::PbrTriple::calibrate_dielectric_reflectance(rough, cal_metal);
             materials.add(StandardMaterial {
                 base_color: Color::srgb(r, g, b),
                 perceptual_roughness: rough,
-                metallic: metal,
+                reflectance: cal_refl,
+                metallic: cal_metal,
                 ..default()
             })
         }
@@ -8910,62 +8993,62 @@ impl StallWareAssets {
             silk_indigo: tex.linen_fabric.to_material(
                 materials,
                 Color::srgb(0.18, 0.30, 0.48),
-                0.62,
-                0.02,
+                0.86,
+                0.0,
             ),
             silk_cinnabar: tex.linen_fabric.to_material(
                 materials,
                 Color::srgb(0.68, 0.22, 0.18),
-                0.60,
-                0.02,
+                0.86,
+                0.0,
             ),
             silk_celadon: tex.linen_fabric.to_material(
                 materials,
                 Color::srgb(0.42, 0.62, 0.54),
-                0.58,
-                0.02,
+                0.86,
+                0.0,
             ),
             silk_ochre: tex.linen_fabric.to_material(
                 materials,
                 Color::srgb(0.80, 0.66, 0.38),
-                0.62,
-                0.02,
+                0.86,
+                0.0,
             ),
             bamboo_weave: tex.oak_plank.to_material(
                 materials,
                 Color::srgb(0.76, 0.64, 0.38),
-                0.70,
-                0.02,
+                0.88,
+                0.0,
             ),
             cedar_wood: tex.oak_plank.to_material(
                 materials,
                 Color::srgb(0.66, 0.48, 0.30),
-                0.68,
-                0.02,
+                0.90,
+                0.0,
             ),
             dark_lacquer: tex.door_timber.to_material(
                 materials,
                 Color::srgb(0.28, 0.16, 0.11),
-                0.42,
-                0.05,
+                0.72,
+                0.0,
             ),
             vermilion_lacquer: tex.door_timber.to_material(
                 materials,
                 Color::srgb(0.64, 0.18, 0.13),
-                0.38,
-                0.04,
+                0.70,
+                0.0,
             ),
             celadon_glaze: tex.celadon_glaze.to_material(
                 materials,
                 Color::srgb(0.64, 0.78, 0.72),
-                0.22,
-                0.04,
+                0.48,
+                0.0,
             ),
             cobalt_porcelain: tex.celadon_glaze.to_material(
                 materials,
                 Color::srgb(0.86, 0.89, 0.92),
-                0.20,
-                0.04,
+                0.46,
+                0.0,
             ),
             brass_burnished: tex.brass.to_material(
                 materials,
@@ -8978,26 +9061,26 @@ impl StallWareAssets {
             inkstone_slate: tex.roof_slate.to_material(
                 materials,
                 Color::srgb(0.18, 0.20, 0.23),
-                0.44,
-                0.06,
+                0.76,
+                0.0,
             ),
-            herb_mugwort: flat(materials, 0.32, 0.46, 0.28, 0.88, 0.0),
+            herb_mugwort: flat(materials, 0.32, 0.46, 0.28, 0.90, 0.0),
             paper_cream: tex.linen_fabric.to_material(
                 materials,
                 Color::srgb(0.90, 0.86, 0.76),
-                0.86,
+                1.0,
                 0.0,
             ),
             bamboo_paper: flat(materials, 0.82, 0.75, 0.58, 0.90, 0.0),
             rice_ivory: flat(materials, 0.92, 0.90, 0.84, 0.92, 0.0),
             millet_gold: flat(materials, 0.86, 0.72, 0.34, 0.90, 0.0),
-            pastry_gold: flat(materials, 0.78, 0.56, 0.28, 0.78, 0.0),
-            soapberry_amber: flat(materials, 0.56, 0.38, 0.20, 0.62, 0.02),
-            incense_brown: flat(materials, 0.46, 0.30, 0.18, 0.86, 0.0),
+            pastry_gold: flat(materials, 0.78, 0.56, 0.28, 0.84, 0.0),
+            soapberry_amber: flat(materials, 0.56, 0.38, 0.20, 0.68, 0.0),
+            incense_brown: flat(materials, 0.46, 0.30, 0.18, 0.88, 0.0),
             burlap_sachet: tex.linen_fabric.to_material(
                 materials,
                 Color::srgb(0.72, 0.63, 0.47),
-                0.90,
+                1.0,
                 0.0,
             ),
             lamp_wick: materials.add(StandardMaterial {
@@ -10698,9 +10781,22 @@ mod tests {
         sim.player.x_mm = 0;
         sim.player.elevation_mm = 0;
         sim.player.z_mm = 2_000;
+        sim.player.active_building = Some(7);
         world.insert_resource(crate::SimRes(sim));
         world.insert_resource(CameraMode::ArchVizPerspective);
-        world.spawn((Camera3d::default(), GlobalTransform::from_translation(cam)));
+        world.init_resource::<crate::framing::PlayView>();
+        let local_front = world.spawn((south_front, Visibility::Visible)).id();
+        let local_back = world.spawn((north_back, Visibility::Visible)).id();
+        // An earlier preview camera and the stale global pose look the other way.
+        world.spawn((Camera3d::default(), Transform::from_xyz(0., 2., -6.)));
+        let camera = world
+            .spawn((
+                Camera3d::default(),
+                IsDefaultUiCamera,
+                Transform::from_translation(cam),
+                GlobalTransform::from_xyz(0., 2., -6.),
+            ))
+            .id();
         let occluding_wall = world
             .spawn((
                 crate::macro_streaming::macro_interior_render::MacroCutawayWallVis {
@@ -10725,7 +10821,12 @@ mod tests {
             .id();
         let mut sched = Schedule::default();
         sched.add_systems(
-            crate::macro_streaming::macro_interior_render::sync_macro_interior_cutaway,
+            (
+                crate::framing::resolve_view,
+                sync_settlement_cutaway,
+                crate::macro_streaming::macro_interior_render::sync_macro_interior_cutaway,
+            )
+                .chain(),
         );
         sched.run(&mut world);
 
@@ -10738,6 +10839,32 @@ mod tests {
             *world.get::<Visibility>(far_wall).unwrap(),
             Visibility::Inherited,
             "sync_macro_interior_cutaway must preserve far architectural M102 hall backdrop wall via Visibility::Inherited"
+        );
+        assert_eq!(
+            *world.get::<Visibility>(local_front).unwrap(),
+            Visibility::Hidden
+        );
+        assert_eq!(
+            *world.get::<Visibility>(local_back).unwrap(),
+            Visibility::Visible
+        );
+        world.get_mut::<Transform>(camera).unwrap().translation.z = -6.;
+        sched.run(&mut world);
+        assert_eq!(
+            *world.get::<Visibility>(occluding_wall).unwrap(),
+            Visibility::Inherited
+        );
+        assert_eq!(
+            *world.get::<Visibility>(far_wall).unwrap(),
+            Visibility::Hidden
+        );
+        assert_eq!(
+            *world.get::<Visibility>(local_front).unwrap(),
+            Visibility::Visible
+        );
+        assert_eq!(
+            *world.get::<Visibility>(local_back).unwrap(),
+            Visibility::Hidden
         );
     }
 
@@ -10814,8 +10941,8 @@ mod tests {
 
     #[test]
     fn w13_suzhou_market_trees_clear_all_stalls_and_subterranean_clear_lifted() {
-        // 1. Subterranean crypt clear color lifted to subtle cavern slate `[0.11, 0.14, 0.18]` (`tour_15.png`)!
-        assert_eq!(SUBTERRANEAN_CRYPT_CLEAR_RGB, [0.11, 0.14, 0.18]);
+        // 1. Subterranean crypt clear color calibrated to deep cavern slate `[0.08, 0.10, 0.13]` (`tour_15/16`)!
+        assert_eq!(SUBTERRANEAN_CRYPT_CLEAR_RGB, [0.08, 0.10, 0.13]);
 
         // 2. Suzhou's exact `tour_07.png` crimson Song maple at `(-21.0, 160.0)` collides with
         //    `PropKind::SilkLoom` at `(-21.6, 159.8)`; verify `resolve_scene_tree_placement`
@@ -10880,5 +11007,49 @@ mod tests {
             resolved_count >= 100,
             "expected healthy resolved tree population (resolved={resolved_count})"
         );
+    }
+
+    #[test]
+    fn w14_subterranean_chiaroscuro_lighting_and_tavern_relief_bounds() {
+        // 1. Subterranean crypt atmosphere calibrated for torchlit chiaroscuro without shadow crush
+        assert_eq!(SUBTERRANEAN_CRYPT_CLEAR_RGB, [0.08, 0.10, 0.13]);
+        const {
+            assert!(SUBTERRANEAN_CRYPT_AMBIENT_BRIGHTNESS >= 420.0);
+            assert!(SUBTERRANEAN_CRYPT_AMBIENT_BRIGHTNESS <= 600.0);
+            assert!(SUBTERRANEAN_CRYPT_SUN_ILLUMINANCE >= 5_500.0);
+            assert!(SUBTERRANEAN_CRYPT_SUN_ILLUMINANCE <= 9_000.0);
+            assert!(SUBTERRANEAN_CRYPT_IBL_INTENSITY >= 0.70);
+            assert!(SUBTERRANEAN_CRYPT_IBL_INTENSITY <= 1.05);
+        }
+
+        // 2. Tavern 1F east partition dressing sits flush against solid partition wall (`x = 0.38`)
+        //    and grand-aisle brocade runner clears both the crane rug (`x = -5.6`) & east tables (`x = -2.2`).
+        let (rx, rz) = TAVERN_1F_AISLE_RUNNER_XZ;
+        const {
+            assert!(
+                TAVERN_1F_EAST_PARTITION_DRESSING_X_M < 0.38
+                    && TAVERN_1F_EAST_PARTITION_DRESSING_X_M > 0.25,
+                "tavern 1F partition dressing must sit flush against x=0.38 wall without intruding on hall"
+            );
+        }
+        assert!(
+            rx - 0.88 > -4.60 && rx + 0.88 < -2.45,
+            "tavern 1F brocade aisle runner x={rx:.2} must sit cleanly in the unobstructed grand aisle"
+        );
+        assert!(
+            (-5.0..=-3.2).contains(&rz),
+            "tavern 1F brocade aisle runner z={rz:.2} must center along the 1F hall axis"
+        );
+    }
+
+    #[test]
+    fn w19_daylight_ibl_and_ambient_ceilings_prevent_sky_specular_washout() {
+        const {
+            assert!(DAYLIGHT_GLOBAL_AMBIENT_BRIGHTNESS == 1_160.0);
+            assert!(DAYLIGHT_SKY_IBL_INTENSITY == 1.58);
+            assert!(INDOOR_ARCHVIZ_AMBIENT_LIFT >= 180.0 && INDOOR_ARCHVIZ_AMBIENT_LIFT <= 300.0);
+            assert!(CLAY_ROOF_TINT_MULTIPLIER == 1.04);
+            assert!(CLAY_ROOF_REFLECTANCE == 0.12);
+        }
     }
 }

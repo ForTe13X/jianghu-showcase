@@ -3,7 +3,44 @@
   "asset_id": "wood_bench_rbd",
   "prop_id": "wood_bench",
   "baker_mode": "houdini_22.0.508_rbdmaterialfracture4_bullet",
-  "bullet_unpack_verify_err_mm": 0.0001,
+  "bullet_unpack_verify_err_mm": 0.000262,
+  "bullet_unpack_point_samples": 271018,
+  "motion": {
+    "format": "JH_RBD_RGBA32F_LE_V1",
+    "rel_path": "models/rbd_vat/wood_bench_rbd_motion.vat",
+    "crc32": 1558942269,
+    "glb_crc32": 1507192265,
+    "piece_radii_m": [
+      0.37909,
+      0.07793,
+      0.39182,
+      0.0923,
+      0.07514,
+      0.15148,
+      0.19121,
+      0.1585,
+      0.09038,
+      0.08565,
+      0.21193,
+      0.07952,
+      0.08692,
+      0.12504,
+      0.08559,
+      0.07235,
+      0.08328,
+      0.10084,
+      0.14474,
+      0.14512,
+      0.10281,
+      0.0587,
+      0.09572,
+      0.16976,
+      0.11056,
+      0.15186,
+      0.07331,
+      0.20314
+    ]
+  },
   "glb_rel_path": "models/rbd_vat/wood_bench_rbd_base.glb",
   "pos_tex_rel_path": "models/rbd_vat/wood_bench_rbd_pos.png",
   "rot_tex_rel_path": "models/rbd_vat/wood_bench_rbd_rot.png",
@@ -12,12 +49,12 @@
   "sampler_filter": "nearest_for_textureLoad",
   "piece_count": 28,
   "tex_width": 64,
-  "tex_height": 64,
+  "tex_height": 128,
   "pivot_row": 0,
   "frame_row_start": 1,
-  "frame_count": 63,
+  "frame_count": 127,
   "fps": 60,
-  "duration_sec": 1.0333,
+  "duration_sec": 2.1,
   "pivot_min": [
     -0.445,
     0.046809,
@@ -29,14 +66,14 @@
     0.148877
   ],
   "pos_min": [
-    -0.675963,
-    -0.433556,
-    -0.303145
+    -0.294367,
+    -0.435204,
+    -0.270065
   ],
   "pos_max": [
-    2.991498,
-    0.345013,
-    1.128375
+    1.73438,
+    0.280777,
+    0.897165
   ],
   "bounds_rest_min": [
     -0.59,
@@ -49,23 +86,23 @@
     0.21
   ],
   "bounds_sim_min": [
-    -1.09382,
-    0.00669,
-    -0.42785
+    -0.71222,
+    0.00086,
+    -0.39719
   ],
   "bounds_sim_max": [
-    3.49212,
-    0.73999,
-    1.25637
+    2.27724,
+    0.65643,
+    1.02516
   ],
   "vertex_count": 12168,
   "triangle_count": 4056,
-  "vram_rgba8_bytes": 32768,
-  "vram_rgba32f_bytes": 56896,
+  "vram_rgba8_bytes": 65536,
+  "vram_rgba32f_bytes": 114240,
   "uv_channel": "TEXCOORD_1",
   "uv_layout": {
     "u": "(piece_idx + 0.5) / 64.0  -> piece_idx = i32(floor(uv_b.x * 64.0))",
-    "v": "0.5 / 64.0  (row 0 pivot texel center)"
+    "v": "0.5 / 64.0  (mesh tag only, sample motion by integer row)"
   },
   "color_attribute": {
     "attribute": "COLOR_0",
@@ -75,7 +112,7 @@
   "decode_formula": {
     "piece_idx": "clamp(i32(floor(vertex.uv_b.x * f32(tex_width))), 0, 27)",
     "pivot": "mix(pivot_min, pivot_max, textureLoad(pos_tex, vec2<i32>(piece_idx, 0), 0).rgb)",
-    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 62.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 62); t = fract(f)",
+    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 126.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 126); t = fract(f)",
     "delta_pos": "mix(mix(pos_min, pos_max, p0.rgb), mix(pos_min, pos_max, p1.rgb), t) where pK = textureLoad(pos_tex, vec2<i32>(piece_idx, 1 + fK), 0)",
     "quat_nlerp": "q0 = normalize(r0 * 2.0 - 1.0); q1 = normalize(r1 * 2.0 - 1.0); q = normalize(mix(q0, select(q1, -q1, dot(q0, q1) < 0.0), t))",
     "world_local_pos": "quat_rotate(q, vertex.position - pivot) + pivot + delta_pos",
@@ -236,12 +273,14 @@
   ],
   "files_bytes": {
     "glb": 731792,
-    "pos_png": 3218,
-    "rot_png": 4169
+    "pos_png": 3365,
+    "rot_png": 4124,
+    "motion": 114240
   },
   "sha256": {
     "glb": "070bf7d7b0cbdbdc177c432a998c76d745c6a91334e8d6226c8a66023e13c28c",
-    "pos_png": "483488640a2fca6f9a6ead4024c4d972ec0f3ac414070d5b6b0fe670e970c52e",
-    "rot_png": "4a6d241571ae375e87daffa05a41ca5f720c516d505150f913ab21d7223cfffc"
+    "pos_png": "d230d38c032307aaa54da57f6cb9b71fe84ce7bfb5727d79b208a0f28ebf1b32",
+    "rot_png": "eae81012cd10b949c542e43c0410aabdcaf17cacae0ea180d745558080c0db16",
+    "motion": "2c094e35b1fddc1afa43e0670b1055b517671bb5ab5099ab2d8551cc56191c26"
   }
 }

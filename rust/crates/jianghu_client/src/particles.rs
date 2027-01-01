@@ -11,10 +11,12 @@
 //! Purely visual presentation layer using a local SplitMix64 aesthetic seed so core `SimWorld`
 //! RNG cursors and determinism hashes remain completely untouched.
 
+use crate::loco_sota::{FootSurface, LocomotionStepEvent, StepEventKind};
+use crate::vfx::{GroundArea, SoleRipplePool, classify_locomotion_step_vfx};
 use crate::{FrameSimDelta, SimRes, actors::m, textures::ProceduralTextures};
 use bevy::{light::NotShadowCaster, prelude::*};
 use jianghu_core::sku_fx::SkuVfxClass;
-use jianghu_sim::{SimVfxKind, SkillFieldKind};
+use jianghu_sim::{BattleCueEvent, BattleCueKind, SimVfxKind, SkillFieldKind, WeaponFamily};
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 pub const MAX_PARTICLES: usize = 1_440;
@@ -102,10 +104,23 @@ pub struct ParticlePool {
     slots: Vec<ParticleSlot>,
     cursor: usize,
     seed: u64,
+    last_loco_vfx_frame_seq: u64,
+    last_battle_cue_seq: u64,
     pub materials: [Handle<StandardMaterial>; ParticleKind::COUNT],
 }
 
 impl ParticlePool {
+    const START_SEED: u64 = 0x243f_6a88_85a3_08d3;
+
+    /// Keep the sprite entities and shared materials across slot changes.
+    pub(crate) fn clear_for_world_load(&mut self) {
+        self.slots.fill(ParticleSlot::default());
+        self.cursor = 0;
+        self.seed = Self::START_SEED;
+        self.last_loco_vfx_frame_seq = 0;
+        self.last_battle_cue_seq = 0;
+    }
+
     #[inline]
     fn rand01(&mut self) -> f32 {
         self.seed = self.seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
@@ -526,6 +541,151 @@ impl ParticlePool {
         }
     }
 
+    /// Emits restrained, grounded sole dust puffs (`Dirt`/`Stone` sprint, hard plant, or
+    /// `PivotScuff`) and subtle wet water ripples/micro-droplets (`Water` or rain-slicked `Stone`)
+    /// strictly at `ev.world_pos` using the zero-churn particle pool (`W15-6A`, NOT horse
+    /// `HoofDustPuff`). Returns the number of pool slots activated.
+    pub fn emit_locomotion_step(&mut self, ev: &LocomotionStepEvent, is_rain_wet: bool) -> usize {
+        if !ev.world_pos.is_finite() {
+            return 0;
+        }
+        let decision = classify_locomotion_step_vfx(ev, is_rain_wet);
+        let mut emitted = 0usize;
+
+        if decision.emit_dust {
+            let count = match ev.kind {
+                StepEventKind::PivotScuff => 4,
+                StepEventKind::HeelStrike if decision.intensity >= 0.72 => 4,
+                StepEventKind::HeelStrike => 3,
+                StepEventKind::ToeOff => 2,
+            };
+            let spread = 0.07 + 0.06 * decision.intensity;
+            let spd_base = 0.34 + 0.56 * decision.intensity;
+            for _ in 0..count {
+                let a = self.range(0.0, TAU);
+                let r = self.range(0.02, spread);
+                let sz0 = self.range(0.095, 0.145) * (0.85 + 0.30 * decision.intensity);
+                let sz1 = self.range(0.24, 0.38) * (0.85 + 0.35 * decision.intensity);
+                let slot = ParticleSlot {
+                    kind: ParticleKind::DustSmoke,
+                    pos: ev.world_pos
+                        + Vec3::new(a.cos() * r, self.range(0.025, 0.075), a.sin() * r),
+                    vel: Vec3::new(
+                        a.cos() * spd_base * self.range(0.65, 1.15),
+                        self.range(0.16, 0.42) * (0.75 + 0.35 * decision.intensity),
+                        a.sin() * spd_base * self.range(0.65, 1.15),
+                    ),
+                    gravity: -0.45,
+                    drag: 0.90,
+                    restitution: 0.05,
+                    source_floor: Some(ev.world_pos.y + 0.02),
+                    lifetime: self.range(0.28, 0.44),
+                    size_start: Vec2::splat(sz0),
+                    size_end: Vec2::splat(sz1),
+                    spin: self.range(-1.8, 1.8),
+                    roll: self.range(0.0, TAU),
+                    ground_flat: false,
+                    ..Default::default()
+                };
+                self.emit(slot);
+                emitted += 1;
+            }
+        }
+
+        if decision.emit_ripple {
+            // Restrained ground-flat expanding mist ripple strictly anchored to the sole contact point.
+            let ripple_cards = if ev.surface == FootSurface::Water
+                && matches!(
+                    ev.kind,
+                    StepEventKind::HeelStrike | StepEventKind::PivotScuff
+                ) {
+                2
+            } else {
+                1
+            };
+            for k in 0..ripple_cards {
+                let sz0 = 0.14 + k as f32 * 0.04;
+                let sz1 = 0.36 + 0.20 * decision.intensity + k as f32 * 0.08;
+                let slot = ParticleSlot {
+                    kind: ParticleKind::FrostMist,
+                    pos: Vec3::new(
+                        ev.world_pos.x,
+                        ev.world_pos.y + 0.018 + k as f32 * 0.002,
+                        ev.world_pos.z,
+                    ),
+                    vel: Vec3::ZERO,
+                    gravity: 0.0,
+                    drag: 0.98,
+                    source_floor: Some(ev.world_pos.y + 0.015),
+                    lifetime: self.range(0.40, 0.56),
+                    size_start: Vec2::splat(sz0),
+                    size_end: Vec2::splat(sz1),
+                    spin: self.range(-0.4, 0.4),
+                    roll: self.range(0.0, TAU),
+                    ground_flat: true,
+                    ..Default::default()
+                };
+                self.emit(slot);
+                emitted += 1;
+            }
+            // Delicate fine water droplets on Water surfaces or forceful rain-slicked Stone steps.
+            let droplet_count = if ev.surface == FootSurface::Water {
+                match ev.kind {
+                    StepEventKind::HeelStrike => 4,
+                    StepEventKind::PivotScuff => 4,
+                    StepEventKind::ToeOff => 2,
+                }
+            } else if decision.intensity >= 0.50 {
+                2
+            } else {
+                0
+            };
+            for _ in 0..droplet_count {
+                let a = self.range(0.0, TAU);
+                let out_v = self.range(0.45, 1.15) * (0.75 + 0.40 * decision.intensity);
+                let slot = ParticleSlot {
+                    kind: ParticleKind::AzureDragonScale,
+                    pos: ev.world_pos + Vec3::new(a.cos() * 0.05, 0.035, a.sin() * 0.05),
+                    vel: Vec3::new(
+                        a.cos() * out_v,
+                        self.range(0.55, 1.25) * (0.70 + 0.45 * decision.intensity),
+                        a.sin() * out_v,
+                    ),
+                    gravity: -7.8,
+                    drag: 0.95,
+                    restitution: 0.12,
+                    source_floor: Some(ev.world_pos.y + 0.012),
+                    lifetime: self.range(0.20, 0.34),
+                    size_start: Vec2::new(0.065, 0.038),
+                    size_end: Vec2::new(0.028, 0.018),
+                    spin: self.range(-4.0, 4.0),
+                    roll: self.range(0.0, TAU),
+                    stretch_vel: true,
+                    ground_flat: false,
+                    ..Default::default()
+                };
+                self.emit(slot);
+                emitted += 1;
+            }
+        }
+
+        emitted
+    }
+
+    /// Emits grounded sole dust puffs & puddle ripples for a frame's batch of [`LocomotionStepEvent`]s.
+    pub fn emit_locomotion_steps(
+        &mut self,
+        sim: &jianghu_sim::SimWorld,
+        events: &[LocomotionStepEvent],
+    ) -> usize {
+        let is_rain_wet = SoleRipplePool::is_rain_wet_surface(sim);
+        let mut total = 0usize;
+        for ev in events {
+            total += self.emit_locomotion_step(ev, is_rain_wet);
+        }
+        total
+    }
+
     /// Number of currently active particle slots (useful for telemetry & unit tests).
     #[cfg(test)]
     pub fn active_count(&self) -> usize {
@@ -537,8 +697,115 @@ impl ParticlePool {
         Self {
             slots: vec![ParticleSlot::default(); MAX_PARTICLES],
             cursor: 0,
-            seed: 0x243f_6a88_85a3_08d3,
+            seed: Self::START_SEED,
+            last_loco_vfx_frame_seq: 0,
+            last_battle_cue_seq: 0,
             materials: std::array::from_fn(|_| Handle::default()),
+        }
+    }
+
+    /// Wave-16 (`W16-6`): Emits restrained, velocity-stretched forged-steel spark needles and
+    /// compact ground dust motes from read-only `SimWorld::battle_cues` inside the zero-churn
+    /// pre-allocated particle ring (zero entity spawn/despawn, zero pink/magenta tints).
+    pub fn emit_battle_cues(&mut self, sim: &jianghu_sim::SimWorld) -> usize {
+        let latest = sim.battle_cues.latest_seq();
+        if latest < self.last_battle_cue_seq {
+            self.last_battle_cue_seq = 0;
+        }
+        let mut emitted = 0usize;
+        for ev in sim.battle_cues.events_since(self.last_battle_cue_seq) {
+            self.last_battle_cue_seq = self.last_battle_cue_seq.max(ev.seq);
+            emitted += self.emit_single_battle_cue(ev);
+        }
+        self.last_battle_cue_seq = self.last_battle_cue_seq.max(latest);
+        emitted
+    }
+
+    fn emit_single_battle_cue(&mut self, ev: BattleCueEvent) -> usize {
+        let pos = Vec3::new(m(ev.x_mm), m(ev.y_mm), m(ev.z_mm));
+        let yaw = -(f32::from(ev.yaw_u16) / 65_536.0) * TAU;
+        let fwd = Vec3::new(yaw.cos(), 0.0, -yaw.sin()).normalize_or(Vec3::X);
+        match ev.kind {
+            BattleCueKind::ParryDeflect => {
+                let origin = pos + fwd * 0.45 + Vec3::Y * 1.10;
+                for i in 0..5 {
+                    let ang = self.range(0.0, TAU);
+                    let spd = self.range(3.6, 6.8);
+                    let slot = ParticleSlot {
+                        kind: if i % 2 == 0 {
+                            ParticleKind::WhiteHotCoreSpark
+                        } else {
+                            ParticleKind::GoldFlare
+                        },
+                        pos: origin,
+                        vel: Vec3::new(ang.cos() * spd, self.range(1.6, 4.2), ang.sin() * spd),
+                        gravity: -8.5,
+                        drag: 0.94,
+                        source_floor: Some(pos.y + 0.06),
+                        lifetime: self.range(0.18, 0.34),
+                        size_start: Vec2::new(0.24, 0.03),
+                        size_end: Vec2::new(0.08, 0.012),
+                        stretch_vel: true,
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+                5
+            }
+            BattleCueKind::BladeHitImpact => {
+                let origin = pos + Vec3::Y * 1.02;
+                let spark_kind = match ev.weapon {
+                    WeaponFamily::Dadao | WeaponFamily::Unarmed => ParticleKind::EmberSpark,
+                    WeaponFamily::Tieshan => ParticleKind::JadeSlashSpark,
+                    _ => ParticleKind::GoldFlare,
+                };
+                for _ in 0..4 {
+                    let ang = self.range(0.0, TAU);
+                    let spd = self.range(2.8, 5.4);
+                    let slot = ParticleSlot {
+                        kind: spark_kind,
+                        pos: origin,
+                        vel: Vec3::new(ang.cos() * spd, self.range(1.1, 3.2), ang.sin() * spd),
+                        gravity: -7.8,
+                        drag: 0.94,
+                        source_floor: Some(pos.y + 0.06),
+                        lifetime: self.range(0.16, 0.30),
+                        size_start: Vec2::new(0.20, 0.026),
+                        size_end: Vec2::new(0.07, 0.010),
+                        stretch_vel: true,
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+                4
+            }
+            BattleCueKind::EvadeLaunch | BattleCueKind::EvadeBrake => {
+                for _ in 0..3 {
+                    let ang = self.range(0.0, TAU);
+                    let rad = self.range(0.06, 0.22);
+                    let slot = ParticleSlot {
+                        kind: ParticleKind::DustSmoke,
+                        pos: Vec3::new(
+                            pos.x + ang.cos() * rad,
+                            pos.y + 0.08,
+                            pos.z + ang.sin() * rad,
+                        ),
+                        vel: Vec3::new(ang.cos() * 0.45, self.range(0.22, 0.50), ang.sin() * 0.45),
+                        gravity: -0.35,
+                        drag: 0.91,
+                        source_floor: Some(pos.y + 0.05),
+                        lifetime: self.range(0.32, 0.52),
+                        size_start: Vec2::splat(self.range(0.12, 0.18)),
+                        size_end: Vec2::splat(self.range(0.28, 0.42)),
+                        spin: self.range(-1.6, 1.6),
+                        roll: self.range(0.0, TAU),
+                        ..Default::default()
+                    };
+                    self.emit(slot);
+                }
+                3
+            }
+            _ => 0,
         }
     }
 
@@ -1829,7 +2096,8 @@ impl ParticlePool {
 
     // Persistent V2 flames stay on their source mesh. Only wind-carried
     // cinders enter the particle pool. No camera-facing fire above the field.
-    fn emit_cinders(&mut self, center: Vec3, radius: f32, count: usize) {
+    fn emit_cinders(&mut self, area: GroundArea, count: usize) {
+        let GroundArea { center, radius, .. } = area;
         for _ in 0..count {
             let a = self.range(0., TAU);
             let offset = Vec3::new(a.cos(), 0., a.sin());
@@ -1905,9 +2173,8 @@ impl ParticlePool {
                 }
                 SkillFieldKind::FlameCaldera | SkillFieldKind::MagmaDomainUlt => {
                     if sim.combat_physics_v2_enabled {
-                        if f.age_ticks < f.duration_ticks && f.radius_mm > 0 {
-                            let y = crate::vfx::field_floor(sim, f.x_mm, f.z_mm);
-                            self.emit_cinders(Vec3::new(cx, y, cz), m(f.radius_mm), 2);
+                        if let Some(area) = GroundArea::field(sim, f) {
+                            self.emit_cinders(area, 2);
                         }
                         continue;
                     }
@@ -2117,12 +2384,8 @@ impl ParticlePool {
             let cx = m(pool.x_mm);
             if sim.combat_physics_v2_enabled && pool.kind == jianghu_sim::SubstancePoolKind::FireSea
             {
-                if pool.age_ticks < pool.duration_ticks && pool.radius_mm > 0 {
-                    self.emit_cinders(
-                        Vec3::new(cx, m(pool.y_mm), m(pool.z_mm)),
-                        m(pool.radius_mm),
-                        1,
-                    );
+                if let Some(area) = GroundArea::pool(pool) {
+                    self.emit_cinders(area, 1);
                 }
                 continue;
             }
@@ -2563,7 +2826,9 @@ pub fn init_particle_pool(
     commands.insert_resource(ParticlePool {
         slots: vec![ParticleSlot::default(); MAX_PARTICLES],
         cursor: 0,
-        seed: 0x243f_6a88_85a3_08d3,
+        seed: ParticlePool::START_SEED,
+        last_loco_vfx_frame_seq: 0,
+        last_battle_cue_seq: 0,
         materials: particle_mats,
     });
 }
@@ -2572,7 +2837,8 @@ pub fn tick_particle_pool(
     sim_res: Res<SimRes>,
     dt_step: Res<FrameSimDelta>,
     mut pool: ResMut<ParticlePool>,
-    cam_q: Query<&GlobalTransform, (With<Camera3d>, With<IsDefaultUiCamera>)>,
+    view: Res<crate::framing::PlayView>,
+    step_vfx_opt: Option<Res<crate::acoustics_3d::LocomotionStepVfxFrame>>,
     mut ent_q: Query<(
         &ParticleEntity,
         &mut Transform,
@@ -2583,6 +2849,15 @@ pub fn tick_particle_pool(
     let dt = dt_step.seconds;
     if dt > 0.0 {
         pool.emit_continuous_world(&sim_res.0);
+        let _ = pool.emit_battle_cues(&sim_res.0);
+        if let Some(step_vfx) = step_vfx_opt.as_deref()
+            && step_vfx.frame_seq != pool.last_loco_vfx_frame_seq
+        {
+            pool.last_loco_vfx_frame_seq = step_vfx.frame_seq;
+            if !step_vfx.events.is_empty() {
+                pool.emit_locomotion_steps(&sim_res.0, &step_vfx.events);
+            }
+        }
         let step_scale = dt * 60.0;
         for s in &mut pool.slots {
             if !s.active {
@@ -2627,13 +2902,8 @@ pub fn tick_particle_pool(
         }
     }
 
-    let (cam_pos, cam_rot) = cam_q
-        .single()
-        .map(|gt| {
-            let (_, rot, tr) = gt.to_scale_rotation_translation();
-            (tr, rot)
-        })
-        .unwrap_or((Vec3::new(0.0, 12.0, 14.0), Quat::IDENTITY));
+    let cam_pos = view.camera_position();
+    let cam_rot = view.rotation;
     let cam_fwd = (cam_rot * Vec3::Z).normalize_or_zero();
 
     let sota_physical = sim_res.0.combat_physics_v2_enabled;
@@ -2747,6 +3017,7 @@ mod tests {
                 move_requested: false,
             })
             .insert_resource(ParticlePool::headless_default())
+            .init_resource::<crate::framing::PlayView>()
             .add_systems(Update, tick_particle_pool);
         app.update();
         let pool = app.world().resource::<ParticlePool>();
@@ -2788,6 +3059,209 @@ mod tests {
                 "SKU VFX particle slot must be finite and restrained (size={:?})",
                 slot.size_start
             );
+        }
+    }
+
+    #[test]
+    fn w15_sole_dust_and_water_ripples_are_grounded_restrained_and_surface_selective() {
+        use crate::loco_sota::FootSide;
+
+        let mut pool = ParticlePool::headless_default();
+        let dirt_pos = Vec3::new(4.2, 0.0, -3.5);
+        let stone_pos = Vec3::new(10.0, 0.25, 2.0);
+        let water_pos = Vec3::new(-6.5, 0.0, 14.0);
+
+        // 1. Dirt sprint HeelStrike emits restrained grounded DustSmoke strictly near `dirt_pos` (NOT HoofDustPuff).
+        let dirt_n = pool.emit_locomotion_step(
+            &LocomotionStepEvent {
+                tick: 12,
+                kind: StepEventKind::HeelStrike,
+                foot: FootSide::Left,
+                world_pos: dirt_pos,
+                impact_speed_mps: 5.2,
+                surface: FootSurface::Dirt,
+                on_stairs: false,
+            },
+            false,
+        );
+        assert!(
+            (2..=5).contains(&dirt_n),
+            "expected 2..=5 sole dust puffs, got {dirt_n}"
+        );
+        for s in pool.slots.iter().filter(|s| s.active) {
+            assert_eq!(s.kind, ParticleKind::DustSmoke);
+            assert!(
+                s.pos.xz().distance(dirt_pos.xz()) <= 0.16 && s.pos.y <= dirt_pos.y + 0.10,
+                "sole dust must spawn tightly at event.world_pos (got {:?} vs {dirt_pos:?})",
+                s.pos
+            );
+            assert!(
+                s.size_start.x <= 0.22 && s.size_end.x <= 0.50,
+                "sole dust must be smaller & more restrained than horse HoofDustPuff ({:?} -> {:?})",
+                s.size_start,
+                s.size_end
+            );
+        }
+
+        // 2. Dry Stone slow stroll emits 0 dust, while dry Stone PivotScuff emits crisp sole dust.
+        let mut stone_pool = ParticlePool::headless_default();
+        assert_eq!(
+            stone_pool.emit_locomotion_step(
+                &LocomotionStepEvent {
+                    tick: 20,
+                    kind: StepEventKind::HeelStrike,
+                    foot: FootSide::Right,
+                    world_pos: stone_pos,
+                    impact_speed_mps: 1.45,
+                    surface: FootSurface::Stone,
+                    on_stairs: false,
+                },
+                false,
+            ),
+            0,
+            "calm dry-stone stroll must not spam dust puffs"
+        );
+        let scuff_n = stone_pool.emit_locomotion_step(
+            &LocomotionStepEvent {
+                tick: 21,
+                kind: StepEventKind::PivotScuff,
+                foot: FootSide::Right,
+                world_pos: stone_pos,
+                impact_speed_mps: 3.1,
+                surface: FootSurface::Stone,
+                on_stairs: false,
+            },
+            false,
+        );
+        assert!((2..=5).contains(&scuff_n));
+
+        // 3. Water HeelStrike & rain-slicked Stone emit ground_flat wet ripples + spray droplets (0 dry dust!).
+        let mut water_pool = ParticlePool::headless_default();
+        let water_n = water_pool.emit_locomotion_step(
+            &LocomotionStepEvent {
+                tick: 30,
+                kind: StepEventKind::HeelStrike,
+                foot: FootSide::Left,
+                world_pos: water_pos,
+                impact_speed_mps: 2.8,
+                surface: FootSurface::Water,
+                on_stairs: false,
+            },
+            false,
+        );
+        assert!(water_n >= 4);
+        assert!(
+            water_pool
+                .slots
+                .iter()
+                .filter(|s| s.active)
+                .all(|s| s.kind != ParticleKind::DustSmoke),
+            "Water footsteps must emit ripples/droplets, never dry dust"
+        );
+        assert!(
+            water_pool
+                .slots
+                .iter()
+                .any(|s| s.active && s.ground_flat && s.pos.xz().distance(water_pos.xz()) < 0.02),
+            "Water footsteps must emit ground-flat puddle ripple strictly at event.world_pos"
+        );
+
+        let mut rain_pool = ParticlePool::headless_default();
+        let rain_n = rain_pool.emit_locomotion_step(
+            &LocomotionStepEvent {
+                tick: 32,
+                kind: StepEventKind::HeelStrike,
+                foot: FootSide::Right,
+                world_pos: stone_pos,
+                impact_speed_mps: 2.4,
+                surface: FootSurface::Stone,
+                on_stairs: false,
+            },
+            true,
+        );
+        assert!(rain_n >= 1);
+        assert!(rain_pool.slots.iter().any(|s| s.active && s.ground_flat));
+
+        // 4. Clean swept Timber deck emits 0 dust & 0 puddle ripples.
+        let mut timber_pool = ParticlePool::headless_default();
+        assert_eq!(
+            timber_pool.emit_locomotion_step(
+                &LocomotionStepEvent {
+                    tick: 40,
+                    kind: StepEventKind::HeelStrike,
+                    foot: FootSide::Left,
+                    world_pos: Vec3::new(0.0, 2.5, 12.0),
+                    impact_speed_mps: 4.5,
+                    surface: FootSurface::Timber,
+                    on_stairs: true,
+                },
+                false,
+            ),
+            0
+        );
+    }
+
+    #[test]
+    fn w16_particle_pool_battle_cues_emit_restrained_non_magenta_sparks_and_dust() {
+        use jianghu_sim::{CombatBeatKind, EvadeDirection, SimWorld};
+
+        let mut sim = SimWorld::new(42, 128, 16, &jianghu_core::ContentRegistry::default());
+        sim.tick = 24;
+        sim.battle_cues.push(BattleCueEvent {
+            seq: 0,
+            tick: 24,
+            kind: BattleCueKind::ParryDeflect,
+            weapon: WeaponFamily::Jian,
+            beat: CombatBeatKind::Riposte,
+            evade_dir: EvadeDirection::Forward,
+            actor_id: -1,
+            target_id: 2,
+            x_mm: 1_000,
+            y_mm: 0,
+            z_mm: -2_000,
+            yaw_u16: 0,
+            intensity_bps: 9_500,
+            hitstop_ticks: 3,
+        });
+        sim.battle_cues.push(BattleCueEvent {
+            seq: 0,
+            tick: 24,
+            kind: BattleCueKind::EvadeLaunch,
+            weapon: WeaponFamily::Jian,
+            beat: CombatBeatKind::Light1,
+            evade_dir: EvadeDirection::Right,
+            actor_id: -1,
+            target_id: -1,
+            x_mm: 1_000,
+            y_mm: 0,
+            z_mm: -2_000,
+            yaw_u16: 0,
+            intensity_bps: 8_500,
+            hitstop_ticks: 0,
+        });
+        let hash_before = sim.state_hash();
+        let mut pool = ParticlePool::headless_default();
+        let count = pool.emit_battle_cues(&sim);
+        assert_eq!(
+            count, 8,
+            "ParryDeflect (5) + EvadeLaunch (3) must emit 8 particles"
+        );
+        assert_eq!(
+            pool.emit_battle_cues(&sim),
+            0,
+            "monotonic cursor must prevent duplicate emission"
+        );
+        assert_eq!(sim.state_hash(), hash_before);
+        for slot in pool.slots.iter().filter(|s| s.active) {
+            assert!(slot.pos.is_finite() && slot.vel.is_finite());
+            assert!(matches!(
+                slot.kind,
+                ParticleKind::WhiteHotCoreSpark
+                    | ParticleKind::GoldFlare
+                    | ParticleKind::EmberSpark
+                    | ParticleKind::JadeSlashSpark
+                    | ParticleKind::DustSmoke
+            ));
         }
     }
 }

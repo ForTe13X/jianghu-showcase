@@ -152,9 +152,10 @@ impl Fit {
 
 fn finish_mesh(mesh: &mut Mesh, part: Part, head: Head) -> bool {
     let height = head.height();
-    if matches!(part, Part::Pants | Part::Wrap) && mesh.contains_attribute(Mesh::ATTRIBUTE_COLOR) {
-        // The woven bands, curved seams and knee folds share a cut in
-        // the fitted asset. The old refit is only for uncoloured sources.
+    // A fitted piece carries authored vertex colour, even when the
+    // mesh is as small as a hat wing. Keep its position, normal and
+    // pigment intact. It still shares the material finishing pass.
+    if mesh.contains_attribute(Mesh::ATTRIBUTE_COLOR) {
         return true;
     }
     if part == Part::Pants {
@@ -170,10 +171,6 @@ fn finish_mesh(mesh: &mut Mesh, part: Part, head: Head) -> bool {
         };
         if v.len() > 20_000 {
             return false;
-        }
-        if mesh.contains_attribute(Mesh::ATTRIBUTE_COLOR) {
-            // Tailored pigments already travel with the fitted asset.
-            return matches!(head, Head::Xingzhe | Head::Zhang);
         }
         let colors = v.iter().map(|p| pigment(*p, height)).collect::<Vec<_>>();
         mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
@@ -249,11 +246,12 @@ fn finish_surface(mat: &mut StandardMaterial, part: Part) {
             mat.perceptual_roughness = 0.42;
             mat.reflectance = 0.28;
         }
-        Part::Hat => {
+        // Zhan's band and wings share one material, in either load order.
+        Part::Hat | Part::Wing => {
             mat.perceptual_roughness = 0.86;
             mat.reflectance = 0.25;
         }
-        Part::Wing | Part::Knot => mat.perceptual_roughness = 0.81,
+        Part::Knot => mat.perceptual_roughness = 0.81,
         Part::Pants | Part::Wrap => {}
     }
 }
@@ -310,8 +308,15 @@ pub(crate) fn fit_headwear(
 mod tests {
     use super::*;
     #[test]
-    fn the_fitted_leg_keeps_its_authored_vertices_even_at_the_legacy_count() {
-        for (part, count) in [(Part::Pants, 4511), (Part::Wrap, 170)] {
+    fn fitted_meshes_keep_their_authored_vertices_even_at_the_legacy_count() {
+        for (head, part, count) in [
+            (Head::Xingzhe, Part::Pants, 4511),
+            (Head::Xingzhe, Part::Wrap, 170),
+            (Head::Zhan, Part::Hair, 6679),
+            (Head::Zhan, Part::Hat, 2025),
+            (Head::Zhan, Part::Wing, 918),
+            (Head::Su, Part::Skin, 14517),
+        ] {
             let mut mesh = Mesh::new(bevy::mesh::PrimitiveTopology::TriangleList, default());
             let point = [0.25_f32, 0.22, -0.17];
             mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, vec![point; count]);
@@ -327,7 +332,7 @@ mod tests {
                 Mesh::ATTRIBUTE_JOINT_WEIGHT,
                 vec![[1.0_f32, 0., 0., 0.]; count],
             );
-            assert!(finish_mesh(&mut mesh, part, Head::Xingzhe));
+            assert!(finish_mesh(&mut mesh, part, head));
             let Some(VertexAttributeValues::Float32x3(p)) =
                 mesh.attribute(Mesh::ATTRIBUTE_POSITION)
             else {
@@ -403,6 +408,14 @@ mod tests {
             identify("song_constable_zhan_27j_FutouCrown"),
             Some((Part::Hat, Head::Zhan))
         ));
+        let mut material = StandardMaterial::default();
+        for name in ["FutouWings", "FutouCrown", "FutouWings"] {
+            let (part, head) = identify(&format!("song_constable_zhan_27j_{name}")).unwrap();
+            assert!(matches!(head, Head::Zhan));
+            finish_surface(&mut material, part);
+            assert_eq!(material.perceptual_roughness, 0.86);
+            assert_eq!(material.reflectance, 0.25);
+        }
         assert!(identify("song_constable_zhan_27j_Trousers").is_none());
         assert!(matches!(
             identify("song_heroine_linwan_27j_MaidenBackHair"),

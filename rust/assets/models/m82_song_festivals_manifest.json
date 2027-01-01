@@ -1,9 +1,9 @@
 {
   "milestone": "M82",
-  "wall_s": 1.76,
+  "wall_s": 2.54,
   "assets": {
     "m82_song_river_lotus_lantern": {
-      "bytes": 155072,
+      "bytes": 155488,
       "tris": 560,
       "has_tangents": true,
       "extent_xyz_m": [
@@ -14,10 +14,10 @@
       "y_min": 0.0,
       "y_max": 0.29,
       "span_max_m": 0.775,
-      "wall_s": 1.16
+      "wall_s": 1.48
     },
     "m82_festival_lantern_boat": {
-      "bytes": 339456,
+      "bytes": 339912,
       "tris": 980,
       "has_tangents": true,
       "extent_xyz_m": [
@@ -28,10 +28,10 @@
       "y_min": 0.0,
       "y_max": 2.12,
       "span_max_m": 5.4,
-      "wall_s": 1.18
+      "wall_s": 1.52
     },
     "m82_diancha_tea_contest_stall": {
-      "bytes": 329948,
+      "bytes": 4171312,
       "tris": 736,
       "has_tangents": true,
       "extent_xyz_m": [
@@ -42,7 +42,7 @@
       "y_min": 0.0,
       "y_max": 3.2,
       "span_max_m": 3.2,
-      "wall_s": 1.19
+      "wall_s": 1.56
     }
   }
 }

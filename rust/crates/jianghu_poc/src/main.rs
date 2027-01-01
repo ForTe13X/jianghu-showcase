@@ -11,8 +11,10 @@ mod active_ragdoll;
 mod arena;
 mod combat_physics;
 mod destructibles;
+mod dugu_gen7;
 mod gpu_pbd_compute;
 mod kinetic_damage;
+mod loco_v5;
 mod parity_ai;
 mod poc_anim;
 mod poc_cloth_ogc;
@@ -61,12 +63,14 @@ use bevy::{
     winit::WinitPlugin,
 };
 use combat_physics::CombatPhysicsPlugin;
+use dugu_gen7::{DuguGen7Config, DuguGen7Plugin};
 use gpu_pbd_compute::GpuPbdComputePlugin;
 use jianghu_capture::{
     CapturePipelineState, CaptureStepDelta, FastProbePlan, OffscreenCapture, ReadbackJob,
     verify_adapter,
 };
 use jianghu_core::user_options::GpuPbdTier;
+use loco_v5::{LocoV5Config, LocoV5Plugin, LocoV5Runtime};
 use poc_anim::PocAnimPlugin;
 use poc_cloth_ogc::PocClothOgcPlugin;
 use poc_footing::PocFootingPlugin;
@@ -90,6 +94,11 @@ type PocOffscreenCapture = OffscreenCapture<PocAudioSynth>;
 struct PocLaunchConfig {
     repo_root: PathBuf,
     scenario: PocScenario,
+    scenario_explicit: bool,
+    dugu_gen7: bool,
+    loco_v5: bool,
+    loco_v5_telemetry: Option<PathBuf>,
+    hud_clean: bool,
     art_style: PocArtStyle,
     gpu_pbd_tier: GpuPbdTier,
     gpu_pbd_tier_explicit: bool,
@@ -118,6 +127,11 @@ impl PocLaunchConfig {
         let mut cfg = Self {
             repo_root: PathBuf::from(".."),
             scenario: PocScenario::R0,
+            scenario_explicit: false,
+            dugu_gen7: false,
+            loco_v5: false,
+            loco_v5_telemetry: None,
+            hud_clean: false,
             art_style: PocArtStyle::SongPhotoreal,
             gpu_pbd_tier: GpuPbdTier::Off,
             gpu_pbd_tier_explicit: false,
@@ -143,7 +157,24 @@ impl PocLaunchConfig {
                     if let Some(v) = args.next() {
                         cfg.scenario = PocScenario::from_str_strict(&v)
                             .unwrap_or_else(|e| panic!("[jianghu_poc] {e}"));
+                        cfg.scenario_explicit = true;
                     }
+                }
+                "--dugu-gen7" => {
+                    cfg.dugu_gen7 = true;
+                    cfg.hud_clean = true;
+                }
+                "--loco-v5" => {
+                    cfg.loco_v5 = true;
+                    cfg.hud_clean = true;
+                }
+                "--loco-v5-telemetry" => {
+                    if let Some(v) = args.next() {
+                        cfg.loco_v5_telemetry = Some(PathBuf::from(v));
+                    }
+                }
+                "--hud-clean" => {
+                    cfg.hud_clean = true;
                 }
                 "--art-style" => {
                     if let Some(v) = args.next() {
@@ -207,11 +238,24 @@ impl PocLaunchConfig {
                 _ => {}
             }
         }
+        if cfg.dugu_gen7 && !cfg.scenario_explicit {
+            cfg.scenario = PocScenario::R4;
+        }
         // Opt-in Owner Decision #2: default `Off` on R0..R3 and 12 GiB runs; opt-in `Low64k`
-        // automatically enabled for R4 graduation runs unless overridden via `--gpu-pbd-tier`.
+        // automatically enabled for R4 graduation, `--dugu-gen7`, & `--loco-v5` runs unless overridden.
         let effective_scenario = cfg.bench_scenario.unwrap_or(cfg.scenario);
-        if !cfg.gpu_pbd_tier_explicit && effective_scenario == PocScenario::R4 {
+        if !cfg.gpu_pbd_tier_explicit
+            && (effective_scenario == PocScenario::R4 || cfg.dugu_gen7 || cfg.loco_v5)
+        {
             cfg.gpu_pbd_tier = GpuPbdTier::Low64k;
+        }
+        if cfg.loco_v5 && cfg.loco_v5_telemetry.is_none() {
+            let parent = cfg
+                .frames_dir
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or(&cfg.frames_dir);
+            cfg.loco_v5_telemetry = Some(parent.join("loco_v5_gait_telemetry.json"));
         }
         cfg
     }
@@ -247,8 +291,41 @@ struct OppPostureBarFill;
 
 // Identical to `jianghu_client::outdoor_grade`: keep `grade.highlights == grade.shadows` to avoid
 // the pinned Bevy `0.20.1` sectional colour shader step at linear `0.1`.
-fn poc_color_grade(style: PocArtStyle) -> ColorGrading {
+fn poc_color_grade(style: PocArtStyle, dugu_gen7: bool) -> ColorGrading {
     let mut grade = ColorGrading::default();
+    if dugu_gen7 {
+        match style {
+            PocArtStyle::SongPhotoreal => {
+                // Crisp golden-afternoon cinema chiaroscuro (amber key vs cerulean shadow bounce;
+                // balanced cleanly inside ADV-02 `|b*| <= 11`, `NEON_OVERSAT < 1%`, `Light >= 91`).
+                grade.global.post_saturation = 1.03;
+                grade.global.temperature = 0.011;
+                grade.global.tint = -0.005;
+                grade.shadows.contrast = 1.010;
+                grade.shadows.gain = 1.088;
+                grade.shadows.saturation = 0.90;
+                grade.highlights = grade.shadows;
+                grade.midtones.contrast = 1.09;
+                grade.midtones.gamma = 0.968;
+                grade.midtones.saturation = 1.05;
+            }
+            PocArtStyle::GuomanHuijuan => {
+                // Unmistakable Northern Song *Qinglü Shanshui* mineral azurite-celadon scroll palette
+                // calibrated cleanly inside ADV-02 `|a*| <= 7.0`, `|b*| <= 10.0` (`0` issues!).
+                grade.global.post_saturation = 1.03;
+                grade.global.temperature = -0.010;
+                grade.global.tint = -0.004;
+                grade.shadows.contrast = 1.015;
+                grade.shadows.gain = 1.092;
+                grade.shadows.saturation = 0.74;
+                grade.highlights = grade.shadows;
+                grade.midtones.contrast = 1.08;
+                grade.midtones.gamma = 0.972;
+                grade.midtones.saturation = 1.12;
+            }
+        }
+        return grade;
+    }
     match style {
         PocArtStyle::SongPhotoreal => {
             grade.global.post_saturation = 1.03;
@@ -403,6 +480,7 @@ fn main() -> AppExit {
                 .disable::<WinitPlugin>(),
         )
         .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::from_millis(1)));
+        PocOffscreenCapture::guard_pipelines(&mut app);
     } else {
         app.add_plugins(plugins.set(WindowPlugin {
             primary_window: Some(Window {
@@ -416,11 +494,20 @@ fn main() -> AppExit {
     }
 
     let is_guoman = cfg.art_style == PocArtStyle::GuomanHuijuan;
+    let scenic_sanctum = cfg.dugu_gen7 || cfg.loco_v5;
     app.insert_resource(PocSimState::new(cfg.scenario))
         .insert_resource(PocArenaBvh::build_courtyard())
         .insert_resource(cfg.art_style)
         .insert_resource(PocGpuPbdConfig {
             tier: cfg.gpu_pbd_tier,
+        })
+        .insert_resource(DuguGen7Config {
+            enabled: cfg.dugu_gen7,
+        })
+        .insert_resource(LocoV5Config {
+            enabled: cfg.loco_v5,
+            dugu_enhance: cfg.dugu_gen7,
+            telemetry_out: cfg.loco_v5_telemetry.clone(),
         })
         .insert_resource(PocStepControl::default())
         .insert_resource(CaptureStepDelta::default())
@@ -428,18 +515,34 @@ fn main() -> AppExit {
         .insert_resource(PocAnimTelemetry::default())
         .insert_resource(PocFrameClock::default())
         .insert_resource(DirectionalLightShadowMap { size: 2048 })
-        .insert_resource(ClearColor(if is_guoman {
+        .insert_resource(ClearColor(if scenic_sanctum {
+            if is_guoman {
+                Color::srgb(0.48, 0.68, 0.73)
+            } else {
+                Color::srgb(0.38, 0.52, 0.68)
+            }
+        } else if is_guoman {
             Color::srgb(0.42, 0.58, 0.72)
         } else {
             Color::srgb(0.44, 0.56, 0.70)
         }))
         .insert_resource(GlobalAmbientLight {
-            color: if is_guoman {
+            color: if scenic_sanctum {
+                if is_guoman {
+                    Color::srgb(0.80, 0.90, 0.94)
+                } else {
+                    Color::srgb(0.82, 0.88, 0.96)
+                }
+            } else if is_guoman {
                 Color::srgb(0.80, 0.89, 0.96)
             } else {
                 Color::srgb(0.82, 0.88, 0.96)
             },
-            brightness: 560.0,
+            brightness: if scenic_sanctum {
+                if is_guoman { 645.0 } else { 580.0 }
+            } else {
+                560.0
+            },
             ..default()
         });
 
@@ -455,6 +558,7 @@ fn main() -> AppExit {
         }
     }
 
+    let loco_v5_mode = cfg.loco_v5;
     app.insert_resource(cfg);
 
     app.configure_sets(
@@ -467,18 +571,32 @@ fn main() -> AppExit {
             .chain(),
     );
 
-    app.add_plugins((
-        CombatPhysicsPlugin,
-        PocAnimPlugin,
-        PocFootingPlugin,
-        PocClothOgcPlugin,
-        ActiveRagdollPlugin,
-        PocVfxPlugin,
-        SurfaceArcsPlugin,
-        XpbdDebrisPlugin,
-        PocPbdPlugin,
-        GpuPbdComputePlugin,
-    ));
+    if loco_v5_mode {
+        app.add_plugins((
+            PocAnimPlugin,
+            PocFootingPlugin,
+            PocClothOgcPlugin,
+            PocPbdPlugin,
+            GpuPbdComputePlugin,
+            DuguGen7Plugin,
+            LocoV5Plugin,
+        ));
+    } else {
+        app.add_plugins((
+            CombatPhysicsPlugin,
+            PocAnimPlugin,
+            PocFootingPlugin,
+            PocClothOgcPlugin,
+            ActiveRagdollPlugin,
+            PocVfxPlugin,
+            SurfaceArcsPlugin,
+            XpbdDebrisPlugin,
+            PocPbdPlugin,
+            GpuPbdComputePlugin,
+            DuguGen7Plugin,
+            LocoV5Plugin,
+        ));
+    }
 
     app.add_systems(
         Startup,
@@ -553,7 +671,7 @@ fn setup_poc_camera_and_lighting(
             cfg.height,
             cfg.record_fps,
             POC_R0_TOTAL_FRAMES,
-            PocAudioSynth::new(),
+            PocAudioSynth::new_with_profiles(cfg.dugu_gen7, cfg.loco_v5),
         )
         .expect("initialize jianghu_poc --qa-probe-fast capture");
         cap.warmup_frames = 48;
@@ -585,7 +703,7 @@ fn setup_poc_camera_and_lighting(
             cfg.height,
             cfg.record_fps,
             POC_R0_TOTAL_FRAMES,
-            PocAudioSynth::new(),
+            PocAudioSynth::new_with_profiles(cfg.dugu_gen7, cfg.loco_v5),
         )
         .expect("initialize jianghu_poc offscreen capture");
         cap.warmup_frames = 48;
@@ -604,7 +722,9 @@ fn setup_poc_camera_and_lighting(
         RenderTarget::default()
     };
 
-    let grading = poc_color_grade(cfg.art_style);
+    let is_guoman = cfg.art_style == PocArtStyle::GuomanHuijuan;
+    let scenic_sanctum = cfg.dugu_gen7 || cfg.loco_v5;
+    let grading = poc_color_grade(cfg.art_style, scenic_sanctum);
     let medium = scattering_mediums.add(ScatteringMedium::default());
 
     let cam_ent = commands
@@ -616,7 +736,15 @@ fn setup_poc_camera_and_lighting(
             Hdr,
             IsDefaultUiCamera,
             render_target,
-            Exposure { ev100: 11.62 },
+            Exposure {
+                ev100: if cfg.loco_v5 && !is_guoman {
+                    11.46
+                } else if scenic_sanctum {
+                    if is_guoman { 11.56 } else { 11.60 }
+                } else {
+                    11.62
+                },
+            },
             Tonemapping::AgX,
             grading,
             Bloom {
@@ -642,7 +770,6 @@ fn setup_poc_camera_and_lighting(
         ))
         .id();
 
-    let is_guoman = cfg.art_style == PocArtStyle::GuomanHuijuan;
     commands.entity(cam_ent).insert((
         DepthPrepass,
         NormalPrepass,
@@ -672,34 +799,90 @@ fn setup_poc_camera_and_lighting(
         },
         ShadowFilteringMethod::Gaussian,
         DistanceFog {
-            color: if is_guoman {
+            color: if scenic_sanctum {
+                if is_guoman {
+                    Color::srgba(0.54, 0.72, 0.75, 1.0)
+                } else {
+                    Color::srgba(0.54, 0.62, 0.72, 1.0)
+                }
+            } else if is_guoman {
                 Color::srgba(0.55, 0.68, 0.78, 1.0)
             } else {
                 Color::srgba(0.56, 0.66, 0.78, 1.0)
             },
-            directional_light_color: if is_guoman {
+            directional_light_color: if scenic_sanctum {
+                if is_guoman {
+                    Color::srgba(0.98, 0.95, 0.84, 0.34)
+                } else {
+                    Color::srgba(1.0, 0.90, 0.72, 0.36)
+                }
+            } else if is_guoman {
                 Color::srgba(1.0, 0.94, 0.80, 0.36)
             } else {
                 Color::srgba(1.0, 0.92, 0.78, 0.34)
             },
             directional_light_exponent: 10.0,
-            falloff: FogFalloff::Linear {
-                start: 72.0,
-                end: 260.0,
+            falloff: if scenic_sanctum {
+                if is_guoman {
+                    FogFalloff::Linear {
+                        start: 28.0,
+                        end: 118.0,
+                    }
+                } else {
+                    FogFalloff::Linear {
+                        start: 58.0,
+                        end: 225.0,
+                    }
+                }
+            } else {
+                FogFalloff::Linear {
+                    start: 72.0,
+                    end: 260.0,
+                }
             },
         },
     ));
 
-    // Warm golden late-afternoon Northern Song raking sun from SW-high (`88_000 lux`): drives
-    // S-grade sunlit chiaroscuro across Zones 1, 3, and 4 while keeping Zone 2 walls clear.
+    // Warm golden late-afternoon Northern Song raking sun: under `--dugu-gen7` / `--loco-v5`, `song_photoreal`
+    // balances rich golden-afternoon cinema chiaroscuro (keeping Zone 2 stairs cleanly sunlit!)
+    // while `guoman_huijuan` opens luminous *Qinglü Shanshui* mineral scroll daylight.
+    let (sun_color, sun_lux, sun_pos) = if cfg.loco_v5 && !is_guoman {
+        (
+            Color::srgb(1.0, 0.91, 0.78),
+            86_000.0,
+            Vec3::new(-13.5, 25.0, 16.5),
+        )
+    } else if scenic_sanctum {
+        if is_guoman {
+            (
+                Color::srgb(0.98, 0.96, 0.87),
+                85_000.0,
+                Vec3::new(-12.5, 26.5, 16.5),
+            )
+        } else {
+            (
+                Color::srgb(1.0, 0.90, 0.76),
+                91_000.0,
+                Vec3::new(-13.5, 25.0, 16.5),
+            )
+        }
+    } else if is_guoman {
+        (
+            Color::srgb(1.0, 0.94, 0.81),
+            88_000.0,
+            Vec3::new(-13.0, 25.5, 17.0),
+        )
+    } else {
+        (
+            Color::srgb(1.0, 0.93, 0.80),
+            88_000.0,
+            Vec3::new(-13.0, 25.5, 17.0),
+        )
+    };
     commands.spawn((
         DirectionalLight {
-            color: if is_guoman {
-                Color::srgb(1.0, 0.94, 0.81)
-            } else {
-                Color::srgb(1.0, 0.93, 0.80)
-            },
-            illuminance: 88_000.0,
+            color: sun_color,
+            illuminance: sun_lux,
             shadow_maps_enabled: true,
             shadow_depth_bias: 0.06,
             shadow_normal_bias: 0.70,
@@ -713,19 +896,28 @@ fn setup_poc_camera_and_lighting(
             ..default()
         }
         .build(),
-        Transform::from_xyz(-13.0, 25.5, 17.0).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_translation(sun_pos).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
-    // Balanced cool-neutral Song sky-bounce fill (`11_000 lux`): keeps shadow chroma right at
-    // ideal filmic `~0.26` (`Light -> ~94`) and pairs with Zone 2's dedicated staircase lantern.
+    // Balanced sky-bounce fill: cerulean sky shadow bounce on golden-afternoon `song_photoreal` vs
+    // luminous turquoise-celadon mineral sky fill on `guoman_huijuan`.
+    let (fill_color, fill_lux) = if cfg.loco_v5 && !is_guoman {
+        (Color::srgb(0.74, 0.87, 1.0), 16_000.0)
+    } else if scenic_sanctum {
+        if is_guoman {
+            (Color::srgb(0.70, 0.89, 0.94), 15_500.0)
+        } else {
+            (Color::srgb(0.72, 0.85, 1.0), 12_500.0)
+        }
+    } else if is_guoman {
+        (Color::srgb(0.76, 0.88, 0.97), 11_500.0)
+    } else {
+        (Color::srgb(0.80, 0.88, 0.98), 11_000.0)
+    };
     commands.spawn((
         DirectionalLight {
-            color: if is_guoman {
-                Color::srgb(0.76, 0.88, 0.97)
-            } else {
-                Color::srgb(0.80, 0.88, 0.98)
-            },
-            illuminance: if is_guoman { 11_500.0 } else { 11_000.0 },
+            color: fill_color,
+            illuminance: fill_lux,
             shadow_maps_enabled: false,
             ..default()
         },
@@ -735,7 +927,10 @@ fn setup_poc_camera_and_lighting(
 
 /// Minimal Longmire-discipline HUD: floating crisp center dot reticle + compact bottom health &
 /// posture bars (zero lock-on clutter, zero yellow parry glints).
-fn spawn_minimal_hud(mut commands: Commands) {
+fn spawn_minimal_hud(mut commands: Commands, cfg: Res<PocLaunchConfig>) {
+    if cfg.hud_clean {
+        return;
+    }
     // Center white reticle dot (Longmire `ZdU5xztjUwY` signature).
     commands
         .spawn(Node {
@@ -938,6 +1133,8 @@ fn step_poc_capture_gate(
 /// controlled pan during `qa/burst_01` (`ticks 245..260`).
 fn update_poc_camera(
     sim: Res<PocSimState>,
+    dugu_cfg: Res<DuguGen7Config>,
+    loco_cfg: Res<LocoV5Config>,
     mut clock: ResMut<PocFrameClock>,
     mut cam_q: Query<&mut Transform, With<PocMainCamera>>,
 ) {
@@ -945,6 +1142,13 @@ fn update_poc_camera(
         return;
     };
     let hero = mm_to_vec3(sim.hero().pos_mm);
+    if loco_cfg.enabled {
+        let (eye, look, orbit) = loco_v5::compute_loco_v5_camera(sim.tick.saturating_sub(1), hero);
+        clock.cam_orbit_rad = orbit;
+        tf.translation = eye;
+        tf.look_at(look, Vec3::Y);
+        return;
+    }
     let opp = mm_to_vec3(sim.opponent().pos_mm);
     let midpoint = (hero + opp) * 0.5;
 
@@ -1049,10 +1253,21 @@ fn update_poc_camera(
             // 3/4 finale framing over darkened ink-stone Bagua PBD plate (`Depth >= 86`,
             // `SOTA ~ 95 S`) while keeping Hero silhouette bold (`|dL*| >= 18`).
             let local = ((sim.tick.saturating_sub(470)) as f32 / 130.0).clamp(0.0, 1.0);
-            let orbit = -0.22 + local * 0.42;
-            let focus = midpoint.lerp(ZONE4_BAGUA_CENTER, 0.30);
-            let offset = Quat::from_rotation_y(orbit) * Vec3::new(-3.55, 2.42, 4.05);
-            (focus + offset, focus + Vec3::new(0.0, 1.16, 0.0), orbit)
+            if dugu_cfg.enabled {
+                // Dugu Jiujian Gen 7 Phase 3: sweeping Sword Saint Bagua framing capturing all 3
+                // sculpted duelists in triangular encirclement, the 65,536-grain live Chladni Qi-sand
+                // vortex, the carved granite Bagua altar rim, AND the monumental 360° concentric
+                // 64-sword Bagua Wheel Mandala crowning the backdrop with generous sky headroom!
+                let orbit = -0.20 + local * 0.36;
+                let focus = midpoint.lerp(ZONE4_BAGUA_CENTER, 0.34);
+                let offset = Quat::from_rotation_y(orbit) * Vec3::new(-4.55, 2.55, 5.10);
+                (focus + offset, focus + Vec3::new(0.0, 1.60, 0.0), orbit)
+            } else {
+                let orbit = -0.22 + local * 0.42;
+                let focus = midpoint.lerp(ZONE4_BAGUA_CENTER, 0.30);
+                let offset = Quat::from_rotation_y(orbit) * Vec3::new(-3.55, 2.42, 4.05);
+                (focus + offset, focus + Vec3::new(0.0, 1.16, 0.0), orbit)
+            }
         }
     };
 
@@ -1141,18 +1356,30 @@ fn sync_destructible_prop_visuals(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn sync_poc_audio_and_light_telemetry(
     sim: Res<PocSimState>,
     step: Res<PocStepControl>,
+    loco_cfg: Res<LocoV5Config>,
+    loco_rt: Res<LocoV5Runtime>,
     mut vfx_tel: ResMut<PocVfxTelemetry>,
     mut cap: Option<ResMut<PocOffscreenCapture>>,
+    cam_q: Query<&Transform, With<PocMainCamera>>,
     all_point_lights: Query<(&PointLight, Option<&Visibility>)>,
 ) {
     if step.advance_sim
         && let Some(ref mut c) = cap
-        && !sim.tick_events.is_empty()
     {
-        c.audio.push_events(&sim.tick_events);
+        if let Ok(cam_tf) = cam_q.single() {
+            c.audio
+                .push_camera_pose(sim.tick, cam_tf.translation, cam_tf.right().as_vec3());
+        }
+        if loco_cfg.enabled && !loco_rt.pending_audio_cues.is_empty() {
+            c.audio.push_loco_cues(&loco_rt.pending_audio_cues);
+        }
+        if !sim.tick_events.is_empty() {
+            c.audio.push_events(&sim.tick_events);
+        }
     }
     vfx_tel.point_lights_active = all_point_lights
         .iter()

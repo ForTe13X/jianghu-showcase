@@ -5,18 +5,12 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-bevy = { version = "=0.20.1", default-features = false, features = [
-    "2d",
-    "3d",
-    "ui",
-    "audio",
-    "wav",
-    "jpeg",
-] }
+bevy.workspace = true
 image.workspace = true
 jianghu_capture.workspace = true
 jianghu_core.workspace = true
 jianghu_sim.workspace = true
+jianghu_vfx = { workspace = true, features = ["render"] }
 jianghu_world.workspace = true
 rustc-hash.workspace = true
 serde.workspace = true

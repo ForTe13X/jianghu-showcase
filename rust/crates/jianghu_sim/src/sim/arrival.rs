@@ -182,12 +182,25 @@ mod tests {
         // residents and the full party live. No position edits or resets.
         fn aim(w: &mut SimWorld, x_axis: bool, mark: i32) {
             let coord = |s: &SimWorld| if x_axis { s.player.x_mm } else { s.player.z_mm };
-            for _ in 0..520 {
+            let axis_vel = |s: &SimWorld| {
+                if x_axis {
+                    s.player.vel_x_mm
+                } else {
+                    s.player.vel_z_mm
+                }
+            };
+            for _ in 0..640 {
                 let d = mark - coord(w);
-                if d.abs() < 90 {
+                let vel = axis_vel(w);
+                if d.abs() < 90 && vel.abs() <= 500 {
                     break;
                 }
-                let v = (d * 2).clamp(-1000, 1000) as i16;
+                let brake_mm = ((i64::from(vel.abs()) * i64::from(vel.abs())) / 30_000) as i32;
+                let v = if vel != 0 && vel.signum() == d.signum() && brake_mm + 60 >= d.abs() {
+                    0
+                } else {
+                    (d.signum() * (d.abs() / 2).clamp(160, 1000)) as i16
+                };
                 w.step(PlayerIntent {
                     move_x: if x_axis { v } else { 0 },
                     move_z: if x_axis { 0 } else { v },
@@ -195,7 +208,7 @@ mod tests {
                 });
                 check(w);
             }
-            for _ in 0..10 {
+            for _ in 0..24 {
                 w.step(PlayerIntent::default());
                 check(w);
             }
@@ -354,7 +367,7 @@ mod tests {
         let mut w = fresh();
         w.travel_to_region(LAKE);
         w.apply_companion_action(1);
-        for _ in 0..124 {
+        for _ in 0..150 {
             w.step(PlayerIntent {
                 move_x: -1000,
                 ..Default::default()

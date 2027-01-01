@@ -1,147 +1,243 @@
 {
-  "milestone": "M63",
-  "pipeline": "Isotropic-2D-FFT-Spectral + Retinex-40pct + 3-Octave-Scharr-OpenGL + Cavity-AO/ARM + BC7-Zstd12-KTX2",
-  "reference": "survival-lab-audit Report 48 Layer 2 & Report 50 \u00a72.1",
+  "milestone": "M127",
+  "pipeline": "W19-1-Ontology-AntiRubber + Houdini22-Copernicus-COPs2.0 + Toroidal-FFT-Scharr + Zstd-FullMip-KTX2",
+  "ontology": "tools/art/bake_physical_materials.py",
   "plate_count": 6,
   "total_ktx2_files": 18,
-  "total_mb": 18.15,
+  "total_mb": 11.23,
   "plates": [
     {
       "stem": "song-cinema-flagstone",
       "title": "Song Chiseled Qing-shiban Flagstone",
+      "archetype": "bluestone_cobble",
+      "backend": "houdini_copernicus_22.0.508",
       "resolution": [
-        1024,
-        1024
+        512,
+        512
       ],
-      "retinex_delight_strength": 0.4,
-      "normal_method": "3_octave_periodic_scharr_opengl_y_up",
-      "toroidal_seam_excess_diffuse": 0.0,
-      "toroidal_seam_step_ratio_diffuse": 0.8122,
-      "toroidal_seam_step_ratio_height": 0.5309,
-      "interior_grain_laplacian": 0.04557,
-      "roughness_min": 0.43,
-      "roughness_max": 0.95,
-      "ao_min": 0.22,
+      "mip_levels": 10,
+      "vk_formats": {
+        "diffuse": "VK_FORMAT_R8G8B8A8_SRGB",
+        "normal": "VK_FORMAT_R8G8B8A8_UNORM",
+        "arm": "VK_FORMAT_R8G8B8A8_UNORM"
+      },
+      "retinex_delight_strength": 0.34,
+      "normal_method": "copernicus_heighttonormal_or_3oct_scharr_opengl_y_up",
+      "interior_grain_laplacian": 0.03639,
+      "roughness_min": 0.7412,
+      "roughness_mean": 0.8115,
+      "roughness_max": 0.9686,
+      "roughness_std": 0.0617,
+      "ao_min": 0.2196,
+      "ao_std": 0.243,
+      "metal_max": 0.0,
+      "normal_xy_rms": 0.4411,
+      "normal_hf_grad": 0.3355,
+      "sha256": {
+        "diffuse_ktx2": "4886fce6bb365fb0b71bf7305a355d319574ccc0bade862738174f0563c9f55a",
+        "nor_gl_ktx2": "2e71828299cff58c42ca324f5320da933a73da84477d1e77e81995812cf7befe",
+        "arm_ktx2": "3ae7010d9eb336ca1b6ca1ccb788926426190f3193c9a6acd72f31bf91c34815"
+      },
       "bytes": {
-        "diffuse_ktx2": 1050363,
-        "nor_gl_ktx2": 1140521,
-        "arm_ktx2": 1040016,
-        "total_kb": 3155.2
+        "diffuse_ktx2": 481971,
+        "nor_gl_ktx2": 933080,
+        "arm_ktx2": 569399,
+        "total_kb": 1937.9
       }
     },
     {
       "stem": "song-cinema-courtyard",
       "title": "Song Dressed Granite Courtyard Pavers",
+      "archetype": "bluestone_cobble",
+      "backend": "houdini_copernicus_22.0.508",
       "resolution": [
-        1024,
-        1024
+        512,
+        512
       ],
-      "retinex_delight_strength": 0.4,
-      "normal_method": "3_octave_periodic_scharr_opengl_y_up",
-      "toroidal_seam_excess_diffuse": 0.0,
-      "toroidal_seam_step_ratio_diffuse": 0.8923,
-      "toroidal_seam_step_ratio_height": 0.5719,
-      "interior_grain_laplacian": 0.10936,
-      "roughness_min": 0.417,
-      "roughness_max": 0.933,
-      "ao_min": 0.22,
+      "mip_levels": 10,
+      "vk_formats": {
+        "diffuse": "VK_FORMAT_R8G8B8A8_SRGB",
+        "normal": "VK_FORMAT_R8G8B8A8_UNORM",
+        "arm": "VK_FORMAT_R8G8B8A8_UNORM"
+      },
+      "retinex_delight_strength": 0.34,
+      "normal_method": "copernicus_heighttonormal_or_3oct_scharr_opengl_y_up",
+      "interior_grain_laplacian": 0.11081,
+      "roughness_min": 0.7412,
+      "roughness_mean": 0.802,
+      "roughness_max": 0.9686,
+      "roughness_std": 0.0543,
+      "ao_min": 0.2196,
+      "ao_std": 0.2065,
+      "metal_max": 0.0,
+      "normal_xy_rms": 0.4397,
+      "normal_hf_grad": 0.35,
+      "sha256": {
+        "diffuse_ktx2": "c5a3f85eed094c9b123a9cd717a96eff73de97bcbc81d4393998bc60d8099714",
+        "nor_gl_ktx2": "5bdd8a261b9540bf0440b01d62b74c586966a8b1d4ffa74bf5ffd7d8f9b760c5",
+        "arm_ktx2": "9d491f422f86283eb5c1b4c1a980ae09bf3df5f9e44be9ee1a9f69a399931b3c"
+      },
       "bytes": {
-        "diffuse_ktx2": 879585,
-        "nor_gl_ktx2": 1170686,
-        "arm_ktx2": 1031880,
-        "total_kb": 3009.9
+        "diffuse_ktx2": 388043,
+        "nor_gl_ktx2": 923669,
+        "arm_ktx2": 562856,
+        "total_kb": 1830.6
       }
     },
     {
       "stem": "song-cinema-ashlar-wall",
       "title": "Weathered Song Lime-Plaster & Qing-zhuan Brick Wall",
+      "archetype": "lime_plaster",
+      "backend": "houdini_copernicus_22.0.508",
       "resolution": [
-        1024,
-        1024
+        512,
+        512
       ],
-      "retinex_delight_strength": 0.4,
-      "normal_method": "3_octave_periodic_scharr_opengl_y_up",
-      "toroidal_seam_excess_diffuse": 0.0,
-      "toroidal_seam_step_ratio_diffuse": 0.958,
-      "toroidal_seam_step_ratio_height": 0.7104,
-      "interior_grain_laplacian": 0.03641,
-      "roughness_min": 0.611,
-      "roughness_max": 0.93,
-      "ao_min": 0.22,
+      "mip_levels": 10,
+      "vk_formats": {
+        "diffuse": "VK_FORMAT_R8G8B8A8_SRGB",
+        "normal": "VK_FORMAT_R8G8B8A8_UNORM",
+        "arm": "VK_FORMAT_R8G8B8A8_UNORM"
+      },
+      "retinex_delight_strength": 0.34,
+      "normal_method": "copernicus_heighttonormal_or_3oct_scharr_opengl_y_up",
+      "interior_grain_laplacian": 0.04501,
+      "roughness_min": 0.7608,
+      "roughness_mean": 0.8939,
+      "roughness_max": 0.9686,
+      "roughness_std": 0.0612,
+      "ao_min": 0.2196,
+      "ao_std": 0.23,
+      "metal_max": 0.0,
+      "normal_xy_rms": 0.3491,
+      "normal_hf_grad": 0.2453,
+      "sha256": {
+        "diffuse_ktx2": "bfe830dfc2b8b37c5bcb70489b7e33690f715da2abb71942373fe3e41b92d1cd",
+        "nor_gl_ktx2": "a1936b94e1c9502e11c3812571e201ca7e54de3e3e38d8a867f96200de6aa9c8",
+        "arm_ktx2": "c3544d8fe9a44e871f73e715f722ef92c56ce16d30b1a693c0107d898eff0bd9"
+      },
       "bytes": {
-        "diffuse_ktx2": 1016218,
-        "nor_gl_ktx2": 1119891,
-        "arm_ktx2": 1030487,
-        "total_kb": 3092.4
+        "diffuse_ktx2": 513098,
+        "nor_gl_ktx2": 851939,
+        "arm_ktx2": 609478,
+        "total_kb": 1928.2
       }
     },
     {
       "stem": "song-cinema-cliff-granite",
       "title": "Fractured Alpine Granite & Gneiss Cliff",
+      "archetype": "bluestone_cobble",
+      "backend": "houdini_copernicus_22.0.508",
       "resolution": [
-        1024,
-        1024
+        512,
+        512
       ],
-      "retinex_delight_strength": 0.4,
-      "normal_method": "3_octave_periodic_scharr_opengl_y_up",
-      "toroidal_seam_excess_diffuse": 0.0,
-      "toroidal_seam_step_ratio_diffuse": 0.9153,
-      "toroidal_seam_step_ratio_height": 0.9595,
-      "interior_grain_laplacian": 0.04821,
-      "roughness_min": 0.52,
-      "roughness_max": 0.96,
-      "ao_min": 0.22,
+      "mip_levels": 10,
+      "vk_formats": {
+        "diffuse": "VK_FORMAT_R8G8B8A8_SRGB",
+        "normal": "VK_FORMAT_R8G8B8A8_UNORM",
+        "arm": "VK_FORMAT_R8G8B8A8_UNORM"
+      },
+      "retinex_delight_strength": 0.34,
+      "normal_method": "copernicus_heighttonormal_or_3oct_scharr_opengl_y_up",
+      "interior_grain_laplacian": 0.03318,
+      "roughness_min": 0.7608,
+      "roughness_mean": 0.8175,
+      "roughness_max": 0.9686,
+      "roughness_std": 0.0503,
+      "ao_min": 0.2196,
+      "ao_std": 0.2019,
+      "metal_max": 0.0,
+      "normal_xy_rms": 0.4464,
+      "normal_hf_grad": 0.45,
+      "sha256": {
+        "diffuse_ktx2": "ee004448cf20b18f16ffb10d375700b3557722afe98cd907a548c60e0b9294ce",
+        "nor_gl_ktx2": "74e19e1966e3bb7bd59386ef4bde263cfbc45c89d7599606ac9f373601cc868e",
+        "arm_ktx2": "93b3a61d8d48a38409ad616f0044abc8e59e52034f3b6f3b079a6795192fcf1d"
+      },
       "bytes": {
-        "diffuse_ktx2": 1063993,
-        "nor_gl_ktx2": 1186802,
-        "arm_ktx2": 1051879,
-        "total_kb": 3225.3
+        "diffuse_ktx2": 423783,
+        "nor_gl_ktx2": 953130,
+        "arm_ktx2": 626953,
+        "total_kb": 1956.9
       }
     },
     {
       "stem": "song-cinema-glazed-tile",
-      "title": "Northern Song Glazed Barrel Roof Tiles",
+      "title": "Northern Song Matte Barrel Clay Roof Tiles",
+      "archetype": "clay_roof_tile",
+      "backend": "houdini_copernicus_22.0.508",
       "resolution": [
-        1024,
-        1024
+        512,
+        512
       ],
-      "retinex_delight_strength": 0.4,
-      "normal_method": "3_octave_periodic_scharr_opengl_y_up",
-      "toroidal_seam_excess_diffuse": 0.0,
-      "toroidal_seam_step_ratio_diffuse": 0.8016,
-      "toroidal_seam_step_ratio_height": 0.4289,
-      "interior_grain_laplacian": 0.03089,
-      "roughness_min": 0.28,
-      "roughness_max": 0.9,
-      "ao_min": 0.22,
+      "mip_levels": 10,
+      "vk_formats": {
+        "diffuse": "VK_FORMAT_R8G8B8A8_SRGB",
+        "normal": "VK_FORMAT_R8G8B8A8_UNORM",
+        "arm": "VK_FORMAT_R8G8B8A8_UNORM"
+      },
+      "retinex_delight_strength": 0.34,
+      "normal_method": "copernicus_heighttonormal_or_3oct_scharr_opengl_y_up",
+      "interior_grain_laplacian": 0.02995,
+      "roughness_min": 0.7412,
+      "roughness_mean": 0.8025,
+      "roughness_max": 0.9686,
+      "roughness_std": 0.063,
+      "ao_min": 0.2196,
+      "ao_std": 0.235,
+      "metal_max": 0.0,
+      "normal_xy_rms": 0.4289,
+      "normal_hf_grad": 0.2779,
+      "sha256": {
+        "diffuse_ktx2": "99b9d794ed34a31d6ec1a8b49ba539b823d2011c62c579a41f0201062cfc044d",
+        "nor_gl_ktx2": "592b2e896237fe8869ea3062a411c1f8de19450ada7a23c8907b65df4842c487",
+        "arm_ktx2": "cda1d2d817809d259fea5a298b38d63df8fae921c13e8c3baa215857806830c0"
+      },
       "bytes": {
-        "diffuse_ktx2": 1042862,
-        "nor_gl_ktx2": 1048889,
-        "arm_ktx2": 1055509,
-        "total_kb": 3073.5
+        "diffuse_ktx2": 518868,
+        "nor_gl_ktx2": 900366,
+        "arm_ktx2": 606537,
+        "total_kb": 1978.3
       }
     },
     {
       "stem": "song-cinema-harbor-timber",
       "title": "Salt-Weathered Fujian Camphorwood Pier Planks",
+      "archetype": "weathered_timber",
+      "backend": "houdini_copernicus_22.0.508",
       "resolution": [
-        1024,
-        1024
+        512,
+        512
       ],
-      "retinex_delight_strength": 0.4,
-      "normal_method": "3_octave_periodic_scharr_opengl_y_up",
-      "toroidal_seam_excess_diffuse": 0.0,
-      "toroidal_seam_step_ratio_diffuse": 0.9028,
-      "toroidal_seam_step_ratio_height": 0.8802,
-      "interior_grain_laplacian": 0.10504,
-      "roughness_min": 0.327,
-      "roughness_max": 0.96,
-      "ao_min": 0.22,
+      "mip_levels": 10,
+      "vk_formats": {
+        "diffuse": "VK_FORMAT_R8G8B8A8_SRGB",
+        "normal": "VK_FORMAT_R8G8B8A8_UNORM",
+        "arm": "VK_FORMAT_R8G8B8A8_UNORM"
+      },
+      "retinex_delight_strength": 0.34,
+      "normal_method": "copernicus_heighttonormal_or_3oct_scharr_opengl_y_up",
+      "interior_grain_laplacian": 0.11062,
+      "roughness_min": 0.7412,
+      "roughness_mean": 0.8378,
+      "roughness_max": 0.9686,
+      "roughness_std": 0.0632,
+      "ao_min": 0.2196,
+      "ao_std": 0.271,
+      "metal_max": 0.0,
+      "normal_xy_rms": 0.5824,
+      "normal_hf_grad": 0.2879,
+      "sha256": {
+        "diffuse_ktx2": "dfff34f363e53fd732e8289cda64401e088478b2a9450fd90a0fe88ef1310814",
+        "nor_gl_ktx2": "22b07b04ff616ca5a7713b3c79f92375a5333687befdf4e76a21901042cc79e0",
+        "arm_ktx2": "decb3c2282fd31938b3f15c5e5f67c0f826d8e51062edb437bb82250b44f95ba"
+      },
       "bytes": {
-        "diffuse_ktx2": 958435,
-        "nor_gl_ktx2": 1180274,
-        "arm_ktx2": 965471,
-        "total_kb": 3031.4
+        "diffuse_ktx2": 453260,
+        "nor_gl_ktx2": 952857,
+        "arm_ktx2": 505135,
+        "total_kb": 1866.5
       }
     }
   ]

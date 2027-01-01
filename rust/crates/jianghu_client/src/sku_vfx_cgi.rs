@@ -92,10 +92,14 @@ impl SkuVfxCgiAssets {
             rough: f32,
             metal: f32,
         ) -> Handle<StandardMaterial> {
+            let cal_metal = crate::textures::PbrTriple::calibrate_dielectric_metallic(metal);
+            let cal_refl =
+                crate::textures::PbrTriple::calibrate_dielectric_reflectance(rough, cal_metal);
             materials.add(StandardMaterial {
                 base_color: Color::srgb(r, g, b),
                 perceptual_roughness: rough,
-                metallic: metal,
+                reflectance: cal_refl,
+                metallic: cal_metal,
                 ..default()
             })
         }
@@ -109,58 +113,58 @@ impl SkuVfxCgiAssets {
             celadon: tex.celadon_glaze.to_material(
                 materials,
                 Color::srgb(0.64, 0.78, 0.72),
-                0.22,
-                0.04,
+                0.48,
+                0.0,
             ),
             cobalt: tex.celadon_glaze.to_material(
                 materials,
                 Color::srgb(0.84, 0.88, 0.92),
-                0.20,
-                0.04,
+                0.46,
+                0.0,
             ),
             dark_lacquer: tex.door_timber.to_material(
                 materials,
                 Color::srgb(0.28, 0.16, 0.11),
-                0.42,
-                0.05,
+                0.70,
+                0.0,
             ),
             vermilion_lacquer: tex.door_timber.to_material(
                 materials,
                 Color::srgb(0.64, 0.18, 0.13),
-                0.38,
-                0.04,
+                0.68,
+                0.0,
             ),
             cedar_wood: tex.oak_plank.to_material(
                 materials,
                 Color::srgb(0.66, 0.48, 0.30),
-                0.68,
-                0.02,
+                0.90,
+                0.0,
             ),
             bamboo: tex
                 .oak_plank
-                .to_material(materials, Color::srgb(0.76, 0.64, 0.38), 0.66, 0.02),
+                .to_material(materials, Color::srgb(0.76, 0.64, 0.38), 0.86, 0.0),
             silk_indigo: tex.linen_fabric.to_material(
                 materials,
                 Color::srgb(0.18, 0.30, 0.48),
-                0.62,
-                0.02,
+                0.84,
+                0.0,
             ),
             silk_cinnabar: tex.linen_fabric.to_material(
                 materials,
                 Color::srgb(0.68, 0.22, 0.18),
-                0.60,
-                0.02,
+                0.84,
+                0.0,
             ),
             silk_celadon: tex.linen_fabric.to_material(
                 materials,
                 Color::srgb(0.42, 0.62, 0.54),
-                0.58,
-                0.02,
+                0.84,
+                0.0,
             ),
             paper_cream: tex.linen_fabric.to_material(
                 materials,
                 Color::srgb(0.90, 0.86, 0.76),
-                0.86,
+                1.0,
                 0.0,
             ),
             bamboo_paper: flat(materials, 0.82, 0.75, 0.58, 0.90, 0.0),
@@ -169,10 +173,10 @@ impl SkuVfxCgiAssets {
                 .to_material(materials, Color::srgb(0.76, 0.58, 0.26), 0.30, 0.80),
             forged_steel: flat(materials, 0.76, 0.80, 0.84, 0.26, 0.88),
             cast_iron: flat(materials, 0.22, 0.24, 0.26, 0.48, 0.78),
-            herb_mugwort: flat(materials, 0.32, 0.46, 0.28, 0.88, 0.0),
-            pastry_gold: flat(materials, 0.78, 0.56, 0.28, 0.78, 0.0),
-            soup_broth: flat(materials, 0.72, 0.52, 0.24, 0.26, 0.02),
-            incense_brown: flat(materials, 0.46, 0.30, 0.18, 0.86, 0.0),
+            herb_mugwort: flat(materials, 0.32, 0.46, 0.28, 0.90, 0.0),
+            pastry_gold: flat(materials, 0.78, 0.56, 0.28, 0.84, 0.0),
+            soup_broth: flat(materials, 0.72, 0.52, 0.24, 0.26, 0.0),
+            incense_brown: flat(materials, 0.46, 0.30, 0.18, 0.88, 0.0),
             lamp_flame: hdr_mat(
                 materials,
                 [0.98, 0.78, 0.36],

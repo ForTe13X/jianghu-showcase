@@ -10,6 +10,7 @@
 pub mod encoder;
 #[cfg(test)]
 mod tests;
+mod timing;
 
 use bevy::{
     anti_alias::taa::TemporalAntiAliasing,
@@ -17,9 +18,11 @@ use bevy::{
     ecs::query::QueryFilter,
     prelude::*,
     render::{
-        render_resource::{TextureFormat, TextureUsages},
+        ExtractSchedule, MainWorld, RenderApp,
+        render_resource::{CachedPipelineState, PipelineCache, TextureFormat, TextureUsages},
         renderer::RenderDevice,
     },
+    shader::ShaderCacheError,
 };
 use encoder::Encoder;
 use std::{
@@ -28,6 +31,7 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
+use timing::{Hold, SubmissionClock};
 
 pub use encoder::{discover_dxc_cached, pack_rgba8_to_rgb24, pack_rgba8_to_rgb24_scalar};
 
@@ -217,7 +221,50 @@ pub struct OffscreenCapture<A: AudioCaptureSink> {
     encoder: Option<Encoder>,
 }
 
+struct FrameExports {
+    keyframe: Option<String>,
+    burst_path: Option<PathBuf>,
+    extra_burst_path: Option<PathBuf>,
+}
+
+/// A detailed background can pass the warm-up probe with an actor or
+/// a compute pass missing. Bevy retries a missing shader or an unresolved
+/// import. A translation or module error leaves a failed cache entry.
+fn pipeline_failure(state: &CachedPipelineState) -> Option<&ShaderCacheError> {
+    match state {
+        CachedPipelineState::Err(
+            error @ (ShaderCacheError::ProcessShaderError(_)
+            | ShaderCacheError::CreateShaderModule(_)),
+        ) => Some(error),
+        _ => None,
+    }
+}
+
 impl<A: AudioCaptureSink> OffscreenCapture<A> {
+    /// Install after RenderPlugin only on an offscreen app. During
+    /// extraction the main world owns the readbacks from the last pass.
+    /// An error exit takes precedence even if that same pass also handed
+    /// back its final image. Never publish that capture as a success.
+    pub fn guard_pipelines(app: &mut App) {
+        app.sub_app_mut(RenderApp).add_systems(
+            ExtractSchedule,
+            |cache: Res<PipelineCache>, mut main: ResMut<MainWorld>| {
+                if let Some(error) = cache.pipelines().find_map(|p| pipeline_failure(&p.state)) {
+                    Self::reject_render(&mut main, error);
+                }
+            },
+        );
+    }
+
+    fn reject_render(world: &mut World, error: &ShaderCacheError) {
+        let exit = if let Some(mut capture) = world.get_resource_mut::<Self>() {
+            capture.abort(&error.to_string())
+        } else {
+            eprintln!("[capture] renderer failed to start: {error}");
+            AppExit::error()
+        };
+        world.write_message(exit);
+    }
     pub const LENS_SAMPLES: u8 = LENS_SAMPLES;
 
     #[allow(clippy::too_many_arguments)]
@@ -470,6 +517,10 @@ impl<A: AudioCaptureSink> OffscreenCapture<A> {
         }
         if let Some(ref rgba) = data {
             if let Some(filename) = keyframe {
+                // Keyframes live directly in FramesDir. Only burst exports can create subdirectories.
+                if Path::new(&filename).file_name() != Some(filename.as_ref()) {
+                    return Err(format!("save keyframe {filename}: expected a filename"));
+                }
                 let path = self.frames_dir.join(filename);
                 self.save_rgba_png(&path, rgba)?;
             }
@@ -590,85 +641,58 @@ impl<A: AudioCaptureSink> OffscreenCapture<A> {
                 self.captured_frames
             );
         }
-        if self.captured_frames >= self.total_frames {
-            return Err("unexpected extra frame".into());
-        }
-        if let Some((filename, index)) = self.pending_keyframe.take() {
-            if index != self.captured_frames {
-                return Err(format!("stale keyframe {filename} for frame {index}"));
+        let exports = self.take_exports(self.captured_frames, None)?;
+        self.encode_and_advance_frame(
+            Some(data),
+            exports.keyframe,
+            exports.burst_path,
+            exports.extra_burst_path,
+            false,
+            finish_track,
+        )
+    }
+
+    fn take_exports(
+        &mut self,
+        frame: u32,
+        planned_burst: Option<PathBuf>,
+    ) -> Result<FrameExports, String> {
+        let take = |pending: Option<(String, u32)>, label: &str| {
+            pending
+                .map(|(name, idx)| {
+                    if idx != frame {
+                        return Err(format!(
+                            "stale {label} {name} for frame {idx} (expected {frame})"
+                        ));
+                    }
+                    Ok(name)
+                })
+                .transpose()
+        };
+        let keyframe = take(self.pending_keyframe.take(), "keyframe")?;
+        let burst = take(self.pending_burst_frame.take(), "burst frame")?;
+        let mut exports = FrameExports {
+            keyframe,
+            burst_path: planned_burst,
+            extra_burst_path: None,
+        };
+        if let Some(rel) = burst {
+            if rel.is_empty()
+                || !Path::new(&rel)
+                    .components()
+                    .all(|part| matches!(part, std::path::Component::Normal(_)))
+            {
+                return Err(format!("invalid burst path {rel}"));
             }
-            let path = self.frames_dir.join(filename);
-            image::save_buffer_with_format(
-                &path,
-                &data,
-                w,
-                h,
-                image::ColorType::Rgba8,
-                image::ImageFormat::Png,
-            )
-            .map_err(|e| format!("save keyframe {}: {e}", path.display()))?;
-        }
-        if let Some((relpath, index)) = self.pending_burst_frame.take() {
-            if index != self.captured_frames {
-                return Err(format!("stale burst frame {relpath} for frame {index}"));
+            let path = self.frames_dir.join(rel);
+            // The director and a sparse QA window may both request the same frame.
+            if exports.burst_path.is_none() {
+                exports.burst_path = Some(path);
+            } else if exports.burst_path.as_ref() != Some(&path) {
+                exports.extra_burst_path = Some(path);
             }
-            let path = self.frames_dir.join(relpath);
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent)
-                    .map_err(|e| format!("create burst dir {}: {e}", parent.display()))?;
-            }
-            image::save_buffer_with_format(
-                &path,
-                &data,
-                w,
-                h,
-                image::ColorType::Rgba8,
-                image::ImageFormat::Png,
-            )
-            .map_err(|e| format!("save burst frame {}: {e}", path.display()))?;
         }
-        // Keep FFmpeg out of asset loading and do not allocate a second full-size frame.
-        if self.encoder.is_none() {
-            self.encoder = Some(Encoder::start(
-                &self.ffmpeg,
-                &self.output_mp4,
-                w,
-                h,
-                self.fps,
-            )?);
-        }
-        self.encoder
-            .as_mut()
-            .ok_or("missing encoder")?
-            .write(data)?;
-        self.captured_frames += 1;
-        if self.captured_frames.is_multiple_of(150) && self.captured_frames < self.total_frames {
-            println!(
-                "[capture] Encoded input {}/{} at {:.2}s",
-                self.captured_frames,
-                self.total_frames,
-                self.started_at.elapsed().as_secs_f64()
-            );
-        }
-        if self.captured_frames == self.total_frames {
-            finish_track(self.total_frames)?;
-            let duration = self.total_frames as f32 / self.fps as f32;
-            let wav = self.frames_dir.join("showcase_audio.wav");
-            let cues = self.encoder.take().ok_or("missing encoder")?.finish(
-                self.total_frames,
-                &wav,
-                |path| self.audio.write_wav(path, duration),
-            )?;
-            self.finished = true;
-            println!(
-                "[capture] {} frames @ {} fps, AAC 48 kHz ({cues} cues), {:.2}s elapsed -> {}",
-                self.total_frames,
-                self.fps,
-                self.started_at.elapsed().as_secs_f64(),
-                self.output_mp4.display()
-            );
-        }
-        Ok(())
+        Ok(exports)
     }
 }
 
@@ -721,11 +745,23 @@ mod win32_host_probe {
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
+        fn GetCurrentProcess() -> isize;
+        fn GetProcessAffinityMask(process: isize, allowed: *mut usize, system: *mut usize) -> i32;
         fn GetSystemTimes(idle: *mut FileTime, kernel: *mut FileTime, user: *mut FileTime) -> i32;
         fn CreateToolhelp32Snapshot(dw_flags: u32, th32_process_id: u32) -> isize;
         fn Process32FirstW(h_snapshot: isize, lppe: *mut ProcessEntry32W) -> i32;
         fn Process32NextW(h_snapshot: isize, lppe: *mut ProcessEntry32W) -> i32;
         fn CloseHandle(h_object: isize) -> i32;
+    }
+
+    pub(super) fn affinity() -> Option<usize> {
+        let mut process = 0;
+        let mut system = 0;
+        // SAFETY: The current-process pseudo-handle needs no release.
+        // Both outputs are distinct, writable DWORD_PTR values.
+        let ok = unsafe { GetProcessAffinityMask(GetCurrentProcess(), &mut process, &mut system) };
+        // Windows can return zero masks for a multi-group process.
+        (ok != 0 && process != 0).then_some(process.count_ones() as usize)
     }
 
     pub(super) fn sample_cpu_ticks() -> SystemCpuTicks {
@@ -785,6 +821,19 @@ mod win32_host_probe {
     }
 }
 
+/// Number of logical processors in the current Windows process mask,
+/// where the OS supplies a single usable mask. A startup observation only.
+pub fn process_affinity_count() -> Option<usize> {
+    #[cfg(windows)]
+    {
+        win32_host_probe::affinity()
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 fn sample_cpu_ticks() -> SystemCpuTicks {
     #[cfg(windows)]
     {
@@ -830,18 +879,18 @@ pub fn compute_host_load_window(
     }
 }
 
-/// Resolves the canonical capture suite directory (`<suite_root>`) from `frames_dir`.
-///
-/// Unwraps any `bevy_capture.py` `.jianghu-run-*` atomic staging subdirectory first so
-/// `playtest_telemetry.json` lands directly in `<suite_root>` without blocking staging cleanup,
-/// mirroring `tools/sota_visual_critic.py::discover_temporal_burst_dirs`.
+fn is_capture_stage(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|s| s.starts_with(".jianghu-run-"))
+}
+
+/// Resolves the stable suite directory used by QA windows and direct captures.
+/// Managed recordings keep telemetry inside the private stage until publication.
 #[must_use]
 pub fn resolve_suite_root(frames_dir: &Path) -> PathBuf {
     let mut cur = frames_dir;
-    if cur
-        .file_name()
-        .and_then(|n| n.to_str())
-        .is_some_and(|s| s.starts_with(".jianghu-run-"))
+    if is_capture_stage(cur)
         && let Some(parent) = cur.parent()
     {
         cur = parent;
@@ -1053,12 +1102,26 @@ pub struct CapturePipelineState {
     pub rendered_gpu_frames: u32,
     pub readback_frames: u32,
     pub skipped_gpu_frames: u32,
-    frame_times_us: Vec<u32>,
-    last_render_instant: Option<Instant>,
+    probe_frames: ProbeFrames,
+    clock: SubmissionClock,
     telemetry_path: PathBuf,
     start_cpu_ticks: SystemCpuTicks,
     start_rustc_count: u32,
     pub telemetry_written: bool,
+}
+
+/// Only sparse captures need an index. A row absent from rendered has no
+/// camera visibility evidence. An image requires a readback as well.
+#[derive(Default, serde::Serialize)]
+struct ProbeFrames {
+    rendered: Vec<u32>,
+    readback: Vec<u32>,
+}
+
+enum Submission {
+    Skip,
+    Settle(Instant),
+    Readback(Instant),
 }
 
 impl CapturePipelineState {
@@ -1098,9 +1161,14 @@ impl CapturePipelineState {
             rendered_gpu_frames: 0,
             readback_frames: 0,
             skipped_gpu_frames: 0,
-            frame_times_us: Vec::with_capacity(2_048),
-            last_render_instant: None,
-            telemetry_path: resolve_suite_root(frames_dir).join("playtest_telemetry.json"),
+            probe_frames: ProbeFrames::default(),
+            clock: SubmissionClock::new(),
+            telemetry_path: if is_capture_stage(frames_dir) {
+                frames_dir.to_path_buf()
+            } else {
+                resolve_suite_root(frames_dir)
+            }
+            .join("playtest_telemetry.json"),
             start_cpu_ticks: sample_cpu_ticks(),
             start_rustc_count: count_concurrent_rustc(),
             telemetry_written: false,
@@ -1124,6 +1192,18 @@ impl CapturePipelineState {
     #[must_use]
     pub fn is_fast_probe(&self) -> bool {
         self.fast_probe.is_some()
+    }
+
+    /// Wave-14 (`W14-3`): Returns the configured `playtest_telemetry.json` destination path.
+    #[must_use]
+    pub fn telemetry_path(&self) -> &Path {
+        &self.telemetry_path
+    }
+
+    /// Wave-14 (`W14-3`): Overrides the destination path for `write_playtest_telemetry`
+    /// (used when `--record-playtest .../playtest_telemetry.json` accompanies an offscreen capture).
+    pub fn set_telemetry_path(&mut self, path: PathBuf) {
+        self.telemetry_path = path;
     }
 
     #[must_use]
@@ -1198,12 +1278,38 @@ impl CapturePipelineState {
         self.stepped_frame = Some(frame);
     }
 
-    fn record_gpu_render_sample(&mut self, now: Instant) {
-        if let Some(prev) = self.last_render_instant {
-            let us = now.duration_since(prev).as_micros().clamp(1, 5_000_000) as u32;
-            self.frame_times_us.push(us);
+    fn record_submission(&mut self, frame: u32, action: Submission) -> Result<(), String> {
+        if frame != self.submitted_frames {
+            return Err(format!(
+                "capture submitted frame {frame}, expected {}",
+                self.submitted_frames
+            ));
         }
-        self.last_render_instant = Some(now);
+        self.submitted_frames += 1;
+        self.stepped_frame = None;
+        let now = match action {
+            Submission::Skip => {
+                self.skipped_gpu_frames += 1;
+                self.clock.submit(frame, None);
+                return Ok(());
+            }
+            Submission::Settle(now) => now,
+            Submission::Readback(now) => {
+                self.readback_frames += 1;
+                now
+            }
+        };
+        self.rendered_gpu_frames += 1;
+        // Keep actual submissions in timeline order. The plan can be
+        // overridden by dynamic exports and GPU callbacks can arrive late.
+        if self.is_fast_probe() {
+            self.probe_frames.rendered.push(frame);
+            if matches!(action, Submission::Readback(_)) {
+                self.probe_frames.readback.push(frame);
+            }
+        }
+        self.clock.submit(frame, Some(now));
+        Ok(())
     }
 
     pub fn set_camera_active(
@@ -1212,20 +1318,30 @@ impl CapturePipelineState {
         mut taa_opt: Option<&mut TemporalAntiAliasing>,
         active: bool,
     ) {
-        if active {
-            if !cam.is_active || self.camera_paused {
-                cam.is_active = true;
-                self.camera_paused = false;
-                if let Some(ref mut taa) = taa_opt {
-                    taa.reset = true;
-                }
+        if !active {
+            self.pause_camera(cam, Hold::NoStep);
+        } else if !cam.is_active || self.camera_paused {
+            cam.is_active = true;
+            self.camera_paused = false;
+            if let Some(ref mut taa) = taa_opt {
+                taa.reset = true;
             }
-        } else if cam.is_active || !self.camera_paused {
-            cam.is_active = false;
-            self.camera_paused = true;
-            // Break wall-clock delta across paused intervals so GPU frame times stay honest.
-            self.last_render_instant = None;
         }
+    }
+
+    fn deactivate(&mut self, cam: &mut Camera) {
+        cam.is_active = false;
+        self.camera_paused = true;
+    }
+
+    fn pause_camera(&mut self, cam: &mut Camera, reason: Hold) {
+        self.clock.pause(reason);
+        self.deactivate(cam);
+    }
+
+    fn wait_for_frame(&mut self, cam: &mut Camera, reason: Hold) {
+        self.pause_camera(cam, reason);
+        self.prepared_tick = Some(PreparedCaptureTick::Pause);
     }
 
     pub fn drain_completed<A: AudioCaptureSink>(
@@ -1244,7 +1360,7 @@ impl CapturePipelineState {
                 &mut finish_track,
             )?;
             if cap.finished {
-                let _ = self.write_playtest_telemetry(cap);
+                self.write_playtest_telemetry(cap)?;
                 break;
             }
         }
@@ -1258,7 +1374,12 @@ impl CapturePipelineState {
         if self.telemetry_written {
             return Ok(());
         }
-        self.telemetry_written = true;
+        if self.is_fast_probe()
+            && (self.submitted_frames != cap.total_frames
+                || cap.captured_frames != cap.total_frames)
+        {
+            return Err("cannot publish telemetry for an incomplete probe".into());
+        }
         let end_ticks = sample_cpu_ticks();
         let end_rustc = count_concurrent_rustc();
         let load = compute_host_load_window(
@@ -1267,7 +1388,7 @@ impl CapturePipelineState {
             end_ticks,
             end_rustc,
         );
-        let mut sorted = self.frame_times_us.clone();
+        let mut sorted = self.clock.intervals_us.clone();
         sorted.sort_unstable();
         let pct = |num: usize, den: usize| -> u32 {
             if sorted.is_empty() {
@@ -1286,13 +1407,22 @@ impl CapturePipelineState {
         let frame_count = sorted.len().max(1);
         let hitch_pct = (hitch_count as f64 / frame_count as f64) * 100.0;
         let elapsed_s = cap.started_at.elapsed().as_secs_f64();
+        let holds = serde_json::to_string(&self.clock.holds)
+            .map_err(|e| format!("serialize capture holds: {e}"))?;
+        let probe_frames = if self.is_fast_probe() {
+            let indices = serde_json::to_string(&self.probe_frames)
+                .map_err(|e| format!("serialize probe frames: {e}"))?;
+            format!(",\n  \"probe_frames\": {indices}")
+        } else {
+            String::new()
+        };
 
         if let Some(parent) = self.telemetry_path.parent() {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("create telemetry dir {}: {e}", parent.display()))?;
         }
         let json = format!(
-            "{{\n  \"mode\": \"{}\",\n  \"total_frames\": {},\n  \"rendered_gpu_frames\": {},\n  \"readback_frames\": {},\n  \"skipped_gpu_frames\": {},\n  \"elapsed_secs\": {:.3},\n  \"frame_count\": {},\n  \"frame_time_p50_us\": {},\n  \"frame_time_p95_us\": {},\n  \"frame_time_p99_us\": {},\n  \"hitch_count_gt_33ms\": {},\n  \"hitch_gt_33ms_pct\": {:.3},\n  \"host_cpu_pct\": {:.1},\n  \"concurrent_rustc_count\": {},\n  \"host_contended\": {},\n  \"start_rustc_count\": {},\n  \"finish_rustc_count\": {}\n}}\n",
+            "{{\n  \"mode\": \"{}\",\n  \"total_frames\": {},\n  \"rendered_gpu_frames\": {},\n  \"readback_frames\": {},\n  \"skipped_gpu_frames\": {},\n  \"elapsed_secs\": {:.3},\n  \"frame_count\": {},\n  \"frame_time_p50_us\": {},\n  \"frame_time_p95_us\": {},\n  \"frame_time_p99_us\": {},\n  \"hitch_count_gt_33ms\": {},\n  \"hitch_gt_33ms_pct\": {:.3},\n  \"host_cpu_pct\": {:.1},\n  \"concurrent_rustc_count\": {},\n  \"host_contended\": {},\n  \"start_rustc_count\": {},\n  \"finish_rustc_count\": {},\n  \"host_load\": {{\n    \"host_cpu_pct\": {:.1},\n    \"concurrent_rustc_count\": {},\n    \"host_contended\": {},\n    \"start_rustc_count\": {},\n    \"finish_rustc_count\": {}\n  }},\n  \"capture_holds\": {holds}{probe_frames}\n}}\n",
             if self.is_fast_probe() {
                 "qa_probe_fast"
             } else {
@@ -1314,9 +1444,16 @@ impl CapturePipelineState {
             load.host_contended,
             self.start_rustc_count,
             end_rustc,
+            load.host_cpu_pct,
+            load.concurrent_rustc_count,
+            load.host_contended,
+            self.start_rustc_count,
+            end_rustc,
         );
         fs::write(&self.telemetry_path, json)
-            .map_err(|e| format!("write {}: {e}", self.telemetry_path.display()))
+            .map_err(|e| format!("write {}: {e}", self.telemetry_path.display()))?;
+        self.telemetry_written = true;
+        Ok(())
     }
 }
 
@@ -1364,8 +1501,7 @@ pub fn prepare_capture_camera_for<A: AudioCaptureSink, CamFilter: QueryFilter + 
     // Finished or waiting on a single-slot WarmupOrReview readback: pause camera cleanly
     // before culling so zero wasted 1080p renders execute while the readback maps.
     if cap.finished || cap.in_flight.is_some() {
-        pipe.set_camera_active(&mut cam, taa_opt.as_deref_mut(), false);
-        pipe.prepared_tick = Some(PreparedCaptureTick::Pause);
+        pipe.wait_for_frame(&mut cam, Hold::PendingReadback);
         return;
     }
 
@@ -1383,8 +1519,7 @@ pub fn prepare_capture_camera_for<A: AudioCaptureSink, CamFilter: QueryFilter + 
     }
     if cap.waiting_for_view() {
         if pipe.in_flight_slot_count() > 0 {
-            pipe.set_camera_active(&mut cam, taa_opt.as_deref_mut(), false);
-            pipe.prepared_tick = Some(PreparedCaptureTick::Pause);
+            pipe.wait_for_frame(&mut cam, Hold::ViewChange);
             return;
         }
         set_render_target_slot(&mut render_target, &pipe.targets[0]);
@@ -1395,8 +1530,12 @@ pub fn prepare_capture_camera_for<A: AudioCaptureSink, CamFilter: QueryFilter + 
 
     // 3. Steady-state stepped frame (`--qa-probe-fast` window mask or 3-slot pipelined MP4)
     let Some(frame_idx) = pipe.stepped_frame else {
-        pipe.set_camera_active(&mut cam, taa_opt.as_deref_mut(), false);
-        pipe.prepared_tick = Some(PreparedCaptureTick::Pause);
+        let reason = if pipe.has_free_slot() {
+            Hold::NoStep
+        } else {
+            Hold::RingFull
+        };
+        pipe.wait_for_frame(&mut cam, reason);
         return;
     };
     let has_dynamic_target = cap
@@ -1411,13 +1550,13 @@ pub fn prepare_capture_camera_for<A: AudioCaptureSink, CamFilter: QueryFilter + 
     if let Some(ref plan) = pipe.fast_probe {
         match plan.action_for(frame_idx, has_dynamic_target) {
             FastProbeAction::SkipGpu => {
-                pipe.set_camera_active(&mut cam, taa_opt.as_deref_mut(), false);
+                // The timeline advanced. A planned skip is not a stalled update.
+                pipe.deactivate(&mut cam);
                 pipe.prepared_tick = Some(PreparedCaptureTick::FastSkipGpu { frame_idx });
             }
             FastProbeAction::RenderSettleOnly => {
                 let Some(slot) = pipe.free_slot_index() else {
-                    pipe.set_camera_active(&mut cam, taa_opt.as_deref_mut(), false);
-                    pipe.prepared_tick = Some(PreparedCaptureTick::Pause);
+                    pipe.wait_for_frame(&mut cam, Hold::RingFull);
                     return;
                 };
                 set_render_target_slot(&mut render_target, &pipe.targets[slot]);
@@ -1426,8 +1565,7 @@ pub fn prepare_capture_camera_for<A: AudioCaptureSink, CamFilter: QueryFilter + 
             }
             FastProbeAction::RenderAndReadback { burst_path } => {
                 let Some(slot) = pipe.free_slot_index() else {
-                    pipe.set_camera_active(&mut cam, taa_opt.as_deref_mut(), false);
-                    pipe.prepared_tick = Some(PreparedCaptureTick::Pause);
+                    pipe.wait_for_frame(&mut cam, Hold::RingFull);
                     return;
                 };
                 set_render_target_slot(&mut render_target, &pipe.targets[slot]);
@@ -1444,8 +1582,7 @@ pub fn prepare_capture_camera_for<A: AudioCaptureSink, CamFilter: QueryFilter + 
 
     // Full MP4 capture: 3-slot ping-pong pipelining (1 GPU render per MP4 frame, 0 hold frames)
     let Some(slot) = pipe.free_slot_index() else {
-        pipe.set_camera_active(&mut cam, taa_opt.as_deref_mut(), false);
-        pipe.prepared_tick = Some(PreparedCaptureTick::Pause);
+        pipe.wait_for_frame(&mut cam, Hold::RingFull);
         return;
     };
     set_render_target_slot(&mut render_target, &pipe.targets[slot]);
@@ -1546,66 +1683,25 @@ pub fn submit_capture_tick<A: AudioCaptureSink>(
                 None,
             )
         }
-        PreparedCaptureTick::FastSkipGpu { frame_idx } => {
-            let _ = pipe.stepped_frame.take();
-            if let Some((name, kf_idx)) = cap.pending_keyframe.take()
-                && kf_idx != frame_idx
-            {
+        tick @ (PreparedCaptureTick::FastSkipGpu { frame_idx }
+        | PreparedCaptureTick::FastRenderSettleOnly { frame_idx }) => {
+            // A late export request cannot be satisfied by a frame with no readback.
+            if cap.pending_keyframe.is_some() || cap.pending_burst_frame.is_some() {
                 return (
                     None,
                     Some(cap.abort(&format!(
-                        "stale keyframe {name} for frame {kf_idx} (expected {frame_idx})"
+                        "capture export without readback at frame {frame_idx}"
                     ))),
                 );
             }
-            if let Some((rel, bf_idx)) = cap.pending_burst_frame.take()
-                && bf_idx != frame_idx
-            {
-                return (
-                    None,
-                    Some(cap.abort(&format!(
-                        "stale burst frame {rel} for frame {bf_idx} (expected {frame_idx})"
-                    ))),
-                );
-            }
-            pipe.submitted_frames = frame_idx + 1;
-            pipe.skipped_gpu_frames += 1;
-            pipe.completed_frames
-                .insert(frame_idx, CompletedCaptureFrame::skipped());
-            let exit_code = if let Err(err) = pipe.drain_completed(cap, &mut finish_track) {
-                Some(cap.abort(&err))
-            } else if cap.finished {
-                Some(AppExit::Success)
+            let action = if matches!(tick, PreparedCaptureTick::FastSkipGpu { .. }) {
+                Submission::Skip
             } else {
-                None
+                Submission::Settle(Instant::now())
             };
-            (None, exit_code)
-        }
-        PreparedCaptureTick::FastRenderSettleOnly { frame_idx } => {
-            let _ = pipe.stepped_frame.take();
-            if let Some((name, kf_idx)) = cap.pending_keyframe.take()
-                && kf_idx != frame_idx
-            {
-                return (
-                    None,
-                    Some(cap.abort(&format!(
-                        "stale keyframe {name} for frame {kf_idx} (expected {frame_idx})"
-                    ))),
-                );
+            if let Err(err) = pipe.record_submission(frame_idx, action) {
+                return (None, Some(cap.abort(&err)));
             }
-            if let Some((rel, bf_idx)) = cap.pending_burst_frame.take()
-                && bf_idx != frame_idx
-            {
-                return (
-                    None,
-                    Some(cap.abort(&format!(
-                        "stale burst frame {rel} for frame {bf_idx} (expected {frame_idx})"
-                    ))),
-                );
-            }
-            pipe.record_gpu_render_sample(Instant::now());
-            pipe.submitted_frames = frame_idx + 1;
-            pipe.rendered_gpu_frames += 1;
             pipe.completed_frames
                 .insert(frame_idx, CompletedCaptureFrame::skipped());
             let exit_code = if let Err(err) = pipe.drain_completed(cap, &mut finish_track) {
@@ -1620,49 +1716,21 @@ pub fn submit_capture_tick<A: AudioCaptureSink>(
         PreparedCaptureTick::RenderAndReadback {
             frame_idx,
             slot,
-            mut burst_path,
+            burst_path,
         } => {
-            let _ = pipe.stepped_frame.take();
-            let keyframe = match cap.pending_keyframe.take() {
-                Some((name, kf_idx)) => {
-                    if kf_idx != frame_idx {
-                        return (
-                            None,
-                            Some(cap.abort(&format!(
-                                "stale keyframe {name} for frame {kf_idx} (expected {frame_idx})"
-                            ))),
-                        );
-                    }
-                    Some(name)
-                }
-                None => None,
+            let FrameExports {
+                keyframe,
+                burst_path,
+                extra_burst_path,
+            } = match cap.take_exports(frame_idx, burst_path) {
+                Ok(exports) => exports,
+                Err(err) => return (None, Some(cap.abort(&err))),
             };
-            // Preserve `cap.pending_burst_frame` (`qa/burst_*`) cleanly in BOTH 3-slot MP4 mode
-            // and `--qa-probe-fast` mode (if both FastProbePlan and director specify a burst path,
-            // write both without overwriting either!).
-            let mut extra_burst_path = None;
-            if let Some((rel, bf_idx)) = cap.pending_burst_frame.take() {
-                if bf_idx != frame_idx {
-                    return (
-                        None,
-                        Some(cap.abort(&format!(
-                            "stale burst frame {rel} for frame {bf_idx} (expected {frame_idx})"
-                        ))),
-                    );
-                }
-                let resolved = cap.frames_dir.join(rel);
-                if burst_path.is_none() {
-                    burst_path = Some(resolved);
-                } else if burst_path.as_deref() != Some(resolved.as_path()) {
-                    extra_burst_path = Some(resolved);
-                }
-            }
             let now = Instant::now();
+            if let Err(err) = pipe.record_submission(frame_idx, Submission::Readback(now)) {
+                return (None, Some(cap.abort(&err)));
+            }
             pipe.claim_slot(slot, now);
-            pipe.record_gpu_render_sample(now);
-            pipe.submitted_frames = frame_idx + 1;
-            pipe.rendered_gpu_frames += 1;
-            pipe.readback_frames += 1;
             (
                 Some((
                     pipe.targets[slot].clone(),
@@ -1732,20 +1800,25 @@ pub fn handle_readback_complete<A: AudioCaptureSink>(
             }
         }
         (_, pipe_ref) => {
-            let was_waiting_view = cap.waiting_for_view();
+            let submitted_at = cap.in_flight;
             let before_captured = cap.captured_frames;
             match cap.accept(data, |frames| finish_track(frames, true)) {
                 Err(err) => Some(cap.abort(&err)),
                 Ok(()) => {
                     if let Some(pipe) = pipe_ref {
-                        // If a ReviewView lens settle probe just released and encoded `stepped_frame`,
-                        // keep `submitted_frames` and `stepped_frame` synchronized with `captured_frames`.
-                        if was_waiting_view && cap.captured_frames > before_captured {
-                            pipe.submitted_frames = pipe.submitted_frames.max(cap.captured_frames);
-                            pipe.stepped_frame = None;
+                        // Only a probe accepted as an output frame belongs in the ledger.
+                        // cap.accept takes the original GPU timestamp before it encodes.
+                        if cap.captured_frames > before_captured
+                            && let Some(sent) = submitted_at
+                            && let Err(err) =
+                                pipe.record_submission(before_captured, Submission::Readback(sent))
+                        {
+                            return Some(cap.abort(&err));
                         }
-                        if cap.finished {
-                            let _ = pipe.write_playtest_telemetry(cap);
+                        if cap.finished
+                            && let Err(err) = pipe.write_playtest_telemetry(cap)
+                        {
+                            return Some(cap.abort(&err));
                         }
                     }
                     if cap.finished {
@@ -1853,4 +1926,71 @@ pub fn unpad_rgba(data: &mut Vec<u8>, width: u32, height: u32) -> Result<(), Str
     }
     data.truncate(row * rows);
     Ok(())
+}
+
+#[cfg(test)]
+mod w14_tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct DummyAudioSink;
+
+    impl AudioCaptureSink for DummyAudioSink {
+        fn write_wav(&self, _path: &Path, _duration_secs: f32) -> Result<usize, String> {
+            Ok(0)
+        }
+    }
+
+    #[test]
+    fn w14_mp4_playtest_telemetry_emits_host_load_parity() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "jianghu_w14_telemetry_{}_{nanos}",
+            std::process::id()
+        ));
+        let frames_dir = root.join("frames_guoman");
+        fs::create_dir_all(&frames_dir).unwrap();
+        let custom_out = root.join("custom").join("playtest_telemetry.json");
+
+        let mut images = Assets::<Image>::default();
+        let cap = OffscreenCapture::start_fast_probe(
+            &mut images,
+            frames_dir.clone(),
+            640,
+            360,
+            30,
+            10,
+            DummyAudioSink,
+        )
+        .unwrap();
+        let mut pipe =
+            CapturePipelineState::new_mp4(&mut images, cap.target.clone(), 640, 360, &frames_dir);
+        pipe.set_telemetry_path(custom_out.clone());
+        assert_eq!(pipe.telemetry_path(), custom_out.as_path());
+
+        pipe.write_playtest_telemetry(&cap).unwrap();
+        let raw = fs::read_to_string(&custom_out).unwrap();
+        let doc: serde_json::Value = serde_json::from_str(&raw).unwrap();
+
+        assert_eq!(doc["mode"], "mp4_capture");
+        assert!(doc["host_cpu_pct"].is_number());
+        assert!(doc["concurrent_rustc_count"].is_u64());
+        assert!(doc["host_contended"].is_boolean());
+        assert!(doc["start_rustc_count"].is_u64());
+        assert!(doc["finish_rustc_count"].is_u64());
+
+        let hl = doc["host_load"]
+            .as_object()
+            .expect("full-MP4 playtest_telemetry.json must include nested host_load object");
+        assert_eq!(hl["host_cpu_pct"], doc["host_cpu_pct"]);
+        assert_eq!(hl["concurrent_rustc_count"], doc["concurrent_rustc_count"]);
+        assert_eq!(hl["host_contended"], doc["host_contended"]);
+        assert_eq!(hl["start_rustc_count"], doc["start_rustc_count"]);
+        assert_eq!(hl["finish_rustc_count"], doc["finish_rustc_count"]);
+
+        let _ = fs::remove_dir_all(&root);
+    }
 }

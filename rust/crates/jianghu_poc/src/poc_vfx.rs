@@ -15,12 +15,11 @@
 //!    the Zone 3 Northern Song `WineJar` in exact tick sync + coagulated glossy wet blood/wine POM pools.
 //! 5. R1 Layer-A kinetic reactions: `WallClankEvent` crimson-pillar sparks, `BindLeverageEvent`
 //!    Forte-vs-Foible friction showers, and `KineticHitEvent` CoP cut vs flat-slap AVBD bounce cues.
-//! 6. Loads real `@blender-baker` textures/VAT from `rust/assets/{pbr/vfx,models/rbd_vat}` when
-//!    present on disk, with deterministic high-craft procedural fallbacks if optional assets are absent.
+//! 6. Loads VFX textures and shared Houdini clips from `rust/assets/{pbr/vfx,models/rbd_vat}`
+//!    with deterministic procedural fallbacks if optional assets are absent.
 
 use std::{
     f32::consts::{PI, TAU},
-    fs,
     path::{Path, PathBuf},
 };
 
@@ -28,23 +27,28 @@ use bevy::{
     asset::RenderAssetUsages,
     camera::{primitives::Aabb, visibility::NoAutoAabb},
     ecs::system::SystemParam,
-    gltf::GltfAssetLabel,
     image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster,
     material::OpaqueRendererMethod,
     mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology, VertexAttributeValues},
-    pbr::{MaterialPipeline, MaterialPipelineKey, MeshPipelineKey},
+    pbr::{MaterialPipeline, MaterialPipelineKey},
     prelude::*,
     render::{
         render_resource::{
-            AsBindGroup, Extent3d, Face, RenderPipelineDescriptor, ShaderType,
+            AsBindGroup, Extent3d, RenderPipelineDescriptor, ShaderType,
             SpecializedMeshPipelineError, TextureDimension, TextureFormat,
         },
         storage::ShaderBuffer,
     },
     shader::ShaderRef,
 };
-use serde::Deserialize;
+use jianghu_vfx::pyro::{
+    Catalog as PyroCatalog, Element as Elemental6WayKind,
+    render::{PyroAtlas, PyroLook, PyroMaterial},
+};
+use jianghu_vfx::rbd::render::{
+    RbdVatArchetype, RbdVatMaterial, Surface, remember_visible, vat_image,
+};
 
 use crate::{
     arena::{
@@ -54,6 +58,7 @@ use crate::{
         WallClankEvent, ZONE3_WINE_JAR_POS, ZONE4_WATER_BASIN_CENTER, ZONE4_WATER_BASIN_RADIUS_M,
         mm_to_vec3, q16_to_vec3, quat_q30_to_bevy,
     },
+    dugu_gen7::DuguGen7Config,
     gpu_pbd_compute::gpu_pbd_vram_mib,
     telemetry::PocVfxTelemetry,
 };
@@ -156,63 +161,6 @@ impl Material for WuxiaMaskedWpoMaterial {
 }
 
 #[derive(ShaderType, Clone, Copy, Debug, Default)]
-pub struct WuxiaPyro6WayParams {
-    // x = frame_f (0..63), y = grid_size (8.0), z = flow_strength (0.14 in cell UV = 0.0175 atlas UV), w = sim_time
-    pub anim: Vec4,
-    // rgb = sunlit smoke albedo base tint (linear), a = opacity_mult
-    pub smoke_tint: Vec4,
-    // rgb = emissive flame tint multiplier, a = emissive_boost
-    pub emissive_cfg: Vec4,
-    // x = soft_depth_fade_m (0.48), y = temp_power (1.1), z = life_fade (0..1), w = wpo_billow_amp
-    pub volume_cfg: Vec4,
-    // xyz = local light 0 world pos, w = inv_range (0 = disabled)
-    pub local_light_0_pos: Vec4,
-    // rgb = local light 0 linear color * strength, a = z_sign (+1.0 toward camera)
-    pub local_light_0_col: Vec4,
-    // xyz = local light 1 world pos, w = inv_range (0 = disabled)
-    pub local_light_1_pos: Vec4,
-    // rgb = local light 1 linear color * strength, a = flow_y_sign (+1.0 UV +V)
-    pub local_light_1_col: Vec4,
-}
-
-#[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
-pub struct WuxiaPyro6WayMaterial {
-    #[uniform(0)]
-    pub pyro: WuxiaPyro6WayParams,
-    #[texture(1)]
-    #[sampler(2)]
-    pub lm_pos_tex: Handle<Image>,
-    #[texture(3)]
-    pub lm_neg_tex: Handle<Image>,
-    #[texture(4)]
-    pub flow_tex: Handle<Image>,
-}
-
-impl Material for WuxiaPyro6WayMaterial {
-    fn vertex_shader() -> ShaderRef {
-        "shaders/wuxia_pyro_6way.wesl".into()
-    }
-
-    fn fragment_shader() -> ShaderRef {
-        "shaders/wuxia_pyro_6way.wesl".into()
-    }
-
-    fn alpha_mode(&self) -> AlphaMode {
-        AlphaMode::Blend
-    }
-
-    fn specialize(
-        _pipeline: &MaterialPipeline,
-        descriptor: &mut RenderPipelineDescriptor,
-        _layout: &MeshVertexBufferLayoutRef,
-        _key: MaterialPipelineKey<Self>,
-    ) -> Result<(), SpecializedMeshPipelineError> {
-        descriptor.primitive.cull_mode = None;
-        Ok(())
-    }
-}
-
-#[derive(ShaderType, Clone, Copy, Debug, Default)]
 pub struct PomDecalGlobalParams {
     pub params: Vec4,
     pub sun_and_wet: Vec4,
@@ -301,63 +249,6 @@ impl Material for WuxiaPomDecalMaterial {
     }
 }
 
-#[derive(ShaderType, Clone, Copy, Debug, Default)]
-pub struct RbdVatParams {
-    pub playback: Vec4,
-    pub exterior_pbr: Vec4,
-    pub interior_pbr: Vec4,
-    pub cfg: Vec4,
-}
-
-#[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
-pub struct RbdVatMaterial {
-    #[uniform(0)]
-    pub vat: RbdVatParams,
-    #[texture(1)]
-    #[sampler(3)]
-    pub vat_pos_tex: Handle<Image>,
-    #[texture(2)]
-    pub vat_rot_tex: Handle<Image>,
-}
-
-impl Material for RbdVatMaterial {
-    fn vertex_shader() -> ShaderRef {
-        "shaders/rbd_vat.wesl".into()
-    }
-
-    fn fragment_shader() -> ShaderRef {
-        "shaders/rbd_vat.wesl".into()
-    }
-
-    fn prepass_vertex_shader() -> ShaderRef {
-        "shaders/rbd_vat.wesl".into()
-    }
-
-    fn prepass_fragment_shader() -> ShaderRef {
-        "shaders/rbd_vat.wesl".into()
-    }
-
-    fn opaque_render_method(&self) -> OpaqueRendererMethod {
-        OpaqueRendererMethod::Forward
-    }
-
-    fn specialize(
-        _pipeline: &MaterialPipeline,
-        descriptor: &mut RenderPipelineDescriptor,
-        _layout: &MeshVertexBufferLayoutRef,
-        key: MaterialPipelineKey<Self>,
-    ) -> Result<(), SpecializedMeshPipelineError> {
-        // Explicit backface culling mirrored across Forward and DepthPrepass/NormalPrepass
-        // (matching `crowd_vat.rs:226` so fractured ceramic shards have clean crisp depth edges).
-        descriptor.primitive.cull_mode = if key.mesh_key.contains(MeshPipelineKey::INVERT_CULLING) {
-            Some(Face::Front)
-        } else {
-            Some(Face::Back)
-        };
-        Ok(())
-    }
-}
-
 // ---------------------------------------------------------------------------
 // 2. ECS Components & Resources
 // ---------------------------------------------------------------------------
@@ -414,8 +305,7 @@ struct PocPyro6WayBurst {
     start_scale: f32,
     end_scale: f32,
     rise_m_s: f32,
-    grid: f32,
-    mat_handle: Handle<WuxiaPyro6WayMaterial>,
+    mat_handle: Handle<PyroMaterial>,
 }
 
 #[derive(Component)]
@@ -448,28 +338,11 @@ struct PocWineJarRbdEntity;
 #[derive(Component)]
 struct PocSpawnedPropVat {
     break_tick: u64,
-    frame_count: u32,
-    wet_wine_tint: bool,
     mat_handle: Handle<RbdVatMaterial>,
 }
 
 #[derive(Component)]
 struct PocHeroSwordTrailEntity;
-
-#[derive(Clone)]
-struct LoadedRbdVatArchetype {
-    mesh_handle: Handle<Mesh>,
-    pos_tex: Handle<Image>,
-    rot_tex: Handle<Image>,
-    piece_count: u32,
-    tex_width: u32,
-    frame_count: u32,
-    use_vertex_color_pbr: bool,
-    exterior_pbr: Vec4,
-    interior_pbr: Vec4,
-    metallic: f32,
-    wet_wine_tint: bool,
-}
 
 #[derive(Resource)]
 struct PocVfxAssets {
@@ -477,13 +350,10 @@ struct PocVfxAssets {
     water_caustics_tex: Handle<Image>,
     fire_noise_tex: Handle<Image>,
     pyro_flipbook_tex: Handle<Image>,
-    pyro_6way_pos_tex: Handle<Image>,
-    pyro_6way_neg_tex: Handle<Image>,
-    pyro_6way_flow_tex: Handle<Image>,
-    pyro_6way_flow_cell: f32,
+    pyro_6way: PyroAtlas,
     vfx_atlas_vram_mib: f32,
     rbd_vat_total_mib: f32,
-    rbd_vat_pack: [LoadedRbdVatArchetype; 4],
+    rbd_vat_pack: [RbdVatArchetype; 4],
     crescent_ribbon_mesh: Handle<Mesh>,
     splash_ring_mesh: Handle<Mesh>,
     billboard_quad_mesh: Handle<Mesh>,
@@ -499,12 +369,12 @@ struct PocPomDecalPool {
     buffer_handle: Handle<ShaderBuffer>,
     mat_handle: Handle<WuxiaPomDecalMaterial>,
     active_count: u32,
+    dugu_gen7: bool,
 }
 
 #[derive(Resource)]
 struct PocWineJarState {
     mat_handle: Handle<RbdVatMaterial>,
-    frame_count: u32,
     shattered_decal_spawned: bool,
 }
 
@@ -547,82 +417,47 @@ pub(crate) fn resolve_assets_root() -> PathBuf {
 }
 
 #[inline]
-fn image_decoded_vram_bytes(img: &Image) -> usize {
+fn image_decoded_vram_bytes(img: &Image) -> u64 {
     if let Some(ref data) = img.data {
-        return data.len();
+        return data.len() as u64;
     }
     let sz = img.texture_descriptor.size;
     let bpp = match img.texture_descriptor.format {
-        TextureFormat::Rgba32Float => 16usize,
+        TextureFormat::Rgba32Float => 16u64,
         TextureFormat::Rgba16Float => 8,
         _ => 4,
     };
-    sz.width as usize * sz.height as usize * bpp
+    u64::from(sz.width) * u64::from(sz.height) * bpp
 }
 
 /// Computes exact decoded `Rgba32Float` GPU VRAM bytes across all 4 R3 Pivot+Quat RBD VAT 3.0
 /// destructible prop archetypes (`wine_jar`, `tea_table`, `wood_bench`, `stone_guardian_lion`).
 fn compute_rbd_vat_total_bytes(asset_root: &Path) -> u64 {
-    let vat_dir = asset_root.join("models/rbd_vat");
-    let mut total_bytes = 0u64;
-    for kind in ALL_RBD_VAT_KINDS {
-        let manifest_path = vat_dir.join(format!("{}_rbd_manifest.json", kind.as_str()));
-        let (pieces, frames) = fs::read_to_string(&manifest_path)
-            .ok()
-            .and_then(|s| serde_json::from_str::<BakedRbdVatManifest>(&s).ok())
-            .map(|m| {
-                (
-                    m.piece_count.unwrap_or(PROCEDURAL_JAR_PIECES as u32) as u64,
-                    m.frame_count.unwrap_or(PROCEDURAL_JAR_FRAMES as u32) as u64,
-                )
-            })
-            .unwrap_or((PROCEDURAL_JAR_PIECES as u64, PROCEDURAL_JAR_FRAMES as u64));
-        total_bytes += pieces * (frames + 1) * 16 + pieces * frames * 16;
-    }
-    total_bytes
+    let fallback = (PROCEDURAL_JAR_PIECES * (2 * PROCEDURAL_JAR_FRAMES + 1) * 16) as u64;
+    ALL_RBD_VAT_KINDS
+        .iter()
+        .map(|kind| {
+            jianghu_vfx::rbd::load(asset_root, kind.as_str())
+                .map(|clip| clip.upload_bytes())
+                .unwrap_or(fallback)
+        })
+        .sum()
 }
 
-/// Computes the total decoded GPU VRAM (in MiB) across all 4 R3 Pivot+Quat RBD VAT 3.0 props
-/// (`<= 0.80 MiB` R3 hard gate; shared identically by headless `PocBench` and live `PocLab`).
 pub(crate) fn compute_rbd_vat_total_mib() -> f64 {
     compute_rbd_vat_total_bytes(&resolve_assets_root()) as f64 / (1024.0 * 1024.0)
 }
 
-/// Computes the exact live decoded GPU VRAM (in MiB) of all active runtime VFX + 4-prop RBD VAT
-/// textures loaded by `poc_vfx.rs` (shared identically by headless `PocBench` and live `PocLab`).
+mod maps;
+
+pub(crate) const ARC_NOISE_SIDE: u32 = 64;
+
+/// Measure the same maps and fallback choices as the live laboratory.
+/// The four fracture uploads are part of this total.
 pub(crate) fn compute_active_vfx_vram_mib() -> f64 {
-    let asset_root = resolve_assets_root();
-    let vfx_dir = asset_root.join("pbr/vfx");
-    let active_pngs = [
-        "water_slash_flow.png",
-        "water_caustics.png",
-        "fire_arc_noise.png",
-        "fissure_pom_height.png",
-        "fissure_pom_normal.png",
-        "wet_blood_decal.png",
-        "pyro_6way_pos.png",
-        "pyro_6way_neg.png",
-        "pyro_6way_flow.png",
-    ];
-    let mut total_bytes: u64 = 0;
-    for name in active_pngs {
-        let p = vfx_dir.join(name);
-        if let Ok((w, h)) = image::image_dimensions(&p) {
-            total_bytes += w as u64 * h as u64 * 4;
-        } else {
-            // Procedural fallback dimensions: 256x256 (standard) or 512x512 (6-way pyro)
-            let dim: u64 = if name.starts_with("pyro_6way") {
-                512
-            } else {
-                256
-            };
-            total_bytes += dim * dim * 4;
-        }
-    }
-    // Compact 128x128 ground-mist wisp (`flipbook_tex`) + 64x64 surface-arc noise + all 4 Rgba32Float RBD VAT props
-    total_bytes += 128 * 128 * 4 + 64 * 64 * 4;
-    total_bytes += compute_rbd_vat_total_bytes(&asset_root);
-    total_bytes as f64 / (1024.0 * 1024.0)
+    let root = resolve_assets_root();
+    let maps = maps::load(&root.join("pbr/vfx"), &mut Assets::default());
+    (maps.bytes + compute_rbd_vat_total_bytes(&root)) as f64 / (1024. * 1024.)
 }
 
 fn load_rgba_png_as_image(
@@ -818,9 +653,7 @@ fn build_procedural_fire_noise() -> Image {
     make_rgba8_image(size, size, data, false, ImageAddressMode::Repeat)
 }
 
-/// Compact `128x128` (`64 KiB` VRAM) 8x8 procedural ground-mist wisp atlas used by Mode 4
-/// water spray veils (replaces obsolete `4 MiB` R0 `pyro_flipbook_8x8.png` since R1+ pyro uses
-/// `WuxiaPyro6WayMaterial`, saving `3.94 MiB` real GPU VRAM!).
+/// Compact 128×128 (64 KiB) ground mist and water spray for Mode 4.
 fn build_procedural_pyro_flipbook() -> Image {
     let grid = 8u32;
     let cell = 16u32;
@@ -884,17 +717,6 @@ fn build_procedural_pyro_flipbook() -> Image {
         }
     }
     make_rgba8_image(size, size, data, false, ImageAddressMode::ClampToEdge)
-}
-
-/// Optional manifest hint for R1 6-way optical-flow pyro atlas (`pbr/vfx/vfx_manifest.json`).
-#[derive(Deserialize, Debug)]
-struct BakedVfxManifest {
-    pyro_6way: Option<BakedPyro6WayMeta>,
-}
-
-#[derive(Deserialize, Debug)]
-struct BakedPyro6WayMeta {
-    flow_scale_cell: Option<f32>,
 }
 
 /// Procedural fallback triplet for `pbr/vfx/pyro_6way_{pos,neg,flow}.png`:
@@ -1396,34 +1218,6 @@ fn build_dynamic_ribbon_mesh(segments: usize) -> Mesh {
 // 5. Northern Song Fractured `WineJar` RBD VAT 3.0 (Baked Disk Loader + Procedural Fallback)
 // ---------------------------------------------------------------------------
 
-#[derive(Deserialize, Debug)]
-struct BakedRbdVatManifest {
-    glb_rel_path: Option<String>,
-    piece_count: Option<u32>,
-    tex_width: Option<u32>,
-    frame_row_start: Option<u32>,
-    frame_count: Option<u32>,
-    pivot_min: Option<[f32; 3]>,
-    pivot_max: Option<[f32; 3]>,
-    pos_min: Option<[f32; 3]>,
-    pos_max: Option<[f32; 3]>,
-    piece_pivots_xyz: Option<Vec<[f32; 3]>>,
-}
-
-struct LoadedPropRbdRaw {
-    mesh_handle: Handle<Mesh>,
-    pos_img: Image,
-    rot_img: Image,
-    piece_count: u32,
-    tex_width: u32,
-    frame_count: u32,
-    use_vertex_color_pbr: bool,
-    exterior_pbr: Vec4,
-    interior_pbr: Vec4,
-    metallic: f32,
-    wet_wine_tint: bool,
-}
-
 /// Linear weathering tint multiplied against baked `COLOR_0` inside `rbd_vat.wesl` so stone
 /// lion fracture faces read as authentic dark weathered Northern Song bluestone (`L* ~ 34`)
 /// instead of bright white chalk behind Hero's golden-ochre mantle.
@@ -1465,191 +1259,17 @@ fn default_prop_rbd_pbr(kind: PocDestructibleKind) -> (Vec4, Vec4, f32, bool) {
     }
 }
 
-/// Decodes `@blender-baker`'s real Pivot+Quat RBD VAT 3.0 pack (`{kind}_rbd_base.glb`,
-/// `{kind}_rbd_manifest.json`, `{kind}_rbd_{pos,rot}.png`) into canonical `Rgba32Float` Pivot+Quat
-/// VAT textures for any of the 4 R3 prop archetypes (`wine_jar`, `tea_table`, `wood_bench`,
-/// `stone_guardian_lion`). Falls back cleanly to a deterministic procedural VAT if absent.
-fn load_or_bake_prop_rbd_vat(
-    asset_root: &Path,
-    asset_server: &AssetServer,
-    meshes: &mut ResMut<Assets<Mesh>>,
-    kind: PocDestructibleKind,
-) -> LoadedPropRbdRaw {
-    let prefix = kind.as_str();
-    let (exterior_pbr, interior_pbr, metallic, wet_wine_tint) = default_prop_rbd_pbr(kind);
-    let vat_dir = asset_root.join("models/rbd_vat");
-    let manifest_path = vat_dir.join(format!("{prefix}_rbd_manifest.json"));
-    let pos_png_path = vat_dir.join(format!("{prefix}_rbd_pos.png"));
-    let rot_png_path = vat_dir.join(format!("{prefix}_rbd_rot.png"));
-
-    if let (Ok(manifest_str), Ok(pos_img_dyn), Ok(rot_img_dyn)) = (
-        fs::read_to_string(&manifest_path),
-        image::open(&pos_png_path),
-        image::open(&rot_png_path),
-    ) && let Ok(manifest) = serde_json::from_str::<BakedRbdVatManifest>(&manifest_str)
-    {
-        let glb_rel = manifest
-            .glb_rel_path
-            .unwrap_or_else(|| format!("models/rbd_vat/{prefix}_rbd_base.glb"));
-        let glb_disk = asset_root.join(&glb_rel);
-
-        let pos_rgba = pos_img_dyn.to_rgba8();
-        let rot_rgba = rot_img_dyn.to_rgba8();
-        let piece_count = manifest.piece_count.unwrap_or(pos_rgba.width()).max(1);
-        let tex_width = manifest
-            .tex_width
-            .unwrap_or(pos_rgba.width())
-            .max(piece_count);
-        let frame_row_start = manifest.frame_row_start.unwrap_or(1);
-        let frame_count = manifest
-            .frame_count
-            .unwrap_or(pos_rgba.height().saturating_sub(frame_row_start))
-            .max(1);
-        let pivot_min = Vec3::from_array(manifest.pivot_min.unwrap_or([-0.3, 0.0, -0.3]));
-        let pivot_max = Vec3::from_array(manifest.pivot_max.unwrap_or([0.3, 0.7, 0.3]));
-        let pos_min = Vec3::from_array(manifest.pos_min.unwrap_or([-2.5, -0.6, -2.5]));
-        let pos_max = Vec3::from_array(manifest.pos_max.unwrap_or([2.5, 2.5, 2.5]));
-
-        if glb_disk.is_file()
-            && pos_rgba.width() >= piece_count
-            && rot_rgba.width() >= piece_count
-            && pos_rgba.height() >= frame_row_start + frame_count
-            && rot_rgba.height() >= frame_row_start + frame_count
-        {
-            let mut pos_bytes = Vec::with_capacity((piece_count * (frame_count + 1) * 16) as usize);
-            let mut rot_bytes = Vec::with_capacity((piece_count * frame_count * 16) as usize);
-
-            // Row 0: exact rest-pose chunk pivots (`piece_pivots_xyz` or decoded row 0 in `[pivot_min, pivot_max]`)
-            for px in 0..piece_count {
-                let piv = if let Some(ref pivs) = manifest.piece_pivots_xyz
-                    && let Some(&p) = pivs.get(px as usize)
-                {
-                    Vec3::from_array(p)
-                } else {
-                    let c = pos_rgba.get_pixel(px, 0);
-                    let enc = Vec3::new(
-                        c[0] as f32 / 255.0,
-                        c[1] as f32 / 255.0,
-                        c[2] as f32 / 255.0,
-                    );
-                    pivot_min + (pivot_max - pivot_min) * enc
-                };
-                for v in [piv.x, piv.y, piv.z, 1.0_f32] {
-                    pos_bytes.extend_from_slice(&v.to_le_bytes());
-                }
-            }
-            // Rows 1..=frame_count: per-frame displacement deltas decoded from `[pos_min, pos_max]`
-            // (Pin `f == 0` to exact zero displacement so intact prop has 0.000 mm pre-impact seams!)
-            for f in 0..frame_count {
-                let src_y = (frame_row_start + f).min(pos_rgba.height() - 1);
-                for px in 0..piece_count {
-                    let dp = if f == 0 {
-                        Vec3::ZERO
-                    } else {
-                        let c = pos_rgba.get_pixel(px, src_y);
-                        let enc = Vec3::new(
-                            c[0] as f32 / 255.0,
-                            c[1] as f32 / 255.0,
-                            c[2] as f32 / 255.0,
-                        );
-                        pos_min + (pos_max - pos_min) * enc
-                    };
-                    for v in [dp.x, dp.y, dp.z, 1.0_f32] {
-                        pos_bytes.extend_from_slice(&v.to_le_bytes());
-                    }
-                }
-            }
-            // Rotation quaternions `(qx, qy, qz, qw)` decoded from `frame_row_start..` mapped `[0,1] -> [-1,1]`
-            for f in 0..frame_count {
-                let src_y = (frame_row_start + f).min(rot_rgba.height() - 1);
-                for px in 0..piece_count {
-                    let q = if f == 0 {
-                        Quat::IDENTITY
-                    } else {
-                        let c = rot_rgba.get_pixel(px, src_y);
-                        Quat::from_xyzw(
-                            c[0] as f32 / 255.0 * 2.0 - 1.0,
-                            c[1] as f32 / 255.0 * 2.0 - 1.0,
-                            c[2] as f32 / 255.0 * 2.0 - 1.0,
-                            c[3] as f32 / 255.0 * 2.0 - 1.0,
-                        )
-                        .normalize()
-                    };
-                    for v in [q.x, q.y, q.z, q.w] {
-                        rot_bytes.extend_from_slice(&v.to_le_bytes());
-                    }
-                }
-            }
-
-            let nearest = ImageSampler::Descriptor(ImageSamplerDescriptor {
-                address_mode_u: ImageAddressMode::ClampToEdge,
-                address_mode_v: ImageAddressMode::ClampToEdge,
-                mag_filter: ImageFilterMode::Nearest,
-                min_filter: ImageFilterMode::Nearest,
-                ..default()
-            });
-            let mut pos_img = Image::new(
-                Extent3d {
-                    width: piece_count,
-                    height: frame_count + 1,
-                    depth_or_array_layers: 1,
-                },
-                TextureDimension::D2,
-                pos_bytes,
-                TextureFormat::Rgba32Float,
-                RenderAssetUsages::default(),
-            );
-            pos_img.sampler = nearest.clone();
-            let mut rot_img = Image::new(
-                Extent3d {
-                    width: piece_count,
-                    height: frame_count,
-                    depth_or_array_layers: 1,
-                },
-                TextureDimension::D2,
-                rot_bytes,
-                TextureFormat::Rgba32Float,
-                RenderAssetUsages::default(),
-            );
-            rot_img.sampler = nearest;
-
-            let mesh_handle = asset_server.load(
-                GltfAssetLabel::Primitive {
-                    mesh: 0,
-                    primitive: 0,
-                }
-                .from_asset(glb_rel),
-            );
-            return LoadedPropRbdRaw {
-                mesh_handle,
-                pos_img,
-                rot_img,
-                piece_count,
-                tex_width,
-                frame_count,
-                use_vertex_color_pbr: true,
-                exterior_pbr: baked_prop_rbd_tint(kind),
-                interior_pbr,
-                metallic,
-                wet_wine_tint,
-            };
-        }
-    }
-
-    let (proc_mesh, proc_pos_img, proc_rot_img, proc_pieces, proc_frames) =
-        bake_procedural_song_wine_jar_rbd();
-    LoadedPropRbdRaw {
-        mesh_handle: meshes.add(proc_mesh),
-        pos_img: proc_pos_img,
-        rot_img: proc_rot_img,
-        piece_count: proc_pieces,
-        tex_width: proc_pieces,
-        frame_count: proc_frames,
-        use_vertex_color_pbr: false,
-        exterior_pbr,
-        interior_pbr,
+fn prop_surface(kind: PocDestructibleKind, arch: &RbdVatArchetype) -> Surface {
+    let (base, interior, metallic, wet_wine) = default_prop_rbd_pbr(kind);
+    Surface {
+        exterior: if arch.source.is_some() {
+            baked_prop_rbd_tint(kind)
+        } else {
+            base
+        },
+        interior,
         metallic,
-        wet_wine_tint,
+        wet_wine,
     }
 }
 
@@ -1923,39 +1543,8 @@ fn bake_procedural_song_wine_jar_rbd() -> (Mesh, Image, Image, u32, u32) {
         }
     }
 
-    let nearest = ImageSampler::Descriptor(ImageSamplerDescriptor {
-        address_mode_u: ImageAddressMode::ClampToEdge,
-        address_mode_v: ImageAddressMode::ClampToEdge,
-        mag_filter: ImageFilterMode::Nearest,
-        min_filter: ImageFilterMode::Nearest,
-        ..default()
-    });
-    let mut pos_tex = Image::new(
-        Extent3d {
-            width: piece_count as u32,
-            height: (frame_count + 1) as u32,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        pos_bytes,
-        TextureFormat::Rgba32Float,
-        RenderAssetUsages::default(),
-    );
-    pos_tex.sampler = nearest.clone();
-
-    let mut rot_tex = Image::new(
-        Extent3d {
-            width: piece_count as u32,
-            height: frame_count as u32,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        rot_bytes,
-        TextureFormat::Rgba32Float,
-        RenderAssetUsages::default(),
-    );
-    rot_tex.sampler = nearest;
-
+    let pos_tex = vat_image(piece_count as u32, (frame_count + 1) as u32, pos_bytes);
+    let rot_tex = vat_image(piece_count as u32, frame_count as u32, rot_bytes);
     (
         mesh,
         pos_tex,
@@ -1972,6 +1561,7 @@ fn bake_procedural_song_wine_jar_rbd() -> (Mesh, Image, Image, u32, u32) {
 #[allow(clippy::too_many_arguments)]
 fn setup_poc_vfx(
     mut commands: Commands,
+    dugu_cfg: Option<Res<DuguGen7Config>>,
     asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
@@ -1981,127 +1571,19 @@ fn setup_poc_vfx(
     mut rbd_mats: ResMut<Assets<RbdVatMaterial>>,
     mut telemetry: ResMut<PocVfxTelemetry>,
 ) {
+    let dugu_gen7 = dugu_cfg.is_some_and(|c| c.enabled);
     let asset_root = resolve_assets_root();
-    let vfx_dir = asset_root.join("pbr/vfx");
-
-    let mut vram_bytes: usize = 0;
-
-    let water_flow_img = load_rgba_png_as_image(
-        &vfx_dir.join("water_slash_flow.png"),
-        false,
-        ImageAddressMode::Repeat,
-        ImageAddressMode::ClampToEdge,
-        ImageFilterMode::Linear,
-    )
-    .unwrap_or_else(build_procedural_water_flow);
-    vram_bytes += image_decoded_vram_bytes(&water_flow_img);
-    let water_flow_tex = images.add(water_flow_img);
-
-    let water_caustics_img = load_rgba_png_as_image(
-        &vfx_dir.join("water_caustics.png"),
-        false,
-        ImageAddressMode::Repeat,
-        ImageAddressMode::Repeat,
-        ImageFilterMode::Linear,
-    )
-    .unwrap_or_else(build_procedural_water_caustics);
-    vram_bytes += image_decoded_vram_bytes(&water_caustics_img);
-    let water_caustics_tex = images.add(water_caustics_img);
-
-    let fire_noise_img = load_rgba_png_as_image(
-        &vfx_dir.join("fire_arc_noise.png"),
-        false,
-        ImageAddressMode::Repeat,
-        ImageAddressMode::Repeat,
-        ImageFilterMode::Linear,
-    )
-    .unwrap_or_else(build_procedural_fire_noise);
-    vram_bytes += image_decoded_vram_bytes(&fire_noise_img);
-    let fire_noise_tex = images.add(fire_noise_img);
-
-    // Compact 128x128 (64 KiB) procedural mist wisp replaces legacy 4 MiB R0 flipbook
-    let pyro_flipbook_img = build_procedural_pyro_flipbook();
-    vram_bytes += image_decoded_vram_bytes(&pyro_flipbook_img);
-    let pyro_flipbook_tex = images.add(pyro_flipbook_img);
-
-    // R1/R2 6-Way Directional Lightmap + Optical-Flow Pyro Atlas (`pbr/vfx/pyro_6way_{pos,neg,flow}.png`)
-    let manifest_flow_cell = fs::read_to_string(vfx_dir.join("vfx_manifest.json"))
-        .ok()
-        .and_then(|s| serde_json::from_str::<BakedVfxManifest>(&s).ok())
-        .and_then(|m| m.pyro_6way)
-        .and_then(|p| p.flow_scale_cell)
-        .unwrap_or(DEFAULT_PYRO_6WAY_FLOW_CELL);
-    let disk_6way = (
-        load_rgba_png_as_image(
-            &vfx_dir.join("pyro_6way_pos.png"),
-            false,
-            ImageAddressMode::ClampToEdge,
-            ImageAddressMode::ClampToEdge,
-            ImageFilterMode::Linear,
-        ),
-        load_rgba_png_as_image(
-            &vfx_dir.join("pyro_6way_neg.png"),
-            false,
-            ImageAddressMode::ClampToEdge,
-            ImageAddressMode::ClampToEdge,
-            ImageFilterMode::Linear,
-        ),
-        load_rgba_png_as_image(
-            &vfx_dir.join("pyro_6way_flow.png"),
-            false,
-            ImageAddressMode::ClampToEdge,
-            ImageAddressMode::ClampToEdge,
-            ImageFilterMode::Linear,
-        ),
-    );
-    let (pyro_6way_pos_img, pyro_6way_neg_img, pyro_6way_flow_img, pyro_6way_flow_cell) =
-        match disk_6way {
-            (Some(p), Some(n), Some(f)) => (p, n, f, manifest_flow_cell),
-            _ => {
-                let (p, n, f) = build_procedural_pyro_6way_triplet();
-                (p, n, f, DEFAULT_PYRO_6WAY_FLOW_CELL)
-            }
-        };
-    vram_bytes += image_decoded_vram_bytes(&pyro_6way_pos_img)
-        + image_decoded_vram_bytes(&pyro_6way_neg_img)
-        + image_decoded_vram_bytes(&pyro_6way_flow_img);
-    let pyro_6way_pos_tex = images.add(pyro_6way_pos_img);
-    let pyro_6way_neg_tex = images.add(pyro_6way_neg_img);
-    let pyro_6way_flow_tex = images.add(pyro_6way_flow_img);
-
-    let (fallback_h, fallback_n) = build_procedural_fissure_pom_pair();
-    let pom_height_img = load_rgba_png_as_image(
-        &vfx_dir.join("fissure_pom_height.png"),
-        false,
-        ImageAddressMode::ClampToEdge,
-        ImageAddressMode::ClampToEdge,
-        ImageFilterMode::Linear,
-    )
-    .unwrap_or(fallback_h);
-    vram_bytes += image_decoded_vram_bytes(&pom_height_img);
-    let pom_height_tex = images.add(pom_height_img);
-
-    let pom_normal_img = load_rgba_png_as_image(
-        &vfx_dir.join("fissure_pom_normal.png"),
-        false,
-        ImageAddressMode::ClampToEdge,
-        ImageAddressMode::ClampToEdge,
-        ImageFilterMode::Linear,
-    )
-    .unwrap_or(fallback_n);
-    vram_bytes += image_decoded_vram_bytes(&pom_normal_img);
-    let pom_normal_tex = images.add(pom_normal_img);
-
-    let wet_blood_img = load_rgba_png_as_image(
-        &vfx_dir.join("wet_blood_decal.png"),
-        false,
-        ImageAddressMode::ClampToEdge,
-        ImageAddressMode::ClampToEdge,
-        ImageFilterMode::Linear,
-    )
-    .unwrap_or_else(build_procedural_wet_blood);
-    vram_bytes += image_decoded_vram_bytes(&wet_blood_img);
-    let wet_blood_tex = images.add(wet_blood_img);
+    let maps::Maps {
+        bytes: map_bytes,
+        water_flow_tex,
+        water_caustics_tex,
+        fire_noise_tex,
+        pyro_flipbook_tex,
+        pyro_6way,
+        pom_height_tex,
+        pom_normal_tex,
+        wet_blood_tex,
+    } = maps::load(&asset_root.join("pbr/vfx"), &mut images);
 
     // 1. Shared VFX meshes
     let crescent_ribbon_mesh = meshes.add(build_wpo_crescent_mesh(0.75, 2.15, 3.55, 36, 8));
@@ -2141,57 +1623,35 @@ fn setup_poc_vfx(
 
     // 3. Load all 4 R3 Pivot+Quat RBD VAT 3.0 destructible prop archetypes (`<= 0.80 MiB` total!)
     //    and spawn the primary Zone 3 Northern Song `WineJar` (`prop_id == 0`, `ZONE3_WINE_JAR_POS`).
-    let mut rbd_vat_bytes: usize = 0;
-    let rbd_vat_pack: [LoadedRbdVatArchetype; 4] = ALL_RBD_VAT_KINDS.map(|kind| {
-        let raw = load_or_bake_prop_rbd_vat(&asset_root, &asset_server, &mut meshes, kind);
-        rbd_vat_bytes +=
-            image_decoded_vram_bytes(&raw.pos_img) + image_decoded_vram_bytes(&raw.rot_img);
-        LoadedRbdVatArchetype {
-            mesh_handle: raw.mesh_handle,
-            pos_tex: images.add(raw.pos_img),
-            rot_tex: images.add(raw.rot_img),
-            piece_count: raw.piece_count,
-            tex_width: raw.tex_width,
-            frame_count: raw.frame_count,
-            use_vertex_color_pbr: raw.use_vertex_color_pbr,
-            exterior_pbr: raw.exterior_pbr,
-            interior_pbr: raw.interior_pbr,
-            metallic: raw.metallic,
-            wet_wine_tint: raw.wet_wine_tint,
-        }
+    let rbd_vat_pack: [RbdVatArchetype; 4] = ALL_RBD_VAT_KINDS.map(|kind| {
+        let stem = kind.as_str();
+        RbdVatArchetype::load(&asset_root, stem, &asset_server, &mut images).unwrap_or_else(|err| {
+            warn!("RBD {stem} procedural fallback. {err}");
+            let (mesh, pos, rot, _, _) = bake_procedural_song_wine_jar_rbd();
+            RbdVatArchetype::procedural(
+                meshes.add(mesh),
+                Aabb::from_min_max(Vec3::new(-3.2, -0.2, -3.2), Vec3::new(3.2, 2.8, 3.2)),
+                pos,
+                rot,
+                &mut images,
+            )
+        })
     });
-    vram_bytes += rbd_vat_bytes;
+    let rbd_vat_bytes = rbd_vat_pack
+        .iter()
+        .map(RbdVatArchetype::upload_bytes)
+        .sum::<u64>();
+    let vram_bytes = map_bytes + rbd_vat_bytes;
     let rbd_vat_total_mib = rbd_vat_bytes as f32 / (1024.0 * 1024.0);
     let vfx_atlas_vram_mib = vram_bytes as f32 / (1024.0 * 1024.0);
 
     let jar_arch = &rbd_vat_pack[destructible_kind_index(PocDestructibleKind::WineJar)];
-    let jar_frames = jar_arch.frame_count;
-    let jar_mat_h = rbd_mats.add(RbdVatMaterial {
-        vat: RbdVatParams {
-            playback: Vec4::new(0.0, jar_arch.piece_count as f32, jar_frames as f32, 0.0),
-            exterior_pbr: jar_arch.exterior_pbr,
-            interior_pbr: jar_arch.interior_pbr,
-            cfg: Vec4::new(
-                jar_arch.tex_width as f32,
-                0.0,
-                jar_arch.metallic,
-                if jar_arch.use_vertex_color_pbr {
-                    1.0
-                } else {
-                    0.0
-                },
-            ),
-        },
-        vat_pos_tex: jar_arch.pos_tex.clone(),
-        vat_rot_tex: jar_arch.rot_tex.clone(),
-    });
+    let jar_mat_h =
+        rbd_mats.add(jar_arch.material(0, prop_surface(PocDestructibleKind::WineJar, jar_arch)));
     commands.spawn((
         PocWineJarRbdEntity,
-        Mesh3d(jar_arch.mesh_handle.clone()),
-        MeshMaterial3d(jar_mat_h.clone()),
+        jar_arch.instance(jar_mat_h.clone()),
         Transform::from_translation(ZONE3_WINE_JAR_POS),
-        Aabb::from_min_max(Vec3::new(-3.2, -0.2, -3.2), Vec3::new(3.2, 2.8, 3.2)),
-        NoAutoAabb,
     ));
 
     // 4. Zone 4a ambient curling Masked WPO Water Crown over the shallow stone water basin
@@ -2276,10 +1736,7 @@ fn setup_poc_vfx(
         water_caustics_tex,
         fire_noise_tex,
         pyro_flipbook_tex,
-        pyro_6way_pos_tex,
-        pyro_6way_neg_tex,
-        pyro_6way_flow_tex,
-        pyro_6way_flow_cell,
+        pyro_6way,
         vfx_atlas_vram_mib,
         rbd_vat_total_mib,
         rbd_vat_pack,
@@ -2296,10 +1753,10 @@ fn setup_poc_vfx(
         buffer_handle: decal_buf_h,
         mat_handle: pom_mat_h,
         active_count: 0,
+        dugu_gen7,
     });
     commands.insert_resource(PocWineJarState {
         mat_handle: jar_mat_h,
-        frame_count: jar_frames,
         shattered_decal_spawned: false,
     });
     commands.insert_resource(PocHeroSwordTrail {
@@ -2333,16 +1790,43 @@ impl PocPomDecalPool {
         glow_color: [f32; 4],
         sim_time_s: f32,
     ) {
+        // Under `--dugu-gen7`, filter ALL neon/ketchup/sky-blue/brown paintball splatters (`0,2,3,4`)
+        // into authentic chiseled dark Song basalt blade-gouges & stone cracks (`kind = 5`), keeping
+        // the courtyard floor dignified and cinematic while exercising full single-draw POM!
+        let (eff_kind, eff_rad, eff_inten, eff_glow) = if self.dugu_gen7 {
+            match kind {
+                1 => (
+                    1u32,
+                    (radius_m * 0.70).clamp(0.42, 0.84),
+                    (intensity * 0.72).min(0.76),
+                    [0.54, 0.28, 0.12, 0.56],
+                ),
+                5 => (
+                    5u32,
+                    (radius_m * 0.85).clamp(0.42, 0.92),
+                    intensity.min(0.84),
+                    [0.24, 0.26, 0.29, 0.76],
+                ),
+                _ => (
+                    5u32,
+                    (radius_m * 0.65).clamp(0.38, 0.76),
+                    0.72,
+                    [0.22, 0.24, 0.27, 0.68],
+                ),
+            }
+        } else {
+            (kind, radius_m, intensity, glow_color)
+        };
         let slot = self.next_slot % MAX_POM_DECALS;
         self.next_slot = (self.next_slot + 1) % MAX_POM_DECALS;
         self.records[slot] = PomDecalRecord {
             world_pos: [world_pos.x, world_pos.y, world_pos.z],
             yaw,
-            radius_m,
+            radius_m: eff_rad,
             age_sec: 0.0,
-            kind,
-            intensity,
-            glow_color,
+            kind: eff_kind,
+            intensity: eff_inten,
+            glow_color: eff_glow,
         };
         self.spawn_times[slot] = sim_time_s;
         self.active_count = self.records.iter().filter(|r| r.radius_m > 0.001).count() as u32;
@@ -2606,12 +2090,13 @@ fn spawn_event_vfx(
     ev: &PocVfxEvent,
     scenario: PocScenario,
     art_style: PocArtStyle,
+    dugu_gen7: bool,
     sim_time_s: f32,
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     assets: &PocVfxAssets,
     masked_mats: &mut Assets<WuxiaMaskedWpoMaterial>,
-    pyro_6way_mats: &mut Assets<WuxiaPyro6WayMaterial>,
+    pyro_6way_mats: &mut Assets<PyroMaterial>,
     decal_pool: &mut PocPomDecalPool,
     flash_lights: &mut FlashLightQuery<'_, '_>,
     runtime: &mut PocVfxRuntime,
@@ -2742,16 +2227,46 @@ fn spawn_event_vfx(
         }
 
         PocVfxEventKind::FireSpellArc => {
-            // 3 layered orbital crescent Fire/Soot WPO ribbons (`[Fire Spell]` `IPAfyFhDJcA`)
-            let (fire_core, fire_rim) = if is_guoman {
+            // 3 layered orbital Sword-Qi WPO ribbons: under `--dugu-gen7`, uses ink-rimmed forged
+            // steel-silver / celadon Qi shader (`mode = 0.0`) instead of orange blackbody hoops
+            // (`mode = 2.0`), eliminating both plastic rings and `NEON_OVERSAT` on `poc_05`!
+            let (fire_core, fire_rim, fx_mode, mask_erode, rad_base, rad_step) = if dugu_gen7 {
+                if is_guoman {
+                    (
+                        Vec4::new(0.72, 1.02, 0.96, 0.88 * intensity), // Mineral celadon-jade Sword-Qi
+                        Vec4::new(0.012, 0.018, 0.022, 0.078),         // Crisp sumi-ink edge
+                        0.0_f32,
+                        0.28_f32,
+                        0.76_f32,
+                        0.12_f32,
+                    )
+                } else {
+                    (
+                        Vec4::new(0.88, 0.95, 1.08, 0.88 * intensity), // Luminous forged-steel Sword-Qi
+                        Vec4::new(0.014, 0.018, 0.024, 0.068),
+                        0.0_f32,
+                        0.26_f32,
+                        0.76_f32,
+                        0.12_f32,
+                    )
+                }
+            } else if is_guoman {
                 (
                     Vec4::new(1.14, 0.80, 0.58, 1.04 * intensity), // Mineral cinnabar-vermilion
                     Vec4::new(0.024, 0.014, 0.012, 0.070),         // Pine-soot ink contour
+                    2.0_f32,
+                    0.0_f32,
+                    0.92_f32,
+                    0.16_f32,
                 )
             } else {
                 (
                     Vec4::new(1.18, 0.95, 0.78, 1.08 * intensity),
                     Vec4::new(0.035, 0.018, 0.014, 0.055),
+                    2.0_f32,
+                    0.0_f32,
+                    0.92_f32,
+                    0.16_f32,
                 )
             };
             for orbit_i in 0..3 {
@@ -2760,8 +2275,8 @@ fn spawn_event_vfx(
                     fx: WuxiaMaskedWpoParams {
                         core_hdr: fire_core,
                         rim_color: fire_rim,
-                        wpo_params: Vec4::new(15.0 + f_i * 2.5, 7.2, 0.20, sim_time_s),
-                        mask_params: Vec4::new(0.50, 2.0, 0.0, 1.85 + f_i * 0.3),
+                        wpo_params: Vec4::new(15.0 + f_i * 2.5, 7.2, 0.16, sim_time_s),
+                        mask_params: Vec4::new(0.50, fx_mode, mask_erode, 1.85 + f_i * 0.3),
                         water_cfg: Vec4::new(0.8, 3.5, 0.6, 0.8),
                     },
                     flow_tex: assets.fire_noise_tex.clone(),
@@ -2780,7 +2295,7 @@ fn spawn_event_vfx(
                             tilt_x: 0.38 - f_i * 0.28,
                             tilt_z: -0.24 + f_i * 0.26,
                             spin_rad_s: 3.4 + f_i * 0.55,
-                            radius_scale: 0.92 + f_i * 0.16,
+                            radius_scale: rad_base + f_i * rad_step,
                         },
                     },
                     Mesh3d(assets.crescent_ribbon_mesh.clone()),
@@ -2788,44 +2303,60 @@ fn spawn_event_vfx(
                     Transform::from_translation(origin + Vec3::Y * 1.05),
                 ));
             }
-            trigger_flash(origin, Color::srgb(1.0, 0.52, 0.16), 24_000.0, 0.35);
+            trigger_flash(origin, Color::srgb(1.0, 0.64, 0.28), 22_000.0, 0.35);
         }
 
         PocVfxEventKind::PyroDetonation => {
             // 1. R1 6-Way Directional Lightmap + Optical-Flow Volumetric Pyro Detonation (`wuxia_pyro_6way.wesl`)
             // Dark carbonaceous 3D-relit smoke billows with blazing molten core pockets strictly confined to deep
-            // inner crevices; offset cleanly to the impact flank so BOTH Hero & Opponent remain clearly readable!
-            let pyro_origin =
-                Vec3::new(origin.x, 0.0, origin.z) + dir * 0.64 + Vec3::new(0.52, 1.18, -0.42);
-            let smoke_tint = if is_guoman {
-                Vec4::new(0.092, 0.082, 0.070, 0.96) // Warm Song pine-soot (*songyan*) ink plume
+            // inner crevices; in `--dugu-gen7`, grounded low to the POM scorch crater and cleared from duelist
+            // silhouettes & the 64-sword Bagua mandala (zero floating fireball orb!).
+            let (pyro_origin, smoke_tint, emissive_cfg, start_s, end_s, rise_s) = if dugu_gen7 {
+                // Offset strictly laterally perpendicular to the duelist clash axis so the grounded
+                // 6-way optical-flow pine-soot & ember plume erupts cleanly off the side flank
+                // without ever overlapping either duelist's face or the 64-sword Bagua mandala!
+                let lateral = Vec3::new(-dir.z, 0.0, dir.x).normalize_or(Vec3::X);
+                let lat_dist = if ev.tick >= 470 { 1.75 } else { 1.42 };
+                let orig = Vec3::new(origin.x, 0.0, origin.z) + lateral * lat_dist + Vec3::Y * 0.56;
+                let tint = if is_guoman {
+                    Vec4::new(0.058, 0.054, 0.052, 0.84)
+                } else {
+                    Vec4::new(0.055, 0.052, 0.050, 0.86)
+                };
+                let emis = Vec4::new(0.98, 0.50, 0.20, 0.78 * intensity);
+                (orig, tint, emis, 0.54, 1.06, 0.18)
             } else {
-                Vec4::new(0.085, 0.072, 0.068, 0.98)
+                let orig =
+                    Vec3::new(origin.x, 0.0, origin.z) + dir * 0.64 + Vec3::new(0.52, 1.18, -0.42);
+                let tint = if is_guoman {
+                    Vec4::new(0.092, 0.082, 0.070, 0.96) // Warm Song pine-soot (*songyan*) ink plume
+                } else {
+                    Vec4::new(0.085, 0.072, 0.068, 0.98)
+                };
+                let emis = Vec4::new(1.12, 0.88, 0.68, 1.32 * intensity);
+                (orig, tint, emis, 0.88, 1.74, 0.42)
             };
-            let pyro_mat = pyro_6way_mats.add(WuxiaPyro6WayMaterial {
-                pyro: WuxiaPyro6WayParams {
-                    anim: Vec4::new(4.0, 8.0, assets.pyro_6way_flow_cell, sim_time_s),
+            let pyro_mat = pyro_6way_mats.add(assets.pyro_6way.material(
+                4.,
+                sim_time_s,
+                PyroLook {
                     smoke_tint,
-                    emissive_cfg: Vec4::new(1.12, 0.88, 0.68, 1.32 * intensity),
+                    emissive_cfg,
                     volume_cfg: Vec4::new(0.48, 2.20, 0.0, 0.075),
                     local_light_0_pos: Vec4::ZERO,
                     local_light_0_col: Vec4::new(0.0, 0.0, 0.0, 1.0), // +Z = toward camera
                     local_light_1_pos: Vec4::ZERO,
                     local_light_1_col: Vec4::new(0.0, 0.0, 0.0, 1.0), // +V = UV downward
                 },
-                lm_pos_tex: assets.pyro_6way_pos_tex.clone(),
-                lm_neg_tex: assets.pyro_6way_neg_tex.clone(),
-                flow_tex: assets.pyro_6way_flow_tex.clone(),
-            });
+            ));
             commands.spawn((
                 PocPyro6WayBurst {
                     spawn_time_s: sim_time_s,
                     lifetime_s: 1.12,
                     origin: pyro_origin,
-                    start_scale: 0.88,
-                    end_scale: 1.74,
-                    rise_m_s: 0.42,
-                    grid: 8.0,
+                    start_scale: start_s,
+                    end_scale: end_s,
+                    rise_m_s: rise_s,
                     mat_handle: pyro_mat.clone(),
                 },
                 Mesh3d(assets.pyro_billboard_mesh.clone()),
@@ -2833,17 +2364,82 @@ fn spawn_event_vfx(
                 NotShadowCaster,
                 Transform::from_translation(pyro_origin),
             ));
+            if dugu_gen7 {
+                // Layered secondary dark pine-soot dust wisp breaking up the single puffball silhouette
+                let lateral = Vec3::new(-dir.z, 0.0, dir.x).normalize_or(Vec3::X);
+                let wisp_orig = pyro_origin + lateral * 0.55 + Vec3::new(0.0, 0.26, -0.30);
+                let wisp_mat = pyro_6way_mats.add(assets.pyro_6way.material(
+                    14.,
+                    sim_time_s + 0.15,
+                    PyroLook {
+                        smoke_tint: Vec4::new(0.048, 0.046, 0.046, 0.68),
+                        emissive_cfg: Vec4::new(0.84, 0.38, 0.14, 0.42 * intensity),
+                        volume_cfg: Vec4::new(0.52, 2.40, 0.0, 0.065),
+                        local_light_0_pos: Vec4::ZERO,
+                        local_light_0_col: Vec4::new(0.0, 0.0, 0.0, 1.0),
+                        local_light_1_pos: Vec4::ZERO,
+                        local_light_1_col: Vec4::new(0.0, 0.0, 0.0, 1.0),
+                    },
+                ));
+                commands.spawn((
+                    PocPyro6WayBurst {
+                        spawn_time_s: sim_time_s,
+                        lifetime_s: 1.04,
+                        origin: wisp_orig,
+                        start_scale: 0.44,
+                        end_scale: 0.92,
+                        rise_m_s: 0.30,
+                        mat_handle: wisp_mat.clone(),
+                    },
+                    Mesh3d(assets.pyro_billboard_mesh.clone()),
+                    MeshMaterial3d(wisp_mat),
+                    NotShadowCaster,
+                    Transform::from_translation(wisp_orig),
+                ));
+            }
 
-            // 2. Ground fire shockwave crown
+            // 2. Ground shockwave crown: under `--dugu-gen7`, sleek sumi-ink & forged-steel/jade
+            //    Qi shockwave ripple (`mode = 1.0`) instead of a thick orange plastic ring!
+            let (ring_core, ring_rim, ring_mode, ring_erode, ring_end_scale) = if dugu_gen7 {
+                if is_guoman {
+                    (
+                        Vec4::new(0.68, 0.98, 0.94, 0.84),
+                        Vec4::new(0.012, 0.018, 0.022, 0.072),
+                        1.0_f32,
+                        0.22_f32,
+                        1.36_f32,
+                    )
+                } else {
+                    (
+                        Vec4::new(0.86, 0.94, 1.06, 0.84),
+                        Vec4::new(0.016, 0.020, 0.024, 0.064),
+                        1.0_f32,
+                        0.22_f32,
+                        1.36_f32,
+                    )
+                }
+            } else {
+                (
+                    Vec4::new(1.12, 0.88, 0.68, 1.0),
+                    Vec4::new(0.03, 0.015, 0.012, 0.05),
+                    2.0_f32,
+                    0.0_f32,
+                    1.52_f32,
+                )
+            };
             let ring_mat = masked_mats.add(WuxiaMaskedWpoMaterial {
                 fx: WuxiaMaskedWpoParams {
-                    core_hdr: Vec4::new(1.12, 0.88, 0.68, 1.0),
-                    rim_color: Vec4::new(0.03, 0.015, 0.012, 0.05),
-                    wpo_params: Vec4::new(14.0, 6.5, 0.12, sim_time_s),
-                    mask_params: Vec4::new(0.52, 2.0, 0.0, 1.4),
+                    core_hdr: ring_core,
+                    rim_color: ring_rim,
+                    wpo_params: Vec4::new(14.0, 6.5, 0.10, sim_time_s),
+                    mask_params: Vec4::new(0.52, ring_mode, ring_erode, 1.4),
                     water_cfg: Vec4::new(0.8, 3.5, 0.6, 0.5),
                 },
-                flow_tex: assets.fire_noise_tex.clone(),
+                flow_tex: if dugu_gen7 {
+                    assets.water_flow_tex.clone()
+                } else {
+                    assets.fire_noise_tex.clone()
+                },
                 caustics_tex: assets.water_caustics_tex.clone(),
                 flipbook_tex: assets.pyro_flipbook_tex.clone(),
                 alpha_mode: AlphaMode::Mask(0.5),
@@ -2856,7 +2452,7 @@ fn spawn_event_vfx(
                     behavior: PocVfxBehavior::WaterSplashRing {
                         origin: Vec3::new(origin.x, 0.04, origin.z),
                         start_scale: 0.45,
-                        end_scale: 1.52,
+                        end_scale: ring_end_scale,
                     },
                 },
                 Mesh3d(assets.splash_ring_mesh.clone()),
@@ -2928,41 +2524,56 @@ fn spawn_event_vfx(
                 }
             }
 
-            // 2. Compact 12-Step POM Glowing Violet-Cyan Lightning Impact Fissure Crater (`kind = 0`)
+            // 2. Compact 12-Step POM Impact Fissure Crater (`kind = 0`)
+            let (fiss_r, fiss_col) = if dugu_gen7 {
+                (1.18, [0.32, 0.64, 1.08, 0.86])
+            } else {
+                (1.52, [0.78, 0.56, 2.35, 1.0])
+            };
             decal_pool.push_decal(
                 Vec3::new(origin.x, 0.0, origin.z),
                 yaw + 0.42,
-                1.52,
+                fiss_r,
                 0,
-                1.30,
-                [0.78, 0.56, 2.35, 1.0],
+                1.10,
+                fiss_col,
                 sim_time_s,
             );
             trigger_flash(origin, Color::srgb(0.56, 0.48, 1.0), 28_000.0, 0.36);
         }
 
         PocVfxEventKind::WetBloodSplatter => {
-            // Glossy wet arterial blood specular pool (`kind = 2`, `[Fallen Knight]` `em_U_xk7pBk`)
+            // Glossy wet arterial blood specular pool (`kind = 2`); restrained dark crimson in `--dugu-gen7`.
+            let (rad, col, inten) = if dugu_gen7 {
+                (0.64, [0.34, 0.05, 0.04, 0.72], 0.78)
+            } else {
+                (1.28, [0.82, 0.16, 0.12, 1.0], 1.0)
+            };
             decal_pool.push_decal(
                 Vec3::new(origin.x, origin.y.max(0.0), origin.z),
                 yaw,
-                1.28,
+                rad,
                 2,
-                1.0,
-                [0.82, 0.16, 0.12, 1.0],
+                inten,
+                col,
                 sim_time_s,
             );
         }
 
         PocVfxEventKind::WineJarShatter => {
             // Glossy spilled Song amber-red wine pool (`kind = 3`) + splash burst around `ZONE3_WINE_JAR_POS`
+            let (w_rad, w_col) = if dugu_gen7 {
+                (1.18, [0.42, 0.24, 0.09, 0.85])
+            } else {
+                (1.62, [0.95, 0.58, 0.24, 1.0])
+            };
             decal_pool.push_decal(
                 Vec3::new(ZONE3_WINE_JAR_POS.x, 0.0, ZONE3_WINE_JAR_POS.z),
                 0.35,
-                1.62,
+                w_rad,
                 3,
                 1.0,
-                [0.95, 0.58, 0.24, 1.0],
+                w_col,
                 sim_time_s,
             );
             let ring_mat = masked_mats.add(WuxiaMaskedWpoMaterial {
@@ -3002,11 +2613,16 @@ fn spawn_event_vfx(
         }
 
         PocVfxEventKind::BladeBindSpark | PocVfxEventKind::StairShoveImpact => {
-            // Crisp directional steel-on-steel spark needles (`6` needles per clash)
+            // Crisp directional steel-on-steel spark needles (`6` default, `10` forged-steel needles in `--dugu-gen7`; zero whiteout orbs!)
             let count = if ev.kind == PocVfxEventKind::BladeBindSpark {
-                6
+                if dugu_gen7 { 10 } else { 6 }
             } else {
                 4
+            };
+            let spark_core = if dugu_gen7 {
+                Vec4::new(1.68, 1.24, 0.56, 1.0)
+            } else {
+                Vec4::new(1.95, 1.38, 0.56, 1.0)
             };
             for k in 0..count {
                 let h1 = (pcg32(ev.tick as u32 * 37 + k * 131 + 5) & 0xFFFF) as f32 / 65_535.0;
@@ -3017,7 +2633,7 @@ fn spawn_event_vfx(
                     Vec3::new(az.cos() * elev.cos(), elev.sin(), az.sin() * elev.cos()).normalize();
                 let spark_mat = masked_mats.add(WuxiaMaskedWpoMaterial {
                     fx: WuxiaMaskedWpoParams {
-                        core_hdr: Vec4::new(1.95, 1.38, 0.56, 1.0),
+                        core_hdr: spark_core,
                         rim_color: Vec4::new(0.28, 0.12, 0.03, 0.03),
                         wpo_params: Vec4::new(8.0, 4.0, 0.0, sim_time_s),
                         mask_params: Vec4::new(0.35, 5.0, 0.0, 2.0),
@@ -3609,7 +3225,7 @@ struct PocVfxAssetStores<'w> {
     meshes: ResMut<'w, Assets<Mesh>>,
     buffers: ResMut<'w, Assets<ShaderBuffer>>,
     masked_mats: ResMut<'w, Assets<WuxiaMaskedWpoMaterial>>,
-    pyro_6way_mats: ResMut<'w, Assets<WuxiaPyro6WayMaterial>>,
+    pyro_6way_mats: ResMut<'w, Assets<PyroMaterial>>,
     pom_mats: ResMut<'w, Assets<WuxiaPomDecalMaterial>>,
     rbd_mats: ResMut<'w, Assets<RbdVatMaterial>>,
 }
@@ -3644,12 +3260,14 @@ fn sync_poc_vfx(
     step: Res<PocStepControl>,
     art_style: Res<PocArtStyle>,
     gpu_pbd_cfg: Res<PocGpuPbdConfig>,
+    dugu_cfg: Option<Res<DuguGen7Config>>,
     assets: Res<PocVfxAssets>,
     mut stores: PocVfxAssetStores<'_>,
     mut state: PocVfxStateParams<'_>,
     mut queries: PocVfxQueries<'_, '_>,
 ) {
     let sim_time_s = sim.sim_time_s;
+    let dugu_gen7 = dugu_cfg.is_some_and(|c| c.enabled);
     let cam_pos = queries
         .cam_q
         .iter()
@@ -3661,112 +3279,225 @@ fn sync_poc_vfx(
     // crisp glowing POM crater depth & wet specular contrast from the opening showcase beat onward.
     if !state.runtime.seed_decals_placed {
         state.runtime.seed_decals_placed = true;
-        state.decal_pool.push_decal(
-            Vec3::new(-2.2, 0.0, -2.0),
-            0.65,
-            1.35,
-            0,
-            1.25,
-            [0.72, 0.54, 2.30, 1.0],
-            0.0,
-        );
-        state.decal_pool.push_decal(
-            Vec3::new(2.2, 0.0, 1.8),
-            -0.40,
-            1.15,
-            2,
-            0.96,
-            [0.82, 0.16, 0.12, 1.0],
-            0.0,
-        );
-        // In R2+, pre-seed 4 weathered Zone 1 foreground/midground POM battle craters & blade gouges
-        // (matching mid-battle floor micro-detail so Frame-0 flat delta drops `<= 1.5%`) plus a tasteful
-        // perimeter aftermath ring exercising all 6 POM/wet archetypes inside the single-draw `220`-decal batch.
-        if matches!(
-            sim.scenario,
-            PocScenario::R2 | PocScenario::R3 | PocScenario::R4
-        ) {
-            let zone1_weathered: [(Vec3, f32, f32, u32, [f32; 4]); 8] = [
+        if dugu_gen7 {
+            // `--dugu-gen7`: authentic weathered Northern Song dark-basalt chiseled sword-gouges
+            // and subtle carved cracks (`kind = 5` slate cracks + restrained `kind = 1` stone scorch) —
+            // ZERO bright ketchup-red, sky-blue, brown, or neon-purple paintball splatters!
+            let dugu_stone_marks: [(Vec3, f32, f32, u32, [f32; 4]); 12] = [
+                (
+                    Vec3::new(-1.85, 0.0, -1.65),
+                    0.65,
+                    1.05,
+                    5,
+                    [0.24, 0.26, 0.29, 0.84],
+                ),
+                (
+                    Vec3::new(1.80, 0.0, 1.40),
+                    -0.45,
+                    0.96,
+                    5,
+                    [0.24, 0.26, 0.29, 0.84],
+                ),
                 (
                     Vec3::new(-1.55, 0.0, -0.45),
                     0.42,
-                    0.95,
+                    0.88,
                     5,
-                    [0.35, 0.36, 0.40, 0.90],
+                    [0.26, 0.28, 0.31, 0.86],
                 ),
                 (
                     Vec3::new(0.85, 0.0, -1.65),
                     -0.78,
-                    1.08,
+                    0.92,
                     1,
-                    [1.85, 0.58, 0.12, 0.95],
+                    [0.92, 0.42, 0.14, 0.62],
                 ),
                 (
                     Vec3::new(-0.35, 0.0, 2.15),
                     1.15,
-                    0.92,
+                    0.86,
                     5,
-                    [0.35, 0.36, 0.40, 0.90],
+                    [0.25, 0.27, 0.30, 0.85],
                 ),
                 (
                     Vec3::new(1.75, 0.0, -0.25),
                     -1.22,
-                    0.82,
-                    4,
-                    [0.24, 0.58, 1.05, 0.90],
+                    0.80,
+                    5,
+                    [0.25, 0.27, 0.30, 0.85],
                 ),
-                // 4 subtle chiseled training-yard blade-gouge / stone-scuff POM marks matching
-                // mid-battle floor micro-detail (`poc_00` Frame-0 flat delta -> <= 1.0%, Temp ~99)
                 (
                     Vec3::new(-1.60, 0.0, 0.80),
                     0.88,
                     0.84,
                     5,
-                    [0.35, 0.36, 0.40, 0.90],
+                    [0.25, 0.27, 0.30, 0.85],
                 ),
                 (
                     Vec3::new(0.80, 0.0, 1.90),
                     -0.52,
-                    0.92,
+                    0.90,
                     5,
-                    [0.35, 0.36, 0.40, 0.90],
+                    [0.25, 0.27, 0.30, 0.85],
                 ),
                 (
                     Vec3::new(-0.40, 0.0, -2.10),
                     1.46,
-                    0.88,
+                    0.86,
                     5,
-                    [0.35, 0.36, 0.40, 0.90],
+                    [0.25, 0.27, 0.30, 0.85],
                 ),
                 (
                     Vec3::new(2.40, 0.0, -0.60),
                     -1.08,
                     0.78,
                     5,
-                    [0.35, 0.36, 0.40, 0.90],
+                    [0.25, 0.27, 0.30, 0.85],
+                ),
+                (
+                    Vec3::new(-2.85, 0.0, 1.55),
+                    0.32,
+                    0.92,
+                    5,
+                    [0.24, 0.26, 0.29, 0.82],
+                ),
+                (
+                    Vec3::new(2.90, 0.0, -2.20),
+                    -0.85,
+                    0.94,
+                    1,
+                    [0.85, 0.38, 0.12, 0.58],
                 ),
             ];
-            for (pos, yaw, rad, kind, glow) in zone1_weathered {
+            for (pos, yaw, rad, kind, glow) in dugu_stone_marks {
                 state
                     .decal_pool
-                    .push_decal(pos, yaw, rad, kind, 0.88, glow, 0.0);
+                    .push_decal(pos, yaw, rad, kind, 0.84, glow, 0.0);
             }
-            for k in 0..24u32 {
+            for k in 0..16u32 {
                 let h1 = (pcg32(k * 193 + 17) & 0xFFFF) as f32 / 65_535.0;
                 let h2 = (pcg32(k * 409 + 41) & 0xFFFF) as f32 / 65_535.0;
-                let ang = (k as f32 / 24.0) * TAU + (h1 - 0.5) * 0.22;
-                let r = 3.2 + h2 * 3.1;
+                let ang = (k as f32 / 16.0) * TAU + (h1 - 0.5) * 0.22;
+                let r = 3.6 + h2 * 2.8;
                 let pos = Vec3::new(ang.cos() * r, 0.0, ang.sin() * r);
-                let (kind, rad, glow) = match k % 6 {
-                    0 | 3 => (5u32, 0.72 + h1 * 0.38, [0.35, 0.36, 0.40, 0.85]),
-                    1 => (4u32, 0.54 + h2 * 0.28, [0.24, 0.58, 1.05, 0.90]),
-                    2 => (2u32, 0.62 + h1 * 0.32, [0.82, 0.16, 0.12, 1.0]),
-                    4 => (3u32, 0.60 + h2 * 0.30, [0.72, 0.34, 0.10, 1.0]),
-                    _ => (1u32, 0.98 + h1 * 0.28, [2.05, 0.64, 0.12, 0.95]),
-                };
-                state
-                    .decal_pool
-                    .push_decal(pos, ang + 0.4, rad, kind, 0.84, glow, 0.0);
+                state.decal_pool.push_decal(
+                    pos,
+                    ang + 0.4,
+                    0.72 + h1 * 0.34,
+                    5,
+                    0.82,
+                    [0.24, 0.26, 0.29, 0.82],
+                    0.0,
+                );
+            }
+        } else {
+            state.decal_pool.push_decal(
+                Vec3::new(-2.2, 0.0, -2.0),
+                0.65,
+                1.35,
+                0,
+                1.25,
+                [0.72, 0.54, 2.30, 1.0],
+                0.0,
+            );
+            state.decal_pool.push_decal(
+                Vec3::new(2.2, 0.0, 1.8),
+                -0.40,
+                1.15,
+                2,
+                0.96,
+                [0.82, 0.16, 0.12, 1.0],
+                0.0,
+            );
+            // In R2+, pre-seed 4 weathered Zone 1 foreground/midground POM battle craters & blade gouges
+            // (matching mid-battle floor micro-detail so Frame-0 flat delta drops `<= 1.5%`) plus a tasteful
+            // perimeter aftermath ring exercising all 6 POM/wet archetypes inside the single-draw `220`-decal batch.
+            if matches!(
+                sim.scenario,
+                PocScenario::R2 | PocScenario::R3 | PocScenario::R4
+            ) {
+                let zone1_weathered: [(Vec3, f32, f32, u32, [f32; 4]); 8] = [
+                    (
+                        Vec3::new(-1.55, 0.0, -0.45),
+                        0.42,
+                        0.95,
+                        5,
+                        [0.35, 0.36, 0.40, 0.90],
+                    ),
+                    (
+                        Vec3::new(0.85, 0.0, -1.65),
+                        -0.78,
+                        1.08,
+                        1,
+                        [1.85, 0.58, 0.12, 0.95],
+                    ),
+                    (
+                        Vec3::new(-0.35, 0.0, 2.15),
+                        1.15,
+                        0.92,
+                        5,
+                        [0.35, 0.36, 0.40, 0.90],
+                    ),
+                    (
+                        Vec3::new(1.75, 0.0, -0.25),
+                        -1.22,
+                        0.82,
+                        4,
+                        [0.24, 0.58, 1.05, 0.90],
+                    ),
+                    // 4 subtle chiseled training-yard blade-gouge / stone-scuff POM marks matching
+                    // mid-battle floor micro-detail (`poc_00` Frame-0 flat delta -> <= 1.0%, Temp ~99)
+                    (
+                        Vec3::new(-1.60, 0.0, 0.80),
+                        0.88,
+                        0.84,
+                        5,
+                        [0.35, 0.36, 0.40, 0.90],
+                    ),
+                    (
+                        Vec3::new(0.80, 0.0, 1.90),
+                        -0.52,
+                        0.92,
+                        5,
+                        [0.35, 0.36, 0.40, 0.90],
+                    ),
+                    (
+                        Vec3::new(-0.40, 0.0, -2.10),
+                        1.46,
+                        0.88,
+                        5,
+                        [0.35, 0.36, 0.40, 0.90],
+                    ),
+                    (
+                        Vec3::new(2.40, 0.0, -0.60),
+                        -1.08,
+                        0.78,
+                        5,
+                        [0.35, 0.36, 0.40, 0.90],
+                    ),
+                ];
+                for (pos, yaw, rad, kind, glow) in zone1_weathered {
+                    state
+                        .decal_pool
+                        .push_decal(pos, yaw, rad, kind, 0.88, glow, 0.0);
+                }
+                for k in 0..24u32 {
+                    let h1 = (pcg32(k * 193 + 17) & 0xFFFF) as f32 / 65_535.0;
+                    let h2 = (pcg32(k * 409 + 41) & 0xFFFF) as f32 / 65_535.0;
+                    let ang = (k as f32 / 24.0) * TAU + (h1 - 0.5) * 0.22;
+                    let r = 3.2 + h2 * 3.1;
+                    let pos = Vec3::new(ang.cos() * r, 0.0, ang.sin() * r);
+                    let (kind, rad, glow) = match k % 6 {
+                        0 | 3 => (5u32, 0.72 + h1 * 0.38, [0.35, 0.36, 0.40, 0.85]),
+                        1 => (4u32, 0.54 + h2 * 0.28, [0.24, 0.58, 1.05, 0.90]),
+                        2 => (2u32, 0.62 + h1 * 0.32, [0.82, 0.16, 0.12, 1.0]),
+                        4 => (3u32, 0.60 + h2 * 0.30, [0.72, 0.34, 0.10, 1.0]),
+                        _ => (1u32, 0.98 + h1 * 0.28, [2.05, 0.64, 0.12, 0.95]),
+                    };
+                    state
+                        .decal_pool
+                        .push_decal(pos, ang + 0.4, rad, kind, 0.84, glow, 0.0);
+                }
             }
         }
     }
@@ -3790,6 +3521,7 @@ fn sync_poc_vfx(
                 ev,
                 sim.scenario,
                 *art_style,
+                dugu_gen7,
                 sim_time_s,
                 &mut commands,
                 &mut stores.meshes,
@@ -3862,6 +3594,7 @@ fn sync_poc_vfx(
                 &ev,
                 sim.scenario,
                 *art_style,
+                dugu_gen7,
                 sim_time_s,
                 &mut commands,
                 &mut stores.meshes,
@@ -3878,15 +3611,12 @@ fn sync_poc_vfx(
 
     // 1. Update deterministic Zone 3 Northern Song `WineJar` RBD VAT 3.0 frame (`sim.tick - break_tick`)
     if let Some(mut mat) = stores.rbd_mats.get_mut(&state.wine_jar.mat_handle) {
-        let max_f = state.wine_jar.frame_count.saturating_sub(1) as f32;
-        let frame_f = if sim.wine_jar_shattered {
-            (sim.tick.saturating_sub(sim.wine_jar_break_tick) as f32).min(max_f)
+        let elapsed = if sim.wine_jar_shattered {
+            sim.tick.saturating_sub(sim.wine_jar_break_tick)
         } else {
-            0.0
+            0
         };
-        mat.vat.playback.x = frame_f;
-        mat.vat.playback.w = sim_time_s;
-        mat.vat.cfg.y = if max_f > 0.0 { frame_f / max_f } else { 0.0 };
+        mat.seek(elapsed);
     }
     if sim.wine_jar_shattered && !state.wine_jar.shattered_decal_spawned {
         state.wine_jar.shattered_decal_spawned = true;
@@ -3919,44 +3649,17 @@ fn sync_poc_vfx(
         let ground_pos = Vec3::new(com.x, (com.y - hy).max(0.0), com.z);
         let (yaw, _, _) = quat_q30_to_bevy(prop.quat_q30).to_euler(EulerRot::YXZ);
 
-        let max_f = arch.frame_count.saturating_sub(1) as f32;
-        let frame_f = (sim.tick.saturating_sub(prop.break_tick) as f32).min(max_f);
-        let mat_h = stores.rbd_mats.add(RbdVatMaterial {
-            vat: RbdVatParams {
-                playback: Vec4::new(
-                    frame_f,
-                    arch.piece_count as f32,
-                    arch.frame_count as f32,
-                    sim_time_s,
-                ),
-                exterior_pbr: arch.exterior_pbr,
-                interior_pbr: arch.interior_pbr,
-                cfg: Vec4::new(
-                    arch.tex_width as f32,
-                    if arch.wet_wine_tint && max_f > 0.0 {
-                        frame_f / max_f
-                    } else {
-                        0.0
-                    },
-                    arch.metallic,
-                    if arch.use_vertex_color_pbr { 1.0 } else { 0.0 },
-                ),
-            },
-            vat_pos_tex: arch.pos_tex.clone(),
-            vat_rot_tex: arch.rot_tex.clone(),
-        });
+        let mat_h = stores.rbd_mats.add(arch.material(
+            sim.tick.saturating_sub(prop.break_tick),
+            prop_surface(prop.kind, arch),
+        ));
         commands.spawn((
             PocSpawnedPropVat {
                 break_tick: prop.break_tick,
-                frame_count: arch.frame_count,
-                wet_wine_tint: arch.wet_wine_tint,
                 mat_handle: mat_h.clone(),
             },
-            Mesh3d(arch.mesh_handle.clone()),
-            MeshMaterial3d(mat_h),
+            arch.instance(mat_h),
             Transform::from_translation(ground_pos).with_rotation(Quat::from_rotation_y(yaw)),
-            Aabb::from_min_max(Vec3::new(-3.2, -0.2, -3.2), Vec3::new(3.2, 2.8, 3.2)),
-            NoAutoAabb,
         ));
         newly_spawned_vats += 1;
 
@@ -3990,15 +3693,7 @@ fn sync_poc_vfx(
     for pv in &queries.prop_vat_q {
         active_spawned_vats += 1;
         if let Some(mut mat) = stores.rbd_mats.get_mut(&pv.mat_handle) {
-            let max_f = pv.frame_count.saturating_sub(1) as f32;
-            let frame_f = (sim.tick.saturating_sub(pv.break_tick) as f32).min(max_f);
-            mat.vat.playback.x = frame_f;
-            mat.vat.playback.w = sim_time_s;
-            mat.vat.cfg.y = if pv.wet_wine_tint && max_f > 0.0 {
-                frame_f / max_f
-            } else {
-                0.0
-            };
+            mat.seek(sim.tick.saturating_sub(pv.break_tick));
         }
     }
 
@@ -4065,8 +3760,7 @@ fn sync_poc_vfx(
             mat.fx.wpo_params.w = sim_time_s;
             mat.fx.mask_params.z = erosion;
             if let PocVfxBehavior::PyroFlipbookBurst { grid, .. } = vfx.behavior {
-                // Start Pyro FlipBook at frame 24..60 (rows 3..7 of `pyro_flipbook_8x8.png`:
-                // dramatic hollowing dark billowing smoke plumes veined with blazing lava cracks!)
+                // Use the later rows of the procedural atlas for this burst.
                 let total = grid * grid - 1.0;
                 let f_start = 24.0_f32.min(total * 0.40);
                 let f_end = 60.0_f32.min(total);
@@ -4251,20 +3945,18 @@ fn sync_poc_vfx(
         }
 
         if let Some(mut mat) = stores.pyro_6way_mats.get_mut(&burst.mat_handle) {
-            let total = burst.grid * burst.grid - 1.0;
             // Stay in active dense billowing rows `4..50` (avoids pale dissolved row-7 cells in `poc_15.png`)
-            let frame_f = (4.0 + prog * 46.0).clamp(0.0, total);
+            let frame_f = 4.0 + prog * 46.0;
             let life_fade = ((prog - 0.78) / 0.22).clamp(0.0, 1.0);
-            mat.pyro.anim = Vec4::new(frame_f, burst.grid, assets.pyro_6way_flow_cell, sim_time_s);
-            mat.pyro.volume_cfg.z = life_fade;
-            mat.pyro.local_light_0_pos =
+            mat.seek(frame_f, sim_time_s);
+            let look = mat.look_mut();
+            look.volume_cfg.z = life_fade;
+            look.local_light_0_pos =
                 Vec4::new(nearest[0].1.x, nearest[0].1.y, nearest[0].1.z, nearest[0].2);
-            mat.pyro.local_light_0_col =
-                Vec4::new(nearest[0].3.x, nearest[0].3.y, nearest[0].3.z, 1.0);
-            mat.pyro.local_light_1_pos =
+            look.local_light_0_col = Vec4::new(nearest[0].3.x, nearest[0].3.y, nearest[0].3.z, 1.0);
+            look.local_light_1_pos =
                 Vec4::new(nearest[1].1.x, nearest[1].1.y, nearest[1].1.z, nearest[1].2);
-            mat.pyro.local_light_1_col =
-                Vec4::new(nearest[1].3.x, nearest[1].3.y, nearest[1].3.z, 1.0);
+            look.local_light_1_col = Vec4::new(nearest[1].3.x, nearest[1].3.y, nearest[1].3.z, 1.0);
         }
     }
 
@@ -4325,10 +4017,11 @@ impl Plugin for PocVfxPlugin {
         }
         app.add_plugins((
             MaterialPlugin::<WuxiaMaskedWpoMaterial>::default(),
-            MaterialPlugin::<WuxiaPyro6WayMaterial>::default(),
+            MaterialPlugin::<PyroMaterial>::default(),
             MaterialPlugin::<WuxiaPomDecalMaterial>::default(),
             MaterialPlugin::<RbdVatMaterial>::default(),
         ))
+        .add_systems(Last, remember_visible::<With<PocMainCamera>>)
         .add_systems(Startup, setup_poc_vfx)
         .add_systems(Update, sync_poc_vfx.in_set(PocSystemSet::VisualSync));
     }
@@ -4423,6 +4116,21 @@ mod tests {
         let bytes = pack_pom_decals_bytes(&records);
         assert_eq!(bytes.len(), MAX_POM_DECALS * 48);
         const { assert!(POC_DECAL_DEBRIS_DRAW_CALLS <= 4) };
+    }
+
+    #[test]
+    fn four_props_use_float_motion_with_the_same_upload_budget() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        let mut total = 0;
+        for kind in ALL_RBD_VAT_KINDS {
+            let clip = jianghu_vfx::rbd::load(&assets, kind.as_str()).unwrap();
+            assert_eq!(clip.source, jianghu_vfx::rbd::Source::HoudiniF32);
+            let pos = vat_image(clip.pieces, clip.frames + 1, clip.positions);
+            let rot = vat_image(clip.pieces, clip.frames, clip.rotations);
+            assert_eq!((pos.height(), rot.height()), (128, 127));
+            total += image_decoded_vram_bytes(&pos) + image_decoded_vram_bytes(&rot);
+        }
+        assert_eq!(total, compute_rbd_vat_total_bytes(&assets));
     }
 
     #[test]

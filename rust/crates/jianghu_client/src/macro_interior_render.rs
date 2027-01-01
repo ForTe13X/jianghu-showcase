@@ -225,34 +225,34 @@ impl MacroInteriorMaterials {
             plinth_stone: tex.cinema_flagstone.to_material(
                 materials,
                 Color::srgb(0.60, 0.62, 0.60),
-                0.82,
-                0.04,
+                1.0,
+                0.0,
             ),
             floor_wood: tex.oak_plank.to_material(
                 materials,
                 Color::srgb(0.68, 0.52, 0.36),
-                0.68,
-                0.02,
+                0.90,
+                0.0,
             ),
             floor_parquet: tex.inlaid_parquet.to_material(
                 materials,
                 Color::srgb(0.72, 0.56, 0.38),
-                0.56,
-                0.04,
+                0.84,
+                0.0,
             ),
             // Wave-11 (`P4.1`): Calm refined celadon-slate stone tile so Wuchang `品茗诗堂`
             // (`odyssey_17`) reads as warm Song stone architecture rather than a neon teal box!
             floor_celadon: tex.celadon_glaze.to_material(
                 materials,
                 Color::srgb(0.58, 0.64, 0.61),
-                0.54,
-                0.04,
+                0.68,
+                0.0,
             ),
             floor_stone: tex.quarry_tile.to_material(
                 materials,
                 Color::srgb(0.62, 0.60, 0.56),
-                0.76,
-                0.04,
+                1.0,
+                0.0,
             ),
             wall_plaster: factory.warm_interior_plaster.clone(),
             wall_wainscot: factory.dark_wainscoting.clone(),
@@ -260,27 +260,28 @@ impl MacroInteriorMaterials {
             door_frame: tex.door_timber.to_material(
                 materials,
                 Color::srgb(0.36, 0.16, 0.11),
-                0.50,
-                0.06,
+                0.82,
+                0.0,
             ),
             roof_tile: tex.kawara_tile.to_material(
                 materials,
                 Color::srgb(0.34, 0.38, 0.42),
-                0.66,
-                0.08,
+                1.0,
+                0.0,
             ),
             roof_ridge: tex.roof_slate.to_material(
                 materials,
                 Color::srgb(0.28, 0.31, 0.35),
-                0.60,
-                0.10,
+                0.92,
+                0.0,
             ),
             roof_finial: factory.aged_bronze_iron.clone(),
             lamp_glow: materials.add(StandardMaterial {
                 base_color: Color::srgb(1.0, 0.84, 0.58),
                 base_color_texture: Some(tex.lantern_paper.clone()),
                 emissive: LinearRgba::new(1.85, 1.32, 0.58, 1.0),
-                perceptual_roughness: 0.78,
+                perceptual_roughness: 0.88,
+                reflectance: 0.20,
                 ..default()
             }),
             screen_panel: factory.shanshui_ink_silk.clone(),
@@ -292,13 +293,13 @@ impl MacroInteriorMaterials {
             decor_foliage: tex.oak_spray.to_material(
                 materials,
                 Color::srgb(0.34, 0.52, 0.30),
-                0.78,
+                1.0,
                 0.0,
             ),
             planter_soil: tex.garden_mulch.to_material(
                 materials,
                 Color::srgb(0.24, 0.19, 0.14),
-                0.94,
+                1.0,
                 0.0,
             ),
         }
@@ -1683,31 +1684,18 @@ pub(crate) fn should_hide_macro_cutaway_wall(
 /// cutaway interiors (`MacroCutawayWallVis` & `MacroCutawayCeilingVis`). Hides only walls/ceilings
 /// blocking the camera-to-hero sightline or crowding the camera lens while preserving back & side
 /// architectural walls!
-#[allow(dead_code)] // Wired into main.rs in W11-5
-#[allow(clippy::type_complexity)]
 pub(crate) fn sync_macro_interior_cutaway(
     sim_res: Res<crate::SimRes>,
     cam_mode: Res<crate::world_render::CameraMode>,
-    cam_q: Query<
-        &GlobalTransform,
-        (
-            With<Camera3d>,
-            Without<MacroCutawayWallVis>,
-            Without<MacroCutawayCeilingVis>,
-        ),
-    >,
+    view: Res<crate::framing::PlayView>,
     mut wall_q: Query<(&MacroCutawayWallVis, &mut Visibility), Without<MacroCutawayCeilingVis>>,
     mut ceil_q: Query<(&MacroCutawayCeilingVis, &mut Visibility), Without<MacroCutawayWallVis>>,
 ) {
     let sim = &sim_res.0;
     let active_region = sim.active_region;
     let is_archviz = *cam_mode == crate::world_render::CameraMode::ArchVizPerspective;
-    let cam_pos = cam_q.iter().next().map(|gt| gt.translation());
-    let hero_pos = Vec3::new(
-        m(sim.player.x_mm),
-        m(sim.player.elevation_mm) + 1.15,
-        m(sim.player.z_mm),
-    );
+    let cam_pos = view.hero.eye;
+    let hero_pos = view.hero.wall_target();
 
     for (wall, mut vis) in &mut wall_q {
         if !is_archviz || wall.region != active_region {

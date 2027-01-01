@@ -1,7 +1,7 @@
 [
   {
     "stem": "song_hero_xingzhe_27j",
-    "glb_kb": 5452.7,
+    "glb_kb": 5514.0,
     "joints": 27,
     "facs_targets": 10,
     "clips": [
@@ -17,7 +17,7 @@
       -1.6
     ],
     "natural_walk_speed_mps": 1.192,
-    "walk_com_bounce_mm": 32.5,
+    "walk_com_bounce_mm": 25.7,
     "walk_shin_rom_deg": [
       3.5,
       62.4
@@ -29,11 +29,13 @@
     "walk_toe_min_deg": -30.8,
     "pelvis_thorax_yaw_corr": -1.0,
     "climb_thigh_min_deg": -54.4,
-    "climb_shin_max_deg": 75.3
+    "climb_shin_max_deg": 75.3,
+    "walk_sep_x_mean_mm": 196.2,
+    "walk_knee_load_peak_deg": 11.8
   },
   {
     "stem": "song_heroine_linwan_27j",
-    "glb_kb": 5414.2,
+    "glb_kb": 5533.2,
     "joints": 27,
     "facs_targets": 10,
     "clips": [
@@ -49,7 +51,7 @@
       -3.8
     ],
     "natural_walk_speed_mps": 1.1,
-    "walk_com_bounce_mm": 33.0,
+    "walk_com_bounce_mm": 22.0,
     "walk_shin_rom_deg": [
       3.5,
       62.4
@@ -61,11 +63,13 @@
     "walk_toe_min_deg": -30.8,
     "pelvis_thorax_yaw_corr": -1.0,
     "climb_thigh_min_deg": -54.4,
-    "climb_shin_max_deg": 75.3
+    "climb_shin_max_deg": 75.3,
+    "walk_sep_x_mean_mm": 192.1,
+    "walk_knee_load_peak_deg": 11.4
   },
   {
     "stem": "song_scholar_su_27j",
-    "glb_kb": 5298.6,
+    "glb_kb": 5416.3,
     "joints": 27,
     "facs_targets": 10,
     "clips": [
@@ -81,7 +85,7 @@
       -1.6
     ],
     "natural_walk_speed_mps": 1.167,
-    "walk_com_bounce_mm": 35.4,
+    "walk_com_bounce_mm": 24.6,
     "walk_shin_rom_deg": [
       3.5,
       62.4
@@ -93,11 +97,13 @@
     "walk_toe_min_deg": -30.8,
     "pelvis_thorax_yaw_corr": -1.0,
     "climb_thigh_min_deg": -54.4,
-    "climb_shin_max_deg": 75.3
+    "climb_shin_max_deg": 75.3,
+    "walk_sep_x_mean_mm": 195.6,
+    "walk_knee_load_peak_deg": 11.7
   },
   {
     "stem": "song_merchant_zhang_27j",
-    "glb_kb": 5499.9,
+    "glb_kb": 5572.9,
     "joints": 27,
     "facs_targets": 10,
     "clips": [
@@ -113,7 +119,7 @@
       -1.5
     ],
     "natural_walk_speed_mps": 1.142,
-    "walk_com_bounce_mm": 36.9,
+    "walk_com_bounce_mm": 24.5,
     "walk_shin_rom_deg": [
       3.5,
       62.4
@@ -125,11 +131,13 @@
     "walk_toe_min_deg": -30.8,
     "pelvis_thorax_yaw_corr": -1.0,
     "climb_thigh_min_deg": -54.4,
-    "climb_shin_max_deg": 75.3
+    "climb_shin_max_deg": 75.3,
+    "walk_sep_x_mean_mm": 195.4,
+    "walk_knee_load_peak_deg": 11.3
   },
   {
     "stem": "song_constable_zhan_27j",
-    "glb_kb": 5506.6,
+    "glb_kb": 5563.3,
     "joints": 27,
     "facs_targets": 10,
     "clips": [
@@ -145,7 +153,7 @@
       -1.6
     ],
     "natural_walk_speed_mps": 1.217,
-    "walk_com_bounce_mm": 34.7,
+    "walk_com_bounce_mm": 26.1,
     "walk_shin_rom_deg": [
       3.5,
       62.4
@@ -157,11 +165,13 @@
     "walk_toe_min_deg": -30.8,
     "pelvis_thorax_yaw_corr": -1.0,
     "climb_thigh_min_deg": -54.4,
-    "climb_shin_max_deg": 75.3
+    "climb_shin_max_deg": 75.3,
+    "walk_sep_x_mean_mm": 197.6,
+    "walk_knee_load_peak_deg": 11.8
   },
   {
     "stem": "song_warlord_hu_27j",
-    "glb_kb": 6415.1,
+    "glb_kb": 6473.5,
     "joints": 27,
     "facs_targets": 10,
     "clips": [
@@ -177,7 +187,7 @@
       -1.5
     ],
     "natural_walk_speed_mps": 1.25,
-    "walk_com_bounce_mm": 39.6,
+    "walk_com_bounce_mm": 27.7,
     "walk_shin_rom_deg": [
       3.5,
       62.4
@@ -189,6 +199,8 @@
     "walk_toe_min_deg": -30.8,
     "pelvis_thorax_yaw_corr": -1.0,
     "climb_thigh_min_deg": -54.4,
-    "climb_shin_max_deg": 75.3
+    "climb_shin_max_deg": 75.3,
+    "walk_sep_x_mean_mm": 202.3,
+    "walk_knee_load_peak_deg": 11.7
   }
 ]

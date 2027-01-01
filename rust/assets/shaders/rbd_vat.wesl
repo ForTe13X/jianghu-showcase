@@ -1,14 +1,8 @@
-// Track 1 R0: Deterministic Pivot+Quaternion Rigid-Body Fracture VAT 3.0 Shader
-// Replicates `@HKRealTimeVFX` (`em_U_xk7pBk` Fallen Knight Houdini Fracture -> VAT) using a
-// zero-Houdini Blender 5.3 / procedural Pivot+Quat VAT pipeline in Bevy `0.20.1`:
-//   - `vat_pos_tex` (`Rgba32Float`, Nearest, `piece_count x (frame_count + 1)`):
-//       row 0 = per-chunk rest-pose pivot `xyz` in local space
-//       row f+1 = per-frame chunk displacement `delta_pos.xyz`
-//   - `vat_rot_tex` (`Rgba32Float`, Nearest, `piece_count x frame_count`):
-//       row f = per-frame chunk unit rotation quaternion `(qx, qy, qz, qw)`
-//   - Exact hemisphere-aligned quaternion `nlerp` preserves 100% rigid shard silhouettes!
-//   - Mirrored `prepass_vertex_shader()` and `prepass_fragment_shader()` keep DepthPrepass,
-//     NormalPrepass, ContactShadows, and Directional Shadows 100% locked to every flying shard.
+// Rigid pieces in the game and the laboratory use the same compact Rgba32Float uploads.
+// Each column belongs to one piece. Position row 0 is the local pivot. Frame f uses
+// position row f+1 (displacement) and rotation row f (unit quaternion in xyzw order).
+// The source UV scale can exceed the number of live columns. The playing camera supplies
+// both frame indices so a held image or a sparse probe has a defined motion vector.
 
 import bevy_pbr::render::{
     mesh_functions,
@@ -33,7 +27,7 @@ import bevy_pbr::render::{
 };
 
 struct RbdVatParams {
-    // x = frame_f (0..frame_count-1), y = piece_count, z = frame_count, w = sim_time
+    // x = current frame, y = piece count, z = frame count, w = previous visible frame
     playback: vec4<f32>,
     // rgb = exterior glazed ceramic albedo, a = exterior perceptual_roughness (0.24)
     exterior_pbr: vec4<f32>,
@@ -46,7 +40,6 @@ struct RbdVatParams {
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> vat: RbdVatParams;
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var vat_pos_tex: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var vat_rot_tex: texture_2d<f32>;
-@group(constants::MATERIAL_BIND_GROUP) @binding(3) var vat_sampler: sampler;
 
 struct RbdChunkTransform {
     pivot: vec3<f32>,
@@ -159,8 +152,8 @@ fn vertex(vertex_no_morph: prepass_io::Vertex) -> prepass_io::VertexOutput {
 }
 @if(MOTION_VECTOR_PREPASS) {
     let prev_model = mesh_functions::get_previous_world_from_local(vertex_no_morph.instance_index);
-    if vat.playback.x > 1e-4 {
-        let prev_xform = eval_rbd_chunk_at(piece_u, max(vat.playback.x - 1.0, 0.0));
+    if abs(vat.playback.x - vat.playback.w) > 1e-4 {
+        let prev_xform = eval_rbd_chunk_at(piece_u, vat.playback.w);
         let prev_local = quat_rotate(prev_xform.quat, vertex.position - prev_xform.pivot)
             + prev_xform.pivot
             + prev_xform.delta_pos;

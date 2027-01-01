@@ -462,6 +462,7 @@ fn solve_bvh_dual_foot_ik(
     sim: Res<PocSimState>,
     step: Res<PocStepControl>,
     arena_bvh: Res<PocArenaBvh>,
+    loco_cfg: Option<Res<crate::loco_v5::LocoV5Config>>,
     mut query: Query<(
         &DuelistActor,
         &DuelistRigBindings,
@@ -469,6 +470,9 @@ fn solve_bvh_dual_foot_ik(
         &mut DuelistFootingState,
     )>,
 ) {
+    if loco_cfg.is_some_and(|c| c.enabled) {
+        return;
+    }
     let dt = if step.advance_sim {
         step.step_seconds.clamp(1.0 / 120.0, 1.0 / 20.0)
     } else {

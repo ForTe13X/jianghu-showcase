@@ -23,6 +23,22 @@ pub use jianghu_capture::{
 };
 use std::path::{Path, PathBuf};
 
+// Rust can report the entire host even in a one-CPU Windows Job.
+// Keep an unguarded capture bounded too. Bevy still needs at least
+// one thread in each of the IO, async and compute pools.
+fn worker_budget(parallelism: Option<usize>, affinity: Option<usize>) -> usize {
+    let host = parallelism.unwrap_or(4);
+    host.min(affinity.unwrap_or(host)).clamp(1, 8)
+}
+
+pub(super) fn pool_options() -> bevy::app::TaskPoolOptions {
+    let parallelism = std::thread::available_parallelism().ok().map(|n| n.get());
+    let affinity = jianghu_capture::process_affinity_count();
+    let count = worker_budget(parallelism, affinity);
+    eprintln!("[capture] Worker budget {count}, detected {parallelism:?}, affinity {affinity:?}");
+    bevy::app::TaskPoolOptions::with_num_threads(count)
+}
+
 impl jianghu_capture::AudioCaptureSink for ShowcaseAudioRecorder {
     fn write_wav(&self, path: &Path, duration_secs: f32) -> Result<usize, String> {
         ShowcaseAudioRecorder::write_wav(self, path, duration_secs)

@@ -8,8 +8,19 @@
 //!   renders crisply from both street and courtyard angles with `< 0.12 ms` CPU cost and ZERO
 //!   feedback into headless `jianghu_sim` `StateHash`es!
 
+pub mod anti_rubber_pbr;
+mod contact;
+mod drape;
+mod live;
+pub(crate) use live::{CharacterClothTelemetry, sync_character_garment_cloth};
+#[cfg(test)]
+mod tests_live;
+
 use crate::{
-    FrameSimDelta, SimRes, world_render::RegionEntityScope, zeroclip_runtime::ZeroClipSceneCache,
+    FrameSimDelta, SimRes,
+    actors::yoke::{CoatPose, STITCHES, Yoke},
+    world_render::RegionEntityScope,
+    zeroclip_runtime::ZeroClipSceneCache,
 };
 use bevy::{
     asset::RenderAssetUsages,
@@ -20,10 +31,7 @@ use jianghu_sim::{life_sim::AmbientWeather, sim::CombatVfxEventKind, weather::We
 use jianghu_world::{
     WorldRegionId,
     qinghe::layout::{CLOTH_MASTS, ClothMast},
-    zeroclip_v15::{
-        Aabb3, SdfObstacle, TriangleBvh, TriangleMesh, Vec3 as ZcVec3,
-        ogc_resolve_single_sided_cloth,
-    },
+    zeroclip_v15::{Aabb3, OgcWorkspace, SdfObstacle, TriangleBvh, TriangleMesh, Vec3 as ZcVec3},
 };
 use std::f32::consts::TAU;
 
@@ -348,7 +356,8 @@ pub struct SongClothPlugin;
 
 impl Plugin for SongClothPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<SongClothClock>()
+        app.add_plugins(anti_rubber_pbr::AntiRubberPbrPlugin)
+            .init_resource::<SongClothClock>()
             .add_systems(Startup, spawn_song_banners_and_pennants)
             .add_systems(PostUpdate, step_song_cloth_patches);
     }
@@ -397,8 +406,9 @@ fn spawn_cloth_specs_filtered(
 ) {
     let pole_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.28, 0.17, 0.10),
-        perceptual_roughness: 0.78,
-        metallic: 0.04,
+        perceptual_roughness: 0.84,
+        metallic: 0.0,
+        reflectance: 0.22,
         ..default()
     });
     let bronze_finial_mat = materials.add(StandardMaterial {
@@ -892,8 +902,9 @@ fn spawn_cloth_specs_filtered(
         let cloth_mesh = meshes.add(patch.build_mesh());
         let cloth_mat = materials.add(StandardMaterial {
             base_color: color,
-            perceptual_roughness: 0.72,
-            metallic: 0.04,
+            perceptual_roughness: 0.82,
+            metallic: 0.0,
+            reflectance: 0.22,
             ..default()
         });
 
@@ -1185,16 +1196,7 @@ pub fn apply_dqs_jacobian_outer_lock(
     locked
 }
 
-/// Live world-space shoulder yoke anchor extracted from Hero's animated `HeroBoneJoint` bones
-/// (`upper_arm_l`, `upper_arm_r`, `chest`, `pelvis`) so the cape drapes cleanly across BOTH
-/// shoulders through every martial twist, lunge, and crouch (zero floating detached plank!).
-#[derive(Clone, Copy, Debug)]
-pub struct CapeShoulderAnchor {
-    pub yoke_center: Vec3,
-    pub left_dir: Vec3,
-    pub back_dir: Vec3,
-    pub torso_center: Vec3,
-}
+const HALF_THICKNESS_M: f32 = 0.002;
 
 /// One simulated silk garment panel belonging to a specific ordered [`GarmentLayer`].
 #[derive(Clone, Debug)]
@@ -1321,14 +1323,11 @@ impl CharacterClothPanel {
         let s = (u - 0.5) * 2.0; // -1 (right) .. +1 (left)
         let row_w = shoulder_width + (hem_width - shoulder_width) * v;
         let lx = s * (row_w * 0.5);
-        // Smooth shoulder drape arching gently across BOTH shoulders without dipping inward into
-        // Hero's HM08 upper torso (`0` upper-yoke V-clipping on `sota_vfx_10/18.png`!).
+        // Taper the unpinned rows from the collar toward the hem.
         let yoke_slope = -0.042 * s * s * (1.0 - 0.50 * v);
         let hem_curve = -hem_arc_m * (1.0 - s * s) * v;
         let ly = -(iy as f32) * rest_dy + yoke_slope + hem_curve;
-        // Arch gently OUTWARD behind the spine (`-0.012 * (1 - s²)`) plus lush symmetric 3-pleat
-        // outward silk folds (`-0.020 m`) so the cape flows cleanly off Hero's shoulders with zero
-        // torso interpenetration and crisp matte silk drapery!
+        // Three pleats widen toward the hem.
         let spine_arch = -0.012 * (1.0 - s * s) * (1.0 - 0.45 * v);
         let pleat_phase = (s * std::f32::consts::PI * 1.5).cos();
         let pleat_wave = -0.020 * (0.5 + 0.5 * pleat_phase) * (0.30 + 0.70 * v);
@@ -1344,6 +1343,20 @@ impl CharacterClothPanel {
     #[inline]
     pub fn vert_count(&self) -> usize {
         self.positions.len()
+    }
+
+    fn local_point(&self, ix: usize, iy: usize) -> Vec3 {
+        Self::cape_local_rest_point(
+            self.layer,
+            self.nx,
+            self.ny,
+            self.shoulder_width,
+            self.hem_width,
+            self.rest_dy,
+            self.hem_arc_m,
+            ix,
+            iy,
+        )
     }
 
     fn compute_normals(&self) -> Vec<Vec3> {
@@ -1390,7 +1403,7 @@ impl CharacterClothPanel {
 }
 
 /// Live Wave `U3` multi-layer (`0 -> 3`) OGC + wet-cloth garment assembly attached to the Hero
-/// and up to 8 Tier-0 duelists (`<= 2,200` total verts, `< 0.35 ms` CPU, `0` clipped triangles!).
+/// and up to 8 Tier-0 duelists within the shared vertex budget.
 #[derive(Component, Clone, Debug)]
 pub struct CharacterGarmentCloth {
     /// `-1` = Hero, `>= 0` = Tier-0 combatant `agent_idx`.
@@ -1401,11 +1414,27 @@ pub struct CharacterGarmentCloth {
     /// Ordered layers (`InnerTunic -> OuterRobe -> MantleSash`) resolved strictly inner-to-outer!
     pub panels: [CharacterClothPanel; 3],
     pub last_root_pos: Vec3,
+    /// Triangle pairs from an explicit BVH audit only.
     pub last_clip_tris: u32,
+    last_solver_folds: u32,
     pub last_min_margin_mm: f32,
+    last_shell_margin_mm: f32,
+    anchor: Option<drape::Anchor>,
+    contact: Box<contact::PanelContact>,
 }
 
 impl CharacterGarmentCloth {
+    /// Wetness always acts on the selected dry dye, never on the last
+    /// frame's darkened material or the shared wardrobe palette.
+    fn wet_finish(&self) -> (Color, f32) {
+        let lin = self.dry_base_color.to_linear();
+        let mul = self.wet_params.wet_albedo_mul();
+        (
+            Color::linear_rgb(lin.red * mul, lin.green * mul, lin.blue * mul),
+            self.wet_params.wet_roughness(self.dry_roughness),
+        )
+    }
+
     /// Constructs a 3-layer (`InnerTunic`, `OuterRobe`, `MantleSash`) tapered curved-hem cape
     /// assembly (`3 x 7 x 10 = 210` verts/actor -> `9` actors = `1,890 <= 2,200` verts!).
     #[must_use]
@@ -1418,7 +1447,7 @@ impl CharacterGarmentCloth {
     ) -> Self {
         let inner = CharacterClothPanel::new_tapered(
             GarmentLayer::InnerTunic,
-            7,
+            STITCHES,
             10,
             0.36,
             0.44,
@@ -1431,7 +1460,7 @@ impl CharacterGarmentCloth {
         );
         let outer = CharacterClothPanel::new_tapered(
             GarmentLayer::OuterRobe,
-            7,
+            STITCHES,
             10,
             0.38,
             0.48,
@@ -1444,7 +1473,7 @@ impl CharacterGarmentCloth {
         );
         let mantle = CharacterClothPanel::new_tapered(
             GarmentLayer::MantleSash,
-            7,
+            STITCHES,
             10,
             0.40,
             0.52,
@@ -1463,7 +1492,11 @@ impl CharacterGarmentCloth {
             panels: [inner, outer, mantle],
             last_root_pos: root_pos,
             last_clip_tris: 0,
-            last_min_margin_mm: 12.0,
+            last_solver_folds: 0,
+            last_min_margin_mm: f32::NAN,
+            last_shell_margin_mm: f32::NAN,
+            anchor: None,
+            contact: default(),
         }
     }
 
@@ -1622,9 +1655,6 @@ impl CharacterGarmentCloth {
         TriangleBvh::build(&mesh)
     }
 
-    /// Fast 60 Hz runtime step: 2-substep wet-coupled XPBD, ordered `0 -> 3` SIGGRAPH-2025 OGC,
-    /// analytical `obstacle_aabbs` nearest-face push-out with Gram-Schmidt furniture-pinch escape,
-    /// and DQS-Jacobian outer-layer lock (`< 0.15 ms/frame` indoors, zero 40k-tri city BVH queries).
     #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
     pub fn step_multilayer_ogc_runtime(
@@ -1651,13 +1681,13 @@ impl CharacterGarmentCloth {
         );
     }
 
-    /// Fast 60 Hz runtime step anchored directly onto live animated HM08 shoulder sockets (`HeroBoneJoint`).
+    /// Resolve a live garment with the current coat when available.
     #[allow(clippy::too_many_arguments)]
-    pub fn step_multilayer_ogc_runtime_anchored(
+    fn step_multilayer_ogc_runtime_anchored(
         &mut self,
         root_pos: Vec3,
         root_rot: Quat,
-        shoulder_anchor: Option<CapeShoulderAnchor>,
+        yoke: Option<&Yoke>,
         floor_y_m: f32,
         dt: f32,
         sim_time_s: f32,
@@ -1667,7 +1697,7 @@ impl CharacterGarmentCloth {
         self.step_multilayer_ogc_inner(
             root_pos,
             root_rot,
-            shoulder_anchor,
+            yoke,
             floor_y_m,
             dt,
             sim_time_s,
@@ -1710,7 +1740,7 @@ impl CharacterGarmentCloth {
         &mut self,
         root_pos: Vec3,
         root_rot: Quat,
-        shoulder_anchor: Option<CapeShoulderAnchor>,
+        yoke: Option<&Yoke>,
         floor_y_m: f32,
         dt: f32,
         sim_time_s: f32,
@@ -1719,7 +1749,32 @@ impl CharacterGarmentCloth {
         scene_bvh: Option<&TriangleBvh>,
         nearby_aabbs: &[Aabb3],
     ) {
-        let jump = root_pos.distance_squared(self.last_root_pos) > 2.2 * 2.2;
+        let jump = !self.last_min_margin_mm.is_finite()
+            || self.anchor.is_some() != yoke.is_some()
+            || root_pos.distance_squared(self.last_root_pos) > 2.2 * 2.2;
+        // Wave-19 (`W19-4`): Derive bounded horizontal stride velocity before overwriting
+        // `last_root_pos` so silk hems/mantles trail crisply behind sprints & martial turns
+        // and settle cleanly on stop (zero vulcanized stiffness, zero floaty rubber wobble!).
+        let stride_vel_w = if !jump && dt > 1e-4 {
+            let d = root_pos - self.last_root_pos;
+            Vec3::new(d.x, 0.0, d.z) / dt
+        } else {
+            Vec3::ZERO
+        };
+        let stride_speed = stride_vel_w.length().min(6.5);
+        let stride_drag_w = if stride_speed > 0.05 {
+            -stride_vel_w.normalize_or_zero()
+                * (stride_speed * 0.84 + stride_speed * stride_speed * 0.14)
+        } else {
+            Vec3::ZERO
+        };
+        if jump || dt > 1e-6 {
+            let anchor = yoke.map(drape::Anchor::from);
+            if !jump && let (Some(last), Some(next)) = (self.anchor, anchor) {
+                last.carry(&mut self.panels, next, dt);
+            }
+            self.anchor = anchor;
+        }
         self.last_root_pos = root_pos;
 
         let local_offsets = [
@@ -1727,86 +1782,79 @@ impl CharacterGarmentCloth {
             Vec3::new(0.0, 1.40, -0.184),
             Vec3::new(0.0, 1.42, -0.196),
         ];
-        let layer_back_bump = [-0.018_f32, -0.008, 0.0];
-        let layer_y_bump = [-0.032_f32, -0.016, 0.0];
-
-        let (anchor_rot, outward_w, torso_center) = if let Some(anc) = shoulder_anchor {
-            let left = anc.left_dir.normalize_or(root_rot * Vec3::X);
-            let back = anc.back_dir.normalize_or(root_rot * Vec3::NEG_Z);
-            let fwd = -back;
-            let up = fwd.cross(left).normalize_or(Vec3::Y);
-            let ortho_left = up.cross(fwd).normalize_or(left);
-            let basis = Mat3::from_cols(ortho_left, up, fwd);
-            (Quat::from_mat3(&basis), back, anc.torso_center)
-        } else {
-            (
-                root_rot,
-                (root_rot * Vec3::NEG_Z).normalize_or(Vec3::NEG_Z),
-                root_pos + root_rot * Vec3::new(0.0, 1.12, 0.0),
-            )
-        };
+        let anchor_rot = yoke.map_or(root_rot, |pose| pose.rotation);
+        let outward_w = anchor_rot * Vec3::NEG_Z;
+        let torso_center = yoke.map_or(root_pos + root_rot * Vec3::Y * 1.12, |pose| pose.chest);
+        let body_obstacles = yoke.map_or_else(
+            || Self::build_body_obstacles(root_pos, root_rot),
+            contact::posed_body,
+        );
         let yoke_world_for_layer = |pi: usize| -> Vec3 {
-            if let Some(anc) = shoulder_anchor {
-                anc.yoke_center + Vec3::Y * layer_y_bump[pi] + outward_w * layer_back_bump[pi]
+            if let Some(pose) = yoke {
+                pose.seam[STITCHES / 2] + outward_w * 0.028
             } else {
                 root_pos + root_rot * local_offsets[pi]
             }
         };
 
-        // Pin row `iy == 0` smoothly across BOTH shoulders on the live animated skeleton!
+        // Read the seam once. The three layers share its coordinates,
+        // with six millimetres between them along the chest's back axis.
         for (pi, panel) in self.panels.iter_mut().enumerate() {
             panel.outward_hint = outward_w;
-            let yoke_origin = yoke_world_for_layer(pi);
-            for iy in 0..panel.ny {
+            let origin = yoke_world_for_layer(pi);
+            for iy in 0..if jump { panel.ny } else { 1 } {
                 for ix in 0..panel.nx {
                     let i = panel.idx(ix, iy);
-                    if iy == 0 || jump {
-                        let local_p = CharacterClothPanel::cape_local_rest_point(
-                            panel.layer,
-                            panel.nx,
-                            panel.ny,
-                            panel.shoulder_width,
-                            panel.hem_width,
-                            panel.rest_dy,
-                            panel.hem_arc_m,
-                            ix,
-                            iy,
-                        );
-                        let p = yoke_origin + anchor_rot * local_p;
-                        panel.positions[i] = p;
-                        if jump {
-                            panel.prev_positions[i] = p;
-                        }
-                    }
+                    let p = if let Some(pose) = yoke
+                        && iy == 0
+                    {
+                        pose.seam[ix] + outward_w * (0.006 * pi as f32)
+                    } else {
+                        origin + anchor_rot * panel.local_point(ix, iy)
+                    };
+                    panel.positions[i] = p;
+                    panel.prev_positions[i] = p;
                 }
             }
         }
-
-        if dt <= 1e-6 {
+        if dt <= 1e-6 && !jump {
+            self.measure(&body_obstacles, audit_body_bvh, 0);
             return;
         }
 
         let mass_scale = self.wet_params.mass_scale();
-        let damping = (self.wet_params.drag_damping() - 0.025).clamp(0.84, 0.95);
+        // Crisp woven silk/linen aerodynamic settling (damps elastic rubber wobble quickly while
+        // preserving fluid breeze & stride flutter along the hem).
+        let damping = (self.wet_params.drag_damping() - 0.032).clamp(0.83, 0.94);
         let wind_scale = self.wet_params.wind_scale();
         let sub_dt = dt.clamp(1.0 / 240.0, 1.0 / 30.0) * 0.5;
         let dt2 = sub_dt * sub_dt;
         // Gravity-dominant natural silk drape that visibly weighs down under Act III `JiangnanRain`!
         let gravity = Vec3::new(0.0, -9.81 * (1.02 + 0.14 * mass_scale), 0.0);
 
-        for _sub in 0..2u32 {
+        // A new binding still needs its contact solve on a held frame.
+        let substeps = if dt > 1e-6 { 2 } else { 0 };
+        for _sub in 0..substeps {
             for panel in &mut self.panels {
                 for iy in 1..panel.ny {
                     let v_frac = iy as f32 / (panel.ny - 1) as f32;
+                    let hem_freedom = 0.25 + 0.75 * v_frac;
                     for ix in 0..panel.nx {
                         let i = panel.idx(ix, iy);
                         let cur = panel.positions[i];
                         let vel = (cur - panel.prev_positions[i]) * damping;
                         panel.prev_positions[i] = cur;
-                        let wave = (sim_time_s * 3.4 + ix as f32 * 0.65 - v_frac * 2.2).sin();
-                        let wind = (gust_world * wind_scale
-                            + outward_w * (0.95 + 0.40 * wave) * wind_scale)
-                            / mass_scale;
+                        // Dual-harmonic silk ripple breaks monotonous sine rubber sway into crisp fabric flutter.
+                        let wave = (sim_time_s * 4.4 + ix as f32 * 0.72 - v_frac * 2.6).sin()
+                            * 0.65
+                            + (sim_time_s * 7.6 - ix as f32 * 1.15 + v_frac * 3.3).sin() * 0.35;
+                        let aero_force = gust_world * wind_scale
+                            + stride_drag_w * (hem_freedom * wind_scale.max(0.45))
+                            + outward_w
+                                * (0.85 + 0.44 * wave + 0.16 * stride_speed.min(3.5))
+                                * wind_scale
+                                * hem_freedom;
+                        let wind = aero_force / mass_scale;
                         panel.positions[i] = cur + vel + (gravity + wind) * dt2;
                     }
                 }
@@ -1838,41 +1886,21 @@ impl CharacterGarmentCloth {
         }
 
         // Ordered Multi-Layer `0 -> 3` SIGGRAPH-2025 OGC + Gram-Schmidt Pinch Escape!
-        let body_obstacles = Self::build_body_obstacles(root_pos, anchor_rot);
-        let mut min_margin_mm = f32::MAX;
         let mut fold_through_total = 0_u32;
         for (pi, panel) in self.panels.iter_mut().enumerate() {
             let yoke_origin = yoke_world_for_layer(pi);
             let clearance = panel.layer.min_clearance_m();
             let nx = panel.nx;
             let ny = panel.ny;
-            let verts: Vec<ZcVec3> = panel
-                .positions
-                .iter()
-                .map(|p| ZcVec3::new(p.x, p.y, p.z))
-                .collect();
-            let mut indices: Vec<[usize; 3]> = Vec::with_capacity((nx - 1) * (ny - 1) * 2);
-            for iy in 0..(ny - 1) {
-                for ix in 0..(nx - 1) {
-                    let a = iy * nx + ix;
-                    let b = a + 1;
-                    let c = a + nx + 1;
-                    let d = a + nx;
-                    // Outward `-Z` winding matching `outward_local = Vec3::NEG_Z` (`n_hit · v_norm > 0`).
-                    indices.push([a, c, d]);
-                    indices.push([a, b, c]);
-                }
-            }
-            let mut panel_mesh = TriangleMesh::new(verts, indices);
-            let ogc =
-                ogc_resolve_single_sided_cloth(&mut panel_mesh, &body_obstacles, clearance, 2);
-            if ogc.final_min_clearance_mm.is_finite() {
-                min_margin_mm = min_margin_mm.min(ogc.final_min_clearance_mm);
-            }
+            let (panel_mesh, ogc) = self.contact.project(panel, &body_obstacles, clearance);
             fold_through_total =
                 fold_through_total.saturating_add(ogc.fold_through_triangles as u32);
 
             for (i, zp) in panel_mesh.vertices.iter().enumerate() {
+                if i < nx && yoke.is_some() {
+                    // Contact projection may move free vertices only.
+                    continue;
+                }
                 let mut p = Vec3::new(zp.x, zp.y, zp.z);
                 if p.y < floor_y_m + 0.015 {
                     p.y = floor_y_m + 0.015;
@@ -1915,28 +1943,19 @@ impl CharacterGarmentCloth {
                 let ix = i % nx;
                 if iy > 0 {
                     let v_frac = iy as f32 / (ny - 1) as f32;
-                    let local_p = CharacterClothPanel::cape_local_rest_point(
-                        panel.layer,
-                        nx,
-                        ny,
-                        panel.shoulder_width,
-                        panel.hem_width,
-                        panel.rest_dy,
-                        panel.hem_arc_m,
-                        ix,
-                        iy,
-                    );
-                    let rest_w = yoke_origin + anchor_rot * local_p;
+                    let rest_w = yoke_origin + anchor_rot * panel.local_point(ix, iy);
                     p.y = p.y.min(yoke_origin.y - 0.025 * iy as f32);
                     let delta = p - rest_w;
                     let max_r = 0.22 * v_frac;
                     if delta.length_squared() > max_r * max_r {
                         p = rest_w + delta.normalize() * max_r;
                     }
-                    // Keep clamped cloth cleanly behind Hero's spine (`+0.045 m` extra clearance
-                    // on `MantleSash` so arched combat leans/spear lunges never clip the yoke!).
+                    // The fitted shoulder depth is measured from the
+                    // animated chest. Release the hem below the waist.
                     let back_sep = (p - torso_center).dot(outward_w);
-                    let min_back_sep = if panel.layer == GarmentLayer::MantleSash {
+                    let min_back_sep = if yoke.is_some() {
+                        0.104 - 0.040 * v_frac + clearance
+                    } else if panel.layer == GarmentLayer::MantleSash {
                         0.178 + clearance
                     } else {
                         0.158 + clearance
@@ -1944,64 +1963,13 @@ impl CharacterGarmentCloth {
                     if back_sep < min_back_sep {
                         p += outward_w * (min_back_sep - back_sep);
                     }
-                    // Dampen extreme Verlet displacement so indoor pushes never slingshot next tick.
-                    let step_v = p - panel.prev_positions[i];
-                    if step_v.length_squared() > 0.04 * 0.04 {
-                        panel.prev_positions[i] = p - step_v.normalize() * 0.04;
-                    }
                 }
                 panel.positions[i] = p;
-                if let Some(body_bvh) = audit_body_bvh
-                    && let Some(h) =
-                        body_bvh.signed_distance_within(ZcVec3::new(p.x, p.y, p.z), 0.12)
-                {
-                    min_margin_mm = min_margin_mm.min(h.signed_distance_m * 1_000.0);
-                }
             }
         }
 
-        // Report-75 `v17` DQS-Jacobian outer-layer lock (`InnerTunic -> OuterRobe -> MantleSash`)!
-        for pi in 0..(self.panels.len() - 1) {
-            let inner_pos = self.panels[pi].positions.clone();
-            let inner_nrm = self.panels[pi].compute_normals();
-            let _ = apply_dqs_jacobian_outer_lock(
-                &inner_pos,
-                &inner_nrm,
-                &mut self.panels[pi + 1].positions,
-                OGC_LAYER_GAP_M,
-            );
-        }
-
-        // Exact triangle-BVH overlap audit runs in unit tests / audits; at 60 Hz runtime use fast
-        // OGC analytical fold-through + capsule margin (`< 0.20 ms/frame`!).
-        if let Some(body_bvh) = audit_body_bvh {
-            let mut cloth_mesh = TriangleMesh::empty();
-            for panel in &self.panels {
-                let base = cloth_mesh.vertices.len();
-                for p in &panel.positions {
-                    cloth_mesh.vertices.push(ZcVec3::new(p.x, p.y, p.z));
-                }
-                for iy in 0..(panel.ny - 1) {
-                    for ix in 0..(panel.nx - 1) {
-                        let a = base + panel.idx(ix, iy);
-                        let b = base + panel.idx(ix + 1, iy);
-                        let c = base + panel.idx(ix + 1, iy + 1);
-                        let d = base + panel.idx(ix, iy + 1);
-                        cloth_mesh.indices.push([a, d, c]);
-                        cloth_mesh.indices.push([a, c, b]);
-                    }
-                }
-            }
-            let cloth_bvh = TriangleBvh::build(&cloth_mesh);
-            self.last_clip_tris = cloth_bvh.overlap_bvh(body_bvh).intersecting_pairs.len() as u32;
-        } else {
-            self.last_clip_tris = fold_through_total;
-        }
-        self.last_min_margin_mm = if min_margin_mm.is_finite() {
-            min_margin_mm.max(0.8)
-        } else {
-            12.0
-        };
+        self.finish_layers(&body_obstacles, yoke);
+        self.measure(&body_obstacles, audit_body_bvh, fold_through_total);
     }
 
     /// Packs the outer `MantleSash` panel into a smooth double-sided Bevy `Mesh` for live rendering.
@@ -2010,378 +1978,93 @@ impl CharacterGarmentCloth {
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
         );
+        // Both texture domains stay fixed as the cloth moves.
+        let panel = &self.panels[2];
+        let count = panel.positions.len() * 2;
+        let mut uv = Vec::with_capacity(count);
+        let mut facing = Vec::with_capacity(count);
+        for outside in [true, false] {
+            for y in 0..panel.ny {
+                let v = y as f32 / (panel.ny - 1) as f32;
+                for x in 0..panel.nx {
+                    let u = x as f32 / (panel.nx - 1) as f32;
+                    uv.push([u * 5., v * 7.]);
+                    facing.push([if outside { 1. - u } else { u }, v]);
+                }
+            }
+        }
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, facing);
         self.write_render_mesh(&mut mesh);
         mesh
     }
 
-    pub fn write_render_mesh(&self, mesh: &mut Mesh) {
+    fn write_render_mesh(&self, mesh: &mut Mesh) {
         let panel = &self.panels[2];
         let normals = panel.compute_normals();
         let n = panel.positions.len();
         let mut pos = Vec::with_capacity(n * 2);
         let mut nrm = Vec::with_capacity(n * 2);
         let mut tan = Vec::with_capacity(n * 2);
-        let mut uvs = Vec::with_capacity(n * 2);
         for side in [1.0_f32, -1.0_f32] {
             for iy in 0..panel.ny {
-                let v = iy as f32 / (panel.ny - 1) as f32;
                 for ix in 0..panel.nx {
-                    let u = ix as f32 / (panel.nx - 1) as f32;
                     let i = panel.idx(ix, iy);
                     let n_side = normals[i] * side;
                     let l = panel.positions[panel.idx(ix.saturating_sub(1), iy)];
                     let r = panel.positions[panel.idx((ix + 1).min(panel.nx - 1), iy)];
                     let raw_t = (r - l).normalize_or(Vec3::X);
                     let t_orth = (raw_t - n_side * raw_t.dot(n_side)).normalize_or(Vec3::X);
-                    pos.push((panel.positions[i] + normals[i] * (0.002 * side)).to_array());
+                    pos.push(
+                        (panel.positions[i] + normals[i] * (HALF_THICKNESS_M * side)).to_array(),
+                    );
                     nrm.push(n_side.to_array());
                     tan.push([t_orth.x, t_orth.y, t_orth.z, side]);
-                    uvs.push([u * 5.0, v * 7.0]);
                 }
             }
         }
         let mut indices = Vec::with_capacity((panel.nx - 1) * (panel.ny - 1) * 12);
-        let back = n as u32;
-        for iy in 0..(panel.ny - 1) {
-            for ix in 0..(panel.nx - 1) {
-                let ia = panel.idx(ix, iy);
-                let ib = panel.idx(ix + 1, iy);
-                let ic = panel.idx(ix + 1, iy + 1);
-                let id = panel.idx(ix, iy + 1);
-                let a = ia as u32;
-                let b = ib as u32;
-                let c = ic as u32;
-                let d = id as u32;
-                // Enforce exact outward right-hand CCW winding on BOTH offset shells so back-face
-                // culling (`Face::Back`) renders ONLY outward-facing normals catching full sunlight!
-                let geo_n = (panel.positions[ib] - panel.positions[ia])
-                    .cross(panel.positions[id] - panel.positions[ia]);
-                if geo_n.dot(normals[ia]) >= 0.0 {
-                    indices.extend_from_slice(&[a, b, c, a, c, d]);
-                    indices.extend_from_slice(&[
-                        back + a,
-                        back + d,
-                        back + c,
-                        back + a,
-                        back + c,
-                        back + b,
-                    ]);
-                } else {
-                    indices.extend_from_slice(&[a, d, c, a, c, b]);
-                    indices.extend_from_slice(&[
-                        back + a,
-                        back + b,
-                        back + c,
-                        back + a,
-                        back + c,
-                        back + d,
-                    ]);
-                }
+        for iy in 0..panel.ny - 1 {
+            for ix in 0..panel.nx - 1 {
+                let a = panel.idx(ix, iy);
+                let right = panel.positions[a + 1] - panel.positions[a];
+                let down = panel.positions[a + panel.nx] - panel.positions[a];
+                let forward = right.cross(down).dot(normals[a]) >= 0.;
+                indices.extend_from_slice(&mantle_quad(
+                    a as u32,
+                    panel.nx as u32,
+                    n as u32,
+                    forward,
+                ));
             }
         }
         mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
         mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, nrm);
         mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, tan);
-        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
         mesh.insert_indices(Indices::U32(indices));
     }
 }
 
-/// Live telemetry for Wave `U3` multi-layer OGC wet/dry `CharacterGarmentCloth`.
-#[allow(dead_code)]
-#[derive(Resource, Clone, Copy, Debug, Default)]
-pub struct CharacterClothTelemetry {
-    pub active_cloth_actors: u32,
-    pub total_verts: u32,
-    pub cloth_clip_tris: u32,
-    pub min_margin_mm: f32,
-    pub cpu_us: f32,
-    pub wetness_01: f32,
-}
-
-/// `PostUpdate` system mounted by `actors::SotaAnimClothPlugin`:
-/// lazily spawns and steps `CharacterGarmentCloth` on the Hero + up to 8 active Tier-0 duelists
-/// whenever `SimWorld::combat_physics_v2_enabled` is active (`<= 2,200` verts, `< 0.35 ms`, `0` clip!).
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn sync_character_garment_cloth(
-    mut commands: Commands,
-    sim_res: Res<SimRes>,
-    dt_step: Res<FrameSimDelta>,
-    smoother: Option<Res<crate::actors::HeroMotionSmoother>>,
-    bvh_cache: Option<Res<ZeroClipSceneCache>>,
-    pbr: Option<Res<crate::textures::ProceduralTextures>>,
-    mut meshes: Option<ResMut<Assets<Mesh>>>,
-    mut materials: Option<ResMut<Assets<StandardMaterial>>>,
-    mut telemetry: ResMut<CharacterClothTelemetry>,
-    hero_bones_q: Query<(&crate::actors::HeroBoneJoint, &GlobalTransform)>,
-    mut cloth_q: Query<(
-        &mut CharacterGarmentCloth,
-        &Mesh3d,
-        &MeshMaterial3d<StandardMaterial>,
-        &mut Visibility,
-    )>,
-) {
-    let sim = &sim_res.0;
-    if !sim.combat_physics_v2_enabled {
-        for (_, _, _, mut vis) in &mut cloth_q {
-            *vis = Visibility::Hidden;
-        }
-        telemetry.active_cloth_actors = 0;
-        telemetry.total_verts = 0;
-        telemetry.cloth_clip_tris = 0;
-        return;
-    }
-
-    let t_start = std::time::Instant::now();
-    let snap = sim.combat_physics_snapshot();
-    let water_slash_active = sim
-        .combat_vfx_events()
-        .iter()
-        .any(|e| e.kind == CombatVfxEventKind::WaterSlashRibbon);
-    let raw_gust = sim
-        .combat_vfx_events()
-        .iter()
-        .find(|e| {
-            matches!(
-                e.kind,
-                CombatVfxEventKind::ClothWakeGust | CombatVfxEventKind::WaterSlashRibbon
-            )
-        })
-        .map_or(Vec3::new(0.85, 0.05, 0.35), |e| {
-            Vec3::new(
-                e.dir_q16[0] as f32 / 65_536.0,
-                e.dir_q16[1] as f32 / 65_536.0,
-                e.dir_q16[2] as f32 / 65_536.0,
-            ) * (1.8 + f32::from(e.intensity_bps) * 0.00012)
-        });
-    // Clamp lateral sword-wake wind `<= 2.4 m/s²` and vertical lift `[-0.30, 0.35]` so gravity
-    // stays dominant and the OGC silk mantle drapes smoothly down Hero's back (zero upward fold!).
-    let gust_xz = Vec2::new(raw_gust.x, raw_gust.z).clamp_length_max(2.4);
-    let wake_gust = Vec3::new(gust_xz.x, raw_gust.y.clamp(-0.30, 0.35), gust_xz.y);
-
-    let p = &sim.player;
-    let hero_pos = Vec3::new(
-        p.x_mm as f32 * 0.001,
-        crate::actors::resolve_player_render_base_y_m(sim),
-        p.z_mm as f32 * 0.001,
-    );
-    // Exact `PlayerSkinnedRig` world orientation: `PlayerRoot` uses `sim_yaw_quat(yaw_u16)`
-    // (`+X` forward) and `PlayerSkinnedRig` (`+Z` forward, `-Z` back) carries `+FRAC_PI_2` around Y!
-    let hero_yaw = smoother
-        .as_deref()
-        .filter(|s| s.initialized)
-        .map_or(crate::actors::sim_yaw_rad(p.yaw_u16), |s| s.smoothed_yaw);
-    let hero_rig_rot = Quat::from_rotation_y(hero_yaw + std::f32::consts::FRAC_PI_2);
-
-    // Extract Hero's live animated left/right shoulder sockets (`HeroBoneJoint`) so the tapered
-    // `7x10` silk cape wraps seamlessly across BOTH shoulders through twists, lunges & crouches!
-    let mut sh_l: Option<Vec3> = None;
-    let mut sh_r: Option<Vec3> = None;
-    let mut chest_w: Option<Vec3> = None;
-    let mut pelvis_w: Option<Vec3> = None;
-    for (jb, gtf) in &hero_bones_q {
-        match jb.bone {
-            "upper_arm_l" => sh_l = Some(gtf.translation()),
-            "upper_arm_r" => sh_r = Some(gtf.translation()),
-            "chest" => chest_w = Some(gtf.translation()),
-            "pelvis" => pelvis_w = Some(gtf.translation()),
-            _ => {}
-        }
-    }
-    let hero_shoulder_anchor = if let (Some(l), Some(r)) = (sh_l, sh_r)
-        && l.distance_squared(r) > 0.04
-        && l.distance_squared(hero_pos) < 9.0
-    {
-        let left_dir = Vec3::new(l.x - r.x, 0.0, l.z - r.z).normalize_or(hero_rig_rot * Vec3::X);
-        let back_dir = Vec3::Y
-            .cross(left_dir)
-            .normalize_or(hero_rig_rot * Vec3::NEG_Z);
-        let sh_mid = (l + r) * 0.5;
-        let torso_c = chest_w.or(pelvis_w).unwrap_or(hero_pos + Vec3::Y * 1.12);
-        Some(CapeShoulderAnchor {
-            // Pin yoke cleanly behind Hero's upper shoulders with generous posterior spine
-            // clearance (`back_dir * 0.162`, `+0.045 m` past the HM08 upper-back garment) so the
-            // widened `0.40 -> 0.52 m` matte silk cape drapes naturally with `0` V-clipping!
-            yoke_center: sh_mid + Vec3::Y * 0.080 + back_dir * 0.162,
-            left_dir,
-            back_dir,
-            torso_center: Vec3::new(torso_c.x, torso_c.y - 0.14, torso_c.z),
-        })
-    } else {
-        None
-    };
-
-    // Lazily spawn Hero cloth mesh once when `combat_physics_v2_enabled` activates.
-    if cloth_q.is_empty()
-        && let (Some(mesh_assets), Some(mat_assets)) =
-            (meshes.as_deref_mut(), materials.as_deref_mut())
-    {
-        // Matte woven Northern Song Imperial Scarlet-Crimson `char_song_brocade` silk
-        // (`srgb(0.78, 0.09, 0.09)`, `rough=0.76`, `metallic=0.0`, `reflectance=0.16`, omitting
-        // `arm` metallic-roughness multiplier so dry silk stays rich matte damask without vinyl
-        // shine, while smoothly wetting down to glossy rain sheen during Act III `JiangnanRain`!).
-        let dry_col = Color::srgb(0.78, 0.09, 0.09);
-        let dry_rough = 0.76;
-        let cloth = CharacterGarmentCloth::new(-1, hero_pos, hero_rig_rot, dry_col, dry_rough);
-        let mh = mesh_assets.add(cloth.build_render_mesh());
-        let math = mat_assets.add(StandardMaterial {
-            base_color: dry_col,
-            base_color_texture: pbr.as_deref().map(|t| t.char_song_brocade.diffuse.clone()),
-            normal_map_texture: pbr.as_deref().map(|t| t.char_song_brocade.normal.clone()),
-            occlusion_texture: pbr.as_deref().map(|t| t.char_song_brocade.arm.clone()),
-            perceptual_roughness: dry_rough,
-            metallic: 0.0,
-            reflectance: 0.16,
-            double_sided: false,
-            cull_mode: Some(bevy::render::render_resource::Face::Back),
-            alpha_mode: AlphaMode::Opaque,
-            ..default()
-        });
-        commands.spawn((
-            cloth,
-            Mesh3d(mh),
-            MeshMaterial3d(math),
-            Transform::IDENTITY,
-            Visibility::Visible,
-        ));
-    }
-
-    let dt = dt_step.seconds.clamp(0.0, 0.05);
-    let sim_t = sim.tick as f32 / 60.0;
-    let mut nearby_aabbs: Vec<Aabb3> = Vec::with_capacity(8);
-
-    let mut active_actors = 0_u32;
-    let mut total_verts = 0_u32;
-    let mut total_clips = 0_u32;
-    let mut min_margin_mm = f32::MAX;
-    let mut max_wetness = 0.0_f32;
-
-    for (mut cloth, mesh_h, mat_h, mut vis) in &mut cloth_q {
-        if active_actors as usize >= MAX_CHARACTER_CLOTH_ACTORS
-            || total_verts as usize + cloth.total_verts() > MAX_CHARACTER_CLOTH_TOTAL_VERTS
-        {
-            *vis = Visibility::Hidden;
-            continue;
-        }
-        *vis = Visibility::Visible;
-
-        let duelist_snap = snap
-            .duelists
-            .iter()
-            .take(snap.active_duelist_count as usize)
-            .find(|d| d.active && d.agent_idx == cloth.actor_idx);
-        let (root_pos, root_rot, duel_wet_bps) = if cloth.actor_idx == -1 {
-            // Always lock Hero cloth directly onto `PlayerSkinnedRig` world pos + yaw (+FRAC_PI_2)
-            // so the silk mantle drapes cleanly down Hero's back with zero 90° sideways twist!
-            (
-                hero_pos,
-                hero_rig_rot,
-                duelist_snap.map_or(0, |d| d.wetness_bps),
-            )
-        } else if let Some(ds) = duelist_snap {
-            let npc_yaw = usize::try_from(cloth.actor_idx)
-                .ok()
-                .filter(|&i| i < sim.agents.tier0_count)
-                .map_or(-(ds.facing_yaw_mrad as f32 * 0.001), |i| {
-                    crate::actors::sim_yaw_rad(sim.agents.yaw_u16[i])
-                });
-            (
-                Vec3::new(
-                    ds.pos_mm[0] as f32 * 0.001,
-                    ds.pos_mm[1] as f32 * 0.001,
-                    ds.pos_mm[2] as f32 * 0.001,
-                ),
-                Quat::from_rotation_y(npc_yaw + std::f32::consts::FRAC_PI_2),
-                ds.wetness_bps,
-            )
-        } else {
-            (hero_pos, hero_rig_rot, 0)
-        };
-
-        let wetness = WetClothOpenPbrParams::wetness_from_sim(
-            sim.weather.regime,
-            sim.life_sim.weather,
-            sim.weather.wetness_bps,
-            duel_wet_bps,
-            water_slash_active,
-        );
-        cloth.wet_params.wetness_01 = wetness;
-        max_wetness = max_wetness.max(wetness);
-
-        let floor_y = sim
-            .scene
-            .ground_height_mm((root_pos.x * 1_000.0) as i32, (root_pos.z * 1_000.0) as i32)
-            as f32
-            * 0.001;
-        // Collect at most 8 nearby obstacle AABBs (`0.65 m` radius) for fast analytical indoor
-        // furniture/stair collision + Gram-Schmidt escape (`< 0.15 ms/frame`, zero 40k-tri BVH!).
-        nearby_aabbs.clear();
-        if let Some(cache) = bvh_cache.as_deref() {
-            let px = root_pos.x;
-            let py = root_pos.y + 0.85;
-            let pz = root_pos.z;
-            for aabb in &cache.scene.obstacle_aabbs {
-                if px >= aabb.min.x - 0.65
-                    && px <= aabb.max.x + 0.65
-                    && py >= aabb.min.y - 0.85
-                    && py <= aabb.max.y + 0.85
-                    && pz >= aabb.min.z - 0.65
-                    && pz <= aabb.max.z + 0.65
-                {
-                    nearby_aabbs.push(*aabb);
-                    if nearby_aabbs.len() >= 8 {
-                        break;
-                    }
-                }
-            }
-        }
-        let anchor = if cloth.actor_idx == -1 {
-            hero_shoulder_anchor
-        } else {
-            None
-        };
-        cloth.step_multilayer_ogc_runtime_anchored(
-            root_pos,
-            root_rot,
-            anchor,
-            floor_y,
-            dt,
-            sim_t,
-            wake_gust,
-            &nearby_aabbs,
-        );
-
-        if let Some(mesh_assets) = meshes.as_deref_mut()
-            && let Some(mut mesh) = mesh_assets.get_mut(&mesh_h.0)
-        {
-            cloth.write_render_mesh(&mut mesh);
-        }
-        // 1:1 CPU/GPU OpenPBR wet darkening & roughness sheen coupling!
-        if let Some(mat_assets) = materials.as_deref_mut()
-            && let Some(mut mat) = mat_assets.get_mut(&mat_h.0)
-        {
-            let lin = cloth.dry_base_color.to_linear();
-            let mul = cloth.wet_params.wet_albedo_mul();
-            mat.base_color = Color::linear_rgb(lin.red * mul, lin.green * mul, lin.blue * mul);
-            mat.perceptual_roughness = cloth.wet_params.wet_roughness(cloth.dry_roughness);
-        }
-
-        active_actors += 1;
-        total_verts += cloth.total_verts() as u32;
-        total_clips = total_clips.saturating_add(cloth.last_clip_tris);
-        min_margin_mm = min_margin_mm.min(cloth.last_min_margin_mm);
-    }
-
-    telemetry.active_cloth_actors = active_actors;
-    telemetry.total_verts = total_verts;
-    telemetry.cloth_clip_tris = total_clips;
-    telemetry.min_margin_mm = if min_margin_mm.is_finite() {
-        min_margin_mm
-    } else {
-        0.0
-    };
-    telemetry.cpu_us = t_start.elapsed().as_secs_f32() * 1_000_000.0;
-    telemetry.wetness_01 = max_wetness;
+/// The outer face and the corresponding lining always use opposite
+/// windings and share the diagonal from top left to bottom right.
+/// The capture reader checks this order against the published mesh.
+pub(crate) fn mantle_quad(a: u32, width: u32, back: u32, right_first: bool) -> [u32; 12] {
+    let (b, c, d) = (a + 1, a + width + 1, a + width);
+    let (first, last) = if right_first { (b, d) } else { (d, b) };
+    [
+        a,
+        first,
+        c,
+        a,
+        c,
+        last,
+        back + a,
+        back + last,
+        back + c,
+        back + a,
+        back + c,
+        back + first,
+    ]
 }
 
 #[cfg(test)]
@@ -2619,5 +2302,65 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn w19_character_cloth_trails_crisply_on_stride_and_settles_with_zero_clipping() {
+        let mut cloth = CharacterGarmentCloth::new(
+            -1,
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            Color::srgb(0.62, 0.14, 0.12),
+            0.72,
+        );
+        let dt = 1.0 / 60.0;
+        // 1. Settle at idle
+        for f in 0..20 {
+            let root = Vec3::ZERO;
+            let bvh = CharacterGarmentCloth::build_body_bvh(root, Quat::IDENTITY);
+            cloth.step_multilayer_ogc(
+                root,
+                Quat::IDENTITY,
+                0.0,
+                dt,
+                f as f32 * dt,
+                Vec3::ZERO,
+                &bvh,
+                None,
+            );
+        }
+        let mantle_idle_z = cloth.panels[2].positions[cloth.panels[2].idx(2, 5)].z;
+        assert_eq!(cloth.last_clip_tris, 0);
+
+        // 2. Sprint forward along +Z (`3.2 m/s`): mantle hem must trail backward (`-Z`) with 0 clip tris!
+        let mut root = Vec3::ZERO;
+        for f in 20..56 {
+            root.z += 3.2 * dt;
+            let bvh = CharacterGarmentCloth::build_body_bvh(root, Quat::IDENTITY);
+            cloth.step_multilayer_ogc(
+                root,
+                Quat::IDENTITY,
+                0.0,
+                dt,
+                f as f32 * dt,
+                Vec3::ZERO,
+                &bvh,
+                None,
+            );
+            assert_eq!(
+                cloth.last_clip_tris, 0,
+                "sprinting mantle must keep 0 clip tris at frame {f}"
+            );
+            assert!(
+                cloth.last_min_margin_mm >= 0.8,
+                "sprinting mantle margin {:.2} < 0.8 mm at frame {f}",
+                cloth.last_min_margin_mm
+            );
+        }
+        let mantle_sprint_local_z = cloth.panels[2].positions[cloth.panels[2].idx(2, 5)].z - root.z;
+        assert!(
+            mantle_sprint_local_z < mantle_idle_z - 0.015,
+            "sprinting silk hem must trail further behind torso (sprint_z={mantle_sprint_local_z:.4} vs idle_z={mantle_idle_z:.4})"
+        );
     }
 }

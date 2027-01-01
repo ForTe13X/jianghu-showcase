@@ -3,7 +3,48 @@
   "asset_id": "wine_jar_rbd",
   "prop_id": "wine_jar",
   "baker_mode": "houdini_22.0.508_rbdmaterialfracture4_bullet",
-  "bullet_unpack_verify_err_mm": 0.0001,
+  "bullet_unpack_verify_err_mm": 0.000268,
+  "bullet_unpack_point_samples": 217170,
+  "motion": {
+    "format": "JH_RBD_RGBA32F_LE_V1",
+    "rel_path": "models/rbd_vat/wine_jar_rbd_motion.vat",
+    "crc32": 2475375045,
+    "glb_crc32": 3192233585,
+    "piece_radii_m": [
+      0.2071,
+      0.28917,
+      0.24272,
+      0.11737,
+      0.1237,
+      0.13039,
+      0.1274,
+      0.17378,
+      0.0668,
+      0.19303,
+      0.14828,
+      0.12357,
+      0.28879,
+      0.13233,
+      0.15426,
+      0.13379,
+      0.17172,
+      0.21541,
+      0.15419,
+      0.10567,
+      0.12273,
+      0.1155,
+      0.14048,
+      0.2793,
+      0.13452,
+      0.12461,
+      0.20389,
+      0.19685,
+      0.30446,
+      0.33036,
+      0.36137,
+      0.33805
+    ]
+  },
   "glb_rel_path": "models/rbd_vat/wine_jar_rbd_base.glb",
   "pos_tex_rel_path": "models/rbd_vat/wine_jar_rbd_pos.png",
   "rot_tex_rel_path": "models/rbd_vat/wine_jar_rbd_rot.png",
@@ -12,12 +53,12 @@
   "sampler_filter": "nearest_for_textureLoad",
   "piece_count": 32,
   "tex_width": 64,
-  "tex_height": 64,
+  "tex_height": 128,
   "pivot_row": 0,
   "frame_row_start": 1,
-  "frame_count": 63,
+  "frame_count": 127,
   "fps": 60,
-  "duration_sec": 1.0333,
+  "duration_sec": 2.1,
   "pivot_min": [
     -0.217533,
     0.052202,
@@ -29,14 +70,14 @@
     0.265699
   ],
   "pos_min": [
-    -0.42823,
-    -0.478665,
-    -1.145329
+    -0.114076,
+    -0.53824,
+    -0.826509
   ],
   "pos_max": [
-    3.471719,
-    0.505686,
-    2.748789
+    1.825208,
+    0.347252,
+    1.324102
   ],
   "bounds_rest_min": [
     -0.29784,
@@ -49,23 +90,23 @@
     0.29784
   ],
   "bounds_sim_min": [
-    -0.57462,
-    0.01588,
-    -1.25561
+    -0.3146,
+    0.01216,
+    -0.89677
   ],
   "bounds_sim_max": [
-    3.69549,
-    0.97292,
-    2.95645
+    1.94888,
+    0.75065,
+    1.54222
   ],
   "vertex_count": 9726,
   "triangle_count": 3242,
-  "vram_rgba8_bytes": 32768,
-  "vram_rgba32f_bytes": 65024,
+  "vram_rgba8_bytes": 65536,
+  "vram_rgba32f_bytes": 130560,
   "uv_channel": "TEXCOORD_1",
   "uv_layout": {
     "u": "(piece_idx + 0.5) / 64.0  -> piece_idx = i32(floor(uv_b.x * 64.0))",
-    "v": "0.5 / 64.0  (row 0 pivot texel center)"
+    "v": "0.5 / 64.0  (mesh tag only, sample motion by integer row)"
   },
   "color_attribute": {
     "attribute": "COLOR_0",
@@ -75,7 +116,7 @@
   "decode_formula": {
     "piece_idx": "clamp(i32(floor(vertex.uv_b.x * f32(tex_width))), 0, 31)",
     "pivot": "mix(pivot_min, pivot_max, textureLoad(pos_tex, vec2<i32>(piece_idx, 0), 0).rgb)",
-    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 62.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 62); t = fract(f)",
+    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 126.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 126); t = fract(f)",
     "delta_pos": "mix(mix(pos_min, pos_max, p0.rgb), mix(pos_min, pos_max, p1.rgb), t) where pK = textureLoad(pos_tex, vec2<i32>(piece_idx, 1 + fK), 0)",
     "quat_nlerp": "q0 = normalize(r0 * 2.0 - 1.0); q1 = normalize(r1 * 2.0 - 1.0); q = normalize(mix(q0, select(q1, -q1, dot(q0, q1) < 0.0), t))",
     "world_local_pos": "quat_rotate(q, vertex.position - pivot) + pivot + delta_pos",
@@ -256,12 +297,14 @@
   ],
   "files_bytes": {
     "glb": 585256,
-    "pos_png": 3555,
-    "rot_png": 4663
+    "pos_png": 3837,
+    "rot_png": 5234,
+    "motion": 130560
   },
   "sha256": {
     "glb": "03923d05ac24c22884221e8f3f46bdd59d4144c25c699fbeef87f4837ebcee4c",
-    "pos_png": "97de519a9ccc0c68bcfc6515b140ac278042b2b1de9415f9be1febfc919a9b3c",
-    "rot_png": "6d47f84024cf9f966c83632a38917bcbdac7be9296e0f4cfd78dac2eb3d41d88"
+    "pos_png": "569219de0038bff4bae864fc398fb1a81671c4bfa0132b13bb58220b318fb21e",
+    "rot_png": "faa9972faf51d24e20464b04f3a43e731035df21a10078b069811825a7420edd",
+    "motion": "b5bb2d64872594ec8088fb50d2d3096cd2fcf2b6cd07c11b0979fd049eb6d909"
   }
 }

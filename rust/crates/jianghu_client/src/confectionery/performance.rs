@@ -720,17 +720,9 @@ pub(crate) fn perform(
 }
 
 impl Performer {
-    /// The foremost point of each cornea is on the local gaze axis of
-    /// its own pivot. Use the two propagated joints, including glances.
-    pub(super) fn corneas(&self, globals: &Query<&GlobalTransform>) -> Option<[Vec3; 2]> {
+    pub(crate) fn eye_nodes(&self) -> Option<[Entity; 2]> {
         let nodes = self.nodes?;
-        let [a, b] = EYES.map(|j| {
-            globals
-                .get(nodes[j])
-                .ok()
-                .map(|eye| eye.transform_point(Vec3::Y * 0.01492))
-        });
-        Some([a?, b?])
+        Some(EYES.map(|j| nodes[j]))
     }
 
     pub(super) fn cake(&self, helper: &TransformHelper) -> Option<(Transform, Vec3)> {

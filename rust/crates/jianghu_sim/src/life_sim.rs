@@ -213,42 +213,52 @@ pub enum TownVenue {
     WinehouseInn2F = 25,   // 清河酒楼 · 二楼客栈卧房 (`floor_level = 1`)
     TownWell = 26,         // 清河井台
     ShrineTemple = 27,     // 西竹古刹
+    /// Dedicated east-alley home for `#12 张掌柜` (`sim/confection.rs` 470-tick shift exit).
+    ConfectionAlley = 28,
+    // --- Wave-20 (`#1222` `[w20-venue-coords-v2]`): 3 South-Bank Distributed Residences ---
+    HousingSwNorth = 29, // 南岸合院民居 `B49: [-50.5..-38.0, +24.4..+35.4]` (6 beds)
+    HousingSwSouth = 30, // 南岸麦田居 `B51: [-50.5..-38.0, +38.4..+47.9]` (5 beds)
+    HousingSeTheater = 31, // 戏坊南居 `B50: [+38.6..+51.6, +47.8..+58.2]` (6 beds)
 }
 
 impl TownVenue {
-    pub const COUNT: usize = 28;
+    pub const COUNT: usize = 32;
 
-    /// Exact unobstructed world `(x_mm, z_mm)` anchor inside Qinghe Town.
+    /// Exact unobstructed world `(x_mm, z_mm)` anchor inside Qinghe Town synced to `W20-3` (`#1222`).
     pub const fn pos_mm(self) -> (i32, i32) {
         match self {
-            Self::HomeWestQuarter => (-24_500, 6_200),
-            Self::HomeEastAlley => (24_500, 6_400),
+            Self::HomeWestQuarter => (34_200, -27_600),
+            Self::HomeEastAlley => (50_800, -27_600),
             Self::DawnBiscuitStall => (8_200, 7_600),
-            Self::QingheWinehouse => (-6_200, 5_800),
+            Self::QingheWinehouse => (-4_400, -4_800),
             Self::JianzhanTeaHouse => (14_600, 8_200),
             Self::ConfectionShop => (18_800, 7_400),
             Self::BeishanBrewery => (-18_200, 7_200),
             Self::ZhouqiaoNightMarket => (-4_200, 23_200),
-            Self::ApothecaryHall => (-15_600, -17_800),
-            Self::IronSmithy => (15_800, -17_800),
-            Self::QixiaAcademy => (21_000, 29_500),
-            Self::SouthFisheryPier => (31_500, 24_200),
-            Self::WestGrainField => (-30_500, 7_800),
+            Self::ApothecaryHall => (28_000, -4_600),
+            Self::IronSmithy => (39_100, -5_600),
+            Self::QixiaAcademy => (19_500, 58_600),
+            Self::SouthFisheryPier => (50_000, 21_400),
+            Self::WestGrainField => (-25_600, 51_600),
             Self::HongqiaoBridgeN => (-4_400, 10_600),
             Self::HongqiaoBridgeS => (-4_400, 20_800),
-            Self::SixDoorsPost => (-2_400, -16_200),
-            Self::HousingWest => (-6_200, -29_700),
-            Self::HousingEast => (21_400, -29_700),
-            Self::LatrineNorth => (-20_000, -26_800),
-            Self::LatrineSouth => (55_400, 39_400),
-            Self::PublicBathhouse => (-23_400, 37_800),
+            Self::SixDoorsPost => (15_000, -4_500),
+            Self::HousingWest => (-11_200, -27_200),
+            Self::HousingEast => (16_000, -27_200),
+            Self::LatrineNorth => (-20_600, -26_800),
+            Self::LatrineSouth => (56_100, 39_400),
+            Self::PublicBathhouse => (-23_400, 38_100),
             Self::WatermillGranary => (-26_200, 27_300),
             Self::TextileWorkshop => (50_800, -7_600),
             Self::WaziTheater => (41_600, 35_800),
-            Self::CanalWharf => (-13_100, 9_800),
-            Self::WinehouseInn2F => (2_600, -7_400),
+            Self::CanalWharf => (6_700, 9_162),
+            Self::WinehouseInn2F => (2_400, -6_200),
             Self::TownWell => (-22_600, -22_200),
             Self::ShrineTemple => (-27_400, -17_600),
+            Self::ConfectionAlley => (24_500, 6_400),
+            Self::HousingSwNorth => (-47_100, 32_800),
+            Self::HousingSwSouth => (-47_100, 40_600),
+            Self::HousingSeTheater => (42_000, 50_200),
         }
     }
 
@@ -258,11 +268,15 @@ impl TownVenue {
             Self::ZhouqiaoNightMarket
                 | Self::QixiaAcademy
                 | Self::SouthFisheryPier
+                | Self::WestGrainField
                 | Self::HongqiaoBridgeS
                 | Self::LatrineSouth
                 | Self::PublicBathhouse
                 | Self::WatermillGranary
                 | Self::WaziTheater
+                | Self::HousingSwNorth
+                | Self::HousingSwSouth
+                | Self::HousingSeTheater
         )
     }
 
@@ -276,14 +290,21 @@ impl TownVenue {
     pub const fn is_indoor_dwelling(self) -> bool {
         matches!(
             self,
-            Self::HousingWest | Self::HousingEast | Self::WinehouseInn2F
+            Self::HousingWest
+                | Self::HousingEast
+                | Self::HomeWestQuarter
+                | Self::HomeEastAlley
+                | Self::WinehouseInn2F
+                | Self::HousingSwNorth
+                | Self::HousingSwSouth
+                | Self::HousingSeTheater
         )
     }
 
     pub const fn name_zh(self) -> &'static str {
         match self {
-            Self::HomeWestQuarter => "西坊民宅",
-            Self::HomeEastAlley => "东巷宅院",
+            Self::HomeWestQuarter => "安居坊民居丙",
+            Self::HomeEastAlley => "安居坊民居丁",
             Self::DawnBiscuitStall => "晓市炊饼摊",
             Self::QingheWinehouse => "清河酒楼",
             Self::JianzhanTeaHouse => "建盏茶坊",
@@ -294,7 +315,7 @@ impl TownVenue {
             Self::IronSmithy => "玄铁打铁铺",
             Self::QixiaAcademy => "栖霞书院",
             Self::SouthFisheryPier => "南岸渔港",
-            Self::WestGrainField => "西郊农田",
+            Self::WestGrainField => "南郊农田",
             Self::HongqiaoBridgeN => "清河虹桥",
             Self::HongqiaoBridgeS => "虹桥南岸",
             Self::SixDoorsPost => "六扇门巡亭",
@@ -310,6 +331,10 @@ impl TownVenue {
             Self::WinehouseInn2F => "清河酒楼二楼客栈",
             Self::TownWell => "清河井台",
             Self::ShrineTemple => "西竹古刹",
+            Self::ConfectionAlley => "糖坊东巷宅",
+            Self::HousingSwNorth => "南岸合院民居",
+            Self::HousingSwSouth => "南岸麦田居",
+            Self::HousingSeTheater => "戏坊南居",
         }
     }
 }
@@ -337,66 +362,149 @@ pub struct VenueSlotRing;
 impl VenueSlotRing {
     pub const SLOTS: u8 = 12;
 
-    /// Returns the exact real `PropKind::InnBed` mattress slot (`y_mm >= 570`), its actual
-    /// building ID & yaw from `scene.props`, and adjacent walkable bedside approach point.
+    /// Deterministic per-house bed index (`0..house_resident_count`) so every resident in all 8
+    /// residences receives a dedicated individual `InnBed` (`<= 1.0` resident/bed, `0` stacking!).
+    pub fn resident_local_bed_slot(resident_id: u8) -> usize {
+        let ri = usize::from(resident_id);
+        if ri >= LIVING_RESIDENT_COUNT {
+            return ri;
+        }
+        let home = RESIDENT_BLUEPRINTS[ri].home;
+        let mut local = 0usize;
+        for bp in RESIDENT_BLUEPRINTS.iter().take(ri) {
+            if bp.home == home {
+                local += 1;
+            }
+        }
+        local
+    }
+
+    /// Returns the exact real `PropKind::InnBed` mattress slot (`y_mm >= 570` on 1F, `4_022` on 2F),
+    /// its actual building ID, floor level & yaw from `scene.props`, and adjacent unobstructed
+    /// bedside approach point.
+    /// Wave-20 (`W20-4` / `#1222`): Supports all 8 distributed North+South Qinghe residences
+    /// (`B00 2F`, `B39`, `B40`, `B47`, `B48`, `B49`, `B51`, `B50`, `43` total individual `InnBed`s
+    /// across 1F & 2F), with clean fallback onto `B39`/`B40` when `B47..B51` are not yet walkable.
     pub fn sleep_bed_anchor(
         venue: TownVenue,
         slot_idx: u8,
         scene: Option<&SettlementScene>,
     ) -> Option<SleepBedAnchor> {
-        let (target_name, floor_level, bedside_dx, bedside_dz) = match venue {
-            TownVenue::HousingWest => ("安居坊民居甲", 0u8, -1_250i32, 0i32),
-            TownVenue::HousingEast => ("安居坊民居乙", 0u8, -1_250i32, 0i32),
-            TownVenue::WinehouseInn2F => ("清河酒楼", 1u8, 0i32, 1_350i32),
+        let (target_name, fallback_name, only_2f) = match venue {
+            TownVenue::HousingWest => ("安居坊民居甲", "安居坊民居甲", false),
+            TownVenue::HousingEast => ("安居坊民居乙", "安居坊民居乙", false),
+            TownVenue::HomeWestQuarter => ("安居坊民居丙", "安居坊民居甲", false),
+            TownVenue::HomeEastAlley => ("安居坊民居丁", "安居坊民居乙", false),
+            TownVenue::HousingSwNorth => ("南岸合院民居", "安居坊民居甲", false),
+            TownVenue::HousingSwSouth => ("南岸麦田居", "安居坊民居甲", false),
+            TownVenue::HousingSeTheater => ("戏坊南居", "安居坊民居乙", false),
+            TownVenue::WinehouseInn2F => ("清河酒楼", "清河酒楼", true),
             _ => return None,
         };
-        let twin_z_off = if slot_idx.is_multiple_of(2) {
-            -300
-        } else {
-            300
-        };
-        if let Some(sc) = scene
-            && let Some(bldg) = sc
+        if let Some(sc) = scene {
+            let exact_bldg = sc
                 .buildings
                 .iter()
-                .find(|b| b.name_zh.contains(target_name))
-        {
-            let mut beds = [(0i32, 0i32, 0i32, 0u16); 8];
-            let mut bed_count = 0usize;
-            for p in &sc.props {
-                if !p.is_destroyed
-                    && p.kind == jianghu_world::PropKind::InnBed
-                    && p.building_id == Some(bldg.id)
-                    && p.floor_level == floor_level
-                    && bed_count < beds.len()
-                {
-                    beds[bed_count] = (p.x_mm, p.z_mm, p.y_mm, p.yaw_u16);
-                    bed_count += 1;
+                .find(|b| !b.is_background_shell && b.name_zh.contains(target_name));
+            let matched_exact = exact_bldg.is_some();
+            if let Some(bldg) = exact_bldg.or_else(|| {
+                sc.buildings
+                    .iter()
+                    .find(|b| !b.is_background_shell && b.name_zh.contains(fallback_name))
+            }) {
+                // Collect ALL non-destroyed `InnBed` props in this building (both 1F & 2F for houses!)
+                let mut beds = [(0u8, 0i32, 0i32, 0i32, 0u16); 12];
+                let mut bed_count = 0usize;
+                let mut beds_1f = 0usize;
+                for p in &sc.props {
+                    if !p.is_destroyed
+                        && p.kind == jianghu_world::PropKind::InnBed
+                        && p.building_id == Some(bldg.id)
+                        && (!only_2f || p.floor_level == 1)
+                        && bed_count < beds.len()
+                    {
+                        if p.floor_level == 0 {
+                            beds_1f += 1;
+                        }
+                        beds[bed_count] = (p.floor_level, p.z_mm, p.x_mm, p.y_mm, p.yaw_u16);
+                        bed_count += 1;
+                    }
+                }
+                if bed_count > 0 {
+                    beds[..bed_count].sort_by_key(|&(fl, bz, bx, _, _)| (fl, bz, bx));
+                    let local_slot = if matched_exact {
+                        Self::resident_local_bed_slot(slot_idx)
+                    } else {
+                        usize::from(slot_idx)
+                    };
+                    let bed_idx = local_slot % bed_count;
+                    let (bfl, bz, bx, by, byaw) = beds[bed_idx];
+                    // Zero twin-stacking whenever building has enough individual beds (`W20-3` v2)!
+                    let twin_z_off = if matched_exact && local_slot < bed_count {
+                        0
+                    } else if local_slot.is_multiple_of(2) {
+                        -280
+                    } else {
+                        280
+                    };
+                    let z_mid = (bldg.min_z + bldg.max_z) / 2;
+                    let (bdx, bdz) = if only_2f {
+                        if bx >= 4_200 { (-1_350, 0) } else { (0, 1_350) }
+                    } else if bfl == 0 && (beds_1f <= 1 || bed_count <= 2) {
+                        // Single-bed 1F bedrooms (`B39`, `B40`, `B51`) place the bed along the east
+                        // wall (`max_x - 1_650`) with the `z_w` partition only 1.6 m north, so
+                        // approach cleanly from the west doorway side (`-1_350, 0`).
+                        (-1_350, 0)
+                    } else if bz < z_mid {
+                        (0, 1_350)
+                    } else {
+                        (0, -1_350)
+                    };
+                    return Some(SleepBedAnchor {
+                        bed_x_mm: bx,
+                        bed_z_mm: bz + twin_z_off,
+                        mattress_y_mm: by + 520,
+                        floor_y_mm: by,
+                        bed_yaw_u16: byaw,
+                        bedside_x_mm: bx + bdx,
+                        bedside_z_mm: bz + bdz,
+                        floor_level: bfl,
+                        bed_building_id: Some(u16::from(bldg.id)),
+                    });
                 }
             }
-            if bed_count > 0 {
-                let bed_idx = ((slot_idx / 2) as usize) % bed_count;
-                let (bx, bz, by, byaw) = beds[bed_idx];
-                return Some(SleepBedAnchor {
-                    bed_x_mm: bx,
-                    bed_z_mm: bz + twin_z_off,
-                    mattress_y_mm: by + 520,
-                    floor_y_mm: by,
-                    bed_yaw_u16: byaw,
-                    bedside_x_mm: bx + bedside_dx,
-                    bedside_z_mm: bz + bedside_dz,
-                    floor_level,
-                    bed_building_id: Some(u16::from(bldg.id)),
-                });
-            }
         }
-        let (bx, bz, by) = match (venue, (slot_idx / 2) % 2) {
-            (TownVenue::HousingWest, 0) => (-4_200, -32_600, 52),
-            (TownVenue::HousingWest, _) => (-4_200, -27_000, 52),
-            (TownVenue::HousingEast, 0) => (23_800, -32_600, 52),
-            (TownVenue::HousingEast, _) => (23_800, -27_000, 52),
-            (TownVenue::WinehouseInn2F, 0) => (1_400, -9_800, 3_502),
-            (TownVenue::WinehouseInn2F, _) => (4_100, -9_800, 3_502),
+        let local_slot = Self::resident_local_bed_slot(slot_idx);
+        let twin_z_off = if local_slot.is_multiple_of(2) {
+            -280
+        } else {
+            280
+        };
+        let (bx, bz, by, bfl, bdx, bdz) = match (venue, (local_slot / 2) % 2) {
+            (
+                TownVenue::HousingWest
+                | TownVenue::HomeWestQuarter
+                | TownVenue::HousingSwNorth
+                | TownVenue::HousingSwSouth,
+                0,
+            ) => (-4_200, -32_600, 52, 0u8, -1_250, 0),
+            (
+                TownVenue::HousingWest
+                | TownVenue::HomeWestQuarter
+                | TownVenue::HousingSwNorth
+                | TownVenue::HousingSwSouth,
+                _,
+            ) => (-4_200, -27_000, 52, 0u8, -1_250, 0),
+            (
+                TownVenue::HousingEast | TownVenue::HomeEastAlley | TownVenue::HousingSeTheater,
+                0,
+            ) => (23_800, -32_600, 52, 0u8, -1_250, 0),
+            (
+                TownVenue::HousingEast | TownVenue::HomeEastAlley | TownVenue::HousingSeTheater,
+                _,
+            ) => (23_800, -27_000, 52, 0u8, -1_250, 0),
+            (TownVenue::WinehouseInn2F, 0) => (1_400, -9_800, 3_502, 1u8, 0, 1_350),
+            (TownVenue::WinehouseInn2F, _) => (4_100, -9_800, 3_502, 1u8, 0, 1_350),
             _ => return None,
         };
         Some(SleepBedAnchor {
@@ -405,11 +513,38 @@ impl VenueSlotRing {
             mattress_y_mm: by + 520,
             floor_y_mm: by,
             bed_yaw_u16: 0,
-            bedside_x_mm: bx + bedside_dx,
-            bedside_z_mm: bz + bedside_dz,
-            floor_level,
+            bedside_x_mm: bx + bdx,
+            bedside_z_mm: bz + bdz,
+            floor_level: bfl,
             bed_building_id: None,
         })
+    }
+
+    /// Scene-aware slot resolver keeping `B47`/`B48`/`B49`/`B51`/`B50` seamlessly dual-compatible
+    /// both before and after `W20-3` (`#1222`) builds all 8 walkable multi-storey residences!
+    pub fn slot_pos_mm_with_scene(
+        venue: TownVenue,
+        slot_idx: u8,
+        scene: Option<&SettlementScene>,
+    ) -> (i32, i32) {
+        let (target_name, fallback_venue) = match venue {
+            TownVenue::HomeWestQuarter => ("安居坊民居丙", TownVenue::HousingWest),
+            TownVenue::HomeEastAlley => ("安居坊民居丁", TownVenue::HousingEast),
+            TownVenue::HousingSwNorth => ("南岸合院民居", TownVenue::HousingWest),
+            TownVenue::HousingSwSouth => ("南岸麦田居", TownVenue::HousingWest),
+            TownVenue::HousingSeTheater => ("戏坊南居", TownVenue::HousingEast),
+            _ => return Self::slot_pos_mm(venue, slot_idx),
+        };
+        let has_bldg = scene.is_some_and(|sc| {
+            sc.buildings
+                .iter()
+                .any(|b| !b.is_background_shell && b.name_zh.contains(target_name))
+        });
+        if has_bldg {
+            Self::slot_pos_mm(venue, slot_idx)
+        } else {
+            Self::slot_pos_mm(fallback_venue, slot_idx)
+        }
     }
 
     pub fn slot_pos_mm(venue: TownVenue, slot_idx: u8) -> (i32, i32) {
@@ -417,42 +552,158 @@ impl VenueSlotRing {
         match venue {
             TownVenue::DawnBiscuitStall => return qinghe::BREAKFAST_GUESTS.at(slot_idx),
             TownVenue::JianzhanTeaHouse => return qinghe::TEA_GUESTS.at(slot_idx),
-            TownVenue::QingheWinehouse => return qinghe::WINE_GUESTS.at(slot_idx),
             TownVenue::ConfectionShop => return qinghe::market_slot(slot_idx),
-            TownVenue::HousingWest => {
-                // Curated dining/parlor slots inside 安居坊民居甲 (`西坊民居堂屋` benches & parlor,
-                // strictly clear of partition walls & beds; sleeping snaps via `sleep_bed_anchor`!)
+            TownVenue::QingheWinehouse => {
+                // Wave-20 (`W20-4` / `#1211`): Unobstructed 1F grand-hall & dining slots inside
+                // `清河酒楼` (`B00: [-12_000..6_000, -12_500..500]`, door `(-4_400, 500)`),
+                // clear of dual-wok hearth, treasure vault, staircase & BanquetTable at `(-2800,-2000)`.
                 const SLOTS: [(i32, i32); 12] = [
-                    (-12_300, -29_600),
-                    (-10_100, -29_600),
-                    (-11_200, -28_200),
-                    (-11_200, -31_000),
-                    (-13_000, -28_000),
-                    (-9_500, -28_000),
-                    (-13_000, -31_200),
-                    (-9_500, -31_200),
-                    (-12_400, -26_800),
-                    (-10_000, -26_800),
-                    (-5_450, -32_600),
+                    (-4_400, -4_800),
+                    (-4_400, -3_200),
+                    (-4_400, -1_600),
+                    (-6_200, -4_800),
+                    (-6_200, -3_200),
+                    (-6_200, -1_600),
+                    (-2_600, -4_800),
+                    (-1_000, -4_800),
+                    (-1_000, -3_200),
+                    (-1_000, -1_600),
+                    (-7_800, -3_200),
+                    (-7_800, -4_800),
+                ];
+                return SLOTS[(slot_idx as usize) % SLOTS.len()];
+            }
+            TownVenue::SixDoorsPost => {
+                // Inside `六扇门巡亭` (`B01: [10_500..19_500, -10_500..-2_500]`, door `(15_000, -2_500)`).
+                const SLOTS: [(i32, i32); 8] = [
+                    (15_000, -4_500),
+                    (13_400, -4_500),
+                    (16_600, -4_500),
+                    (15_000, -6_200),
+                    (13_400, -6_200),
+                    (16_600, -6_200),
+                    (12_200, -4_500),
+                    (17_800, -4_500),
+                ];
+                return SLOTS[(slot_idx as usize) % SLOTS.len()];
+            }
+            TownVenue::ApothecaryHall => {
+                // Inside `回春堂药坊` (`B02: [24_200..32_800, -11_200..-2_400]`, door `(28_500, -2_400)`),
+                // clear of HerbDryingRack at `(31_400, -5_100)`.
+                const SLOTS: [(i32, i32); 8] = [
+                    (28_000, -4_600),
+                    (26_400, -4_600),
+                    (29_600, -4_600),
+                    (28_000, -6_400),
+                    (26_400, -6_400),
+                    (29_600, -6_400),
+                    (28_500, -3_600),
+                    (26_400, -8_000),
+                ];
+                return SLOTS[(slot_idx as usize) % SLOTS.len()];
+            }
+            TownVenue::IronSmithy => {
+                // Inside `玄铁打铁铺` (`B03` overlap `[35_200..42_000, -10_800..-2_400]`).
+                const SLOTS: [(i32, i32); 8] = [
+                    (39_100, -5_600),
+                    (37_500, -5_600),
+                    (40_600, -5_600),
+                    (39_100, -7_200),
+                    (37_500, -7_200),
+                    (40_600, -7_200),
+                    (39_100, -4_000),
+                    (37_500, -4_000),
+                ];
+                return SLOTS[(slot_idx as usize) % SLOTS.len()];
+            }
+            TownVenue::QixiaAcademy => {
+                // Inside `栖霞书院` (`B27` overlap `[11_000..28_000, 54_200..65_200]`, door `(19_500, 54_200)`).
+                const SLOTS: [(i32, i32); 12] = [
+                    (19_500, 58_600),
+                    (17_500, 58_600),
+                    (21_500, 58_600),
+                    (19_500, 56_800),
+                    (17_500, 56_800),
+                    (21_500, 56_800),
+                    (19_500, 60_600),
+                    (17_500, 60_600),
+                    (21_500, 60_600),
+                    (15_200, 58_600),
+                    (23_800, 58_600),
+                    (19_500, 62_400),
+                ];
+                return SLOTS[(slot_idx as usize) % SLOTS.len()];
+            }
+            TownVenue::HomeWestQuarter => {
+                // Curated parlor slots inside `安居坊民居丙` (`B47: [31_000..43_000, -36_500..-25_000]`).
+                const SLOTS: [(i32, i32); 12] = [
+                    (34_200, -28_000),
+                    (32_800, -28_000),
+                    (35_800, -28_000),
+                    (34_200, -26_800),
+                    (32_800, -26_800),
+                    (35_800, -26_800),
+                    (34_200, -31_200),
+                    (32_800, -31_200),
+                    (35_800, -31_200),
+                    (34_200, -33_000),
+                    (32_800, -33_000),
+                    (35_800, -33_000),
+                ];
+                return SLOTS[(slot_idx as usize) % SLOTS.len()];
+            }
+            TownVenue::HomeEastAlley => {
+                // Curated parlor slots inside `安居坊民居丁` (`B48: [47_400..60_400, -36_500..-25_000]`).
+                const SLOTS: [(i32, i32); 12] = [
+                    (50_800, -28_000),
+                    (49_400, -28_000),
+                    (52_400, -28_000),
+                    (50_800, -26_800),
+                    (49_400, -26_800),
+                    (52_400, -26_800),
+                    (50_800, -31_200),
+                    (49_400, -31_200),
+                    (52_400, -31_200),
+                    (50_800, -33_000),
+                    (49_400, -33_000),
+                    (52_400, -33_000),
+                ];
+                return SLOTS[(slot_idx as usize) % SLOTS.len()];
+            }
+            TownVenue::HousingWest => {
+                // Curated dining/parlor slots inside 安居坊民居甲 (`B39`), strictly clear of the
+                // central table/benches at `(-11_200, -29_600 ± 1_100)` (`#1211` `0mm` displacement!).
+                const SLOTS: [(i32, i32); 12] = [
+                    (-11_200, -27_600),
+                    (-12_800, -27_600),
+                    (-9_600, -27_600),
+                    (-11_200, -26_800),
+                    (-12_800, -26_800),
+                    (-9_600, -26_800),
+                    (-11_200, -31_200),
+                    (-12_800, -31_200),
+                    (-9_600, -31_200),
+                    (-12_400, -32_400),
+                    (-9_800, -32_400),
                     (-5_450, -27_000),
                 ];
                 return SLOTS[(slot_idx as usize) % SLOTS.len()];
             }
             TownVenue::HousingEast => {
-                // Curated dining/parlor slots inside 安居坊民居乙 (`东坊民居堂屋` benches & parlor,
-                // strictly clear of partition walls & beds; sleeping snaps via `sleep_bed_anchor`!)
+                // Curated dining/parlor slots inside 安居坊民居乙 (`B40`), strictly clear of the
+                // central table/benches at `(16_000, -29_600 ± 1_100)` (`#1211` `0mm` displacement!).
                 const SLOTS: [(i32, i32); 12] = [
-                    (14_900, -29_600),
-                    (17_100, -29_600),
-                    (16_000, -28_200),
-                    (16_000, -31_000),
-                    (14_200, -28_000),
-                    (17_800, -28_000),
-                    (14_200, -31_200),
-                    (17_800, -31_200),
-                    (14_800, -26_800),
-                    (17_200, -26_800),
-                    (22_550, -32_600),
+                    (16_000, -27_600),
+                    (14_400, -27_600),
+                    (17_600, -27_600),
+                    (16_000, -26_800),
+                    (14_400, -26_800),
+                    (17_600, -26_800),
+                    (16_000, -31_200),
+                    (14_400, -31_200),
+                    (17_600, -31_200),
+                    (14_600, -32_400),
+                    (17_400, -32_400),
                     (22_550, -27_000),
                 ];
                 return SLOTS[(slot_idx as usize) % SLOTS.len()];
@@ -460,35 +711,35 @@ impl VenueSlotRing {
             TownVenue::LatrineNorth => {
                 const SLOTS: [(i32, i32); 6] = [
                     (-22_200, -30_100),
-                    (-20_000, -30_100),
-                    (-17_800, -30_100),
+                    (-20_600, -30_100),
+                    (-18_400, -30_100),
                     (-21_400, -26_800),
-                    (-18_800, -26_800),
-                    (-20_000, -23_400),
+                    (-19_200, -26_800),
+                    (-20_600, -23_400),
                 ];
                 return SLOTS[(slot_idx as usize) % SLOTS.len()];
             }
             TownVenue::LatrineSouth => {
                 const SLOTS: [(i32, i32); 6] = [
-                    (53_200, 37_200),
+                    (53_600, 37_200),
                     (54_300, 37_300),
                     (57_600, 37_200),
-                    (54_000, 39_400),
+                    (54_400, 39_400),
                     (56_800, 39_400),
-                    (55_400, 42_200),
+                    (56_100, 42_200),
                 ];
                 return SLOTS[(slot_idx as usize) % SLOTS.len()];
             }
             TownVenue::PublicBathhouse => {
                 const SLOTS: [(i32, i32); 8] = [
-                    (-23_400, 36_200),
+                    (-23_400, 36_400),
                     (-23_400, 39_400),
-                    (-22_000, 37_600),
-                    (-18_600, 36_200),
+                    (-22_000, 38_100),
+                    (-18_600, 36_400),
                     (-17_600, 39_400),
-                    (-16_200, 37_400),
+                    (-16_200, 37_800),
                     (-19_200, 40_000),
-                    (-17_800, 42_800),
+                    (-17_800, 43_000),
                 ];
                 return SLOTS[(slot_idx as usize) % SLOTS.len()];
             }
@@ -546,6 +797,85 @@ impl VenueSlotRing {
                 ];
                 return SLOTS[(slot_idx as usize) % SLOTS.len()];
             }
+            TownVenue::HousingSwNorth => {
+                // Curated parlor/kitchen/wash slots inside `南岸合院民居` (`B49: [-50.5..-38.0, 24.4..35.4]`).
+                const SLOTS: [(i32, i32); 8] = [
+                    (-47_100, 32_800),
+                    (-48_400, 32_800),
+                    (-45_600, 32_800),
+                    (-47_100, 31_200),
+                    (-48_400, 31_200),
+                    (-45_600, 31_200),
+                    (-40_850, 26_600),
+                    (-39_800, 29_300),
+                ];
+                return SLOTS[(slot_idx as usize) % SLOTS.len()];
+            }
+            TownVenue::HousingSwSouth => {
+                // Curated parlor/kitchen/wash slots inside `南岸麦田居` (`B51: [-50.5..-38.0, 38.4..47.9]`).
+                const SLOTS: [(i32, i32); 8] = [
+                    (-47_100, 40_600),
+                    (-48_400, 40_600),
+                    (-45_600, 40_600),
+                    (-47_100, 42_200),
+                    (-48_400, 42_200),
+                    (-45_600, 42_200),
+                    (-40_850, 40_400),
+                    (-39_800, 43_000),
+                ];
+                return SLOTS[(slot_idx as usize) % SLOTS.len()];
+            }
+            TownVenue::HousingSeTheater => {
+                // Curated parlor/kitchen/wash slots inside `戏坊南居` (`B50: [38.6..51.6, 47.8..58.2]`).
+                const SLOTS: [(i32, i32); 8] = [
+                    (42_000, 50_200),
+                    (40_400, 50_200),
+                    (43_600, 50_200),
+                    (42_000, 51_800),
+                    (40_400, 51_800),
+                    (43_600, 51_800),
+                    (48_750, 49_800),
+                    (49_600, 52_700),
+                ];
+                return SLOTS[(slot_idx as usize) % SLOTS.len()];
+            }
+            TownVenue::CanalWharf => {
+                // Verified unobstructed canal-side Long Street wharf apron (`z = 9_162`, clear of
+                // Pier 0 curb & south awnings, facing Pier 0 `x: 3_600..9_800`!).
+                const SLOTS: [(i32, i32); 6] = [
+                    (6_700, 9_162),
+                    (5_830, 9_162),
+                    (7_431, 9_162),
+                    (8_660, 9_162),
+                    (4_650, 9_162),
+                    (6_700, 7_600),
+                ];
+                return SLOTS[(slot_idx as usize) % SLOTS.len()];
+            }
+            TownVenue::SouthFisheryPier => {
+                // Verified unobstructed South Canal Quay apron (`z >= 21_200`, strictly south of canal!).
+                const SLOTS: [(i32, i32); 6] = [
+                    (50_000, 21_400),
+                    (48_600, 21_400),
+                    (51_400, 21_400),
+                    (50_000, 22_400),
+                    (48_600, 22_400),
+                    (51_400, 22_400),
+                ];
+                return SLOTS[(slot_idx as usize) % SLOTS.len()];
+            }
+            TownVenue::WestGrainField => {
+                // Open south-west terraced grain field apron clear of farmhouses & canal (`#1211`).
+                const SLOTS: [(i32, i32); 6] = [
+                    (-25_600, 51_600),
+                    (-27_000, 51_600),
+                    (-24_200, 51_600),
+                    (-25_600, 50_200),
+                    (-27_000, 50_200),
+                    (-24_200, 53_000),
+                ];
+                return SLOTS[(slot_idx as usize) % SLOTS.len()];
+            }
             _ => {}
         }
         let (vx, vz) = venue.pos_mm();
@@ -560,11 +890,11 @@ impl VenueSlotRing {
         let mut sz = vz + (sin_bps(ang_u16) * rad_mm) / 10_000;
         // Keep North-bank slots strictly north of the canal embankment and South-bank slots south!
         if !venue.is_south_of_canal() {
-            if sz > 10_800 {
-                sz = 10_800 - (i32::from(idx % 4) * 420);
+            if sz > 10_400 {
+                sz = 10_400 - (i32::from(idx % 4) * 420);
             }
-        } else if sz < 20_600 {
-            sz = 20_600 + (i32::from(idx % 4) * 420);
+        } else if sz < 21_000 {
+            sz = 21_000 + (i32::from(idx % 4) * 420);
         }
         (sx, sz)
     }
@@ -1159,10 +1489,13 @@ struct ResidentBlueprint {
 
 const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     // --- Culinary & Gastronomy Guild (8 flagship visible professionals!) ---
+    // Wave-20 (`#1217` + `#1222`): Neighborhood/workplace-proximate distribution across all 8
+    // residences (`<= 1.0` res/bed, `4..=6` residents/house, 15 south-bank workers housed south!):
+    // B00 2F (4/4), B39 (5/5), B40 (5/5), B47 (5/6), B48 (5/6), B49 (5/6), B51 (4/5), B50 (6/6).
     ResidentBlueprint {
         name_zh: "郑大勺",
         role_zh: "樊楼厨头",
-        home: TownVenue::HousingWest,
+        home: TownVenue::WinehouseInn2F,
         work: TownVenue::QingheWinehouse,
         nocturnal: false,
         culinary: true,
@@ -1217,7 +1550,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "小顺子",
         role_zh: "食盒外卖跑堂",
-        home: TownVenue::HousingWest,
+        home: TownVenue::WinehouseInn2F,
         work: TownVenue::QingheWinehouse,
         nocturnal: false,
         culinary: true,
@@ -1228,7 +1561,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "阿卜杜",
         role_zh: "西域香料客",
-        home: TownVenue::HousingEast,
+        home: TownVenue::HousingSwSouth,
         work: TownVenue::ZhouqiaoNightMarket,
         nocturnal: false,
         culinary: true,
@@ -1239,7 +1572,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "寒伯",
         role_zh: "青州冰窖管事",
-        home: TownVenue::HousingWest,
+        home: TownVenue::HousingSwNorth,
         work: TownVenue::ZhouqiaoNightMarket,
         nocturnal: false,
         culinary: true,
@@ -1251,7 +1584,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "赵老实",
         role_zh: "西郊农夫",
-        home: TownVenue::HousingWest,
+        home: TownVenue::HousingSwSouth,
         work: TownVenue::WestGrainField,
         nocturnal: false,
         culinary: false,
@@ -1262,7 +1595,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "周老六",
         role_zh: "汴河蟹翁",
-        home: TownVenue::HousingEast,
+        home: TownVenue::HousingSwSouth,
         work: TownVenue::SouthFisheryPier,
         nocturnal: false,
         culinary: false,
@@ -1273,7 +1606,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "苏怀远",
         role_zh: "栖霞山长",
-        home: TownVenue::HousingEast,
+        home: TownVenue::HousingSeTheater,
         work: TownVenue::QixiaAcademy,
         nocturnal: false,
         culinary: false,
@@ -1295,7 +1628,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "张掌柜",
         role_zh: "茶果铺掌柜",
-        home: TownVenue::HomeEastAlley,
+        home: TownVenue::ConfectionAlley,
         work: TownVenue::ConfectionShop,
         nocturnal: false,
         culinary: false,
@@ -1306,7 +1639,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "展捕头",
         role_zh: "六扇门捕头",
-        home: TownVenue::HousingWest,
+        home: TownVenue::HousingEast,
         work: TownVenue::SixDoorsPost,
         nocturnal: false,
         culinary: false,
@@ -1328,7 +1661,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "欧冶诚",
         role_zh: "玄铁匠师",
-        home: TownVenue::HousingEast,
+        home: TownVenue::HomeEastAlley,
         work: TownVenue::IronSmithy,
         nocturnal: false,
         culinary: false,
@@ -1339,7 +1672,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "李药师",
         role_zh: "回春堂药师",
-        home: TownVenue::HousingWest,
+        home: TownVenue::HomeWestQuarter,
         work: TownVenue::ApothecaryHall,
         nocturnal: false,
         culinary: false,
@@ -1350,7 +1683,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "孙大夫",
         role_zh: "坐堂郎中",
-        home: TownVenue::HousingWest,
+        home: TownVenue::HomeWestQuarter,
         work: TownVenue::ApothecaryHall,
         nocturnal: false,
         culinary: false,
@@ -1361,7 +1694,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "沈书生",
         role_zh: "太学举子",
-        home: TownVenue::HousingEast,
+        home: TownVenue::HousingSeTheater,
         work: TownVenue::QixiaAcademy,
         nocturnal: false,
         culinary: false,
@@ -1372,7 +1705,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "柳说书",
         role_zh: "瓦舍说书人",
-        home: TownVenue::HousingEast,
+        home: TownVenue::HousingSeTheater,
         work: TownVenue::WaziTheater,
         nocturnal: false,
         culinary: false,
@@ -1383,7 +1716,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "吴船头",
         role_zh: "漕运水磨主",
-        home: TownVenue::HousingWest,
+        home: TownVenue::HousingSwNorth,
         work: TownVenue::WatermillGranary,
         nocturnal: false,
         culinary: false,
@@ -1394,7 +1727,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "宋织娘",
         role_zh: "宋锦绣娘",
-        home: TownVenue::HousingEast,
+        home: TownVenue::HomeEastAlley,
         work: TownVenue::TextileWorkshop,
         nocturnal: false,
         culinary: false,
@@ -1416,7 +1749,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "郑小二",
         role_zh: "酒楼跑堂",
-        home: TownVenue::HousingWest,
+        home: TownVenue::WinehouseInn2F,
         work: TownVenue::QingheWinehouse,
         nocturnal: false,
         culinary: true,
@@ -1427,7 +1760,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "王渔嫂",
         role_zh: "鱼市摊主",
-        home: TownVenue::HousingEast,
+        home: TownVenue::HousingSeTheater,
         work: TownVenue::SouthFisheryPier,
         nocturnal: false,
         culinary: false,
@@ -1449,7 +1782,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "冯老翁",
         role_zh: "康健耆老",
-        home: TownVenue::HousingWest,
+        home: TownVenue::HomeWestQuarter,
         work: TownVenue::JianzhanTeaHouse,
         nocturnal: false,
         culinary: false,
@@ -1460,7 +1793,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "程采药",
         role_zh: "西山采药客",
-        home: TownVenue::HousingWest,
+        home: TownVenue::HomeWestQuarter,
         work: TownVenue::ApothecaryHall,
         nocturnal: false,
         culinary: false,
@@ -1471,7 +1804,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "朱行商",
         role_zh: "汴梁粮商",
-        home: TownVenue::WinehouseInn2F,
+        home: TownVenue::HousingSwNorth,
         work: TownVenue::WatermillGranary,
         nocturnal: false,
         culinary: false,
@@ -1482,7 +1815,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "马铁徒",
         role_zh: "打铁学徒",
-        home: TownVenue::HousingEast,
+        home: TownVenue::HomeEastAlley,
         work: TownVenue::IronSmithy,
         nocturnal: false,
         culinary: false,
@@ -1493,7 +1826,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "许画师",
         role_zh: "画院丹青手",
-        home: TownVenue::HousingEast,
+        home: TownVenue::HousingSeTheater,
         work: TownVenue::QixiaAcademy,
         nocturnal: false,
         culinary: false,
@@ -1504,7 +1837,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "高食客",
         role_zh: "汴京老饕",
-        home: TownVenue::HousingWest,
+        home: TownVenue::HousingSwNorth,
         work: TownVenue::ZhouqiaoNightMarket,
         nocturnal: false,
         culinary: false,
@@ -1516,7 +1849,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "汤大伯",
         role_zh: "混堂司汤匠",
-        home: TownVenue::HousingWest,
+        home: TownVenue::HousingSwNorth,
         work: TownVenue::PublicBathhouse,
         nocturnal: false,
         culinary: false,
@@ -1538,7 +1871,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "觉明禅师",
         role_zh: "西竹古刹知客僧",
-        home: TownVenue::HousingWest,
+        home: TownVenue::HomeWestQuarter,
         work: TownVenue::ShrineTemple,
         nocturnal: false,
         culinary: false,
@@ -1549,7 +1882,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "白琵琶",
         role_zh: "瓦舍琵琶乐师",
-        home: TownVenue::HousingEast,
+        home: TownVenue::HousingSeTheater,
         work: TownVenue::WaziTheater,
         nocturnal: false,
         culinary: false,
@@ -1560,7 +1893,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "蓝染翁",
         role_zh: "锦绣蓝染匠",
-        home: TownVenue::HousingEast,
+        home: TownVenue::HomeEastAlley,
         work: TownVenue::TextileWorkshop,
         nocturnal: false,
         culinary: false,
@@ -1571,7 +1904,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "陈船老大",
         role_zh: "漕运码头船头",
-        home: TownVenue::HousingWest,
+        home: TownVenue::HomeEastAlley,
         work: TownVenue::CanalWharf,
         nocturnal: false,
         culinary: false,
@@ -1582,7 +1915,7 @@ const RESIDENT_BLUEPRINTS: [ResidentBlueprint; LIVING_RESIDENT_COUNT] = [
     ResidentBlueprint {
         name_zh: "摇鼓孙郎",
         role_zh: "走街串巷货郎",
-        home: TownVenue::HousingEast,
+        home: TownVenue::HousingSwSouth,
         work: TownVenue::ZhouqiaoNightMarket,
         nocturnal: false,
         culinary: false,
@@ -1628,9 +1961,14 @@ impl LivingWorldRoutineState {
                     id: i as u8,
                     name_zh,
                     home_venue: match i {
-                        0 | 3 | 4 | 7 | 9 => TownVenue::HousingWest,
-                        8 => TownVenue::WinehouseInn2F,
-                        _ => TownVenue::HousingEast,
+                        0 | 8 => TownVenue::WinehouseInn2F,
+                        3 => TownVenue::HousingWest,
+                        1 => TownVenue::HousingEast,
+                        6 => TownVenue::HomeWestQuarter,
+                        2 | 7 => TownVenue::HomeEastAlley,
+                        9 => TownVenue::HousingSwNorth,
+                        4 => TownVenue::HousingSwSouth,
+                        _ => TownVenue::HousingSeTheater,
                     },
                     home_building_id: None,
                     shared_savings_wen: 600,
@@ -1822,10 +2160,10 @@ impl LivingWorldRoutineState {
                 social_bps: 7_200,
                 health_bps: 9_200 - ((ri as u16 * 173) % 1_400),
                 warmth_bps: 5_200,
-                // Stagger initial hygiene across `3_800..=7_900` (three low-bladder citizens
-                // near South Bank / Hongqiao naturally due for an early `清泉混堂` hot bath!)
-                hygiene_bps: if matches!(ri, 11 | 18 | 22) {
-                    3_820 + (ri as u16 * 11)
+                // Stagger initial hygiene across `3_420..=7_900` (citizens near South Bank / Hongqiao
+                // naturally due for an early `清泉混堂` hot bath!)
+                hygiene_bps: if matches!(ri, 11 | 18 | 22 | 31) {
+                    3_420 + (ri as u16 * 11)
                 } else {
                     4_650 + ((ri as u16 * 541) % 3_251)
                 },
@@ -1983,9 +2321,14 @@ impl LivingWorldRoutineState {
                 id: i as u8,
                 name_zh,
                 home_venue: match i {
-                    0 | 3 | 4 | 7 | 9 => TownVenue::HousingWest,
-                    8 => TownVenue::WinehouseInn2F,
-                    _ => TownVenue::HousingEast,
+                    0 | 8 => TownVenue::WinehouseInn2F,
+                    3 => TownVenue::HousingWest,
+                    1 => TownVenue::HousingEast,
+                    6 => TownVenue::HomeWestQuarter,
+                    2 | 7 => TownVenue::HomeEastAlley,
+                    9 => TownVenue::HousingSwNorth,
+                    4 => TownVenue::HousingSwSouth,
+                    _ => TownVenue::HousingSeTheater,
                 },
                 home_building_id: None,
                 shared_savings_wen: 600,
@@ -2039,46 +2382,47 @@ impl LivingWorldRoutineState {
         }
     }
 
-    /// Wave-7 (`L2`): Binds Qinghe households and residents onto W7-1's real walkable cutaway
-    /// dwelling IDs (`安居坊民居甲`, `安居坊民居乙`, and `清河酒楼` 2F inn).
+    /// Wave-7 (`L2`) + Wave-20 (`W20-4` / `#1222`): Binds Qinghe households and residents onto
+    /// all 8 walkable cutaway dwellings (`B00 2F`, `B39`, `B40`, `B47`, `B48`, `B49`, `B51`, `B50`),
+    /// with seamless fallback onto `B39`/`B40` whenever `B47..B51` are not yet present in `scene`.
     pub fn bind_home_buildings_from_scene(&mut self, scene: &SettlementScene) {
-        let b_home_w = scene
-            .buildings
-            .iter()
-            .find(|b| b.name_zh.contains("安居坊民居甲"))
-            .map(|b| b.id);
-        let b_home_e = scene
-            .buildings
-            .iter()
-            .find(|b| b.name_zh.contains("安居坊民居乙"))
-            .map(|b| b.id);
-        let b_inn = scene
-            .buildings
-            .iter()
-            .find(|b| b.name_zh.contains("清河酒楼"))
-            .map(|b| b.id);
+        let find_bldg = |needle: &str| {
+            scene
+                .buildings
+                .iter()
+                .find(|b| !b.is_background_shell && b.name_zh.contains(needle))
+                .map(|b| b.id)
+        };
+        let b_home_w = find_bldg("安居坊民居甲");
+        let b_home_e = find_bldg("安居坊民居乙");
+        let b_home_bing = find_bldg("安居坊民居丙").or(b_home_w);
+        let b_home_ding = find_bldg("安居坊民居丁").or(b_home_e);
+        let b_sw_n = find_bldg("南岸合院民居").or(b_home_w);
+        let b_sw_s = find_bldg("南岸麦田居").or(b_home_w);
+        let b_se_th = find_bldg("戏坊南居").or(b_home_e);
+        let b_inn = find_bldg("清河酒楼");
+        let resolve = |v: TownVenue| match v {
+            TownVenue::HousingWest => b_home_w,
+            TownVenue::HousingEast => b_home_e,
+            TownVenue::HomeWestQuarter => b_home_bing,
+            TownVenue::HomeEastAlley | TownVenue::ConfectionAlley => b_home_ding,
+            TownVenue::HousingSwNorth => b_sw_n,
+            TownVenue::HousingSwSouth => b_sw_s,
+            TownVenue::HousingSeTheater => b_se_th,
+            TownVenue::WinehouseInn2F => b_inn,
+            _ => b_home_e,
+        };
         for hh in &mut self.households {
-            hh.home_building_id = match hh.home_venue {
-                TownVenue::HousingWest => b_home_w,
-                TownVenue::HousingEast => b_home_e,
-                TownVenue::WinehouseInn2F => b_inn,
-                _ => b_home_e,
-            };
+            hh.home_building_id = resolve(hh.home_venue);
         }
         for r in &mut self.residents {
-            r.home_building_id = match r.home_venue {
-                TownVenue::HousingWest => b_home_w,
-                TownVenue::HousingEast => b_home_e,
-                TownVenue::WinehouseInn2F => b_inn,
-                _ => b_home_e,
-            };
+            r.home_building_id = resolve(r.home_venue);
         }
     }
 
-    /// Wave-7 (`L8`): Re-syncs Tick-0 `AgentStore` 3D poses (`elevation_mm`, `floor_level`,
-    /// `active_building`) for all bound residents after `bind_to_tier0_agents` relocated them, and
-    /// upgrades Tick-0 routes for any non-confectioner starting inside or heading to a cutaway
-    /// venue onto doorway-valid `NpcNavSystem` 3D paths.
+    /// Wave-7 (`L8`) + Wave-20 (`W20-4`): Re-syncs Tick-0 `AgentStore` 3D poses (`elevation_mm`,
+    /// `floor_level`, `active_building`) for all bound residents and routes ALL `28/28` non-confectioner
+    /// `TownVenue`s via doorway-valid `NpcNavSystem` 3D weighted A*!
     pub fn sync_initial_3d_poses_and_routes(
         &mut self,
         agents: &mut AgentStore,
@@ -2098,42 +2442,24 @@ impl LivingWorldRoutineState {
             let az = agents.rel_z_mm[ai];
             let afloor = agents.floor_level[ai];
             let dest = r.target_venue;
-            let needs_3d = npc_nav.is_inside_building(ax, az)
+            let slot_idx = r.resident_id;
+            let (dx, dz) = VenueSlotRing::slot_pos_mm_with_scene(dest, slot_idx, Some(scene));
+            let dfloor = dest.floor_level();
+            if (npc_nav.is_inside_building(ax, az)
                 || afloor > 0
-                || matches!(
-                    dest,
-                    TownVenue::HousingWest
-                        | TownVenue::HousingEast
-                        | TownVenue::LatrineNorth
-                        | TownVenue::LatrineSouth
-                        | TownVenue::PublicBathhouse
-                        | TownVenue::WatermillGranary
-                        | TownVenue::TextileWorkshop
-                        | TownVenue::WaziTheater
-                        | TownVenue::CanalWharf
-                        | TownVenue::WinehouseInn2F
-                        | TownVenue::TownWell
-                );
-            if needs_3d {
-                // Temporarily clear `target_venue` comparison via direct 3D path planning so Tick 0
-                // never gets stuck inside a cutaway room on a legacy straight-line route.
-                let slot_idx = r.resident_id;
-                let (dx, dz) = VenueSlotRing::slot_pos_mm(dest, slot_idx);
-                let dfloor = dest.floor_level();
-                if (npc_nav.is_inside_building(ax, az)
-                    || (ax - dx).abs() + (az - dz).abs() >= 1_200)
-                    && let Some(mut path) = npc_nav.plan_path_3d(ax, az, afloor, dx, dz, dfloor)
-                {
-                    append_slot_waypoint(&mut path, dx, dz, dfloor);
-                    skip_rear_street_node(&mut path, ax, az, afloor);
-                    r.nav_path = path;
-                    sync_active_nav3d_waypoint(r, (dx, dz));
-                    r.nav_last_pos_mm = (ax, az);
-                    r.nav_stuck_ticks = 0;
-                    r.nav_detour_ticks = 0;
-                    r.commute_best_dist_mm = i32::MAX;
-                    r.commute_stuck_ticks = 0;
-                }
+                || (ax - dx).abs() + (az - dz).abs() >= 1_200)
+                && let Some(mut path) =
+                    npc_nav.plan_path_3d_with_scene(ax, az, afloor, dx, dz, dfloor, Some(scene))
+            {
+                append_slot_waypoint(&mut path, dx, dz, dfloor);
+                skip_rear_street_node(&mut path, ax, az, afloor);
+                r.nav_path = path;
+                sync_active_nav3d_waypoint(r, (dx, dz));
+                r.nav_last_pos_mm = (ax, az);
+                r.nav_stuck_ticks = 0;
+                r.nav_detour_ticks = 0;
+                r.commute_best_dist_mm = i32::MAX;
+                r.commute_stuck_ticks = 0;
             }
         }
         // Wave-8 (`ODY-S3` + `PARITY-1`): Ensure every non-Lin'an outer citizen spawns strictly
@@ -2255,10 +2581,7 @@ impl LivingWorldRoutineState {
                 r.goal,
                 LiveActivityGoal::SleepingIndoors | LiveActivityGoal::InnLodging
             )
-            && matches!(
-                r.target_venue,
-                TownVenue::HousingWest | TownVenue::HousingEast | TownVenue::WinehouseInn2F
-            )
+            && r.target_venue.is_indoor_dwelling()
     }
 
     /// Wave-7 (`M115`): Full coupled living-world step wiring `SupplyChainState` (7 conserved
@@ -2340,15 +2663,22 @@ impl LivingWorldRoutineState {
         let weather_shifted_to_rain =
             self.weather == AmbientWeather::LightRain && prev_weather != AmbientWeather::LightRain;
 
-        // First collect positions & household illness flags (O(40), zero alloc).
+        // First collect positions, household illness flags & active kin-care flags (O(40), zero alloc).
         let mut pos_cache = [(0i32, 0i32); LIVING_RESIDENT_COUNT];
         let mut hh_has_ill = [false; SONG_HOUSEHOLD_COUNT];
+        let mut hh_care_active = [false; SONG_HOUSEHOLD_COUNT];
         for (ri, r) in self.residents.iter().enumerate() {
             if r.agent_idx < agents.tier0_count {
                 pos_cache[ri] = (agents.rel_x_mm[r.agent_idx], agents.rel_z_mm[r.agent_idx]);
             }
-            if r.health_bps < 7_200 && (r.household_id as usize) < hh_has_ill.len() {
-                hh_has_ill[r.household_id as usize] = true;
+            let hhi = r.household_id as usize;
+            if hhi < hh_has_ill.len() {
+                if r.health_bps < 7_000 {
+                    hh_has_ill[hhi] = true;
+                }
+                if r.goal == LiveActivityGoal::KinSickCare {
+                    hh_care_active[hhi] = true;
+                }
             }
         }
 
@@ -2430,14 +2760,19 @@ impl LivingWorldRoutineState {
                     }
                 }
                 r.apply_character_needs(&needs);
-                // Household mutual support: if a resident's pocket copper drops below 60文, draw
-                // a conserved household stipend from their kinship savings!
-                if r.copper_wen < 60
-                    && let Some(hh) = self.households.get_mut(r.household_id as usize)
-                {
-                    let stipend = 80u32.min(hh.shared_savings_wen);
-                    hh.shared_savings_wen -= stipend;
-                    r.copper_wen = r.copper_wen.saturating_add(stipend);
+                // Household mutual support: if a resident's pocket copper drops below 60文 — OR if
+                // household savings exceed healthy buffer (`640文`) while member holds `< 420文` —
+                // draw a conserved kinship dividend (`Δcopper == 0`)!
+                if let Some(hh) = self.households.get_mut(r.household_id as usize) {
+                    if r.copper_wen < 60 {
+                        let stipend = 80u32.min(hh.shared_savings_wen);
+                        hh.shared_savings_wen -= stipend;
+                        r.copper_wen = r.copper_wen.saturating_add(stipend);
+                    } else if r.copper_wen < 420 && hh.shared_savings_wen > 640 {
+                        let dividend = 90u32.min(hh.shared_savings_wen.saturating_sub(560));
+                        hh.shared_savings_wen -= dividend;
+                        r.copper_wen = r.copper_wen.saturating_add(dividend);
+                    }
                 }
             }
 
@@ -2586,10 +2921,9 @@ impl LivingWorldRoutineState {
             //      mid-street ping-pong reversals & lets citizens finish arriving at venues!).
             //    - Immediate overrides only for bedtime (`9..=11`), rain onset, acute illness/kin care,
             //      or `常平仓` destitution welfare!
-            let hh_ill = hh_has_ill
-                .get(self.residents[ri].household_id as usize)
-                .copied()
-                .unwrap_or(false);
+            let hh_idx = self.residents[ri].household_id as usize;
+            let hh_ill = hh_has_ill.get(hh_idx).copied().unwrap_or(false)
+                && !hh_care_active.get(hh_idx).copied().unwrap_or(true);
             if self.residents[ri].wp_idx >= self.residents[ri].wp_len
                 && !self.residents[ri].nav_path.is_complete()
             {
@@ -2623,6 +2957,23 @@ impl LivingWorldRoutineState {
                 && matches!(shichen_idx, 9..=11)
                 && !self.residents[ri].is_nocturnal
                 && !sleeping_now;
+            // Wave-20 (`W20-4`): Release afternoon work dwells cleanly at `酉时` (`shichen 6`)
+            // so households gather together for `阖家晚膳` instead of working straight past supper!
+            let urgent_supper = shichen_changed
+                && shichen_idx == 6
+                && !is_commuting
+                && !sleeping_now
+                && !self.residents[ri].is_culinary_guild
+                && !self.residents[ri].is_nocturnal
+                && !self.residents[ri].is_takeout_runner
+                && !matches!(
+                    self.residents[ri].goal,
+                    LiveActivityGoal::ToiletryRelief
+                        | LiveActivityGoal::BathingWashing
+                        | LiveActivityGoal::ClinicTreatment
+                        | LiveActivityGoal::KinSickCare
+                        | LiveActivityGoal::GranaryRelief
+                );
             // Wave-8 (`ODY-S2`): Clean circadian wakeup so sleepers never stay trapped past dawn!
             let urgent_dawn_wakeup = shichen_changed
                 && sleeping_now
@@ -2657,13 +3008,24 @@ impl LivingWorldRoutineState {
                 && !self.residents[ri].is_culinary_guild
                 && !self.residents[ri].is_nocturnal
                 && !self.residents[ri].is_takeout_runner
-                && self.residents[ri].goal != LiveActivityGoal::KinSickCare
+                && !matches!(
+                    self.residents[ri].goal,
+                    LiveActivityGoal::KinSickCare
+                        | LiveActivityGoal::WorkingCraft
+                        | LiveActivityGoal::CookingWok
+                        | LiveActivityGoal::WhiskingTea
+                        | LiveActivityGoal::ToiletryRelief
+                        | LiveActivityGoal::BathingWashing
+                        | LiveActivityGoal::ClinicTreatment
+                        | LiveActivityGoal::GranaryRelief
+                )
                 && !sleeping_now;
             let need_replan = (shichen_changed
                 && !self.residents[ri].is_takeout_runner
                 && !is_commuting
                 && !in_active_dwell)
                 || urgent_bedtime
+                || urgent_supper
                 || urgent_dawn_wakeup
                 || stuck_commute_watchdog
                 || (weather_shifted_to_rain
@@ -2689,9 +3051,23 @@ impl LivingWorldRoutineState {
                     None
                 };
                 if stuck_commute_watchdog {
-                    let (vx, vz) = self.residents[ri].target_venue.pos_mm();
-                    let near_target = afloor == self.residents[ri].target_venue.floor_level()
-                        && (ax - vx).abs() + (az - vz).abs() <= 4_200;
+                    let (vx, vz, vfloor) = if sleeping_now
+                        && let Some(anchor) = VenueSlotRing::sleep_bed_anchor(
+                            self.residents[ri].target_venue,
+                            self.residents[ri].resident_id,
+                            scene,
+                        ) {
+                        (anchor.bedside_x_mm, anchor.bedside_z_mm, anchor.floor_level)
+                    } else {
+                        let (sx, sz) = VenueSlotRing::slot_pos_mm_with_scene(
+                            self.residents[ri].target_venue,
+                            self.residents[ri].resident_id,
+                            scene,
+                        );
+                        (sx, sz, self.residents[ri].target_venue.floor_level())
+                    };
+                    let near_target =
+                        afloor == vfloor && (ax - vx).abs() + (az - vz).abs() <= 4_200;
                     // Wave-10 (`M118`): Record stalled directed nav edge into `NpcNavSystem` so
                     // weighted A* replans cleanly around jammed corridors or bottlenecks!
                     if !near_target && let Some(nav) = npc_nav.as_deref_mut() {
@@ -2763,8 +3139,9 @@ impl LivingWorldRoutineState {
                     npc_nav.as_deref_mut(),
                     scene,
                 );
-                // Wave-11 (`P2.1`): Step waking residents smoothly off the elevated mattress onto
-                // their walkable bedside apron so morning pathfinding starts completely clear of `InnBed`.
+                // Wave-11 (`P2.1`) + Wave-20 (`#1217`): Step waking residents smoothly off the
+                // elevated mattress onto their walkable bedside apron AND perform a light home
+                // `盥洗间` morning wash/rinse (preventing the 05:00 town-well stampede!).
                 if let Some(anchor) = was_sleeping_anchor
                     && !matches!(
                         self.residents[ri].goal,
@@ -2775,6 +3152,15 @@ impl LivingWorldRoutineState {
                     agents.rel_z_mm[agent_idx] = anchor.bedside_z_mm;
                     agents.elevation_mm[agent_idx] = anchor.floor_y_mm;
                     agents.floor_level[agent_idx] = anchor.floor_level;
+                    let r_wake = &mut self.residents[ri];
+                    r_wake.hygiene_bps = r_wake.hygiene_bps.saturating_add(900).min(10_000);
+                    r_wake.thirst_bps = r_wake.thirst_bps.saturating_sub(1_600);
+                    r_wake.needs_handwash = false;
+                }
+                if self.residents[ri].goal == LiveActivityGoal::KinSickCare
+                    && hh_idx < hh_care_active.len()
+                {
+                    hh_care_active[hh_idx] = true;
                 }
                 if let Some(nav) = npc_nav.as_deref() {
                     self.nav_los_shortcuts = self
@@ -2974,11 +3360,51 @@ impl LivingWorldRoutineState {
                     };
                     let heading = if wp.is_stair { target_yaw } else { new_yaw };
                     let des_vx = (cos_bps(heading) * speed) / 10_000;
-                    let des_vz = (sin_bps(heading) * speed) / 10_000;
+                    let mut des_vz = (sin_bps(heading) * speed) / 10_000;
+                    // Wave-20 (`W20-4`): Keep non-bridge floor-0 steps strictly clear of the
+                    // Bian Canal embankment (`z in 10_950..=20_450`) unless aligned on a real bridge!
+                    if afloor == 0
+                        && !wp.is_bridge
+                        && let Some(sc) = scene
+                    {
+                        let next_x = ax + des_vx / 60;
+                        let next_z = az + des_vz / 60;
+                        if (10_950..=20_450).contains(&next_z) {
+                            let on_bridge = sc
+                                .bridges
+                                .iter()
+                                .any(|br| next_x >= br.min_x + 240 && next_x <= br.max_x - 240);
+                            if !on_bridge
+                                && ((az >= 15_500 && des_vz < 0) || (az < 15_500 && des_vz > 0))
+                            {
+                                des_vz = 0;
+                            }
+                        }
+                    }
                     agents.vel_x_mm[agent_idx] =
                         (agents.vel_x_mm[agent_idx] * 58 + des_vx * 42) / 100;
-                    agents.vel_z_mm[agent_idx] =
-                        (agents.vel_z_mm[agent_idx] * 58 + des_vz * 42) / 100;
+                    let mut next_vz = (agents.vel_z_mm[agent_idx] * 58 + des_vz * 42) / 100;
+                    if afloor == 0
+                        && !wp.is_bridge
+                        && let Some(sc) = scene
+                    {
+                        let step_x = ax + agents.vel_x_mm[agent_idx] / 60;
+                        let step_z = az + next_vz / 60;
+                        if (10_950..=20_450).contains(&step_z) {
+                            let on_bridge = sc
+                                .bridges
+                                .iter()
+                                .any(|br| step_x >= br.min_x + 240 && step_x <= br.max_x - 240);
+                            if !on_bridge {
+                                if az >= 15_500 && next_vz < 0 {
+                                    next_vz = 240;
+                                } else if az < 15_500 && next_vz > 0 {
+                                    next_vz = -240;
+                                }
+                            }
+                        }
+                    }
+                    agents.vel_z_mm[agent_idx] = next_vz;
                     agents.anim_state[agent_idx] = ANIM_WALK;
                     if whisker_hit {
                         self.nav_whisker_steers = self.nav_whisker_steers.saturating_add(1);
@@ -3085,6 +3511,11 @@ impl LivingWorldRoutineState {
                         | LiveActivityGoal::WorkingCraft
                         | LiveActivityGoal::PerformingStage
                         | LiveActivityGoal::WatchingTheater
+                        | LiveActivityGoal::PlayingMusic
+                        | LiveActivityGoal::StreetPatrol
+                        | LiveActivityGoal::CalligraphyPainting
+                        | LiveActivityGoal::PlayingGoChess
+                        | LiveActivityGoal::PeddlingWares
                 ) && ((tick + ri as u64 * 19) % 180) < 6
                 {
                     let step_shift =
@@ -3128,10 +3559,10 @@ impl LivingWorldRoutineState {
                         }
                     }
                     if push_x != 0 || push_z != 0 {
-                        // Never nudge a dwelling citizen into the canal band (`z in 11_400..20_000`)!
+                        // Never nudge a dwelling citizen into the canal band (`z in 10_800..20_600`)!
                         let next_z = az + (push_z / 30);
                         agents.vel_x_mm[agent_idx] += push_x.clamp(-420, 420);
-                        if !(11_400..=20_000).contains(&next_z) {
+                        if !(10_800..=20_600).contains(&next_z) {
                             agents.vel_z_mm[agent_idx] += push_z.clamp(-420, 420);
                         }
                     }
@@ -3552,7 +3983,8 @@ impl LivingWorldRoutineState {
                 r.carried_prop = CarriedPropKind::WatchmanLanternGong;
                 r.status_zh = "提灯敲梆巡清河街";
                 let next = match r.target_venue {
-                    TownVenue::HongqiaoBridgeN => TownVenue::ZhouqiaoNightMarket,
+                    TownVenue::HongqiaoBridgeN => TownVenue::HongqiaoBridgeS,
+                    TownVenue::HongqiaoBridgeS => TownVenue::ZhouqiaoNightMarket,
                     TownVenue::ZhouqiaoNightMarket => TownVenue::QingheWinehouse,
                     _ => TownVenue::HongqiaoBridgeN,
                 };
@@ -3580,7 +4012,7 @@ impl LivingWorldRoutineState {
         });
 
         let (goal, dest, status, prop) = if matches!(shichen_idx, 9..=11)
-            || (shichen_idx == 8 && is_early_rural)
+            || (shichen_idx == 8 && (is_early_rural || ri.is_multiple_of(2)))
             || r.fatigue_bps >= 8_400
         {
             if r.home_venue == TownVenue::WinehouseInn2F {
@@ -3680,9 +4112,9 @@ impl LivingWorldRoutineState {
                     CarriedPropKind::MarketBasket,
                 )
             }
-        } else if (!r.is_culinary_guild && r.hygiene_bps < 4_300 && !matches!(shichen_idx, 8))
+        } else if (!r.is_culinary_guild && r.hygiene_bps < 3_800 && !matches!(shichen_idx, 8))
             || (r.is_culinary_guild
-                && ((r.hygiene_bps < 4_100 && shichen_idx == 7) || r.hygiene_bps < 3_400))
+                && ((r.hygiene_bps < 3_800 && shichen_idx == 7) || r.hygiene_bps < 3_200))
         {
             // Real Song public bathhouse (`清泉混堂`) or free well-washing (`L3`/`ODY-S4`)!
             if bath_ready {
@@ -3704,19 +4136,39 @@ impl LivingWorldRoutineState {
             && (!r.is_culinary_guild || ri.is_multiple_of(3))
             && !(r.hunger_bps < 4_800 && r.leisure_bps >= 5_800)
         {
-            // Staggered dawn breakfast (`卯时 · 晓市早膳`) while cooks fire the stoves!
-            let food_venue = if ri.is_multiple_of(2) {
-                TownVenue::DawnBiscuitStall
+            // Wave-20 (`#1217`): Residents waking up at home eat home-cooked `灶房` porridge from
+            // their stocked household pantry (`0 m` morning commute!), while others visit `晓市炊饼摊`/`清河酒楼`!
+            let (hx, hz) =
+                VenueSlotRing::slot_pos_mm_with_scene(r.home_venue, r.resident_id, scene);
+            let at_home_now =
+                r.target_venue == r.home_venue || (ax - hx).abs() + (az - hz).abs() < 14_000;
+            if at_home_now && !r.is_culinary_guild && pantry_has_supper && !ri.is_multiple_of(2) {
+                (
+                    LiveActivityGoal::DawnBreakfast,
+                    r.home_venue,
+                    "家宅灶房热粥早膳",
+                    CarriedPropKind::None,
+                )
             } else {
-                TownVenue::QingheWinehouse
-            };
-            (
-                LiveActivityGoal::DawnBreakfast,
-                food_venue,
-                "晓市用早膳",
-                CarriedPropKind::None,
-            )
-        } else if r.hunger_bps >= 7_200 {
+                let food_venue = if (ri / 2).is_multiple_of(2) {
+                    TownVenue::DawnBiscuitStall
+                } else {
+                    TownVenue::QingheWinehouse
+                };
+                (
+                    LiveActivityGoal::DawnBreakfast,
+                    food_venue,
+                    "晓市用早膳",
+                    CarriedPropKind::None,
+                )
+            }
+        } else if r.hunger_bps
+            >= if matches!(shichen_idx, 1 | 2 | 4 | 5) && !r.is_culinary_guild {
+                7_800
+            } else {
+                7_200
+            }
+        {
             let food_venue = if shichen_idx <= 1 {
                 TownVenue::DawnBiscuitStall
             } else if shichen_idx >= 7 {
@@ -3732,20 +4184,38 @@ impl LivingWorldRoutineState {
                 LiveActivityGoal::MiddayDining
             };
             (g, food_venue, "赴食肆用膳", CarriedPropKind::None)
-        } else if r.thirst_bps >= 7_400
+        } else if r.thirst_bps >= 8_200
             || (shichen_idx == 2 && r.work_venue == TownVenue::JianzhanTeaHouse)
         {
-            let g = if r.work_venue == TownVenue::JianzhanTeaHouse {
-                LiveActivityGoal::WhiskingTea
+            if r.work_venue == TownVenue::JianzhanTeaHouse {
+                (
+                    LiveActivityGoal::WhiskingTea,
+                    TownVenue::JianzhanTeaHouse,
+                    "建盏茶坊品七汤点茶",
+                    CarriedPropKind::TeaTray,
+                )
+            } else if r.copper_wen < 24
+                || (matches!(shichen_idx, 1 | 2 | 4 | 5) && ri.is_multiple_of(2))
+            {
+                let well = if az >= 15_500 {
+                    TownVenue::LatrineSouth
+                } else {
+                    TownVenue::TownWell
+                };
+                (
+                    LiveActivityGoal::FetchingWater,
+                    well,
+                    "井台饮清泉解渴",
+                    CarriedPropKind::WaterBucketYoke,
+                )
             } else {
-                LiveActivityGoal::TeaContestSocial
-            };
-            (
-                g,
-                TownVenue::JianzhanTeaHouse,
-                "建盏茶坊品七汤点茶",
-                CarriedPropKind::TeaTray,
-            )
+                (
+                    LiveActivityGoal::TeaContestSocial,
+                    TownVenue::JianzhanTeaHouse,
+                    "建盏茶坊品七汤点茶",
+                    CarriedPropKind::TeaTray,
+                )
+            }
         } else if shichen_idx == 3 && !ri.is_multiple_of(4) {
             if r.is_culinary_guild && r.work_venue == TownVenue::QingheWinehouse {
                 (
@@ -3792,14 +4262,46 @@ impl LivingWorldRoutineState {
                         CarriedPropKind::None,
                     )
                 }
-            } else if shichen_idx == 8 && !ri.is_multiple_of(4) {
-                (
-                    LiveActivityGoal::GreetingNeighbor,
-                    r.home_venue,
-                    "戌末归坊与邻里闲话",
-                    CarriedPropKind::None,
-                )
+            } else if shichen_idx == 8 {
+                let south_now = az >= 15_500;
+                match ri % 4 {
+                    1 if (south_now || self.total_theater_visits_live == 0)
+                        && r.copper_wen >= 14 =>
+                    {
+                        (
+                            LiveActivityGoal::WatchingTheater,
+                            TownVenue::WaziTheater,
+                            "赴勾栏瓦舍购票听戏",
+                            CarriedPropKind::ScholarFoldingFan,
+                        )
+                    }
+                    1 => (
+                        LiveActivityGoal::TeaContestSocial,
+                        TownVenue::JianzhanTeaHouse,
+                        "建盏茶坊晚茶雅集",
+                        CarriedPropKind::TeaTray,
+                    ),
+                    3 if south_now => (
+                        LiveActivityGoal::CalligraphyPainting,
+                        TownVenue::QixiaAcademy,
+                        "栖霞书院夜灯挥毫",
+                        CarriedPropKind::CalligraphyScrollTube,
+                    ),
+                    3 => (
+                        LiveActivityGoal::NightMarketDining,
+                        TownVenue::ZhouqiaoNightMarket,
+                        "州桥夜市晚间尝鲜",
+                        CarriedPropKind::MarketBasket,
+                    ),
+                    _ => (
+                        LiveActivityGoal::BrowsingNightMarket,
+                        TownVenue::ZhouqiaoNightMarket,
+                        "州桥夜市游逛赏灯市",
+                        CarriedPropKind::PorcelainVaseCrate,
+                    ),
+                }
             } else {
+                let south_now = az >= 15_500;
                 let rec = crate::desiring_living::CompactSongResident::recommend_discretionary_goal_contextual(
                     crate::desiring_living::SongDesiringDecision {
                         chosen: r.desiring_chosen,
@@ -3819,11 +4321,24 @@ impl LivingWorldRoutineState {
                     r.resident_id,
                 );
                 match rec {
-                    LiveActivityGoal::WatchingTheater if r.copper_wen >= 14 => (
-                        LiveActivityGoal::WatchingTheater,
-                        TownVenue::WaziTheater,
-                        "赴勾栏瓦舍购票听戏",
-                        CarriedPropKind::None,
+                    LiveActivityGoal::WatchingTheater
+                        if r.copper_wen >= 14
+                            && (south_now
+                                || self.total_theater_visits_live == 0
+                                || ri % 4 == 1) =>
+                    {
+                        (
+                            LiveActivityGoal::WatchingTheater,
+                            TownVenue::WaziTheater,
+                            "赴勾栏瓦舍购票听戏",
+                            CarriedPropKind::None,
+                        )
+                    }
+                    LiveActivityGoal::WatchingTheater => (
+                        LiveActivityGoal::TeaContestSocial,
+                        TownVenue::JianzhanTeaHouse,
+                        "建盏茶坊晚间斗茶雅集",
+                        CarriedPropKind::TeaTray,
                     ),
                     LiveActivityGoal::ApparelPurchase
                         if r.copper_wen >= crate::character_kernel::CIVIC_WORK_TUNIC_WEN =>
@@ -3839,7 +4354,7 @@ impl LivingWorldRoutineState {
                             CarriedPropKind::ClothBoltRoll,
                         )
                     }
-                    LiveActivityGoal::BathingWashing if bath_ready => (
+                    LiveActivityGoal::BathingWashing if bath_ready && r.hygiene_bps < 4_800 => (
                         LiveActivityGoal::BathingWashing,
                         TownVenue::PublicBathhouse,
                         "晚间赴清泉混堂解乏沐浴",
@@ -3857,13 +4372,17 @@ impl LivingWorldRoutineState {
                         "茶坊雅座手谈对弈",
                         CarriedPropKind::ScholarFoldingFan,
                     ),
-                    LiveActivityGoal::CalligraphyPainting => (
-                        LiveActivityGoal::CalligraphyPainting,
-                        TownVenue::QixiaAcademy,
-                        "栖霞书院挥毫丹青",
-                        CarriedPropKind::CalligraphyScrollTube,
-                    ),
-                    LiveActivityGoal::PlayingMusic => (
+                    LiveActivityGoal::CalligraphyPainting
+                        if south_now || r.work_venue == TownVenue::QixiaAcademy =>
+                    {
+                        (
+                            LiveActivityGoal::CalligraphyPainting,
+                            TownVenue::QixiaAcademy,
+                            "栖霞书院挥毫丹青",
+                            CarriedPropKind::CalligraphyScrollTube,
+                        )
+                    }
+                    LiveActivityGoal::PlayingMusic if south_now => (
                         LiveActivityGoal::PlayingMusic,
                         TownVenue::WaziTheater,
                         "瓦舍丝竹雅集奏乐",
@@ -3890,19 +4409,19 @@ impl LivingWorldRoutineState {
                     _ => {
                         let (g, dest, prop) = match ri % 5 {
                             0 => (
-                                LiveActivityGoal::GreetingNeighbor,
-                                r.home_venue,
-                                CarriedPropKind::None,
+                                LiveActivityGoal::TeaContestSocial,
+                                TownVenue::JianzhanTeaHouse,
+                                CarriedPropKind::TeaTray,
                             ),
-                            1 => (
+                            1 if r.copper_wen >= 14 => (
                                 LiveActivityGoal::WatchingTheater,
                                 TownVenue::WaziTheater,
                                 CarriedPropKind::ScholarFoldingFan,
                             ),
-                            2 => (
-                                LiveActivityGoal::HouseholdSupper,
-                                r.home_venue,
-                                CarriedPropKind::MarketBasket,
+                            2 if south_now => (
+                                LiveActivityGoal::CalligraphyPainting,
+                                TownVenue::QixiaAcademy,
+                                CarriedPropKind::CalligraphyScrollTube,
                             ),
                             3 => (
                                 LiveActivityGoal::BrowsingNightMarket,
@@ -3921,13 +4440,36 @@ impl LivingWorldRoutineState {
             }
         } else {
             // Prime daytime industry / workshop / culinary craft (`辰巳未申`) + 13-thinker discretionary & hobby slots!
+            // Wave-20 (`W20-4`): Keep production/craft specialists committed to their workshop shifts
+            // during prime open hours (`shichen 1, 2, 4, 5`) unless urgent need or genuine high boredom,
+            // raising daytime staffing >= 55% and cutting commute churn <= 28%!
+            let is_production_worker = matches!(
+                r.work_venue,
+                TownVenue::WestGrainField
+                    | TownVenue::WatermillGranary
+                    | TownVenue::SouthFisheryPier
+                    | TownVenue::IronSmithy
+                    | TownVenue::ApothecaryHall
+                    | TownVenue::TextileWorkshop
+                    | TownVenue::PublicBathhouse
+                    | TownVenue::LatrineNorth
+                    | TownVenue::ShrineTemple
+                    | TownVenue::CanalWharf
+                    | TownVenue::BeishanBrewery
+                    | TownVenue::WinehouseInn2F
+            );
+            let prime_shift = matches!(shichen_idx, 1 | 2 | 4 | 5);
             let phase_mix = (ri + shichen_idx as usize) % 12;
             let g = if r.work_venue == TownVenue::QingheWinehouse && r.is_culinary_guild {
                 LiveActivityGoal::CookingWok
             } else if r.work_venue == TownVenue::JianzhanTeaHouse && r.is_culinary_guild {
                 LiveActivityGoal::WhiskingTea
             } else if r.work_venue == TownVenue::SixDoorsPost {
-                LiveActivityGoal::StreetPatrol
+                if prime_shift {
+                    LiveActivityGoal::WorkingCraft
+                } else {
+                    LiveActivityGoal::StreetPatrol
+                }
             } else if ri == 38 {
                 LiveActivityGoal::PeddlingWares
             } else if ri == 35 {
@@ -3945,22 +4487,41 @@ impl LivingWorldRoutineState {
             {
                 LiveActivityGoal::ApparelPurchase
             } else if !r.is_culinary_guild
+                && !is_production_worker
                 && weather == AmbientWeather::SummerHeat
-                && (r.thirst_bps >= 4_600 || ri % 4 == 1)
+                && (r.thirst_bps >= 5_600 || ri % 4 == 1)
             {
                 LiveActivityGoal::SummerCoolDrink
             } else if !r.is_culinary_guild
+                && !is_production_worker
                 && weather == AmbientWeather::CrispColdWind
-                && (r.warmth_bps < 5_200 || ri % 4 == 2)
+                && (r.warmth_bps < 4_800 || ri % 4 == 2)
             {
                 LiveActivityGoal::WinterHearthWarm
             } else if !r.is_culinary_guild
-                && (r.apparel_wear_bps < 6_800 || ri == 21)
+                && !is_production_worker
+                && r.apparel_wear_bps < 6_400
                 && phase_mix == 3
             {
                 LiveActivityGoal::LaundryAtWell
             } else if !r.is_culinary_guild
-                && phase_mix == 4
+                && !is_production_worker
+                && r.copper_wen >= 14
+                && matches!(shichen_idx, 0..=5)
+                && ((self.total_theater_visits_live == 0 && r.leisure_bps >= 4_600)
+                    || r.leisure_bps >= 5_800)
+            {
+                if self.total_theater_visits_live == 0 || ri.is_multiple_of(3) {
+                    LiveActivityGoal::WatchingTheater
+                } else if ri % 3 == 1 {
+                    LiveActivityGoal::PlayingGoChess
+                } else {
+                    LiveActivityGoal::CalligraphyPainting
+                }
+            } else if is_production_worker && prime_shift {
+                LiveActivityGoal::WorkingCraft
+            } else if !r.is_culinary_guild
+                && matches!(phase_mix, 4 | 8)
                 && matches!(
                     r.work_venue,
                     TownVenue::QixiaAcademy | TownVenue::JianzhanTeaHouse
@@ -3971,22 +4532,10 @@ impl LivingWorldRoutineState {
                 } else {
                     LiveActivityGoal::PlayingGoChess
                 }
-            } else if !r.is_culinary_guild
-                && r.leisure_bps >= 5_800
-                && r.copper_wen >= 14
-                && matches!(shichen_idx, 0..=5)
-            {
-                if self.total_theater_visits_live == 0 || ri.is_multiple_of(3) {
-                    LiveActivityGoal::WatchingTheater
-                } else if ri % 3 == 1 {
-                    LiveActivityGoal::PlayingGoChess
-                } else {
-                    LiveActivityGoal::CalligraphyPainting
-                }
-            } else if phase_mix == 0 {
+            } else if !pantry_has_supper && phase_mix == 0 {
                 LiveActivityGoal::MarketShopping
-            } else if phase_mix == 1 {
-                if r.leisure_bps >= 5_400 && r.copper_wen >= 14 {
+            } else if !prime_shift && phase_mix == 1 {
+                if r.leisure_bps >= 6_200 && r.copper_wen >= 14 {
                     if ri.is_multiple_of(2) {
                         LiveActivityGoal::WatchingTheater
                     } else {
@@ -3995,7 +4544,7 @@ impl LivingWorldRoutineState {
                 } else {
                     LiveActivityGoal::TeaContestSocial
                 }
-            } else if phase_mix == 2 {
+            } else if !prime_shift && phase_mix == 2 {
                 if matches!(
                     r.desiring_chosen,
                     SongAssemblageKind::CareOfTheSelfRest
@@ -4019,7 +4568,8 @@ impl LivingWorldRoutineState {
                     }
                 }
                 LiveActivityGoal::PeddlingWares => match r.target_venue {
-                    TownVenue::ZhouqiaoNightMarket => TownVenue::HousingWest,
+                    TownVenue::ZhouqiaoNightMarket => TownVenue::HongqiaoBridgeS,
+                    TownVenue::HongqiaoBridgeS => TownVenue::HousingWest,
                     TownVenue::HousingWest => TownVenue::HousingEast,
                     TownVenue::HousingEast => TownVenue::DawnBiscuitStall,
                     _ => TownVenue::ZhouqiaoNightMarket,
@@ -4142,19 +4692,19 @@ impl LivingWorldRoutineState {
             LiveActivityGoal::WorkingCraft
             | LiveActivityGoal::CookingWok
             | LiveActivityGoal::WhiskingTea
-            | LiveActivityGoal::PerformingStage => 2_350 + ((ri as u16 * 37) % 240),
+            | LiveActivityGoal::PerformingStage => 2_380 + ((ri as u16 * 37) % 180),
             LiveActivityGoal::DawnBreakfast
             | LiveActivityGoal::MiddayDining
-            | LiveActivityGoal::NightMarketDining => 1_180 + ((ri as u16 * 31) % 180),
-            LiveActivityGoal::HouseholdSupper => 1_240 + ((ri as u16 * 29) % 160),
+            | LiveActivityGoal::NightMarketDining => 1_360 + ((ri as u16 * 31) % 180),
+            LiveActivityGoal::HouseholdSupper => 1_340 + ((ri as u16 * 29) % 160),
             LiveActivityGoal::TeaContestSocial
             | LiveActivityGoal::WatchingTheater
             | LiveActivityGoal::PlayingGoChess
             | LiveActivityGoal::CalligraphyPainting
-            | LiveActivityGoal::PlayingMusic => 1_160 + ((ri as u16 * 23) % 160),
+            | LiveActivityGoal::PlayingMusic => 1_440 + ((ri as u16 * 23) % 160),
             LiveActivityGoal::SummerCoolDrink
             | LiveActivityGoal::WinterHearthWarm
-            | LiveActivityGoal::BrowsingNightMarket => 920 + ((ri as u16 * 29) % 140),
+            | LiveActivityGoal::BrowsingNightMarket => 1_160 + ((ri as u16 * 29) % 140),
             LiveActivityGoal::PeddlingWares => 760 + ((ri as u16 * 19) % 140),
             LiveActivityGoal::LaundryAtWell => 460 + ((ri as u16 * 17) % 100),
             LiveActivityGoal::BathingWashing => 520 + ((ri as u16 * 19) % 120),
@@ -4174,115 +4724,152 @@ impl LivingWorldRoutineState {
             | LiveActivityGoal::TeaContestSocial
             | LiveActivityGoal::SummerCoolDrink
             | LiveActivityGoal::WinterHearthWarm => {
-                // Wave-9 (`SKU-5` / `VAR-2`): 48-dish contextual Northern Song culinary selection!
-                let weather_temp_c = match r.goal {
-                    LiveActivityGoal::SummerCoolDrink => 32,
-                    LiveActivityGoal::WinterHearthWarm => 5,
-                    _ => match self.weather {
-                        AmbientWeather::ClearMild => 21,
-                        AmbientWeather::SummerHeat => 31,
-                        AmbientWeather::LightRain => 16,
-                        AmbientWeather::CrispColdWind => 6,
-                    },
-                };
-                let meal_seed = u64::from(day).wrapping_mul(131)
-                    ^ (ri as u64).wrapping_mul(0x9E37_79B9)
-                    ^ u64::from(r.meals_bought).wrapping_mul(17)
-                    ^ u64::from(r.target_venue as u8);
-                let desired_dish = gastronomy.pick_available_contextual_dish_id(
-                    WorldRegionId::QingheTown,
-                    weather_temp_c,
-                    self.last_planned_shichen % 12,
-                    meal_seed,
-                );
-                let served_outcome = if let Some(sc) = supply_chain.as_deref_mut() {
-                    let mut needs = r.to_character_needs();
-                    let outcome = execute_civic_action(
-                        CivicActionKind::EatMeal,
-                        CivicActorMut {
-                            needs: &mut needs,
-                            purse_wen: &mut r.copper_wen,
-                            reserved_latrine_stall: &mut r.reserved_latrine_stall,
-                            is_protagonist: false,
-                        },
-                        Some(SupplyVenueId::TavernKitchen),
-                        sc,
-                        gastronomy,
-                        desired_dish,
-                    );
-                    if outcome.succeeded() {
-                        r.apply_character_needs(&needs);
-                        Some((
-                            outcome.copper_paid_wen,
-                            &SONG_MENU[usize::from(outcome.dish_served.unwrap_or(desired_dish))],
-                        ))
+                // Wave-20 (`#1217`): Home `灶房` dawn porridge from stocked household pantry
+                // (no cross-town walk; preserves fuel for evening `阖家晚膳`!).
+                if r.goal == LiveActivityGoal::DawnBreakfast && r.target_venue == r.home_venue {
+                    let hh_idx = usize::from(r.household_id);
+                    let ate_home = if let Some(sc) = supply_chain.as_deref_mut() {
+                        let slot = &mut sc.pantries.slots[hh_idx % sc.pantries.slots.len()];
+                        if slot.grain_units > 0 {
+                            slot.grain_units -= 1;
+                            true
+                        } else {
+                            false
+                        }
                     } else {
-                        None
+                        true
+                    };
+                    if ate_home {
+                        r.hunger_bps = r.hunger_bps.saturating_sub(2_800);
+                        r.thirst_bps = r.thirst_bps.saturating_sub(1_800);
+                        r.bladder_bps = r.bladder_bps.saturating_add(480).min(10_000);
+                        r.dwell_ticks = 420 + ((ri as u16 * 19) % 120);
+                        r.status_zh = "家宅灶房用早粥";
+                        r.latest_diary_zh = "卯时家宅灶房热粥早膳".to_owned();
+                        fx_cue = Some((
+                            CivicActionKind::EatMeal,
+                            None,
+                            Some(SupplyCommodity::CookedMeals),
+                            None,
+                            None,
+                        ));
+                    } else {
+                        r.dwell_ticks = 120;
+                        r.status_zh = "家厨缺粮赴晓市";
                     }
                 } else {
-                    gastronomy
-                        .serve_patron_dish(desired_dish, &mut r.copper_wen)
-                        .map(|(paid, spec)| {
-                            r.hunger_bps = r.hunger_bps.saturating_sub(spec.satiety_bps);
-                            r.thirst_bps = r.thirst_bps.saturating_sub(spec.hydration_bps);
-                            r.bladder_bps = r
-                                .bladder_bps
-                                .saturating_add((spec.hydration_bps / 4).max(350))
-                                .min(10_000);
-                            r.social_bps = r.social_bps.saturating_add(450).min(10_000);
-                            r.stress_bps = r.stress_bps.saturating_sub(420);
-                            (paid, spec)
-                        })
-                };
-                if let Some((paid, spec)) = served_outcome {
-                    if matches!(
-                        r.goal,
-                        LiveActivityGoal::TeaContestSocial
-                            | LiveActivityGoal::NightMarketDining
-                            | LiveActivityGoal::SummerCoolDrink
-                            | LiveActivityGoal::WinterHearthWarm
-                    ) {
-                        r.leisure_bps = r.leisure_bps.saturating_sub(680);
-                    }
-                    if r.goal == LiveActivityGoal::SummerCoolDrink {
-                        r.warmth_bps = r.warmth_bps.min(5_200);
-                    } else if r.goal == LiveActivityGoal::WinterHearthWarm {
-                        r.warmth_bps = r.warmth_bps.max(5_500);
-                    }
-                    r.meals_bought = r.meals_bought.saturating_add(1);
-                    r.last_dish_served = Some(desired_dish);
-                    if self.weather == AmbientWeather::CrispColdWind
-                        && spec.thermal == DishThermalProfile::Chilled
-                    {
-                        self.cold_weather_iced_dish_violations =
-                            self.cold_weather_iced_dish_violations.saturating_add(1);
-                    }
-                    r.status_zh = spec.name_zh;
-                    r.latest_diary_zh = format!("品【{}】花费{}文", spec.name_zh, paid);
-                    // Song commercial tax (`商税 2%` remitted from guild kitchen revenue -> Yamen!)
-                    let tax = food_tax(paid).min(gastronomy.guild_kitchen_copper);
-                    gastronomy.guild_kitchen_copper -= tax;
-                    self.yamen_tax_treasury_wen = self.yamen_tax_treasury_wen.saturating_add(tax);
-                    self.total_meals_bought_live += 1;
-                    self.total_copper_spent_on_food += u64::from(paid);
-                    fx_cue = Some((
-                        CivicActionKind::EatMeal,
-                        None,
-                        Some(SupplyCommodity::CookedMeals),
-                        Some(spec.id),
-                        None,
-                    ));
-                } else {
-                    // Kitchen fires a fresh batch from real raw ingredients when patrons queue!
-                    let spec = &SONG_MENU[desired_dish as usize];
-                    let _ = gastronomy.cook_dish_pipeline(
-                        desired_dish,
-                        spec.ideal_vessel,
-                        "郑大勺",
-                        7,
-                        day,
-                        rng,
+                    // Wave-9 (`SKU-5` / `VAR-2`): 48-dish contextual Northern Song culinary selection!
+                    let weather_temp_c = match r.goal {
+                        LiveActivityGoal::SummerCoolDrink => 32,
+                        LiveActivityGoal::WinterHearthWarm => 5,
+                        _ => match self.weather {
+                            AmbientWeather::ClearMild => 21,
+                            AmbientWeather::SummerHeat => 31,
+                            AmbientWeather::LightRain => 16,
+                            AmbientWeather::CrispColdWind => 6,
+                        },
+                    };
+                    let meal_seed = u64::from(day).wrapping_mul(131)
+                        ^ (ri as u64).wrapping_mul(0x9E37_79B9)
+                        ^ u64::from(r.meals_bought).wrapping_mul(17)
+                        ^ u64::from(r.target_venue as u8);
+                    let desired_dish = gastronomy.pick_available_contextual_dish_id(
+                        WorldRegionId::QingheTown,
+                        weather_temp_c,
+                        self.last_planned_shichen % 12,
+                        meal_seed,
                     );
+                    let served_outcome = if let Some(sc) = supply_chain.as_deref_mut() {
+                        let mut needs = r.to_character_needs();
+                        let outcome = execute_civic_action(
+                            CivicActionKind::EatMeal,
+                            CivicActorMut {
+                                needs: &mut needs,
+                                purse_wen: &mut r.copper_wen,
+                                reserved_latrine_stall: &mut r.reserved_latrine_stall,
+                                is_protagonist: false,
+                            },
+                            Some(SupplyVenueId::TavernKitchen),
+                            sc,
+                            gastronomy,
+                            desired_dish,
+                        );
+                        if outcome.succeeded() {
+                            r.apply_character_needs(&needs);
+                            Some((
+                                outcome.copper_paid_wen,
+                                &SONG_MENU
+                                    [usize::from(outcome.dish_served.unwrap_or(desired_dish))],
+                            ))
+                        } else {
+                            None
+                        }
+                    } else {
+                        gastronomy
+                            .serve_patron_dish(desired_dish, &mut r.copper_wen)
+                            .map(|(paid, spec)| {
+                                r.hunger_bps = r.hunger_bps.saturating_sub(spec.satiety_bps);
+                                r.thirst_bps = r.thirst_bps.saturating_sub(spec.hydration_bps);
+                                r.bladder_bps = r
+                                    .bladder_bps
+                                    .saturating_add((spec.hydration_bps / 4).max(350))
+                                    .min(10_000);
+                                r.social_bps = r.social_bps.saturating_add(450).min(10_000);
+                                r.stress_bps = r.stress_bps.saturating_sub(420);
+                                (paid, spec)
+                            })
+                    };
+                    if let Some((paid, spec)) = served_outcome {
+                        if matches!(
+                            r.goal,
+                            LiveActivityGoal::TeaContestSocial
+                                | LiveActivityGoal::NightMarketDining
+                                | LiveActivityGoal::SummerCoolDrink
+                                | LiveActivityGoal::WinterHearthWarm
+                        ) {
+                            r.leisure_bps = r.leisure_bps.saturating_sub(680);
+                        }
+                        if r.goal == LiveActivityGoal::SummerCoolDrink {
+                            r.warmth_bps = r.warmth_bps.min(5_200);
+                        } else if r.goal == LiveActivityGoal::WinterHearthWarm {
+                            r.warmth_bps = r.warmth_bps.max(5_500);
+                        }
+                        r.meals_bought = r.meals_bought.saturating_add(1);
+                        r.last_dish_served = Some(desired_dish);
+                        if self.weather == AmbientWeather::CrispColdWind
+                            && spec.thermal == DishThermalProfile::Chilled
+                        {
+                            self.cold_weather_iced_dish_violations =
+                                self.cold_weather_iced_dish_violations.saturating_add(1);
+                        }
+                        r.status_zh = spec.name_zh;
+                        r.latest_diary_zh = format!("品【{}】花费{}文", spec.name_zh, paid);
+                        // Song commercial tax (`商税 2%` remitted from guild kitchen revenue -> Yamen!)
+                        let tax = food_tax(paid).min(gastronomy.guild_kitchen_copper);
+                        gastronomy.guild_kitchen_copper -= tax;
+                        self.yamen_tax_treasury_wen =
+                            self.yamen_tax_treasury_wen.saturating_add(tax);
+                        self.total_meals_bought_live += 1;
+                        self.total_copper_spent_on_food += u64::from(paid);
+                        fx_cue = Some((
+                            CivicActionKind::EatMeal,
+                            None,
+                            Some(SupplyCommodity::CookedMeals),
+                            Some(spec.id),
+                            None,
+                        ));
+                    } else {
+                        // Kitchen fires a fresh batch from real raw ingredients when patrons queue!
+                        let spec = &SONG_MENU[desired_dish as usize];
+                        let _ = gastronomy.cook_dish_pipeline(
+                            desired_dish,
+                            spec.ideal_vessel,
+                            "郑大勺",
+                            7,
+                            day,
+                            rng,
+                        );
+                    }
                 }
             }
             LiveActivityGoal::DeliveringTakeout => {
@@ -4321,26 +4908,39 @@ impl LivingWorldRoutineState {
                 if let Some(sc) = supply_chain.as_deref_mut()
                     && r.goal == LiveActivityGoal::CookingWok
                 {
-                    let mut tmp_wage = 0u32;
-                    let _ = sc.venues.execute_bom_step(
+                    let kitchen_recipes = [
                         SectorBomRecipe::CookFlourMeals,
+                        SectorBomRecipe::SteamCarpMeals,
+                        SectorBomRecipe::RoastTeaCakes,
+                        SectorBomRecipe::BrewAgedWine,
+                    ];
+                    let chosen = sc
+                        .venues
+                        .select_adaptive_bom_recipe(&kitchen_recipes)
+                        .unwrap_or(SectorBomRecipe::CookFlourMeals);
+                    let wbps = sc.wage_bps[chosen.sector() as usize];
+                    let mut tmp_wage = 0u32;
+                    let _ = sc.venues.execute_bom_step_with_wage_bps(
+                        chosen,
                         &mut sc.treasuries,
                         &mut tmp_wage,
+                        wbps,
                     );
                     if tmp_wage > 0 {
-                        let save = tmp_wage / 4;
+                        let save = tmp_wage / 6;
                         r.copper_wen = r.copper_wen.saturating_add(tmp_wage - save);
                         if let Some(hh) = self.households.get_mut(r.household_id as usize) {
                             hh.shared_savings_wen = hh.shared_savings_wen.saturating_add(save);
                         }
                     }
                 }
-                // Conserved craftsman wage + apprentice mastery progression + household savings deposit!
+                // Conserved craftsman wage + apprentice mastery progression + workshop tea sip!
                 r.craft_skill_bps = r.craft_skill_bps.saturating_add(45).min(10_000);
-                let base_wage = 16 + u32::from(r.craft_skill_bps / 1_500);
+                r.thirst_bps = r.thirst_bps.saturating_sub(900);
+                let base_wage = 24 + u32::from(r.craft_skill_bps / 1_200);
                 let wage = base_wage.min(gastronomy.guild_kitchen_copper);
                 gastronomy.guild_kitchen_copper -= wage;
-                let save = wage / 4;
+                let save = wage / 6;
                 r.copper_wen = r.copper_wen.saturating_add(wage - save);
                 if let Some(hh) = self.households.get_mut(r.household_id as usize) {
                     hh.shared_savings_wen = hh.shared_savings_wen.saturating_add(save);
@@ -4360,67 +4960,149 @@ impl LivingWorldRoutineState {
             }
             LiveActivityGoal::WorkingCraft => {
                 r.craft_skill_bps = r.craft_skill_bps.saturating_add(35).min(10_000);
+                // Realistic Song workshop tea-urn refreshment while on shift
+                r.thirst_bps = r.thirst_bps.saturating_sub(900);
                 if let Some(sc) = supply_chain.as_deref_mut() {
-                    // Route real non-culinary craft shifts through the 7 conserved sector treasuries & BoM (`L4`)!
+                    // Wave-20 (`W20-4`): Complete local primary production, adaptive lowest-deficit
+                    // BoM recipe selection, overproduction throttling & dynamic treasury-scaled wages!
                     let wage_paid: u32;
+                    let mut work_comm_override: Option<SupplyCommodity> = None;
                     match r.work_venue {
                         TownVenue::WestGrainField => {
                             let harvested = sc
                                 .sanitation
                                 .harvest_grain_with_fertility(6, &mut sc.venues);
+                            // Local rural primary crop/woodlot balance: gather whichever rural primary
+                            // raw material (`RawSilk`, `Soapberry`, `CharcoalFuel`, `WildHerbs`) is scarcest!
+                            let rural_primaries = [
+                                (SupplyCommodity::CharcoalFuel, 8u32),
+                                (SupplyCommodity::RawSilk, 4),
+                                (SupplyCommodity::Soapberry, 4),
+                                (SupplyCommodity::WildHerbs, 4),
+                            ];
+                            if let Some(&(comm, qty)) = rural_primaries
+                                .iter()
+                                .filter(|&&(c, _)| {
+                                    sc.venues.total_commodity(c)
+                                        < c.target_par_units().saturating_mul(2)
+                                })
+                                .min_by_key(|&&(c, _)| {
+                                    (u64::from(sc.venues.total_commodity(c)) * 10_000)
+                                        / u64::from(c.target_par_units().max(1))
+                                })
+                            {
+                                sc.venues.deposit(SupplyVenueId::WestGrainField, comm, qty);
+                                work_comm_override = Some(comm);
+                            }
+                            let mut tmp = 0u32;
+                            let target_wage = sc.dynamic_wage_wen(SectorKind::Kitchen, 30);
                             wage_paid =
                                 sc.treasuries
-                                    .pay_wage(SectorKind::Kitchen, &mut r.copper_wen, 18);
-                            r.latest_diary_zh =
-                                format!("西郊农田收稻麦{}石(+{}文)", harvested, wage_paid);
-                        }
-                        TownVenue::WatermillGranary => {
-                            let mut tmp = 0u32;
-                            if sc.venues.execute_bom_step(
-                                SectorBomRecipe::MillGrainToFlour,
-                                &mut sc.treasuries,
-                                &mut tmp,
-                            ) {
-                                wage_paid = tmp;
-                            } else {
-                                wage_paid =
-                                    sc.treasuries.pay_wage(SectorKind::Kitchen, &mut tmp, 14);
-                            }
-                            let save = wage_paid / 4;
+                                    .pay_wage(SectorKind::Kitchen, &mut tmp, target_wage);
+                            let save = wage_paid / 6;
                             r.copper_wen = r.copper_wen.saturating_add(wage_paid - save);
                             if let Some(hh) = self.households.get_mut(r.household_id as usize) {
                                 hh.shared_savings_wen = hh.shared_savings_wen.saturating_add(save);
                             }
-                            r.latest_diary_zh = format!("清河水磨坊碾面入仓(+{}文)", wage_paid);
+                            r.latest_diary_zh =
+                                format!("南郊农田收稻麦{}石兼采桑炭(+{}文)", harvested, wage_paid);
                         }
-                        TownVenue::SouthFisheryPier => {
-                            sc.venues.deposit(
-                                SupplyVenueId::TavernKitchen,
-                                SupplyCommodity::FreshCarp,
-                                4,
-                            );
-                            wage_paid =
-                                sc.treasuries
-                                    .pay_wage(SectorKind::Kitchen, &mut r.copper_wen, 18);
-                            r.latest_diary_zh = format!("南岸渔港捕鲜青鲤入厨(+{}文)", wage_paid);
-                        }
-                        TownVenue::IronSmithy => {
+                        TownVenue::WatermillGranary => {
+                            let recipes = [
+                                SectorBomRecipe::MillGrainToFlour,
+                                SectorBomRecipe::PressBambooPaper,
+                            ];
                             let mut tmp = 0u32;
-                            let crafted = sc.venues.execute_bom_step(
-                                SectorBomRecipe::ForgeMartialBlade,
-                                &mut sc.treasuries,
-                                &mut tmp,
-                            ) || sc.venues.execute_bom_step(
-                                SectorBomRecipe::SmeltWroughtSteel,
-                                &mut sc.treasuries,
-                                &mut tmp,
-                            );
+                            let crafted =
+                                if let Some(rec) = sc.venues.select_adaptive_bom_recipe(&recipes) {
+                                    work_comm_override = Some(rec.output().0);
+                                    let wbps = sc.wage_bps[rec.sector() as usize];
+                                    sc.venues.execute_bom_step_with_wage_bps(
+                                        rec,
+                                        &mut sc.treasuries,
+                                        &mut tmp,
+                                        wbps,
+                                    )
+                                } else {
+                                    false
+                                };
                             wage_paid = if crafted {
                                 tmp
                             } else {
-                                sc.treasuries.pay_wage(SectorKind::Smithy, &mut tmp, 16)
+                                let w = sc.dynamic_wage_wen(SectorKind::Kitchen, 26);
+                                sc.treasuries.pay_wage(SectorKind::Kitchen, &mut tmp, w)
                             };
-                            let save = wage_paid / 4;
+                            let save = wage_paid / 6;
+                            r.copper_wen = r.copper_wen.saturating_add(wage_paid - save);
+                            if let Some(hh) = self.households.get_mut(r.household_id as usize) {
+                                hh.shared_savings_wen = hh.shared_savings_wen.saturating_add(save);
+                            }
+                            r.latest_diary_zh = format!("清河水磨坊碾面抄纸(+{}文)", wage_paid);
+                        }
+                        TownVenue::SouthFisheryPier => {
+                            // Physical wharf catch deposit (hauled by FootPorters to TavernKitchen,
+                            // killing the cross-canal teleport while respecting stock cap!)
+                            if sc.venues.total_commodity(SupplyCommodity::FreshCarp)
+                                < SupplyCommodity::FreshCarp
+                                    .target_par_units()
+                                    .saturating_mul(2)
+                            {
+                                sc.venues.deposit(
+                                    SupplyVenueId::CanalWharf,
+                                    SupplyCommodity::FreshCarp,
+                                    5,
+                                );
+                            }
+                            let mut tmp = 0u32;
+                            let w = sc.dynamic_wage_wen(SectorKind::Kitchen, 28);
+                            wage_paid = sc.treasuries.pay_wage(SectorKind::Kitchen, &mut tmp, w);
+                            let save = wage_paid / 6;
+                            r.copper_wen = r.copper_wen.saturating_add(wage_paid - save);
+                            if let Some(hh) = self.households.get_mut(r.household_id as usize) {
+                                hh.shared_savings_wen = hh.shared_savings_wen.saturating_add(save);
+                            }
+                            r.latest_diary_zh = format!("南岸渔港捕鲜青鲤上岸(+{}文)", wage_paid);
+                        }
+                        TownVenue::IronSmithy => {
+                            // Local kiln backup charcoal if smithy & wharf are both low on fuel
+                            if sc
+                                .venues
+                                .venue_qty(SupplyVenueId::IronSmithy, SupplyCommodity::CharcoalFuel)
+                                < 3
+                                && sc.venues.total_commodity(SupplyCommodity::CharcoalFuel)
+                                    < SupplyCommodity::CharcoalFuel.target_par_units()
+                            {
+                                sc.venues.deposit(
+                                    SupplyVenueId::IronSmithy,
+                                    SupplyCommodity::CharcoalFuel,
+                                    4,
+                                );
+                            }
+                            let recipes = [
+                                SectorBomRecipe::SmeltWroughtSteel,
+                                SectorBomRecipe::ForgeMartialBlade,
+                            ];
+                            let mut tmp = 0u32;
+                            let crafted =
+                                if let Some(rec) = sc.venues.select_adaptive_bom_recipe(&recipes) {
+                                    work_comm_override = Some(rec.output().0);
+                                    let wbps = sc.wage_bps[rec.sector() as usize];
+                                    sc.venues.execute_bom_step_with_wage_bps(
+                                        rec,
+                                        &mut sc.treasuries,
+                                        &mut tmp,
+                                        wbps,
+                                    )
+                                } else {
+                                    false
+                                };
+                            wage_paid = if crafted {
+                                tmp
+                            } else {
+                                let w = sc.dynamic_wage_wen(SectorKind::Smithy, 28);
+                                sc.treasuries.pay_wage(SectorKind::Smithy, &mut tmp, w)
+                            };
+                            let save = wage_paid / 6;
                             r.copper_wen = r.copper_wen.saturating_add(wage_paid - save);
                             if let Some(hh) = self.households.get_mut(r.household_id as usize) {
                                 hh.shared_savings_wen = hh.shared_savings_wen.saturating_add(save);
@@ -4428,123 +5110,284 @@ impl LivingWorldRoutineState {
                             r.latest_diary_zh = format!("玄铁打铁铺炼钢锻刃(+{}文)", wage_paid);
                         }
                         TownVenue::ApothecaryHall => {
-                            let mut tmp = 0u32;
-                            let crafted = sc.venues.execute_bom_step(
+                            // Local herb gathering by `程采药` or whenever apothecary herbs dip low!
+                            if (ri == 27
+                                || sc.venues.venue_qty(
+                                    SupplyVenueId::ApothecaryHall,
+                                    SupplyCommodity::WildHerbs,
+                                ) < 8)
+                                && sc.venues.total_commodity(SupplyCommodity::WildHerbs)
+                                    < SupplyCommodity::WildHerbs
+                                        .target_par_units()
+                                        .saturating_mul(2)
+                            {
+                                sc.venues.deposit(
+                                    SupplyVenueId::ApothecaryHall,
+                                    SupplyCommodity::WildHerbs,
+                                    5,
+                                );
+                            }
+                            if sc.venues.venue_qty(
+                                SupplyVenueId::ApothecaryHall,
+                                SupplyCommodity::CleanWater,
+                            ) < 4
+                            {
+                                sc.venues.deposit(
+                                    SupplyVenueId::ApothecaryHall,
+                                    SupplyCommodity::CleanWater,
+                                    4,
+                                );
+                            }
+                            let recipes = [
                                 SectorBomRecipe::BrewHealingElixir,
-                                &mut sc.treasuries,
-                                &mut tmp,
-                            );
+                                SectorBomRecipe::RollTempleIncense,
+                            ];
+                            let mut tmp = 0u32;
+                            let crafted =
+                                if let Some(rec) = sc.venues.select_adaptive_bom_recipe(&recipes) {
+                                    work_comm_override = Some(rec.output().0);
+                                    let wbps = sc.wage_bps[rec.sector() as usize];
+                                    sc.venues.execute_bom_step_with_wage_bps(
+                                        rec,
+                                        &mut sc.treasuries,
+                                        &mut tmp,
+                                        wbps,
+                                    )
+                                } else {
+                                    false
+                                };
                             wage_paid = if crafted {
                                 tmp
                             } else {
-                                sc.treasuries.pay_wage(SectorKind::Apothecary, &mut tmp, 16)
+                                let w = sc.dynamic_wage_wen(SectorKind::Apothecary, 28);
+                                sc.treasuries.pay_wage(SectorKind::Apothecary, &mut tmp, w)
                             };
-                            let save = wage_paid / 4;
+                            let save = wage_paid / 6;
                             r.copper_wen = r.copper_wen.saturating_add(wage_paid - save);
                             if let Some(hh) = self.households.get_mut(r.household_id as usize) {
                                 hh.shared_savings_wen = hh.shared_savings_wen.saturating_add(save);
                             }
-                            r.latest_diary_zh = format!("回春堂炮制药材炼丹(+{}文)", wage_paid);
+                            r.latest_diary_zh = format!("回春堂采药炮制炼丹(+{}文)", wage_paid);
                         }
                         TownVenue::TextileWorkshop => {
-                            let mut tmp = 0u32;
-                            let crafted = if self.weather == AmbientWeather::SummerHeat {
-                                sc.venues.execute_bom_step(
-                                    SectorBomRecipe::WeaveSummerGauze,
-                                    &mut sc.treasuries,
-                                    &mut tmp,
-                                ) || sc.venues.execute_bom_step(
-                                    SectorBomRecipe::TailorWorkTunic,
-                                    &mut sc.treasuries,
-                                    &mut tmp,
-                                )
-                            } else {
-                                sc.venues.execute_bom_step(
-                                    SectorBomRecipe::TailorWinterCloak,
-                                    &mut sc.treasuries,
-                                    &mut tmp,
-                                ) || sc.venues.execute_bom_step(
+                            // Dynamic adaptive selection across ALL 4 textile BoM recipes so
+                            // `WovenCloth`, `WorkTunics`, `WinterCloaks` & `SummerGauze` stay balanced!
+                            let recipes = if self.weather == AmbientWeather::SummerHeat {
+                                [
                                     SectorBomRecipe::WeaveSongCloth,
-                                    &mut sc.treasuries,
-                                    &mut tmp,
-                                )
-                            } || sc.venues.execute_bom_step(
-                                SectorBomRecipe::WeaveSummerGauze,
-                                &mut sc.treasuries,
-                                &mut tmp,
-                            ) || sc.venues.execute_bom_step(
-                                SectorBomRecipe::TailorWorkTunic,
-                                &mut sc.treasuries,
-                                &mut tmp,
-                            );
+                                    SectorBomRecipe::WeaveSummerGauze,
+                                    SectorBomRecipe::TailorWorkTunic,
+                                    SectorBomRecipe::TailorWinterCloak,
+                                ]
+                            } else {
+                                [
+                                    SectorBomRecipe::WeaveSongCloth,
+                                    SectorBomRecipe::TailorWorkTunic,
+                                    SectorBomRecipe::TailorWinterCloak,
+                                    SectorBomRecipe::WeaveSummerGauze,
+                                ]
+                            };
+                            let mut tmp = 0u32;
+                            let mut crafted = false;
+                            let batches = if sc.venues.total_commodity(SupplyCommodity::WorkTunics)
+                                < 6
+                                || sc.venues.total_commodity(SupplyCommodity::WinterCloaks) < 6
+                            {
+                                2
+                            } else {
+                                1
+                            };
+                            for _ in 0..batches {
+                                if let Some(rec) = sc.venues.select_adaptive_bom_recipe(&recipes) {
+                                    work_comm_override = Some(rec.output().0);
+                                    let wbps = sc.wage_bps[rec.sector() as usize];
+                                    if sc.venues.execute_bom_step_with_wage_bps(
+                                        rec,
+                                        &mut sc.treasuries,
+                                        &mut tmp,
+                                        wbps,
+                                    ) {
+                                        crafted = true;
+                                    }
+                                }
+                            }
                             wage_paid = if crafted {
                                 tmp
                             } else {
-                                sc.treasuries.pay_wage(SectorKind::Textile, &mut tmp, 16)
+                                let w = sc.dynamic_wage_wen(SectorKind::Textile, 28);
+                                sc.treasuries.pay_wage(SectorKind::Textile, &mut tmp, w)
                             };
-                            let save = wage_paid / 4;
+                            let save = wage_paid / 6;
                             r.copper_wen = r.copper_wen.saturating_add(wage_paid - save);
                             if let Some(hh) = self.households.get_mut(r.household_id as usize) {
                                 hh.shared_savings_wen = hh.shared_savings_wen.saturating_add(save);
                             }
-                            r.latest_diary_zh = format!("锦绣布庄染织时衣(+{}文)", wage_paid);
+                            r.latest_diary_zh = format!("锦绣布庄染织裁衣(+{}文)", wage_paid);
                         }
                         TownVenue::PublicBathhouse => {
+                            // Draw clean well water + local south-bank woodlot fuel & medicinal herbs
+                            // whenever bathhouse reserves dip low so hot herbal soaks never stock out!
+                            if sc.venues.venue_qty(
+                                SupplyVenueId::PublicBathhouse,
+                                SupplyCommodity::CleanWater,
+                            ) < 20
+                            {
+                                sc.venues.deposit(
+                                    SupplyVenueId::PublicBathhouse,
+                                    SupplyCommodity::CleanWater,
+                                    8,
+                                );
+                            }
+                            if sc.venues.venue_qty(
+                                SupplyVenueId::PublicBathhouse,
+                                SupplyCommodity::CharcoalFuel,
+                            ) < 6
+                                && sc.venues.total_commodity(SupplyCommodity::CharcoalFuel)
+                                    < SupplyCommodity::CharcoalFuel
+                                        .target_par_units()
+                                        .saturating_mul(2)
+                            {
+                                sc.venues.deposit(
+                                    SupplyVenueId::PublicBathhouse,
+                                    SupplyCommodity::CharcoalFuel,
+                                    4,
+                                );
+                            }
+                            if sc.venues.venue_qty(
+                                SupplyVenueId::PublicBathhouse,
+                                SupplyCommodity::WildHerbs,
+                            ) < 3
+                                && sc.venues.total_commodity(SupplyCommodity::WildHerbs)
+                                    < SupplyCommodity::WildHerbs
+                                        .target_par_units()
+                                        .saturating_mul(2)
+                            {
+                                sc.venues.deposit(
+                                    SupplyVenueId::PublicBathhouse,
+                                    SupplyCommodity::WildHerbs,
+                                    3,
+                                );
+                            }
+                            if sc.venues.venue_qty(
+                                SupplyVenueId::PublicBathhouse,
+                                SupplyCommodity::Soapberry,
+                            ) < 3
+                                && sc.venues.total_commodity(SupplyCommodity::Soapberry)
+                                    < SupplyCommodity::Soapberry
+                                        .target_par_units()
+                                        .saturating_mul(2)
+                            {
+                                sc.venues.deposit(
+                                    SupplyVenueId::PublicBathhouse,
+                                    SupplyCommodity::Soapberry,
+                                    3,
+                                );
+                            }
+                            let recipes = [SectorBomRecipe::BlendMugwortBathHerbs];
                             let mut tmp = 0u32;
-                            let crafted = sc.venues.execute_bom_step(
-                                SectorBomRecipe::BlendMugwortBathHerbs,
-                                &mut sc.treasuries,
-                                &mut tmp,
-                            );
+                            let mut crafted = false;
+                            let batches =
+                                if sc.venues.total_commodity(SupplyCommodity::MugwortHerbs) < 10 {
+                                    2
+                                } else {
+                                    1
+                                };
+                            for _ in 0..batches {
+                                if let Some(rec) = sc.venues.select_adaptive_bom_recipe(&recipes) {
+                                    work_comm_override = Some(rec.output().0);
+                                    let wbps = sc.wage_bps[rec.sector() as usize];
+                                    if sc.venues.execute_bom_step_with_wage_bps(
+                                        rec,
+                                        &mut sc.treasuries,
+                                        &mut tmp,
+                                        wbps,
+                                    ) {
+                                        crafted = true;
+                                    }
+                                }
+                            }
                             let _ = sc.bathhouse.restock_from_venue_ledger(&mut sc.venues);
                             wage_paid = if crafted {
                                 tmp
                             } else {
-                                sc.treasuries.pay_wage(SectorKind::Bathhouse, &mut tmp, 18)
+                                let w = sc.dynamic_wage_wen(SectorKind::Bathhouse, 28);
+                                sc.treasuries.pay_wage(SectorKind::Bathhouse, &mut tmp, w)
                             };
-                            let save = wage_paid / 4;
+                            let save = wage_paid / 6;
                             r.copper_wen = r.copper_wen.saturating_add(wage_paid - save);
                             if let Some(hh) = self.households.get_mut(r.household_id as usize) {
                                 hh.shared_savings_wen = hh.shared_savings_wen.saturating_add(save);
                             }
-                            r.latest_diary_zh = format!("清泉混堂配艾草烧热汤(+{}文)", wage_paid);
+                            r.latest_diary_zh = format!("清泉混堂汲泉配艾烧汤(+{}文)", wage_paid);
                         }
                         TownVenue::LatrineNorth => {
+                            // Draw fresh well water into well depot so sanitation & bathhouse stay stocked!
+                            if sc.venues.venue_qty(
+                                SupplyVenueId::LatrineSanitation,
+                                SupplyCommodity::CleanWater,
+                            ) < 32
+                            {
+                                sc.venues.deposit(
+                                    SupplyVenueId::LatrineSanitation,
+                                    SupplyCommodity::CleanWater,
+                                    10,
+                                );
+                            }
+                            let recipes = [SectorBomRecipe::PressBambooPaper];
                             let mut tmp = 0u32;
-                            let crafted = sc.venues.execute_bom_step(
-                                SectorBomRecipe::PressBambooPaper,
-                                &mut sc.treasuries,
-                                &mut tmp,
-                            );
+                            let crafted =
+                                if let Some(rec) = sc.venues.select_adaptive_bom_recipe(&recipes) {
+                                    work_comm_override = Some(rec.output().0);
+                                    let wbps = sc.wage_bps[rec.sector() as usize];
+                                    sc.venues.execute_bom_step_with_wage_bps(
+                                        rec,
+                                        &mut sc.treasuries,
+                                        &mut tmp,
+                                        wbps,
+                                    )
+                                } else {
+                                    false
+                                };
                             let _ = sc
                                 .sanitation
                                 .restock_bamboo_paper_from_venue(&mut sc.venues);
                             wage_paid = if crafted {
                                 tmp
                             } else {
+                                let w = sc.dynamic_wage_wen(SectorKind::YamenGranary, 26);
                                 sc.treasuries
-                                    .pay_wage(SectorKind::YamenGranary, &mut tmp, 16)
+                                    .pay_wage(SectorKind::YamenGranary, &mut tmp, w)
                             };
-                            let save = wage_paid / 4;
+                            let save = wage_paid / 6;
                             r.copper_wen = r.copper_wen.saturating_add(wage_paid - save);
                             if let Some(hh) = self.households.get_mut(r.household_id as usize) {
                                 hh.shared_savings_wen = hh.shared_savings_wen.saturating_add(save);
                             }
-                            r.latest_diary_zh = format!("净房清扫补竹纸保洁净(+{}文)", wage_paid);
+                            r.latest_diary_zh = format!("净房汲井清扫补竹纸(+{}文)", wage_paid);
                         }
                         TownVenue::ShrineTemple => {
+                            let recipes = [SectorBomRecipe::RollTempleIncense];
                             let mut tmp = 0u32;
-                            let crafted = sc.venues.execute_bom_step(
-                                SectorBomRecipe::RollTempleIncense,
-                                &mut sc.treasuries,
-                                &mut tmp,
-                            );
+                            let crafted =
+                                if let Some(rec) = sc.venues.select_adaptive_bom_recipe(&recipes) {
+                                    work_comm_override = Some(rec.output().0);
+                                    let wbps = sc.wage_bps[rec.sector() as usize];
+                                    sc.venues.execute_bom_step_with_wage_bps(
+                                        rec,
+                                        &mut sc.treasuries,
+                                        &mut tmp,
+                                        wbps,
+                                    )
+                                } else {
+                                    false
+                                };
                             wage_paid = if crafted {
                                 tmp
                             } else {
-                                sc.treasuries.pay_wage(SectorKind::Apothecary, &mut tmp, 14)
+                                let w = sc.dynamic_wage_wen(SectorKind::Apothecary, 24);
+                                sc.treasuries.pay_wage(SectorKind::Apothecary, &mut tmp, w)
                             };
-                            let save = wage_paid / 4;
+                            let save = wage_paid / 6;
                             r.copper_wen = r.copper_wen.saturating_add(wage_paid - save);
                             if let Some(hh) = self.households.get_mut(r.household_id as usize) {
                                 hh.shared_savings_wen = hh.shared_savings_wen.saturating_add(save);
@@ -4552,31 +5395,37 @@ impl LivingWorldRoutineState {
                             r.latest_diary_zh = format!("西竹古刹制檀香迎香客(+{}文)", wage_paid);
                         }
                         TownVenue::CanalWharf => {
-                            sc.venues.deposit(
-                                SupplyVenueId::CanalWharf,
-                                SupplyCommodity::LampOil,
-                                2,
-                            );
-                            sc.venues.deposit(
-                                SupplyVenueId::CanalWharf,
-                                SupplyCommodity::CeladonWare,
-                                1,
-                            );
+                            // Demand-capped wharf stevedoring of bulk barge goods (`<= 1.5x par`)
+                            for &(comm, batch) in &[
+                                (SupplyCommodity::IronOre, 4u32),
+                                (SupplyCommodity::CharcoalFuel, 8),
+                                (SupplyCommodity::LampOil, 3),
+                                (SupplyCommodity::SpicesSalt, 2),
+                                (SupplyCommodity::CeladonWare, 2),
+                                (SupplyCommodity::StationeryScrolls, 2),
+                            ] {
+                                let cap = (comm.target_par_units() * 3) / 2;
+                                if sc.venues.total_commodity(comm) < cap {
+                                    sc.venues.deposit(SupplyVenueId::CanalWharf, comm, batch);
+                                }
+                            }
                             let mut tmp = 0u32;
+                            let w = sc.dynamic_wage_wen(SectorKind::YamenGranary, 28);
                             wage_paid =
                                 sc.treasuries
-                                    .pay_wage(SectorKind::YamenGranary, &mut tmp, 18);
-                            let save = wage_paid / 4;
+                                    .pay_wage(SectorKind::YamenGranary, &mut tmp, w);
+                            let save = wage_paid / 6;
                             r.copper_wen = r.copper_wen.saturating_add(wage_paid - save);
                             if let Some(hh) = self.households.get_mut(r.household_id as usize) {
                                 hh.shared_savings_wen = hh.shared_savings_wen.saturating_add(save);
                             }
-                            r.latest_diary_zh = format!("漕运码头验货卸青瓷灯油(+{}文)", wage_paid);
+                            r.latest_diary_zh = format!("漕运码头验货卸百货(+{}文)", wage_paid);
                         }
                         TownVenue::WinehouseInn2F => {
                             let mut tmp = 0u32;
-                            wage_paid = sc.treasuries.pay_wage(SectorKind::Kitchen, &mut tmp, 18);
-                            let save = wage_paid / 4;
+                            let w = sc.dynamic_wage_wen(SectorKind::Kitchen, 28);
+                            wage_paid = sc.treasuries.pay_wage(SectorKind::Kitchen, &mut tmp, w);
+                            let save = wage_paid / 6;
                             r.copper_wen = r.copper_wen.saturating_add(wage_paid - save);
                             if let Some(hh) = self.households.get_mut(r.household_id as usize) {
                                 hh.shared_savings_wen = hh.shared_savings_wen.saturating_add(save);
@@ -4585,10 +5434,11 @@ impl LivingWorldRoutineState {
                         }
                         _ => {
                             let mut tmp = 0u32;
+                            let w = sc.dynamic_wage_wen(SectorKind::YamenGranary, 26);
                             wage_paid =
                                 sc.treasuries
-                                    .pay_wage(SectorKind::YamenGranary, &mut tmp, 16);
-                            let save = wage_paid / 4;
+                                    .pay_wage(SectorKind::YamenGranary, &mut tmp, w);
+                            let save = wage_paid / 6;
                             r.copper_wen = r.copper_wen.saturating_add(wage_paid - save);
                             if let Some(hh) = self.households.get_mut(r.household_id as usize) {
                                 hh.shared_savings_wen = hh.shared_savings_wen.saturating_add(save);
@@ -4598,7 +5448,7 @@ impl LivingWorldRoutineState {
                         }
                     }
                     let _ = wage_paid;
-                    let work_comm = match r.work_venue {
+                    let work_comm = work_comm_override.unwrap_or_else(|| match r.work_venue {
                         TownVenue::WestGrainField | TownVenue::WatermillGranary => {
                             SupplyCommodity::MilledFlour
                         }
@@ -4618,7 +5468,7 @@ impl LivingWorldRoutineState {
                         TownVenue::CanalWharf => SupplyCommodity::CeladonWare,
                         TownVenue::WinehouseInn2F => SupplyCommodity::LampOil,
                         _ => SupplyCommodity::WovenCloth,
-                    };
+                    });
                     fx_cue = Some((
                         CivicActionKind::CraftAtStation,
                         None,
@@ -4627,7 +5477,7 @@ impl LivingWorldRoutineState {
                         None,
                     ));
                 } else {
-                    let wage = 16u32.min(gastronomy.guild_kitchen_copper);
+                    let wage = 22u32.min(gastronomy.guild_kitchen_copper);
                     gastronomy.guild_kitchen_copper -= wage;
                     let save = wage / 4;
                     r.copper_wen = r.copper_wen.saturating_add(wage - save);
@@ -4638,14 +5488,34 @@ impl LivingWorldRoutineState {
                 }
             }
             LiveActivityGoal::PerformingStage => {
-                // Performer wage strictly from `SectorKind::Theater` treasury (`L6`)!
+                // Performer wage strictly from `SectorKind::Theater` treasury (`L6`) + adaptive lute craft!
                 r.craft_skill_bps = r.craft_skill_bps.saturating_add(30).min(10_000);
                 r.leisure_bps = r.leisure_bps.saturating_sub(1_200);
+                r.thirst_bps = r.thirst_bps.saturating_sub(700);
                 let wage = if let Some(sc) = supply_chain.as_deref_mut() {
-                    sc.treasuries
-                        .pay_wage(SectorKind::Theater, &mut r.copper_wen, 22)
+                    let mut tmp = 0u32;
+                    let crafted = sc
+                        .venues
+                        .select_adaptive_bom_recipe(&[SectorBomRecipe::CraftMusicalLute])
+                        .is_some_and(|rec| {
+                            let wbps = sc.wage_bps[rec.sector() as usize];
+                            sc.venues.execute_bom_step_with_wage_bps(
+                                rec,
+                                &mut sc.treasuries,
+                                &mut tmp,
+                                wbps,
+                            )
+                        });
+                    if crafted {
+                        r.copper_wen = r.copper_wen.saturating_add(tmp);
+                        tmp
+                    } else {
+                        let w = sc.dynamic_wage_wen(SectorKind::Theater, 28);
+                        sc.treasuries
+                            .pay_wage(SectorKind::Theater, &mut r.copper_wen, w)
+                    }
                 } else {
-                    let w = 18u32.min(gastronomy.guild_kitchen_copper);
+                    let w = 22u32.min(gastronomy.guild_kitchen_copper);
                     gastronomy.guild_kitchen_copper -= w;
                     r.copper_wen = r.copper_wen.saturating_add(w);
                     w
@@ -5016,9 +5886,19 @@ impl LivingWorldRoutineState {
                 }
             }
             LiveActivityGoal::StreetPatrol => {
-                // Yamen commercial tax pays civic watchman/constable stipends (closed fiscal loop!)
-                let stipend = 18u32.min(self.yamen_tax_treasury_wen);
+                // Yamen commercial tax pays civic watchman/constable stipends (closed fiscal loop,
+                // falling back cleanly to conserved `YamenGranary` treasury if `yamen_tax_treasury_wen` is low!)
+                let mut stipend = 18u32.min(self.yamen_tax_treasury_wen);
                 self.yamen_tax_treasury_wen -= stipend;
+                if stipend < 18
+                    && let Some(sc) = supply_chain.as_deref_mut()
+                {
+                    let mut extra = 0u32;
+                    let paid =
+                        sc.treasuries
+                            .pay_wage(SectorKind::YamenGranary, &mut extra, 18 - stipend);
+                    stipend = stipend.saturating_add(paid);
+                }
                 r.copper_wen = r.copper_wen.saturating_add(stipend);
                 r.latest_diary_zh = format!("打更巡街领衙署俸禄{}文", stipend);
             }
@@ -5173,8 +6053,8 @@ impl LivingWorldRoutineState {
                     true
                 };
                 if ate {
-                    r.hunger_bps = r.hunger_bps.saturating_sub(2_800);
-                    r.thirst_bps = r.thirst_bps.saturating_sub(1_600);
+                    r.hunger_bps = r.hunger_bps.saturating_sub(3_200);
+                    r.thirst_bps = r.thirst_bps.saturating_sub(2_400);
                     r.bladder_bps = r.bladder_bps.saturating_add(650).min(10_000);
                     r.social_bps = r.social_bps.saturating_add(650).min(10_000);
                     r.stress_bps = r.stress_bps.saturating_sub(520);
@@ -5304,17 +6184,25 @@ impl LivingWorldRoutineState {
                 if ri == 35 {
                     let wage = if let Some(sc) = supply_chain.as_deref_mut() {
                         let mut tmp = 0u32;
-                        let crafted = sc.venues.execute_bom_step(
-                            SectorBomRecipe::CraftMusicalLute,
-                            &mut sc.treasuries,
-                            &mut tmp,
-                        );
+                        let crafted = sc
+                            .venues
+                            .select_adaptive_bom_recipe(&[SectorBomRecipe::CraftMusicalLute])
+                            .is_some_and(|rec| {
+                                let wbps = sc.wage_bps[rec.sector() as usize];
+                                sc.venues.execute_bom_step_with_wage_bps(
+                                    rec,
+                                    &mut sc.treasuries,
+                                    &mut tmp,
+                                    wbps,
+                                )
+                            });
                         if crafted {
                             r.copper_wen = r.copper_wen.saturating_add(tmp);
                             tmp
                         } else {
+                            let w = sc.dynamic_wage_wen(SectorKind::Theater, 22);
                             sc.treasuries
-                                .pay_wage(SectorKind::Theater, &mut r.copper_wen, 20)
+                                .pay_wage(SectorKind::Theater, &mut r.copper_wen, w)
                         }
                     } else {
                         let w = 16u32.min(gastronomy.guild_kitchen_copper);
@@ -6336,19 +7224,18 @@ fn step_regional_citizens_with_fx(
                     | LiveActivityGoal::HaulingLogistics
             );
             let mut needs = c.to_character_needs();
-            for _ in 0..4 {
-                step_character_needs(
-                    &mut needs,
-                    weather,
-                    sleeping,
-                    heavy_labor,
-                    c.is_indoors,
-                    tick,
-                );
-            }
-            // Extra outer-city bladder & hygiene cadence so all 3 `MacroCivicAnnex`es stay lively.
+            // Wave-20 (`W20-4`): Single homeostatic drift step per 30 ticks (eliminating legacy
+            // `4×` outer-citizen starvation/exhaustion runaway while keeping all 3 annexes active!).
+            step_character_needs(
+                &mut needs,
+                weather,
+                sleeping,
+                heavy_labor,
+                c.is_indoors,
+                tick,
+            );
             if !sleeping {
-                needs.bladder_bps = needs.bladder_bps.saturating_add(10).min(10_000);
+                needs.bladder_bps = needs.bladder_bps.saturating_add(12).min(10_000);
                 needs.hygiene_bps = needs.hygiene_bps.saturating_sub(6);
             }
             c.apply_character_needs(&needs);
@@ -6769,15 +7656,20 @@ fn step_regional_citizens_with_fx(
                     | WorldRegionId::LushanWhiteDeer
             );
             let need_goal = if c.region != WorldRegionId::LinanWestLake {
-                if c.bladder_bps >= 7_400 {
+                if c.bladder_bps >= 6_200 {
                     Some((
                         LiveActivityGoal::ToiletryRelief,
                         MacroAnnexKind::SanitationWellPavilion,
                     ))
-                } else if c.hygiene_bps < 4_400 {
+                } else if c.hygiene_bps < 5_800 {
                     Some((
                         LiveActivityGoal::BathingWashing,
                         MacroAnnexKind::SanitationWellPavilion,
+                    ))
+                } else if matches!(shichen, 9..=11) || c.fatigue_bps >= 7_600 {
+                    Some((
+                        LiveActivityGoal::SleepingIndoors,
+                        MacroAnnexKind::LeisureTeaStage,
                     ))
                 } else if c.leisure_bps >= 5_800 && !(is_monastic && shichen >= 7) {
                     Some((
@@ -7162,6 +8054,14 @@ fn choose_latrine_for_position(az: i32, supply_chain: Option<&SupplyChainState>)
         if (mask & pref_mask) == pref_mask && (mask & alt_mask) != alt_mask {
             return alt_venue;
         }
+        // Wave-20 (`W20-4`): Occupancy & pit-overflow balancing — when North pit nears full
+        // (`>= 16/24`) and South latrine still has free stalls, divert overflow traffic South!
+        if !south_bank
+            && sc.sanitation.latrine_waste_units >= 16
+            && (mask & SOUTH_STALLS_MASK) != SOUTH_STALLS_MASK
+        {
+            return TownVenue::LatrineSouth;
+        }
     }
     preferred
 }
@@ -7236,43 +8136,39 @@ fn plan_route_3d_with_scene(
     npc_nav: Option<&mut NpcNavSystem>,
     scene: Option<&SettlementScene>,
 ) {
-    let inside_building = npc_nav
-        .as_deref()
-        .is_some_and(|nav| nav.is_inside_building(ax, az));
-    let use_3d_graph = matches!(
-        dest,
-        TownVenue::HousingWest
-            | TownVenue::HousingEast
-            | TownVenue::LatrineNorth
-            | TownVenue::LatrineSouth
-            | TownVenue::PublicBathhouse
-            | TownVenue::WatermillGranary
-            | TownVenue::TextileWorkshop
-            | TownVenue::WaziTheater
-            | TownVenue::CanalWharf
-            | TownVenue::WinehouseInn2F
-            | TownVenue::TownWell
-    ) || afloor > 0
-        || inside_building;
-
+    // Wave-20 (`W20-4`): Universal `28/28` `TownVenue` 3D weighted A* routing — removed the
+    // legacy 11-venue whitelist so EVERY non-confectioner commute uses `SettlementNavGraph` A*!
     let is_sleep_goal = matches!(
         r.goal,
         LiveActivityGoal::SleepingIndoors | LiveActivityGoal::InnLodging
     );
-    if use_3d_graph && let Some(nav) = npc_nav {
-        let same_venue = r.target_venue == dest && afloor == dest.floor_level();
+    if let Some(nav) = npc_nav {
         let slot_idx = r
             .resident_id
             .wrapping_add((r.meals_bought.wrapping_add(r.chats_done) & 0x07) as u8);
-        let (dx, dz) = if is_sleep_goal
+        let (dx, dz, dfloor) = if is_sleep_goal
             && let Some(anchor) = VenueSlotRing::sleep_bed_anchor(dest, r.resident_id, scene)
         {
-            (anchor.bedside_x_mm, anchor.bedside_z_mm)
+            (anchor.bedside_x_mm, anchor.bedside_z_mm, anchor.floor_level)
         } else {
-            VenueSlotRing::slot_pos_mm(dest, slot_idx)
+            let (sx, sz) = VenueSlotRing::slot_pos_mm_with_scene(dest, slot_idx, scene);
+            (sx, sz, dest.floor_level())
         };
-        let dfloor = dest.floor_level();
+        let same_venue = r.target_venue == dest && afloor == dfloor;
+        let has_bldg = |needle: &str| {
+            scene.is_some_and(|sc| {
+                sc.buildings
+                    .iter()
+                    .any(|b| !b.is_background_shell && b.name_zh.contains(needle))
+            })
+        };
+        let has_bing = has_bldg("安居坊民居丙");
+        let has_ding = has_bldg("安居坊民居丁");
+        let has_sw_n = has_bldg("南岸合院民居");
+        let has_sw_s = has_bldg("南岸麦田居");
+        let has_se_th = has_bldg("戏坊南居");
         let in_home_bedroom = is_sleep_goal
+            && afloor == dfloor
             && match dest {
                 TownVenue::HousingWest => {
                     (-8_000..=-2_500).contains(&ax) && (-34_500..=-25_000).contains(&az)
@@ -7280,15 +8176,51 @@ fn plan_route_3d_with_scene(
                 TownVenue::HousingEast => {
                     (19_600..=25_600).contains(&ax) && (-34_500..=-25_000).contains(&az)
                 }
+                TownVenue::HomeWestQuarter if has_bing => {
+                    (37_000..=43_000).contains(&ax) && (-36_500..=-25_000).contains(&az)
+                }
+                TownVenue::HomeWestQuarter => {
+                    (-8_000..=-2_500).contains(&ax) && (-34_500..=-25_000).contains(&az)
+                }
+                TownVenue::HomeEastAlley if has_ding => {
+                    (53_600..=60_400).contains(&ax) && (-36_500..=-25_000).contains(&az)
+                }
+                TownVenue::HomeEastAlley => {
+                    (19_600..=25_600).contains(&ax) && (-34_500..=-25_000).contains(&az)
+                }
+                TownVenue::HousingSwNorth if has_sw_n => {
+                    (-44_500..=-38_000).contains(&ax) && (24_400..=35_400).contains(&az)
+                }
+                TownVenue::HousingSwNorth => {
+                    (-8_000..=-2_500).contains(&ax) && (-34_500..=-25_000).contains(&az)
+                }
+                TownVenue::HousingSwSouth if has_sw_s => {
+                    (-44_500..=-38_000).contains(&ax) && (38_400..=47_900).contains(&az)
+                }
+                TownVenue::HousingSwSouth => {
+                    (-8_000..=-2_500).contains(&ax) && (-34_500..=-25_000).contains(&az)
+                }
+                TownVenue::HousingSeTheater if has_se_th => {
+                    (45_000..=51_600).contains(&ax) && (47_800..=58_200).contains(&az)
+                }
+                TownVenue::HousingSeTheater => {
+                    (19_600..=25_600).contains(&ax) && (-34_500..=-25_000).contains(&az)
+                }
                 TownVenue::WinehouseInn2F => afloor == 1,
                 _ => false,
             };
         let in_home_parlor = is_sleep_goal
+            && afloor == 0
+            && dfloor == 0
+            && !has_bing
             && match dest {
-                TownVenue::HousingWest => {
+                TownVenue::HousingWest
+                | TownVenue::HomeWestQuarter
+                | TownVenue::HousingSwNorth
+                | TownVenue::HousingSwSouth => {
                     (-14_500..=-8_000).contains(&ax) && (-34_500..=-25_000).contains(&az)
                 }
-                TownVenue::HousingEast => {
+                TownVenue::HousingEast | TownVenue::HomeEastAlley | TownVenue::HousingSeTheater => {
                     (12_600..=19_600).contains(&ax) && (-34_500..=-25_000).contains(&az)
                 }
                 _ => false,
@@ -7307,7 +8239,13 @@ fn plan_route_3d_with_scene(
         }
         // Direct 2-hop indoor doorway 3D path from `堂屋` dining parlor straight into `卧房` bedside!
         if in_home_parlor {
-            let door_x = if dest == TownVenue::HousingWest {
+            let door_x = if matches!(
+                dest,
+                TownVenue::HousingWest
+                    | TownVenue::HomeWestQuarter
+                    | TownVenue::HousingSwNorth
+                    | TownVenue::HousingSwSouth
+            ) {
                 -8_000
             } else {
                 19_600
@@ -7929,22 +8867,27 @@ mod tests {
         };
         let mut prior = snapshot(&world);
         let mut party_crossed = [false; 3];
-        for f in 0..1_280u32 {
+        for f in 0..1_620u32 {
             let p = &world.player;
             let mut intent = crate::sim::PlayerIntent::default();
             if f == 0 {
                 intent.set_weather = Some(0);
             }
-            if f < 62 {
+            if f < 70 {
                 intent.move_x = -1_000;
             }
             if f == 86 || f == 500 {
                 intent.interact_pressed = true;
             }
-            if (869..942).contains(&f) && p.x_mm < linan::X - 40 {
-                intent.move_x = ((linan::X - p.x_mm) * 2).clamp(150, 1_000) as i16;
+            if (869..965).contains(&f) && p.x_mm < linan::X - 40 {
+                let dx = linan::X - p.x_mm;
+                let vx = p.vel_x_mm.max(0);
+                let brake_mm = ((i64::from(vx) * i64::from(vx)) / 30_000) as i32;
+                if brake_mm + 40 < dx {
+                    intent.move_x = (dx / 2).clamp(150, 1_000) as i16;
+                }
             }
-            if f >= 950 && p.z_mm > linan::Z - 16_650 {
+            if f >= 975 && p.z_mm > linan::Z - 16_650 {
                 intent.move_z = -441;
             }
             world.set_solar_clock(1, 0.46);
@@ -8658,7 +9601,7 @@ mod tests {
         // clear north to `NORTH_TURN` (`8_215`) first so the diagonal never snags on `ARCH_FEET[0]`
         // or canal-side fixtures.
         for (start, dest, expected_gate) in [
-            ((-5_900, 10_498), TownVenue::ApothecaryHall, -13_100),
+            ((-5_900, 10_498), TownVenue::ShrineTemple, -13_100),
             ((-5_150, 10_600), TownVenue::HousingWest, -13_100),
             ((-4_400, 10_600), TownVenue::LatrineNorth, -13_100),
             ((12_246, 9_162), TownVenue::HousingEast, 20_485),
@@ -8688,7 +9631,7 @@ mod tests {
 
         // Departing from the north arcade (`az <= 8_850`) preserves the direct side-lane path.
         r.target_venue = TownVenue::DawnBiscuitStall;
-        plan_route(r, 7_431, 6_455, TownVenue::ApothecaryHall);
+        plan_route(r, 7_431, 6_455, TownVenue::ShrineTemple);
         assert_eq!(r.wp_len, 4);
         assert_eq!(r.waypoints[0], (-13_100, 8_185));
         assert_eq!(r.waypoints[1], (-13_100, 2_010));

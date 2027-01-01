@@ -53,6 +53,7 @@ use crate::{
         PocArtStyle, PocGpuPbdConfig, PocSimState, PocStepControl, PocSystemSet, PocVfxEventKind,
         ZONE4_BAGUA_CENTER, ZONE4_BAGUA_RADIUS_M, mm_to_vec3,
     },
+    dugu_gen7::{DuguGen7Config, phase3_sword_ring_wake},
     poc_vfx::compute_active_vfx_vram_mib,
     telemetry::{PocVfxTelemetry, R4GpuPbdBench},
 };
@@ -377,6 +378,7 @@ fn sync_gpu_pbd_main(
     sim: Res<PocSimState>,
     step: Res<PocStepControl>,
     art_style: Res<PocArtStyle>,
+    dugu_cfg: Option<Res<DuguGen7Config>>,
     mut main_state: Option<ResMut<GpuPbdMainState>>,
     mut telemetry: ResMut<PocVfxTelemetry>,
 ) {
@@ -427,12 +429,20 @@ fn sync_gpu_pbd_main(
         state.active_mode_m += (target_m - state.active_mode_m) * morph;
         state.active_mode_n += (target_n - state.active_mode_n) * morph;
 
+        // Dugu Jiujian Gen 7 Phase 3: rhythmic 64-sword Bagua resonance shockwaves at key beats
+        if dugu_cfg.as_deref().is_some_and(|c| c.enabled) && matches!(sim.tick, 486 | 524 | 558) {
+            state.pulse_energy = (state.pulse_energy + 1.15).min(1.65);
+            state.pyro_origin = ZONE4_BAGUA_CENTER;
+            state.pyro_energy = (state.pyro_energy + 1.05).min(1.65);
+        }
+
         state.pulse_energy = (state.pulse_energy - dt * 1.35).max(0.0);
         state.pyro_energy = (state.pyro_energy - dt * 1.45).max(0.0);
         state.last_synced_tick = sim.tick;
     }
 
-    // Live Hero blade-wake vortex impulse coupling on Zone 4 Bagua sand plate
+    // Live Hero blade-wake vortex impulse coupling on Zone 4 Bagua sand plate, plus 64-sword
+    // orbital ring wake coupling during Dugu Jiujian Gen 7 Phase 3 (`tick >= 470`).
     let hero = sim.hero();
     let blade_tip = mm_to_vec3(hero.blade_tip_mm);
     let blade_vel = mm_to_vec3(hero.blade_vel_tip_mm_s);
@@ -442,12 +452,21 @@ fn sync_gpu_pbd_main(
         blade_tip.z - ZONE4_BAGUA_CENTER.z,
     )
     .length();
-    let wake_str = if dist_to_plate <= ZONE4_BAGUA_RADIUS_M + 1.8 && tip_speed >= 1.4 {
+    let mut wake_origin = blade_tip;
+    let mut wake_dir = blade_vel.normalize_or(Vec3::X);
+    let mut wake_str = if dist_to_plate <= ZONE4_BAGUA_RADIUS_M + 1.8 && tip_speed >= 1.4 {
         ((tip_speed - 1.2) * 0.24).clamp(0.0, 1.35)
     } else {
         0.0
     };
-    let wake_dir = blade_vel.normalize_or(Vec3::X);
+    if dugu_cfg.as_deref().is_some_and(|c| c.enabled)
+        && wake_str < 0.40
+        && let Some((ring_orig, ring_dir, ring_str)) = phase3_sword_ring_wake(sim.tick)
+    {
+        wake_origin = ring_orig;
+        wake_dir = ring_dir;
+        wake_str = ring_str;
+    }
 
     let mut params = GpuPbdSimUniform::base_for(state.grain_count, *art_style);
     params.chladni_cfg = Vec4::new(
@@ -459,7 +478,7 @@ fn sync_gpu_pbd_main(
     params.time_and_style.x = sim.sim_time_s;
     params.time_and_style.y = (dt * 0.5).max(1.0 / 240.0); // 2 GPU substeps per frame
     params.time_and_style.z = state.pulse_energy;
-    params.wake_origin_str = Vec4::new(blade_tip.x, blade_tip.y, blade_tip.z, wake_str);
+    params.wake_origin_str = Vec4::new(wake_origin.x, wake_origin.y, wake_origin.z, wake_str);
     params.wake_dir_rad = Vec4::new(wake_dir.x, wake_dir.y, wake_dir.z, 1.45);
     params.pyro_origin_str = Vec4::new(
         state.pyro_origin.x,

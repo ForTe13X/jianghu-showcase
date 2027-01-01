@@ -17,7 +17,7 @@
       "wall_s": 3.85
     },
     "m81_lair_war_banner": {
-      "bytes": 49244,
+      "bytes": 49928,
       "tris": 580,
       "has_tangents": true,
       "extent_xyz_m": [
@@ -28,7 +28,7 @@
       "y_min": 0.0,
       "y_max": 4.2,
       "span_max_m": 4.2,
-      "wall_s": 3.89
+      "wall_s": 1.36
     },
     "m81_iron_war_brazier": {
       "bytes": 316544,

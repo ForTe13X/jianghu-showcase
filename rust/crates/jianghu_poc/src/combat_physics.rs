@@ -42,8 +42,13 @@ pub mod layer_a {
     use crate::parity_ai::{
         AttackTokenDirector, ParityAiController, PerceptualSnapshot, TokenCandidate,
     };
+    pub use jianghu_core::fixed::{
+        QUAT_IDENTITY_Q30, quat_conj_q30, quat_error_urad_and_mdeg, quat_from_rotvec_urad,
+        quat_from_yxz_mrad, quat_integrate_omega, quat_mul_q30,
+    };
+    pub use jianghu_core::isqrt_u128;
     use jianghu_core::{
-        RngService, RngStreamId, StateHash, StateHasher, atan2_u16, cos_bps, isqrt_u64, sin_bps,
+        RngService, RngStreamId, StateHash, StateHasher, cos_bps, isqrt_u64, sin_bps,
     };
 
     /// Fixed-point 60 Hz timestep in Q16 (`round(65536 / 60) = 1092`).
@@ -88,41 +93,6 @@ pub mod layer_a {
     pub const BODY_TORSO: usize = 0;
     pub const BODY_SWORD_ARM: usize = 1;
     pub const BODY_WEAPON: usize = 2;
-
-    /// Identity unit quaternion `[x, y, z, w]` in Q30.
-    pub const QUAT_IDENTITY_Q30: [i32; 4] = [0, 0, 0, Q30_ONE];
-
-    /// Pure-integer floor square root for `u128` using `jianghu_core::isqrt_u64` directly
-    /// whenever `n <= u64::MAX` (including all Q30 unit-quaternion norms!).
-    #[inline]
-    pub const fn isqrt_u128(n: u128) -> u128 {
-        if n <= u64::MAX as u128 {
-            return isqrt_u64(n as u64) as u128;
-        }
-        // Reduce into u64 range by an even shift, seed with isqrt_u64, then polish via Newton.
-        let excess = (128 - n.leading_zeros()).saturating_sub(62);
-        let shift = (excess + 1) & !1;
-        let mut x = (isqrt_u64((n >> shift) as u64) as u128) << (shift / 2);
-        if x == 0 {
-            x = 1;
-        }
-        let mut iter = 0;
-        while iter < 4 {
-            let next = (x + n / x) >> 1;
-            if next >= x {
-                break;
-            }
-            x = next;
-            iter += 1;
-        }
-        while (x + 1) * (x + 1) <= n {
-            x += 1;
-        }
-        while x * x > n {
-            x -= 1;
-        }
-        x
-    }
 
     #[inline]
     pub const fn mrad_to_u16(mrad: i32) -> u16 {
@@ -224,44 +194,6 @@ pub mod layer_a {
         ]
     }
 
-    /// Normalize a `[x, y, z, w]` quaternion into Q30 unit length using `isqrt_u64` / `isqrt_u128`.
-    #[inline]
-    pub fn quat_normalize_q30(x: i128, y: i128, z: i128, w: i128) -> [i32; 4] {
-        let sq = x * x + y * y + z * z + w * w;
-        if sq == 0 {
-            return QUAT_IDENTITY_Q30;
-        }
-        let norm = isqrt_u128(sq as u128) as i128;
-        if norm == 0 {
-            return QUAT_IDENTITY_Q30;
-        }
-        let scale = Q30_ONE as i128;
-        [
-            ((x * scale) / norm).clamp(-scale, scale) as i32,
-            ((y * scale) / norm).clamp(-scale, scale) as i32,
-            ((z * scale) / norm).clamp(-scale, scale) as i32,
-            ((w * scale) / norm).clamp(-scale, scale) as i32,
-        ]
-    }
-
-    /// Hamilton product of two Q30 unit quaternions (`[x, y, z, w]`).
-    #[inline]
-    pub fn quat_mul_q30(a: [i32; 4], b: [i32; 4]) -> [i32; 4] {
-        let (ax, ay, az, aw) = (a[0] as i128, a[1] as i128, a[2] as i128, a[3] as i128);
-        let (bx, by, bz, bw) = (b[0] as i128, b[1] as i128, b[2] as i128, b[3] as i128);
-        let rx = (aw * bx + ax * bw + ay * bz - az * by) >> 30;
-        let ry = (aw * by - ax * bz + ay * bw + az * bx) >> 30;
-        let rz = (aw * bz + ax * by - ay * bx + az * bw) >> 30;
-        let rw = (aw * bw - ax * bx - ay * by - az * bz) >> 30;
-        quat_normalize_q30(rx, ry, rz, rw)
-    }
-
-    /// Conjugate (inverse for unit quaternion) of a Q30 quaternion.
-    #[inline]
-    pub const fn quat_conj_q30(q: [i32; 4]) -> [i32; 4] {
-        [-q[0], -q[1], -q[2], q[3]]
-    }
-
     /// Absolute value of dot product `|a · b|` of two Q30 unit quaternions, scaled to `[0, Q30_ONE]`.
     #[inline]
     pub const fn quat_abs_dot_q30(a: [i32; 4], b: [i32; 4]) -> i128 {
@@ -319,122 +251,39 @@ pub mod layer_a {
         [rx as i32, ry as i32, rz as i32]
     }
 
-    /// Construct a Q30 unit quaternion from an axis (Q16 unit) and angle in milliradians.
-    pub fn quat_from_axis_angle_mrad(axis_q16: [i32; 3], angle_mrad: i32) -> [i32; 4] {
-        let half_u16 = mrad_to_u16(angle_mrad / 2);
-        let s = sin_bps(half_u16) as i128; // [-10_000, 10_000]
-        let c = cos_bps(half_u16) as i128;
-        let ax = axis_q16[0] as i128;
-        let ay = axis_q16[1] as i128;
-        let az = axis_q16[2] as i128;
-        // Scale by Q16_ONE so components share identical unit scale before normalizing to Q30.
-        quat_normalize_q30(ax * s, ay * s, az * s, c * (Q16_ONE as i128))
-    }
-
-    /// Compose `Ry(yaw) * Rx(pitch) * Rz(roll)` in pure-integer Q30 (matches Bevy YXZ convention).
-    pub fn quat_from_yxz_mrad(yaw_mrad: i32, pitch_mrad: i32, roll_mrad: i32) -> [i32; 4] {
-        let qy = quat_from_axis_angle_mrad([0, Q16_ONE, 0], yaw_mrad);
-        let qx = quat_from_axis_angle_mrad([Q16_ONE, 0, 0], pitch_mrad);
-        let qz = quat_from_axis_angle_mrad([0, 0, Q16_ONE], roll_mrad);
-        quat_mul_q30(quat_mul_q30(qy, qx), qz)
-    }
-
-    /// Exponential map `exp(0.5 * dtheta_urad)` from microradian rotation vector to Q30 quaternion.
-    pub fn quat_from_rotvec_urad(rotvec_urad: [i64; 3]) -> [i32; 4] {
-        let sq = (rotvec_urad[0] as i128) * (rotvec_urad[0] as i128)
-            + (rotvec_urad[1] as i128) * (rotvec_urad[1] as i128)
-            + (rotvec_urad[2] as i128) * (rotvec_urad[2] as i128);
-        if sq == 0 {
-            return QUAT_IDENTITY_Q30;
-        }
-        let theta_urad = isqrt_u128(sq as u128) as i128;
-        // For small rotations (< 2.86 deg = 50_000 urad), exact 2-term Taylor exponential map
-        // avoids integer mrad truncation and gives < 1e-8 precision with zero transcendentals!
-        if theta_urad < 50_000 {
-            let scale = Q30_ONE as i128;
-            let half = theta_urad / 2; // urad (< 25_000)
-            // cos(half) ~= 1 - half^2 / (2 * 1e12)
-            let w_num = scale - (scale * half * half) / 2_000_000_000_000;
-            // sin(half) / theta ~= 0.5 * (1 - half^2 / (6 * 1e12))
-            let s_factor = 1_000_000_000_000 - (half * half) / 6;
-            let qx =
-                (((rotvec_urad[0] as i128) * scale) / 2_000_000 * s_factor) / 1_000_000_000_000;
-            let qy =
-                (((rotvec_urad[1] as i128) * scale) / 2_000_000 * s_factor) / 1_000_000_000_000;
-            let qz =
-                (((rotvec_urad[2] as i128) * scale) / 2_000_000 * s_factor) / 1_000_000_000_000;
-            return quat_normalize_q30(qx, qy, qz, w_num);
-        }
-        let half_u16 = (((theta_urad * 65_536) / 12_566_370).rem_euclid(65_536)) as u16;
-        let s = sin_bps(half_u16) as i128;
-        let c = cos_bps(half_u16) as i128;
-        let qx = ((rotvec_urad[0] as i128) * s * (Q16_ONE as i128)) / theta_urad;
-        let qy = ((rotvec_urad[1] as i128) * s * (Q16_ONE as i128)) / theta_urad;
-        let qz = ((rotvec_urad[2] as i128) * s * (Q16_ONE as i128)) / theta_urad;
-        let qw = c * (Q16_ONE as i128);
-        quat_normalize_q30(qx, qy, qz, qw)
-    }
-
-    /// Exact shortest-arc rotation error from `current` to `target`:
-    /// returns `(rotvec_urad, angle_mdeg)`.
-    pub fn quat_error_urad_and_mdeg(target: [i32; 4], current: [i32; 4]) -> ([i64; 3], i32) {
-        let mut q_err = quat_mul_q30(target, quat_conj_q30(current));
-        if q_err[3] < 0 {
-            q_err = [-q_err[0], -q_err[1], -q_err[2], -q_err[3]];
-        }
-        let vx = q_err[0] as i128;
-        let vy = q_err[1] as i128;
-        let vz = q_err[2] as i128;
-        let s_sq = vx * vx + vy * vy + vz * vz;
-        if s_sq == 0 {
-            return ([0, 0, 0], 0);
-        }
-        let s_q30 = isqrt_u128(s_sq as u128) as i128;
-        let w_q30 = q_err[3] as i128;
-        // For tiny angles (< ~0.5 deg), sin(theta/2) ~= theta/2 avoids atan2 quantization jitter!
-        if s_q30 < (Q30_ONE as i128) / 100 {
-            let theta_urad = (2 * s_q30 * 1_000_000) / (Q30_ONE as i128);
-            let mdeg = ((theta_urad * 57_296) / 1_000_000) as i32;
-            let rv = [
-                ((vx * theta_urad) / s_q30) as i64,
-                ((vy * theta_urad) / s_q30) as i64,
-                ((vz * theta_urad) / s_q30) as i64,
-            ];
-            return (rv, mdeg);
-        }
-        let half_u16 = atan2_u16((s_q30 >> 14) as i32, (w_q30 >> 14) as i32);
-        let half_u16_i128 = half_u16 as i128;
-        // Full rotation angle in microradians (2 * half_angle * 2*pi*1e6 / 65536).
-        let theta_urad = (2 * half_u16_i128 * 6_283_185) / 65_536;
-        let mdeg = ((2 * half_u16_i128 * 360_000) / 65_536) as i32;
-        let rv = [
-            ((vx * theta_urad) / s_q30) as i64,
-            ((vy * theta_urad) / s_q30) as i64,
-            ((vz * theta_urad) / s_q30) as i64,
-        ];
-        (rv, mdeg)
-    }
-
-    /// Integrate orientation `q` by angular velocity `omega_mrad_s` over 1/60 s (`DT_60HZ_Q16`).
-    #[inline]
-    pub fn quat_integrate_omega(q: [i32; 4], omega_mrad_s: [i32; 3]) -> [i32; 4] {
-        // omega_mrad_s * (1/60) * 1000 = urad step -> (omega * DT_60HZ_Q16 * 1000) >> 16
-        let dtheta_urad = [
-            ((omega_mrad_s[0] as i64) * (DT_60HZ_Q16 as i64) * 1_000) >> 16,
-            ((omega_mrad_s[1] as i64) * (DT_60HZ_Q16 as i64) * 1_000) >> 16,
-            ((omega_mrad_s[2] as i64) * (DT_60HZ_Q16 as i64) * 1_000) >> 16,
-        ];
-        let dq = quat_from_rotvec_urad(dtheta_urad);
-        quat_mul_q30(dq, q)
-    }
-
     /// Pure-integer `6×6` Symmetric Positive-Definite `LDLᵀ` linear solver (`H * x = -g`).
     ///
     /// Enforces a strict positive inertial diagonal floor `D_kk >= LDLT_D_MIN` so the factorization
     /// never divides by zero or loses positive-definiteness under extreme stiffness ratios.
     /// Returns `x` scaled by `LDLT_SOL_SCALE` (`1_000`, yielding micrometers / microradians).
-    #[allow(clippy::needless_range_loop)]
     pub fn solve_spd_6x6_ldlt(h: &[[i64; 6]; 6], g: &[i64; 6]) -> [i64; 6] {
+        // The pose and grip terms are diagonal. Only an active contact
+        // can couple axes. Check the same lower triangle we factor so a
+        // new off-axis term automatically takes the coupled path.
+        if h.iter()
+            .enumerate()
+            .all(|(i, row)| row[..i].iter().all(|&v| v == 0))
+        {
+            // Here L is the identity. Preserve both the pivot floor and
+            // the signed division, including g[i] == i64::MIN.
+            return std::array::from_fn(|i| {
+                let d = (h[i][i] as i128).max(LDLT_D_MIN);
+                narrow_ldlt(scale_ldlt(-(g[i] as i128), d))
+            });
+        }
+        solve_coupled_6x6(h, g)
+    }
+
+    fn scale_ldlt(y: i128, d: i128) -> i128 {
+        (y * LDLT_SOL_SCALE) / d
+    }
+
+    fn narrow_ldlt(x: i128) -> i64 {
+        x.clamp(i64::MIN as i128, i64::MAX as i128) as i64
+    }
+
+    #[allow(clippy::needless_range_loop)]
+    fn solve_coupled_6x6(h: &[[i64; 6]; 6], g: &[i64; 6]) -> [i64; 6] {
         let mut l = [[0i128; 6]; 6];
         let mut d = [LDLT_D_MIN; 6];
 
@@ -473,7 +322,7 @@ pub mod layer_a {
         // Diagonal scaling: z = (y * LDLT_SOL_SCALE) / D
         let mut z = [0i128; 6];
         for ((zi, &yi), &di) in z.iter_mut().zip(y.iter()).zip(d.iter()) {
-            *zi = (yi * LDLT_SOL_SCALE) / di;
+            *zi = scale_ldlt(yi, di);
         }
 
         // Backward substitution: L^T * x = z
@@ -486,14 +335,7 @@ pub mod layer_a {
             x[i] = s;
         }
 
-        [
-            x[0].clamp(i64::MIN as i128, i64::MAX as i128) as i64,
-            x[1].clamp(i64::MIN as i128, i64::MAX as i128) as i64,
-            x[2].clamp(i64::MIN as i128, i64::MAX as i128) as i64,
-            x[3].clamp(i64::MIN as i128, i64::MAX as i128) as i64,
-            x[4].clamp(i64::MIN as i128, i64::MAX as i128) as i64,
-            x[5].clamp(i64::MIN as i128, i64::MAX as i128) as i64,
-        ]
+        x.map(narrow_ldlt)
     }
 
     // -------------------------------------------------------------------------
@@ -4766,6 +4608,64 @@ pub mod layer_a {
         }
         10
     }
+
+    #[cfg(test)]
+    mod independent_axes {
+        use super::{solve_coupled_6x6, solve_spd_6x6_ldlt};
+
+        #[test]
+        fn diagonal_blocks_keep_the_signed_rounding_and_pivot_floor() {
+            let pivots = [i64::MIN, -1, 0, 1, 1_023, 1_024, 1_025, 196_000, i64::MAX];
+            let gradients = [
+                i64::MIN,
+                -4_215_126,
+                -1_025,
+                -1,
+                0,
+                1,
+                1_025,
+                4_215_126,
+                i64::MAX,
+            ];
+            for j in 0..pivots.len() {
+                let mut h = [[0; 6]; 6];
+                for (i, row) in h.iter_mut().enumerate() {
+                    row[i] = pivots[(i + j) % pivots.len()];
+                }
+                for k in 0..gradients.len() {
+                    let g = std::array::from_fn(|i| gradients[(i + k) % gradients.len()]);
+                    assert_eq!(solve_spd_6x6_ldlt(&h, &g), solve_coupled_6x6(&h, &g));
+                }
+            }
+            let g = [-1_025, 1_025, -1, 1, -2, 2];
+            assert_eq!(
+                solve_spd_6x6_ldlt(&[[0; 6]; 6], &g),
+                [1_000, -1_000, 0, 0, 1, -1]
+            );
+        }
+
+        #[test]
+        fn a_single_contact_coupling_cannot_be_lost_on_any_axis_pair() {
+            let mut rest = [[0; 6]; 6];
+            for (i, row) in rest.iter_mut().enumerate() {
+                row[i] = 8_192;
+            }
+            let g = [9_000, -15_000, 24_000, -16_001, 3_000, -301];
+            let free = solve_spd_6x6_ldlt(&rest, &g);
+            for i in 0..6 {
+                for j in 0..i {
+                    for cross in [-2_048, 2_048] {
+                        let mut h = rest;
+                        h[i][j] = cross;
+                        h[j][i] = cross;
+                        let bound = solve_coupled_6x6(&h, &g);
+                        assert_ne!(bound, free);
+                        assert_eq!(solve_spd_6x6_ldlt(&h, &g), bound);
+                    }
+                }
+            }
+        }
+    }
 }
 
 use layer_a::LayerASolver;
@@ -5225,7 +5125,6 @@ pub fn run_r3_bench() -> PocBenchResult {
     let total_decal_debris_draws = arc_bench
         .decal_debris_draw_calls
         .saturating_add(debris_bench.debris_draw_calls);
-    let total_vfx_vram_mib = arc_bench.vfx_atlas_vram_mib + debris_bench.rbd_vat_total_mib;
     let peak_ram_gib = crate::telemetry::current_peak_ram_gib();
 
     PocBenchResult {
@@ -5275,7 +5174,7 @@ pub fn run_r3_bench() -> PocBenchResult {
         crawling_arc_stalls_1k: Some(arc_bench.crawling_arc_stalls_1k),
         surface_arc_cpu_us: Some(arc_bench.surface_arc_cpu_us),
         decal_debris_draw_calls: Some(total_decal_debris_draws),
-        vfx_atlas_vram_mib: Some(total_vfx_vram_mib),
+        vfx_atlas_vram_mib: Some(arc_bench.vfx_atlas_vram_mib),
         ..Default::default()
     }
 }
@@ -5388,7 +5287,6 @@ pub fn run_r4_bench(gpu_pbd_tier: GpuPbdTier) -> PocBenchResult {
     let total_decal_debris_draws = arc_bench
         .decal_debris_draw_calls
         .saturating_add(debris_bench.debris_draw_calls);
-    let total_vfx_vram_mib = arc_bench.vfx_atlas_vram_mib + debris_bench.rbd_vat_total_mib;
     let peak_ram_gib = crate::telemetry::current_peak_ram_gib();
     let live_weapons_count = s2.weapons_exercised_mask.count_ones();
     let weapons_exercised = sw1.weapons_exercised_count.min(live_weapons_count);
@@ -5448,7 +5346,7 @@ pub fn run_r4_bench(gpu_pbd_tier: GpuPbdTier) -> PocBenchResult {
         crawling_arc_stalls_1k: Some(arc_bench.crawling_arc_stalls_1k),
         surface_arc_cpu_us: Some(arc_bench.surface_arc_cpu_us),
         decal_debris_draw_calls: Some(total_decal_debris_draws),
-        vfx_atlas_vram_mib: Some(total_vfx_vram_mib),
+        vfx_atlas_vram_mib: Some(arc_bench.vfx_atlas_vram_mib),
         gpu_pbd_grains_active: Some(gpu_pbd_bench.gpu_pbd_grains_active),
         gpu_pbd_draw_calls: Some(gpu_pbd_bench.gpu_pbd_draw_calls),
         gpu_pbd_ms: Some(gpu_pbd_bench.gpu_pbd_ms),
@@ -5466,6 +5364,7 @@ mod tests {
     use super::layer_a::*;
     use super::*;
     use crate::arena::{PocGuardStance, PocVfxEventKind, Q16_ONE, Q30_ONE};
+    use jianghu_core::fixed::quat_from_axis_angle_mrad;
 
     #[test]
     fn ldlt_6x6_spd_accuracy_and_diagonal_floor() {
@@ -6125,6 +6024,12 @@ mod tests {
     fn r3_bench_passes_all_r0_r1_r2_r3_hard_gates_and_parity_checks() {
         let res = run_r3_bench();
         assert_eq!(res.scenario, "r3");
+        let full = crate::poc_vfx::compute_active_vfx_vram_mib();
+        assert_eq!(res.vfx_atlas_vram_mib, Some(full));
+        assert_eq!(
+            res.rbd_vat_total_mib,
+            Some(crate::poc_vfx::compute_rbd_vat_total_mib())
+        );
         assert!(res.replay_3x_hash_match, "R3 3x replay hash mismatch");
         assert!(res.mt_1t_hash_match, "R3 1T vs MT hash mismatch");
         assert!(
@@ -6215,6 +6120,16 @@ mod tests {
     fn r4_bench_passes_all_graduation_physics_and_parity_gates() {
         let res = run_r4_bench(GpuPbdTier::Low64k);
         assert_eq!(res.scenario, "r4");
+        let full = crate::poc_vfx::compute_active_vfx_vram_mib();
+        assert_eq!(res.vfx_atlas_vram_mib, Some(full));
+        assert_eq!(
+            res.rbd_vat_total_mib,
+            Some(crate::poc_vfx::compute_rbd_vat_total_mib())
+        );
+        assert_eq!(
+            res.total_new_vfx_vram_mib,
+            Some(full + crate::gpu_pbd_compute::gpu_pbd_vram_mib(GpuPbdTier::Low64k))
+        );
         assert!(res.replay_3x_hash_match, "R4 3x replay hash mismatch");
         assert!(res.mt_1t_hash_match, "R4 1T vs MT hash mismatch");
         assert!(

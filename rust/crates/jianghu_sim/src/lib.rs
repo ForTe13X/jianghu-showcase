@@ -10,6 +10,7 @@ pub mod biopic_legend;
 pub mod bounty_board;
 pub mod character_kernel;
 pub mod citadel_raid;
+pub mod combat_style;
 pub mod companion_squad;
 pub mod culinary_mastery;
 pub mod deck;
@@ -73,15 +74,25 @@ pub use character_kernel::{
     CIVIC_THEATER_TICKET_WEN, CIVIC_WINTER_CLOAK_WEN, CIVIC_WORK_TUNIC_WEN, CharacterBody,
     CharacterMoveIntent, CharacterNeeds, CharacterStepOutcome, CharacterWeatherGear,
     CivicActionKind, CivicActionOutcome, CivicActionStatus, CivicActorMut,
-    OUTER_WATER_CLEARANCE_MM, UMBRELLA_RAIN_WETNESS_THRESHOLD_BPS, civic_household_sku_price_wen,
-    civic_household_sku_venue, complete_reserved_latrine_stall, execute_civic_action,
-    point_in_outer_water, push_out_of_aabb_2d, reserve_latrine_stall, segment_hits_outer_water,
-    step_character_body, step_character_needs,
+    GAIT_RUN_HYSTERESIS_MM_S, GAIT_WALK_ENTER_MM_S, OUTER_WATER_CLEARANCE_MM,
+    UMBRELLA_RAIN_WETNESS_THRESHOLD_BPS, civic_household_sku_price_wen, civic_household_sku_venue,
+    complete_reserved_latrine_stall, execute_civic_action, point_in_outer_water,
+    push_out_of_aabb_2d, reserve_latrine_stall, segment_hits_outer_water, step_character_body,
+    step_character_needs,
 };
 pub use citadel_raid::{
     CITADEL_BALCONY_COUNT, CITADEL_SET_CHEST_COUNT, CITADEL_SHORTCUT_COUNT, CitadelRaidStepEvents,
     CitadelSetChestLive, DestructibleBalconyLive, IronPagodaBossLive, QinggongShortcutNode,
     StormveilCitadelRaidState,
+};
+pub use combat_style::{
+    BATTLE_CUE_RING_CAP, BOSS_ACTOR_CITADEL, BOSS_ACTOR_LEGEND, BOSS_ACTOR_OUTER, BOSS_ACTOR_TOMB,
+    BattleCueEvent, BattleCueEventsSince, BattleCueKind, BattleCueRing, COMPANION_ACTOR_BASE,
+    CombatBeatKind, CombatStyleSpec, CombatStyleState, CombatStyleTickEvents, CombatantStyleSlot,
+    CombatantStyleTable, EvadeDirection, EvadePhase, HERO_ACTOR_ID, HitReactImpulse, HitReactKind,
+    MAX_COMBAT_LUNGE_SPEED_MM_S, MAX_EVADE_SPEED_MM_S, MAX_TRACKED_COMBATANTS,
+    MIN_COLLAPSE_FALL_TICKS, ParryPhase, StrikePhase, StrikeSpec, WeaponFamily, combat_style_spec,
+    planar_speed_mm_s,
 };
 pub use companion_squad::{
     COMPANION_COUNT, ComboExecResult, CompanionId, CompanionMember, CompanionSquadState, SquadOrder,
@@ -185,11 +196,14 @@ pub use playtester::{
 };
 pub use sim::{
     ActiveBossInfo, ActiveTombState, BossTelegraphShape, CombatLogEntry, DamagePopupKind,
-    DebrisChunk, DecalKind, FloorDecal, PlayerIntent, PlayerState, Projectile, ProjectileKind,
-    RAGE_MAX_BPS, SimAudioEvent, SimAudioKind, SimBoat, SimBossTelegraph, SimDamagePopup,
-    SimHorseMount, SimMetrics, SimSkillField, SimSubstancePool, SimTombLootDrop, SimVfxEvent,
-    SimVfxKind, SimWorld, SkillFieldKind, SubstancePoolKind, TOMB_BOSS_CASTER_ID,
-    TombBossLiveState, TombGuardLive,
+    DebrisChunk, DecalKind, FOOT_MAX_ACCEL_DV_TICK_MM_S, FOOT_MAX_DECEL_DV_TICK_MM_S,
+    FOOT_PIVOT_BRAKE_DV_TICK_MM_S, FOOT_SPEED_INDOOR_CAP_MM_S, FOOT_SPEED_JOG_MM_S,
+    FOOT_SPEED_SPRINT_MM_S, FOOT_SPEED_STROLL_MM_S, FOOT_SPEED_WALK_MM_S, FloorDecal,
+    FootSurfaceKind, LocomotionIntentState, LocomotionPaceGear, PlayerIntent, PlayerState,
+    Projectile, ProjectileKind, RAGE_MAX_BPS, SimAudioEvent, SimAudioKind, SimBoat,
+    SimBossTelegraph, SimDamagePopup, SimHorseMount, SimMetrics, SimSkillField, SimSubstancePool,
+    SimTombLootDrop, SimVfxEvent, SimVfxKind, SimWorld, SkillFieldKind, SubstancePoolKind,
+    TOMB_BOSS_CASTER_ID, TombBossLiveState, TombGuardLive,
 };
 pub use sku_fx::{
     SKU_FX_RING_CAP, SkuFxActorKind, SkuFxEventsSince, SkuInteractionFxEvent, SkuInteractionFxRing,

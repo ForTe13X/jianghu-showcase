@@ -172,6 +172,13 @@ pub fn push_out_of_aabb_2d(
 
 /// Minimum horizontal clearance margin (`mm`) enforced outside outer macro-city water planes.
 pub const OUTER_WATER_CLEARANCE_MM: i32 = 600;
+/// Wave-15 (`W15-1`): Pure-integer hysteresis half-band (`±300 mm/s`) around
+/// `run_speed_threshold_mm_s` so NPCs and the protagonist never flicker between `ANIM_WALK`
+/// and `ANIM_RUN` under minor RVO/slope/quantization jitter.
+pub const GAIT_RUN_HYSTERESIS_MM_S: i32 = 300;
+/// Wave-15 (`W15-1`): Minimum effective displacement speed (`mm/s`) to enter `ANIM_WALK` from
+/// `ANIM_IDLE` (`120 mm/s` = `2 mm/tick`), while retaining `ANIM_WALK` down to `60 mm/s` (`1 mm/tick`).
+pub const GAIT_WALK_ENTER_MM_S: i32 = 120;
 
 /// Returns `true` if `(x_mm, z_mm)` lies inside any outer macro-city water plane (`+margin_mm`),
 /// respecting Lin'an West Lake's walkable causeway/pier support.
@@ -244,14 +251,42 @@ impl CharacterBody {
         let eff_speed_mm_s = actual_ds_mm * 60;
         if update_locomotion_gait {
             if actual_ds_mm > 0 {
-                self.anim_state = if eff_speed_mm_s > run_speed_threshold_mm_s {
-                    ANIM_RUN
-                } else {
-                    ANIM_WALK
+                let hyst = GAIT_RUN_HYSTERESIS_MM_S.min((run_speed_threshold_mm_s / 4).max(0));
+                let run_enter = run_speed_threshold_mm_s.saturating_add(hyst);
+                let run_exit = run_speed_threshold_mm_s
+                    .saturating_sub(hyst)
+                    .max(GAIT_WALK_ENTER_MM_S);
+                self.anim_state = match self.anim_state {
+                    ANIM_RUN => {
+                        if eff_speed_mm_s >= run_exit {
+                            ANIM_RUN
+                        } else {
+                            ANIM_WALK
+                        }
+                    }
+                    ANIM_WALK => {
+                        if eff_speed_mm_s >= run_enter {
+                            ANIM_RUN
+                        } else {
+                            ANIM_WALK
+                        }
+                    }
+                    _ => {
+                        if eff_speed_mm_s >= run_enter {
+                            ANIM_RUN
+                        } else if eff_speed_mm_s >= GAIT_WALK_ENTER_MM_S {
+                            ANIM_WALK
+                        } else {
+                            ANIM_IDLE
+                        }
+                    }
                 };
-                let inc = (i64::from(actual_ds_mm) * i64::from(stride_phase_per_mm))
-                    .clamp(1, i64::from(stride_phase_max_inc)) as u16;
-                self.anim_phase = self.anim_phase.wrapping_add(inc);
+                if self.anim_state != ANIM_IDLE {
+                    let inc = (i64::from(actual_ds_mm) * i64::from(stride_phase_per_mm))
+                        .clamp(1, i64::from(stride_phase_max_inc))
+                        as u16;
+                    self.anim_phase = self.anim_phase.wrapping_add(inc);
+                }
             } else {
                 self.anim_state = ANIM_IDLE;
             }
@@ -315,6 +350,50 @@ fn resolve_macro_civic_annex_props(
 /// `terrain_ramps`, or `terrain_platforms` exist — enabling a 100% bit-exact outer-continent
 /// fast path inside [`step_character_body`].
 pub const HUB_COLLIDER_BOUND_MM: i32 = 305_000;
+
+/// Walkable support at the end of a step or a prospective knockback.
+/// Stay on the same storey until a stair or a building change says otherwise.
+pub(crate) struct Footing {
+    building: Option<BuildingId>,
+    level: u8,
+    pub(crate) elevation_mm: i32,
+    on_stair: bool,
+    terrain_label: Option<&'static str>,
+}
+
+pub(crate) fn footing_at(
+    scene: &SettlementScene,
+    [x, z]: [i32; 2],
+    height: i32,
+    from: Option<BuildingId>,
+    level: u8,
+) -> Footing {
+    let (terrain, terrain_label) = scene.terrain_height_at(x, z, height);
+    let building = scene.building_containing(x, z).map(|b| b.id);
+    let Some(bid) = building else {
+        return Footing {
+            building,
+            level: 0,
+            elevation_mm: terrain,
+            on_stair: false,
+            terrain_label,
+        };
+    };
+    let start = if from == Some(bid) { level } else { 0 };
+    let (level, y, on_stair) = scene.sample_stair_and_elevation(Some(bid), x, z, start);
+    let elevation_mm = if level > 0 || on_stair {
+        y
+    } else {
+        scene.building_base_y_mm(bid).max(terrain)
+    };
+    Footing {
+        building,
+        level,
+        elevation_mm,
+        on_stair,
+        terrain_label,
+    }
+}
 
 /// Single pure-integer locomotion, collision, water-guard, 3D storey/elevation, `is_indoors`,
 /// and `MOT-01` post-collision stride kernel shared across all 4 live character classes.
@@ -533,30 +612,19 @@ pub fn step_character_body(
     }
 
     // 4. Unified 3D storey & elevation resolution (identical to PlayerState grounded walk).
-    let (terr_y, terrain_label) =
-        scene.terrain_height_at(body.x_mm, body.z_mm, prev_elev.max(body.elevation_mm));
-    let cur_b = scene
-        .building_containing(body.x_mm, body.z_mm)
-        .map(|b| b.id);
-    body.active_building = cur_b;
-    let mut on_stair = false;
-    let mut stair_floor_changed = false;
-    if let Some(bid) = cur_b {
-        let start_floor = if prev_b == Some(bid) { prev_floor } else { 0 };
-        let (new_floor, stair_elev_mm, st_flag) =
-            scene.sample_stair_and_elevation(Some(bid), body.x_mm, body.z_mm, start_floor);
-        on_stair = st_flag;
-        stair_floor_changed = new_floor != prev_floor;
-        body.floor_level = new_floor;
-        body.elevation_mm = if new_floor > 0 || st_flag {
-            stair_elev_mm
-        } else {
-            scene.building_base_y_mm(bid).max(terr_y)
-        };
-    } else {
-        body.floor_level = 0;
-        body.elevation_mm = terr_y;
-    }
+    let support = footing_at(
+        scene,
+        [body.x_mm, body.z_mm],
+        prev_elev.max(body.elevation_mm),
+        prev_b,
+        prev_floor,
+    );
+    let terrain_label = support.terrain_label;
+    let on_stair = support.on_stair;
+    let stair_floor_changed = support.building.is_some() && support.level != prev_floor;
+    body.active_building = support.building;
+    body.floor_level = support.level;
+    body.elevation_mm = support.elevation_mm;
 
     // 5. Unified `is_indoors` across core cutaway buildings and all 18 outer M102 interiors.
     body.is_indoors = body.active_building.is_some()
@@ -718,17 +786,22 @@ pub fn step_character_needs(
         2
     };
     needs.hunger_bps = needs.hunger_bps.saturating_add(h_rate).min(10_000);
-    needs.thirst_bps = needs
-        .thirst_bps
-        .saturating_add(
-            h_rate
-                + if weather == AmbientWeather::SummerHeat && !indoor {
-                    if needs.has_summer_gauze { 3 } else { 6 }
-                } else {
-                    2
-                },
-        )
-        .min(10_000);
+    // Wave-20 (`W20-4`): Calibrated physiological thirst cadence (~5,500–6,500 bps/day in mild
+    // weather, rising cleanly in summer sun unless wearing breathable silk gauze).
+    let thirst_rate: u16 = if sleeping {
+        1
+    } else if heavy_labor {
+        if weather == AmbientWeather::SummerHeat && !indoor {
+            if needs.has_summer_gauze { 4 } else { 5 }
+        } else {
+            3
+        }
+    } else if weather == AmbientWeather::SummerHeat && !indoor {
+        if needs.has_summer_gauze { 3 } else { 4 }
+    } else {
+        2
+    };
+    needs.thirst_bps = needs.thirst_bps.saturating_add(thirst_rate).min(10_000);
 
     let bladder_rate: u16 = if sleeping { 4 } else { 3 };
     needs.bladder_bps = needs.bladder_bps.saturating_add(bladder_rate).min(10_000);
@@ -1261,6 +1334,7 @@ pub fn execute_civic_action(
             if actor.needs.needs_handwash {
                 actor.needs.needs_handwash = false;
                 actor.needs.hygiene_bps = actor.needs.hygiene_bps.saturating_add(550).min(10_000);
+                actor.needs.thirst_bps = actor.needs.thirst_bps.saturating_sub(600);
                 out.summary_zh = if is_indoor_basin {
                     "盥洗铜盆 · 清水净手"
                 } else {
@@ -1268,7 +1342,7 @@ pub fn execute_civic_action(
                 };
             } else {
                 actor.needs.hygiene_bps = actor.needs.hygiene_bps.saturating_add(2_400).min(10_000);
-                actor.needs.thirst_bps = actor.needs.thirst_bps.saturating_sub(1_200);
+                actor.needs.thirst_bps = actor.needs.thirst_bps.saturating_sub(3_800);
                 out.summary_zh = if is_indoor_basin {
                     "盥洗铜盆 · 清水净手"
                 } else {
@@ -1548,14 +1622,29 @@ pub fn execute_civic_action(
             };
             let purse_before = *actor.purse_wen;
             let mut crafted_recipe = None;
-            for &recipe in recipes {
-                if supply_chain.venues.execute_bom_step(
-                    recipe,
+            if let Some(best_recipe) = supply_chain.venues.select_adaptive_bom_recipe(recipes) {
+                let wbps = supply_chain.wage_bps[best_recipe.sector() as usize];
+                if supply_chain.venues.execute_bom_step_with_wage_bps(
+                    best_recipe,
                     &mut supply_chain.treasuries,
                     actor.purse_wen,
+                    wbps,
                 ) {
-                    crafted_recipe = Some(recipe);
-                    break;
+                    crafted_recipe = Some(best_recipe);
+                }
+            }
+            if crafted_recipe.is_none() {
+                for &recipe in recipes {
+                    let wbps = supply_chain.wage_bps[recipe.sector() as usize];
+                    if supply_chain.venues.execute_bom_step_with_wage_bps(
+                        recipe,
+                        &mut supply_chain.treasuries,
+                        actor.purse_wen,
+                        wbps,
+                    ) {
+                        crafted_recipe = Some(recipe);
+                        break;
+                    }
                 }
             }
             if let Some(recipe) = crafted_recipe {
@@ -2085,5 +2174,90 @@ mod u5_outer_fast_path_tests {
                 "outer fast-path outcome mismatch at ({px}, {pz}) reg={reg:?}"
             );
         }
+    }
+
+    #[test]
+    fn w15_gait_hysteresis_eliminates_walk_run_boundary_flicker() {
+        let mut body = CharacterBody {
+            x_mm: 0,
+            z_mm: 0,
+            anim_state: ANIM_WALK,
+            anim_phase: 0,
+            ..Default::default()
+        };
+        let threshold = 2_800; // enter run >= 3_100 (52 mm/tick), exit run < 2_500 (41 mm/tick)
+
+        // 1. Oscillating around bare 2_800 mm/s (`2_640..3_000 mm/s` = `44..50 mm/tick`) stays cleanly ANIM_WALK.
+        for &step_mm in &[44, 48, 50, 46, 49, 45, 50] {
+            let prev = (body.x_mm, body.z_mm);
+            body.x_mm += step_mm;
+            let _ = body.apply_post_collision_gait(
+                prev,
+                (body.x_mm, body.z_mm),
+                32,
+                2_800,
+                threshold,
+                true,
+            );
+            assert_eq!(
+                body.anim_state,
+                ANIM_WALK,
+                "speed {} mm/s must not flicker into ANIM_RUN inside hysteresis band",
+                step_mm * 60
+            );
+        }
+
+        // 2. Crossing >= 3_100 mm/s (`52 mm/tick = 3_120 mm/s`) promotes cleanly to ANIM_RUN.
+        let prev = (body.x_mm, body.z_mm);
+        body.x_mm += 52;
+        let _ = body.apply_post_collision_gait(
+            prev,
+            (body.x_mm, body.z_mm),
+            32,
+            2_800,
+            threshold,
+            true,
+        );
+        assert_eq!(body.anim_state, ANIM_RUN);
+
+        // 3. Oscillating across `2_520..3_000 mm/s` (`42..50 mm/tick`) stays cleanly ANIM_RUN (zero flicker!).
+        for &step_mm in &[48, 43, 45, 42, 49, 44] {
+            let prev = (body.x_mm, body.z_mm);
+            body.x_mm += step_mm;
+            let _ = body.apply_post_collision_gait(
+                prev,
+                (body.x_mm, body.z_mm),
+                32,
+                2_800,
+                threshold,
+                true,
+            );
+            assert_eq!(
+                body.anim_state,
+                ANIM_RUN,
+                "speed {} mm/s must remain ANIM_RUN inside hysteresis band",
+                step_mm * 60
+            );
+        }
+
+        // 4. Dropping below `2_500 mm/s` (`41 mm/tick = 2_460 mm/s`) drops cleanly back to ANIM_WALK.
+        let prev = (body.x_mm, body.z_mm);
+        body.x_mm += 41;
+        let _ = body.apply_post_collision_gait(
+            prev,
+            (body.x_mm, body.z_mm),
+            32,
+            2_800,
+            threshold,
+            true,
+        );
+        assert_eq!(body.anim_state, ANIM_WALK);
+
+        // 5. Complete stop (`ds == 0`) enters ANIM_IDLE with zero phase advance (`MOT-01`).
+        let phase_before = body.anim_phase;
+        let prev = (body.x_mm, body.z_mm);
+        let _ = body.apply_post_collision_gait(prev, prev, 32, 2_800, threshold, true);
+        assert_eq!(body.anim_state, ANIM_IDLE);
+        assert_eq!(body.anim_phase, phase_before);
     }
 }

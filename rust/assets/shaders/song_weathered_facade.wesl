@@ -79,7 +79,7 @@ fn clay_rolls(p: vec3<f32>, n: vec3<f32>, normal_map: vec3<f32>, runs: vec2<f32>
     let edge = 1.0 - smoothstep(0.24, 0.46, abs(lane));
     let pitch = lane * (1.0 - smoothstep(0.16, 0.34, abs(lane)));
     let side = normalize(normal_map + direction * (pitch * 2.05 * visible.x * roof));
-    let glow = ((crest - 0.34) * visible.x * 0.30 - (joint - 0.18) * visible.y * 0.19) * roof;
+    let glow = ((crest - 0.34) * visible.x * 0.14 - (joint - 0.18) * visible.y * 0.19) * roof;
     let ends = (edge - 0.68) * visible.x * 0.54 * rim;
     // The cap and matching underside have no tile coordinates.
     let enabled = step(1e-16, dot(across, across));
@@ -113,6 +113,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let grain_str = clamp(facade_cfg.gi_bounce_params.w, 0.0, 1.25);
 
     let wp = in.world_position.xyz;
+    // STRICT WGSL UNIFORM CONTROL FLOW: compute screen-space footprint BEFORE any conditional branches!
+    let wp_rate = max(length(dpdx(wp)), length(dpdy(wp)));
+    let micro_aa = 1.0 - smoothstep(0.014, 0.068, wp_rate);
     let wn = normalize(pbr.world_normal);
     let up_mask = smoothstep(0.42, 0.86, wn.y);
     let side_mask = 1.0 - smoothstep(0.55, 0.90, abs(wn.y));
@@ -146,9 +149,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let age_val = macro_broad * 0.34 + macro_age * 0.42 + fine_age * 0.24;
 
     // M87 Zero-Bloat 2K Anti-Clay Micro-Grain (4.2 m^-1 carved stone/brick pores + 10.5 m^-1 mineral tooth)
-    let micro_a = vnoise(vec2(h_coord * 4.2 + h_ortho * 1.9, wp.y * 4.6) * mscale + vec2(23.1, -9.4));
-    let micro_b = vnoise(vec2(h_ortho * 10.5 - h_coord * 3.1, wp.y * 11.2) * mscale + vec2(-7.3, 19.8));
-    let micro_grain = (micro_a * 0.58 + micro_b * 0.42 - 0.5) * grain_str;
+    let micro_uv_a = vec2(h_coord * 4.2 + h_ortho * 1.9, wp.y * 4.6) * mscale + vec2(23.1, -9.4);
+    let micro_uv_b = vec2(h_ortho * 10.5 - h_coord * 3.1, wp.y * 11.2) * mscale + vec2(-7.3, 19.8);
+    let micro_a = vnoise(micro_uv_a);
+    let micro_b = vnoise(micro_uv_b);
+    let micro_h0 = micro_a * 0.58 + micro_b * 0.42;
+    let micro_grain = (micro_h0 - 0.5) * grain_str;
+    // Wave-19 (`W19-4`): Crisp anti-aliased plaster/terracotta/masonry micro-normal relief
+    let micro_hx = vnoise(micro_uv_a + vec2(0.18, 0.0)) * 0.58 + vnoise(micro_uv_b + vec2(0.32, 0.0)) * 0.42;
+    let micro_hy = vnoise(micro_uv_a + vec2(0.0, 0.18)) * 0.58 + vnoise(micro_uv_b + vec2(0.0, 0.32)) * 0.42;
+    let grain_grad = vec2<f32>(micro_h0 - micro_hx, micro_h0 - micro_hy);
+    let ref_axis = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(wn.y) > 0.92);
+    let grain_t = normalize(cross(ref_axis, wn));
+    let grain_b = normalize(cross(wn, grain_t));
 
     // Subtle warm-ochre damp staining vs pale mineral lime-chalking (efflorescence) + broad trowel variation
     let trowel_drift = mix(0.90, 1.09, macro_broad);
@@ -198,7 +211,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let cover = clay_rolls(wp, wn, pbr.N, in.uv_b);
     @else
     let cover = vec4(pbr.N, 1.0);
-    pbr.N = cover.xyz;
+    let micro_n_amp = (0.16 + 0.10 * max(grain_str, 0.35)) * micro_aa * (1.0 - wetness * 0.45);
+    pbr.N = normalize(cover.xyz + (grain_t * grain_grad.x + grain_b * grain_grad.y) * micro_n_amp);
     var col = base_rgb * age_darken * contact_ao * cover.w;
     // Warm ochre rainwater & clay dust tint
     let stain_tint = mix(vec3(0.18, 0.17, 0.15), vec3(0.24, 0.19, 0.13), warmth);
@@ -218,18 +232,28 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let moss_rgb = mix(vec3(0.068, 0.112, 0.052), vec3(0.105, 0.135, 0.072), fine_age);
     col = mix(col, moss_rgb, moss_mask * 0.68);
 
-    // 5. Roughness breakup (2K micro-tooth + weathered plaster rougher; worn stone/damp streaks slicker)
-    var rough = pbr.material.perceptual_roughness;
+    // 5. Wave-19 (`W19-4` / `W19-P2B`) Anti-Rubber Dry Facade/Roof Roughness Floor (`>= 0.74` walls,
+    // `>= 0.89` dry clay roofs). Stops sunlit dry roofs from catching `f90` grazing sun-mirror glare
+    // (`#1162 P0-2`) while keeping genuine plaster/terracotta grain tooth and rain sheen (`wetness > 0`).
+    let wet_ramp = smoothstep(0.01, 0.22, wetness);
+    let dry_floor = mix(0.74, 0.89, up_mask);
+    let min_rough = mix(dry_floor, 0.18, wet_ramp);
+    let plaster_tooth = (micro_h0 - 0.5) * 0.11 * max(grain_str, 0.45) * micro_aa;
+    let damp_slick = smoothstep(0.02, 0.35, wetness);
+    var rough = max(pbr.material.perceptual_roughness, mix(dry_floor, 0.0, wet_ramp));
     rough = clamp(
         rough
-            + (0.5 - macro_age) * 0.18 * grime_str
-            - micro_grain * 0.16
-            + moss_mask * 0.22
-            - drip_mask * 0.10
-            - clamp(plinth_damp, 0.0, 1.0) * 0.12,
-        0.18,
+            + (0.5 - macro_age) * 0.14 * grime_str
+            + plaster_tooth
+            + moss_mask * 0.18
+            - (drip_mask * 0.08 + clamp(plinth_damp, 0.0, 1.0) * 0.09) * damp_slick,
+        min_rough,
         0.97,
     );
+    // Restrain dry dielectric reflectance on matte walls (`<= 0.30`) & sunlit pitched clay roofs (`<= 0.11`,
+    // cutting Bevy 0.20 grazing `f90` from `0.48 -> 0.096` — 5x grazing sun-glare reduction!).
+    let dry_refl_cap = mix(mix(0.30, 0.11, up_mask), 1.0, wet_ramp);
+    pbr.material.reflectance = min(pbr.material.reflectance, vec3<f32>(dry_refl_cap));
 
     // 6. Live weather rain darkening & wet water-film sheen on facades & pitched roofs
     if wetness > 0.01 {
@@ -273,13 +297,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let step_gain = 1.0 + sin(tone * 6.2831853) * 0.045 * guoman_blend;
         var stylized = lit.rgb * qingdai_shadow * step_gain;
 
-        // Live Fresnel golden rim light driven directly by `rim_light_strength_bps` & `rim_light_power_x100`
+        // Live Fresnel golden rim light driven directly by `rim_light_strength_bps` & `rim_light_power_x100`.
+        // Wave-19 (`W19-4`): Attenuate upward golden-white glare across horizontal/sloped dry roofs so
+        // vertical pillars & eaves keep ink-scroll silhouettes without turning pitched roofs into mirrors.
         let ndotv = clamp(dot(n_unit, pbr.V), 0.0, 1.0);
-        let up_rim = smoothstep(-0.20, 0.76, n_unit.y);
-        let rim_fresnel = pow(1.0 - ndotv, guoman_rim_pow) * guoman_rim_str * (0.42 + 0.58 * up_rim);
+        let roof_rim_suppress = 1.0 - up_mask * (1.0 - wetness * 0.35) * 0.84;
+        let rim_fresnel = pow(1.0 - ndotv, guoman_rim_pow)
+            * guoman_rim_str
+            * (0.34 + 0.66 * side_mask)
+            * roof_rim_suppress;
         let lit_vis = smoothstep(0.015, 0.26, lit_luma);
         let rim_tint = vec3<f32>(1.00, 0.84, 0.65);
-        stylized = stylized + rim_tint * (rim_fresnel * lit_vis * 0.16 * guoman_blend);
+        stylized = stylized + rim_tint * (rim_fresnel * lit_vis * 0.14 * guoman_blend);
 
         // Subtle sumi-ink architectural bevel accent (`fwidth` normal discontinuity)
         let ink_crease = smoothstep(0.24, 0.72, n_edge) * (1.0 - smoothstep(0.0, 0.25, ndotv) * 0.35);

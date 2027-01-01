@@ -44,6 +44,8 @@ use crate::{
     },
 };
 
+mod hero_surface;
+
 /// Embedded pure-integer fallback of `rust/assets/specs/art_style_presets.json`.
 pub const EMBEDDED_ART_STYLE_PRESETS_JSON: &str =
     include_str!("../../../assets/specs/art_style_presets.json");
@@ -507,7 +509,6 @@ impl ActiveArtStyle {
 #[derive(Resource, Default)]
 pub struct ArtStyleMaterialBaselines {
     last_applied_blend: Option<f32>,
-    last_hero_uniform: Option<u8>,
     last_day_bucket: Option<i32>,
     last_std_mat_count: usize,
     last_facade_mat_count: usize,
@@ -515,12 +516,8 @@ pub struct ArtStyleMaterialBaselines {
     last_wet_mat_count: usize,
     last_npc_count: usize,
     last_window_count: usize,
-    last_hero_rig_count: usize,
-    hero_sash_base: Option<(Color, LinearRgba)>,
-    hero_coat_base: Option<(Color, LinearRgba)>,
-    hero_cloak_base: Option<(Color, LinearRgba)>,
-    hero_trim_base: Option<(Color, LinearRgba)>,
-    hero_rig_bases: HashMap<AssetId<StandardMaterial>, (Color, LinearRgba, bool)>,
+    hero_ids: HashSet<AssetId<StandardMaterial>>,
+    hero_surfaces: HashMap<AssetId<StandardMaterial>, hero_surface::Surface>,
     wet_pavement_bases: HashMap<AssetId<SongWetPavementMaterial>, Color>,
     paving_std_bases: HashMap<AssetId<StandardMaterial>, Color>,
     foliage_bases: HashMap<AssetId<BotaniqWindMaterial>, (Color, LinearRgba, f32)>,
@@ -782,8 +779,9 @@ pub fn srgb_to_cie_lab_lstar(color: Color) -> f32 {
 /// across BOTH `SongPhotoreal` (`w = 0.0`, subtle physical daylight bounce/rim separation) and
 /// `GuomanHuijuan` (`w = 1.0`, richer warm silk-scroll rim separation; `ADV-01`/`A2`).
 ///
-/// Textured GLB hero materials keep their full `1.0` albedo multiplier and gain a bounded, AgX-safe
-/// sunlit rim fill; untextured coats also lift cleanly toward `HERO_FOCAL_MAX_SRGB`.
+/// Textured surfaces receive the actual scene and hero rim lights. Preserve their
+/// reflectance and authored emission so a constant fill cannot wash out the weave.
+/// Retain the stylized fallback for flat swatches.
 #[inline]
 pub fn apply_hero_focal_value_lift(
     base_color: Color,
@@ -794,18 +792,14 @@ pub fn apply_hero_focal_value_lift(
     w: f32,
 ) -> (Color, LinearRgba) {
     let t = w.clamp(0.0, 1.0);
+    if has_base_texture {
+        return (base_color, base_emissive);
+    }
     // Keep subtle physical sky-bounce separation active at `w = 0.0` (SongPhotoreal) while
     // preserving a strong, distinct Guoman silk-scroll lift at `w = 1.0`.
     let eff_t = lerp_f32(0.46, 1.0, t);
     let s = base_color.to_srgba();
-    let lifted = if has_base_texture {
-        Color::srgba(
-            s.red.clamp(0.0, 1.0),
-            s.green.clamp(0.0, 1.0),
-            s.blue.clamp(0.0, 1.0),
-            s.alpha,
-        )
-    } else {
+    let lifted = {
         let lift = 0.14 * eff_t;
         let gain = 1.0 + 0.18 * eff_t;
         Color::srgba(
@@ -862,7 +856,19 @@ pub struct ArtStyleMaterialParams<'w, 's> {
         &'static MeshMaterial3d<StandardMaterial>,
         (With<BreakableWindowVis>, Without<HeroRigMatBound>),
     >,
-    hero_rig_mats: Query<'w, 's, &'static MeshMaterial3d<StandardMaterial>, With<HeroRigMatBound>>,
+    // The wardrobe supplies explicit accents. The imported rig also
+    // contains bare pigments (lashes, tongue, enamel, hair and bronze)
+    // lit by vertex colour and the scene. A missing albedo map does
+    // not make any of them an emissive trim.
+    hero_rig_mats: Query<
+        'w,
+        's,
+        &'static MeshMaterial3d<StandardMaterial>,
+        (
+            With<HeroRigMatBound>,
+            Without<bevy::mesh::skinning::SkinnedMesh>,
+        ),
+    >,
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
@@ -948,6 +954,12 @@ pub fn apply_art_style_preset(
     }
     let w = active.guoman_blend.clamp(0.0, 1.0);
 
+    let lens = ctx
+        .rig
+        .as_ref()
+        .map(|rig| rig.combat_lens)
+        .unwrap_or_default();
+    let tavern = lens == crate::lighting::rooms::CombatLens::Tavern;
     let photo = library.photoreal();
     let guoman = library.guoman();
 
@@ -1047,6 +1059,11 @@ pub fn apply_art_style_preset(
     ) in &mut cam_q
     {
         let under_blind = under_blind && player_view;
+        let exterior_fog = !player_view
+            || ctx
+                .rig
+                .as_ref()
+                .is_none_or(|rig| rig.air == crate::framing::ViewAir::Outdoors);
         if let Some(mut grade) = grade_opt {
             *grade = blended_grade.clone();
             if sim_opt.is_some() {
@@ -1071,6 +1088,12 @@ pub fn apply_art_style_preset(
                 grade.midtones.contrast *= 0.986;
                 grade.midtones.saturation *= 0.94;
             }
+            if player_view && tavern {
+                grade.global.temperature =
+                    (grade.global.temperature - (0.012 + 0.008 * w)).clamp(-0.09, 0.08);
+                grade.global.tint = (grade.global.tint + (0.006 + 0.004 * w)).clamp(-0.08, 0.08);
+                grade.global.post_saturation *= 0.97;
+            }
         }
         if let Some(mut tone) = tone_opt {
             *tone = Tonemapping::AgX;
@@ -1091,7 +1114,7 @@ pub fn apply_art_style_preset(
                 cas.sharpening_strength = cas.sharpening_strength.max(0.48);
             }
         }
-        if let Some(mut vfog) = vfog_opt {
+        if exterior_fog && let Some(mut vfog) = vfog_opt {
             let vrgb = lerp_vec3(
                 rgb_u8_to_vec3(photo.atmosphere.volumetric_ambient_rgb),
                 rgb_u8_to_vec3(guoman.atmosphere.volumetric_ambient_rgb),
@@ -1149,21 +1172,7 @@ pub fn apply_art_style_preset(
 
         if let Some(mut exp) = exp_opt {
             if let (Some(_sim), Some(gi)) = (sim_opt, ctx.gi_state.as_deref()) {
-                let weather_ev_comp = match weather_regime {
-                    jianghu_sim::WeatherRegime::MonsoonSquall => 0.18,
-                    jianghu_sim::WeatherRegime::JiangnanRain => 0.14,
-                    jianghu_sim::WeatherRegime::MountainMist => 0.08,
-                    jianghu_sim::WeatherRegime::GoldenAfterglow => 0.04,
-                    _ => 0.0,
-                };
-                let indoor_archviz = cam_is_archviz && is_indoors;
-                let mut ev = crate::interior_gi_m87::calibrated_chiaroscuro_ev100(
-                    p,
-                    weather_ev_comp,
-                    indoor_archviz,
-                    false,
-                    gi.active_cube.sky_occlusion,
-                );
+                let mut ev = gi.calibrated_ev100;
                 if in_linan {
                     ev += 0.25 * (1.0 - dusk_sq);
                 }
@@ -1173,6 +1182,9 @@ pub fn apply_art_style_preset(
             }
             if !in_linan {
                 exp.ev100 += day * if under_blind { 0.11 } else { 0.24 };
+            }
+            if player_view {
+                exp.ev100 -= lens.lift_ev();
             }
         }
 
@@ -1184,7 +1196,12 @@ pub fn apply_art_style_preset(
                 w,
             );
             if sim_opt.is_some() {
-                let mut base = (2.34 * (1.0 - p * 0.72) + 0.42 * p) * (0.93 + w_sun_mul * 0.11);
+                // Wave-19 Pass #2 (`W19-P2A`, `#1162 P0-1`): Share calibrated
+                // `DAYLIGHT_SKY_IBL_INTENSITY` (`1.58`) so `apply_art_style_preset` delivers
+                // luminous shadow fill without returning `2.34 * 1.18` sky specular washout.
+                let mut base = (crate::world_render::DAYLIGHT_SKY_IBL_INTENSITY * (1.0 - p * 0.72)
+                    + 0.30 * p)
+                    * (0.93 + w_sun_mul * 0.11);
                 if under_blind {
                     base *= 0.57;
                 }
@@ -1196,9 +1213,12 @@ pub fn apply_art_style_preset(
                     w,
                 );
             }
+            if player_view && tavern {
+                ibl.intensity *= 0.48 - 0.02 * w;
+            }
         }
 
-        if let Some(mut fog) = fog_opt {
+        if exterior_fog && let Some(mut fog) = fog_opt {
             if !(in_linan && w < 0.005) {
                 let fog_base = lerp_vec3(
                     rgb_u8_to_vec3(photo.atmosphere.fog_color_rgb),
@@ -1275,6 +1295,11 @@ pub fn apply_art_style_preset(
     }
 
     if in_tomb {
+        // The same system owns the above-ground preset below. A cut to
+        // a crypt must not carry the outdoor key light underground.
+        for mut rim in &mut rim_lights_q {
+            rim.intensity = 2_800.;
+        }
         return;
     }
 
@@ -1370,9 +1395,25 @@ pub fn apply_art_style_preset(
                 _ => 0.98,
             };
             let indoor_archviz = cam_is_archviz && is_indoors;
-            let mut base_b =
-                (1_400.0 * (1.0 - p * 0.76) + 250.0 * p) * (0.90 + fog_fac * 0.14) * overcast_fill
-                    + if indoor_archviz { 60.0 } else { 0.0 };
+            let indoor_fill_lift = if indoor_archviz {
+                if tavern {
+                    45.0
+                } else {
+                    crate::world_render::INDOOR_ARCHVIZ_AMBIENT_LIFT
+                }
+            } else {
+                0.0
+            };
+            // Wave-19 Pass #2 (`W19-P2A`, `#1162 P0-1`): Share pure-Lambertian-diffuse
+            // `DAYLIGHT_GLOBAL_AMBIENT_BRIGHTNESS` (`1_160.0`) + non-tavern indoor bounce lift
+            // (`220.0`) so shaded alleys and Song interiors stay legible (`SHADOW_CRUSH -> ~0%`)
+            // with zero specular glare.
+            let mut base_b = (crate::world_render::DAYLIGHT_GLOBAL_AMBIENT_BRIGHTNESS
+                * (1.0 - p * 0.76)
+                + 145.0 * p)
+                * (0.90 + fog_fac * 0.14)
+                * overcast_fill
+                + indoor_fill_lift;
             if under_blind {
                 base_b *= 0.68;
             }
@@ -1384,6 +1425,9 @@ pub fn apply_art_style_preset(
                 w,
             );
             amb.brightness = raw_b * (1.0 - p * 0.72);
+        }
+        if tavern {
+            amb.brightness *= 0.44 - 0.02 * w;
         }
     }
 
@@ -1452,11 +1496,16 @@ pub fn apply_art_style_preset(
 
     // 4b. Wire `rim_light_strength_bps`, `rim_light_power_x100`, and `rim_light_color_rgb`
     // into the 3-point `HeroRimLight` so silhouette separation reflects the active art style!
-    let rim_strength = lerp_f32(
+    let mut rim_strength = lerp_f32(
         bps_f32(photo.stylized_shader.rim_light_strength_bps),
         bps_f32(guoman.stylized_shader.rim_light_strength_bps),
         w,
     );
+    // Wave-19 (`W19-3`, `#1121 §1.3`): Tactile live rim damping (`4600 -> ~2400` effective Guoman
+    // rim strength) eliminates milky upward Fresnel washout on dry roofs & architectural facades.
+    if sim_opt.is_some() {
+        rim_strength *= 0.52;
+    }
     let rim_power = lerp_f32(
         f32::from(photo.stylized_shader.rim_light_power_x100) * 0.01,
         f32::from(guoman.stylized_shader.rim_light_power_x100) * 0.01,
@@ -1488,7 +1537,35 @@ pub fn apply_art_style_preset(
     // 5. Reversible stylized shader & material accents + signboard/window highlight clamp + ADV-01 hero pop
     if let Some(ref mut baselines_res) = mat_params.baselines {
         let baselines: &mut ArtStyleMaterialBaselines = baselines_res.as_mut();
-        let cur_uniform = mat_params.actors.as_deref().map(|a| a.applied_uniform);
+        let actors = mat_params.actors.as_deref();
+        let wardrobe = actors.into_iter().flat_map(|a| {
+            [
+                a.hero_coat_mat.id(),
+                a.hero_cloak_mat.id(),
+                a.hero_sash_mat.id(),
+                a.hero_trim_mat.id(),
+            ]
+        });
+        let rig = mat_params.hero_rig_mats.iter().map(|h| h.0.id());
+        let hero_changed = if let Some(materials) = mat_params.std_mats.as_deref_mut() {
+            baselines.apply_hero_surfaces(
+                materials,
+                wardrobe.chain(rig),
+                actors.map(|a| a.hero_sash_mat.id()),
+                hero_surface::Finish {
+                    rim: rim_rgb,
+                    strength: rim_strength,
+                    blend: w,
+                    sash_chroma: lerp_f32(
+                        bps_f32(photo.stylized_shader.hero_sash_chroma_bps),
+                        bps_f32(guoman.stylized_shader.hero_sash_chroma_bps),
+                        w,
+                    ),
+                },
+            )
+        } else {
+            false
+        };
         let cur_day_bucket =
             (day_strength * 40.0).round() as i32 * 100 + (dusk_sq * 40.0).round() as i32;
         let cur_std_count = mat_params.std_mats.as_deref().map_or(0, Assets::len);
@@ -1497,12 +1574,10 @@ pub fn apply_art_style_preset(
         let cur_wet_count = mat_params.wet_mats.as_deref().map_or(0, Assets::len);
         let cur_npc_count = mat_params.npc_bodies.iter().count();
         let cur_window_count = mat_params.breakable_windows.iter().count();
-        let cur_hero_rig_count = mat_params.hero_rig_mats.iter().count();
 
         let blend_dirty = baselines
             .last_applied_blend
             .is_none_or(|prev| (prev - w).abs() > 1e-4);
-        let uniform_dirty = cur_uniform != baselines.last_hero_uniform;
         let day_dirty = baselines.last_day_bucket != Some(cur_day_bucket);
         let assets_dirty = cur_std_count != baselines.last_std_mat_count
             || cur_facade_count != baselines.last_facade_mat_count
@@ -1510,9 +1585,9 @@ pub fn apply_art_style_preset(
             || cur_wet_count != baselines.last_wet_mat_count
             || cur_npc_count != baselines.last_npc_count
             || cur_window_count != baselines.last_window_count
-            || cur_hero_rig_count != baselines.last_hero_rig_count;
+            || hero_changed;
 
-        if blend_dirty || uniform_dirty || day_dirty || assets_dirty {
+        if blend_dirty || day_dirty || assets_dirty {
             let foliage_chroma = lerp_f32(
                 bps_f32(photo.stylized_shader.foliage_vibrancy_bps),
                 bps_f32(guoman.stylized_shader.foliage_vibrancy_bps),
@@ -1554,14 +1629,11 @@ pub fn apply_art_style_preset(
                     signage_tex_ids.insert(h.id());
                 }
                 window_tex_ids.insert(tex.lattice_window.id());
-                for id in [
-                    tex.cinema_glazed_tile.diffuse.id(),
-                    tex.roof_tile.diffuse.id(),
-                    tex.roof_slate.diffuse.id(),
-                    tex.kawara_tile.diffuse.id(),
-                    tex.celadon_glaze.diffuse.id(),
-                    tex.celadon_tile.id(),
-                ] {
+                // Wave-19 Pass #2 (`W19-P2A`, `#1162 P0-2`): True glazed porcelain celadon tiles
+                // only — matte fired-clay roofs (`cinema_glazed_tile`, `roof_tile`, `roof_slate`,
+                // `kawara_tile`) are excluded so they keep `perceptual_roughness: 1.0` and
+                // `reflectance: 0.12` instead of getting forced glossy (`* 0.90` / `* 1.12`).
+                for id in collect_glazed_porcelain_tex_ids(tex) {
                     glazed_tex_ids.insert(id);
                 }
                 for id in [
@@ -1598,25 +1670,10 @@ pub fn apply_art_style_preset(
                 }
             }
 
-            // Collect hero material IDs (both procedural uniform mats & live skinned GLB mats,
-            // never desaturated by crowd cap) + live NPC & breakable window IDs
-            let mut hero_mat_ids: HashSet<AssetId<StandardMaterial>> = HashSet::new();
-            let mut hero_rig_mat_ids: HashSet<AssetId<StandardMaterial>> = HashSet::new();
-            if let Some(actors) = mat_params.actors.as_deref() {
-                hero_mat_ids.insert(actors.hero_coat_mat.id());
-                hero_mat_ids.insert(actors.hero_cloak_mat.id());
-                hero_mat_ids.insert(actors.hero_sash_mat.id());
-                hero_mat_ids.insert(actors.hero_trim_mat.id());
-            }
-            for mat_h in &mat_params.hero_rig_mats {
-                let id = mat_h.0.id();
-                hero_mat_ids.insert(id);
-                hero_rig_mat_ids.insert(id);
-            }
             let mut npc_mat_ids: HashSet<AssetId<StandardMaterial>> = HashSet::new();
             for body in &mat_params.npc_bodies {
                 let id = body.base_mat.id();
-                if !hero_mat_ids.contains(&id) {
+                if !baselines.hero_ids.contains(&id) {
                     npc_mat_ids.insert(id);
                 }
             }
@@ -1625,88 +1682,13 @@ pub fn apply_art_style_preset(
                 breakable_win_mat_ids.insert(mat_h.0.id());
             }
 
-            // 5a. Hero focal figure-ground separation + sash contrast boost (`ADV-01`)
-            if let Some(std_mats) = mat_params.std_mats.as_deref_mut() {
-                if let Some(actors) = mat_params.actors.as_deref() {
-                    if let Some(mut sash_mat) = std_mats.get_mut(&actors.hero_sash_mat) {
-                        if uniform_dirty || baselines.hero_sash_base.is_none() {
-                            baselines.hero_sash_base =
-                                Some((sash_mat.base_color, sash_mat.emissive));
-                        }
-                        if let Some((base_col, base_em)) = baselines.hero_sash_base {
-                            let sash_chroma = lerp_f32(
-                                bps_f32(photo.stylized_shader.hero_sash_chroma_bps),
-                                bps_f32(guoman.stylized_shader.hero_sash_chroma_bps),
-                                w,
-                            );
-                            let boosted = boost_srgb_chroma(base_col, sash_chroma);
-                            let (lifted_col, lifted_em) = apply_hero_focal_value_lift(
-                                boosted,
-                                base_em,
-                                sash_mat.base_color_texture.is_some(),
-                                rim_rgb,
-                                rim_strength,
-                                w,
-                            );
-                            sash_mat.base_color = lifted_col;
-                            sash_mat.emissive = lifted_em;
-                        }
-                    }
-                    for (handle, slot) in [
-                        (&actors.hero_coat_mat, &mut baselines.hero_coat_base),
-                        (&actors.hero_cloak_mat, &mut baselines.hero_cloak_base),
-                        (&actors.hero_trim_mat, &mut baselines.hero_trim_base),
-                    ] {
-                        if let Some(mut mat) = std_mats.get_mut(handle) {
-                            if uniform_dirty || slot.is_none() {
-                                *slot = Some((mat.base_color, mat.emissive));
-                            }
-                            if let Some((base_col, base_em)) = *slot {
-                                let (lifted_col, lifted_em) = apply_hero_focal_value_lift(
-                                    base_col,
-                                    base_em,
-                                    mat.base_color_texture.is_some(),
-                                    rim_rgb,
-                                    rim_strength,
-                                    w,
-                                );
-                                mat.base_color = lifted_col;
-                                mat.emissive = lifted_em;
-                            }
-                        }
-                    }
-                }
-                for id in &hero_rig_mat_ids {
-                    if let Some(mut mat) = std_mats.get_mut(*id) {
-                        let (base_col, base_em, has_tex) =
-                            *baselines.hero_rig_bases.entry(*id).or_insert((
-                                mat.base_color,
-                                mat.emissive,
-                                mat.base_color_texture.is_some(),
-                            ));
-                        let (lifted_col, lifted_em) = apply_hero_focal_value_lift(
-                            base_col,
-                            base_em,
-                            has_tex,
-                            rim_rgb,
-                            rim_strength,
-                            w,
-                        );
-                        mat.base_color = lifted_col;
-                        mat.emissive = lifted_em;
-                        baselines.crowd_std_bases.remove(id);
-                        baselines.lantern_emissive_bases.remove(id);
-                    }
-                }
-            }
-
-            // 5b. Scan & classify `StandardMaterial`s: signboard plaques, transom windows,
+            // Scan & classify `StandardMaterial`s: signboard plaques, transom windows,
             //     lantern emissives, glazed tiles, paving, masonry, crowd robes, and foliage cards.
             if let Some(std_mats) = mat_params.std_mats.as_deref_mut() {
                 if assets_dirty || baselines.last_applied_blend.is_none() {
                     let all_ids: Vec<_> = std_mats.iter().map(|(id, _)| id).collect();
                     for id in all_ids {
-                        if hero_mat_ids.contains(&id) {
+                        if baselines.hero_ids.contains(&id) {
                             continue;
                         }
                         let Some(mat) = std_mats.get(id) else {
@@ -1946,7 +1928,8 @@ pub fn apply_art_style_preset(
 
             // 5d. Wire `SongWeatheredFacadeMaterial` GPU stylized shader controls:
             //     `rim_light_strength_bps`, `rim_light_power_x100`, `guoman_blend`,
-            //     `glazed_tile_vibrance_bps` (roofs), and `masonry_chroma_cap_bps` (walls/stone).
+            //     `glazed_tile_vibrance_bps` (true glazed porcelain celadon only), and
+            //     `masonry_chroma_cap_bps` (walls, stone, and matte fired-clay roofs).
             //     Transported via unused `StandardMaterial::emissive` + `emissive_exposure_weight`
             //     and zeroed before PBR lighting inside `song_weathered_facade.wesl`.
             if let Some(facade_mats) = mat_params.facade_mats.as_deref_mut() {
@@ -1991,7 +1974,6 @@ pub fn apply_art_style_preset(
             }
 
             baselines.last_applied_blend = Some(w);
-            baselines.last_hero_uniform = cur_uniform;
             baselines.last_day_bucket = Some(cur_day_bucket);
             baselines.last_std_mat_count = cur_std_count;
             baselines.last_facade_mat_count = cur_facade_count;
@@ -1999,9 +1981,16 @@ pub fn apply_art_style_preset(
             baselines.last_wet_mat_count = cur_wet_count;
             baselines.last_npc_count = cur_npc_count;
             baselines.last_window_count = cur_window_count;
-            baselines.last_hero_rig_count = cur_hero_rig_count;
         }
     }
+}
+
+/// Wave-19 Pass #2 (`W19-P2A`, `#1162 P0-2`): Returns only true glazed porcelain ceramic texture
+/// IDs (`celadon_glaze`, `celadon_tile`). Matte clay roof textures (`cinema_glazed_tile`,
+/// `roof_tile`, `roof_slate`, `kawara_tile`) are deliberately excluded so Guoman stylization never
+/// forces `roughness *= 0.90` or `reflectance *= 1.12` onto sunlit Song barrel-tile roofs.
+pub(crate) fn collect_glazed_porcelain_tex_ids(tex: &ProceduralTextures) -> [AssetId<Image>; 2] {
+    [tex.celadon_glaze.diffuse.id(), tex.celadon_tile.id()]
 }
 
 #[cfg(test)]
@@ -3033,6 +3022,266 @@ mod tests {
             taa_cas.enabled,
             taa_cas.denoise,
             taa_cas.sharpening_strength,
+        );
+    }
+
+    #[test]
+    fn w19_live_guoman_style_tames_ibl_ambient_bloom_and_rim_specular_flood() {
+        use crate::textures::{SongWeatheredFacadeExt, SongWeatheredFacadeParams};
+        use bevy::pbr::ExtendedMaterial;
+        use jianghu_sim::{SimWorld, WeatherRegime};
+
+        let lib = GuomanArtStyleLibrary::default();
+        assert_eq!(
+            lib.guoman().lighting.env_map_intensity_bps,
+            9_800,
+            "Guoman preset env_map_intensity_bps must be calibrated to 9800"
+        );
+
+        let mut world = World::new();
+        let mut sim = SimWorld::new(42, 64, 16, &jianghu_core::ContentRegistry::default());
+        sim.weather.regime = WeatherRegime::ClearSunlit;
+        sim.player.is_indoors = false;
+        world.insert_resource(SimRes(sim));
+        world.insert_resource(lib);
+        world.insert_resource(ActiveArtStyle::new(ArtStyleOption::GuomanHuijuan));
+        world.insert_resource(CameraMode::ArchVizPerspective);
+        world.insert_resource(TimeOfDay {
+            phase: 0.10,
+            target_phase: 0.10,
+        });
+        world.insert_resource(GlobalAmbientLight::default());
+        world.insert_resource(ArtStyleMaterialBaselines::default());
+
+        let mut facade_mats = Assets::<SongWeatheredFacadeMaterial>::default();
+        let roof_h = facade_mats.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: Color::srgb(0.28, 0.31, 0.35),
+                perceptual_roughness: 1.0,
+                reflectance: crate::world_render::CLAY_ROOF_REFLECTANCE,
+                ..default()
+            },
+            extension: SongWeatheredFacadeExt {
+                facade_cfg: SongWeatheredFacadeParams {
+                    weather_params: Vec4::new(0.0, 0.8, 0.9, 0.7),
+                    aging_params: Vec4::new(0.95, 0.58, 0.5, 1.25),
+                    gi_bounce_params: Vec4::new(0.28, 0.25, 0.20, 1.0),
+                },
+            },
+        });
+        world.insert_resource(facade_mats);
+
+        let cam_ent = world
+            .spawn((
+                Camera3d::default(),
+                Bloom::NATURAL,
+                AtmosphereEnvironmentMapLight::default(),
+            ))
+            .id();
+
+        world.run_system_cached(apply_art_style_preset).unwrap();
+
+        let ibl = world
+            .get::<AtmosphereEnvironmentMapLight>(cam_ent)
+            .unwrap()
+            .intensity;
+        let bloom = world.get::<Bloom>(cam_ent).unwrap().intensity;
+        let amb = world.resource::<GlobalAmbientLight>().brightness;
+        let roof_mat = &world
+            .resource::<Assets<SongWeatheredFacadeMaterial>>()
+            .get(&roof_h)
+            .unwrap()
+            .base;
+        let roof_rim = roof_mat.emissive.red;
+
+        assert!(
+            (1.10..=1.75).contains(&ibl),
+            "live Guoman sky IBL intensity must stay balanced in [1.10, 1.75] (got {ibl:.3})"
+        );
+        assert!(
+            (1_050.0..=1_450.0).contains(&amb),
+            "live Guoman pure-diffuse GlobalAmbientLight must lift shadows into [1050, 1450] (got {amb:.1})"
+        );
+        assert!(
+            bloom <= 0.14,
+            "live daytime Guoman bloom intensity must stay restrained <= 0.14 (got {bloom:.4})"
+        );
+        assert!(
+            (0.20..=0.26).contains(&roof_rim),
+            "live Guoman roof Fresnel rim strength must be damped into [0.20, 0.26] (got {roof_rim:.4})"
+        );
+        assert!(
+            (roof_mat.reflectance - crate::world_render::CLAY_ROOF_REFLECTANCE).abs() < 1e-6,
+            "matte clay roof reflectance must stay locked at 0.12 (got {:.4})",
+            roof_mat.reflectance
+        );
+
+        // Entering an ordinary non-tavern Song interior (`ArchVizPerspective` + `is_indoors`)
+        // lifts pure-Lambertian diffuse fill while keeping sky IBL specular unchanged.
+        world.resource_mut::<SimRes>().0.player.is_indoors = true;
+        world.run_system_cached(apply_art_style_preset).unwrap();
+        let indoor_amb = world.resource::<GlobalAmbientLight>().brightness;
+        let indoor_ibl = world
+            .get::<AtmosphereEnvironmentMapLight>(cam_ent)
+            .unwrap()
+            .intensity;
+        assert!(
+            indoor_amb > amb + 200.0,
+            "non-tavern ArchViz interiors must lift pure-diffuse ambient fill by > 200 (outdoor={amb:.1}, indoor={indoor_amb:.1})"
+        );
+        assert!(
+            (indoor_ibl - ibl).abs() < 1e-4,
+            "indoor diffuse lift must not raise sky IBL specular (outdoor={ibl:.3}, indoor={indoor_ibl:.3})"
+        );
+    }
+
+    #[test]
+    fn w19_p2_clay_roof_textures_excluded_from_glazed_tex_ids_and_preserve_matte_reflectance() {
+        use crate::textures::{SongWeatheredFacadeExt, SongWeatheredFacadeParams};
+        use bevy::pbr::ExtendedMaterial;
+        use std::collections::HashSet;
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()));
+        app.init_asset::<Image>();
+        app.init_asset::<Mesh>();
+        app.init_asset::<StandardMaterial>();
+        app.init_asset::<WorldAsset>();
+        app.init_asset::<AnimationClip>();
+        app.init_asset::<Gltf>();
+
+        let asset_server = app.world().resource::<AssetServer>().clone();
+        let (tex, _) = {
+            let mut images = app.world_mut().resource_mut::<Assets<Image>>();
+            ProceduralTextures::build(&asset_server, &mut images, true)
+        };
+
+        let glazed_ids: HashSet<AssetId<Image>> =
+            collect_glazed_porcelain_tex_ids(&tex).into_iter().collect();
+        assert!(
+            glazed_ids.contains(&tex.celadon_glaze.diffuse.id()),
+            "true porcelain celadon_glaze must remain in glazed_tex_ids"
+        );
+        assert!(
+            glazed_ids.contains(&tex.celadon_tile.id()),
+            "true porcelain celadon_tile must remain in glazed_tex_ids"
+        );
+        for (label, clay_id) in [
+            ("cinema_glazed_tile", tex.cinema_glazed_tile.diffuse.id()),
+            ("roof_tile", tex.roof_tile.diffuse.id()),
+            ("roof_slate", tex.roof_slate.diffuse.id()),
+            ("kawara_tile", tex.kawara_tile.diffuse.id()),
+        ] {
+            assert!(
+                !glazed_ids.contains(&clay_id),
+                "matte fired-clay roof texture `{label}` must be excluded from glazed_tex_ids"
+            );
+        }
+
+        // Verify live `apply_art_style_preset` preserves `perceptual_roughness == 1.0` and
+        // `reflectance == 0.12` on all 4 matte clay roof textures while still boosting porcelain!
+        let mut world = World::new();
+        world.insert_resource(GuomanArtStyleLibrary::default());
+        world.insert_resource(ActiveArtStyle::new(ArtStyleOption::GuomanHuijuan));
+        world.insert_resource(TimeOfDay {
+            phase: 0.12,
+            target_phase: 0.12,
+        });
+        world.insert_resource(ArtStyleMaterialBaselines::default());
+
+        let mut facade_mats = Assets::<SongWeatheredFacadeMaterial>::default();
+        let make_facade = |mats: &mut Assets<SongWeatheredFacadeMaterial>,
+                           diffuse: Handle<Image>,
+                           rough: f32,
+                           refl: f32| {
+            mats.add(ExtendedMaterial {
+                base: StandardMaterial {
+                    base_color: Color::srgb(0.32, 0.36, 0.40),
+                    base_color_texture: Some(diffuse),
+                    perceptual_roughness: rough,
+                    reflectance: refl,
+                    metallic: 0.0,
+                    ..default()
+                },
+                extension: SongWeatheredFacadeExt {
+                    facade_cfg: SongWeatheredFacadeParams {
+                        weather_params: Vec4::new(0.0, 0.88, 1.05, 0.72),
+                        aging_params: Vec4::new(0.95, 0.58, 0.5, 1.25),
+                        gi_bounce_params: Vec4::new(0.28, 0.25, 0.20, 1.0),
+                    },
+                },
+            })
+        };
+
+        let clay_handles = [
+            (
+                "cinema_glazed_tile",
+                make_facade(
+                    &mut facade_mats,
+                    tex.cinema_glazed_tile.diffuse.clone(),
+                    1.0,
+                    crate::world_render::CLAY_ROOF_REFLECTANCE,
+                ),
+            ),
+            (
+                "roof_tile",
+                make_facade(
+                    &mut facade_mats,
+                    tex.roof_tile.diffuse.clone(),
+                    1.0,
+                    crate::world_render::CLAY_ROOF_REFLECTANCE,
+                ),
+            ),
+            (
+                "roof_slate",
+                make_facade(
+                    &mut facade_mats,
+                    tex.roof_slate.diffuse.clone(),
+                    1.0,
+                    crate::world_render::CLAY_ROOF_REFLECTANCE,
+                ),
+            ),
+            (
+                "kawara_tile",
+                make_facade(
+                    &mut facade_mats,
+                    tex.kawara_tile.diffuse.clone(),
+                    1.0,
+                    crate::world_render::CLAY_ROOF_REFLECTANCE,
+                ),
+            ),
+        ];
+        let celadon_h = make_facade(
+            &mut facade_mats,
+            tex.celadon_glaze.diffuse.clone(),
+            0.50,
+            0.34,
+        );
+
+        world.insert_resource(tex);
+        world.insert_resource(facade_mats);
+        world.run_system_cached(apply_art_style_preset).unwrap();
+
+        let mats = world.resource::<Assets<SongWeatheredFacadeMaterial>>();
+        for (label, handle) in &clay_handles {
+            let base = &mats.get(handle).unwrap().base;
+            assert!(
+                (base.perceptual_roughness - 1.0).abs() < 1e-6,
+                "clay roof `{label}` roughness must stay 1.0 (got {:.4})",
+                base.perceptual_roughness
+            );
+            assert!(
+                (base.reflectance - crate::world_render::CLAY_ROOF_REFLECTANCE).abs() < 1e-6,
+                "clay roof `{label}` reflectance must stay 0.12 (got {:.4})",
+                base.reflectance
+            );
+        }
+        let celadon = &mats.get(&celadon_h).unwrap().base;
+        assert!(
+            celadon.perceptual_roughness < 0.50 && celadon.reflectance > 0.34,
+            "true porcelain celadon_glaze must still receive glazed Guoman sheen (rough={:.4}, refl={:.4})",
+            celadon.perceptual_roughness,
+            celadon.reflectance
         );
     }
 }

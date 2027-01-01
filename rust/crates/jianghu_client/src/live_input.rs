@@ -11,6 +11,7 @@ use std::{collections::VecDeque, path::Path};
 #[path = "live_input_tests.rs"]
 mod tests;
 
+#[cfg_attr(test, derive(Debug))]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Context {
     Play,
@@ -284,7 +285,7 @@ impl Slot {
         let gold = [0.96, 0.84, 0.44];
         match self {
             Self::Conflict => return Err("档位操作冲突，请分别操作".to_owned()),
-            Self::Selected(n) => sim.push_log(format!("【角色档】当前档位 {n}"), gold),
+            Self::Selected(n) => sim.push_log(format!("【存档】当前档位 {n}"), gold),
             Self::Save(n) => {
                 let dest = path(n);
                 if dest.try_exists().map_err(|e| e.to_string())? {
@@ -508,7 +509,7 @@ impl InputBuffer {
                         };
                     }
                     Ok(false) => {}
-                    Err(err) => sim.push_log(format!("【角色档未更改】{err}"), [0.98, 0.44, 0.34]),
+                    Err(err) => sim.push_log(format!("【存档未更改】{err}"), [0.98, 0.44, 0.34]),
                 }
                 // All slot paths log their result before the next fixed step.
                 self.reply = sim.log.back().map(|e| (e.text.clone(), failed));

@@ -404,6 +404,7 @@ impl SimWorld {
                             | Faction::Merchant
                             | Faction::Scholar
                             | Faction::SixDoorsConstable
+                            | Faction::Monk
                     )
                     && !matches!(a.ai_state[i], AI_ATTACK | AI_CHASE | AI_STUNNED);
                 (raw, courteous)
@@ -514,13 +515,10 @@ impl SimWorld {
                 );
             }
             let constrain = |goal| {
-                let mut result = self.scene.market_step(start, goal, radius, 0);
-                self.scene.resolve_circle_collision(
-                    &mut result.0,
-                    &mut result.1,
-                    AGENT_RADIUS_MM,
-                    false,
-                );
+                let end = self.scene.market_step(start, goal, radius, 0);
+                let result =
+                    self.scene_collision_accel
+                        .walking_endpoint(&self.scene, end, AGENT_RADIUS_MM);
                 if self.scene.market_clear(start, result, radius, 0) {
                     result
                 } else {
@@ -1208,10 +1206,23 @@ mod tests {
             let mut longest = 0;
             // Bound total time too. Creeping forward just a millimetre per
             // step would defeat a test that only looked for stationary feet.
-            let walk = 47_200_000 / (113 * i32::from(speed));
-            // 47.2 m round trip, 113 mm per full-pace tick. Allow up to
-            // two seconds for accelerating, turning and passing in a crowd.
-            let budget = delay + linger + walk + (lane - 6450) / 55 + 116;
+            // Match W15-1's 4-gear speed ladder (`Stroll/Walk/Jog/Sprint`) with
+            // ~3 s slack for C1 acceleration, 180° pivot braking, and crowd passing.
+            let mag = i32::from(speed);
+            let expected_mm_s = if mag <= 340 {
+                let band = ((mag - 80).clamp(0, 260) * 1_000) / 260;
+                (FOOT_SPEED_STROLL_MM_S * (620 + (380 * band) / 1_000)) / 1_000
+            } else if mag <= 660 {
+                let band = ((mag - 340).clamp(0, 320) * 1_000) / 320;
+                (FOOT_SPEED_WALK_MM_S * (720 + (280 * band) / 1_000)) / 1_000
+            } else if mag <= 910 {
+                let band = ((mag - 660).clamp(0, 250) * 1_000) / 250;
+                (FOOT_SPEED_JOG_MM_S * (780 + (220 * band) / 1_000)) / 1_000
+            } else {
+                FOOT_SPEED_SPRINT_MM_S
+            };
+            let walk = 47_200 * FIXED_HZ as i32 / expected_mm_s;
+            let budget = delay + linger + walk + (lane - 6450) / 28 + 180;
             for f in 0..budget {
                 let a = (w.player.x_mm, w.player.z_mm);
                 let mut key = PlayerIntent::default();

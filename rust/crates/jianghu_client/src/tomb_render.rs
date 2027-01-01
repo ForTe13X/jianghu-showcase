@@ -171,8 +171,32 @@ pub const OUTER_CRYPT_BEDROCK_RECESS_M: f32 = 0.14;
 pub const OUTER_CRYPT_BEDROCK_THICKNESS_M: f32 = 0.50;
 /// Horizontal perimeter margin (m) expanding `OuterCryptBedrockApronVis` beyond all crypt rooms.
 pub const OUTER_CRYPT_BEDROCK_MARGIN_M: f32 = 28.0;
-/// Clamped perimeter bounce light range (m) for subterranean M106 bedrock rim fills (`<= 20 m`).
-pub const OUTER_CRYPT_PERIMETER_LIGHT_RANGE_M: f32 = 20.0;
+/// Wave-14 (`M122`, `tour_15/16`): Finer basalt UV tile period (m) increasing rock relief across
+/// `OuterCryptBedrockApronVis` (`2.6 m -> 1.35 m`) to suppress `FLAT_SURFACE`.
+pub const OUTER_CRYPT_BEDROCK_TILE_M: f32 = 1.35;
+/// Wave-14 (`M122`, `tour_15/16`): Deepened basalt quarry albedo RGB for subterranean chiaroscuro
+/// (`mean_luma 127 -> ~60`) while keeping `SHADOW_CRUSH < 2%`.
+pub const OUTER_CRYPT_BEDROCK_BASE_RGB: [f32; 3] = [0.14, 0.16, 0.20];
+/// Wave-14 (`M122`, `tour_15/16`): Restrained cool-slate linear emissive floor preventing shadow
+/// crush without washing out warm bronze brazier pools.
+pub const OUTER_CRYPT_BEDROCK_EMISSIVE_RGB: [f32; 3] = [0.018, 0.024, 0.032];
+/// Wave-14 (`M122`, `tour_15/16`): Restrained subterranean perimeter rim light intensity (lm).
+pub const OUTER_CRYPT_PERIMETER_LIGHT_INTENSITY: f32 = 14_000.0;
+/// Clamped perimeter bounce light range (m) for subterranean M106 bedrock rim fills (`<= 16 m`).
+pub const OUTER_CRYPT_PERIMETER_LIGHT_RANGE_M: f32 = 16.0;
+/// Wave-14 (`M122`, `tour_15/16`): Restrained chamber keystone fill intensity (lm) preserving
+/// dramatic warm brazier vs. cool obsidian-slate contrast.
+pub const OUTER_CRYPT_KEYSTONE_LIGHT_INTENSITY: f32 = 34_000.0;
+/// Wave-14 (`M122`, `tour_15/16`): Stepped quarry basalt relief ledges surrounding the bedrock apron.
+pub const OUTER_CRYPT_BASALT_LEDGE_COUNT: usize = 8;
+
+/// Wave-14 (`M122`, `tour_15/16`): Low-relief stepped quarry basalt rock terrace breaking up
+/// uniform bedrock apron flats around M106 cutaway crypts (always inside `OuterCryptSubterraneanVis`
+/// with `NotShadowCaster`).
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OuterCryptBasaltLedgeVis {
+    pub region: WorldRegionId,
+}
 
 /// Resolved 3D world-space room footprint inside an M106 `OuterCryptLayout`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -257,6 +281,14 @@ pub struct OuterCryptBrazierSpot {
 #[inline]
 pub fn is_subterranean_active(sim: &jianghu_sim::SimWorld) -> bool {
     sim.active_tomb.active_inside || sim.outer_bosses_crypts.active_crypt_idx.is_some()
+}
+
+/// During a descent the lens can cross the crypt threshold before activation.
+pub(super) fn uses_subterranean_fog(sim: &jianghu_sim::SimWorld) -> bool {
+    is_subterranean_active(sim)
+        || secret_crypt_entrance_for_region(sim.active_region).is_some_and(|spec| {
+            sim.player.elevation_mm <= spec.surface_elev_mm - MIN_CRYPT_DEPTH_MM / 2
+        })
 }
 
 /// Returns `true` when `kind` uses the sculpted multi-part `world_street_props` assembly
@@ -677,10 +709,10 @@ impl OuterCryptMaterials {
         tex: &ProceduralTextures,
         materials: &mut Assets<StandardMaterial>,
     ) -> Self {
-        // Wave-11 (`RC-3`): Subtle cool-stone underground bounce floor (`>= 0.08` linear)
-        // prevents `54.6%` crushed black pixels in M106 outer crypts (`tour_15/16`) while
-        // preserving rich vaulted basalt masonry & warm brazier chiaroscuro contrast!
-        let crypt_bounce = LinearRgba::new(0.085, 0.105, 0.128, 1.0);
+        // Wave-14 (`M122`, `tour_15/16`): Restrained cool-stone underground bounce floor
+        // (`0.032..0.056` linear, dielectric `metallic = 0.0`) restores dramatic torchlit
+        // chiaroscuro (`mean_luma 127 -> ~60`) while staying safely above `SHADOW_CRUSH < 2%`.
+        let crypt_bounce = LinearRgba::new(0.032, 0.042, 0.056, 1.0);
         let with_crypt_bounce = |materials: &mut Assets<StandardMaterial>,
                                  triple: &crate::textures::PbrTriple,
                                  tint: Color,
@@ -702,46 +734,55 @@ impl OuterCryptMaterials {
             floor_mat: with_crypt_bounce(
                 materials,
                 &tex.cinema_flagstone,
-                Color::srgb(0.48, 0.52, 0.57),
-                0.76,
-                0.06,
+                Color::srgb(0.36, 0.39, 0.44),
+                0.78,
+                0.0,
             ),
             sanctum_floor_mat: with_crypt_bounce(
                 materials,
                 &tex.cinema_flagstone,
-                Color::srgb(0.45, 0.50, 0.58),
-                0.66,
-                0.10,
+                Color::srgb(0.34, 0.38, 0.46),
+                0.68,
+                0.0,
             ),
             wall_mat: with_crypt_bounce(
                 materials,
                 &tex.cinema_ashlar_wall,
-                Color::srgb(0.47, 0.50, 0.56),
-                0.86,
-                0.04,
+                Color::srgb(0.34, 0.37, 0.42),
+                0.88,
+                0.0,
             ),
             rib_stone_mat: with_crypt_bounce(
                 materials,
                 &tex.cinema_cliff_granite,
-                Color::srgb(0.44, 0.48, 0.54),
-                0.82,
-                0.06,
+                Color::srgb(0.30, 0.33, 0.39),
+                0.84,
+                0.0,
             ),
             pillar_mat: with_crypt_bounce(
                 materials,
                 &tex.limestone,
-                Color::srgb(0.54, 0.56, 0.60),
-                0.74,
-                0.06,
+                Color::srgb(0.42, 0.44, 0.48),
+                0.76,
+                0.0,
             ),
             bedrock_apron_mat: materials.add(StandardMaterial {
-                base_color: Color::srgb(0.32, 0.36, 0.42),
+                base_color: Color::srgb(
+                    OUTER_CRYPT_BEDROCK_BASE_RGB[0],
+                    OUTER_CRYPT_BEDROCK_BASE_RGB[1],
+                    OUTER_CRYPT_BEDROCK_BASE_RGB[2],
+                ),
                 base_color_texture: Some(tex.cinema_cliff_granite.diffuse.clone()),
                 normal_map_texture: Some(tex.cinema_cliff_granite.normal.clone()),
                 occlusion_texture: Some(tex.cinema_cliff_granite.arm.clone()),
                 metallic_roughness_texture: Some(tex.cinema_cliff_granite.arm.clone()),
-                emissive: LinearRgba::new(0.068, 0.088, 0.112, 1.0),
-                perceptual_roughness: 0.90,
+                emissive: LinearRgba::new(
+                    OUTER_CRYPT_BEDROCK_EMISSIVE_RGB[0],
+                    OUTER_CRYPT_BEDROCK_EMISSIVE_RGB[1],
+                    OUTER_CRYPT_BEDROCK_EMISSIVE_RGB[2],
+                    1.0,
+                ),
+                perceptual_roughness: 0.92,
                 metallic: 0.0,
                 ..default()
             }),
@@ -799,7 +840,12 @@ impl OuterCryptMaterials {
             wall_mat: solid(0.32, 0.35, 0.40, 0.86),
             rib_stone_mat: solid(0.28, 0.31, 0.36, 0.82),
             pillar_mat: solid(0.42, 0.44, 0.46, 0.74),
-            bedrock_apron_mat: solid(0.26, 0.30, 0.36, 0.90),
+            bedrock_apron_mat: solid(
+                OUTER_CRYPT_BEDROCK_BASE_RGB[0],
+                OUTER_CRYPT_BEDROCK_BASE_RGB[1],
+                OUTER_CRYPT_BEDROCK_BASE_RGB[2],
+                0.92,
+            ),
             bronze_mat: solid(0.76, 0.56, 0.24, 0.34),
             fire_mat,
             trigger_jade_mat: solid(0.32, 0.86, 0.76, 0.30),
@@ -992,7 +1038,7 @@ fn spawn_outer_crypt_layout_with_props(
                     apron_w,
                     OUTER_CRYPT_BEDROCK_THICKNESS_M,
                     apron_d,
-                    2.6,
+                    OUTER_CRYPT_BEDROCK_TILE_M,
                 ));
                 sub.spawn((
                     OuterCryptBedrockApronVis { region },
@@ -1005,44 +1051,78 @@ fn spawn_outer_crypt_layout_with_props(
                         apron_cz,
                     ),
                 ));
+                let span_x = (max_x - min_x) * 0.5;
+                let span_z = (max_z - min_z) * 0.5;
+                let overlaps_chamber = |px: f32, pz: f32, pad: f32| {
+                    layout.rooms.iter().any(|r| {
+                        px >= m(r.min_x_mm) - pad
+                            && px <= m(r.max_x_mm) + pad
+                            && pz >= m(r.min_z_mm) - pad
+                            && pz <= m(r.max_z_mm) + pad
+                    }) || layout.corridors.iter().any(|c| {
+                        px >= m(c.min_x_mm) - pad
+                            && px <= m(c.max_x_mm) + pad
+                            && pz >= m(c.min_z_mm) - pad
+                            && pz <= m(c.max_z_mm) + pad
+                    })
+                };
+                // Wave-14 (`M122`, `tour_15/16`): Stepped quarry basalt rock terraces breaking up
+                // flat perimeter apron expanses with varied dark basalt silhouettes (`NotShadowCaster`).
+                for k in 0..OUTER_CRYPT_BASALT_LEDGE_COUNT {
+                    let ang = (k as f32 / OUTER_CRYPT_BASALT_LEDGE_COUNT as f32)
+                        * std::f32::consts::TAU
+                        + 0.34;
+                    let lw = 4.4 + (k % 3) as f32 * 1.15;
+                    let ld = 2.6 + ((k + 1) % 3) as f32 * 0.65;
+                    let lh = 0.42 + (k % 4) as f32 * 0.18;
+                    let mut dist_extra = 4.8 + (k % 2) as f32 * 3.2;
+                    let mut lx = apron_cx + ang.cos() * (span_x + dist_extra);
+                    let mut lz = apron_cz + ang.sin() * (span_z + dist_extra);
+                    while overlaps_chamber(lx, lz, lw.max(ld) * 0.55 + 1.6) && dist_extra < 22.0 {
+                        dist_extra += 3.5;
+                        lx = apron_cx + ang.cos() * (span_x + dist_extra);
+                        lz = apron_cz + ang.sin() * (span_z + dist_extra);
+                    }
+                    let ledge_mesh = meshes.add(tiled_box_mesh(lw, lh, ld, 1.15));
+                    sub.spawn((
+                        OuterCryptBasaltLedgeVis { region },
+                        Mesh3d(ledge_mesh),
+                        MeshMaterial3d(mats.rib_stone_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(lx, apron_top_y + lh * 0.42, lz)
+                            .with_rotation(Quat::from_rotation_y(ang + 0.45)),
+                    ));
+                }
                 if let Some(t) = tex {
-                    let span_x = (max_x - min_x) * 0.5;
-                    let span_z = (max_z - min_z) * 0.5;
-                    for k in 0..16i32 {
-                        let ang = (k as f32 / 16.0) * std::f32::consts::TAU + 0.18;
-                        let rx = apron_cx + ang.cos() * (span_x + 6.5 + (k % 3) as f32 * 3.4);
-                        let rz = apron_cz + ang.sin() * (span_z + 6.5 + ((k + 1) % 3) as f32 * 3.2);
-                        let inside_chamber = layout.rooms.iter().any(|r| {
-                            rx >= m(r.min_x_mm) - 2.4
-                                && rx <= m(r.max_x_mm) + 2.4
-                                && rz >= m(r.min_z_mm) - 2.4
-                                && rz <= m(r.max_z_mm) + 2.4
-                        }) || layout.corridors.iter().any(|c| {
-                            rx >= m(c.min_x_mm) - 2.0
-                                && rx <= m(c.max_x_mm) + 2.0
-                                && rz >= m(c.min_z_mm) - 2.0
-                                && rz <= m(c.max_z_mm) + 2.0
-                        });
-                        if inside_chamber {
+                    for k in 0..24i32 {
+                        let ang = (k as f32 / 24.0) * std::f32::consts::TAU + 0.15;
+                        let ring_pad = if k % 2 == 0 {
+                            4.5 + (k % 3) as f32 * 2.2
+                        } else {
+                            9.6 + ((k + 1) % 3) as f32 * 2.8
+                        };
+                        let rx = apron_cx + ang.cos() * (span_x + ring_pad);
+                        let rz = apron_cz + ang.sin() * (span_z + ring_pad);
+                        if overlaps_chamber(rx, rz, 2.3) {
                             continue;
                         }
                         sub.spawn((
                             WorldAssetRoot(t.glb_taihu_rock.clone()),
                             NotShadowCaster,
-                            Transform::from_xyz(rx, apron_top_y - 0.12, rz)
-                                .with_rotation(Quat::from_rotation_y(ang * 1.3))
-                                .with_scale(Vec3::splat(1.15 + (k % 3) as f32 * 0.35)),
+                            Transform::from_xyz(rx, apron_top_y - 0.10, rz)
+                                .with_rotation(Quat::from_rotation_y(ang * 1.37))
+                                .with_scale(Vec3::splat(1.05 + (k % 4) as f32 * 0.30)),
                         ));
                     }
                 }
-                // Soft cool-slate subterranean perimeter bounce fills (`range <= 20 m`, hidden above ground!)
+                // Restrained cool-slate subterranean perimeter bounce fills (`range <= 16 m`, hidden above ground!)
                 for &(sx, sz) in &[(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
                     let lx = apron_cx + sx * ((max_x - min_x) * 0.5 + 8.5);
                     let lz = apron_cz + sz * ((max_z - min_z) * 0.5 + 8.5);
                     sub.spawn((
                         PointLight {
-                            color: Color::srgb(0.46, 0.62, 0.78),
-                            intensity: 44_000.0,
+                            color: Color::srgb(0.42, 0.56, 0.72),
+                            intensity: OUTER_CRYPT_PERIMETER_LIGHT_INTENSITY,
                             range: OUTER_CRYPT_PERIMETER_LIGHT_RANGE_M,
                             shadow_maps_enabled: false,
                             ..default()
@@ -1147,16 +1227,17 @@ fn spawn_outer_crypt_layout_with_props(
                         ));
                     }
 
-                    // Cool deep-vault keystone fill so vaulted stone ribs & corners stay legible above crushed black (`RC-3`)
+                    // Restrained cool deep-vault keystone fill (`W14-3`) so warm bronze braziers
+                    // dominate torchlit chiaroscuro contrast while arch ribs stay legible above crush.
                     sub.spawn((
                         PointLight {
                             color: if room.role == CryptRoomRole::ReliquaryBossSanctum {
-                                Color::srgb(0.56, 0.78, 0.90)
+                                Color::srgb(0.50, 0.72, 0.86)
                             } else {
-                                Color::srgb(0.54, 0.70, 0.84)
+                                Color::srgb(0.48, 0.64, 0.78)
                             },
-                            intensity: 74_000.0,
-                            range: (rw.max(rd) * 1.75).clamp(18.0, 28.0),
+                            intensity: OUTER_CRYPT_KEYSTONE_LIGHT_INTENSITY,
+                            range: (rw.max(rd) * 1.45).clamp(14.0, 22.0),
                             shadow_maps_enabled: false,
                             ..default()
                         },
@@ -1656,8 +1737,6 @@ pub fn sync_tomb_dungeon_scene(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut state: ResMut<TombRenderState>,
     mut optical: TombM88OpticalParams,
-    mut fog_q: Query<&mut DistanceFog, With<Camera3d>>,
-    mut saved_outdoor_fog: Local<Option<DistanceFog>>,
     mut gate_q: Query<(&TombGateVis, &mut Transform, &mut Visibility)>,
     mut puzzle_q: Query<
         (&TombPuzzleVis, &mut MeshMaterial3d<StandardMaterial>),
@@ -1693,26 +1772,6 @@ pub fn sync_tomb_dungeon_scene(
     let tomb = &sim.active_tomb;
     let floor_y = m(TOMB_FLOOR_Y_MM);
     let t = sim.tick as f32 / 60.0;
-
-    // 0. Clamp subterranean `DistanceFog` whenever inside an M88 tomb OR M106 outer secret crypt
-    //    so daytime sky-blue fog never washes out subterranean contrast (`WASHED_OUT_RANGE`).
-    let in_subterranean = is_subterranean_active(sim)
-        || secret_crypt_entrance_for_region(sim.active_region).is_some_and(|spec| {
-            sim.player.elevation_mm <= spec.surface_elev_mm - MIN_CRYPT_DEPTH_MM / 2
-        });
-    if in_subterranean {
-        let sub_fog = subterranean_fog_config();
-        for mut fog in &mut fog_q {
-            if saved_outdoor_fog.is_none() {
-                *saved_outdoor_fog = Some(fog.clone());
-            }
-            *fog = sub_fog.clone();
-        }
-    } else if let Some(prev) = saved_outdoor_fog.take() {
-        for mut fog in &mut fog_q {
-            *fog = prev.clone();
-        }
-    }
 
     // 1. Rebuild subterranean geometry cleanly whenever `layout_revision` changes!
     if tomb.active_inside && state.spawned_revision != tomb.layout_revision {
@@ -3240,5 +3299,97 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn w14_outer_crypt_chiaroscuro_darkens_bedrock_and_spawns_stepped_basalt_ledges() {
+        // 1. Calibrated subterranean chiaroscuro constants (`tour_15/16`: mean_luma ~60, SHADOW_CRUSH < 2%).
+        assert!(
+            OUTER_CRYPT_BEDROCK_BASE_RGB
+                .iter()
+                .all(|&c| (0.10..=0.22).contains(&c)),
+            "bedrock base RGB must be deepened dark basalt, got {OUTER_CRYPT_BEDROCK_BASE_RGB:?}"
+        );
+        assert!(
+            OUTER_CRYPT_BEDROCK_EMISSIVE_RGB
+                .iter()
+                .all(|&c| (0.012..=0.040).contains(&c)),
+            "bedrock emissive must sit in chiaroscuro anti-crush band, got {OUTER_CRYPT_BEDROCK_EMISSIVE_RGB:?}"
+        );
+        const {
+            assert!(OUTER_CRYPT_BEDROCK_TILE_M <= 1.50);
+            assert!(OUTER_CRYPT_PERIMETER_LIGHT_INTENSITY <= 18_000.0);
+            assert!(OUTER_CRYPT_PERIMETER_LIGHT_RANGE_M <= 18.0);
+            assert!(OUTER_CRYPT_KEYSTONE_LIGHT_INTENSITY <= 40_000.0);
+        }
+
+        // 2. ECS spawn verifies stepped quarry basalt ledges live inside Hidden OuterCryptSubterraneanVis
+        //    with `NotShadowCaster` and restrained perimeter lights (zero overworld light bleed!).
+        let spec = secret_crypt_entrance_for_region(jianghu_world::OUTER_WAVE4_5B_REGIONS[0])
+            .expect("Wave 4-5B region[0] must own an M106 outer crypt");
+        let layout = build_outer_crypt_layout(&spec);
+        let mut world = World::new();
+        world.insert_resource(Assets::<Mesh>::default());
+        world.insert_resource(Assets::<StandardMaterial>::default());
+        let summary = world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+            world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+                let mats = OuterCryptMaterials::headless_default(&mut materials);
+                let mut commands = world.commands();
+                let s = spawn_outer_crypt_layout(&layout, &mut commands, &mut meshes, &mats, None);
+                world.flush();
+                s
+            })
+        });
+
+        let ledges: Vec<Entity> = world
+            .query_filtered::<Entity, With<OuterCryptBasaltLedgeVis>>()
+            .iter(&world)
+            .collect();
+        assert_eq!(
+            ledges.len(),
+            OUTER_CRYPT_BASALT_LEDGE_COUNT,
+            "outer crypt must spawn {OUTER_CRYPT_BASALT_LEDGE_COUNT} stepped basalt relief ledges"
+        );
+        for ent in ledges {
+            assert!(
+                world.entity(ent).contains::<NotShadowCaster>(),
+                "every stepped basalt ledge must carry NotShadowCaster"
+            );
+            assert_ne!(
+                world.get::<Visibility>(ent).copied(),
+                Some(Visibility::Visible),
+                "stepped basalt ledge must never override Hidden OuterCryptSubterraneanVis parent"
+            );
+        }
+
+        let sub_ent = world
+            .query_filtered::<Entity, With<OuterCryptSubterraneanVis>>()
+            .single(&world)
+            .expect("single OuterCryptSubterraneanVis");
+        assert_eq!(
+            world.get::<Visibility>(sub_ent).copied(),
+            Some(Visibility::Hidden),
+            "OuterCryptSubterraneanVis must start Hidden above ground (zero overworld light bleed)"
+        );
+        let sub_children = world
+            .get::<Children>(sub_ent)
+            .expect("OuterCryptSubterraneanVis children");
+        let mut perimeter_lights = 0usize;
+        for kid in sub_children.iter() {
+            if let Some(pl) = world.get::<PointLight>(kid)
+                && (pl.intensity - OUTER_CRYPT_PERIMETER_LIGHT_INTENSITY).abs() < 1.0
+            {
+                assert!(
+                    pl.range <= OUTER_CRYPT_PERIMETER_LIGHT_RANGE_M + 1e-4,
+                    "perimeter bounce light range must be clamped <= {OUTER_CRYPT_PERIMETER_LIGHT_RANGE_M}m"
+                );
+                perimeter_lights += 1;
+            }
+        }
+        assert_eq!(
+            perimeter_lights, 4,
+            "expected 4 restrained subterranean perimeter lights inside OuterCryptSubterraneanVis"
+        );
+        world.despawn(summary.root_entity);
     }
 }

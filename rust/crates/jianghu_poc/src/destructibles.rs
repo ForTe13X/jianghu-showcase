@@ -14,28 +14,23 @@
 
 use crate::arena::{
     ARENA_PILLARS_MM, COURTYARD_HALF_EXTENT_MM, PocDestructibleKind, PocDestructiblePropDesc,
-    PocDestructibleState, PocPropBreakEvent, Q16_ONE, ZONE3_DESTRUCTIBLE_PROPS,
-    courtyard_floor_height_mm,
+    PocDestructibleState, PocPropBreakEvent, ZONE3_DESTRUCTIBLE_PROPS, courtyard_floor_height_mm,
 };
 use crate::combat_physics::layer_a::{
     DT_60HZ_Q16, QUAT_IDENTITY_Q30, quat_from_yxz_mrad, quat_integrate_omega,
 };
-use jianghu_core::{RngService, RngStreamId, StateHash, isqrt_u64};
+use jianghu_core::{RngService, RngStreamId, StateHash};
+use jianghu_world::CourtyardBounds;
+pub use jianghu_world::MAX_DESTRUCTIBLE_BODIES;
+use jianghu_world::PropGrid;
 use std::time::Instant;
 
-/// Maximum rigid destructible props in the lazy wake-on-contact AVBD bubble.
-pub const MAX_DESTRUCTIBLE_BODIES: usize = 192;
 /// Fixed-step downward gravity velocity increment per 60 Hz tick (`-9_810 / 60 = -163 mm/s`).
 const GRAVITY_TICK_MM_S: i32 = -163;
 /// Inner courtyard perimeter wall collision limit (`14_000 - 200 = 13_800 mm`).
 const WALL_LIMIT_MM: i32 = COURTYARD_HALF_EXTENT_MM - 200;
 /// Number of consecutive quiet ticks before an awake prop returns to zero-cost sleep.
 const SLEEP_TICKS_THRESHOLD: u8 = 20;
-/// Spatial hash grid side for O(N) prop-vs-prop broadphase (`16 × 16 = 256` cells, `2.0 m` cell).
-const GRID_DIM: usize = 16;
-const GRID_CELLS: usize = GRID_DIM * GRID_DIM;
-const CELL_SHIFT_MM: i32 = 11; // 2^11 = 2_048 mm (~2.05 m per bucket)
-
 /// SoA pure-integer 6-DoF lazy wake-on-contact AVBD destructible prop bubble (`<= 192` bodies).
 #[derive(Clone, Debug)]
 pub struct DestructibleBubble192 {
@@ -291,7 +286,7 @@ impl DestructibleBubble192 {
             );
         }
 
-        // Step 3: O(N) spatial-grid prop-vs-prop AVBD contact + lazy neighbor wake!
+        // Step 3: Resolve overlapping props and wake sleeping neighbors.
         self.resolve_prop_vs_prop_grid();
 
         // Step 4: Final boundary safety pass + exact tunnel audit (`== 0` guaranteed!).
@@ -323,38 +318,15 @@ impl DestructibleBubble192 {
         }
     }
 
-    /// Fixed-stack O(N) spatial-grid prop-vs-prop AVBD contact resolution (zero heap allocations!).
+    /// Index all intact footprints before resolving pairs in slot order.
     fn resolve_prop_vs_prop_grid(&mut self) {
         let n = self.count;
-        let mut head = [u16::MAX; GRID_CELLS];
-        let mut next = [u16::MAX; MAX_DESTRUCTIBLE_BODIES];
+        let grid = PropGrid::build(0, 0, n, &self.active_mask, &self.shattered, |i| {
+            [self.pos_x[i], self.pos_z[i], self.hx[i], self.hz[i]]
+        });
 
-        // Insert all non-shattered bodies into the 16×16 integer cell grid (canonical index order).
-        for (i, next_slot) in next.iter_mut().enumerate().take(n) {
-            if self.shattered[i] {
-                continue;
-            }
-            let cx = cell_coord(self.pos_x[i]);
-            let cz = cell_coord(self.pos_z[i]);
-            let cell = cz * GRID_DIM + cx;
-            *next_slot = head[cell];
-            head[cell] = i as u16;
-        }
-
-        // Check each awake body against neighbors in its own cell (canonical order `j > i`).
         for i in 0..n {
-            if self.active_mask[i] == 0 || self.shattered[i] {
-                continue;
-            }
-            let cx = cell_coord(self.pos_x[i]);
-            let cz = cell_coord(self.pos_z[i]);
-            let mut cur = head[cz * GRID_DIM + cx];
-            while cur != u16::MAX {
-                let j = usize::from(cur);
-                cur = next[j];
-                if j <= i || self.shattered[j] {
-                    continue;
-                }
+            for j in grid.contacts(i) {
                 let dx = self.pos_x[j] - self.pos_x[i];
                 let dy = self.pos_y[j] - self.pos_y[i];
                 let dz = self.pos_z[j] - self.pos_z[i];
@@ -436,31 +408,11 @@ impl DestructibleBubble192 {
     }
 }
 
-#[inline]
-const fn cell_coord(pos_mm: i32) -> usize {
-    let shifted = (pos_mm + 16_384) >> CELL_SHIFT_MM;
-    if shifted < 0 {
-        0
-    } else if shifted >= GRID_DIM as i32 {
-        GRID_DIM - 1
-    } else {
-        shifted as usize
-    }
-}
-
 /// Exact integer max support elevation across a prop's horizontal footprint (prevents any corner
 /// from dipping into Zone 2 `28°` stair risers or the Bagua plinth lip!).
 #[inline]
-const fn support_height_footprint_mm(x: i32, z: i32, hx: i32, hz: i32) -> i32 {
-    let c = courtyard_floor_height_mm(x, z);
-    let p0 = courtyard_floor_height_mm(x - hx, z - hz);
-    let p1 = courtyard_floor_height_mm(x + hx, z - hz);
-    let p2 = courtyard_floor_height_mm(x - hx, z + hz);
-    let p3 = courtyard_floor_height_mm(x + hx, z + hz);
-    let m0 = if c > p0 { c } else { p0 };
-    let m1 = if p1 > p2 { p1 } else { p2 };
-    let m2 = if m0 > m1 { m0 } else { m1 };
-    if m2 > p3 { m2 } else { p3 }
+fn support_height_footprint_mm(x: i32, z: i32, hx: i32, hz: i32) -> i32 {
+    CourtyardBounds::support_height_mm(x, z, hx, hz, courtyard_floor_height_mm)
 }
 
 /// Exact integer clamp against floor/stairs, perimeter walls, and 4 courtyard pillars.
@@ -477,79 +429,18 @@ fn clamp_world_bounds_single(
     hy: i32,
     hz: i32,
 ) -> bool {
-    let mut grounded = false;
-
-    // 1. Courtyard outer walls (`±13_800 mm`) with inelastic restitution (`e = 0.35`).
-    let min_x = -WALL_LIMIT_MM + hx;
-    let max_x = WALL_LIMIT_MM - hx;
-    if *px < min_x {
-        *px = min_x;
-        if *vx < 0 {
-            *vx = (-(*vx) * 35) / 100;
-        }
-    } else if *px > max_x {
-        *px = max_x;
-        if *vx > 0 {
-            *vx = (-(*vx) * 35) / 100;
-        }
-    }
-
-    let min_z = -WALL_LIMIT_MM + hz;
-    let max_z = WALL_LIMIT_MM - hz;
-    if *pz < min_z {
-        *pz = min_z;
-        if *vz < 0 {
-            *vz = (-(*vz) * 35) / 100;
-        }
-    } else if *pz > max_z {
-        *pz = max_z;
-        if *vz > 0 {
-            *vz = (-(*vz) * 35) / 100;
-        }
-    }
-
-    // 2. 4 crimson timber pillars (`ARENA_PILLARS_MM`, pure-integer cylinder push-out via `isqrt_u64`).
-    let prop_r = if hx > hz { hx } else { hz };
-    for pillar in &ARENA_PILLARS_MM {
-        if *py - hy <= pillar[3] {
-            let dx = *px - pillar[0];
-            let dz = *pz - pillar[1];
-            let min_d = pillar[2] + prop_r;
-            let dist_sq = (dx as i64) * (dx as i64) + (dz as i64) * (dz as i64);
-            let min_sq = (min_d as i64) * (min_d as i64);
-            if dist_sq < min_sq {
-                let dist = isqrt_u64(dist_sq as u64).max(1) as i64;
-                let nx_q16 = ((dx as i64) * (Q16_ONE as i64)) / dist;
-                let nz_q16 = ((dz as i64) * (Q16_ONE as i64)) / dist;
-                let pen = (min_d as i64) - dist;
-                *px += ((nx_q16 * pen) >> 16) as i32;
-                *pz += ((nz_q16 * pen) >> 16) as i32;
-                let vn = ((*vx as i64) * nx_q16 + (*vz as i64) * nz_q16) >> 16;
-                if vn < 0 {
-                    let bounce = (-vn * 135) / 100;
-                    *vx += ((nx_q16 * bounce) >> 16) as i32;
-                    *vz += ((nz_q16 * bounce) >> 16) as i32;
-                }
-            }
-        }
-    }
-
-    // 3. Floor + Zone 2 `28°` 10-step staircase + Bagua plinth support with Coulomb friction!
-    let floor_y = support_height_footprint_mm(*px, *pz, hx, hz);
-    let min_y = floor_y + hy;
-    if *py <= min_y {
-        *py = min_y;
-        grounded = true;
-        if *vy < -550 {
-            *vy = (-(*vy) * 28) / 100;
-        } else if *vy < 0 {
-            *vy = 0;
-        }
-        // Coulomb sliding friction on flagstones/wood (`mu ≈ 0.30` per tick decay).
-        *vx = (*vx * 88) / 100;
-        *vz = (*vz * 88) / 100;
-    }
-    grounded
+    const BOUNDS: CourtyardBounds = CourtyardBounds {
+        wall_limit_mm: WALL_LIMIT_MM,
+        pillars_mm: ARENA_PILLARS_MM,
+        min_bounce_mm_s: 550,
+        bounce_percent: 28,
+    };
+    BOUNDS.project(
+        [px, py, pz],
+        [vx, vy, vz],
+        [hx, hy, hz],
+        courtyard_floor_height_mm,
+    )
 }
 
 #[allow(clippy::too_many_arguments, clippy::needless_range_loop)]
@@ -805,6 +696,84 @@ pub fn run_r3_destructibles_192_bench(seed: u64) -> R3DestructiblesBenchSummary 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_prop_at_a_pillar_axis_gets_a_normal_even_when_stationary() {
+        for [cx, cz, radius, top] in ARENA_PILLARS_MM {
+            let span = radius + 160;
+            for (x_speed, z_speed, exit_x, exit_z) in [
+                (0, 0, span, 0),
+                (800, 0, -span, 0),
+                (-800, 0, span, 0),
+                (0, 800, 0, -span),
+                (0, -800, 0, span),
+                (800, -800, -span, 0),
+                (700, -800, 0, span),
+            ] {
+                let (mut x, mut y, mut z) = (cx, top, cz);
+                let (mut vx, mut vy, mut vz) = (x_speed, 0, z_speed);
+                clamp_world_bounds_single(
+                    &mut x, &mut y, &mut z, &mut vx, &mut vy, &mut vz, 160, 100, 120,
+                );
+                assert_eq!([x - cx, z - cz], [exit_x, exit_z]);
+                assert_eq!(y, top);
+                assert_eq!(vy, 0);
+                assert_eq!(
+                    vx,
+                    if exit_x == 0 {
+                        x_speed
+                    } else {
+                        -x_speed * 35 / 100
+                    }
+                );
+                assert_eq!(
+                    vz,
+                    if exit_z == 0 {
+                        z_speed
+                    } else {
+                        -z_speed * 35 / 100
+                    }
+                );
+            }
+            let (mut x, mut y, mut z) = (cx, top + 101, cz);
+            let (mut vx, mut vy, mut vz) = (800, 0, -600);
+            clamp_world_bounds_single(
+                &mut x, &mut y, &mut z, &mut vx, &mut vy, &mut vz, 160, 100, 120,
+            );
+            assert_eq!([x, y, z, vx, vy, vz], [cx, top + 101, cz, 800, 0, -600]);
+        }
+    }
+
+    #[test]
+    fn a_lateral_hit_wakes_the_lower_slot_on_either_side_of_a_cell_edge() {
+        for (x_offset, z_offset) in [(0, 0), (2048, 300), (740, -2048), (740, 540)] {
+            let mut b = DestructibleBubble192::empty();
+            b.count = 2;
+            for (i, side) in [-1, 1].into_iter().enumerate() {
+                b.pos_x[i] = x_offset + side * 200;
+                b.pos_y[i] = 900;
+                b.pos_z[i] = z_offset + side * 120;
+                b.hx[i] = 220;
+                b.hy[i] = 290;
+                b.hz[i] = 220;
+            }
+            b.quiet_ticks[0] = 20;
+            b.active_mask[1] = 1;
+            b.vel_x[1] = -1_000;
+            let mut shattered = b.clone();
+            shattered.shattered[0] = true;
+            shattered.resolve_prop_vs_prop_grid();
+            assert_eq!(shattered.active_mask[0], 0);
+            assert_eq!(shattered.vel_x[1], -1_000);
+
+            b.resolve_prop_vs_prop_grid();
+            assert_eq!(b.active_mask[0], 1);
+            assert_eq!(b.quiet_ticks[0], 0);
+            assert_eq!(b.pos_x[1] - b.pos_x[0], 440);
+            assert!(b.vel_x[0] < 0);
+            assert_eq!(b.vel_x[0] + b.vel_x[1], -1_000);
+        }
+    }
 
     #[test]
     fn lazy_wake_on_contact_and_prop_shatter_work_deterministically() {

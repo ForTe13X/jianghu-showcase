@@ -2,6 +2,8 @@
 //! only local skeletal rotations and the pelvis, never the actor or simulation.
 use crate::SimRes;
 pub(crate) mod contact;
+#[cfg(test)]
+mod contact_clock;
 mod pair;
 mod shin;
 pub(crate) mod sole;
@@ -251,6 +253,8 @@ impl BvhGroundPatch {
 struct Joints {
     hips: Entity,
     legs: [[Entity; 4]; 2],
+    chest: Option<Entity>,
+    head: Option<Entity>,
 }
 
 impl Joints {
@@ -259,11 +263,18 @@ impl Joints {
             "Hips", "L_Thigh", "L_Shin", "L_Foot", "L_Toe", "R_Thigh", "R_Shin", "R_Foot", "R_Toe",
         ];
         let mut found = [None; 9];
+        let mut chest = None;
+        let mut head = None;
         for e in kids.iter_descendants(root) {
-            if let Ok(name) = names.get(e)
-                && let Some(i) = labels.iter().position(|&s| s == name.as_str())
-            {
-                found[i] = Some(e);
+            if let Ok(name) = names.get(e) {
+                let s = name.as_str();
+                if let Some(i) = labels.iter().position(|&lbl| lbl == s) {
+                    found[i] = Some(e);
+                } else if s == "Chest" {
+                    chest = Some(e);
+                } else if s == "Head" {
+                    head = Some(e);
+                }
             }
         }
         let [
@@ -283,6 +294,8 @@ impl Joints {
         Some(Self {
             hips,
             legs: [[a, b, c, d], [e, f, g, h]],
+            chest,
+            head,
         })
     }
 }
@@ -296,12 +309,15 @@ pub(crate) struct LakeFeet {
     soles: Option<[sole::Sole; 2]>,
     joints: Option<Joints>,
     pub(crate) before: Option<f32>,
+    placed: Option<PlacedStep>,
     plants: [Plant; 2],
     travel: Travel,
     transfer: Transfer,
     landing: stop::Landing,
     floor: Floor,
     cached_bvh: Option<(WorldRegionId, BvhGroundPatch)>,
+    bank_roll: f32,
+    gaze_lead_yaw: f32,
 }
 
 impl LakeFeet {
@@ -324,6 +340,47 @@ impl LakeFeet {
             floor: Floor::Ground,
             cached_bvh: None,
             before: None,
+            placed: None,
+            bank_roll: 0.0,
+            gaze_lead_yaw: 0.0,
+        }
+    }
+    pub(crate) fn with_turn_pose(mut self, bank_roll: f32, gaze_lead_yaw: f32) -> Self {
+        self.bank_roll = bank_roll;
+        self.gaze_lead_yaw = gaze_lead_yaw;
+        self
+    }
+    pub(crate) fn set_turn_pose(&mut self, bank_roll: f32, gaze_lead_yaw: f32) {
+        self.bank_roll = bank_roll;
+        self.gaze_lead_yaw = gaze_lead_yaw;
+    }
+    /// Applies persisted HM08 NPC turn-banking & gaze anticipation onto `Chest`/`Head` in
+    /// `PostUpdate` (strictly after `AnimationSystems` and before `TransformSystems::Propagate`).
+    fn apply_npc_turn_pose(&self, joints: Joints, tfs: &mut Query<&mut Transform>) {
+        if self.hero || (self.bank_roll.abs() <= 0.004 && self.gaze_lead_yaw.abs() <= 0.004) {
+            return;
+        }
+        if let Some(chest) = joints.chest
+            && let Ok(mut btf) = tfs.get_mut(chest)
+        {
+            let add = Quat::from_euler(
+                EulerRot::YXZ,
+                self.gaze_lead_yaw * 0.22,
+                0.0,
+                self.bank_roll,
+            );
+            btf.rotation = (btf.rotation * add).normalize();
+        }
+        if let Some(head) = joints.head
+            && let Ok(mut btf) = tfs.get_mut(head)
+        {
+            let add = Quat::from_euler(
+                EulerRot::YXZ,
+                self.gaze_lead_yaw,
+                0.0,
+                -self.bank_roll * 0.45,
+            );
+            btf.rotation = (btf.rotation * add).normalize();
         }
     }
     pub(crate) fn clearance(&self, p: Vec3) -> Option<f32> {
@@ -669,7 +726,7 @@ struct Travel {
 
 impl Travel {
     fn moving(&self) -> bool {
-        self.speed > 0.6
+        self.speed > 0.08
     }
 
     fn advance(&mut self, point: Vec2, seconds: f32) {
@@ -1108,9 +1165,9 @@ impl<'a> Leg<'a> {
         } else if let Some(mut p) = phase {
             if side == 1
                 && let Some(swing) = plant.swing
-                && stride.is_some_and(|s| !s.run)
+                && let Some(stride) = stride
             {
-                swing.first_print(&mut p, forward);
+                swing.first_print(&mut p, forward, stride.run);
             }
             let shift = plant.align(rotated, origin, forward, side, &p);
             (
@@ -1327,6 +1384,9 @@ struct Transfer {
 
 impl Transfer {
     const DROP: f32 = 0.16;
+    /// Extended smooth vertical pelvis-drop ceiling for steep 31-region terrain, `29.1°` Rainbow
+    /// Bridge ramps, and Song staircases (`±0.45 m`, eliminating the legacy 3 cm IK bailout!).
+    const SLOPE_DROP: f32 = 0.45;
     const SHIFT_SPEED: f32 = 1.48;
 
     fn advance(
@@ -1373,6 +1433,7 @@ impl Transfer {
     // height above the actor's own root so that the bridge can rise under
     // the boot. Accept a necessary descent immediately. The upward limit
     // applies only while taking consecutive steps on foot.
+    #[cfg(test)]
     fn compression(
         &mut self,
         height: f32,
@@ -1380,10 +1441,21 @@ impl Transfer {
         stride: Option<Stride>,
         travel: &Travel,
     ) -> f32 {
+        self.compression_with_limit(height, required, stride, travel, Self::DROP)
+    }
+
+    fn compression_with_limit(
+        &mut self,
+        height: f32,
+        required: f32,
+        stride: Option<Stride>,
+        travel: &Travel,
+        max_drop: f32,
+    ) -> f32 {
         let load = stride.map_or(0., Stride::load);
         if travel.warped || !travel.moving() || !stride.is_some_and(|s| !s.run) {
             self.height = None;
-            return required.max(load).min(Self::DROP);
+            return required.max(load).min(max_drop);
         }
         let reserve = 0.011;
         let width = 0.024;
@@ -1395,9 +1467,55 @@ impl Transfer {
         if let Some(h) = self.height {
             drop = drop.max(height - (h + 0.64 * travel.dt));
         }
-        drop = drop.min(Self::DROP);
+        drop = drop.min(max_drop);
         self.height = Some(height - drop);
         drop
+    }
+}
+
+// Bevy resamples the uncorrected clip before every contact pass. Reapply
+// absolute local transforms when neither clock advanced. Running the IK
+// twice would feed the current toe back as the previous footprint.
+#[derive(Clone, Copy)]
+struct PlacedStep {
+    at: (u64, u64),
+    hips: Vec3,
+    rotations: [[Quat; 3]; 2],
+}
+
+impl LakeFeet {
+    fn write_step(
+        &mut self,
+        joints: Joints,
+        world: &mut Query<&mut Transform>,
+        at: (u64, u64),
+        fresh: Option<&Pose>,
+    ) {
+        let [l, r] = joints.legs;
+        let Ok([mut hips, mut a, mut b, mut c, mut d, mut e, mut f]) =
+            world.get_many_mut([joints.hips, l[0], l[1], l[2], r[0], r[1], r[2]])
+        else {
+            self.joints = None;
+            self.soles = None;
+            self.placed = None;
+            self.before = None;
+            return;
+        };
+        if let Some(pose) = fresh {
+            self.placed = Some(PlacedStep {
+                at,
+                hips: hips.translation + pose.offset,
+                rotations: pose.rotations,
+            });
+            self.before = Some(pose.before);
+        }
+        if let Some(step) = self.placed {
+            hips.translation = step.hips;
+            [
+                [a.rotation, b.rotation, c.rotation],
+                [d.rotation, e.rotation, f.rotation],
+            ] = step.rotations;
+        }
     }
 }
 
@@ -1419,7 +1537,9 @@ fn fit(
     // The shore, pier and forecourt also need a landing during gait blends.
     // Leave an elevated (e.g. mounted or airborne) body alone.
     let floor = feet.floor;
-    if floor.gap(origin)?.abs() > 0.03 {
+    // W15-3: Replace the legacy 3 cm IK kill-switch with `±0.45 m` smooth pelvis-drop envelope
+    // so steep `29.1°` Rainbow Bridge decks and Song staircases NEVER bail out into hover-glide!
+    if floor.gap(origin)?.abs() > 0.45 {
         return None;
     }
     let hips = helper.compute_global_transform(joints.hips).ok()?;
@@ -1479,9 +1599,14 @@ fn fit(
         }
     }
     let height = hips.translation().y - origin.y;
-    let drop = feet
-        .transfer
-        .compression(height, required, stride, &feet.travel);
+    let max_drop = if matches!(floor, Floor::BvhMesh(_) | Floor::Terrain(_)) {
+        Transfer::SLOPE_DROP
+    } else {
+        Transfer::DROP
+    };
+    let drop =
+        feet.transfer
+            .compression_with_limit(height, required, stride, &feet.travel, max_drop);
     let down = shift + Vec3::NEG_Y * drop;
     let use_soft_ik = matches!(floor, Floor::BvhMesh(_));
     let mut rotations = [
@@ -1500,7 +1625,9 @@ fn fit(
 pub(crate) fn plant_lake_feet(
     sim: Res<SimRes>,
     dt: Res<crate::FrameSimDelta>,
+    time: Res<Time>,
     bvh_cache: Option<Res<crate::zeroclip_runtime::ZeroClipSceneCache>>,
+    loco_sota_rt: Option<Res<super::dead_blend::HeroLocoSotaRuntime>>,
     mut sota_telemetry: Option<ResMut<super::SotaAnimClothTelemetry>>,
     mut rigs: Query<(
         &mut LakeFeet,
@@ -1517,21 +1644,80 @@ pub(crate) fn plant_lake_feet(
     ),
     mut transforms: ParamSet<(TransformHelper, Query<&mut Transform>)>,
 ) {
-    // M1 Post-`AnimationPlayer` Hero Bone Authority Pass (runs after `AnimationSystems` and before
-    // `TransformSystems::Propagate` across all 31 regions):
-    // - FullOverride when `mounted` (seated cavalry saddle pose), `airborne`/`dash`/`guard`/
-    //   `charging`/`strike`/`ultimate`/`ActivityKind != None`.
-    // - Strictly additive upper-body slope-lean, turn-bank & landmark/target gaze on
-    //   `Spine`/`Chest`/`Neck`/`Head` during ordinary ground `idle`/`walk`/`run`, leaving `Hips`
-    //   + legs 100% owned by `AnimationPlayer` + 2-bone `footing` below!
+    let hero_loco_sota_active = loco_sota_rt
+        .as_deref()
+        .is_some_and(|rt| rt.active_loco_sota);
+    // M1/W15-3 Post-`AnimationPlayer` Hero Bone Authority Pass:
+    // - When `loco_sota` already solved the grounded 25-bone Hero skeleton, apply ONLY
+    //   `FullOverride` bones (e.g. SKU upper-body gesture), NEVER double-applying legacy
+    //   `AdditiveUpperBody` slope/bank on top of `loco_sota`!
     {
         let mut tfs = transforms.p1();
-        super::apply_post_anim_hero_bone_poses(&hero_bones, &mut tfs);
+        if hero_loco_sota_active {
+            let p = &sim.0.player;
+            let p_spd = super::m(p.vel_x_mm).hypot(super::m(p.vel_z_mm));
+            let hand_item = super::resolve_hero_right_hand_item(&sim.0, 0.35, p_spd, false);
+            let armed_guard = super::hero_armed_guard_active(&sim.0, hand_item);
+            let unarmed_peaceful_guard = p.guard_ticks > 0
+                && !armed_guard
+                && p.action_ticks == 0
+                && !sim.0.deck.charging
+                && p.active_activity == jianghu_core::ActivityKind::None
+                && p.mounted_horse_idx.is_none()
+                && p.ultimate_iframe_ticks == 0
+                && p.dash_ticks == 0;
+            if !unarmed_peaceful_guard {
+                super::apply_post_anim_hero_full_overrides_only(&hero_bones, &mut tfs, armed_guard);
+            }
+        } else {
+            super::apply_post_anim_hero_bone_poses(&hero_bones, &mut tfs);
+        }
     }
 
     let lake = sim.0.active_region == WorldRegionId::LinanWestLake;
     let hero_xz = Vec2::new(super::m(sim.0.player.x_mm), super::m(sim.0.player.z_mm));
+    let at = (sim.0.world_loads(), sim.0.tick);
+    let held = dt.seconds == 0. && time.delta().is_zero();
     for (mut rig, nodes, player, transitions) in &mut rigs {
+        if rig.is_hero() && hero_loco_sota_active {
+            // Keep `joints`, `soles` & `floor` bound so `contact::place` renders grounded boot
+            // shadows directly beneath `loco_sota`'s solved soles without overwriting leg IK!
+            if rig.joints.is_none() {
+                rig.joints = Joints::bind(rig.root, &kids, &names);
+            }
+            if rig.soles.is_none() {
+                rig.soles = rig.joints.and_then(|j| {
+                    sole::Sole::bind(rig.root, j.legs, &kids, &names, &skins, &meshes, &poses)
+                });
+            }
+            if let Ok(body) = transforms.p0().compute_global_transform(rig.root) {
+                let body_pos = body.translation();
+                let scene_bvh = bvh_cache
+                    .as_deref()
+                    .filter(|c| c.scene.bvh.tri_count() > 0)
+                    .map(|c| &c.scene.bvh);
+                let mut cached_bvh = rig.cached_bvh;
+                rig.floor = Floor::for_actor_with_bvh_cached(
+                    &sim.0,
+                    body_pos,
+                    true,
+                    scene_bvh,
+                    &mut cached_bvh,
+                );
+                rig.cached_bvh = cached_bvh;
+            }
+            continue;
+        }
+        if held
+            && rig.placed.is_some_and(|step| step.at == at)
+            && let Some(joints) = rig.joints
+            && !(rig.is_hero() && super::hero_footing_disabled(&sim.0))
+        {
+            rig.write_step(joints, &mut transforms.p1(), at, None);
+            rig.apply_npc_turn_pose(joints, &mut transforms.p1());
+            continue;
+        }
+        rig.placed = None;
         rig.before = None;
         if rig.joints.is_none() {
             rig.joints = Joints::bind(rig.root, &kids, &names);
@@ -1562,15 +1748,9 @@ pub(crate) fn plant_lake_feet(
             rig.landing = stop::Landing::default();
             continue;
         }
-        // Restrict full-city `TriangleBvh` raycasts to the Hero (and elevated nearby stair/deck
-        // actors within 10 m), caching each patch across `0.25 m` travel (`~75 ms -> < 0.05 ms`!).
-        let base_ground_y = super::m(sim.0.scene.ground_height_mm(
-            (body_pos.x * 1_000.0).round() as i32,
-            (body_pos.z * 1_000.0).round() as i32,
-        ));
-        let use_bvh_mesh = rig.is_hero()
-            || (body_pos.xz().distance_squared(hero_xz) <= 10.0 * 10.0
-                && body_pos.y > base_ground_y + 0.15);
+        // W15-3: Full `TriangleBvh` Foot-IK for the Hero AND all Tier-0 HM08 NPCs within `28 m`
+        // (cached per `0.25 m` travel patch -> `< 0.05 ms`!).
+        let use_bvh_mesh = rig.is_hero() || body_pos.xz().distance_squared(hero_xz) <= 28.0 * 28.0;
         let scene_bvh = if use_bvh_mesh {
             bvh_cache
                 .as_deref()
@@ -1604,23 +1784,19 @@ pub(crate) fn plant_lake_feet(
             rig.plants = [Plant::default(); 2];
             rig.transfer = Transfer::default();
             rig.landing = stop::Landing::default();
+            rig.apply_npc_turn_pose(joints, &mut transforms.p1());
             continue;
         };
-        let mut world = transforms.p1();
-        let [l, r] = joints.legs;
-        let Ok([mut hips, mut a, mut b, mut c, mut d, mut e, mut f]) =
-            world.get_many_mut([joints.hips, l[0], l[1], l[2], r[0], r[1], r[2]])
-        else {
-            rig.joints = None;
-            rig.soles = None;
+        rig.write_step(joints, &mut transforms.p1(), at, Some(&pose));
+        rig.apply_npc_turn_pose(joints, &mut transforms.p1());
+        if rig.placed.is_none() {
             continue;
-        };
-        hips.translation += pose.offset;
-        [
-            [a.rotation, b.rotation, c.rotation],
-            [d.rotation, e.rotation, f.rotation],
-        ] = pose.rotations;
-        rig.before = Some(pose.before);
+        }
+        // With no prior step, stopped clocks mean setup. The boot skin,
+        // animation and first contact can still settle during loading.
+        if held {
+            rig.placed = None;
+        }
         if rig.is_hero()
             && let Some(ref mut tel) = sota_telemetry
         {
@@ -1809,7 +1985,7 @@ mod tests {
         assert!(t.height.is_none());
         t.compression(0.94, 0.1, Some(stride), &travel);
         assert_eq!(t.compression(0.95, -0.1, None, &travel), 0.);
-        travel.speed = 0.25;
+        travel.speed = 0.04;
         assert_eq!(t.compression(0.95, 0.02, Some(stride), &travel), 0.02);
         assert!(t.height.is_none());
     }
@@ -2799,6 +2975,62 @@ mod tests {
             com.support_margin_mm > 150.0,
             "centered stance ZMP must stay solidly inside support hull ({:.1} mm)",
             com.support_margin_mm
+        );
+    }
+
+    #[test]
+    fn w15_hm08_npc_turn_bank_and_gaze_persist_post_anim_in_lake_feet() {
+        let mut world = World::new();
+        let root = world.spawn(Transform::IDENTITY).id();
+        let mut spawn_bone = |label: &'static str| {
+            world
+                .spawn((Name::new(label), Transform::IDENTITY, ChildOf(root)))
+                .id()
+        };
+        let _hips = spawn_bone("Hips");
+        for l in [
+            "L_Thigh", "L_Shin", "L_Foot", "L_Toe", "R_Thigh", "R_Shin", "R_Foot", "R_Toe",
+        ] {
+            let _ = spawn_bone(l);
+        }
+        let chest = spawn_bone("Chest");
+        let head = spawn_bone("Head");
+
+        let mut sched = Schedule::default();
+        sched.add_systems(
+            move |kids: Query<&Children>, names: Query<&Name>, mut tfs: Query<&mut Transform>| {
+                let joints = Joints::bind(root, &kids, &names).expect("HM08 joints bind");
+                assert_eq!(joints.chest, Some(chest));
+                assert_eq!(joints.head, Some(head));
+                // Hero rig must never be mutated by NPC turn pose
+                let hero_feet = LakeFeet::hero(root).with_turn_pose(-0.08, 0.18);
+                hero_feet.apply_npc_turn_pose(joints, &mut tfs);
+                assert!(
+                    tfs.get(chest)
+                        .unwrap()
+                        .rotation
+                        .angle_between(Quat::IDENTITY)
+                        < 1e-6,
+                    "Hero LakeFeet must skip NPC Chest turn pose"
+                );
+                // NPC rig applies additive bank roll + gaze lead yaw post-animation!
+                let npc_feet = LakeFeet::actor(root).with_turn_pose(-0.08, 0.18);
+                npc_feet.apply_npc_turn_pose(joints, &mut tfs);
+            },
+        );
+        sched.run(&mut world);
+
+        let chest_rot = world.get::<Transform>(chest).unwrap().rotation;
+        let head_rot = world.get::<Transform>(head).unwrap().rotation;
+        let (cy, _, cr) = chest_rot.to_euler(EulerRot::YXZ);
+        let (hy, _, hr) = head_rot.to_euler(EulerRot::YXZ);
+        assert!(
+            (cr - (-0.08)).abs() < 1e-4 && (cy - 0.18 * 0.22).abs() < 1e-4,
+            "NPC Chest must receive post-anim bank_roll & yaw lead, got yaw={cy:.4} roll={cr:.4}"
+        );
+        assert!(
+            (hy - 0.18).abs() < 1e-4 && (hr - (0.08 * 0.45)).abs() < 1e-4,
+            "NPC Head must receive post-anim gaze lead & counter-roll, got yaw={hy:.4} roll={hr:.4}"
         );
     }
 }

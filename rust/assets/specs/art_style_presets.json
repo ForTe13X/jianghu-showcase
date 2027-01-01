@@ -16,7 +16,7 @@
         "sunset_elevation_deg_x10": 180,
         "ambient_sky_color_rgb": [142, 198, 228],
         "ambient_brightness": 168,
-        "env_map_intensity_bps": 11800,
+        "env_map_intensity_bps": 9800,
         "lantern_warmth_bps": 13200,
         "lantern_emissive_boost_bps": 14500,
         "lantern_color_rgb": [255, 112, 68]

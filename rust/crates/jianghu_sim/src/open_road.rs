@@ -162,6 +162,8 @@ pub struct TravelSurvivalState {
 }
 
 impl TravelSurvivalState {
+    const STARTING_RATIONS: u8 = 4;
+
     // The traveller's meters are reserves (full = 10,000). Living residents'
     // similarly named fields are deficits and never come through this path.
     pub(crate) fn replenish(&mut self, food: u16, water: u16) {
@@ -179,7 +181,7 @@ impl Default for TravelSurvivalState {
             morale_bps: 8_400,
             limb_integrity_bps: [10_000; 4],
             waterskin_charges: 3,
-            dry_rations: 4,
+            dry_rations: Self::STARTING_RATIONS,
             scout_pulse_ticks: 0,
             tea_vigor_ticks: 0,
             tea_stops_taken: 0,
@@ -996,18 +998,11 @@ impl OpenRoadWorldState {
                 .iter()
                 .any(|t| t.alive && t.role.is_hostile());
             if !any_alive {
-                self.ambush_resolved = true;
+                self.mark_coach_rescued();
                 resolved_now = true;
-                if let Some(coach) = self.coaches.get_mut(2) {
-                    coach.state = CoachState::Rescued;
-                    coach.route_zh = "清河 → 姑苏（已解围续行）";
-                }
                 self.survival.morale_bps =
                     self.survival.morale_bps.saturating_add(1_600).min(10_000);
                 self.survival.rumors_heard += 1;
-                if let Some(p) = self.pois.get_mut(8) {
-                    p.rumored = true;
-                }
                 self.set_banner(
                     "【驿路奇遇 · 威远镖车解围】",
                     "击退绿林剪径贼！获赠镖银 240 文、干粮 +1，镖头告知姑苏水墓线索",
@@ -1015,6 +1010,23 @@ impl OpenRoadWorldState {
             }
         }
         (hits, resolved_now)
+    }
+
+    /// Project a completed rescue onto the fixed Qinghe coach encounter.
+    /// Reading this fact from a save cannot award money or trigger a hit.
+    pub(crate) fn mark_coach_rescued(&mut self) {
+        self.ambush_resolved = true;
+        for enemy in self.travelers.iter_mut().filter(|t| t.role.is_hostile()) {
+            enemy.hp = 0;
+            enemy.alive = false;
+        }
+        if let Some(coach) = self.coaches.get_mut(2) {
+            coach.state = CoachState::Rescued;
+            coach.route_zh = "清河 → 姑苏（已解围续行）";
+        }
+        if let Some(p) = self.pois.get_mut(8) {
+            p.rumored = true;
+        }
     }
 
     pub fn trigger_scout_pulse(&mut self, px: i32, pz: i32) -> (String, usize) {
@@ -1457,6 +1469,15 @@ impl OpenRoadWorldState {
             h.i32(t.x_mm);
             h.i32(t.z_mm);
             h.i32(t.hp);
+        }
+        // The receipt survives a load separately from its visual projection.
+        // Keep the same digest for roads with no change to these defaults.
+        if self.ambush_resolved
+            || self.survival.dry_rations != TravelSurvivalState::STARTING_RATIONS
+        {
+            h.bytes(b"road-rescue-v1")
+                .u8(u8::from(self.ambush_resolved))
+                .u8(self.survival.dry_rations);
         }
     }
 }

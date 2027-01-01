@@ -23,6 +23,9 @@ use crate::{
         CONTINENT_CHUNK_M, generate_song_continent_chunk, sample_unsuppressed_continent_pebbles_mm,
     },
     regions::EXPANSION_MACRO_DESCRIPTORS,
+    settlement_clusters::{
+        RegionalClusterId, SettlementTier, regional_cluster_for_region, settlement_tier_for_region,
+    },
 };
 use jianghu_core::{StateHash, isqrt_u64};
 use serde::{Deserialize, Serialize};
@@ -71,6 +74,22 @@ pub enum CutawayRoomRole {
     CaravanDormitory = 9,
     RitualSanctuary = 10,
     BrineCountingRoom = 11,
+    /// W20-6: Second-storey elevated Song balcony gallery / archive loft (`二楼雅阁`).
+    UpperGallery = 12,
+    /// W20-6: Segmented residential ward courtyard parlor (`民居堂屋`).
+    ResidentialParlor = 13,
+    /// W20-6: Walled residential kitchen & hearth room (`民居灶房`).
+    KitchenHearth = 14,
+    /// W20-6: Walled residential washroom & bathing chamber (`民居盥洗间`).
+    WashroomBath = 15,
+    /// W20-6: Walled private residential bedroom (`<= 2` beds, `私密卧室`).
+    PrivateBedroom = 16,
+    /// W20-6: Outer civic ward gatehouse guard / tally chamber (`坊门仪门`).
+    CivicGatehouse = 17,
+    /// W20-6: Satellite-town commercial market hall (`市集商肆`).
+    MarketStallHall = 18,
+    /// W20-6: Village/hamlet primary resource extraction or post-stable facility (`营生作场`).
+    ResourceFacility = 19,
 }
 
 impl CutawayRoomRole {
@@ -88,6 +107,14 @@ impl CutawayRoomRole {
             Self::CaravanDormitory => "Caravan Dormitory",
             Self::RitualSanctuary => "Ritual Sanctuary",
             Self::BrineCountingRoom => "Brine Counting Room",
+            Self::UpperGallery => "Upper Gallery",
+            Self::ResidentialParlor => "Residential Parlor",
+            Self::KitchenHearth => "Kitchen Hearth",
+            Self::WashroomBath => "Washroom & Bath",
+            Self::PrivateBedroom => "Private Bedroom",
+            Self::CivicGatehouse => "Civic Gatehouse",
+            Self::MarketStallHall => "Market Stall Hall",
+            Self::ResourceFacility => "Resource Facility",
         }
     }
 
@@ -105,6 +132,14 @@ impl CutawayRoomRole {
             Self::CaravanDormitory => "胡商驿舍",
             Self::RitualSanctuary => "礼圣祭殿",
             Self::BrineCountingRoom => "盐税司算室",
+            Self::UpperGallery => "二楼雅阁",
+            Self::ResidentialParlor => "民居堂屋",
+            Self::KitchenHearth => "民居灶房",
+            Self::WashroomBath => "民居盥洗间",
+            Self::PrivateBedroom => "私密卧室",
+            Self::CivicGatehouse => "坊门仪门",
+            Self::MarketStallHall => "市集商肆",
+            Self::ResourceFacility => "营生作场",
         }
     }
 }
@@ -257,7 +292,204 @@ impl CourtyardPlanterBed {
     }
 }
 
-/// Complete walkable multi-room cutaway flagship interior for one outer macro city (`R14–R31`).
+/// Six distinct Northern Song tier-authentic urban morphologies replacing the legacy 3 flat templates.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[repr(u8)]
+pub enum UrbanMorphologyKind {
+    /// Tier 1 Metropolis: 2F grand courtyard flagship + guild hall + 2F segmented residential ward + civic gatehouse.
+    MetropolisGrandCourtyard = 0,
+    /// Tier 1 Metropolis (Maritime/River Hub): 2F wide customs/river flagship + trade guild + 2F residential ward + gatehouse.
+    MetropolisMaritimeHub = 1,
+    /// Tier 2 Satellite Town (Commercial/Artisan): 2F commercial flagship + market hall + artisan workshop + segmented townhome.
+    #[default]
+    SatelliteMarketTown = 2,
+    /// Tier 2 Satellite Town (Academy/Caravanserai): 2F cloister/inn flagship + scholar/silk market + craft workshop + quarters.
+    SatelliteAcademyTown = 3,
+    /// Tier 3 Market Village / Resource Hamlet: 1F vernacular hall + segmented homestead + primary resource facility + threshing plaza.
+    VillageHomesteadCluster = 4,
+    /// Tier 3 Waystation / Frontier Pass: 1F bastion/relay hall + segmented courier quarters + post stable/armory depot + well plaza.
+    WaystationPassCompound = 5,
+}
+
+impl UrbanMorphologyKind {
+    pub const ALL: [Self; 6] = [
+        Self::MetropolisGrandCourtyard,
+        Self::MetropolisMaritimeHub,
+        Self::SatelliteMarketTown,
+        Self::SatelliteAcademyTown,
+        Self::VillageHomesteadCluster,
+        Self::WaystationPassCompound,
+    ];
+
+    pub const fn label_en(self) -> &'static str {
+        match self {
+            Self::MetropolisGrandCourtyard => "Metropolis Grand Courtyard (2F + Ward)",
+            Self::MetropolisMaritimeHub => "Metropolis Maritime/River Hub (2F + Ward)",
+            Self::SatelliteMarketTown => "Satellite Commercial Market Town (2F)",
+            Self::SatelliteAcademyTown => "Satellite Academy/Caravan Town (2F)",
+            Self::VillageHomesteadCluster => "Village Courtyard Homestead Cluster (1F)",
+            Self::WaystationPassCompound => "Waystation Pass & Post Compound (1F)",
+        }
+    }
+
+    pub const fn label_zh(self) -> &'static str {
+        match self {
+            Self::MetropolisGrandCourtyard => "大府重檐合院坊市",
+            Self::MetropolisMaritimeHub => "通津水陆大坊都市",
+            Self::SatelliteMarketTown => "卫星县镇市集工坊",
+            Self::SatelliteAcademyTown => "州学驿市合院县镇",
+            Self::VillageHomesteadCluster => "乡里农舍作场院落",
+            Self::WaystationPassCompound => "雄关官驿军民大院",
+        }
+    }
+}
+
+/// Comfortable Northern Song timber staircase linking 1F and 2F rooms with verified slope (`<= 38 deg`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MacroStairSpec {
+    pub stair_id: u8,
+    pub label_en: String,
+    pub label_zh: String,
+    pub from_room_id: u8,
+    pub to_room_id: u8,
+    pub from_floor: u8,
+    pub to_floor: u8,
+    /// Reachable 1F lower landing center `(x_mm, z_mm)`.
+    pub start_x_mm: i32,
+    pub start_z_mm: i32,
+    /// Reachable 2F upper landing center `(x_mm, z_mm)`.
+    pub end_x_mm: i32,
+    pub end_z_mm: i32,
+    pub base_y_mm: i32,
+    pub top_y_mm: i32,
+    /// Effective horizontal run across straight or 2-flight Song *zheti* (`折梯`) stair (`mm`).
+    pub horizontal_run_mm: i32,
+    /// Clear stair tread width (`>= 1_400 mm`).
+    pub width_mm: i32,
+    /// Clear landing depth at bottom & top (`>= 1_200 mm`).
+    pub landing_clearance_mm: i32,
+}
+
+impl MacroStairSpec {
+    /// Pure-integer rise/run slope in permille (`tan(38 deg) = 781 permille`).
+    #[inline]
+    pub const fn slope_permille(&self) -> i32 {
+        let rise = self.top_y_mm - self.base_y_mm;
+        if self.horizontal_run_mm <= 0 {
+            10_000
+        } else {
+            (rise * 1_000) / self.horizontal_run_mm
+        }
+    }
+}
+
+/// Functional archetype of a secondary urban compound building on an outer macro-city pad.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum ClusterBuildingKind {
+    GuildHall = 0,
+    ResidentialWardCourtyard = 1,
+    CivicGatehouse = 2,
+    CommercialMarketHall = 3,
+    ArtisanWorkshop = 4,
+    TownhomeInnQuarters = 5,
+    CourtyardHomestead = 6,
+    PrimaryResourceFacility = 7,
+}
+
+impl ClusterBuildingKind {
+    pub const fn label_zh(self) -> &'static str {
+        match self {
+            Self::GuildHall => "行会公所",
+            Self::ResidentialWardCourtyard => "安居坊合院民居",
+            Self::CivicGatehouse => "坊门仪门",
+            Self::CommercialMarketHall => "市集商肆",
+            Self::ArtisanWorkshop => "百工精作坊",
+            Self::TownhomeInnQuarters => "坊市客舍民居",
+            Self::CourtyardHomestead => "乡里农舍院落",
+            Self::PrimaryResourceFacility => "营生作场粮栈",
+        }
+    }
+}
+
+/// Walkable, walled, prop-furnished urban compound building placed cleanly on an outer city pad.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MacroClusterBuilding {
+    pub building_id: u8,
+    pub code: String,
+    pub name_en: String,
+    pub name_zh: String,
+    pub kind: ClusterBuildingKind,
+    pub storeys: u8,
+    pub center_x_mm: i32,
+    pub center_z_mm: i32,
+    pub base_elev_mm: i32,
+    pub footprint_min_x_mm: i32,
+    pub footprint_max_x_mm: i32,
+    pub footprint_min_z_mm: i32,
+    pub footprint_max_z_mm: i32,
+    pub rooms: Vec<CutawayRoomSpec>,
+    pub doorways: Vec<CutawayDoorway>,
+    pub props: Vec<InteriorPropPlacement>,
+    pub stairs: Vec<MacroStairSpec>,
+}
+
+impl MacroClusterBuilding {
+    #[inline]
+    pub const fn footprint_box_mm(&self) -> (i32, i32, i32, i32) {
+        (
+            self.footprint_min_x_mm,
+            self.footprint_max_x_mm,
+            self.footprint_min_z_mm,
+            self.footprint_max_z_mm,
+        )
+    }
+}
+
+/// Street and plaza surface category inside an outer macro-city urban cluster plan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum MacroStreetKind {
+    ArterialAvenue = 0,
+    MarketStreet = 1,
+    WardLane = 2,
+    CivicPlaza = 3,
+    ThreshingWellPlaza = 4,
+}
+
+/// Paved street, market avenue, lane, or plaza connecting buildings across an outer city pad.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MacroStreetSegment {
+    pub segment_id: u8,
+    pub kind: MacroStreetKind,
+    pub label_zh: String,
+    pub min_x_mm: i32,
+    pub max_x_mm: i32,
+    pub min_z_mm: i32,
+    pub max_z_mm: i32,
+    pub width_mm: i32,
+}
+
+/// Grounded urban civic utility fixture (potable well, night lantern, latrine corner) clear of lanes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MacroUtilityFixture {
+    pub fixture_id: u8,
+    pub kind: PropKind,
+    pub label_en: String,
+    pub label_zh: String,
+    pub x_mm: i32,
+    pub y_mm: i32,
+    pub z_mm: i32,
+    pub half_w_mm: i32,
+    pub half_d_mm: i32,
+    pub yaw_u16: u16,
+}
+
+/// Complete walkable multi-room cutaway flagship interior for one outer macro city (`R14–R31`),
+/// enriched in W20-6 with tier-authentic multi-storey upper floors, segmented residential/guild/
+/// workshop/resource cluster compounds, paved street grid, and civic utility fixtures.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MacroCityInterior {
     pub region: WorldRegionId,
@@ -284,6 +516,40 @@ pub struct MacroCityInterior {
     /// Wave-12 (`W12-B`): Carved stone courtyard soil beds framing flanking bamboo outside the hall.
     #[serde(default)]
     pub courtyard_planters: Vec<CourtyardPlanterBed>,
+    /// W20-6: Settlement tier wired directly from `settlement_clusters.rs`.
+    #[serde(default)]
+    pub settlement_tier: SettlementTier,
+    /// W20-6: Parent regional cluster from `settlement_clusters.rs`.
+    #[serde(default)]
+    pub cluster_id: RegionalClusterId,
+    /// W20-6: Distinct tier-authentic urban spatial morphology (`6` morphologies across 18 cities).
+    #[serde(default)]
+    pub morphology: UrbanMorphologyKind,
+    /// W20-6: Realized maximum storey count for this hub (`2` Metropolis/SatelliteTown, `1` Tier-3).
+    #[serde(default)]
+    pub max_storeys: u8,
+    /// W20-6: Second-storey (`floor_level = 1`) flagship rooms for Metropolis & SatelliteTown hubs.
+    #[serde(default)]
+    pub upper_rooms: Vec<CutawayRoomSpec>,
+    /// W20-6: Second-storey internal doorways linking `upper_rooms`.
+    #[serde(default)]
+    pub upper_doorways: Vec<CutawayDoorway>,
+    /// W20-6: Grounded props on `upper_rooms` (`floor_level = 1`).
+    #[serde(default)]
+    pub upper_props: Vec<InteriorPropPlacement>,
+    /// W20-6: Ergonomic timber stairs (`<= 38 deg`) linking 1F flagship to `upper_rooms`.
+    #[serde(default)]
+    pub stairs: Vec<MacroStairSpec>,
+    /// W20-6: Tier-authentic urban compound buildings (guild hall, segmented residential ward/townhome/
+    /// homestead, civic gatehouse, commercial market, artisan workshop, primary resource facility).
+    #[serde(default)]
+    pub cluster_compounds: Vec<MacroClusterBuilding>,
+    /// W20-6: Paved arterial avenues, market streets, ward lanes, and plazas across the city pad.
+    #[serde(default)]
+    pub street_grid: Vec<MacroStreetSegment>,
+    /// W20-6: Potable wells, night lanterns, and plaza utilities placed clear of walkways & buildings.
+    #[serde(default)]
+    pub civic_utilities: Vec<MacroUtilityFixture>,
 }
 
 /// Zero-allocation exclusion zone protecting an outer macro city's architectural pad AND
@@ -366,20 +632,38 @@ pub struct PadSuppressionResult {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FloorplanKind {
-    /// Two-room axial South-to-North hall + inner chamber (`12.56 m × 10.96 m` exterior).
-    TwoRoomAxial,
-    /// Three-room courtyard flagship: South grand hall + NW wing + NE wing (`14.96 m × 10.56 m`).
-    ThreeRoomCourtyard,
-    /// Two-room side-by-side twin-pavilion: West front hall + East inner workshop (`14.16 m × 7.76 m`).
-    TwoRoomTwinPavilion,
+    /// Tier 1 Metropolis grand U-courtyard hall (`15.16 m × 10.76 m`, 3R/4D/16P + 2F gallery).
+    MetropolisGrandCourtyard,
+    /// Tier 1 Metropolis maritime customs hall (`15.56 m × 10.36 m`, 3R/4D/16P + 2F gallery).
+    MetropolisMaritimeCourtyard,
+    /// Tier 1 Metropolis river-bluff twin pavilion (`14.56 m × 7.96 m`, 2R/2D/11P + 2F gallery).
+    MetropolisBluffTwin,
+    /// Tier 2 Satellite commercial/academy courtyard (`14.76 m × 10.56 m`, 3R/4D/16P + 2F loft).
+    SatelliteCourtyardHall,
+    /// Tier 2 Satellite axial exchange / caravanserai (`12.96 m × 11.16 m`, 2R/2D/12P + 2F loft).
+    SatelliteAxialHall,
+    /// Tier 2 Satellite canal twin pavilion (`14.36 m × 8.36 m`, 2R/2D/11P + 2F loft).
+    SatelliteCanalTwin,
+    /// Tier 3 Village/Hamlet courtyard hall (`14.16 m × 10.16 m`, 3R/4D/16P, 1F cap).
+    VillageCourtyardHall,
+    /// Tier 3 Village/Waystation axial bastion/pilgrim hall (`12.36 m × 10.56 m`, 2R/2D/12P, 1F cap).
+    VillageWaystationAxial,
+    /// Tier 3 Hamlet/Waystation compact timber twin hall (`13.76 m × 7.56 m`, 2R/2D/11P, 1F cap).
+    VillageWaystationTwin,
 }
 
 impl FloorplanKind {
     const fn exterior_bounds_offset(self) -> (i32, i32, i32, i32) {
         match self {
-            Self::TwoRoomAxial => (-6_280, 6_280, -5_080, 5_880),
-            Self::ThreeRoomCourtyard => (-7_480, 7_480, -5_080, 5_480),
-            Self::TwoRoomTwinPavilion => (-7_080, 7_080, -3_880, 3_880),
+            Self::MetropolisGrandCourtyard => (-7_580, 7_580, -5_180, 5_580),
+            Self::MetropolisMaritimeCourtyard => (-7_780, 7_780, -4_980, 5_380),
+            Self::MetropolisBluffTwin => (-7_280, 7_280, -3_980, 3_980),
+            Self::SatelliteCourtyardHall => (-7_380, 7_380, -5_080, 5_480),
+            Self::SatelliteAxialHall => (-6_480, 6_480, -5_180, 5_980),
+            Self::SatelliteCanalTwin => (-7_180, 7_180, -4_180, 4_180),
+            Self::VillageCourtyardHall => (-7_080, 7_080, -4_880, 5_280),
+            Self::VillageWaystationAxial => (-6_180, 6_180, -4_980, 5_580),
+            Self::VillageWaystationTwin => (-6_880, 6_880, -3_780, 3_780),
         }
     }
 }
@@ -462,7 +746,7 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         plateau_radius_mm: 96_000,
         building_offset_x_mm: 18_000,
         building_offset_z_mm: 16_000,
-        floorplan: FloorplanKind::ThreeRoomCourtyard,
+        floorplan: FloorplanKind::MetropolisGrandCourtyard,
         ceiling_mm: 4_000,
         floor_style_front: FloorStyle::CeladonParlorTile,
         floor_style_inner: FloorStyle::OakParlorPlank,
@@ -541,7 +825,7 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         plateau_radius_mm: 96_000,
         building_offset_x_mm: -16_000,
         building_offset_z_mm: -14_000,
-        floorplan: FloorplanKind::ThreeRoomCourtyard,
+        floorplan: FloorplanKind::MetropolisGrandCourtyard,
         ceiling_mm: 4_200,
         floor_style_front: FloorStyle::ImperialParquet,
         floor_style_inner: FloorStyle::WarmPinePlank,
@@ -624,7 +908,7 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         plateau_radius_mm: 100_000,
         building_offset_x_mm: -18_000,
         building_offset_z_mm: 14_000,
-        floorplan: FloorplanKind::TwoRoomAxial,
+        floorplan: FloorplanKind::SatelliteAxialHall,
         ceiling_mm: 3_800,
         floor_style_front: FloorStyle::CourtyardStone,
         floor_style_inner: FloorStyle::WarmPinePlank,
@@ -704,7 +988,7 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         // Placed strictly South of Yi River (`z > -1_594_000`) on the Royal Peony Terrace.
         building_offset_x_mm: -14_000,
         building_offset_z_mm: 20_000,
-        floorplan: FloorplanKind::ThreeRoomCourtyard,
+        floorplan: FloorplanKind::MetropolisGrandCourtyard,
         ceiling_mm: 4_400,
         floor_style_front: FloorStyle::JadeMarbleDais,
         floor_style_inner: FloorStyle::OakParlorPlank,
@@ -795,7 +1079,7 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         plateau_radius_mm: 94_000,
         building_offset_x_mm: 20_000,
         building_offset_z_mm: 14_000,
-        floorplan: FloorplanKind::TwoRoomTwinPavilion,
+        floorplan: FloorplanKind::SatelliteCanalTwin,
         ceiling_mm: 4_000,
         floor_style_front: FloorStyle::CeladonParlorTile,
         floor_style_inner: FloorStyle::ConstableSlate,
@@ -886,7 +1170,7 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         plateau_radius_mm: 96_000,
         building_offset_x_mm: 16_000,
         building_offset_z_mm: 16_000,
-        floorplan: FloorplanKind::TwoRoomAxial,
+        floorplan: FloorplanKind::VillageWaystationAxial,
         ceiling_mm: 3_800,
         floor_style_front: FloorStyle::FortressAshlar,
         floor_style_inner: FloorStyle::ConstableSlate,
@@ -962,7 +1246,7 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         // Strictly North of Pearl River quay (`z <= 4_602_000`).
         building_offset_x_mm: 16_000,
         building_offset_z_mm: -18_000,
-        floorplan: FloorplanKind::ThreeRoomCourtyard,
+        floorplan: FloorplanKind::MetropolisMaritimeCourtyard,
         ceiling_mm: 4_200,
         floor_style_front: FloorStyle::CourtyardStone,
         floor_style_inner: FloorStyle::CeladonParlorTile,
@@ -1061,7 +1345,7 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         plateau_radius_mm: 100_000,
         building_offset_x_mm: -16_000,
         building_offset_z_mm: 16_000,
-        floorplan: FloorplanKind::TwoRoomAxial,
+        floorplan: FloorplanKind::VillageWaystationAxial,
         ceiling_mm: 4_600,
         floor_style_front: FloorStyle::JadeMarbleDais,
         floor_style_inner: FloorStyle::ImperialParquet,
@@ -1156,7 +1440,7 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         plateau_radius_mm: 96_000,
         building_offset_x_mm: 16_000,
         building_offset_z_mm: -16_000,
-        floorplan: FloorplanKind::ThreeRoomCourtyard,
+        floorplan: FloorplanKind::SatelliteCourtyardHall,
         ceiling_mm: 4_200,
         floor_style_front: FloorStyle::OakParlorPlank,
         floor_style_inner: FloorStyle::WarmPinePlank,
@@ -1251,7 +1535,7 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         plateau_radius_mm: 96_000,
         building_offset_x_mm: -16_000,
         building_offset_z_mm: 16_000,
-        floorplan: FloorplanKind::TwoRoomTwinPavilion,
+        floorplan: FloorplanKind::VillageWaystationTwin,
         ceiling_mm: 3_600,
         floor_style_front: FloorStyle::FortressAshlar,
         floor_style_inner: FloorStyle::ForgeBrick,
@@ -1342,7 +1626,7 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         plateau_radius_mm: 96_000,
         building_offset_x_mm: 16_000,
         building_offset_z_mm: -16_000,
-        floorplan: FloorplanKind::TwoRoomAxial,
+        floorplan: FloorplanKind::VillageWaystationAxial,
         ceiling_mm: 4_000,
         floor_style_front: FloorStyle::QuarryHallStone,
         floor_style_inner: FloorStyle::OakParlorPlank,
@@ -1429,7 +1713,7 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         plateau_radius_mm: 96_000,
         building_offset_x_mm: 18_000,
         building_offset_z_mm: -14_000,
-        floorplan: FloorplanKind::ThreeRoomCourtyard,
+        floorplan: FloorplanKind::SatelliteCourtyardHall,
         ceiling_mm: 4_200,
         floor_style_front: FloorStyle::CeladonParlorTile,
         floor_style_inner: FloorStyle::ForgeBrick,
@@ -1528,7 +1812,7 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         plateau_radius_mm: 96_000,
         building_offset_x_mm: -16_000,
         building_offset_z_mm: -14_000,
-        floorplan: FloorplanKind::TwoRoomTwinPavilion,
+        floorplan: FloorplanKind::MetropolisBluffTwin,
         ceiling_mm: 4_400,
         floor_style_front: FloorStyle::OakParlorPlank,
         floor_style_inner: FloorStyle::CeladonParlorTile,
@@ -1611,7 +1895,7 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         plateau_radius_mm: 96_000,
         building_offset_x_mm: -16_000,
         building_offset_z_mm: -14_000,
-        floorplan: FloorplanKind::ThreeRoomCourtyard,
+        floorplan: FloorplanKind::SatelliteCourtyardHall,
         ceiling_mm: 4_200,
         floor_style_front: FloorStyle::OakParlorPlank,
         floor_style_inner: FloorStyle::WarmPinePlank,
@@ -1714,7 +1998,7 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         plateau_radius_mm: 96_000,
         building_offset_x_mm: -16_000,
         building_offset_z_mm: 14_000,
-        floorplan: FloorplanKind::TwoRoomTwinPavilion,
+        floorplan: FloorplanKind::VillageWaystationTwin,
         ceiling_mm: 3_800,
         floor_style_front: FloorStyle::ConstableSlate,
         floor_style_inner: FloorStyle::FlagstoneStreet,
@@ -1805,7 +2089,7 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         plateau_radius_mm: 96_000,
         building_offset_x_mm: 16_000,
         building_offset_z_mm: 14_000,
-        floorplan: FloorplanKind::TwoRoomAxial,
+        floorplan: FloorplanKind::SatelliteAxialHall,
         ceiling_mm: 3_800,
         floor_style_front: FloorStyle::ConstableSlate,
         floor_style_inner: FloorStyle::QuarryHallStone,
@@ -1892,7 +2176,7 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         plateau_radius_mm: 96_000,
         building_offset_x_mm: -16_000,
         building_offset_z_mm: -14_000,
-        floorplan: FloorplanKind::TwoRoomTwinPavilion,
+        floorplan: FloorplanKind::VillageWaystationTwin,
         ceiling_mm: 3_800,
         floor_style_front: FloorStyle::WarmPinePlank,
         floor_style_inner: FloorStyle::CourtyardStone,
@@ -1987,7 +2271,7 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         plateau_radius_mm: 96_000,
         building_offset_x_mm: 16_000,
         building_offset_z_mm: -14_000,
-        floorplan: FloorplanKind::ThreeRoomCourtyard,
+        floorplan: FloorplanKind::VillageCourtyardHall,
         ceiling_mm: 4_000,
         floor_style_front: FloorStyle::QuarryHallStone,
         floor_style_inner: FloorStyle::ForgeBrick,
@@ -2292,19 +2576,51 @@ fn push_ceiling_lantern(
     });
 }
 
+fn urban_morphology_for_region(region: WorldRegionId, tier: SettlementTier) -> UrbanMorphologyKind {
+    match (tier, region) {
+        (
+            SettlementTier::Metropolis,
+            WorldRegionId::GuangzhouFanfang | WorldRegionId::WuchangYellowCrane,
+        ) => UrbanMorphologyKind::MetropolisMaritimeHub,
+        (SettlementTier::Metropolis, _) => UrbanMorphologyKind::MetropolisGrandCourtyard,
+        (
+            SettlementTier::SatelliteTown,
+            WorldRegionId::HengshanYuelu
+            | WorldRegionId::LushanWhiteDeer
+            | WorldRegionId::DunhuangMogao,
+        ) => UrbanMorphologyKind::SatelliteAcademyTown,
+        (SettlementTier::SatelliteTown, _) => UrbanMorphologyKind::SatelliteMarketTown,
+        (SettlementTier::MarketVillage | SettlementTier::ResourceHamlet, _) => {
+            UrbanMorphologyKind::VillageHomesteadCluster
+        }
+        (SettlementTier::WaystationPost, _) => UrbanMorphologyKind::WaystationPassCompound,
+    }
+}
+
 fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
     let bx = seed.anchor_x_mm + seed.building_offset_x_mm;
     let bz = seed.anchor_z_mm + seed.building_offset_z_mm;
     let floor_y_mm = seed.base_elev_mm + FLAGSHIP_PLINTH_MM;
     let (ox0, ox1, oz0, oz1) = seed.floorplan.exterior_bounds_offset();
+    let settlement_tier = settlement_tier_for_region(seed.region);
+    let cluster_id = regional_cluster_for_region(seed.region);
+    let morphology = urban_morphology_for_region(seed.region, settlement_tier);
 
     let mut rooms = Vec::new();
     let mut doorways = Vec::new();
     let mut props = Vec::new();
     let mut next_prop_id = 1u16;
 
+    // Guaranteed clear 1F stair lower-landing coordinates inside Room 0 (for Tier-1/2 multi-storey).
+    let stair_start_1f: (i32, i32);
+
     match seed.floorplan {
-        FloorplanKind::TwoRoomAxial => {
+        FloorplanKind::SatelliteAxialHall | FloorplanKind::VillageWaystationAxial => {
+            let (hx, z_n, z_s) = match seed.floorplan {
+                FloorplanKind::SatelliteAxialHall => (6_200, -4_900, 5_700),
+                _ => (5_900, -4_700, 5_300),
+            };
+            stair_start_1f = (bx + 2_200, bz + 3_100);
             rooms.push(CutawayRoomSpec {
                 room_id: 0,
                 code: seed.room0_code.to_owned(),
@@ -2313,10 +2629,10 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 role: seed.room0_role,
                 floor_level: 0,
                 floor_y_mm,
-                min_x_mm: bx - 6_000,
-                max_x_mm: bx + 6_000,
+                min_x_mm: bx - hx,
+                max_x_mm: bx + hx,
                 min_z_mm: bz + 400,
-                max_z_mm: bz + 5_600,
+                max_z_mm: bz + z_s,
                 ceiling_mm: seed.ceiling_mm,
                 floor_style: seed.floor_style_front,
                 window_count: 4,
@@ -2330,9 +2646,9 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 role: seed.room1_role,
                 floor_level: 0,
                 floor_y_mm,
-                min_x_mm: bx - 6_000,
-                max_x_mm: bx + 6_000,
-                min_z_mm: bz - 4_800,
+                min_x_mm: bx - hx,
+                max_x_mm: bx + hx,
+                min_z_mm: bz + z_n,
                 max_z_mm: bz + 120,
                 ceiling_mm: seed.ceiling_mm - 200,
                 floor_style: seed.floor_style_inner,
@@ -2347,7 +2663,7 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 to_room_id: 0,
                 axis: DoorwayWallAxis::EastWestWall,
                 center_x_mm: bx,
-                center_z_mm: bz + 5_600,
+                center_z_mm: bz + z_s,
                 floor_y_mm,
                 width_mm: 2_200,
                 height_mm: 2_800,
@@ -2366,13 +2682,12 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 height_mm: 2_600,
             });
 
-            // Room 0 grounded props (clear of central N-S corridor x in [-1_250, +1_250]).
             let r0_slots: [(i32, i32, u16); 5] = [
                 (-4_300, 2_100, 0),
-                (-4_300, 4_200, 16_384),
+                (-4_300, 4_000, 16_384),
                 (4_300, 2_100, 32_768),
-                (4_300, 4_200, 49_152),
-                (-2_200, 3_100, 0),
+                (4_300, 4_000, 49_152),
+                (-2_200, 3_050, 0),
             ];
             for (slot, prop_seed) in r0_slots.iter().zip(seed.front_props.iter()) {
                 push_solid_prop(
@@ -2385,11 +2700,10 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 );
             }
 
-            // Room 1 grounded props (West bay, East bay, and North centerpiece).
             let r1_slots: [(i32, i32, u16); 5] = [
                 (-4_200, -3_400, 0),
                 (-4_200, -1_200, 16_384),
-                (0, -3_500, 0),
+                (0, -3_450, 0),
                 (4_200, -3_400, 32_768),
                 (4_200, -1_200, 49_152),
             ];
@@ -2404,7 +2718,17 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 );
             }
         }
-        FloorplanKind::ThreeRoomCourtyard => {
+        FloorplanKind::MetropolisGrandCourtyard
+        | FloorplanKind::MetropolisMaritimeCourtyard
+        | FloorplanKind::SatelliteCourtyardHall
+        | FloorplanKind::VillageCourtyardHall => {
+            let (hx, z_n, z_s) = match seed.floorplan {
+                FloorplanKind::MetropolisGrandCourtyard => (7_300, -4_900, 5_300),
+                FloorplanKind::MetropolisMaritimeCourtyard => (7_500, -4_700, 5_100),
+                FloorplanKind::SatelliteCourtyardHall => (7_100, -4_800, 5_200),
+                _ => (6_800, -4_600, 5_000),
+            };
+            stair_start_1f = (bx + 3_500, bz + 4_100);
             rooms.push(CutawayRoomSpec {
                 room_id: 0,
                 code: seed.room0_code.to_owned(),
@@ -2413,10 +2737,10 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 role: seed.room0_role,
                 floor_level: 0,
                 floor_y_mm,
-                min_x_mm: bx - 7_200,
-                max_x_mm: bx + 7_200,
+                min_x_mm: bx - hx,
+                max_x_mm: bx + hx,
                 min_z_mm: bz + 400,
-                max_z_mm: bz + 5_200,
+                max_z_mm: bz + z_s,
                 ceiling_mm: seed.ceiling_mm,
                 floor_style: seed.floor_style_front,
                 window_count: 4,
@@ -2430,9 +2754,9 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 role: seed.room1_role,
                 floor_level: 0,
                 floor_y_mm,
-                min_x_mm: bx - 7_200,
+                min_x_mm: bx - hx,
                 max_x_mm: bx - 140,
-                min_z_mm: bz - 4_800,
+                min_z_mm: bz + z_n,
                 max_z_mm: bz + 120,
                 ceiling_mm: seed.ceiling_mm - 200,
                 floor_style: seed.floor_style_inner,
@@ -2448,8 +2772,8 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 floor_level: 0,
                 floor_y_mm,
                 min_x_mm: bx + 140,
-                max_x_mm: bx + 7_200,
-                min_z_mm: bz - 4_800,
+                max_x_mm: bx + hx,
+                min_z_mm: bz + z_n,
                 max_z_mm: bz + 120,
                 ceiling_mm: seed.ceiling_mm - 200,
                 floor_style: seed.floor_style_inner,
@@ -2464,7 +2788,7 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 to_room_id: 0,
                 axis: DoorwayWallAxis::EastWestWall,
                 center_x_mm: bx,
-                center_z_mm: bz + 5_200,
+                center_z_mm: bz + z_s,
                 floor_y_mm,
                 width_mm: 2_400,
                 height_mm: 2_900,
@@ -2476,7 +2800,7 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 from_room_id: Some(0),
                 to_room_id: 1,
                 axis: DoorwayWallAxis::EastWestWall,
-                center_x_mm: bx - 3_600,
+                center_x_mm: bx - 3_500,
                 center_z_mm: bz + 260,
                 floor_y_mm,
                 width_mm: 1_800,
@@ -2489,7 +2813,7 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 from_room_id: Some(0),
                 to_room_id: 2,
                 axis: DoorwayWallAxis::EastWestWall,
-                center_x_mm: bx + 3_600,
+                center_x_mm: bx + 3_500,
                 center_z_mm: bz + 260,
                 floor_y_mm,
                 width_mm: 1_800,
@@ -2503,19 +2827,18 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 to_room_id: 2,
                 axis: DoorwayWallAxis::NorthSouthWall,
                 center_x_mm: bx,
-                center_z_mm: bz - 2_400,
+                center_z_mm: bz - 2_300,
                 floor_y_mm,
                 width_mm: 1_800,
                 height_mm: 2_600,
             });
 
-            // Room 0 grounded props (generous clearances from South entry & both wing doors).
             let r0_slots: [(i32, i32, u16); 5] = [
-                (-5_900, 2_800, 16_384),
-                (-2_200, 2_800, 0),
-                (0, 2_300, 0),
-                (2_200, 2_800, 0),
-                (5_900, 2_800, 49_152),
+                (-5_700, 2_750, 16_384),
+                (-2_100, 2_750, 0),
+                (0, 2_200, 0),
+                (2_100, 2_750, 0),
+                (5_700, 2_750, 49_152),
             ];
             for (slot, prop_seed) in r0_slots.iter().zip(seed.front_props.iter()) {
                 push_solid_prop(
@@ -2528,12 +2851,11 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 );
             }
 
-            // Room 1 grounded props (West wing: clear of South wing door & East cloister door).
             let r1_slots: [(i32, i32, u16); 4] = [
-                (-5_900, -3_600, 0),
-                (-3_600, -3_700, 0),
-                (-5_900, -1_400, 16_384),
-                (-1_750, -4_050, 32_768),
+                (-5_650, -3_550, 0),
+                (-3_550, -3_650, 0),
+                (-5_650, -1_400, 16_384),
+                (-1_750, -3_850, 32_768),
             ];
             for (slot, prop_seed) in r1_slots.iter().zip(seed.inner1_props.iter()) {
                 push_solid_prop(
@@ -2546,12 +2868,11 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 );
             }
 
-            // Room 2 grounded props (East wing: symmetric mirror of Room 1).
             let r2_slots: [(i32, i32, u16); 4] = [
-                (5_900, -3_600, 0),
-                (3_600, -3_700, 0),
-                (5_900, -1_400, 49_152),
-                (1_750, -4_050, 32_768),
+                (5_650, -3_550, 0),
+                (3_550, -3_650, 0),
+                (5_650, -1_400, 49_152),
+                (1_750, -3_850, 32_768),
             ];
             for (slot, prop_seed) in r2_slots.iter().zip(seed.inner2_props.iter()) {
                 push_solid_prop(
@@ -2564,7 +2885,15 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 );
             }
         }
-        FloorplanKind::TwoRoomTwinPavilion => {
+        FloorplanKind::MetropolisBluffTwin
+        | FloorplanKind::SatelliteCanalTwin
+        | FloorplanKind::VillageWaystationTwin => {
+            let (hx, hz) = match seed.floorplan {
+                FloorplanKind::MetropolisBluffTwin => (7_000, 3_700),
+                FloorplanKind::SatelliteCanalTwin => (6_900, 3_900),
+                _ => (6_600, 3_500),
+            };
+            stair_start_1f = (bx - 3_400, bz);
             rooms.push(CutawayRoomSpec {
                 room_id: 0,
                 code: seed.room0_code.to_owned(),
@@ -2573,10 +2902,10 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 role: seed.room0_role,
                 floor_level: 0,
                 floor_y_mm,
-                min_x_mm: bx - 6_800,
+                min_x_mm: bx - hx,
                 max_x_mm: bx - 140,
-                min_z_mm: bz - 3_600,
-                max_z_mm: bz + 3_600,
+                min_z_mm: bz - hz,
+                max_z_mm: bz + hz,
                 ceiling_mm: seed.ceiling_mm,
                 floor_style: seed.floor_style_front,
                 window_count: 4,
@@ -2591,9 +2920,9 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 floor_level: 0,
                 floor_y_mm,
                 min_x_mm: bx + 140,
-                max_x_mm: bx + 6_800,
-                min_z_mm: bz - 3_600,
-                max_z_mm: bz + 3_600,
+                max_x_mm: bx + hx,
+                min_z_mm: bz - hz,
+                max_z_mm: bz + hz,
                 ceiling_mm: seed.ceiling_mm - 150,
                 floor_style: seed.floor_style_inner,
                 window_count: 4,
@@ -2606,8 +2935,8 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 from_room_id: None,
                 to_room_id: 0,
                 axis: DoorwayWallAxis::EastWestWall,
-                center_x_mm: bx - 3_500,
-                center_z_mm: bz + 3_600,
+                center_x_mm: bx - 3_400,
+                center_z_mm: bz + hz,
                 floor_y_mm,
                 width_mm: 2_000,
                 height_mm: 2_700,
@@ -2626,11 +2955,10 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 height_mm: 2_700,
             });
 
-            // Room 0 grounded props (clear of South entry & East archway).
             let r0_slots: [(i32, i32, u16); 4] = [
-                (-5_500, -2_300, 0),
-                (-5_500, 1_300, 16_384),
-                (-2_200, -2_300, 0),
+                (-5_450, -2_250, 0),
+                (-5_450, 1_300, 16_384),
+                (-2_200, -2_250, 0),
                 (-1_650, 2_000, 49_152),
             ];
             for (slot, prop_seed) in r0_slots.iter().zip(seed.front_props.iter()) {
@@ -2644,13 +2972,12 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
                 );
             }
 
-            // Room 1 grounded props (clear of West archway at x = 0, z in [-1_150, +1_150]).
             let r1_slots: [(i32, i32, u16); 5] = [
-                (5_400, -2_300, 0),
-                (5_400, 0, 49_152),
-                (5_400, 2_300, 32_768),
-                (2_200, -2_300, 0),
-                (2_200, 2_300, 32_768),
+                (5_300, -2_250, 0),
+                (5_300, 0, 49_152),
+                (5_300, 2_250, 32_768),
+                (2_200, -2_250, 0),
+                (2_200, 2_250, 32_768),
             ];
             for (slot, prop_seed) in r1_slots.iter().zip(seed.inner1_props.iter()) {
                 push_solid_prop(
@@ -2677,6 +3004,26 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
     let courtyard_planters =
         build_courtyard_planters_for_hall(seed, fp_min_x, fp_max_x, fp_min_z, fp_max_z, &doorways);
 
+    let (upper_rooms, upper_doorways, upper_props, stairs, max_storeys) =
+        build_flagship_upper_floor(
+            seed,
+            settlement_tier,
+            bx,
+            fp_min_x,
+            fp_max_x,
+            fp_min_z,
+            fp_max_z,
+            floor_y_mm,
+            stair_start_1f,
+        );
+
+    let (cluster_compounds, street_grid, civic_utilities) = build_urban_cluster_layout(
+        seed,
+        settlement_tier,
+        (fp_min_x, fp_max_x, fp_min_z, fp_max_z),
+        &courtyard_planters,
+    );
+
     MacroCityInterior {
         region: seed.region,
         region_index: seed.region_index,
@@ -2699,6 +3046,17 @@ fn build_city_from_seed(seed: &MacroCitySeed) -> MacroCityInterior {
         doorways,
         props,
         courtyard_planters,
+        settlement_tier,
+        cluster_id,
+        morphology,
+        max_storeys,
+        upper_rooms,
+        upper_doorways,
+        upper_props,
+        stairs,
+        cluster_compounds,
+        street_grid,
+        civic_utilities,
     }
 }
 
@@ -3588,6 +3946,14 @@ pub fn compute_m102_state_hash(
         hb.u8(interior.region_index);
         hb.u8(interior.wave);
         hb.u8(interior.circuit_id);
+        hb.u8(interior.settlement_tier as u8);
+        hb.u8(interior.cluster_id as u8);
+        hb.u8(interior.morphology as u8);
+        hb.u8(interior.max_storeys);
+        hb.u32(interior.upper_rooms.len() as u32);
+        hb.u32(interior.cluster_compounds.len() as u32);
+        hb.u32(interior.street_grid.len() as u32);
+        hb.u32(interior.civic_utilities.len() as u32);
         hb.bytes(interior.building_code.as_bytes());
         hb.i32(interior.anchor_x_mm);
         hb.i32(interior.anchor_z_mm);
@@ -4283,6 +4649,251 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn w20_clusters_all_18_outer_hubs_differentiate_by_tier_with_zero_sealed_props_and_overlaps() {
+        let report = run_w20_tiered_clusters_audit();
+        assert!(
+            report.all_passed,
+            "W20-6 outer macro tiered cluster audit failed ({} passed / {} total):\n{:#?}",
+            report.cities_passed,
+            report.cities_total,
+            report
+                .city_audits
+                .iter()
+                .filter(|c| !c.passed)
+                .map(|c| (&c.region_name_en, &c.defects))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(report.cities_total, OUTER_MACRO_REGION_COUNT);
+        assert_eq!(report.cities_passed, OUTER_MACRO_REGION_COUNT);
+        assert!(
+            report.distinct_morphologies >= 6,
+            "Expected >= 6 distinct spatial morphologies (must exceed legacy 3), got {}",
+            report.distinct_morphologies
+        );
+        assert_eq!(report.total_sealed_props, 0);
+        assert_eq!(report.total_overlaps, 0);
+        assert!(
+            report.min_floor_reachability_bps >= 9_500,
+            "Minimum 20cm flood-fill reachability {} bps < 9500 bps (95%)",
+            report.min_floor_reachability_bps
+        );
+        assert!(
+            report.min_corridor_width_mm >= 1_000,
+            "Minimum corridor width {} mm < 1000 mm",
+            report.min_corridor_width_mm
+        );
+    }
+
+    #[test]
+    fn w20_clusters_metropolis_satellite_and_village_have_tier_authentic_storeys_and_segmented_housing()
+     {
+        let interiors = build_all_macro_city_interiors();
+        let mut metro_count = 0usize;
+        let mut sat_count = 0usize;
+        let mut tier3_count = 0usize;
+
+        for city in &interiors {
+            let expected_tier = settlement_tier_for_region(city.region);
+            assert_eq!(city.settlement_tier, expected_tier);
+
+            // Every outer hub must contain a properly segmented residential dwelling (Parlor + Kitchen + Washroom + Bedroom <= 2 beds)
+            let housing = city
+                .cluster_compounds
+                .iter()
+                .find(|b| {
+                    matches!(
+                        b.kind,
+                        ClusterBuildingKind::ResidentialWardCourtyard
+                            | ClusterBuildingKind::TownhomeInnQuarters
+                            | ClusterBuildingKind::CourtyardHomestead
+                    )
+                })
+                .expect("every outer hub must contain a segmented residential compound");
+            assert!(
+                housing
+                    .rooms
+                    .iter()
+                    .any(|r| r.role == CutawayRoomRole::ResidentialParlor)
+            );
+            assert!(
+                housing
+                    .rooms
+                    .iter()
+                    .any(|r| r.role == CutawayRoomRole::KitchenHearth)
+            );
+            assert!(
+                housing
+                    .rooms
+                    .iter()
+                    .any(|r| r.role == CutawayRoomRole::WashroomBath)
+            );
+            let bedrooms: Vec<&CutawayRoomSpec> = housing
+                .rooms
+                .iter()
+                .filter(|r| r.role == CutawayRoomRole::PrivateBedroom)
+                .collect();
+            assert!(!bedrooms.is_empty());
+            for br in bedrooms {
+                let beds_in_room = housing
+                    .props
+                    .iter()
+                    .filter(|p| p.room_id == br.room_id && p.kind == PropKind::InnBed)
+                    .count();
+                assert!(
+                    (1..=2).contains(&beds_in_room),
+                    "{:?} bedroom {} must hold 1..=2 beds, got {beds_in_room}",
+                    city.region,
+                    br.name_en
+                );
+            }
+
+            // Every outer hub must have paved streets/plazas and a potable well + night lanterns
+            assert!(!city.street_grid.is_empty());
+            assert!(
+                city.civic_utilities
+                    .iter()
+                    .any(|u| u.kind == PropKind::StoneWell)
+            );
+            assert!(
+                city.civic_utilities
+                    .iter()
+                    .any(|u| matches!(u.kind, PropKind::StreetLantern | PropKind::StoneLantern))
+            );
+
+            match city.settlement_tier {
+                SettlementTier::Metropolis => {
+                    metro_count += 1;
+                    assert_eq!(city.max_storeys, 2);
+                    assert_eq!(city.upper_rooms.len(), 2);
+                    assert!(!city.stairs.is_empty());
+                    assert_eq!(city.cluster_compounds.len(), 3);
+                    assert!(
+                        city.cluster_compounds
+                            .iter()
+                            .any(|b| b.kind == ClusterBuildingKind::GuildHall)
+                    );
+                    assert!(
+                        city.cluster_compounds
+                            .iter()
+                            .any(|b| b.kind == ClusterBuildingKind::ResidentialWardCourtyard
+                                && b.storeys == 2)
+                    );
+                    assert!(
+                        city.cluster_compounds
+                            .iter()
+                            .any(|b| b.kind == ClusterBuildingKind::CivicGatehouse)
+                    );
+                }
+                SettlementTier::SatelliteTown => {
+                    sat_count += 1;
+                    assert_eq!(city.max_storeys, 2);
+                    assert_eq!(city.upper_rooms.len(), 1);
+                    assert!(!city.stairs.is_empty());
+                    assert_eq!(city.cluster_compounds.len(), 3);
+                    assert!(
+                        city.cluster_compounds
+                            .iter()
+                            .any(|b| b.kind == ClusterBuildingKind::CommercialMarketHall)
+                    );
+                    assert!(
+                        city.cluster_compounds
+                            .iter()
+                            .any(|b| b.kind == ClusterBuildingKind::ArtisanWorkshop)
+                    );
+                    assert!(
+                        city.cluster_compounds
+                            .iter()
+                            .any(|b| b.kind == ClusterBuildingKind::TownhomeInnQuarters)
+                    );
+                }
+                SettlementTier::MarketVillage
+                | SettlementTier::ResourceHamlet
+                | SettlementTier::WaystationPost => {
+                    tier3_count += 1;
+                    assert_eq!(city.max_storeys, 1);
+                    assert!(city.upper_rooms.is_empty());
+                    assert!(city.stairs.is_empty());
+                    assert_eq!(city.cluster_compounds.len(), 2);
+                    assert!(
+                        city.cluster_compounds
+                            .iter()
+                            .any(|b| b.kind == ClusterBuildingKind::CourtyardHomestead)
+                    );
+                    assert!(
+                        city.cluster_compounds
+                            .iter()
+                            .any(|b| b.kind == ClusterBuildingKind::PrimaryResourceFacility)
+                    );
+                }
+            }
+        }
+        assert_eq!(metro_count, 5);
+        assert_eq!(sat_count, 6);
+        assert_eq!(tier3_count, 7);
+    }
+
+    #[test]
+    fn w20_clusters_negative_control_sealed_prop_fails_20cm_floodfill_audit() {
+        let mut city = build_macro_city_interior(WorldRegionId::LinanWestLake).unwrap();
+        assert!(audit_macro_urban_cluster(&city).passed);
+
+        // Seal a solid prop inside a narrow walled barricade ring in Room 0 so 20 cm flood-fill cannot reach it
+        let room0 = &city.rooms[0];
+        let trap_x = room0.min_x_mm + 900;
+        let trap_z = room0.min_z_mm + 900;
+        city.props.push(InteriorPropPlacement {
+            prop_id: 901,
+            room_id: 0,
+            kind: PropKind::WineJar,
+            label_en: "Trapped Corner Jar".to_owned(),
+            label_zh: "死角酒坛".to_owned(),
+            x_mm: trap_x,
+            y_mm: room0.floor_y_mm,
+            z_mm: trap_z,
+            half_w_mm: 300,
+            half_d_mm: 300,
+            yaw_u16: 0,
+            is_solid: true,
+        });
+        // Place thick solid blocking counters sealing off the NW corner completely
+        city.props.push(InteriorPropPlacement {
+            prop_id: 902,
+            room_id: 0,
+            kind: PropKind::ServingCounter,
+            label_en: "Sealing Counter East".to_owned(),
+            label_zh: "封堵柜台东".to_owned(),
+            x_mm: room0.min_x_mm + 2_200,
+            y_mm: room0.floor_y_mm,
+            z_mm: room0.min_z_mm + 1_100,
+            half_w_mm: 500,
+            half_d_mm: 1_100,
+            yaw_u16: 0,
+            is_solid: true,
+        });
+        city.props.push(InteriorPropPlacement {
+            prop_id: 903,
+            room_id: 0,
+            kind: PropKind::ServingCounter,
+            label_en: "Sealing Counter South".to_owned(),
+            label_zh: "封堵柜台南".to_owned(),
+            x_mm: room0.min_x_mm + 1_100,
+            y_mm: room0.floor_y_mm,
+            z_mm: room0.min_z_mm + 2_200,
+            half_w_mm: 1_100,
+            half_d_mm: 500,
+            yaw_u16: 0,
+            is_solid: true,
+        });
+
+        let bad = audit_macro_urban_cluster(&city);
+        assert!(
+            !bad.passed && bad.sealed_props >= 1,
+            "Anti-tautology failure: sealed corner prop MUST be caught by 20 cm flood-fill (got sealed={})",
+            bad.sealed_props
+        );
+    }
 }
 
 // =============================================================================
@@ -4863,4 +5474,2390 @@ pub fn audit_macro_civic_annex_clearances() -> Vec<String> {
     }
 
     issues
+}
+
+// =============================================================================
+// 7. W20-6: Multi-Storey Flagship 2F, Tiered Urban Cluster Compounds, Street Grid,
+//    Civic Utilities & 20 cm Flood-Fill Reachability / Sealed-Prop Auditor
+// =============================================================================
+
+/// Maximum comfortable Northern Song stair slope in permille (`tan(38 deg) = 781 permille`).
+pub const MAX_MACRO_STAIR_SLOPE_PERMILLE: i32 = 781;
+/// Minimum walkable floor reachability across every floor in basis points (`95.0%`).
+pub const MIN_FLOOR_REACHABILITY_BPS: u32 = 9_500;
+/// Minimum human-scale urban/interior passage width in millimeters (`1.0 m`).
+pub const MIN_HUMAN_CORRIDOR_MM: i32 = 1_000;
+/// Pure-integer flood-fill grid cell pitch (`200 mm = 20 cm`).
+const FLOOD_CELL_MM: i32 = 200;
+/// Human actor capsule radius used in 20 cm flood-fill walkability verification (`350 mm`).
+const FLOOD_ACTOR_RADIUS_MM: i32 = 350;
+
+#[inline]
+fn aabb_gap_2d(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> i32 {
+    let gx = (a.0 - b.1).max(b.0 - a.1).max(0);
+    let gz = (a.2 - b.3).max(b.2 - a.3).max(0);
+    gx.max(gz)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_flagship_upper_floor(
+    seed: &MacroCitySeed,
+    tier: SettlementTier,
+    bx: i32,
+    fp_min_x: i32,
+    fp_max_x: i32,
+    fp_min_z: i32,
+    fp_max_z: i32,
+    ground_floor_y_mm: i32,
+    stair_start_1f: (i32, i32),
+) -> (
+    Vec<CutawayRoomSpec>,
+    Vec<CutawayDoorway>,
+    Vec<InteriorPropPlacement>,
+    Vec<MacroStairSpec>,
+    u8,
+) {
+    if matches!(
+        tier,
+        SettlementTier::MarketVillage
+            | SettlementTier::ResourceHamlet
+            | SettlementTier::WaystationPost
+    ) {
+        return (Vec::new(), Vec::new(), Vec::new(), Vec::new(), 1);
+    }
+
+    let upper_floor_y = ground_floor_y_mm + seed.ceiling_mm + 220;
+    let mid_z = (fp_min_z + fp_max_z) / 2;
+    let mut upper_rooms = Vec::new();
+    let mut upper_doorways = Vec::new();
+    let mut upper_props = Vec::new();
+    let mut stairs = Vec::new();
+    let mut next_prop_id = 500u16;
+
+    if tier == SettlementTier::Metropolis {
+        let u_hx = ((fp_max_x - fp_min_x) / 2 - WALL_THICKNESS_MM).max(5_800);
+        let u_hz = 3_300;
+        let r10 = CutawayRoomSpec {
+            room_id: 10,
+            code: format!("{}.2f_west_gallery", seed.building_code),
+            name_en: format!("{} 2F West Overlook Gallery", seed.building_name_en),
+            name_zh: format!("{}二楼西雅阁", seed.building_name_zh),
+            role: CutawayRoomRole::UpperGallery,
+            floor_level: 1,
+            floor_y_mm: upper_floor_y,
+            min_x_mm: bx - u_hx,
+            max_x_mm: bx - 140,
+            min_z_mm: mid_z - u_hz,
+            max_z_mm: mid_z + u_hz,
+            ceiling_mm: 3_600,
+            floor_style: FloorStyle::ImperialParquet,
+            window_count: 4,
+            cutaway_south_wall: true,
+        };
+        let r11 = CutawayRoomSpec {
+            room_id: 11,
+            code: format!("{}.2f_east_archive", seed.building_code),
+            name_en: format!("{} 2F East Scholar Archive", seed.building_name_en),
+            name_zh: format!("{}二楼东秘阁", seed.building_name_zh),
+            role: CutawayRoomRole::InnerStudy,
+            floor_level: 1,
+            floor_y_mm: upper_floor_y,
+            min_x_mm: bx + 140,
+            max_x_mm: bx + u_hx,
+            min_z_mm: mid_z - u_hz,
+            max_z_mm: mid_z + u_hz,
+            ceiling_mm: 3_600,
+            floor_style: FloorStyle::OakParlorPlank,
+            window_count: 4,
+            cutaway_south_wall: true,
+        };
+        upper_doorways.push(CutawayDoorway {
+            doorway_id: 10,
+            label_en: "2F Upper Gallery Connecting Archway".to_owned(),
+            label_zh: "二楼雅阁过门".to_owned(),
+            from_room_id: Some(10),
+            to_room_id: 11,
+            axis: DoorwayWallAxis::NorthSouthWall,
+            center_x_mm: bx,
+            center_z_mm: mid_z,
+            floor_y_mm: upper_floor_y,
+            width_mm: 1_800,
+            height_mm: 2_600,
+        });
+        stairs.push(MacroStairSpec {
+            stair_id: 0,
+            label_en: "Main Hall Two-Flight Timber Stair".to_owned(),
+            label_zh: "正堂二层折梯".to_owned(),
+            from_room_id: 0,
+            to_room_id: 10,
+            from_floor: 0,
+            to_floor: 1,
+            start_x_mm: stair_start_1f.0,
+            start_z_mm: stair_start_1f.1,
+            end_x_mm: bx - 3_400,
+            end_z_mm: mid_z,
+            base_y_mm: ground_floor_y_mm,
+            top_y_mm: upper_floor_y,
+            horizontal_run_mm: 6_400,
+            width_mm: 1_600,
+            landing_clearance_mm: 1_500,
+        });
+
+        let r10_props: [(i32, i32, PropSeed, u16); 3] = [
+            (
+                -5_200,
+                -2_100,
+                ps(PropKind::GuqinStand, "Upper Gallery Guqin", "二楼雅乐琴案"),
+                0,
+            ),
+            (
+                -5_200,
+                2_100,
+                ps(PropKind::TeaTable, "Balcony Tea Table", "临窗品茗案"),
+                16_384,
+            ),
+            (
+                -2_200,
+                -2_100,
+                ps(PropKind::InkScreen, "Painted Cloud Screen", "云水屏风"),
+                0,
+            ),
+        ];
+        for (dx, dz, pseed, yaw) in r10_props {
+            push_solid_prop(
+                &mut upper_props,
+                &mut next_prop_id,
+                10,
+                pseed,
+                [bx + dx, upper_floor_y, mid_z + dz],
+                yaw,
+            );
+        }
+        let r11_props: [(i32, i32, PropSeed, u16); 3] = [
+            (
+                5_200,
+                -2_100,
+                ps(
+                    PropKind::ScrollBookshelf,
+                    "Prefecture Ledger Rack",
+                    "大府典籍书柜",
+                ),
+                0,
+            ),
+            (
+                5_200,
+                2_100,
+                ps(
+                    PropKind::JadeDisplayPedestal,
+                    "Song Celadon Pedestal",
+                    "青瓷玉尊台",
+                ),
+                49_152,
+            ),
+            (
+                2_200,
+                2_100,
+                ps(PropKind::TeaTable, "Master Assay Desk", "东阁议事案"),
+                32_768,
+            ),
+        ];
+        for (dx, dz, pseed, yaw) in r11_props {
+            push_solid_prop(
+                &mut upper_props,
+                &mut next_prop_id,
+                11,
+                pseed,
+                [bx + dx, upper_floor_y, mid_z + dz],
+                yaw,
+            );
+        }
+        push_ceiling_lantern(&mut upper_props, &mut next_prop_id, &r10);
+        push_ceiling_lantern(&mut upper_props, &mut next_prop_id, &r11);
+        upper_rooms.push(r10);
+        upper_rooms.push(r11);
+    } else {
+        // Tier 2 SatelliteTown: spacious single-room 2F loft gallery / scholar archive
+        let u_hx = ((fp_max_x - fp_min_x) / 2 - WALL_THICKNESS_MM).min(5_200);
+        let u_hz = ((fp_max_z - fp_min_z) / 2 - WALL_THICKNESS_MM).min(3_000);
+        let r10 = CutawayRoomSpec {
+            room_id: 10,
+            code: format!("{}.2f_loft_gallery", seed.building_code),
+            name_en: format!("{} 2F Upper Loft Gallery", seed.building_name_en),
+            name_zh: format!("{}二楼轩阁", seed.building_name_zh),
+            role: CutawayRoomRole::UpperGallery,
+            floor_level: 1,
+            floor_y_mm: upper_floor_y,
+            min_x_mm: bx - u_hx,
+            max_x_mm: bx + u_hx,
+            min_z_mm: mid_z - u_hz,
+            max_z_mm: mid_z + u_hz,
+            ceiling_mm: 3_500,
+            floor_style: FloorStyle::WarmPinePlank,
+            window_count: 4,
+            cutaway_south_wall: true,
+        };
+        stairs.push(MacroStairSpec {
+            stair_id: 0,
+            label_en: "Hall Timber Loft Stair".to_owned(),
+            label_zh: "厅堂二层木梯".to_owned(),
+            from_room_id: 0,
+            to_room_id: 10,
+            from_floor: 0,
+            to_floor: 1,
+            start_x_mm: stair_start_1f.0,
+            start_z_mm: stair_start_1f.1,
+            end_x_mm: bx,
+            end_z_mm: mid_z,
+            base_y_mm: ground_floor_y_mm,
+            top_y_mm: upper_floor_y,
+            horizontal_run_mm: 6_200,
+            width_mm: 1_500,
+            landing_clearance_mm: 1_400,
+        });
+        let px = (u_hx - 1_400).max(2_600);
+        let pz = (u_hz - 1_100).max(1_500);
+        let loft_props: [(i32, i32, PropSeed, u16); 4] = [
+            (
+                -px,
+                -pz,
+                ps(
+                    PropKind::ScrollBookshelf,
+                    "County Register Shelf",
+                    "县镇图籍书架",
+                ),
+                0,
+            ),
+            (
+                px,
+                -pz,
+                ps(PropKind::TeaTable, "Merchant Viewing Desk", "轩阁品茗案"),
+                32_768,
+            ),
+            (
+                -px,
+                pz,
+                ps(PropKind::IncenseCenser, "Loft Bronze Censer", "轩阁青铜炉"),
+                16_384,
+            ),
+            (
+                px,
+                pz,
+                ps(PropKind::TimberCrate, "Upper Archive Chest", "二楼官档箱"),
+                49_152,
+            ),
+        ];
+        for (dx, dz, pseed, yaw) in loft_props {
+            push_solid_prop(
+                &mut upper_props,
+                &mut next_prop_id,
+                10,
+                pseed,
+                [bx + dx, upper_floor_y, mid_z + dz],
+                yaw,
+            );
+        }
+        push_ceiling_lantern(&mut upper_props, &mut next_prop_id, &r10);
+        upper_rooms.push(r10);
+    }
+
+    (upper_rooms, upper_doorways, upper_props, stairs, 2)
+}
+
+/// Zero-recursion M106 Wave 4–5B boss arena & secret crypt avoidance offsets `(boss_dx, boss_dz, boss_r, crypt_dx, crypt_dz)`
+/// relative to pad center `(anchor_x_mm, anchor_z_mm)`, independently cross-checked in `audit_macro_urban_cluster`.
+const fn outer_boss_crypt_avoidance(region: WorldRegionId) -> Option<(i32, i32, i32, i32, i32)> {
+    match region {
+        WorldRegionId::HengshanYuelu => Some((-30_000, 28_000, 14_000, 36_000, 34_000)),
+        WorldRegionId::JianmenPass => Some((32_000, -28_000, 14_500, -38_000, -34_000)),
+        WorldRegionId::BaidiThreeGorges => Some((-34_000, 26_000, 15_000, 38_000, 32_000)),
+        WorldRegionId::JingdezhenKiln => Some((-30_000, 30_000, 13_500, 36_000, 36_000)),
+        WorldRegionId::WuchangYellowCrane => Some((32_000, 28_000, 14_000, -36_000, 36_000)),
+        WorldRegionId::LushanWhiteDeer => Some((30_000, 30_000, 13_000, -34_000, 38_000)),
+        WorldRegionId::BianheCanalLock => Some((32_000, -28_000, 13_500, -36_000, -34_000)),
+        WorldRegionId::CangzhouSaltGranary => Some((-32_000, -28_000, 14_500, 38_000, -34_000)),
+        WorldRegionId::LuzhouTeaPost => Some((30_000, 30_000, 12_800, -36_000, 34_000)),
+        WorldRegionId::ZigongSaltWell => Some((-34_000, 30_000, 15_500, 36_000, 36_000)),
+        _ => None,
+    }
+}
+
+/// Checks whether a candidate axis-aligned box `(min_x, max_x, min_z, max_z)` clears EVERY fixed
+/// obstacle on an outer macro pad with at least `min_gap_mm`.
+#[allow(clippy::too_many_arguments)]
+fn pad_box_is_clear(
+    seed: &MacroCitySeed,
+    cand: (i32, i32, i32, i32),
+    min_gap_mm: i32,
+    flagship_box: (i32, i32, i32, i32),
+    planters: &[CourtyardPlanterBed],
+    annexes: &[MacroCivicAnnex],
+    placed_boxes: &[(i32, i32, i32, i32)],
+) -> bool {
+    let corners = [
+        (cand.0, cand.2),
+        (cand.1, cand.2),
+        (cand.0, cand.3),
+        (cand.1, cand.3),
+    ];
+    for &(kx, kz) in &corners {
+        let dx = i64::from(kx - seed.anchor_x_mm);
+        let dz = i64::from(kz - seed.anchor_z_mm);
+        let dist = isqrt_u64((dx * dx + dz * dz) as u64) as i32;
+        if dist > seed.plateau_radius_mm - 3_500 {
+            return false;
+        }
+    }
+    if aabb_gap_2d(cand, flagship_box) < min_gap_mm {
+        return false;
+    }
+    let monument_box = (
+        seed.anchor_x_mm - 9_500,
+        seed.anchor_x_mm + 9_500,
+        seed.anchor_z_mm - 9_500,
+        seed.anchor_z_mm + 9_500,
+    );
+    if aabb_gap_2d(cand, monument_box) < min_gap_mm {
+        return false;
+    }
+    if seed.region == WorldRegionId::WuchangYellowCrane {
+        let pagoda_real = (-422_500, -400_500, 1_710_500, 1_732_500);
+        let pagoda_proxy = (-422_500, -400_500, 1_721_500, 1_743_500);
+        if aabb_gap_2d(cand, pagoda_real) < min_gap_mm
+            || aabb_gap_2d(cand, pagoda_proxy) < min_gap_mm
+        {
+            return false;
+        }
+    }
+    if seed.region == WorldRegionId::JingdezhenKiln {
+        let bamboo_well = (
+            seed.anchor_x_mm - 30_500,
+            seed.anchor_x_mm - 25_500,
+            seed.anchor_z_mm + 5_500,
+            seed.anchor_z_mm + 10_500,
+        );
+        if aabb_gap_2d(cand, bamboo_well) < min_gap_mm {
+            return false;
+        }
+    }
+    if seed.region == WorldRegionId::LinanWestLake {
+        for &(kx, kz) in &corners {
+            if crate::linan::support(kx, kz).is_none() {
+                return false;
+            }
+        }
+        if crate::linan::support((cand.0 + cand.1) / 2, (cand.2 + cand.3) / 2).is_none() {
+            return false;
+        }
+        let linan_protected = [
+            (
+                crate::linan::CAUSEWAY.rect.left,
+                crate::linan::CAUSEWAY.rect.right,
+                crate::linan::CAUSEWAY.rect.north,
+                crate::linan::CAUSEWAY.rect.south,
+            ),
+            (
+                crate::linan::FORECOURT.rect.left,
+                crate::linan::FORECOURT.rect.right,
+                crate::linan::FORECOURT.rect.north,
+                crate::linan::FORECOURT.rect.south,
+            ),
+            (
+                crate::linan::PIER.rect.left,
+                crate::linan::PIER.rect.right,
+                crate::linan::PIER.rect.north,
+                crate::linan::PIER.rect.south,
+            ),
+            (
+                crate::linan::TERRACE.rect.left,
+                crate::linan::TERRACE.rect.right,
+                crate::linan::TERRACE.rect.north,
+                crate::linan::TERRACE.rect.south,
+            ),
+            (
+                crate::linan::WEST_COURT.0 - 12_000,
+                crate::linan::WEST_COURT.0 + 12_000,
+                crate::linan::WEST_COURT.1 - 12_000,
+                crate::linan::WEST_COURT.1 + 12_000,
+            ),
+        ];
+        for pbox in linan_protected {
+            if aabb_gap_2d(cand, pbox) < 2_500 {
+                return false;
+            }
+        }
+    }
+    for &(wx0, wx1, wz0, wz1) in macro_city_water_boxes_mm() {
+        if aabb_gap_2d(cand, (wx0, wx1, wz0, wz1)) < min_gap_mm {
+            return false;
+        }
+    }
+    for bed in planters {
+        if aabb_gap_2d(cand, bed.footprint_box_mm()) < 2_000 {
+            return false;
+        }
+    }
+    for annex in annexes {
+        if aabb_gap_2d(cand, annex.footprint_box_mm()) < min_gap_mm {
+            return false;
+        }
+    }
+    if let Some((bdx, bdz, br, cdx, cdz)) = outer_boss_crypt_avoidance(seed.region) {
+        let edge_dist = crate::outer_bosses_crypts::point_to_aabb_dist_mm(
+            seed.anchor_x_mm + bdx,
+            seed.anchor_z_mm + bdz,
+            cand.0,
+            cand.1,
+            cand.2,
+            cand.3,
+        );
+        if edge_dist < br + MACRO_ANNEX_BOSS_CLEARANCE_MM {
+            return false;
+        }
+        let ent_x = seed.anchor_x_mm + cdx;
+        let ent_z = seed.anchor_z_mm + cdz;
+        let ent_dist = crate::outer_bosses_crypts::point_to_aabb_dist_mm(
+            ent_x, ent_z, cand.0, cand.1, cand.2, cand.3,
+        );
+        let exit_dist = crate::outer_bosses_crypts::point_to_aabb_dist_mm(
+            ent_x + 4_500,
+            ent_z - 3_200,
+            cand.0,
+            cand.1,
+            cand.2,
+            cand.3,
+        );
+        if ent_dist < MACRO_ANNEX_CRYPT_CLEARANCE_MM || exit_dist < MACRO_ANNEX_CRYPT_CLEARANCE_MM {
+            return false;
+        }
+    }
+    for &sib in placed_boxes {
+        if aabb_gap_2d(cand, sib) < min_gap_mm {
+            return false;
+        }
+    }
+    true
+}
+
+/// Deterministic integer pad-slot solver selecting the closest valid dry-plaza coordinate to
+/// `(pref_dx_mm, pref_dz_mm)` on the city plateau with zero overlaps.
+#[allow(clippy::too_many_arguments)]
+fn find_clear_pad_slot(
+    seed: &MacroCitySeed,
+    pref_dx_mm: i32,
+    pref_dz_mm: i32,
+    half_w_mm: i32,
+    half_d_mm: i32,
+    min_gap_mm: i32,
+    flagship_box: (i32, i32, i32, i32),
+    planters: &[CourtyardPlanterBed],
+    annexes: &[MacroCivicAnnex],
+    placed_boxes: &[(i32, i32, i32, i32)],
+) -> (i32, i32) {
+    let mut best: Option<(i64, i32, i32)> = None;
+    let mut dz = -76_000i32;
+    while dz <= 76_000 {
+        let mut dx = -76_000i32;
+        while dx <= 76_000 {
+            let cx = seed.anchor_x_mm + dx;
+            let cz = seed.anchor_z_mm + dz;
+            let cand = (
+                cx - half_w_mm,
+                cx + half_w_mm,
+                cz - half_d_mm,
+                cz + half_d_mm,
+            );
+            if pad_box_is_clear(
+                seed,
+                cand,
+                min_gap_mm,
+                flagship_box,
+                planters,
+                annexes,
+                placed_boxes,
+            ) {
+                let ex = i64::from(dx - pref_dx_mm);
+                let ez = i64::from(dz - pref_dz_mm);
+                let score = ex * ex + ez * ez;
+                if best.is_none_or(|(bs, _, _)| score < bs) {
+                    best = Some((score, cx, cz));
+                }
+            }
+            dx += 4_000;
+        }
+        dz += 4_000;
+    }
+    let (_, cx, cz) = best.expect("outer macro plateau must have clear urban compound slot");
+    (cx, cz)
+}
+
+/// Builds a segmented Song residential courtyard building (`堂屋` + walled `灶房` + walled `盥洗间`
+/// + walled `卧室` with `<= 2` beds/room; plus 2F private bedrooms when `with_upper_floor = true`).
+#[allow(clippy::too_many_arguments)]
+fn build_segmented_residential_compound(
+    building_id: u8,
+    seed: &MacroCitySeed,
+    kind: ClusterBuildingKind,
+    name_en: String,
+    name_zh: String,
+    cx: i32,
+    cz: i32,
+    with_upper_floor: bool,
+) -> MacroClusterBuilding {
+    let floor_y = seed.base_elev_mm + FLAGSHIP_PLINTH_MM;
+    let half_w = 6_140;
+    let half_d = 4_840;
+    let mut rooms = Vec::new();
+    let mut doorways = Vec::new();
+    let mut props = Vec::new();
+    let mut stairs = Vec::new();
+    let mut next_prop = 1u16;
+
+    // Room 0: Segmented Parlor (`堂屋`)
+    rooms.push(CutawayRoomSpec {
+        room_id: 0,
+        code: format!("{}.res_parlor", seed.region_code),
+        name_en: "Courtyard Family Parlor".to_owned(),
+        name_zh: "合院堂屋".to_owned(),
+        role: CutawayRoomRole::ResidentialParlor,
+        floor_level: 0,
+        floor_y_mm: floor_y,
+        min_x_mm: cx - 5_860,
+        max_x_mm: cx + 5_860,
+        min_z_mm: cz + 260,
+        max_z_mm: cz + 4_560,
+        ceiling_mm: 3_600,
+        floor_style: FloorStyle::WarmPinePlank,
+        window_count: 4,
+        cutaway_south_wall: true,
+    });
+    // Room 1: Walled Kitchen (`灶房`)
+    rooms.push(CutawayRoomSpec {
+        room_id: 1,
+        code: format!("{}.res_kitchen", seed.region_code),
+        name_en: "Walled Courtyard Kitchen".to_owned(),
+        name_zh: "隔墙灶房".to_owned(),
+        role: CutawayRoomRole::KitchenHearth,
+        floor_level: 0,
+        floor_y_mm: floor_y,
+        min_x_mm: cx - 5_860,
+        max_x_mm: cx - 2_140,
+        min_z_mm: cz - 4_560,
+        max_z_mm: cz - 20,
+        ceiling_mm: 3_400,
+        floor_style: FloorStyle::CourtyardStone,
+        window_count: 2,
+        cutaway_south_wall: false,
+    });
+    // Room 2: Walled Washroom (`盥洗间`)
+    rooms.push(CutawayRoomSpec {
+        room_id: 2,
+        code: format!("{}.res_washroom", seed.region_code),
+        name_en: "Walled Bath & Washroom".to_owned(),
+        name_zh: "隔墙盥洗间".to_owned(),
+        role: CutawayRoomRole::WashroomBath,
+        floor_level: 0,
+        floor_y_mm: floor_y,
+        min_x_mm: cx - 1_860,
+        max_x_mm: cx + 1_860,
+        min_z_mm: cz - 4_560,
+        max_z_mm: cz - 20,
+        ceiling_mm: 3_400,
+        floor_style: FloorStyle::CeladonParlorTile,
+        window_count: 1,
+        cutaway_south_wall: false,
+    });
+    // Room 3: Walled Private Bedroom (`卧室甲`, 2 beds max)
+    rooms.push(CutawayRoomSpec {
+        room_id: 3,
+        code: format!("{}.res_bedroom_1f", seed.region_code),
+        name_en: "East Private Bedroom".to_owned(),
+        name_zh: "东厢私密卧室".to_owned(),
+        role: CutawayRoomRole::PrivateBedroom,
+        floor_level: 0,
+        floor_y_mm: floor_y,
+        min_x_mm: cx + 2_140,
+        max_x_mm: cx + 5_860,
+        min_z_mm: cz - 4_560,
+        max_z_mm: cz - 20,
+        ceiling_mm: 3_400,
+        floor_style: FloorStyle::OakParlorPlank,
+        window_count: 2,
+        cutaway_south_wall: false,
+    });
+
+    doorways.push(CutawayDoorway {
+        doorway_id: 0,
+        label_en: "Courtyard Residence Entry".to_owned(),
+        label_zh: "宅院南门".to_owned(),
+        from_room_id: None,
+        to_room_id: 0,
+        axis: DoorwayWallAxis::EastWestWall,
+        center_x_mm: cx,
+        center_z_mm: cz + 4_560,
+        floor_y_mm: floor_y,
+        width_mm: 2_000,
+        height_mm: 2_600,
+    });
+    doorways.push(CutawayDoorway {
+        doorway_id: 1,
+        label_en: "Kitchen Partition Door".to_owned(),
+        label_zh: "灶房过门".to_owned(),
+        from_room_id: Some(0),
+        to_room_id: 1,
+        axis: DoorwayWallAxis::EastWestWall,
+        center_x_mm: cx - 4_000,
+        center_z_mm: cz + 120,
+        floor_y_mm: floor_y,
+        width_mm: 1_600,
+        height_mm: 2_500,
+    });
+    doorways.push(CutawayDoorway {
+        doorway_id: 2,
+        label_en: "Washroom Partition Door".to_owned(),
+        label_zh: "盥洗间过门".to_owned(),
+        from_room_id: Some(0),
+        to_room_id: 2,
+        axis: DoorwayWallAxis::EastWestWall,
+        center_x_mm: cx,
+        center_z_mm: cz + 120,
+        floor_y_mm: floor_y,
+        width_mm: 1_600,
+        height_mm: 2_500,
+    });
+    doorways.push(CutawayDoorway {
+        doorway_id: 3,
+        label_en: "East Bedroom Partition Door".to_owned(),
+        label_zh: "卧室过门".to_owned(),
+        from_room_id: Some(0),
+        to_room_id: 3,
+        axis: DoorwayWallAxis::EastWestWall,
+        center_x_mm: cx + 4_000,
+        center_z_mm: cz + 120,
+        floor_y_mm: floor_y,
+        width_mm: 1_600,
+        height_mm: 2_500,
+    });
+
+    // Parlor props (leaving wide >= 1.3 m spine linking entry to all 3 north rooms)
+    push_solid_prop(
+        &mut props,
+        &mut next_prop,
+        0,
+        ps(PropKind::TeaTable, "Family Dining Table", "堂屋八仙桌"),
+        [cx - 4_400, floor_y, cz + 3_200],
+        0,
+    );
+    push_solid_prop(
+        &mut props,
+        &mut next_prop,
+        0,
+        ps(PropKind::WoodBench, "Parlor Timber Bench", "堂屋条凳"),
+        [cx - 2_300, floor_y, cz + 3_200],
+        0,
+    );
+    push_solid_prop(
+        &mut props,
+        &mut next_prop,
+        0,
+        ps(
+            PropKind::InkScreen,
+            "Household Privacy Screen",
+            "堂屋木屏风",
+        ),
+        [cx + 2_400, floor_y, cz + 3_200],
+        0,
+    );
+    push_solid_prop(
+        &mut props,
+        &mut next_prop,
+        0,
+        ps(
+            PropKind::ScrollBookshelf,
+            "Family Sideboard Cabinet",
+            "堂屋博古架",
+        ),
+        [cx + 4_500, floor_y, cz + 3_200],
+        49_152,
+    );
+
+    // Kitchen props
+    push_solid_prop(
+        &mut props,
+        &mut next_prop,
+        1,
+        ps(
+            PropKind::TeaKettleStove,
+            "Brick Hearth Cookstove",
+            "砖砌炊灶",
+        ),
+        [cx - 5_000, floor_y, cz - 3_700],
+        0,
+    );
+    push_solid_prop(
+        &mut props,
+        &mut next_prop,
+        1,
+        ps(
+            PropKind::WaterCistern,
+            "Kitchen Fresh-Water Vat",
+            "灶房蓄水缸",
+        ),
+        [cx - 3_000, floor_y, cz - 3_700],
+        0,
+    );
+    push_solid_prop(
+        &mut props,
+        &mut next_prop,
+        1,
+        ps(PropKind::TimberCrate, "Grain & Firewood Bin", "米面薪柴箱"),
+        [cx - 5_000, floor_y, cz - 2_000],
+        16_384,
+    );
+
+    // Washroom props
+    push_solid_prop(
+        &mut props,
+        &mut next_prop,
+        2,
+        ps(PropKind::BathSteamTub, "Cedar Bathing Tub", "柏木浴桶"),
+        [cx - 700, floor_y, cz - 3_500],
+        0,
+    );
+    push_solid_prop(
+        &mut props,
+        &mut next_prop,
+        2,
+        ps(
+            PropKind::WashBasinStand,
+            "Bronze Wash-Basin Stand",
+            "铜盆盥洗架",
+        ),
+        [cx + 1_100, floor_y, cz - 3_500],
+        0,
+    );
+    push_solid_prop(
+        &mut props,
+        &mut next_prop,
+        2,
+        ps(PropKind::WaterCistern, "Warm Bath Water Vat", "温水铜缸"),
+        [cx + 1_100, floor_y, cz - 1_850],
+        0,
+    );
+
+    // East Private Bedroom props (`<= 2` beds)
+    push_solid_prop(
+        &mut props,
+        &mut next_prop,
+        3,
+        ps(PropKind::InnBed, "Carved Timber Bed West", "西雕花木榻"),
+        [cx + 3_050, floor_y, cz - 3_750],
+        0,
+    );
+    push_solid_prop(
+        &mut props,
+        &mut next_prop,
+        3,
+        ps(PropKind::InnBed, "Carved Timber Bed East", "东雕花木榻"),
+        [cx + 4_950, floor_y, cz - 3_750],
+        0,
+    );
+    push_solid_prop(
+        &mut props,
+        &mut next_prop,
+        3,
+        ps(PropKind::TeaTable, "Bedroom Side Desk", "卧房茶几"),
+        [cx + 4_950, floor_y, cz - 2_000],
+        49_152,
+    );
+
+    let storeys = if with_upper_floor {
+        let floor_2f = floor_y + 3_820;
+        rooms.push(CutawayRoomSpec {
+            room_id: 4,
+            code: format!("{}.res_2f_west_bedroom", seed.region_code),
+            name_en: "2F West Private Suite".to_owned(),
+            name_zh: "二楼西私密卧室".to_owned(),
+            role: CutawayRoomRole::PrivateBedroom,
+            floor_level: 1,
+            floor_y_mm: floor_2f,
+            min_x_mm: cx - 5_860,
+            max_x_mm: cx - 140,
+            min_z_mm: cz - 3_600,
+            max_z_mm: cz + 3_600,
+            ceiling_mm: 3_400,
+            floor_style: FloorStyle::OakParlorPlank,
+            window_count: 3,
+            cutaway_south_wall: true,
+        });
+        rooms.push(CutawayRoomSpec {
+            room_id: 5,
+            code: format!("{}.res_2f_east_bedroom", seed.region_code),
+            name_en: "2F East Private Suite".to_owned(),
+            name_zh: "二楼东私密卧室".to_owned(),
+            role: CutawayRoomRole::PrivateBedroom,
+            floor_level: 1,
+            floor_y_mm: floor_2f,
+            min_x_mm: cx + 140,
+            max_x_mm: cx + 5_860,
+            min_z_mm: cz - 3_600,
+            max_z_mm: cz + 3_600,
+            ceiling_mm: 3_400,
+            floor_style: FloorStyle::OakParlorPlank,
+            window_count: 3,
+            cutaway_south_wall: true,
+        });
+        doorways.push(CutawayDoorway {
+            doorway_id: 4,
+            label_en: "2F Suite Connecting Door".to_owned(),
+            label_zh: "二楼雅间过门".to_owned(),
+            from_room_id: Some(4),
+            to_room_id: 5,
+            axis: DoorwayWallAxis::NorthSouthWall,
+            center_x_mm: cx,
+            center_z_mm: cz,
+            floor_y_mm: floor_2f,
+            width_mm: 1_600,
+            height_mm: 2_500,
+        });
+        stairs.push(MacroStairSpec {
+            stair_id: 0,
+            label_en: "Courtyard Residential Timber Stair".to_owned(),
+            label_zh: "民居二层折梯".to_owned(),
+            from_room_id: 0,
+            to_room_id: 4,
+            from_floor: 0,
+            to_floor: 1,
+            start_x_mm: cx - 1_200,
+            start_z_mm: cz + 1_900,
+            end_x_mm: cx - 2_800,
+            end_z_mm: cz,
+            base_y_mm: floor_y,
+            top_y_mm: floor_2f,
+            horizontal_run_mm: 5_600,
+            width_mm: 1_450,
+            landing_clearance_mm: 1_300,
+        });
+        push_solid_prop(
+            &mut props,
+            &mut next_prop,
+            4,
+            ps(PropKind::InnBed, "2F West Bed North", "二楼西厢北榻"),
+            [cx - 4_750, floor_2f, cz - 2_400],
+            0,
+        );
+        push_solid_prop(
+            &mut props,
+            &mut next_prop,
+            4,
+            ps(PropKind::InnBed, "2F West Bed South", "二楼西厢南榻"),
+            [cx - 4_750, floor_2f, cz + 2_400],
+            0,
+        );
+        push_solid_prop(
+            &mut props,
+            &mut next_prop,
+            4,
+            ps(PropKind::TeaTable, "2F West Study Desk", "二楼西书案"),
+            [cx - 1_800, floor_2f, cz - 2_400],
+            0,
+        );
+        push_solid_prop(
+            &mut props,
+            &mut next_prop,
+            5,
+            ps(PropKind::InnBed, "2F East Bed North", "二楼东厢北榻"),
+            [cx + 4_750, floor_2f, cz - 2_400],
+            0,
+        );
+        push_solid_prop(
+            &mut props,
+            &mut next_prop,
+            5,
+            ps(PropKind::InnBed, "2F East Bed South", "二楼东厢南榻"),
+            [cx + 4_750, floor_2f, cz + 2_400],
+            0,
+        );
+        push_solid_prop(
+            &mut props,
+            &mut next_prop,
+            5,
+            ps(
+                PropKind::ScrollBookshelf,
+                "2F East Linen Cabinet",
+                "二楼东衣柜",
+            ),
+            [cx + 1_800, floor_2f, cz + 2_400],
+            32_768,
+        );
+        2
+    } else {
+        1
+    };
+
+    for room in &rooms {
+        push_ceiling_lantern(&mut props, &mut next_prop, room);
+    }
+
+    MacroClusterBuilding {
+        building_id,
+        code: format!("{}.compound_{building_id}", seed.region_code),
+        name_en,
+        name_zh,
+        kind,
+        storeys,
+        center_x_mm: cx,
+        center_z_mm: cz,
+        base_elev_mm: seed.base_elev_mm,
+        footprint_min_x_mm: cx - half_w,
+        footprint_max_x_mm: cx + half_w,
+        footprint_min_z_mm: cz - half_d,
+        footprint_max_z_mm: cz + half_d,
+        rooms,
+        doorways,
+        props,
+        stairs,
+    }
+}
+
+/// Builds a 2-room commercial/guild/workshop/resource compound (`10.56 m × 8.56 m`).
+#[allow(clippy::too_many_arguments)]
+fn build_two_room_compound(
+    building_id: u8,
+    seed: &MacroCitySeed,
+    kind: ClusterBuildingKind,
+    name_en: String,
+    name_zh: String,
+    cx: i32,
+    cz: i32,
+    r0_role: CutawayRoomRole,
+    r1_role: CutawayRoomRole,
+    r0_props: [PropSeed; 3],
+    r1_props: [PropSeed; 3],
+) -> MacroClusterBuilding {
+    let floor_y = seed.base_elev_mm + FLAGSHIP_PLINTH_MM;
+    let half_w = 5_280;
+    let half_d = 4_280;
+    let mut rooms = Vec::with_capacity(2);
+    let mut doorways = Vec::with_capacity(2);
+    let mut props = Vec::with_capacity(8);
+    let mut next_prop = 1u16;
+
+    rooms.push(CutawayRoomSpec {
+        room_id: 0,
+        code: format!("{}.c{building_id}_front", seed.region_code),
+        name_en: format!("{name_en} Front Hall"),
+        name_zh: format!("{name_zh}前堂"),
+        role: r0_role,
+        floor_level: 0,
+        floor_y_mm: floor_y,
+        min_x_mm: cx - 5_000,
+        max_x_mm: cx + 5_000,
+        min_z_mm: cz + 260,
+        max_z_mm: cz + 4_000,
+        ceiling_mm: 3_600,
+        floor_style: FloorStyle::CourtyardStone,
+        window_count: 3,
+        cutaway_south_wall: true,
+    });
+    rooms.push(CutawayRoomSpec {
+        room_id: 1,
+        code: format!("{}.c{building_id}_inner", seed.region_code),
+        name_en: format!("{name_en} Inner Chamber"),
+        name_zh: format!("{name_zh}内室"),
+        role: r1_role,
+        floor_level: 0,
+        floor_y_mm: floor_y,
+        min_x_mm: cx - 5_000,
+        max_x_mm: cx + 5_000,
+        min_z_mm: cz - 4_000,
+        max_z_mm: cz - 20,
+        ceiling_mm: 3_500,
+        floor_style: FloorStyle::WarmPinePlank,
+        window_count: 2,
+        cutaway_south_wall: false,
+    });
+
+    doorways.push(CutawayDoorway {
+        doorway_id: 0,
+        label_en: "Compound Main Entrance".to_owned(),
+        label_zh: "正门".to_owned(),
+        from_room_id: None,
+        to_room_id: 0,
+        axis: DoorwayWallAxis::EastWestWall,
+        center_x_mm: cx,
+        center_z_mm: cz + 4_000,
+        floor_y_mm: floor_y,
+        width_mm: 2_000,
+        height_mm: 2_600,
+    });
+    doorways.push(CutawayDoorway {
+        doorway_id: 1,
+        label_en: "Compound Inner Archway".to_owned(),
+        label_zh: "内堂拱门".to_owned(),
+        from_room_id: Some(0),
+        to_room_id: 1,
+        axis: DoorwayWallAxis::EastWestWall,
+        center_x_mm: cx,
+        center_z_mm: cz + 120,
+        floor_y_mm: floor_y,
+        width_mm: 1_800,
+        height_mm: 2_500,
+    });
+
+    let front_slots: [(i32, i32, u16); 3] = [
+        (-3_900, 2_150, 0),
+        (-2_050, 2_150, 0),
+        (3_800, 2_150, 32_768),
+    ];
+    for (slot, pseed) in front_slots.iter().zip(r0_props.iter()) {
+        push_solid_prop(
+            &mut props,
+            &mut next_prop,
+            0,
+            *pseed,
+            [cx + slot.0, floor_y, cz + slot.1],
+            slot.2,
+        );
+    }
+    let back_slots: [(i32, i32, u16); 3] =
+        [(-3_800, -2_850, 0), (0, -2_950, 0), (3_800, -2_850, 32_768)];
+    for (slot, pseed) in back_slots.iter().zip(r1_props.iter()) {
+        push_solid_prop(
+            &mut props,
+            &mut next_prop,
+            1,
+            *pseed,
+            [cx + slot.0, floor_y, cz + slot.1],
+            slot.2,
+        );
+    }
+    for room in &rooms {
+        push_ceiling_lantern(&mut props, &mut next_prop, room);
+    }
+
+    MacroClusterBuilding {
+        building_id,
+        code: format!("{}.compound_{building_id}", seed.region_code),
+        name_en,
+        name_zh,
+        kind,
+        storeys: 1,
+        center_x_mm: cx,
+        center_z_mm: cz,
+        base_elev_mm: seed.base_elev_mm,
+        footprint_min_x_mm: cx - half_w,
+        footprint_max_x_mm: cx + half_w,
+        footprint_min_z_mm: cz - half_d,
+        footprint_max_z_mm: cz + half_d,
+        rooms,
+        doorways,
+        props,
+        stairs: Vec::new(),
+    }
+}
+
+/// Builds a Tier-1 Metropolis outer civic gatehouse (`坊门仪门`, `12.16 m × 4.56 m`) with twin
+/// guard/tally chambers flanking a `2.80 m` wide central arterial portal.
+fn build_civic_gatehouse_compound(
+    building_id: u8,
+    seed: &MacroCitySeed,
+    cx: i32,
+    cz: i32,
+) -> MacroClusterBuilding {
+    let floor_y = seed.base_elev_mm + FLAGSHIP_PLINTH_MM;
+    let half_w = 6_080;
+    let half_d = 2_280;
+    let mut rooms = Vec::with_capacity(2);
+    let mut doorways = Vec::with_capacity(2);
+    let mut props = Vec::with_capacity(6);
+    let mut next_prop = 1u16;
+
+    rooms.push(CutawayRoomSpec {
+        room_id: 0,
+        code: format!("{}.gatehouse_west", seed.region_code),
+        name_en: "Ward Gatehouse West Guardroom".to_owned(),
+        name_zh: "坊门西值守房".to_owned(),
+        role: CutawayRoomRole::CivicGatehouse,
+        floor_level: 0,
+        floor_y_mm: floor_y,
+        min_x_mm: cx - 5_800,
+        max_x_mm: cx - 1_400,
+        min_z_mm: cz - 2_000,
+        max_z_mm: cz + 2_000,
+        ceiling_mm: 3_600,
+        floor_style: FloorStyle::FortressAshlar,
+        window_count: 2,
+        cutaway_south_wall: true,
+    });
+    rooms.push(CutawayRoomSpec {
+        room_id: 1,
+        code: format!("{}.gatehouse_east", seed.region_code),
+        name_en: "Ward Gatehouse East Tally Room".to_owned(),
+        name_zh: "坊门东司算房".to_owned(),
+        role: CutawayRoomRole::CivicGatehouse,
+        floor_level: 0,
+        floor_y_mm: floor_y,
+        min_x_mm: cx + 1_400,
+        max_x_mm: cx + 5_800,
+        min_z_mm: cz - 2_000,
+        max_z_mm: cz + 2_000,
+        ceiling_mm: 3_600,
+        floor_style: FloorStyle::FortressAshlar,
+        window_count: 2,
+        cutaway_south_wall: true,
+    });
+
+    doorways.push(CutawayDoorway {
+        doorway_id: 0,
+        label_en: "West Guardroom Portal".to_owned(),
+        label_zh: "西值守房门".to_owned(),
+        from_room_id: None,
+        to_room_id: 0,
+        axis: DoorwayWallAxis::NorthSouthWall,
+        center_x_mm: cx - 1_400,
+        center_z_mm: cz,
+        floor_y_mm: floor_y,
+        width_mm: 1_600,
+        height_mm: 2_600,
+    });
+    doorways.push(CutawayDoorway {
+        doorway_id: 1,
+        label_en: "East Tally Room Portal".to_owned(),
+        label_zh: "东司算房门".to_owned(),
+        from_room_id: None,
+        to_room_id: 1,
+        axis: DoorwayWallAxis::NorthSouthWall,
+        center_x_mm: cx + 1_400,
+        center_z_mm: cz,
+        floor_y_mm: floor_y,
+        width_mm: 1_600,
+        height_mm: 2_600,
+    });
+
+    push_solid_prop(
+        &mut props,
+        &mut next_prop,
+        0,
+        ps(
+            PropKind::WeaponRack,
+            "Ward Patrol Halberd Rack",
+            "坊门巡逻戟架",
+        ),
+        [cx - 4_500, floor_y, cz - 1_050],
+        0,
+    );
+    push_solid_prop(
+        &mut props,
+        &mut next_prop,
+        0,
+        ps(
+            PropKind::BronzeBrazier,
+            "Night-Watch Brazier",
+            "更夫守夜炭盆",
+        ),
+        [cx - 4_500, floor_y, cz + 1_050],
+        0,
+    );
+    push_solid_prop(
+        &mut props,
+        &mut next_prop,
+        1,
+        ps(PropKind::WarDrum, "Curfew Signal Drum", "坊门晨昏鼓"),
+        [cx + 4_500, floor_y, cz - 1_050],
+        0,
+    );
+    push_solid_prop(
+        &mut props,
+        &mut next_prop,
+        1,
+        ps(
+            PropKind::ServingCounter,
+            "Gate Toll & Pass Desk",
+            "入城验引案",
+        ),
+        [cx + 4_500, floor_y, cz + 1_050],
+        32_768,
+    );
+    for room in &rooms {
+        push_ceiling_lantern(&mut props, &mut next_prop, room);
+    }
+
+    MacroClusterBuilding {
+        building_id,
+        code: format!("{}.civic_gatehouse", seed.region_code),
+        name_en: format!("{} Civic Ward Gatehouse", seed.region_name_en),
+        name_zh: format!("{} · 坊门仪门", seed.region_name_zh),
+        kind: ClusterBuildingKind::CivicGatehouse,
+        storeys: 1,
+        center_x_mm: cx,
+        center_z_mm: cz,
+        base_elev_mm: seed.base_elev_mm,
+        footprint_min_x_mm: cx - half_w,
+        footprint_max_x_mm: cx + half_w,
+        footprint_min_z_mm: cz - half_d,
+        footprint_max_z_mm: cz + half_d,
+        rooms,
+        doorways,
+        props,
+        stairs: Vec::new(),
+    }
+}
+
+fn build_urban_cluster_layout(
+    seed: &MacroCitySeed,
+    tier: SettlementTier,
+    flagship_box: (i32, i32, i32, i32),
+    planters: &[CourtyardPlanterBed],
+) -> (
+    Vec<MacroClusterBuilding>,
+    Vec<MacroStreetSegment>,
+    Vec<MacroUtilityFixture>,
+) {
+    let annexes = build_macro_civic_annexes_for_region(seed.region);
+    let mut compounds = Vec::new();
+    let mut placed_boxes: Vec<(i32, i32, i32, i32)> = Vec::new();
+
+    // Align urban ward compounds, utilities, and street avenues to the flagship's dry bank so
+    // riverside/lakeside towns never split their residential ward across water without a bridge.
+    let same_bank_z_sign = if seed.building_offset_z_mm < 0 { -1 } else { 1 };
+    let opp_bank_z_sign = -same_bank_z_sign;
+    let has_water_near = macro_city_water_boxes_mm()
+        .iter()
+        .any(|&(wx0, wx1, wz0, wz1)| {
+            let rx0 = wx0 - seed.anchor_x_mm;
+            let rx1 = wx1 - seed.anchor_x_mm;
+            let rz0 = wz0 - seed.anchor_z_mm;
+            let rz1 = wz1 - seed.anchor_z_mm;
+            rx1 >= -96_000 && rx0 <= 96_000 && rz1 >= -96_000 && rz0 <= 96_000
+        });
+    let res_z = if has_water_near {
+        same_bank_z_sign * 46_000
+    } else {
+        opp_bank_z_sign * 48_000
+    };
+    let gate_z = same_bank_z_sign * 66_000;
+
+    match tier {
+        SettlementTier::Metropolis => {
+            // 1. Specialized Guild Hall
+            let (gx, gz) = find_clear_pad_slot(
+                seed,
+                -26_000,
+                same_bank_z_sign * 44_000,
+                5_280,
+                4_280,
+                3_500,
+                flagship_box,
+                planters,
+                &annexes,
+                &placed_boxes,
+            );
+            let guild = build_two_room_compound(
+                0,
+                seed,
+                ClusterBuildingKind::GuildHall,
+                format!("{} Merchant Guild Hall", seed.region_name_en),
+                format!("{}行会公所", seed.region_name_zh),
+                gx,
+                gz,
+                CutawayRoomRole::GuildExchange,
+                CutawayRoomRole::TreasuryVault,
+                [
+                    ps(
+                        PropKind::ServingCounter,
+                        "Guild Brokerage Counter",
+                        "行会牙行柜台",
+                    ),
+                    ps(PropKind::TeaTable, "Merchant Contract Table", "商契茶案"),
+                    ps(PropKind::InkScreen, "Guild Charter Screen", "行规屏风"),
+                ],
+                [
+                    ps(
+                        PropKind::ScrollBookshelf,
+                        "Guild Seal Archive",
+                        "行会印册柜",
+                    ),
+                    ps(PropKind::TimberCrate, "Silver Ingot Chest", "官银库箱"),
+                    ps(
+                        PropKind::JadeDisplayPedestal,
+                        "Guild Standard Weight",
+                        "行会法码台",
+                    ),
+                ],
+            );
+            placed_boxes.push(guild.footprint_box_mm());
+            compounds.push(guild);
+
+            // 2. Segmented 2F Residential Ward Courtyard (Parlor + Kitchen + Washroom + Bedrooms)
+            let (rx, rz) = find_clear_pad_slot(
+                seed,
+                26_000,
+                res_z,
+                6_140,
+                4_840,
+                3_500,
+                flagship_box,
+                planters,
+                &annexes,
+                &placed_boxes,
+            );
+            let res = build_segmented_residential_compound(
+                1,
+                seed,
+                ClusterBuildingKind::ResidentialWardCourtyard,
+                format!("{} Residential Ward Courtyard", seed.region_name_en),
+                format!("{}安居坊合院", seed.region_name_zh),
+                rx,
+                rz,
+                true,
+            );
+            placed_boxes.push(res.footprint_box_mm());
+            compounds.push(res);
+
+            // 3. Outer Civic Gatehouse & Ward Arch
+            let (px, pz) = find_clear_pad_slot(
+                seed,
+                0,
+                gate_z,
+                6_080,
+                2_280,
+                3_500,
+                flagship_box,
+                planters,
+                &annexes,
+                &placed_boxes,
+            );
+            let gate = build_civic_gatehouse_compound(2, seed, px, pz);
+            placed_boxes.push(gate.footprint_box_mm());
+            compounds.push(gate);
+        }
+        SettlementTier::SatelliteTown => {
+            // 1. Commercial Market Hall
+            let (mx, mz) = find_clear_pad_slot(
+                seed,
+                -24_000,
+                same_bank_z_sign * 42_000,
+                5_280,
+                4_280,
+                3_500,
+                flagship_box,
+                planters,
+                &annexes,
+                &placed_boxes,
+            );
+            let market = build_two_room_compound(
+                0,
+                seed,
+                ClusterBuildingKind::CommercialMarketHall,
+                format!("{} Commercial Market Hall", seed.region_name_en),
+                format!("{}市集商肆", seed.region_name_zh),
+                mx,
+                mz,
+                CutawayRoomRole::MarketStallHall,
+                CutawayRoomRole::TreasuryVault,
+                [
+                    ps(PropKind::ServingCounter, "Market Tally Counter", "市集货柜"),
+                    ps(
+                        PropKind::ClothBoltRack,
+                        "Silk & Cloth Bolt Rack",
+                        "绸缎布匹架",
+                    ),
+                    ps(PropKind::TeaTable, "Town Trader Desk", "商客洽谈案"),
+                ],
+                [
+                    ps(
+                        PropKind::GranarySackStack,
+                        "Wholesale Grain Sacks",
+                        "趸卖粮垛",
+                    ),
+                    ps(PropKind::TimberCrate, "Dry-Goods Crate", "杂货商箱"),
+                    ps(PropKind::CargoBale, "Wrapped Commodity Bale", "打包商货"),
+                ],
+            );
+            placed_boxes.push(market.footprint_box_mm());
+            compounds.push(market);
+
+            // 2. Artisan Workshop
+            let (wx, wz) = find_clear_pad_slot(
+                seed,
+                26_000,
+                same_bank_z_sign * 42_000,
+                5_280,
+                4_280,
+                3_500,
+                flagship_box,
+                planters,
+                &annexes,
+                &placed_boxes,
+            );
+            let workshop = build_two_room_compound(
+                1,
+                seed,
+                ClusterBuildingKind::ArtisanWorkshop,
+                format!("{} Artisan Guild Workshop", seed.region_name_en),
+                format!("{}百工精作坊", seed.region_name_zh),
+                wx,
+                wz,
+                CutawayRoomRole::CraftWorkshop,
+                CutawayRoomRole::CraftWorkshop,
+                [
+                    ps(PropKind::ForgeAnvil, "Master Artisan Bench", "百工铁砧台"),
+                    ps(PropKind::WaterCistern, "Workshop Quench Vat", "工坊浸料缸"),
+                    ps(
+                        PropKind::HerbDryingRack,
+                        "Finished Goods Drying Rack",
+                        "成品晾晒架",
+                    ),
+                ],
+                [
+                    ps(PropKind::AlchemyFurnace, "Artisan Assay Kiln", "工坊窑炉"),
+                    ps(PropKind::TimberCrate, "Raw Material Crate", "原料木箱"),
+                    ps(
+                        PropKind::FirewoodStack,
+                        "Charcoal & Fuel Stack",
+                        "工坊薪炭垛",
+                    ),
+                ],
+            );
+            placed_boxes.push(workshop.footprint_box_mm());
+            compounds.push(workshop);
+
+            // 3. Segmented Townhome & Inn Quarters (Parlor + Kitchen + Washroom + Bedroom)
+            let (rx, rz) = find_clear_pad_slot(
+                seed,
+                0,
+                same_bank_z_sign * 56_000,
+                6_140,
+                4_840,
+                3_500,
+                flagship_box,
+                planters,
+                &annexes,
+                &placed_boxes,
+            );
+            let quarters = build_segmented_residential_compound(
+                2,
+                seed,
+                ClusterBuildingKind::TownhomeInnQuarters,
+                format!("{} Townhome & Inn Quarters", seed.region_name_en),
+                format!("{}坊市客舍民居", seed.region_name_zh),
+                rx,
+                rz,
+                false,
+            );
+            placed_boxes.push(quarters.footprint_box_mm());
+            compounds.push(quarters);
+        }
+        SettlementTier::MarketVillage
+        | SettlementTier::ResourceHamlet
+        | SettlementTier::WaystationPost => {
+            // 1. Segmented 1F Courtyard Homestead (Parlor + Kitchen + Washroom + Bedroom)
+            let (hx, hz) = find_clear_pad_slot(
+                seed,
+                -20_000,
+                same_bank_z_sign * 44_000,
+                6_140,
+                4_840,
+                3_500,
+                flagship_box,
+                planters,
+                &annexes,
+                &placed_boxes,
+            );
+            let homestead = build_segmented_residential_compound(
+                0,
+                seed,
+                ClusterBuildingKind::CourtyardHomestead,
+                format!("{} Courtyard Homestead", seed.region_name_en),
+                format!("{}农舍合院", seed.region_name_zh),
+                hx,
+                hz,
+                false,
+            );
+            placed_boxes.push(homestead.footprint_box_mm());
+            compounds.push(homestead);
+
+            // 2. Primary Resource / Post Facility (granary/kiln/dock/tea terrace/post stable)
+            let (fx, fz) = find_clear_pad_slot(
+                seed,
+                22_000,
+                same_bank_z_sign * 44_000,
+                5_280,
+                4_280,
+                3_500,
+                flagship_box,
+                planters,
+                &annexes,
+                &placed_boxes,
+            );
+            let (fac_en, fac_zh, p0, p1) = match tier {
+                SettlementTier::WaystationPost => (
+                    format!("{} Courier Stable & Ration Store", seed.region_name_en),
+                    format!("{}驿厩粮械房", seed.region_name_zh),
+                    [
+                        ps(PropKind::CargoBale, "Saddle & Hay Bale", "驿马草料捆"),
+                        ps(
+                            PropKind::WaterCistern,
+                            "Horse Watering Trough",
+                            "饮马石水槽",
+                        ),
+                        ps(PropKind::WeaponRack, "Escort Spear Rack", "驿卒护卫架"),
+                    ],
+                    [
+                        ps(
+                            PropKind::GranarySackStack,
+                            "Ration Grain Sacks",
+                            "军驿粮袋垛",
+                        ),
+                        ps(PropKind::TimberCrate, "Relay Mail Seal Chest", "急递封箱"),
+                        ps(PropKind::OilPressVat, "Beacon Oil Vessel", "烽燧油缸"),
+                    ],
+                ),
+                SettlementTier::ResourceHamlet => (
+                    format!("{} Extraction Yard & Granary", seed.region_name_en),
+                    format!("{}营生作场粮栈", seed.region_name_zh),
+                    [
+                        ps(
+                            PropKind::WaterCistern,
+                            "Brine / Wash Settling Vat",
+                            "澄浆蓄水缸",
+                        ),
+                        ps(PropKind::ForgeAnvil, "Tool Repair Anvil", "农矿修具砧"),
+                        ps(PropKind::FirewoodStack, "Kiln & Hearth Timber", "作场柴垛"),
+                    ],
+                    [
+                        ps(
+                            PropKind::GranarySackStack,
+                            "Harvest Export Sacks",
+                            "土产粮袋垛",
+                        ),
+                        ps(PropKind::TimberCrate, "Bulk Commodity Crate", "外运货箱"),
+                        ps(PropKind::CargoBale, "Bundled Raw Material", "原料捆包"),
+                    ],
+                ),
+                _ => (
+                    format!("{} Village Granary & Tea Shed", seed.region_name_en),
+                    format!("{}乡里粮仓茶棚", seed.region_name_zh),
+                    [
+                        ps(PropKind::TeaTable, "Village Tea Bench", "村口品茗桌"),
+                        ps(
+                            PropKind::TeaKettleStove,
+                            "Mountain Spring Stove",
+                            "乡里茶灶",
+                        ),
+                        ps(
+                            PropKind::HerbDryingRack,
+                            "Tea & Herb Drying Rack",
+                            "山茶晾晒架",
+                        ),
+                    ],
+                    [
+                        ps(
+                            PropKind::GranarySackStack,
+                            "Communal Reserve Grain",
+                            "义仓粮袋垛",
+                        ),
+                        ps(PropKind::TimberCrate, "Market Produce Crate", "山货木箱"),
+                        ps(PropKind::WineJar, "Village Brew Jar", "村酿米酒坛"),
+                    ],
+                ),
+            };
+            let facility = build_two_room_compound(
+                1,
+                seed,
+                ClusterBuildingKind::PrimaryResourceFacility,
+                fac_en,
+                fac_zh,
+                fx,
+                fz,
+                CutawayRoomRole::ResourceFacility,
+                CutawayRoomRole::ResourceFacility,
+                p0,
+                p1,
+            );
+            placed_boxes.push(facility.footprint_box_mm());
+            compounds.push(facility);
+        }
+    }
+
+    // Build tier-authentic paved street grid & plazas linking flagship -> compounds
+    let mut street_grid = Vec::new();
+    let (primary_street_kind, street_w, plaza_kind, plaza_zh) = match tier {
+        SettlementTier::Metropolis => (
+            MacroStreetKind::ArterialAvenue,
+            3_800,
+            MacroStreetKind::CivicPlaza,
+            "大府仪门广场",
+        ),
+        SettlementTier::SatelliteTown => (
+            MacroStreetKind::MarketStreet,
+            3_200,
+            MacroStreetKind::CivicPlaza,
+            "县镇市集广场",
+        ),
+        _ => (
+            MacroStreetKind::WardLane,
+            2_400,
+            MacroStreetKind::ThreshingWellPlaza,
+            "乡里晒谷井坪",
+        ),
+    };
+    let flag_cx = (flagship_box.0 + flagship_box.1) / 2;
+    let flag_plaza_z = if same_bank_z_sign < 0 {
+        flagship_box.2 - 2_800
+    } else {
+        flagship_box.3 + 2_800
+    };
+    let mut next_seg = 0u8;
+    street_grid.push(MacroStreetSegment {
+        segment_id: next_seg,
+        kind: plaza_kind,
+        label_zh: plaza_zh.to_owned(),
+        min_x_mm: flag_cx - 4_600,
+        max_x_mm: flag_cx + 4_600,
+        min_z_mm: flag_plaza_z - 2_000,
+        max_z_mm: flag_plaza_z + 2_000,
+        width_mm: 4_000,
+    });
+    next_seg += 1;
+
+    let half_w = street_w / 2;
+    for comp in &compounds {
+        let comp_edge_z = if comp.center_z_mm < flag_plaza_z {
+            comp.footprint_max_z_mm + 1_200
+        } else {
+            comp.footprint_min_z_mm - 1_200
+        };
+        // Orthogonal East-West avenue strip of exact `street_w` width
+        if (comp.center_x_mm - flag_cx).abs() >= 1_500 {
+            street_grid.push(MacroStreetSegment {
+                segment_id: next_seg,
+                kind: primary_street_kind,
+                label_zh: format!("{}横街", comp.name_zh),
+                min_x_mm: flag_cx.min(comp.center_x_mm) - half_w,
+                max_x_mm: flag_cx.max(comp.center_x_mm) + half_w,
+                min_z_mm: flag_plaza_z - half_w,
+                max_z_mm: flag_plaza_z + half_w,
+                width_mm: street_w,
+            });
+            next_seg += 1;
+        }
+        // Orthogonal North-South spur strip of exact `street_w` width
+        if (comp_edge_z - flag_plaza_z).abs() >= 1_500 {
+            street_grid.push(MacroStreetSegment {
+                segment_id: next_seg,
+                kind: primary_street_kind,
+                label_zh: format!("{}纵巷", comp.name_zh),
+                min_x_mm: comp.center_x_mm - half_w,
+                max_x_mm: comp.center_x_mm + half_w,
+                min_z_mm: flag_plaza_z.min(comp_edge_z),
+                max_z_mm: flag_plaza_z.max(comp_edge_z),
+                width_mm: street_w,
+            });
+            next_seg += 1;
+        }
+    }
+
+    // Place potable well + night lanterns (+ utility latrine for SatelliteTowns) strictly obstacle-free
+    let mut civic_utilities = Vec::new();
+    let mut utility_boxes = placed_boxes.clone();
+    let mut next_util = 0u8;
+
+    let mut add_utility =
+        |kind: PropKind, label_en: &str, label_zh: &str, pref_dx: i32, pref_dz: i32| {
+            let (hw, hd) = interior_prop_half_extents_mm(kind);
+            let (ux, uz) = find_clear_pad_slot(
+                seed,
+                pref_dx,
+                pref_dz,
+                hw,
+                hd,
+                2_000,
+                flagship_box,
+                planters,
+                &annexes,
+                &utility_boxes,
+            );
+            utility_boxes.push((ux - hw, ux + hw, uz - hd, uz + hd));
+            civic_utilities.push(MacroUtilityFixture {
+                fixture_id: next_util,
+                kind,
+                label_en: label_en.to_owned(),
+                label_zh: label_zh.to_owned(),
+                x_mm: ux,
+                y_mm: seed.base_elev_mm,
+                z_mm: uz,
+                half_w_mm: hw,
+                half_d_mm: hd,
+                yaw_u16: 0,
+            });
+            next_util += 1;
+        };
+
+    // Dedicated potable well near residential / plaza core on the dry civic bank
+    add_utility(
+        PropKind::StoneWell,
+        "Neighborhood Potable Stone Well",
+        "坊里青石古井",
+        0,
+        same_bank_z_sign * 30_000,
+    );
+    // Night lanterns flanking arterial / market / plaza approaches on the dry civic bank
+    let lantern_prefs: [(i32, i32); 4] = [
+        (-16_000, same_bank_z_sign * 28_000),
+        (16_000, same_bank_z_sign * 28_000),
+        (-16_000, same_bank_z_sign * 48_000),
+        (16_000, same_bank_z_sign * 48_000),
+    ];
+    let lantern_count = match tier {
+        SettlementTier::Metropolis => 4,
+        SettlementTier::SatelliteTown => 3,
+        _ => 2,
+    };
+    let lantern_kind = if tier == SettlementTier::Metropolis {
+        PropKind::StreetLantern
+    } else {
+        PropKind::StoneLantern
+    };
+    for (idx, &(ldx, ldz)) in lantern_prefs[..lantern_count].iter().enumerate() {
+        add_utility(
+            lantern_kind,
+            &format!("Urban Night Lantern #{}", idx + 1),
+            &format!("街坊夜灯{}", idx + 1),
+            ldx,
+            ldz,
+        );
+    }
+    if tier == SettlementTier::SatelliteTown {
+        add_utility(
+            PropKind::TimberLatrineStall,
+            "Market Quarter Utility Latrine",
+            "市坊便民净房",
+            28_000,
+            same_bank_z_sign * 28_000,
+        );
+    }
+
+    (compounds, street_grid, civic_utilities)
+}
+
+/// Per-city W20-6 20 cm grid flood-fill reachability, overlap, corridor & tier-morphology audit.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MacroUrbanClusterAudit {
+    pub region: WorldRegionId,
+    pub region_name_en: String,
+    pub tier: SettlementTier,
+    pub morphology: UrbanMorphologyKind,
+    pub storeys: u8,
+    pub compound_count: usize,
+    pub total_rooms_all_buildings: usize,
+    pub min_floor_reachability_bps: u32,
+    pub min_corridor_width_mm: i32,
+    pub sealed_props: usize,
+    pub overlaps: usize,
+    pub stair_defects: usize,
+    pub passed: bool,
+    pub defects: Vec<String>,
+}
+
+/// Master W20-6 report spanning all 18 outer macro cities.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct W20TieredClustersAuditReport {
+    pub cities_total: usize,
+    pub cities_passed: usize,
+    pub distinct_morphologies: usize,
+    pub total_sealed_props: usize,
+    pub total_overlaps: usize,
+    pub min_floor_reachability_bps: u32,
+    pub min_corridor_width_mm: i32,
+    pub city_audits: Vec<MacroUrbanClusterAudit>,
+    pub all_passed: bool,
+}
+
+/// Pure-integer 20 cm (`200 mm`) grid BFS flood-fill (`r = 350 mm`) verifying floor reachability
+/// (`>= 95%`) and zero sealed/unreachable solid props across one connected floor level.
+fn flood_fill_floor_level(
+    rooms: &[&CutawayRoomSpec],
+    doorways: &[&CutawayDoorway],
+    props: &[&InteriorPropPlacement],
+    extra_seed_points: &[(u8, i32, i32)],
+) -> (u32, usize, i32) {
+    if rooms.is_empty() {
+        return (10_000, 0, MIN_DOORWAY_WIDTH_MM);
+    }
+
+    let mut min_corridor_mm = i32::MAX;
+    for d in doorways {
+        min_corridor_mm = min_corridor_mm.min(d.width_mm);
+    }
+
+    // Build per-room 20 cm grids
+    struct RoomGrid {
+        room_id: u8,
+        min_x: i32,
+        min_z: i32,
+        nx: usize,
+        nz: usize,
+        walkable: Vec<bool>,
+        visited: Vec<bool>,
+    }
+
+    let mut grids: Vec<RoomGrid> = Vec::with_capacity(rooms.len());
+    let mut total_walkable = 0usize;
+
+    for r in rooms {
+        let nx = ((r.max_x_mm - r.min_x_mm) / FLOOD_CELL_MM).max(1) as usize;
+        let nz = ((r.max_z_mm - r.min_z_mm) / FLOOD_CELL_MM).max(1) as usize;
+        let mut walkable = vec![false; nx * nz];
+
+        for iz in 0..nz {
+            let cz = r.min_z_mm + (iz as i32) * FLOOD_CELL_MM + FLOOD_CELL_MM / 2;
+            for ix in 0..nx {
+                let cx = r.min_x_mm + (ix as i32) * FLOOD_CELL_MM + FLOOD_CELL_MM / 2;
+                let inside_walls = cx >= r.min_x_mm + FLOOD_ACTOR_RADIUS_MM
+                    && cx <= r.max_x_mm - FLOOD_ACTOR_RADIUS_MM
+                    && cz >= r.min_z_mm + FLOOD_ACTOR_RADIUS_MM
+                    && cz <= r.max_z_mm - FLOOD_ACTOR_RADIUS_MM;
+                if !inside_walls {
+                    continue;
+                }
+                let blocked_by_prop = props.iter().any(|p| {
+                    p.is_solid
+                        && p.room_id == r.room_id
+                        && (cx - p.x_mm).abs() < p.half_w_mm + FLOOD_ACTOR_RADIUS_MM
+                        && (cz - p.z_mm).abs() < p.half_d_mm + FLOOD_ACTOR_RADIUS_MM
+                });
+                if !blocked_by_prop {
+                    walkable[iz * nx + ix] = true;
+                    total_walkable += 1;
+                }
+            }
+        }
+        grids.push(RoomGrid {
+            room_id: r.room_id,
+            min_x: r.min_x_mm,
+            min_z: r.min_z_mm,
+            nx,
+            nz,
+            walkable,
+            visited: vec![false; nx * nz],
+        });
+    }
+
+    let seed_point_into_room = |grids: &mut [RoomGrid],
+                                queue: &mut VecDeque<(usize, usize, usize)>,
+                                room_id: u8,
+                                px: i32,
+                                pz: i32| {
+        let Some(gi) = grids.iter().position(|g| g.room_id == room_id) else {
+            return;
+        };
+        let g = &mut grids[gi];
+        let mut best: Option<(i64, usize, usize)> = None;
+        for iz in 0..g.nz {
+            let cz = g.min_z + (iz as i32) * FLOOD_CELL_MM + FLOOD_CELL_MM / 2;
+            for ix in 0..g.nx {
+                if !g.walkable[iz * g.nx + ix] {
+                    continue;
+                }
+                let cx = g.min_x + (ix as i32) * FLOOD_CELL_MM + FLOOD_CELL_MM / 2;
+                let dx = i64::from(cx - px);
+                let dz = i64::from(cz - pz);
+                let d2 = dx * dx + dz * dz;
+                if d2 <= 900 * 900 && best.is_none_or(|(bd, _, _)| d2 < bd) {
+                    best = Some((d2, ix, iz));
+                }
+            }
+        }
+        if let Some((_, ix, iz)) = best {
+            let idx = iz * g.nx + ix;
+            if !g.visited[idx] {
+                g.visited[idx] = true;
+                queue.push_back((gi, ix, iz));
+            }
+        }
+    };
+
+    let mut queue: VecDeque<(usize, usize, usize)> = VecDeque::new();
+    for d in doorways {
+        if d.from_room_id.is_none() && d.width_mm >= MIN_DOORWAY_WIDTH_MM {
+            seed_point_into_room(
+                &mut grids,
+                &mut queue,
+                d.to_room_id,
+                d.center_x_mm,
+                d.center_z_mm,
+            );
+        }
+    }
+    for &(rid, sx, sz) in extra_seed_points {
+        seed_point_into_room(&mut grids, &mut queue, rid, sx, sz);
+    }
+
+    // Standard 4-connected BFS with doorway transitions whenever BFS reaches a room's doorway threshold
+    let mut visited_count = 0usize;
+    while let Some((gi, ix, iz)) = queue.pop_front() {
+        visited_count += 1;
+        let (rid, cx, cz, nx, nz) = {
+            let g = &grids[gi];
+            (
+                g.room_id,
+                g.min_x + (ix as i32) * FLOOD_CELL_MM + FLOOD_CELL_MM / 2,
+                g.min_z + (iz as i32) * FLOOD_CELL_MM + FLOOD_CELL_MM / 2,
+                g.nx,
+                g.nz,
+            )
+        };
+        let neighbors = [
+            (ix.wrapping_sub(1), iz),
+            (ix + 1, iz),
+            (ix, iz.wrapping_sub(1)),
+            (ix, iz + 1),
+        ];
+        for (nix, niz) in neighbors {
+            if nix < nx && niz < nz {
+                let idx = niz * nx + nix;
+                if grids[gi].walkable[idx] && !grids[gi].visited[idx] {
+                    grids[gi].visited[idx] = true;
+                    queue.push_back((gi, nix, niz));
+                }
+            }
+        }
+        // Traverse connecting doorways whose threshold sits within 900 mm of this reachable cell
+        for d in doorways {
+            if d.width_mm < MIN_DOORWAY_WIDTH_MM {
+                continue;
+            }
+            let other_rid = match d.from_room_id {
+                Some(a) if a == rid => Some(d.to_room_id),
+                Some(a) if d.to_room_id == rid => Some(a),
+                _ => None,
+            };
+            if let Some(target_rid) = other_rid {
+                let dx = i64::from(cx - d.center_x_mm);
+                let dz = i64::from(cz - d.center_z_mm);
+                if dx * dx + dz * dz <= 900 * 900 {
+                    seed_point_into_room(
+                        &mut grids,
+                        &mut queue,
+                        target_rid,
+                        d.center_x_mm,
+                        d.center_z_mm,
+                    );
+                }
+            }
+        }
+    }
+
+    // Check every solid prop has >= 1 reachable walkable cell within 750 mm of its AABB
+    let mut sealed_props = 0usize;
+    for p in props {
+        if !p.is_solid {
+            continue;
+        }
+        let Some(g) = grids.iter().find(|g| g.room_id == p.room_id) else {
+            sealed_props += 1;
+            continue;
+        };
+        let mut reachable_adj = false;
+        for iz in 0..g.nz {
+            let cz = g.min_z + (iz as i32) * FLOOD_CELL_MM + FLOOD_CELL_MM / 2;
+            let gap_z = ((cz - p.z_mm).abs() - p.half_d_mm).max(0);
+            if gap_z > 750 {
+                continue;
+            }
+            for ix in 0..g.nx {
+                if !g.visited[iz * g.nx + ix] {
+                    continue;
+                }
+                let cx = g.min_x + (ix as i32) * FLOOD_CELL_MM + FLOOD_CELL_MM / 2;
+                let gap_x = ((cx - p.x_mm).abs() - p.half_w_mm).max(0);
+                if gap_x <= 750
+                    && i64::from(gap_x) * i64::from(gap_x) + i64::from(gap_z) * i64::from(gap_z)
+                        <= 750 * 750
+                {
+                    reachable_adj = true;
+                    break;
+                }
+            }
+            if reachable_adj {
+                break;
+            }
+        }
+        if !reachable_adj {
+            sealed_props += 1;
+        }
+    }
+
+    let reach_bps = if total_walkable == 0 {
+        0
+    } else {
+        ((visited_count as u64 * 10_000) / total_walkable as u64) as u32
+    };
+    if min_corridor_mm == i32::MAX {
+        min_corridor_mm = MIN_DOORWAY_WIDTH_MM;
+    }
+    (reach_bps, sealed_props, min_corridor_mm)
+}
+
+/// Independently audits one outer macro city's full W20-6 tiered urban cluster plan:
+/// 20 cm flood-fill reachability (`>= 95%`), `0` sealed props, `0` building/annex/water/boss/crypt
+/// overlaps, stair ergonomics (`<= 38 deg`), and crisp human-scale corridors (`>= 1.0 m`).
+pub fn audit_macro_urban_cluster(interior: &MacroCityInterior) -> MacroUrbanClusterAudit {
+    let mut defects = Vec::new();
+    let mut min_reach_bps = 10_000u32;
+    let mut min_corridor_mm = i32::MAX;
+    let mut sealed_props = 0usize;
+    let mut overlaps = 0usize;
+    let mut stair_defects = 0usize;
+
+    // 1. Flagship 1F 20 cm flood-fill
+    let f1_rooms: Vec<&CutawayRoomSpec> = interior.rooms.iter().collect();
+    let f1_doors: Vec<&CutawayDoorway> = interior.doorways.iter().collect();
+    let f1_props: Vec<&InteriorPropPlacement> = interior.props.iter().collect();
+    let (r1_bps, r1_sealed, r1_corr) = flood_fill_floor_level(&f1_rooms, &f1_doors, &f1_props, &[]);
+    min_reach_bps = min_reach_bps.min(r1_bps);
+    min_corridor_mm = min_corridor_mm.min(r1_corr);
+    sealed_props += r1_sealed;
+    if r1_bps < MIN_FLOOR_REACHABILITY_BPS {
+        defects.push(format!(
+            "Flagship 1F reachability {r1_bps} bps < {MIN_FLOOR_REACHABILITY_BPS}"
+        ));
+    }
+    if r1_sealed > 0 {
+        defects.push(format!("Flagship 1F has {r1_sealed} sealed prop(s)"));
+    }
+
+    // 2. Flagship 2F & stairs (when present)
+    for st in &interior.stairs {
+        if st.width_mm < 1_400
+            || st.landing_clearance_mm < 1_200
+            || st.slope_permille() > MAX_MACRO_STAIR_SLOPE_PERMILLE
+        {
+            stair_defects += 1;
+            defects.push(format!(
+                "Flagship stair {} ergonomics out of range (w={}, landing={}, slope={}‰)",
+                st.label_en,
+                st.width_mm,
+                st.landing_clearance_mm,
+                st.slope_permille()
+            ));
+        }
+    }
+    if !interior.upper_rooms.is_empty() {
+        let u_rooms: Vec<&CutawayRoomSpec> = interior.upper_rooms.iter().collect();
+        let u_doors: Vec<&CutawayDoorway> = interior.upper_doorways.iter().collect();
+        let u_props: Vec<&InteriorPropPlacement> = interior.upper_props.iter().collect();
+        let seeds: Vec<(u8, i32, i32)> = interior
+            .stairs
+            .iter()
+            .map(|s| (s.to_room_id, s.end_x_mm, s.end_z_mm))
+            .collect();
+        let (ru_bps, ru_sealed, ru_corr) =
+            flood_fill_floor_level(&u_rooms, &u_doors, &u_props, &seeds);
+        min_reach_bps = min_reach_bps.min(ru_bps);
+        min_corridor_mm = min_corridor_mm.min(ru_corr);
+        sealed_props += ru_sealed;
+        if ru_bps < MIN_FLOOR_REACHABILITY_BPS {
+            defects.push(format!(
+                "Flagship 2F reachability {ru_bps} bps < {MIN_FLOOR_REACHABILITY_BPS}"
+            ));
+        }
+        if ru_sealed > 0 {
+            defects.push(format!("Flagship 2F has {ru_sealed} sealed prop(s)"));
+        }
+    }
+
+    // 3. Every cluster compound: 1F & 2F flood-fill, room/prop clearances, and pad overlap audit
+    let flagship_box = (
+        interior.footprint_min_x_mm,
+        interior.footprint_max_x_mm,
+        interior.footprint_min_z_mm,
+        interior.footprint_max_z_mm,
+    );
+    let annexes = build_macro_civic_annexes_for_region(interior.region);
+    let monument_box = (
+        interior.anchor_x_mm - 9_000,
+        interior.anchor_x_mm + 9_000,
+        interior.anchor_z_mm - 9_000,
+        interior.anchor_z_mm + 9_000,
+    );
+    let mut total_rooms_all = interior.rooms.len() + interior.upper_rooms.len();
+
+    for (ci, comp) in interior.cluster_compounds.iter().enumerate() {
+        total_rooms_all += comp.rooms.len();
+        let cb = comp.footprint_box_mm();
+
+        // Check pad clearances against flagship, monument, water, annexes, siblings
+        if aabb_gap_2d(cb, flagship_box) < MACRO_CIVIC_ANNEX_CLEARANCE_MM {
+            overlaps += 1;
+            defects.push(format!(
+                "Compound {} overlaps/crowds flagship hall",
+                comp.code
+            ));
+        }
+        if aabb_gap_2d(cb, monument_box) < MACRO_CIVIC_ANNEX_CLEARANCE_MM {
+            overlaps += 1;
+            defects.push(format!("Compound {} overlaps/crowds monument", comp.code));
+        }
+        for &(wx0, wx1, wz0, wz1) in macro_city_water_boxes_mm() {
+            if aabb_gap_2d(cb, (wx0, wx1, wz0, wz1)) < MACRO_CIVIC_ANNEX_CLEARANCE_MM {
+                overlaps += 1;
+                defects.push(format!(
+                    "Compound {} overlaps/crowds water plane",
+                    comp.code
+                ));
+            }
+        }
+        for annex in &annexes {
+            if aabb_gap_2d(cb, annex.footprint_box_mm()) < MACRO_CIVIC_ANNEX_CLEARANCE_MM {
+                overlaps += 1;
+                defects.push(format!(
+                    "Compound {} overlaps annex {}",
+                    comp.code, annex.code
+                ));
+            }
+        }
+        if let Some(boss) = crate::outer_bosses_crypts::outer_boss_spec_for_region(interior.region)
+        {
+            let edge_dist = crate::outer_bosses_crypts::point_to_aabb_dist_mm(
+                boss.arena_center_x_mm,
+                boss.arena_center_z_mm,
+                cb.0,
+                cb.1,
+                cb.2,
+                cb.3,
+            );
+            if edge_dist < boss.arena_clearance_radius_mm + MACRO_ANNEX_BOSS_CLEARANCE_MM {
+                overlaps += 1;
+                defects.push(format!(
+                    "Compound {} intrudes on live M106 boss arena ({edge_dist} mm)",
+                    comp.code
+                ));
+            }
+        }
+        if let Some(crypt) =
+            crate::outer_bosses_crypts::secret_crypt_entrance_for_region(interior.region)
+        {
+            let ent_dist = crate::outer_bosses_crypts::point_to_aabb_dist_mm(
+                crypt.entrance_x_mm,
+                crypt.entrance_z_mm,
+                cb.0,
+                cb.1,
+                cb.2,
+                cb.3,
+            );
+            let exit_dist = crate::outer_bosses_crypts::point_to_aabb_dist_mm(
+                crypt.exit_shortcut_x_mm,
+                crypt.exit_shortcut_z_mm,
+                cb.0,
+                cb.1,
+                cb.2,
+                cb.3,
+            );
+            if ent_dist < MACRO_ANNEX_CRYPT_CLEARANCE_MM
+                || exit_dist < MACRO_ANNEX_CRYPT_CLEARANCE_MM
+            {
+                overlaps += 1;
+                defects.push(format!(
+                    "Compound {} intrudes on live M106 crypt ({ent_dist}/{exit_dist} mm)",
+                    comp.code
+                ));
+            }
+        }
+        for sib in &interior.cluster_compounds[(ci + 1)..] {
+            if aabb_gap_2d(cb, sib.footprint_box_mm()) < MACRO_CIVIC_ANNEX_CLEARANCE_MM {
+                overlaps += 1;
+                defects.push(format!(
+                    "Compound {} overlaps sibling {}",
+                    comp.code, sib.code
+                ));
+            }
+        }
+
+        // Check 1F & 2F rooms inside this compound via 20 cm flood-fill
+        for floor in 0..=1u8 {
+            let fl_rooms: Vec<&CutawayRoomSpec> = comp
+                .rooms
+                .iter()
+                .filter(|r| r.floor_level == floor)
+                .collect();
+            if fl_rooms.is_empty() {
+                continue;
+            }
+            let fl_room_ids: Vec<u8> = fl_rooms.iter().map(|r| r.room_id).collect();
+            let fl_doors: Vec<&CutawayDoorway> = comp
+                .doorways
+                .iter()
+                .filter(|d| fl_room_ids.contains(&d.to_room_id))
+                .collect();
+            let fl_props: Vec<&InteriorPropPlacement> = comp
+                .props
+                .iter()
+                .filter(|p| fl_room_ids.contains(&p.room_id))
+                .collect();
+            let seeds: Vec<(u8, i32, i32)> = if floor == 1 {
+                comp.stairs
+                    .iter()
+                    .filter(|s| s.to_floor == 1)
+                    .map(|s| (s.to_room_id, s.end_x_mm, s.end_z_mm))
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let (bps, sealed, corr) =
+                flood_fill_floor_level(&fl_rooms, &fl_doors, &fl_props, &seeds);
+            min_reach_bps = min_reach_bps.min(bps);
+            min_corridor_mm = min_corridor_mm.min(corr);
+            sealed_props += sealed;
+            if bps < MIN_FLOOR_REACHABILITY_BPS {
+                defects.push(format!(
+                    "Compound {} floor {floor} reachability {bps} bps < {MIN_FLOOR_REACHABILITY_BPS}",
+                    comp.code
+                ));
+            }
+            if sealed > 0 {
+                defects.push(format!(
+                    "Compound {} floor {floor} has {sealed} sealed prop(s)",
+                    comp.code
+                ));
+            }
+        }
+        for st in &comp.stairs {
+            if st.width_mm < 1_400
+                || st.landing_clearance_mm < 1_200
+                || st.slope_permille() > MAX_MACRO_STAIR_SLOPE_PERMILLE
+            {
+                stair_defects += 1;
+                defects.push(format!(
+                    "Compound {} stair {} ergonomics failed (slope={}‰)",
+                    comp.code,
+                    st.label_en,
+                    st.slope_permille()
+                ));
+            }
+        }
+    }
+
+    // 4. Street segments must meet human-scale width (`>= 2.0 m`) and utilities must never overlap buildings
+    for st in &interior.street_grid {
+        min_corridor_mm = min_corridor_mm.min(st.width_mm);
+        if st.width_mm < MIN_HUMAN_CORRIDOR_MM {
+            defects.push(format!(
+                "Street {} width {} mm < {MIN_HUMAN_CORRIDOR_MM}",
+                st.label_zh, st.width_mm
+            ));
+        }
+    }
+    for (ui, u) in interior.civic_utilities.iter().enumerate() {
+        let ub = (
+            u.x_mm - u.half_w_mm,
+            u.x_mm + u.half_w_mm,
+            u.z_mm - u.half_d_mm,
+            u.z_mm + u.half_d_mm,
+        );
+        if aabb_gap_2d(ub, flagship_box) < 1_000 {
+            overlaps += 1;
+            defects.push(format!("Utility {} overlaps flagship", u.label_en));
+        }
+        for comp in &interior.cluster_compounds {
+            if aabb_gap_2d(ub, comp.footprint_box_mm()) < 1_000 {
+                overlaps += 1;
+                defects.push(format!(
+                    "Utility {} overlaps compound {}",
+                    u.label_en, comp.code
+                ));
+            }
+        }
+        for other in &interior.civic_utilities[(ui + 1)..] {
+            let ob = (
+                other.x_mm - other.half_w_mm,
+                other.x_mm + other.half_w_mm,
+                other.z_mm - other.half_d_mm,
+                other.z_mm + other.half_d_mm,
+            );
+            if aabb_gap_2d(ub, ob) < 1_000 {
+                overlaps += 1;
+                defects.push(format!(
+                    "Utility {} overlaps utility {}",
+                    u.label_en, other.label_en
+                ));
+            }
+        }
+    }
+
+    if min_corridor_mm == i32::MAX {
+        min_corridor_mm = 0;
+    }
+
+    let passed = defects.is_empty()
+        && sealed_props == 0
+        && overlaps == 0
+        && stair_defects == 0
+        && min_reach_bps >= MIN_FLOOR_REACHABILITY_BPS
+        && min_corridor_mm >= MIN_HUMAN_CORRIDOR_MM;
+
+    MacroUrbanClusterAudit {
+        region: interior.region,
+        region_name_en: interior.region_name_en.clone(),
+        tier: interior.settlement_tier,
+        morphology: interior.morphology,
+        storeys: interior.max_storeys,
+        compound_count: interior.cluster_compounds.len(),
+        total_rooms_all_buildings: total_rooms_all,
+        min_floor_reachability_bps: min_reach_bps,
+        min_corridor_width_mm: min_corridor_mm,
+        sealed_props,
+        overlaps,
+        stair_defects,
+        passed,
+        defects,
+    }
+}
+
+/// Runs the complete W20-6 tiered urban cluster audit across all 18 outer macro hubs (`R14–R31`).
+pub fn run_w20_tiered_clusters_audit() -> W20TieredClustersAuditReport {
+    let interiors = build_all_macro_city_interiors();
+    let city_audits: Vec<MacroUrbanClusterAudit> =
+        interiors.iter().map(audit_macro_urban_cluster).collect();
+
+    let mut seen_morph = [false; 6];
+    for c in &city_audits {
+        seen_morph[c.morphology as usize] = true;
+    }
+    let distinct_morphologies = seen_morph.iter().filter(|&&b| b).count();
+    let cities_total = city_audits.len();
+    let cities_passed = city_audits.iter().filter(|c| c.passed).count();
+    let total_sealed_props = city_audits.iter().map(|c| c.sealed_props).sum();
+    let total_overlaps = city_audits.iter().map(|c| c.overlaps).sum();
+    let min_floor_reachability_bps = city_audits
+        .iter()
+        .map(|c| c.min_floor_reachability_bps)
+        .min()
+        .unwrap_or(0);
+    let min_corridor_width_mm = city_audits
+        .iter()
+        .map(|c| c.min_corridor_width_mm)
+        .min()
+        .unwrap_or(0);
+
+    let all_passed = cities_total == OUTER_MACRO_REGION_COUNT
+        && cities_passed == OUTER_MACRO_REGION_COUNT
+        && distinct_morphologies > 3
+        && total_sealed_props == 0
+        && total_overlaps == 0
+        && min_floor_reachability_bps >= MIN_FLOOR_REACHABILITY_BPS
+        && min_corridor_width_mm >= MIN_HUMAN_CORRIDOR_MM;
+
+    W20TieredClustersAuditReport {
+        cities_total,
+        cities_passed,
+        distinct_morphologies,
+        total_sealed_props,
+        total_overlaps,
+        min_floor_reachability_bps,
+        min_corridor_width_mm,
+        city_audits,
+        all_passed,
+    }
 }

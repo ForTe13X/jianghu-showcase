@@ -13,10 +13,10 @@ matching `rbd_vat.wesl`, `poc_vfx.rs`, `sota_vfx.rs`, and `advanced_static_audit
                                COLOR_0 [exterior vs `inside` fracture albedo + 0.1 mm discrete
                                dihedral curvature AO in [0.60, 1.0], roughness hint A],
                                strict dielectric `metallicFactor = 0.0`)
-  - `<id>_rbd_pos.png`        (64x64 POT RGBA8 linear: row 0 = rest pivot_xyz, rows 1..63 = delta_pos
-                               with exact 8-bit integer alignment at delta = 0)
-  - `<id>_rbd_rot.png`        (64x64 POT RGBA8 linear: row 0 = identity quat, rows 1..63 =
-                               hemisphere-continuous unit quat xyzw verified < 1 mm vs Houdini Bullet!)
+  - `<id>_rbd_motion.vat`     (compact LE RGBA32F positions followed by rotations, verified against
+                               every unpacked Houdini point at each integer frame)
+  - `<id>_rbd_pos.png`        (64x128 linear RGBA8 compatibility data, pivot at row 0, deltas at 1..127)
+  - `<id>_rbd_rot.png`        (64x128 linear RGBA8 compatibility data, padding at 0, XYZW at 1..127)
   - `<id>_rbd_manifest.json`  & `rbd_vat_pack_manifest.json`
   - `debris_shards.json` & `debris_shards.glb` (6 sculpted Houdini-fractured shard archetypes)
 
@@ -37,22 +37,22 @@ import argparse
 import hashlib
 import json
 import math
-import os
 import struct
 import subprocess
 import sys
 import time
+import zlib
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 from PIL import Image, ImageDraw
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from tools.art.tool_paths import build_houdini_safe_env, find_houdini_executable, resolve_temp_dir
+from tools.art.tool_paths import build_houdini_safe_env, find_houdini_executable, houdini_batch_session, resolve_temp_dir
 
 DEFAULT_STAGE_ROOT = resolve_temp_dir("jianghu") / "houdini22_stage"
 DEFAULT_OUT_DIR = DEFAULT_STAGE_ROOT / "models" / "rbd_vat"
@@ -60,11 +60,12 @@ DEFAULT_VFX_DIR = DEFAULT_STAGE_ROOT / "pbr" / "vfx"
 DEFAULT_PREVIEW_DIR = DEFAULT_STAGE_ROOT / "previews"
 
 TEX_WIDTH = 64
-TEX_HEIGHT = 64
+TEX_HEIGHT = 128
 PIVOT_ROW = 0
 FRAME_ROW_START = 1
-FRAME_COUNT = 63  # rows 1..63 inside exact 64x64 POT texture
+FRAME_COUNT = 127  # one row per simulated step after the pivot
 SIM_FPS = 60
+FLOOR_TOLERANCE_M = 0.002
 MAX_RBD_VAT_R3_4PROP_MIB = 0.80
 MAX_RBD_VAT_MIB = 1.20
 R3_4PROP_IDS = {"wine_jar", "tea_table", "wood_bench", "stone_guardian_lion"}
@@ -125,8 +126,8 @@ def _pad4(b: bytes, fill: bytes = b"\x00") -> bytes:
 
 def quat_rotate_vec(q: np.ndarray, v: np.ndarray) -> np.ndarray:
     """Right-handed quaternion rotation matching `rbd_vat.wesl`: `v + 2*w*(q.xyz x v) + 2*(q.xyz x (q.xyz x v))`."""
-    qxyz = q[:3]
-    qw = q[3]
+    qxyz = q[..., :3]
+    qw = q[..., 3:]
     t = 2.0 * np.cross(qxyz, v)
     return v + qw * t + np.cross(qxyz, t)
 
@@ -706,6 +707,9 @@ def build_prop_fractured_sop(g: Any, prop_id: str) -> tuple[Any, dict[str, Any]]
         # True Houdini concrete masonry fracture + corner chipping + interior quarry roughness!
         f_lion = _apply_material_fracture(g, _merge_nodes(g, "lm", parts), "lion", mat_type="concrete", target_pts=34, seed=10.3, col_inside=COL_STONE_BREAK, edge_detail=True, chipping=True)
         return f_lion, {
+            # Solid stone settles under its own weight. Heavy damping left
+            # a piece falling when the clip ended.
+            "settling_drag": (0.5, 0.5),
             "max_pieces": 44, "target_tris": 4600, "restitution": 0.16, "friction": 0.74,
             "impact_origin": (-0.30, 0.72, 0.08), "strike_dir": (0.84, 0.24, 0.48),
             "v_radial": 1.35, "v_slash": 1.55, "v_up": 1.15, "spin": 5.8, "center_y": 0.56, "seed": 110,
@@ -823,85 +827,86 @@ geo.setPrimStringAttribValues("name", vals)
     return nrm, final_names
 
 
+def _split_faces(
+    corners: np.ndarray, normals: np.ndarray | None, faces: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Expand (primitive, a, b, c) fans in source order, with glTF winding."""
+    positions = corners[faces[:, 1:]]
+    edges = positions[:, 1:] - positions[:, :1]
+    cross = np.cross(edges[:, 0], edges[:, 1])
+    lengths = np.linalg.norm(cross, axis=1)
+    keep = lengths >= 1e-10
+    if not np.any(keep):
+        raise ValueError("Fracture has no non-degenerate faces")
+    faces = faces[keep]
+    positions = positions[keep]
+    unit = cross[keep] / lengths[keep, None]
+    if normals is None:
+        # Houdini winds polygons clockwise.
+        vectors = np.repeat(-unit[:, None], 3, axis=1)
+        flip = np.ones(len(faces), dtype=bool)
+    else:
+        vectors = normals[faces[:, 1:]]
+        average = vectors.sum(axis=1)
+        flip = (unit * average).sum(axis=1) < 0
+        cancel = np.linalg.norm(average, axis=1) < 1e-6
+        vectors[cancel] = unit[cancel, None]
+    for data in (positions, vectors):
+        data[flip, 1:] = data[flip, 2:0:-1]
+    vectors = vectors.reshape(-1, 3)
+    magnitude = np.linalg.norm(vectors, axis=1)
+    good = magnitude > 1e-8
+    vectors[good] /= magnitude[good, None]
+    vectors[~good] = (0., 1., 0.)
+    return positions.reshape(-1, 3), vectors, np.repeat(faces[:, 0], 3)
+
+
 def _extract_rest_mesh(rest_node: Any, piece_names: list[str]) -> dict[str, np.ndarray]:
-    """Extract clean flat-split triangle arrays with POSITION, NORMAL, UV0, UV1 (piece_idx), COLOR_0 + 0.1 mm dihedral AO."""
+    """Keep the authored corner splits and the game's piece and UV addressing."""
     geo = rest_node.geometry()
-    name_to_idx = {nm: i for i, nm in enumerate(piece_names)}
+    normal = geo.findVertexAttrib("N")
+    corners = []
+    vectors = []
+    faces = []
+    # A detail's linear vertex numbers need not follow polygon order. Pair
+    # each normal with its position here, before triangulation or filtering.
+    for i, prim in enumerate(geo.prims()):
+        start = len(corners)
+        for vertex in prim.vertices():
+            corners.append(vertex.point().number())
+            if normal is not None:
+                vectors.append(vertex.attribValue(normal))
+        faces.extend((i, start, k, k + 1) for k in range(start + 1, len(corners) - 1))
 
-    verts_p: list[tuple[float, float, float]] = []
-    verts_n: list[tuple[float, float, float]] = []
-    verts_uv0: list[tuple[float, float]] = []
-    verts_uv1: list[tuple[float, float]] = []
-    verts_col: list[tuple[float, float, float, float]] = []
-    indices: list[int] = []
-
-    has_vn = geo.findVertexAttrib("N") is not None
-    has_cd = geo.findPrimAttrib("Cd") is not None
-    has_rh = geo.findPrimAttrib("rough_hint") is not None
+    p = np.asarray(geo.pointFloatAttribValues("P"), dtype=np.float64).reshape(-1, 3)
+    pos, nrm, owner = _split_faces(
+        p[np.asarray(corners, dtype=np.intp)],
+        np.asarray(vectors, dtype=np.float64) if normal is not None else None,
+        np.asarray(faces, dtype=np.intp).reshape(-1, 4),
+    )
 
     bbox = geo.boundingBox()
-    bmin = np.array([bbox.minvec()[0], bbox.minvec()[1], bbox.minvec()[2]], dtype=np.float64)
-    bspan = np.maximum(np.array([bbox.sizevec()[0], bbox.sizevec()[1], bbox.sizevec()[2]], dtype=np.float64), 1e-4)
+    low = np.array(bbox.minvec(), dtype=np.float64)
+    span = np.maximum(np.array(bbox.sizevec(), dtype=np.float64), 1e-4)
+    uv0_arr = ((pos[:, :2] - low[:2]) / span[:2]).astype(np.float32)
+    lookup = {name: i for i, name in enumerate(piece_names)}
+    ids = np.array([lookup[name] for name in geo.primStringAttribValues("name")])
+    uv1_arr = np.empty((len(pos), 2), dtype=np.float32)
+    uv1_arr[:, 0] = (ids[owner] + 0.5) / TEX_WIDTH
+    uv1_arr[:, 1] = (PIVOT_ROW + 0.5) / TEX_WIDTH
 
-    for prim in geo.prims():
-        pverts = prim.vertices()
-        if len(pverts) < 3:
-            continue
-        nm = prim.attribValue("name")
-        pid = name_to_idx.get(nm, 0)
-        uv1 = ((pid + 0.5) / float(TEX_WIDTH), (PIVOT_ROW + 0.5) / float(TEX_HEIGHT))
-        cd = prim.attribValue("Cd") if has_cd else (0.5, 0.5, 0.5)
-        rh = float(prim.attribValue("rough_hint")) if has_rh else 0.60
-        col = (float(max(0.02, min(1.0, cd[0]))), float(max(0.02, min(1.0, cd[1]))), float(max(0.02, min(1.0, cd[2]))), float(max(0.08, min(0.98, rh))))
+    palette = np.full((len(ids), 4), 0.5, dtype=np.float32)
+    if geo.findPrimAttrib("Cd") is not None:
+        colors = np.asarray(geo.primFloatAttribValues("Cd")).reshape(len(ids), -1)
+        palette[:, :3] = colors[:, :3].clip(0.02, 1.)
+    palette[:, 3] = 0.60
+    if geo.findPrimAttrib("rough_hint") is not None:
+        palette[:, 3] = np.asarray(geo.primFloatAttribValues("rough_hint")).clip(0.08, 0.98)
 
-        # Fan-triangulate polygon if > 3 verts
-        pts = [np.array(v.point().position(), dtype=np.float64) for v in pverts]
-        ns = [np.array(v.attribValue("N"), dtype=np.float64) for v in pverts] if has_vn else None
-
-        for k in range(1, len(pverts) - 1):
-            p0, p1, p2 = pts[0], pts[k], pts[k + 1]
-            # Houdini polygon winding is CW for outward faces vs glTF CCW! Check dot with Houdini vertex normal and enforce CCW!
-            fn = np.cross(p1 - p0, p2 - p0)
-            flen = float(np.linalg.norm(fn))
-            if flen < 1e-10:
-                continue
-            fn_u = fn / flen
-            if ns is not None:
-                n0, n1, n2 = ns[0], ns[k], ns[k + 1]
-                avg_n = n0 + n1 + n2
-                if float(np.linalg.norm(avg_n)) < 1e-6:
-                    n0 = n1 = n2 = fn_u
-                # Flip winding if Houdini CW disagrees with glTF CCW outward normal!
-                if float(np.dot(fn_u, avg_n)) < 0.0:
-                    tri_p = (p0, p2, p1)
-                    tri_n = (n0, n2, n1)
-                else:
-                    tri_p = (p0, p1, p2)
-                    tri_n = (n0, n1, n2)
-            else:
-                tri_p = (p0, p2, p1)
-                tri_n = (-fn_u, -fn_u, -fn_u)
-
-            base_i = len(verts_p)
-            for pp, nn in zip(tri_p, tri_n):
-                nl = float(np.linalg.norm(nn))
-                nn_u = nn / nl if nl > 1e-8 else np.array([0.0, 1.0, 0.0])
-                verts_p.append((float(pp[0]), float(pp[1]), float(pp[2])))
-                verts_n.append((float(nn_u[0]), float(nn_u[1]), float(nn_u[2])))
-                # Clean box-projected UV0
-                uv0_u = float((pp[0] - bmin[0]) / bspan[0])
-                uv0_v = float((pp[1] - bmin[1]) / bspan[1])
-                verts_uv0.append((uv0_u, uv0_v))
-                verts_uv1.append(uv1)
-                verts_col.append(col)
-            indices.extend([base_i, base_i + 1, base_i + 2])
-
-    pos_arr = np.asarray(verts_p, dtype=np.float32)
-    nrm_arr = np.asarray(verts_n, dtype=np.float32)
-    uv0_arr = np.asarray(verts_uv0, dtype=np.float32)
-    uv1_arr = np.asarray(verts_uv1, dtype=np.float32)
-    col_arr = np.asarray(verts_col, dtype=np.float32)
-    idx_arr = np.asarray(indices, dtype=np.uint32)
+    pos_arr = pos.astype(np.float32)
+    nrm_arr = nrm.astype(np.float32)
+    col_arr = palette[owner]
+    idx_arr = np.arange(len(pos), dtype=np.uint32)
 
     ao, ao_stats = compute_dihedral_curvature_ao(pos_arr, nrm_arr, idx_arr, quant_mm=0.1, ao_min=0.60, ao_max=1.00)
     col_arr[:, 0:3] = np.clip(col_arr[:, 0:3] * ao[:, None], 0.0, 1.0)
@@ -916,14 +921,61 @@ def _extract_rest_mesh(rest_node: Any, piece_names: list[str]) -> dict[str, np.n
     }
 
 
-def _simulate_bullet_63f(
+@dataclass(frozen=True)
+class VerifiedMotion:
+    payload: bytes
+    unpack_points: int
+    max_error_m: float
+
+
+def _verify_motion(
+    pivots: np.ndarray,
+    deltas: np.ndarray,
+    quats: np.ndarray,
+    point_pieces: np.ndarray,
+    unpacked: list[np.ndarray],
+) -> VerifiedMotion:
+    """Check the final GPU inputs in local metres, including float32 rounding and the rest frame."""
+    n = len(pivots)
+    if not 0 < n <= TEX_WIDTH or len(unpacked) != FRAME_COUNT or set(point_pieces) != set(range(n)):
+        raise ValueError("incomplete RBD frame or piece coverage")
+    rows = np.ones((1 + 2 * FRAME_COUNT, n, 4), dtype="<f4")
+    rows[0, :, :3] = pivots
+    rows[1 : FRAME_COUNT + 1, :, :3] = deltas
+    rows[FRAME_COUNT + 1 :] = quats
+    if not np.isfinite(rows).all() or np.any(rows[1, :, :3]) or np.any(rows[FRAME_COUNT + 1] != [0, 0, 0, 1]):
+        raise ValueError("invalid RBD rest pose or non-finite motion")
+    payload = rows.tobytes()
+    gpu = np.frombuffer(payload, dtype="<f4").reshape(rows.shape)
+    pivot = gpu[0, point_pieces, :3]
+    rel = unpacked[0] - pivot
+    worst = 0.0
+    for f, points in enumerate(unpacked):
+        delta = gpu[f + 1, point_pieces, :3]
+        q = gpu[f + 1 + FRAME_COUNT]
+        norm = np.linalg.norm(q, axis=1, keepdims=True)
+        if not np.allclose(norm, 1.0, rtol=0, atol=1e-5):
+            raise ValueError(f"non-unit RBD rotation at frame {f}")
+        position = quat_rotate_vec((q / norm)[point_pieces], rel) + pivot + delta
+        error = float(np.linalg.norm(position - points, axis=1).max())
+        if not np.isfinite(error) or error >= 1e-3:
+            raise ValueError(f"RBD frame {f} differs from unpacked Bullet by {1000 * error:.5f} mm")
+        # A correct rigid transform can still faithfully reproduce a bad ground contact.
+        low = min(float(points[:, 1].min()), float(position[:, 1].min()))
+        if low < -FLOOR_TOLERANCE_M:
+            raise ValueError(f"RBD frame {f} penetrates the floor by {-1000 * low:.5f} mm")
+        worst = max(worst, error)
+    return VerifiedMotion(payload, len(point_pieces), worst)
+
+
+def _simulate_bullet(
     g: Any,
     rest_node: Any,
     piece_names: list[str],
     cfg: dict[str, Any],
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, VerifiedMotion]:
     """Run genuine 60 fps 6-DoF Houdini `rbdbulletsolver` and verify quaternion decode < 1 mm vs Houdini `unpack`!"""
-    import hou  # type: ignore
+    hou = houdini_batch_session()
 
     hou.setFps(SIM_FPS)
 
@@ -963,9 +1015,34 @@ f@friction = {float(cfg['friction']):.3f};
 """
     )
 
+    # Default convex shrinking can erase the ends of thin splinters.
+    # Keep the fracture geometry and give each packed body an outer skin.
+    skin = 0.002
+    contact = g.createNode("attribwrangle", "contact_skin")
+    contact.setInput(0, aw_v)
+    contact.parm("snippet").set(f"i@bullet_adjust_geometry=0; f@bullet_collision_margin={skin:.6f};")
     bs = g.createNode("rbdbulletsolver", "bullet")
-    bs.setInput(0, aw_v)
-    bs.parm("substeps").set(6)
+    bs.setInput(0, contact)
+    bs.parm("margin").set(skin)
+    bs.parm("ground_margin").set(skin)
+    bs.parm("substeps").set(24)
+    bs.parm("numiteration").set(40)
+    # Keep the initial burst through frame 24. Both editable scenes
+    # and exports solve the rest in Bullet, with no retiming or snapping.
+    bs.parm("adddrag").set(1)
+    bs.parm("drag_ignoremass").set(1)
+    bs.parm("adddragspin").set(1)
+    air, spin = cfg.get("settling_drag", (1.35, 2.2))
+    for key, final in (("drag_airresist", air), ("dragspin_spinresist", spin)):
+        parm = bs.parm(key)
+        parm.setExpression(f"0.5 + {final - 0.5:g} * smooth($FF, 24, 67)", hou.exprLanguage.Hscript)
+        if abs(parm.evalAtFrame(24) - 0.5) > 1e-5 or abs(parm.evalAtFrame(67) - final) > 1e-5:
+            raise ValueError(f"Unusable settling curve for {key}")
+    # Sleep after sustained low motion. The two-second solver default
+    # would keep every contact active longer than the whole clip.
+    bs.parm("sleepingtime").set(0.22)
+    bs.parm("bullet_linear_sleep_threshold").set(0.18)
+    bs.parm("bullet_angular_sleep_threshold").set(0.45)
     bs.parm("useground").set(1)
     bs.parm("ground_posy").set(0.0)
     bs.parm("ground_bounce").set(float(cfg["restitution"]))
@@ -974,7 +1051,7 @@ f@friction = {float(cfg['friction']):.3f};
     bs.parm("addgravity").set(1)
     bs.parm("gravityy").set(-9.81)
 
-    # Also wire an `unpack` node ONLY to verify exact sub-millimeter equivalence on frame 20!
+    # Independently unpack the solver geometry for every frame.
     unp = g.createNode("unpack", "verify_unpack")
     unp.setInput(0, bs)
     if unp.parm("transfer_attributes") is not None:
@@ -1003,25 +1080,20 @@ f@friction = {float(cfg['friction']):.3f};
         p = prim.points()[0].position()
         pivots[idx] = [float(p[0]), float(p[1]), float(p[2])]
 
-    # Sample rest unpacked positions at frame 1 for frame-20 verification!
-    rest_v0_by_name: dict[str, np.ndarray] = {}
-    ug1 = unp.geometry()
-    u_has_pn = ug1.findPrimAttrib("name") is not None
-    for prim in ug1.prims():
-        nm = prim.attribValue("name") if u_has_pn else prim.vertex(0).point().attribValue("name")
-        if nm not in rest_v0_by_name:
-            rest_v0_by_name[nm] = np.array(prim.vertex(0).point().position(), dtype=np.float64)
-
-    max_verify_err_m = 0.0
+    point_names = unp.geometry().pointStringAttribValues("name")
+    point_pieces = np.asarray([name_to_idx[name] for name in point_names])
+    unpacked = []
 
     for f in range(FRAME_COUNT):
         hou.setFrame(1 + f)
         bg = bs.geometry()
         has_pn = bg.findPrimAttrib("name") is not None
+        seen = set()
         for prim in bg.prims():
             nm = _packed_name(prim, has_pn)
-            if nm not in name_to_idx:
-                continue
+            if nm not in name_to_idx or nm in seen:
+                raise ValueError(f"unknown or duplicate packed piece {nm} at frame {f}")
+            seen.add(nm)
             idx = name_to_idx[nm]
             pos = prim.points()[0].position()
             cur_p = np.array([float(pos[0]), float(pos[1]), float(pos[2])], dtype=np.float64)
@@ -1035,28 +1107,76 @@ f@friction = {float(cfg['friction']):.3f};
                 q = -q
             quats[f, idx] = q
 
-        # Sub-millimeter ground-truth verification on mid-shatter frame 20 against Houdini's own `unpack` SOP!
-        if f == 20:
-            ug20 = unp.geometry()
-            u20_has_pn = ug20.findPrimAttrib("name") is not None
-            seen: set[str] = set()
-            for prim in ug20.prims():
-                nm = prim.attribValue("name") if u20_has_pn else prim.vertex(0).point().attribValue("name")
-                if nm in seen or nm not in name_to_idx or nm not in rest_v0_by_name:
-                    continue
-                seen.add(nm)
-                idx = name_to_idx[nm]
-                p_hou = np.array(prim.vertex(0).point().position(), dtype=np.float64)
-                p_vat = quat_rotate_vec(quats[f, idx], rest_v0_by_name[nm] - pivots[idx]) + pivots[idx] + deltas[f, idx]
-                max_verify_err_m = max(max_verify_err_m, float(np.linalg.norm(p_hou - p_vat)))
+        geo = unp.geometry()
+        if len(seen) != n or geo.pointStringAttribValues("name") != point_names:
+            raise ValueError(f"missing pieces or unstable unpacked point ordering at frame {f}")
+        positions = np.frombuffer(geo.pointFloatAttribValuesAsString("P"), dtype=np.float32)
+        unpacked.append(positions.reshape(len(point_names), 3))
 
-    assert max_verify_err_m < 1e-3, f"VAT vs Houdini Bullet unpack mismatch {max_verify_err_m:.5f} m >= 1 mm!"
-    return pivots, deltas, quats, max_verify_err_m
+    motion = _verify_motion(pivots, deltas, quats, point_pieces, unpacked)
+    return pivots, deltas, quats, motion
 
 
 # ---------------------------------------------------------------------------
 # Encode VAT Textures, Manifests, 6 Sculpted Shards & 11-Prop Preview Sheet
 # ---------------------------------------------------------------------------
+
+def _vertical_numerator(q: np.ndarray) -> np.ndarray:
+    """Row Y of a quaternion rotation before division by dot(q, q)."""
+    x, y, z, w = q.T
+    return np.column_stack((2 * (x * y + z * w), w * w + y * y - x * x - z * z, 2 * (y * z - x * w)))
+
+
+def _check_render_floor(positions: np.ndarray, ids: np.ndarray, rows: np.ndarray) -> None:
+    """Bound every rendered triangle between samples, including the shortest-arc nlerp."""
+    # Translation is linear. Multiply height above the limit by the positive
+    # squared length of the interpolated quaternion to obtain a cubic. Its
+    # four Bernstein controls bound the entire interval. Only ambiguous
+    # intervals need subdivision. The minimum over a triangle is at a vertex.
+    if not np.isfinite(positions).all() or not np.isfinite(rows).all():
+        raise ValueError("Non-finite RBD input")
+    frames = (len(rows) - 1) // 2
+    for piece in range(rows.shape[1]):
+        motion = rows[:, piece].astype(float)
+        q = motion[1 + frames:]
+        norm = (q * q).sum(axis=1)
+        if not np.allclose(norm, 1, rtol=0, atol=3e-5):
+            raise ValueError(f"Invalid rotation for RBD piece {piece}")
+        local = positions[ids == piece].astype(float) - motion[0, :3]
+        center = motion[0, 1] + motion[1:1 + frames, 1] + FLOOR_TOLERANCE_M
+        dot = (q[:-1] * q[1:]).sum(axis=1)
+        aligned = np.where((dot < 0)[:, None], -q[1:], q[1:])
+        # Polarization gives the mixed quadratic term, including its factor of two.
+        up = _vertical_numerator(q)
+        mixed = _vertical_numerator(q[:-1] + aligned) - up[:-1] - up[1:]
+        endpoint = up @ local.T + (norm * center)[:, None]
+        if endpoint.min() < 0:
+            raise ValueError(f"RBD piece {piece} penetrates the floor at a render sample")
+        u, v = center[:-1], center[1:]
+        cross = 2 * np.abs(dot)
+        b = ((up[:-1] + mixed) @ local.T + (norm[:-1] * v + cross * u)[:, None]) / 3
+        c = ((up[1:] + mixed) @ local.T + (norm[1:] * u + cross * v)[:, None]) / 3
+        mask = (b < 0) | (c < 0)
+        if not mask.any():
+            continue
+        a, b, c, d = endpoint[:-1][mask], b[mask], c[mask], endpoint[1:][mask]
+        for _ in range(20):
+            # Split at one half with de Casteljau's algorithm.
+            ab, bc, cd = (a + b) / 2, (b + c) / 2, (c + d) / 2
+            left, right = (ab + bc) / 2, (bc + cd) / 2
+            mid = (left + right) / 2
+            if mid.min() < 0:
+                raise ValueError(f"RBD piece {piece} penetrates the floor between render samples")
+            lmask, rmask = (ab < 0) | (left < 0), (right < 0) | (cd < 0)
+            if not lmask.any() and not rmask.any():
+                break
+            a, b, c, d = (
+                np.concatenate((x[lmask], y[rmask]))
+                for x, y in ((a, mid), (ab, right), (left, cd), (mid, d))
+            )
+        else:
+            raise ValueError(f"Unresolved RBD floor clearance on piece {piece}")
+
 
 def encode_prop_vat(
     out_dir: Path,
@@ -1066,7 +1186,7 @@ def encode_prop_vat(
     deltas: np.ndarray,
     quats: np.ndarray,
     baker_mode: str,
-    verify_err_m: float,
+    motion: VerifiedMotion,
 ) -> dict[str, Any]:
     out_dir.mkdir(parents=True, exist_ok=True)
     n = len(pivots)
@@ -1115,6 +1235,16 @@ def encode_prop_vat(
     pos_path = out_dir / pos_name
     rot_path = out_dir / rot_name
     manifest_path = out_dir / man_name
+    motion_path = out_dir / f"{prop_id}_rbd_motion.vat"
+
+    rgba32f_vram_bytes = n * (FRAME_COUNT + 1) * 16 + n * FRAME_COUNT * 16
+    if len(motion.payload) != rgba32f_vram_bytes:
+        raise ValueError(f"{prop_id} has a mismatched motion payload")
+    piece_ids = np.floor(mesh_data["uv1"][:, 0] * TEX_WIDTH).astype(np.int32)
+    if set(piece_ids) != set(range(n)):
+        raise ValueError(f"{prop_id} rigid-piece indices do not match Bullet")
+    rows = np.frombuffer(motion.payload, dtype="<f4").reshape(1 + 2 * FRAME_COUNT, n, 4)
+    _check_render_floor(mesh_data["positions"].astype("<f4", copy=False), piece_ids, rows)
 
     write_static_rbd_glb(glb_path, mesh_data, mesh_name=f"{prop_id}_rbd_mesh", mat_name=f"{prop_id}_rbd_mat")
     Image.fromarray(pos_img, mode="RGBA").save(pos_path, format="PNG")
@@ -1126,14 +1256,25 @@ def encode_prop_vat(
     sim_max = (pivots[None, :, :] + deltas).max(axis=(0, 1)).tolist()
 
     rgba8_vram_bytes = TEX_WIDTH * TEX_HEIGHT * 4 * 2
-    rgba32f_vram_bytes = n * (FRAME_COUNT + 1) * 16 + n * FRAME_COUNT * 16
+    # A sphere about each moving pivot also bounds rotations between samples.
+    radii = np.zeros(n)
+    np.maximum.at(radii, piece_ids, np.linalg.norm(mesh_data["positions"] - pivots[piece_ids], axis=1))
+    motion_path.write_bytes(motion.payload)
 
     manifest = {
         "schema_version": 1,
         "asset_id": f"{prop_id}_rbd",
         "prop_id": prop_id,
         "baker_mode": baker_mode,
-        "bullet_unpack_verify_err_mm": round(verify_err_m * 1000.0, 4),
+        "bullet_unpack_verify_err_mm": round(motion.max_error_m * 1000.0, 6),
+        "bullet_unpack_point_samples": motion.unpack_points * FRAME_COUNT,
+        "motion": {
+            "format": "JH_RBD_RGBA32F_LE_V1",
+            "rel_path": f"models/rbd_vat/{motion_path.name}",
+            "crc32": zlib.crc32(motion.payload),
+            "glb_crc32": zlib.crc32(glb_path.read_bytes()),
+            "piece_radii_m": [math.ceil(float(r) * 1e5) / 1e5 for r in radii],
+        },
         "glb_rel_path": f"models/rbd_vat/{glb_name}",
         "pos_tex_rel_path": f"models/rbd_vat/{pos_name}",
         "rot_tex_rel_path": f"models/rbd_vat/{rot_name}",
@@ -1163,7 +1304,7 @@ def encode_prop_vat(
         "uv_channel": "TEXCOORD_1",
         "uv_layout": {
             "u": "(piece_idx + 0.5) / 64.0  -> piece_idx = i32(floor(uv_b.x * 64.0))",
-            "v": "0.5 / 64.0  (row 0 pivot texel center)",
+            "v": "0.5 / 64.0  (mesh tag only, sample motion by integer row)",
         },
         "color_attribute": {
             "attribute": "COLOR_0",
@@ -1173,7 +1314,10 @@ def encode_prop_vat(
         "decode_formula": {
             "piece_idx": f"clamp(i32(floor(vertex.uv_b.x * f32(tex_width))), 0, {n - 1})",
             "pivot": "mix(pivot_min, pivot_max, textureLoad(pos_tex, vec2<i32>(piece_idx, 0), 0).rgb)",
-            "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 62.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 62); t = fract(f)",
+            "frame_pair": (
+                f"f = clamp(sim_t * {SIM_FPS}.0, 0.0, {FRAME_COUNT - 1}.0); "
+                f"f0 = i32(floor(f)); f1 = min(f0 + 1, {FRAME_COUNT - 1}); t = fract(f)"
+            ),
             "delta_pos": "mix(mix(pos_min, pos_max, p0.rgb), mix(pos_min, pos_max, p1.rgb), t) where pK = textureLoad(pos_tex, vec2<i32>(piece_idx, 1 + fK), 0)",
             "quat_nlerp": "q0 = normalize(r0 * 2.0 - 1.0); q1 = normalize(r1 * 2.0 - 1.0); q = normalize(mix(q0, select(q1, -q1, dot(q0, q1) < 0.0), t))",
             "world_local_pos": "quat_rotate(q, vertex.position - pivot) + pivot + delta_pos",
@@ -1181,11 +1325,17 @@ def encode_prop_vat(
         },
         "dihedral_curvature_ao": {"quant_mm": 0.1, "range": [0.60, 1.0], **mesh_data["dihedral_ao_stats"]},
         "piece_pivots_xyz": [[round(float(c), 5) for c in piv] for piv in pivots],
-        "files_bytes": {"glb": glb_path.stat().st_size, "pos_png": pos_path.stat().st_size, "rot_png": rot_path.stat().st_size},
+        "files_bytes": {
+            "glb": glb_path.stat().st_size,
+            "pos_png": pos_path.stat().st_size,
+            "rot_png": rot_path.stat().st_size,
+            "motion": motion_path.stat().st_size,
+        },
         "sha256": {
             "glb": hashlib.sha256(glb_path.read_bytes()).hexdigest(),
             "pos_png": hashlib.sha256(pos_path.read_bytes()).hexdigest(),
             "rot_png": hashlib.sha256(rot_path.read_bytes()).hexdigest(),
+            "motion": hashlib.sha256(motion.payload).hexdigest(),
         },
     }
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -1194,7 +1344,7 @@ def encode_prop_vat(
 
 def bake_6_houdini_debris_shards(out_dir: Path) -> dict[str, Any]:
     """Bake 6 crisp Houdini `rbdmaterialfracture::4.0` hero debris shard archetypes -> `debris_shards.{json,glb}`."""
-    import hou  # type: ignore
+    hou = houdini_batch_session()
 
     specs = [
         ("ceramic", "concrete", (0.20, 0.022, 0.18), COL_CLAY_GLAZE, COL_FRACTURE_CLAY, 0.36, 0.00, 11),
@@ -1339,7 +1489,7 @@ def render_rbd_11prop_preview(
     """Render an 11-prop intact (t=0) + Houdini Bullet mid-shatter (t=0.40s) verification sheet."""
     cols_n = 4
     rows_n = math.ceil(len(built_props) / cols_n)
-    cw, ch = 360, 260
+    cw, ch = 410, 276
     canvas = Image.new("RGB", (cols_n * cw, rows_n * ch), (22, 26, 32))
     draw = ImageDraw.Draw(canvas)
     ldir = np.array([0.45, 0.72, 0.52], dtype=np.float64)
@@ -1364,34 +1514,20 @@ def render_rbd_11prop_preview(
         n_pcs = len(pivots)
         p_ids = np.clip(np.floor(uv1[:, 0] * TEX_WIDTH).astype(np.int32), 0, n_pcs - 1)
 
-        bmin, bmax = pos_rest.min(axis=0), pos_rest.max(axis=0)
-        center = 0.5 * (bmin + bmax)
-        span = max(float(np.max(bmax - bmin)), 0.4)
-        scale = min((ch - 66) / (span * 1.25), (cw * 0.44) / (span * 1.15))
-
-        for frame_k, x_ctr in ((0, ox + cw * 0.27), (24, ox + cw * 0.73)):
-            if frame_k == 0:
-                p_w = pos_rest
-                n_w = nrm_rest
-            else:
-                p_w = np.empty_like(pos_rest)
-                n_w = np.empty_like(nrm_rest)
-                for pi in range(n_pcs):
-                    mask = p_ids == pi
-                    if not np.any(mask):
-                        continue
-                    q = quats[frame_k, pi]
-                    piv = pivots[pi]
-                    rel = pos_rest[mask] - piv
-                    qxyz, qw = q[:3], q[3]
-                    t = 2.0 * np.cross(qxyz, rel)
-                    p_w[mask] = rel + qw * t + np.cross(qxyz, t) + piv + deltas[frame_k, pi]
-                    tn = 2.0 * np.cross(qxyz, nrm_rest[mask])
-                    n_w[mask] = nrm_rest[mask] + qw * tn + np.cross(qxyz, tn)
-
-            sc = scale if frame_k == 0 else scale * 0.52
-            p_cam = (p_w - center) @ rot_cam.T
-            n_cam = n_w @ rot_cam.T
+        for frame_k, x_ctr in ((0, ox + cw * 0.25), (24, ox + cw * 0.75)):
+            pivot = pivots[p_ids]
+            q = quats[frame_k, p_ids]
+            q = q / np.linalg.norm(q, axis=1, keepdims=True)
+            p_w = quat_rotate_vec(q, pos_rest - pivot) + pivot + deltas[frame_k, p_ids]
+            p_cam = p_w @ rot_cam.T
+            n_cam = quat_rotate_vec(q, nrm_rest) @ rot_cam.T
+            # The rest mesh can't predict where Bullet throws the fragments. Fit each
+            # projected pose separately so a shard never crosses into the next prop.
+            lo, hi = p_cam[:, :2].min(axis=0), p_cam[:, :2].max(axis=0)
+            p_cam[:, :2] -= (lo + hi) * 0.5
+            width, height = np.maximum(hi - lo, 1e-5)
+            sc = min((cw * 0.5 - 32) / width, (ch - 84) / height)
+            y_ctr = oy + ch * 0.5
             tris_draw = []
             for ti in range(0, len(idxs), 3):
                 i0, i1, i2 = int(idxs[ti]), int(idxs[ti + 1]), int(idxs[ti + 2])
@@ -1406,18 +1542,34 @@ def render_rbd_11prop_preview(
                 lit = vc * (0.28 + 0.94 * ndotl)
                 rgb = tuple(int(max(0, min(255, round((max(0.0, min(1.0, ch_v)) ** (1.0 / 2.2)) * 255.0)))) for ch_v in lit)
                 pts2d = [
-                    (x_ctr + a[0] * sc, oy + ch * 0.56 - a[1] * sc),
-                    (x_ctr + b[0] * sc, oy + ch * 0.56 - b[1] * sc),
-                    (x_ctr + c[0] * sc, oy + ch * 0.56 - c[1] * sc),
+                    (x_ctr + a[0] * sc, y_ctr - a[1] * sc),
+                    (x_ctr + b[0] * sc, y_ctr - b[1] * sc),
+                    (x_ctr + c[0] * sc, y_ctr - c[1] * sc),
                 ]
                 tris_draw.append(((a[2] + b[2] + c[2]) / 3.0, pts2d, rgb))
             tris_draw.sort(key=lambda it: it[0])
             for _, pts2d, rgb in tris_draw:
                 draw.polygon(pts2d, fill=rgb)
+            text = f"{frame_k / SIM_FPS:.2f} s    {width:.2f} m wide"
+            draw.text((x_ctr - draw.textlength(text) / 2, oy + ch - 25), text, fill=(201, 210, 218))
 
-        ao_st = md.get("dihedral_ao_stats", {})
-        draw.text((ox + 10, oy + 8), f"H22 {pid} ({n_pcs} pcs) AO=[{ao_st.get('min', 1.0):.2f}..{ao_st.get('max', 1.0):.2f}]", fill=(155, 235, 198))
-        draw.text((ox + 10, oy + ch - 20), "intact t=0.0s (L)  |  Bullet shatter t=0.40s (R)", fill=(225, 212, 180))
+        draw.text((ox + 16, oy + 13), pid.replace("_", " ").title(), fill=(235, 240, 249))
+        count = f"{n_pcs} pieces"
+        draw.text((ox + cw - 16 - draw.textlength(count), oy + 13), count, fill=(155, 235, 198))
+
+    if len(built_props) < cols_n * rows_n:
+        ox, oy = (cols_n - 1) * cw, (rows_n - 1) * ch
+        count = sum(len(pivots) for _, _, pivots, _, _ in built_props)
+        notes = [
+            "JIANGHU     /     HOUDINI 22     /     RBD",
+            f"{len(built_props)} props     {count} pieces     {FRAME_COUNT} frames at {SIM_FPS} Hz",
+            "The left pose shows the intact prop.",
+            "The right pose shows the fracture after 24 ticks.",
+            "Each view fits its own projected width.",
+            "Geometry preview from the float export.",
+        ]
+        for j, text in enumerate(notes):
+            draw.text((ox + 28, oy + 48 + 33 * j), text, fill=(155, 235, 198) if j < 2 else (210, 215, 224))
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out_png, format="PNG")
@@ -1438,14 +1590,59 @@ PROP_LIST = (
 )
 
 
-def run_inside_hython(out_dir: Path, vfx_dir: Path, preview_dir: Path) -> dict[str, Any]:
-    import hou  # type: ignore
+@dataclass(frozen=True)
+class CookedProp:
+    """One live SOP network and its verified game inputs, valid until the next scene reset."""
+
+    graph: Any
+    mesh: dict[str, np.ndarray]
+    pivots: np.ndarray
+    deltas: np.ndarray
+    quats: np.ndarray
+    motion: VerifiedMotion
+    pieces: tuple[str, ...]
+    fracture: Any
+    solver: Any
+    unpacked: Any
+
+
+def cook_prop(prop_id: str) -> CookedProp:
+    """Create the fracture, simplified rest mesh and Bullet solve in a private hython scene."""
+    hou = houdini_batch_session()
+    if prop_id not in dict(PROP_LIST):
+        raise ValueError(f"Unknown RBD prop {prop_id!r}")
+    hou.hipFile.clear(suppress_save_prompt=True)
+    g = hou.node("/obj").createNode("geo", f"rbd_{prop_id}")
+    frac_node, cfg = build_prop_fractured_sop(g, prop_id)
+    rest_node, piece_names = _cap_pieces_and_clean_geo(g, frac_node, int(cfg["max_pieces"]), int(cfg["target_tris"]))
+    mesh_data = _extract_rest_mesh(rest_node, piece_names)
+    pivots, deltas, quats, motion = _simulate_bullet(g, rest_node, piece_names, cfg)
+    return CookedProp(
+        g, mesh_data, pivots, deltas, quats, motion,
+        tuple(piece_names), frac_node, g.node("bullet"), g.node("verify_unpack"),
+    )
+
+
+def baker_mode_name(hou: Any) -> str:
+    return f"houdini_{hou.applicationVersionString()}_rbdmaterialfracture4_bullet"
+
+
+def encode_cooked_prop(hou: Any, out_dir: Path, name: str, prop: CookedProp) -> dict[str, Any]:
+    """Write the same five game files for an individual edit and a full pack."""
+    return encode_prop_vat(out_dir, name, prop.mesh, prop.pivots, prop.deltas, prop.quats,
+                           baker_mode_name(hou), prop.motion)
+
+
+def run_inside_hython(
+    out_dir: Path, vfx_dir: Path, preview_dir: Path, *,
+    on_prop: Callable[[str, CookedProp], None] | None = None,
+) -> dict[str, Any]:
+    hou = houdini_batch_session()
 
     t0 = time.perf_counter()
     out_dir.mkdir(parents=True, exist_ok=True)
     preview_dir.mkdir(parents=True, exist_ok=True)
 
-    baker_mode = f"houdini_{hou.applicationVersionString()}_rbdmaterialfracture4_bullet"
     prop_manifests: list[dict[str, Any]] = []
     built_for_preview: list[tuple[str, dict[str, np.ndarray], np.ndarray, np.ndarray, np.ndarray]] = []
     prop_kind_map: dict[str, str] = {}
@@ -1457,22 +1654,16 @@ def run_inside_hython(out_dir: Path, vfx_dir: Path, preview_dir: Path) -> dict[s
 
     for prop_id, prop_kind in PROP_LIST:
         tp = time.perf_counter()
-        hou.hipFile.clear(suppress_save_prompt=True)
-        g = hou.node("/obj").createNode("geo", f"rbd_{prop_id}")
-
-        frac_node, cfg = build_prop_fractured_sop(g, prop_id)
-        rest_node, piece_names = _cap_pieces_and_clean_geo(g, frac_node, int(cfg["max_pieces"]), int(cfg["target_tris"]))
-        mesh_data = _extract_rest_mesh(rest_node, piece_names)
-        pivots, deltas, quats, ver_err = _simulate_bullet_63f(g, rest_node, piece_names, cfg)
-
-        m = encode_prop_vat(out_dir, prop_id, mesh_data, pivots, deltas, quats, baker_mode, ver_err)
+        prop = cook_prop(prop_id)
+        m = encode_cooked_prop(hou, out_dir, prop_id, prop)
         total_rgba8_bytes += int(m["vram_rgba8_bytes"])
         total_rgba32f_bytes += int(m["vram_rgba32f_bytes"])
         if prop_id in R3_4PROP_IDS:
             r3_4prop_rgba32f_bytes += int(m["vram_rgba32f_bytes"])
         total_disk_bytes += sum(int(v) for v in m["files_bytes"].values())
         prop_kind_map[prop_kind] = prop_id
-        built_for_preview.append((prop_id, mesh_data, pivots, deltas, quats))
+        gpu = np.frombuffer(prop.motion.payload, dtype="<f4").reshape(2 * FRAME_COUNT + 1, len(prop.pivots), 4)
+        built_for_preview.append((prop_id, prop.mesh, gpu[0, :, :3], gpu[1 : FRAME_COUNT + 1, :, :3], gpu[FRAME_COUNT + 1 :]))
 
         prop_manifests.append(
             {
@@ -1482,6 +1673,7 @@ def run_inside_hython(out_dir: Path, vfx_dir: Path, preview_dir: Path) -> dict[s
                 "glb_rel_path": m["glb_rel_path"],
                 "pos_tex_rel_path": m["pos_tex_rel_path"],
                 "rot_tex_rel_path": m["rot_tex_rel_path"],
+                "motion_rel_path": m["motion"]["rel_path"],
                 "piece_count": m["piece_count"],
                 "frame_count": m["frame_count"],
                 "tex_width": m["tex_width"],
@@ -1495,6 +1687,7 @@ def run_inside_hython(out_dir: Path, vfx_dir: Path, preview_dir: Path) -> dict[s
                 "vram_rgba8_bytes": m["vram_rgba8_bytes"],
                 "vram_rgba32f_bytes": m["vram_rgba32f_bytes"],
                 "bullet_unpack_verify_err_mm": m["bullet_unpack_verify_err_mm"],
+                "bullet_unpack_point_samples": m["bullet_unpack_point_samples"],
                 "dihedral_curvature_ao": m["dihedral_curvature_ao"],
             }
         )
@@ -1503,6 +1696,11 @@ def run_inside_hython(out_dir: Path, vfx_dir: Path, preview_dir: Path) -> dict[s
             f"Rgba32F={m['vram_rgba32f_bytes']/1024:5.1f} KiB | err={m['bullet_unpack_verify_err_mm']:.4f} mm | {time.perf_counter()-tp:.1f}s",
             flush=True,
         )
+
+        # The next cook clears the Houdini graph. Export the artist's
+        # scene while the exact nodes that produced the VAT are still live.
+        if on_prop is not None:
+            on_prop(prop_id, prop)
 
     shards_info = bake_6_houdini_debris_shards(out_dir)
     preview_png = preview_dir / "houdini_rbd_11prop_preview.png"
@@ -1525,7 +1723,7 @@ def run_inside_hython(out_dir: Path, vfx_dir: Path, preview_dir: Path) -> dict[s
 
     pack = {
         "schema_version": 1,
-        "baker_mode": baker_mode,
+        "baker_mode": baker_mode_name(hou),
         "houdini_version": hou.applicationVersionString(),
         "license_category": str(hou.licenseCategory()),
         "is_apprentice": bool(hou.isApprentice()),

@@ -311,3 +311,24 @@ fn synthetic_frames_use_the_production_audio_and_capture_path() {
     );
     encoder::verify_test_streams(&scratch.output(), &scratch.0.join("decode.txt"), 6);
 }
+
+#[test]
+fn a_guarded_recording_caps_workers_at_the_job_mask() {
+    for cpu in 1..=4 {
+        assert_eq!(worker_budget(Some(32), Some(cpu)), cpu);
+        assert_eq!(worker_budget(None, Some(cpu)), cpu);
+    }
+    assert_eq!(worker_budget(Some(2), Some(8)), 2);
+    assert_eq!(worker_budget(Some(96), None), 8);
+    assert_eq!(worker_budget(None, None), 4);
+}
+
+#[test]
+fn the_offscreen_pool_observes_the_live_process_limit() {
+    let options = pool_options();
+    assert_eq!(options.min_total_threads, options.max_total_threads);
+    assert!((1..=8).contains(&options.max_total_threads));
+    if let Some(max) = jianghu_capture::process_affinity_count() {
+        assert!(options.max_total_threads <= max);
+    }
+}

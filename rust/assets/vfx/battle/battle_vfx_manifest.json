@@ -1,0 +1,610 @@
+{
+  "schema_version": 1,
+  "houdini_version": "22.0.508",
+  "license_category": "Indie",
+  "total_vram_bytes": 10747904,
+  "total_vram_mib": 10.25,
+  "assets": [
+    {
+      "id": "blade_slash_ink_flow",
+      "set": "blade_slash",
+      "file": "blade_slash_ink_flow.png",
+      "width": 1024,
+      "height": 512,
+      "cols": 1,
+      "rows": 1,
+      "flow_scale_cell": 0.14,
+      "vram_bytes": 2097152,
+      "disk_bytes": 541567,
+      "sha256": "ad6bfc1490a6b68db3fb430192ad0cc8bc892da3af7de6e513400574799def97",
+      "houdini_nodes": [
+        "sopimport",
+        "rasterizecurves",
+        "curlnoise",
+        "flow_projectnondivergentmultigrid",
+        "flow_block_begin",
+        "flow_block_end",
+        "fractalnoise",
+        "distort",
+        "blur",
+        "streakblur",
+        "channelextract",
+        "bright",
+        "rop_image"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.1005,
+          "std": 0.2526
+        },
+        "g": {
+          "min": 0.0,
+          "max": 0.7765,
+          "mean": 0.1843,
+          "std": 0.1432
+        },
+        "b": {
+          "min": 0.1333,
+          "max": 1.0,
+          "mean": 0.4293,
+          "std": 0.1745
+        },
+        "a": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.2679,
+          "std": 0.2766
+        }
+      }
+    },
+    {
+      "id": "blade_slash_flow_uv",
+      "set": "blade_slash",
+      "file": "blade_slash_flow_uv.png",
+      "width": 512,
+      "height": 256,
+      "cols": 1,
+      "rows": 1,
+      "flow_scale_cell": 0.14,
+      "vram_bytes": 524288,
+      "disk_bytes": 180262,
+      "sha256": "a83a9ec088f5e1d00e2bb64080499e22c1ce82c6878cbcf661f8ffa0d32aebb7",
+      "houdini_nodes": [
+        "sopimport",
+        "rasterizecurves",
+        "curlnoise",
+        "flow_projectnondivergentmultigrid",
+        "flow_block_begin",
+        "flow_block_end",
+        "fractalnoise",
+        "distort",
+        "blur",
+        "streakblur",
+        "channelextract",
+        "bright",
+        "rop_image"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.3059,
+          "max": 1.0,
+          "mean": 0.6607,
+          "std": 0.2014
+        },
+        "g": {
+          "min": 0.3059,
+          "max": 0.6784,
+          "mean": 0.4982,
+          "std": 0.0598
+        },
+        "b": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.3399,
+          "std": 0.2887
+        },
+        "a": {
+          "min": 1.0,
+          "max": 1.0,
+          "mean": 1.0,
+          "std": 0.0
+        }
+      }
+    },
+    {
+      "id": "evade_wind_shear_atlas",
+      "set": "evade_wind_shear",
+      "file": "evade_wind_shear_atlas.png",
+      "width": 512,
+      "height": 512,
+      "cols": 4,
+      "rows": 4,
+      "flow_scale_cell": 0.15,
+      "vram_bytes": 1048576,
+      "disk_bytes": 220757,
+      "sha256": "630cb2517616fc134092c6c30e7ca4723acfa87b6aef8f24cb7a0ece08f97a12",
+      "houdini_nodes": [
+        "sopimport",
+        "rasterizecurves",
+        "fractalnoise",
+        "bright",
+        "blend",
+        "blur",
+        "curlnoise",
+        "flow_projectnondivergentmultigrid",
+        "flow_block_begin",
+        "flow_block_end",
+        "distort",
+        "streakblur",
+        "channelextract",
+        "rop_image"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.0,
+          "max": 0.9843,
+          "mean": 0.03,
+          "std": 0.088
+        },
+        "g": {
+          "min": 0.0,
+          "max": 0.6,
+          "mean": 0.0207,
+          "std": 0.061
+        },
+        "b": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0465,
+          "std": 0.1309
+        },
+        "a": {
+          "min": 0.0,
+          "max": 0.8588,
+          "mean": 0.0319,
+          "std": 0.0911
+        }
+      }
+    },
+    {
+      "id": "evade_wind_shear_flow",
+      "set": "evade_wind_shear",
+      "file": "evade_wind_shear_flow.png",
+      "width": 256,
+      "height": 256,
+      "cols": 4,
+      "rows": 4,
+      "flow_scale_cell": 0.15,
+      "vram_bytes": 262144,
+      "disk_bytes": 44891,
+      "sha256": "48e322756905e564408a9913099e04950b40d37470e48deabe80c7c1a2f975b9",
+      "houdini_nodes": [
+        "sopimport",
+        "rasterizecurves",
+        "fractalnoise",
+        "bright",
+        "blend",
+        "blur",
+        "curlnoise",
+        "flow_projectnondivergentmultigrid",
+        "flow_block_begin",
+        "flow_block_end",
+        "distort",
+        "streakblur",
+        "channelextract",
+        "rop_image"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.0,
+          "max": 0.9647,
+          "mean": 0.4987,
+          "std": 0.0556
+        },
+        "g": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.4989,
+          "std": 0.0669
+        },
+        "b": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0493,
+          "std": 0.1679
+        },
+        "a": {
+          "min": 1.0,
+          "max": 1.0,
+          "mean": 1.0,
+          "std": 0.0
+        }
+      }
+    },
+    {
+      "id": "parry_clash_sparks_atlas",
+      "set": "parry_clash_sparks",
+      "file": "parry_clash_sparks_atlas.png",
+      "width": 512,
+      "height": 512,
+      "cols": 4,
+      "rows": 4,
+      "flow_scale_cell": 0.0,
+      "vram_bytes": 1048576,
+      "disk_bytes": 122066,
+      "sha256": "6ecbb81930409f232805a9902c1bf1932ee984ee65bf1dffe3b8ff3a03e8076a",
+      "houdini_nodes": [
+        "sopimport",
+        "rasterizecurves",
+        "blur",
+        "heatdistort",
+        "streakblur",
+        "rop_image"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0295,
+          "std": 0.1263
+        },
+        "g": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0175,
+          "std": 0.094
+        },
+        "b": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0103,
+          "std": 0.0714
+        },
+        "a": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0397,
+          "std": 0.1262
+        }
+      }
+    },
+    {
+      "id": "qi_shockwave_refract",
+      "set": "qi_shockwave_refract",
+      "file": "qi_shockwave_refract.png",
+      "width": 512,
+      "height": 512,
+      "cols": 1,
+      "rows": 1,
+      "flow_scale_cell": 0.0,
+      "vram_bytes": 1048576,
+      "disk_bytes": 192323,
+      "sha256": "964fe6ec16e07f73483153e788f42c8bd0258ae506376fda7e71b7c4367e19f0",
+      "houdini_nodes": [
+        "sdfshape",
+        "curlnoise",
+        "distort",
+        "heighttonormal",
+        "fractalnoise",
+        "refractfromheight",
+        "rop_image"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.1529,
+          "max": 0.8431,
+          "mean": 0.5009,
+          "std": 0.1079
+        },
+        "g": {
+          "min": 0.1804,
+          "max": 0.8196,
+          "mean": 0.501,
+          "std": 0.068
+        },
+        "b": {
+          "min": 0.0,
+          "max": 0.9686,
+          "mean": 0.0988,
+          "std": 0.2133
+        },
+        "a": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.2511,
+          "std": 0.3335
+        }
+      }
+    },
+    {
+      "id": "battle_ember_wake_6way",
+      "set": "battle_ember_wake",
+      "file": "battle_ember_wake_6way.png",
+      "width": 512,
+      "height": 512,
+      "cols": 4,
+      "rows": 4,
+      "flow_scale_cell": 0.065,
+      "vram_bytes": 1048576,
+      "disk_bytes": 126261,
+      "sha256": "210c09e65fe1f34231e5165dc05f0194e2ed691da3dee41ba01c94cc25be2ef0",
+      "houdini_nodes": [
+        "isooffset",
+        "scatter",
+        "attribwrangle",
+        "volumerasterizeattributes",
+        "pyrosolver",
+        "volume",
+        "volumewrangle"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.1262,
+          "std": 0.2816
+        },
+        "g": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0879,
+          "std": 0.2276
+        },
+        "b": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.1704,
+          "std": 0.313
+        },
+        "a": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.1759,
+          "std": 0.3651
+        }
+      }
+    },
+    {
+      "id": "battle_ember_wake_6way_neg",
+      "set": "battle_ember_wake",
+      "file": "battle_ember_wake_6way_neg.png",
+      "width": 512,
+      "height": 512,
+      "cols": 4,
+      "rows": 4,
+      "flow_scale_cell": 0.065,
+      "vram_bytes": 1048576,
+      "disk_bytes": 113559,
+      "sha256": "3b21b63046a171406c6a2178c35016f2966f5dff2a0531130b3300e8f6525b17",
+      "houdini_nodes": [
+        "isooffset",
+        "scatter",
+        "attribwrangle",
+        "volumerasterizeattributes",
+        "pyrosolver",
+        "volume",
+        "volumewrangle"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0751,
+          "std": 0.2104
+        },
+        "g": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0899,
+          "std": 0.2326
+        },
+        "b": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0526,
+          "std": 0.1844
+        },
+        "a": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0343,
+          "std": 0.1127
+        }
+      }
+    },
+    {
+      "id": "battle_ember_wake_flow",
+      "set": "battle_ember_wake",
+      "file": "battle_ember_wake_flow.png",
+      "width": 256,
+      "height": 256,
+      "cols": 4,
+      "rows": 4,
+      "flow_scale_cell": 0.065,
+      "vram_bytes": 262144,
+      "disk_bytes": 43306,
+      "sha256": "a6dd6dcc89bae4941fd234491a260299434a3bfc06d5efac124e51520632e899",
+      "houdini_nodes": [
+        "isooffset",
+        "scatter",
+        "attribwrangle",
+        "volumerasterizeattributes",
+        "pyrosolver",
+        "volume",
+        "volumewrangle"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.2314,
+          "max": 0.7451,
+          "mean": 0.4963,
+          "std": 0.042
+        },
+        "g": {
+          "min": 0.0,
+          "max": 0.6667,
+          "mean": 0.468,
+          "std": 0.0864
+        },
+        "b": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0836,
+          "std": 0.204
+        },
+        "a": {
+          "min": 1.0,
+          "max": 1.0,
+          "mean": 1.0,
+          "std": 0.0
+        }
+      }
+    },
+    {
+      "id": "battle_dust_kick_6way",
+      "set": "battle_dust_kick",
+      "file": "battle_dust_kick_6way.png",
+      "width": 512,
+      "height": 512,
+      "cols": 4,
+      "rows": 4,
+      "flow_scale_cell": 0.042,
+      "vram_bytes": 1048576,
+      "disk_bytes": 122095,
+      "sha256": "2193a1bb1aef3db8864f840fe280755e2588d192f2f515c8d2245e5a02ad2e7e",
+      "houdini_nodes": [
+        "isooffset",
+        "scatter",
+        "attribwrangle",
+        "volumerasterizeattributes",
+        "pyrosolver",
+        "volume",
+        "volumewrangle"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0894,
+          "std": 0.226
+        },
+        "g": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0879,
+          "std": 0.2276
+        },
+        "b": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.1419,
+          "std": 0.2771
+        },
+        "a": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.179,
+          "std": 0.3721
+        }
+      }
+    },
+    {
+      "id": "battle_dust_kick_6way_neg",
+      "set": "battle_dust_kick",
+      "file": "battle_dust_kick_6way_neg.png",
+      "width": 512,
+      "height": 512,
+      "cols": 4,
+      "rows": 4,
+      "flow_scale_cell": 0.042,
+      "vram_bytes": 1048576,
+      "disk_bytes": 140370,
+      "sha256": "18821cf662204205adcb0aad0c96e28c424746ab9df674a143d7a4159c0aa1a7",
+      "houdini_nodes": [
+        "isooffset",
+        "scatter",
+        "attribwrangle",
+        "volumerasterizeattributes",
+        "pyrosolver",
+        "volume",
+        "volumewrangle"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0845,
+          "std": 0.22
+        },
+        "g": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0973,
+          "std": 0.239
+        },
+        "b": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0699,
+          "std": 0.2165
+        },
+        "a": {
+          "min": 0.0,
+          "max": 0.8078,
+          "mean": 0.0547,
+          "std": 0.128
+        }
+      }
+    },
+    {
+      "id": "battle_dust_kick_flow",
+      "set": "battle_dust_kick",
+      "file": "battle_dust_kick_flow.png",
+      "width": 256,
+      "height": 256,
+      "cols": 4,
+      "rows": 4,
+      "flow_scale_cell": 0.042,
+      "vram_bytes": 262144,
+      "disk_bytes": 40775,
+      "sha256": "0040924cdf6e8926d8f8c32b5637987153a37a1a86f01aeb891a88b9a82ddb49",
+      "houdini_nodes": [
+        "isooffset",
+        "scatter",
+        "attribwrangle",
+        "volumerasterizeattributes",
+        "pyrosolver",
+        "volume",
+        "volumewrangle"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.1961,
+          "max": 0.8588,
+          "mean": 0.5043,
+          "std": 0.0307
+        },
+        "g": {
+          "min": 0.2667,
+          "max": 0.7412,
+          "mean": 0.4957,
+          "std": 0.0317
+        },
+        "b": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0957,
+          "std": 0.2303
+        },
+        "a": {
+          "min": 1.0,
+          "max": 1.0,
+          "mean": 1.0,
+          "std": 0.0
+        }
+      }
+    }
+  ]
+}

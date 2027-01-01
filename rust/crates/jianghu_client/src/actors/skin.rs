@@ -15,7 +15,8 @@ pub(crate) type Skin = ExtendedMaterial<StandardMaterial, Tissue>;
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
 pub(crate) struct Tissue {
-    // RGB weights of the neighbouring probes, followed by step in mm.
+    // Skin uses RGB probe weights and the step in mm. Hair uses X for
+    // the spread across the comb and leaves the other probes inactive.
     #[uniform(100)]
     profile: Vec4,
     // Same binding, independently reversible as the art preset changes.
@@ -60,12 +61,16 @@ enum Layer {
     Cloth = 1,
     Mantle = 2,
     Hair = 3,
+    RidingCoat = 4,
 }
 
 impl Layer {
     // These are the glTF nodes actually drawn on a fitted actor. The
     // fallback sash stays under the uniform system's own control.
     fn for_node(node: &str) -> Option<Self> {
+        if node == "song_hero_xingzhe_27j_OuterGarment" {
+            return Some(Self::RidingCoat);
+        }
         match node.rsplit_once("_27j_")?.1 {
             "BodyMesh" => Some(Self::Skin),
             "OuterGarment" | "InnerShirt" | "SongJiaolingLapel" | "SongInnerCollar" => {
@@ -77,14 +82,29 @@ impl Layer {
         }
     }
 
-    fn bind(self, base: StandardMaterial, wash: f32) -> Skin {
+    fn bind(self, mut base: StandardMaterial, wash: f32) -> Skin {
         if self == Self::Skin {
             return optical(base, wash);
         }
+        // The cut is a single sheet below the belt. A grazing ray through
+        // the vent can see only the back of the far panel. Keep the turned
+        // face on this instance through a change of outfit or a late mip.
+        if self == Self::RidingCoat {
+            base.double_sided = true;
+            base.cull_mode = None;
+        }
+        let profile = if self == Self::Hair {
+            // Enable Bevy's anisotropic BRDF on this instance alone. The
+            // cap and knot have fitted tangents but no anisotropy texture.
+            base.anisotropy_strength = 0.64;
+            Vec4::X * base.anisotropy_strength
+        } else {
+            Vec4::ZERO
+        };
         Skin {
             base,
             extension: Tissue {
-                profile: Vec4::ZERO,
+                profile,
                 wash,
                 layer: self as u32,
             },
@@ -102,6 +122,17 @@ impl Source {
 
     pub(crate) fn id(&self) -> AssetId<StandardMaterial> {
         self.0.id()
+    }
+
+    pub(super) fn fabric(&self) -> Option<&Handle<StandardMaterial>> {
+        matches!(self.1, Layer::Cloth | Layer::RidingCoat | Layer::Mantle).then_some(&self.0)
+    }
+
+    /// The instance retains the same layer, wash, skeleton and material
+    /// handle. A dye change can reuse a handle whose base changed this tick.
+    pub(super) fn select_fabric(&mut self, fabric: Handle<StandardMaterial>) {
+        debug_assert!(self.fabric().is_some());
+        self.0 = fabric;
     }
 }
 
@@ -173,7 +204,7 @@ pub(crate) fn attach(
 // the original handles so the filtered image also reaches this binding.
 pub(crate) fn refresh(
     mut events: MessageReader<AssetEvent<StandardMaterial>>,
-    active: Query<(&Source, &MeshMaterial3d<Skin>)>,
+    active: Query<(Ref<Source>, &MeshMaterial3d<Skin>)>,
     materials: Res<Assets<StandardMaterial>>,
     mut skins: ResMut<Assets<Skin>>,
     style: Option<Res<ActiveArtStyle>>,
@@ -182,8 +213,13 @@ pub(crate) fn refresh(
     // only live instances and keep the material handle throughout. An
     // idle render must not queue a fresh material upload every frame.
     let wash = wash_weight(style.as_deref());
-    for (_, handle) in &active {
-        if skins
+    for (source, handle) in &active {
+        if source.is_changed()
+            && let Some(base) = materials.get(source.id())
+            && let Some(mut target) = skins.get_mut(handle.id())
+        {
+            *target = source.1.bind(base.clone(), wash);
+        } else if skins
             .get(handle.id())
             .is_some_and(|s| s.extension.wash != wash)
             && let Some(mut target) = skins.get_mut(handle.id())
@@ -197,7 +233,8 @@ pub(crate) fn refresh(
             continue;
         };
         for (original, handle) in &active {
-            if original.0.id() == *id
+            if !original.is_changed()
+                && original.0.id() == *id
                 && let Some(base) = materials.get(*id)
                 && let Some(mut target) = skins.get_mut(handle.id())
             {
@@ -214,7 +251,12 @@ mod tests {
     fn qinghe_weave_survives_a_return_without_borrowing_skin_transport() {
         let map = |name: &str| Layer::for_node(&format!("song_hero_xingzhe_27j_{name}"));
         assert_eq!(map("BodyMesh"), Some(Layer::Skin));
-        assert_eq!(map("OuterGarment"), Some(Layer::Cloth));
+        assert_eq!(map("OuterGarment"), Some(Layer::RidingCoat));
+        assert_eq!(map("InnerShirt"), Some(Layer::Cloth));
+        assert_eq!(
+            Layer::for_node("song_merchant_zhang_27j_OuterGarment"),
+            Some(Layer::Cloth)
+        );
         assert_eq!(map("SongRiverMantle"), Some(Layer::Mantle));
         assert_eq!(map("SongHairCap"), Some(Layer::Hair));
         assert_eq!(map("Topknot"), Some(Layer::Hair));
@@ -233,7 +275,7 @@ mod tests {
         };
         let src = bases.add(base.clone());
         let other = bases.add(base.clone());
-        let layers = [Layer::Cloth, Layer::Hair, Layer::Mantle];
+        let layers = [Layer::Cloth, Layer::Hair, Layer::Mantle, Layer::RidingCoat];
         let handles = layers.map(|l| skins.add(l.bind(base.clone(), 0.)));
         for (layer, h) in layers.into_iter().zip(&handles) {
             let s = Source(src.clone(), layer);
@@ -259,7 +301,7 @@ mod tests {
                 .write_message(AssetEvent::<StandardMaterial>::Modified { id: src.id() });
             app.update();
             let instances = app.world().resource::<Assets<Skin>>();
-            assert_eq!(instances.len(), 3);
+            assert_eq!(instances.len(), layers.len());
             let standard = app.world().resource::<Assets<StandardMaterial>>();
             assert_eq!(standard.get(other.id()).unwrap().perceptual_roughness, 0.57);
             for (layer, h) in layers.into_iter().zip(&handles) {
@@ -267,8 +309,13 @@ mod tests {
                 assert_eq!(cloth.base.base_color, base.base_color);
                 assert_eq!(cloth.base.perceptual_roughness, rough);
                 assert_eq!(cloth.base.diffuse_transmission, 0.);
+                assert_eq!(cloth.base.double_sided, layer == Layer::RidingCoat);
+                assert_eq!(cloth.base.cull_mode.is_none(), layer == Layer::RidingCoat);
                 assert_eq!(cloth.extension.layer, layer as u32);
-                assert_eq!(cloth.extension.profile, Vec4::ZERO);
+                let strength = if layer == Layer::Hair { 0.64 } else { 0. };
+                assert_eq!(cloth.base.anisotropy_strength, strength);
+                assert_eq!(cloth.extension.profile, Vec4::X * strength);
+                assert_eq!(standard.get(src.id()).unwrap().anisotropy_strength, 0.);
                 assert_eq!(cloth.extension.wash, wash);
             }
         }

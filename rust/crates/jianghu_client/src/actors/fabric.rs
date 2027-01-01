@@ -35,34 +35,46 @@ pub(super) fn levels(image: &mut Image) {
     let Some(bytes) = image.data.as_mut() else {
         return;
     };
-    bytes.reserve(bytes.len() / 3);
+    // Each smaller square is exactly a quarter of its parent. Reserve
+    // the final size once instead of doubling the decoded texture.
+    bytes.reserve_exact((bytes.len() - 4) / 3);
     let mut base = 0;
     while side > 1 {
         let next = bytes.len();
+        bytes.resize(next + side * side, 0);
+        let (input, output) = bytes.split_at_mut(next);
+        let src = input[base..].as_chunks::<4>().0;
+        let dst = output.as_chunks_mut::<4>().0;
         for y in 0..side / 2 {
             for x in 0..side / 2 {
-                let p = base + 8 * (y * side + x);
-                for ch in 0..4 {
-                    let a = p + ch;
-                    let b = a + 4 * side;
-                    let q = [a, a + 4, b, b + 4].map(|i| u32::from(bytes[i]));
-                    // RMS approximates linear-light averaging for encoded
-                    // albedo. Tangent-space channels and alpha stay linear.
-                    let value = if srgb && ch < 3 {
-                        (q.map(|v| v * v).into_iter().sum::<u32>() as f32 * 0.25)
+                let a = 2 * (y * side + x);
+                let b = a + side;
+                let out = &mut dst[y * (side / 2) + x];
+                for (c, channel) in out.iter_mut().enumerate() {
+                    let u = u32::from(src[a][c]);
+                    let v = u32::from(src[a + 1][c]);
+                    let s = u32::from(src[b][c]);
+                    let t = u32::from(src[b + 1][c]);
+                    // RMS approximates linear light on the encoded
+                    // albedo. Alpha and tangent-space data stay linear.
+                    *channel = if srgb && c < 3 {
+                        ((u * u + v * v + s * s + t * t) as f32 * 0.25)
                             .sqrt()
                             .round() as u8
                     } else {
-                        ((q.into_iter().sum::<u32>() + 2) / 4) as u8
+                        ((u + v + s + t + 2) / 4) as u8
                     };
-                    bytes.push(value);
                 }
             }
         }
         base = next;
         side /= 2;
-        image.texture_descriptor.mip_level_count += 1;
     }
+    set_mips(image, image.width().ilog2() + 1);
+}
+
+fn set_mips(image: &mut Image, count: u32) {
+    image.texture_descriptor.mip_level_count = count;
     if let ImageSampler::Descriptor(d) = &mut image.sampler {
         d.min_filter = ImageFilterMode::Linear;
         d.mipmap_filter = ImageFilterMode::Linear;
@@ -81,9 +93,8 @@ struct Swatch {
 
 type User = AssetId<StandardMaterial>;
 const REBINDS_PER_UPDATE: usize = 64;
-/// Wave-13 (W13-4): Drain up to 8 embedded HM08 textures per update during startup warmup
-/// (~90 textures finish in ~12 warmup frames before `chargen_v2` clones garment materials,
-/// slashing `[hm08] ... material refreshes` from 1,192 / peak 63 down to < 120 / peak <= 12).
+/// Limit CPU mip generation to a small batch per update. Residents
+/// can share a source before all of its maps have finished loading.
 pub(crate) const MIPS_PER_UPDATE: usize = 8;
 
 #[derive(Default)]
@@ -220,13 +231,14 @@ fn soften_weave(image: &mut Image) {
     }
 }
 
-#[derive(Default)]
+#[derive(Resource, Default)]
 pub(crate) struct WeaveQueue {
     waiting: VecDeque<Swatch>,
     ready: VecDeque<User>,
     updates: HashMap<User, Refresh>,
     peak: u32,
     done: u32,
+    reused: u32,
     normals: u32,
     woven: u32,
     refreshed: u32,
@@ -246,12 +258,22 @@ fn soften_normal_map(image: &mut Image) {
     }
 }
 
+// In the source HM08 materials brocade starts at 0.52 roughness,
+// leather tops out at 0.48. Residents share the same images. A seasonal
+// dye can change the roughness of one copy, never the source image.
+fn woven(surface: &StandardMaterial, imported: bool) -> bool {
+    imported
+        && surface.normal_map_texture.is_some()
+        && surface.metallic_roughness_texture.is_none()
+        && surface.perceptual_roughness >= 0.50
+}
+
 pub(crate) fn filter_costumes(
     server: Res<AssetServer>,
     mut events: MessageReader<AssetEvent<StandardMaterial>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
-    mut work: Local<WeaveQueue>,
+    mut work: ResMut<WeaveQueue>,
 ) {
     for event in events.read() {
         let (AssetEvent::Added { id } | AssetEvent::LoadedWithDependencies { id }) = event else {
@@ -272,48 +294,102 @@ pub(crate) fn filter_costumes(
                     .or_else(|| server.get_path(h.id()))
                     .is_some_and(|p| p.path().starts_with("models/m38_chars"))
             {
-                let woven = !normal
-                    && surface.normal_map_texture.is_some()
-                    && surface.metallic_roughness_texture.is_none()
-                    && surface.perceptual_roughness >= 0.60;
-                work.request(h.id(), normal, woven, *id);
+                let soften = !normal && woven(surface, server.get_path(*id).is_some());
+                work.request(h.id(), normal, soften, *id);
             }
         }
     }
-    if work.waiting.is_empty() && work.ready.is_empty() {
-        return;
+    work.finish_batch(&mut images, &mut materials);
+}
+
+impl WeaveQueue {
+    /// A freshly dyed copy only needs the image in its final form.
+    /// Its source may still be waiting for a GPU material refresh.
+    pub(crate) fn preparing(&self, mut users: impl Iterator<Item = User>) -> bool {
+        !self.waiting.is_empty()
+            && users.any(|id| self.updates.get(&id).is_some_and(|r| r.pending != 0))
     }
-    // Wave-13 (W13-4): Process up to `MIPS_PER_UPDATE` (8) embedded 512x512 HM08 sources per
-    // update so all ~90 base HM08 mip chains finish inside startup warmup before material cloning.
-    for _ in 0..MIPS_PER_UPDATE {
-        let Some(swatch) = work.waiting.pop_front() else {
-            break;
-        };
-        let id = swatch.id;
-        if images.get(id).is_some_and(eligible)
-            && let Some(mut img) = images.get_mut(id)
-        {
+
+    fn finish_batch(
+        &mut self,
+        images: &mut Assets<Image>,
+        materials: &mut Assets<StandardMaterial>,
+    ) {
+        if self.waiting.is_empty() && self.ready.is_empty() {
+            return;
+        }
+        let mut budget = MIPS_PER_UPDATE;
+        while budget > 0 {
+            let Some(swatch) = self.waiting.pop_front() else {
+                break;
+            };
+            budget -= 1;
+            let id = swatch.id;
+            let Some(source) = images.get(id).filter(|img| eligible(img)) else {
+                self.finish(swatch, false);
+                continue;
+            };
+            // Different glTFs can embed the same leather or cotton. Match
+            // decoded pixels, colour space and treatment while both originals
+            // are still live. Keep every handle and its own wrap modes.
+            let same: Vec<usize> = self
+                .waiting
+                .iter()
+                .enumerate()
+                .filter_map(|(i, job)| {
+                    (job.normal == swatch.normal
+                        && job.woven == swatch.woven
+                        && images.get(job.id).is_some_and(|other| {
+                            eligible(other)
+                                && source.texture_descriptor.format
+                                    == other.texture_descriptor.format
+                                && source.data == other.data
+                        }))
+                    .then_some(i)
+                })
+                .take(budget)
+                .collect();
+            let count = 1 + same.len() as u32;
+            let mut img = images.get_mut(id).expect("queued fabric");
             if swatch.normal && !img.texture_descriptor.format.is_srgb() {
                 soften_normal_map(&mut img);
-                work.normals += 1;
+                self.normals += count;
             } else if swatch.woven && img.texture_descriptor.format.is_srgb() {
                 soften_weave(&mut img);
-                work.woven += 1;
+                self.woven += count;
             }
             levels(&mut img);
-            work.done += 1;
-            work.finish(swatch, true);
-        } else {
-            work.finish(swatch, false);
+            self.done += count;
+            self.finish(swatch, true);
+            if !same.is_empty() {
+                // Allocate one buffer per destination. Never retain pixels
+                // between updates or when the actor leaves the scene.
+                let mips = img.texture_descriptor.mip_level_count;
+                let mut pixels = img.data.clone();
+                drop(img);
+                self.reused += same.len() as u32;
+                budget -= same.len();
+                for (n, i) in same.into_iter().enumerate().rev() {
+                    let job = self.waiting.remove(i).expect("paired fabric");
+                    let mut copy = images.get_mut(job.id).expect("queued copy");
+                    copy.data = if n == 0 {
+                        pixels.take()
+                    } else {
+                        pixels.clone()
+                    };
+                    set_mips(&mut copy, mips);
+                    self.finish(job, true);
+                }
+            }
         }
-    }
-    work.rebind(&mut materials);
-    if work.waiting.is_empty() && work.ready.is_empty() {
-        debug_assert!(work.updates.is_empty());
-        eprintln!(
-            "[hm08] {} mip chains, {} normals, {} cloth colours, {} material refreshes (peak {} per update)",
-            work.done, work.normals, work.woven, work.refreshed, work.peak
-        );
+        self.rebind(materials);
+        if self.waiting.is_empty() && self.ready.is_empty() {
+            debug_assert!(self.updates.is_empty());
+            eprintln!(
+                "[hm08] {} mip chains, {} normals, {} cloth colours, {} material refreshes (peak {} per update), {} exact copies",
+                self.done, self.normals, self.woven, self.refreshed, self.peak, self.reused
+            );
+        }
     }
 }
 
@@ -387,14 +463,22 @@ mod tests {
         assert_eq!(&texels[..8], &[95, 114, 17, 0, 105, 114, 17, 0]);
         assert_eq!(&texels[4092..], &[95, 114, 17, 31]);
         let base = images.add(im);
-        let coat = StandardMaterial {
+        let mut coat = StandardMaterial {
             base_color_texture: Some(base.clone()),
+            normal_map_texture: Some(Handle::default()),
+            perceptual_roughness: 0.48,
             ..default()
         };
+        assert!(!woven(&coat, true)); // leather
+        coat.perceptual_roughness = 0.52;
+        assert!(woven(&coat, true)); // silk trim
         let a = materials.add(coat.clone());
+        coat.perceptual_roughness = 0.86;
+        assert!(!woven(&coat, false)); // dyed copy
         let b = materials.add(coat);
         for owner in [a.id(), a.id(), b.id()] {
-            work.request(base.id(), false, owner == a.id(), owner);
+            let cloth = woven(materials.get(owner).unwrap(), owner == a.id());
+            work.request(base.id(), false, cloth, owner);
         }
         assert_eq!(work.waiting.len(), 1);
         assert_eq!(work.waiting[0].users, vec![a.id(), b.id()]);
@@ -512,12 +596,17 @@ mod tests {
             depth_or_array_layers: 1,
         };
         let mut handles = Vec::new();
+        let mut dyes = Vec::new();
         for i in 0..10u8 {
             let im = Image::new(
                 size,
                 TextureDimension::D2,
-                [i.wrapping_mul(21), 128, 192, 255].repeat(1024),
-                TextureFormat::Rgba8UnormSrgb,
+                [if i < 6 { 0 } else { i.wrapping_mul(21) }, 128, 192, 255].repeat(1024),
+                if i == 2 {
+                    TextureFormat::Rgba8Unorm
+                } else {
+                    TextureFormat::Rgba8UnormSrgb
+                },
                 RenderAssetUsages::all(),
             );
             let h = images.add(im);
@@ -525,26 +614,99 @@ mod tests {
                 base_color_texture: Some(h.clone()),
                 ..default()
             });
-            work.request(h.id(), false, false, m.id());
+            work.request(h.id(), i == 1, i == 3, m.id());
+            dyes.push(m);
             handles.push(h);
         }
-        // Single update tick drains exactly `MIPS_PER_UPDATE` (8) textures, leaving 2 queued.
-        for _ in 0..MIPS_PER_UPDATE {
-            if let Some(swatch) = work.waiting.pop_front()
-                && let Some(mut img) = images.get_mut(swatch.id)
-            {
-                levels(&mut img);
-                work.done += 1;
-                work.finish(swatch, true);
-            }
-        }
+        use crate::chargen_v2::{
+            CharGenGarmentSlot, CharGenV2Telemetry, ResidentDnaComponent,
+            derive_dna_for_regional_citizen, sync_chargen_v2_residents,
+        };
+        let sim = jianghu_sim::SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+        let hash = sim.state_hash();
+        let mut app = App::new();
+        app.insert_resource(crate::SimRes(sim))
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<CharGenV2Telemetry>()
+            .insert_resource(images)
+            .insert_resource(materials)
+            .insert_resource(work)
+            .add_systems(
+                Update,
+                (
+                    |mut weave: ResMut<WeaveQueue>,
+                     mut images: ResMut<Assets<Image>>,
+                     mut materials: ResMut<Assets<StandardMaterial>>| {
+                        weave.finish_batch(&mut images, &mut materials);
+                    },
+                    sync_chargen_v2_residents,
+                )
+                    .chain(),
+            );
+        let dna = derive_dna_for_regional_citizen(
+            42,
+            3,
+            0,
+            1,
+            jianghu_sim::LiveActivityGoal::WorkingCraft,
+        );
+        let resident = ResidentDnaComponent::from_dna(dna, Vec3::ONE);
+        let world = app.world_mut();
+        let waiting = world.spawn((resident, Transform::IDENTITY)).id();
+        let ready = world.spawn((resident, Transform::IDENTITY)).id();
+        let mut piece = |parent, i: usize| {
+            world
+                .spawn((ChildOf(parent), MeshMaterial3d(dyes[i].clone())))
+                .id()
+        };
+        let robe = piece(waiting, 0);
+        let cuff = piece(waiting, 9);
+        let coat = piece(ready, 0);
+
+        app.update();
+        let world = app.world();
+        let work = world.resource::<WeaveQueue>();
+        let images = world.resource::<Assets<Image>>();
         assert_eq!(work.done, 8);
+        // Only 0, 4 and 5 agree in all of colour space, target,
+        // textile treatment and pixels.
+        assert_eq!(work.reused, 2);
+        assert_eq!(work.woven, 1);
+        for i in [4, 5] {
+            let first = images.get(&handles[0]).unwrap();
+            let copy = images.get(&handles[i]).unwrap();
+            assert_eq!(copy.texture_descriptor.mip_level_count, 6);
+            assert_eq!(copy.data, first.data);
+        }
         assert_eq!(work.waiting.len(), 2);
-        for h in &handles[..8] {
-            assert!(!eligible(images.get(h).unwrap()));
+        for (i, h) in handles.iter().enumerate() {
+            assert_eq!(eligible(images.get(h).unwrap()), i >= 8);
         }
-        for h in &handles[8..] {
-            assert!(eligible(images.get(h).unwrap()));
+        assert!(world.get::<CharGenGarmentSlot>(coat).is_some());
+        for e in [robe, cuff] {
+            assert!(world.get::<CharGenGarmentSlot>(e).is_none());
         }
+        let original = world
+            .get::<MeshMaterial3d<StandardMaterial>>(coat)
+            .unwrap()
+            .id();
+        app.update();
+        let world = app.world();
+        let work = world.resource::<WeaveQueue>();
+        assert_eq!(work.done, 10);
+        assert_eq!(work.refreshed, 10);
+        let a = world.get::<CharGenGarmentSlot>(robe).unwrap();
+        let b = world.get::<CharGenGarmentSlot>(cuff).unwrap();
+        assert_ne!(a.is_trim, b.is_trim);
+        assert_eq!(a.base_mat.id(), dyes[0].id());
+        assert_eq!(b.base_mat.id(), dyes[9].id());
+        assert_eq!(
+            world
+                .get::<MeshMaterial3d<StandardMaterial>>(coat)
+                .unwrap()
+                .id(),
+            original
+        );
+        assert_eq!(world.resource::<crate::SimRes>().0.state_hash(), hash);
     }
 }

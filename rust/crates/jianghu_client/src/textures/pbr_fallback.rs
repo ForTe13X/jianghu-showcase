@@ -194,23 +194,23 @@ fn recipe_for_stem(stem: &str) -> MaterialRecipe {
         || s.contains("terrazzo")
     {
         let (base_rgb, accent_rgb, rough_base) = if s.contains("celadon") {
-            ([0.44, 0.58, 0.53], [0.58, 0.69, 0.64], 0.34)
+            ([0.44, 0.58, 0.53], [0.58, 0.69, 0.64], 0.48)
         } else if s.contains("glazed") {
-            ([0.24, 0.31, 0.35], [0.34, 0.42, 0.46], 0.42)
+            ([0.24, 0.31, 0.35], [0.34, 0.42, 0.46], 0.80)
         } else if s.contains("terrazzo") {
-            ([0.64, 0.61, 0.56], [0.48, 0.46, 0.42], 0.44)
+            ([0.64, 0.61, 0.56], [0.48, 0.46, 0.42], 0.64)
         } else if s.contains("quarry") {
-            ([0.44, 0.32, 0.25], [0.34, 0.24, 0.19], 0.58)
+            ([0.44, 0.32, 0.25], [0.34, 0.24, 0.19], 0.80)
         } else {
-            ([0.23, 0.26, 0.29], [0.33, 0.36, 0.40], 0.52)
+            ([0.23, 0.26, 0.29], [0.33, 0.36, 0.40], 0.84)
         };
         return MaterialRecipe {
             archetype: MaterialArchetype::GlazedCeramic,
             base_rgb,
             accent_rgb,
             rough_base,
-            rough_span: 0.16,
-            metallic: 0.04,
+            rough_span: 0.14,
+            metallic: 0.0,
             normal_strength: 3.2,
             freq: 8,
         };
@@ -268,13 +268,13 @@ fn recipe_for_stem(stem: &str) -> MaterialRecipe {
         || s.contains("lacquer")
     {
         let (base_rgb, accent_rgb, rough_base) = if s.contains("lacquer") {
-            ([0.36, 0.15, 0.11], [0.24, 0.10, 0.08], 0.48)
+            ([0.36, 0.15, 0.11], [0.24, 0.10, 0.08], 0.66)
         } else if s.contains("harbor") || s.contains("weathered") {
-            ([0.34, 0.28, 0.22], [0.24, 0.20, 0.16], 0.78)
+            ([0.34, 0.28, 0.22], [0.24, 0.20, 0.16], 0.86)
         } else if s.contains("parquet") {
-            ([0.48, 0.34, 0.21], [0.36, 0.24, 0.14], 0.56)
+            ([0.48, 0.34, 0.21], [0.36, 0.24, 0.14], 0.74)
         } else {
-            ([0.44, 0.32, 0.20], [0.31, 0.22, 0.13], 0.68)
+            ([0.44, 0.32, 0.20], [0.31, 0.22, 0.13], 0.82)
         };
         return MaterialRecipe {
             archetype: MaterialArchetype::WoodTimber,
@@ -295,13 +295,13 @@ fn recipe_for_stem(stem: &str) -> MaterialRecipe {
         || s.contains("parasol")
     {
         let (base_rgb, accent_rgb, rough_base) = if s.contains("leather") {
-            ([0.34, 0.22, 0.14], [0.24, 0.15, 0.10], 0.60)
+            ([0.34, 0.22, 0.14], [0.24, 0.15, 0.10], 0.72)
         } else if s.contains("brocade") || s.contains("parasol") {
-            ([0.56, 0.46, 0.34], [0.42, 0.34, 0.24], 0.68)
+            ([0.56, 0.46, 0.34], [0.42, 0.34, 0.24], 0.80)
         } else if s.contains("fur") {
-            ([0.46, 0.38, 0.28], [0.30, 0.24, 0.18], 0.84)
+            ([0.46, 0.38, 0.28], [0.30, 0.24, 0.18], 0.88)
         } else {
-            ([0.58, 0.54, 0.46], [0.46, 0.42, 0.35], 0.82)
+            ([0.58, 0.54, 0.46], [0.46, 0.42, 0.35], 0.88)
         };
         return MaterialRecipe {
             archetype: MaterialArchetype::FabricLeather,
@@ -355,15 +355,15 @@ fn recipe_for_stem(stem: &str) -> MaterialRecipe {
 
     // Ashlar masonry, cliff strata, flagstones, setts, courtyard stone
     let (base_rgb, accent_rgb, rough_base) = if s.contains("mossy") {
-        ([0.40, 0.42, 0.37], [0.25, 0.33, 0.21], 0.78)
+        ([0.40, 0.42, 0.37], [0.25, 0.33, 0.21], 0.84)
     } else if s.contains("clay-setts") {
-        ([0.48, 0.38, 0.30], [0.36, 0.28, 0.22], 0.80)
+        ([0.48, 0.38, 0.30], [0.36, 0.28, 0.22], 0.86)
     } else if s.contains("cliff") || s.contains("granite") {
-        ([0.42, 0.41, 0.39], [0.30, 0.30, 0.28], 0.84)
+        ([0.42, 0.41, 0.39], [0.30, 0.30, 0.28], 0.88)
     } else if s.contains("limestone") || s.contains("ashlar") {
-        ([0.58, 0.56, 0.51], [0.46, 0.44, 0.39], 0.80)
+        ([0.58, 0.56, 0.51], [0.46, 0.44, 0.39], 0.86)
     } else {
-        ([0.47, 0.47, 0.45], [0.35, 0.36, 0.35], 0.76)
+        ([0.47, 0.47, 0.45], [0.35, 0.36, 0.35], 0.84)
     };
     MaterialRecipe {
         archetype: MaterialArchetype::AshlarStone,
@@ -485,8 +485,8 @@ fn sample_material_pixel(
             let shade = (0.64 + 0.44 * lap * (0.45 + 0.55 * arch)) * (0.92 + 0.16 * n_fine);
             let ao = (0.58 + 0.42 * lap * (0.65 + 0.35 * arch)).clamp(0.45, 1.0);
             let rough =
-                (recipe.rough_base + (1.0 - arch) * 0.14 + (n_coarse - 0.5) * recipe.rough_span)
-                    .clamp(0.22, 0.88);
+                (recipe.rough_base + (1.0 - arch) * 0.12 + (n_coarse - 0.5) * recipe.rough_span)
+                    .clamp(0.42, 0.94);
             (
                 h,
                 [rgb[0] * shade, rgb[1] * shade, rgb[2] * shade, 1.0],
@@ -880,17 +880,20 @@ pub fn synthesize_fallback_prop_world(
         "market-crates" => {
             let timber = asset_server.add(StandardMaterial {
                 base_color: Color::srgb(0.46, 0.34, 0.22),
-                perceptual_roughness: 0.80,
+                perceptual_roughness: 0.88,
+                reflectance: 0.22,
                 ..default()
             });
             let trim = asset_server.add(StandardMaterial {
                 base_color: Color::srgb(0.28, 0.21, 0.14),
-                perceptual_roughness: 0.72,
+                perceptual_roughness: 0.84,
+                reflectance: 0.24,
                 ..default()
             });
             let hemp = asset_server.add(StandardMaterial {
                 base_color: Color::srgb(0.64, 0.56, 0.43),
-                perceptual_roughness: 0.90,
+                perceptual_roughness: 0.94,
+                reflectance: 0.18,
                 ..default()
             });
             let box_m = asset_server.add(Mesh::from(Cuboid::from_length(1.0)));
@@ -927,19 +930,20 @@ pub fn synthesize_fallback_prop_world(
         "gallery-stoneware" => {
             let celadon = asset_server.add(StandardMaterial {
                 base_color: Color::srgb(0.46, 0.58, 0.54),
-                perceptual_roughness: 0.32,
-                reflectance: 0.58,
+                perceptual_roughness: 0.48,
+                reflectance: 0.34,
                 ..default()
             });
             let brown_glaze = asset_server.add(StandardMaterial {
                 base_color: Color::srgb(0.34, 0.23, 0.16),
-                perceptual_roughness: 0.38,
-                reflectance: 0.52,
+                perceptual_roughness: 0.52,
+                reflectance: 0.32,
                 ..default()
             });
             let stand_mat = asset_server.add(StandardMaterial {
                 base_color: Color::srgb(0.24, 0.16, 0.11),
-                perceptual_roughness: 0.70,
+                perceptual_roughness: 0.82,
+                reflectance: 0.24,
                 ..default()
             });
             let cyl = asset_server.add(Mesh::from(Cylinder::new(0.5, 1.0)));
@@ -976,12 +980,14 @@ pub fn synthesize_fallback_prop_world(
         "marsh-rug" => {
             let reed = asset_server.add(StandardMaterial {
                 base_color: Color::srgb(0.52, 0.45, 0.34),
-                perceptual_roughness: 0.88,
+                perceptual_roughness: 0.92,
+                reflectance: 0.18,
                 ..default()
             });
             let border = asset_server.add(StandardMaterial {
                 base_color: Color::srgb(0.24, 0.31, 0.36),
-                perceptual_roughness: 0.86,
+                perceptual_roughness: 0.90,
+                reflectance: 0.20,
                 ..default()
             });
             let box_m = asset_server.add(Mesh::from(Cuboid::from_length(1.0)));
@@ -1000,17 +1006,20 @@ pub fn synthesize_fallback_prop_world(
         "river-print" => {
             let frame_mat = asset_server.add(StandardMaterial {
                 base_color: Color::srgb(0.24, 0.14, 0.09),
-                perceptual_roughness: 0.68,
+                perceptual_roughness: 0.80,
+                reflectance: 0.24,
                 ..default()
             });
             let paper_mat = asset_server.add(StandardMaterial {
                 base_color: Color::srgb(0.76, 0.72, 0.62),
-                perceptual_roughness: 0.86,
+                perceptual_roughness: 0.90,
+                reflectance: 0.18,
                 ..default()
             });
             let ink_band = asset_server.add(StandardMaterial {
                 base_color: Color::srgb(0.22, 0.27, 0.28),
-                perceptual_roughness: 0.84,
+                perceptual_roughness: 0.88,
+                reflectance: 0.20,
                 ..default()
             });
             let box_m = asset_server.add(Mesh::from(Cuboid::from_length(1.0)));
@@ -1034,7 +1043,8 @@ pub fn synthesize_fallback_prop_world(
         _ => {
             let timber = asset_server.add(StandardMaterial {
                 base_color: Color::srgb(0.44, 0.34, 0.24),
-                perceptual_roughness: 0.82,
+                perceptual_roughness: 0.88,
+                reflectance: 0.22,
                 ..default()
             });
             let box_m = asset_server.add(Mesh::from(Cuboid::from_length(1.0)));
@@ -1229,5 +1239,106 @@ mod tests {
             (0.018..=0.095).contains(&std_dev),
             "calmed AshlarStone fallback should avoid harsh tiling noise (std_dev={std_dev:.4})"
         );
+    }
+
+    #[test]
+    fn w19_pbr_triple_and_fallbacks_prevent_double_roughness_dielectric_metal_and_plastic_rim() {
+        use crate::textures::{PbrTriple, SongWeatheredFacadeMaterial, SongWetPavementMaterial};
+
+        // 1. Verify `PbrTriple` factories stop double-roughness collapse, zero dielectric metallic,
+        //    and clamp dielectric reflectance cleanly <= 0.34 (never Bevy default 0.50 plastic rim!).
+        let triple = PbrTriple {
+            diffuse: Handle::default(),
+            normal: Handle::default(),
+            arm: Handle::default(),
+            diffuse_from_server: false,
+            normal_from_server: false,
+            arm_from_server: false,
+        };
+        let mut std_mats = Assets::<StandardMaterial>::default();
+        let mut wet_mats = Assets::<SongWetPavementMaterial>::default();
+        let mut fac_mats = Assets::<SongWeatheredFacadeMaterial>::default();
+
+        // Matte stone/brick/roof/timber (`0.48..0.86` with accidental `0.02..0.18` dielectric metallic)
+        for &(req_rough, req_metal) in &[
+            (0.48_f32, 0.16_f32),
+            (0.64, 0.04),
+            (0.78, 0.02),
+            (0.86, 0.0),
+        ] {
+            let h = triple.to_material(&mut std_mats, Color::WHITE, req_rough, req_metal);
+            let m = std_mats.get(&h).unwrap();
+            assert_eq!(
+                m.metallic, 0.0,
+                "dielectric ({req_rough}, {req_metal}) must zero metallic"
+            );
+            assert!(
+                m.perceptual_roughness >= 0.94,
+                "dielectric ({req_rough}) ARM roughness multiplier must stay >= 0.94 (got {})",
+                m.perceptual_roughness
+            );
+            assert!(
+                m.reflectance <= 0.34 && m.reflectance >= 0.16,
+                "dielectric ({req_rough}) reflectance must sit in [0.16, 0.34] (got {})",
+                m.reflectance
+            );
+        }
+
+        // True forged metal (`metallic = 0.76`) retains full metallic response!
+        let bronze_h = triple.to_material(&mut std_mats, Color::WHITE, 0.36, 0.76);
+        let bronze = std_mats.get(&bronze_h).unwrap();
+        assert!((bronze.metallic - 0.76).abs() < 1e-4);
+        assert!(bronze.perceptual_roughness >= 0.74);
+
+        // Wet pavement & weathered facade factories also prevent double-roughness & plastic rim!
+        let wet_h = triple.to_wet_pavement_material(&mut wet_mats, Color::WHITE, 0.76, 0.04, 1.0);
+        let wet = wet_mats.get(&wet_h).unwrap();
+        assert_eq!(wet.base.metallic, 0.0);
+        assert!((wet.base.perceptual_roughness - 1.0).abs() < 1e-4);
+        assert!(wet.base.reflectance <= 0.24);
+
+        let fac_h = triple.to_weathered_facade_material(
+            &mut fac_mats,
+            Color::WHITE,
+            0.72,
+            0.06,
+            0.8,
+            0.6,
+            0.5,
+            1.0,
+            0.5,
+            1.2,
+            0.8,
+        );
+        let fac = fac_mats.get(&fac_h).unwrap();
+        assert_eq!(fac.base.metallic, 0.0);
+        assert!((fac.base.perceptual_roughness - 1.0).abs() < 1e-4);
+        assert!(fac.base.reflectance <= 0.24);
+
+        // 2. Fallback synthesized dry roof/brick/cobble/timber ARM maps have 0 metallic and dry
+        //    mean roughness >= 0.78 (no rubber collapse on clean clones either!).
+        for stem in [
+            "song-cinema-glazed-tile",
+            "roof_tiles",
+            "red_brick_03",
+            "corner-clay-setts",
+            "door-timber",
+            "auditorium-plaster",
+        ] {
+            let synth = synthesize_pbr_triple(stem, ImageAddressMode::Repeat);
+            let arm = image_bytes(&synth.arm);
+            let n = (FALLBACK_PBR_SIZE * FALLBACK_PBR_SIZE) as f64;
+            let mean_r = arm
+                .chunks_exact(4)
+                .map(|p| f64::from(p[1]) / 255.0)
+                .sum::<f64>()
+                / n;
+            let max_m = arm.chunks_exact(4).map(|p| p[2]).max().unwrap_or(0);
+            assert_eq!(max_m, 0, "{stem} fallback ARM must have 0 metallic");
+            assert!(
+                mean_r >= 0.76,
+                "{stem} fallback ARM dry mean roughness must be >= 0.76 (got {mean_r:.3})"
+            );
+        }
     }
 }

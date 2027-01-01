@@ -387,12 +387,15 @@ def command(tool: str, args: list[str]) -> list[str]:
                 "print('[bevy_guard] NumPy', numpy.__version__, 'Pillow', Image.__version__)",
             ],
         )
-    if tool == "cargo":
+    if tool in ("cargo", "rustfmt"):
         cargo_raw = os.environ.get("JIANGHU_CARGO", "").strip()
         cargo_path = Path(cargo_raw) if cargo_raw else find_rust_toolchain()[0]
         if cargo_path is None:
             raise FileNotFoundError("missing cargo executable (set CARGO_HOME/JIANGHU_RUST_BIN or add cargo to PATH)")
         cargo_exe = require_executable(cargo_path)
+        if tool == "rustfmt":
+            formatter = cargo_exe.with_name("rustfmt" + cargo_exe.suffix)
+            return [str(require_executable(formatter)), *args]
         if args[:1] != ["fmt"]:
             rustc_raw = os.environ.get("RUSTC", "").strip()
             if rustc_raw:
@@ -405,7 +408,14 @@ def command(tool: str, args: list[str]) -> list[str]:
                     sdk = Path(sdk_raw)
                     require_executable(sdk / "um" / "x64" / "kernel32.lib")
                     require_executable(sdk / "ucrt" / "x64" / "ucrt.lib")
-        if "--record" in args or "capture::" in args or "jianghu_capture" in args:
+        # Normal package checks skip the media fixtures. Only a real
+        # recording or a test pass that requests those fixtures needs both tools.
+        media_tests = (
+            args[:1] == ["test"]
+            and ("--include-ignored" in args or "--ignored" in args)
+            and any(x in args for x in ("capture::", "jianghu_capture", "jianghu_client", "--workspace"))
+        )
+        if "--record" in args or media_tests:
             ff = os.environ.get("JIANGHU_FFMPEG", "").strip()
             fp = os.environ.get("JIANGHU_FFPROBE", "").strip()
             if not ff or not fp:
@@ -421,6 +431,12 @@ def command(tool: str, args: list[str]) -> list[str]:
                 os.environ["WGPU_BACKEND"] = "dx12"
             else:
                 os.environ.setdefault("WGPU_BACKEND", "vulkan")
+            if ("--qa-probe-fast" in args and "--profile=test" in args
+                    and os.environ["WGPU_BACKEND"] == "vulkan"):
+                # Keep the same SPIR-V debug setting as a release capture.
+                # Extra debug records can cost a full driver compile in
+                # the first warmup frame. Validation is a separate flag.
+                os.environ.setdefault("WGPU_DEBUG", "0")
         elif "8060s" in os.environ.get("WGPU_ADAPTER_NAME", "").lower():
             os.environ["WGPU_BACKEND"] = "dx12"
         return [str(cargo_exe), *args]
@@ -457,6 +473,21 @@ def _detect_cargo_bin(args: list[str]) -> str:
     return "jianghu_client"
 
 
+def cargo_linker_helper() -> Path | None:
+    """Identify the exact MSVC helper without changing Cargo's linker selection."""
+    # Rust can discover the Build Tools itself. Asking the launcher to
+    # set up LIB, CC or a different SDK merely to identify vctip changes
+    # the build. In that case the owner can specify just the observed root.
+    root = (os.environ.get("VCToolsInstallDir", "").strip()
+            or os.environ.get("JIANGHU_VC_HELPER_ROOT", "").strip())
+    if not root:
+        return None
+    folder = Path(root) / "bin" / "Hostx64" / "x64"
+    linker = checked_executable(folder / "link.exe")
+    helper = checked_executable(folder / "vctip.exe")
+    return helper if linker.is_file() and helper.is_file() else None
+
+
 def main(timeout: str, memory: str, adapter: str, tool: str, *args: str) -> int:
     sys.path.insert(0, str(TOOLS))
     from bevy_windows_job import run
@@ -482,31 +513,31 @@ def main(timeout: str, memory: str, adapter: str, tool: str, *args: str) -> int:
         os.environ["WGPU_BACKEND"] = wgpu_backend
     if "8060s" in adapter.lower():
         os.environ["WGPU_BACKEND"] = "dx12"
-    helper: Path | None = None
-    if tool == "cargo":
-        vc_root = os.environ.get("VCToolsInstallDir", "").strip()
-        if vc_root:
-            cand = Path(vc_root) / "bin" / "Hostx64" / "x64" / "vctip.exe"
-            if cand.is_file():
-                helper = checked_executable(cand)
+    helper = cargo_linker_helper() if tool == "cargo" else None
     argv = command(tool, list(args))
 
-    if tool == "cargo" and "--record" in args:
+    if tool == "cargo" and ("--record" in args or "--qa-probe-fast" in args):
         from bevy_capture import CaptureProgress, TRACK, record
 
         def capture(cmd):
-            # record has redirected both paths into fresh staging directories.
+            # Dynamic tours may rehearse before opening their private trace.
+            # Once the file exists, previews need the same stall protection.
             trace = Path(cmd[cmd.index("--frames-dir") + 1]) / TRACK
             target = Path(os.environ.get("CARGO_TARGET_DIR", str(REPO / "rust" / "target")))
             bin_name = _detect_cargo_bin(list(args))
             clients = tuple(target / mode / f"{bin_name}.exe" for mode in ("release", "debug"))
-            progress = CaptureProgress(trace, clients)
+            progress = CaptureProgress(trace, clients, rehearsal="--qa-probe-fast" in args)
             return run(
                 cmd, int(timeout), int(memory), linker_helper=helper, progress=progress,
                 logical_cpus=logical_cpus,
             )
 
-        return record(argv, capture)
+        def review_combat(movie, trace):
+            script = require_file(TOOLS / "bevy_shot_review.py")
+            cmd = command("python", [str(script), str(movie), str(trace)])
+            return run(cmd, int(timeout), int(memory), logical_cpus=logical_cpus)
+
+        return record(argv, capture, review_combat=review_combat)
     return run(argv, int(timeout), int(memory), linker_helper=helper, logical_cpus=logical_cpus)
 
 

@@ -16,10 +16,13 @@ use super::combat_physics::{
     quat_from_yxz_mrad, quat_integrate_omega,
 };
 use super::*;
-use jianghu_world::SubstanceKind;
+use jianghu_world::CourtyardBounds;
+pub use jianghu_world::MAX_DESTRUCTIBLE_BODIES;
+use jianghu_world::{PropGrid, SubstanceKind};
 
-/// Maximum rigid destructible props in the lazy wake-on-contact AVBD bubble.
-pub const MAX_DESTRUCTIBLE_BODIES: usize = 192;
+mod impacts;
+mod support;
+mod transfer;
 
 /// Pure-Rust zero-reallocation exponential-bucket slab arena (`LWR-12`, zero `unsafe`!).
 ///
@@ -131,10 +134,6 @@ impl<T> Xar<T> {
 const GRAVITY_TICK_MM_S: i32 = -163;
 /// Number of consecutive quiet ticks before an awake prop returns to zero-cost sleep.
 const SLEEP_TICKS_THRESHOLD: u8 = 20;
-/// Spatial hash grid side for O(N) prop-vs-prop broadphase (`16 × 16 = 256` cells, `2.05 m` cell).
-const GRID_DIM: usize = 16;
-const GRID_CELLS: usize = GRID_DIM * GRID_DIM;
-const CELL_SHIFT_MM: i32 = 11; // 2^11 = 2_048 mm per bucket
 /// Canonical standalone courtyard half-extent (`±13_800 mm`) for headless 192-body audits.
 const AUDIT_WALL_LIMIT_MM: i32 = 13_800;
 /// Canonical 4 courtyard timber pillars `[x_mm, z_mm, radius_mm, height_mm]` for headless audits.
@@ -333,11 +332,18 @@ pub struct SimDestructibleBreakEvent {
     pub prop_id: u16,
     pub scene_prop_idx: i32,
     pub kind: DestructiblePropKind,
+    /// Impact position for sound and particles. It can be above the object's support.
     pub pos_mm: [i32; 3],
+    /// Local Y zero of the upright fracture mesh, in world millimetres.
+    pub base_y_mm: i32,
     pub shatter_dir_q16: [i32; 3],
     pub surface_normal_q16: [i32; 3],
     pub impulse_mm_s: i32,
     pub fiery: bool,
+}
+
+fn placed_base_y_mm(scene: &SettlementScene, prop: &jianghu_world::PropDef) -> i32 {
+    scene.ground_height_mm(prop.x_mm, prop.z_mm).max(prop.y_mm)
 }
 
 /// Headless 192-body symmetric-sweep AVBD audit report for `jianghu_bench --sota-physics-audit`.
@@ -455,8 +461,11 @@ impl DestructibleBubble192 {
             if p.is_destroyed {
                 continue;
             }
-            let dx = i64::from(p.x_mm - origin_x_mm);
-            let dz = i64::from(p.z_mm - origin_z_mm);
+            let dx = i64::from(p.x_mm) - i64::from(origin_x_mm);
+            let dz = i64::from(p.z_mm) - i64::from(origin_z_mm);
+            if dx.abs() > i64::from(radius_mm) || dz.abs() > i64::from(radius_mm) {
+                continue;
+            }
             let d2 = dx * dx + dz * dz;
             if d2 <= r2 {
                 chosen.push((d2, idx));
@@ -470,7 +479,7 @@ impl DestructibleBubble192 {
             let dk = DestructiblePropKind::from_scene_prop_kind(p.kind);
             let he = dk.half_extents_mm();
             let mass_g = dk.mass_grams().max(1_000);
-            let floor_y = scene.ground_height_mm(p.x_mm, p.z_mm).max(p.y_mm);
+            let floor_y = placed_base_y_mm(scene, p);
             self.prop_id[slot] = slot as u16;
             self.scene_prop_idx[slot] = scene_idx as i32;
             self.kind[slot] = dk;
@@ -484,7 +493,7 @@ impl DestructibleBubble192 {
             self.pos_z[slot] = p.z_mm;
             self.quat_q30[slot] =
                 quat_from_yxz_mrad(((i64::from(p.yaw_u16) * 6_283) / 65_536) as i32, 0, 0);
-            self.hp_bps[slot] = dk.base_hp_bps();
+            self.hp_bps[slot] = impacts::durability(p);
             self.dual_penalty_k[slot] = (4 * i64::from(mass_g)).max(4_000);
         }
     }
@@ -497,8 +506,14 @@ impl DestructibleBubble192 {
             .count()
     }
 
-    /// Wake or shatter any bubble prop linked to `scene_prop_idx` (or nearest prop within radius),
-    /// returning a directional `SimDestructibleBreakEvent` if broken.
+    fn scene_slot(&self, index: usize) -> Option<usize> {
+        let index = i32::try_from(index).ok()?;
+        self.scene_prop_idx[..self.count]
+            .iter()
+            .position(|&idx| idx == index)
+    }
+
+    /// Strike a linked slot in a standalone bubble. The live scene owns its own durability.
     pub fn apply_scene_prop_impulse(
         &mut self,
         tick: u64,
@@ -508,7 +523,7 @@ impl DestructibleBubble192 {
         damage_bps: u16,
         fiery: bool,
     ) -> Option<SimDestructibleBreakEvent> {
-        let slot = (0..self.count).find(|&i| self.scene_prop_idx[i] == scene_prop_idx as i32)?;
+        let slot = self.scene_slot(scene_prop_idx)?;
         self.strike_slot(tick, slot, dir_q16, impulse_mm_s, damage_bps, fiery)
     }
 
@@ -526,11 +541,10 @@ impl DestructibleBubble192 {
             return None;
         }
         self.hp_bps[slot] = self.hp_bps[slot].saturating_sub(damage_bps);
-        self.quiet_ticks[slot] = 0;
-        self.impact_dir_q16[slot] = dir_q16;
-        self.surface_normal_q16[slot] = [0, Q16_ONE, 0];
-
         if self.hp_bps[slot] == 0 {
+            self.quiet_ticks[slot] = 0;
+            self.impact_dir_q16[slot] = dir_q16;
+            self.surface_normal_q16[slot] = [0, Q16_ONE, 0];
             self.shattered[slot] = true;
             self.active_mask[slot] = 0;
             self.break_tick[slot] = tick;
@@ -541,6 +555,7 @@ impl DestructibleBubble192 {
                 scene_prop_idx: self.scene_prop_idx[slot],
                 kind: self.kind[slot],
                 pos_mm: [self.pos_x[slot], self.pos_y[slot], self.pos_z[slot]],
+                base_y_mm: self.pos_y[slot] - self.hy[slot],
                 shatter_dir_q16: dir_q16,
                 surface_normal_q16: self.surface_normal_q16[slot],
                 impulse_mm_s,
@@ -548,6 +563,14 @@ impl DestructibleBubble192 {
             });
         }
 
+        self.wake_slot(slot, dir_q16, impulse_mm_s);
+        None
+    }
+
+    fn wake_slot(&mut self, slot: usize, dir_q16: [i32; 3], impulse_mm_s: i32) {
+        self.quiet_ticks[slot] = 0;
+        self.impact_dir_q16[slot] = dir_q16;
+        self.surface_normal_q16[slot] = [0, Q16_ONE, 0];
         // Lazy wake-on-contact with mass-scaled linear + tumbling angular velocity.
         let mass_scale = (18_000i64 * 1_000) / i64::from(self.mass_grams[slot].max(2_000));
         let imp_x = ((i64::from(dir_q16[0]) * i64::from(impulse_mm_s)) >> 16) as i32;
@@ -563,10 +586,10 @@ impl DestructibleBubble192 {
         self.omega_x[slot] = (self.omega_x[slot] - imp_z / 2).clamp(-12_000, 12_000);
         self.omega_y[slot] = (self.omega_y[slot] + imp_x / 3).clamp(-12_000, 12_000);
         self.omega_z[slot] = (self.omega_z[slot] + imp_x / 2).clamp(-12_000, 12_000);
-        None
     }
 
-    /// Wake props inside an AoE shockwave radius around `(ox_mm, oy_mm, oz_mm)`.
+    /// Standalone bubble damage. Scene shockwaves use the same impulse
+    /// profile with floor checks and never spend a second health pool.
     #[allow(clippy::too_many_arguments)]
     pub fn apply_radial_shockwave(
         &mut self,
@@ -580,30 +603,13 @@ impl DestructibleBubble192 {
         fiery: bool,
         out_breaks: &mut Vec<SimDestructibleBreakEvent>,
     ) {
-        let r2 = i64::from(radius_mm) * i64::from(radius_mm);
+        let wave = impacts::Wave::new([ox_mm, oy_mm, oz_mm], radius_mm, impulse_mm_s, damage_bps);
         for slot in 0..self.count {
-            if self.shattered[slot] {
-                continue;
-            }
-            let dx = self.pos_x[slot] - ox_mm;
-            let dy = self.pos_y[slot] - oy_mm;
-            let dz = self.pos_z[slot] - oz_mm;
-            let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
-            if d2 > r2 || dy.abs() > 3_500 {
-                continue;
-            }
-            let dist = isqrt_u64(d2 as u64).max(1) as i64;
-            let dir_q16 = [
-                ((i64::from(dx) * i64::from(Q16_ONE)) / dist) as i32,
-                (Q16_ONE / 4),
-                ((i64::from(dz) * i64::from(Q16_ONE)) / dist) as i32,
-            ];
-            let falloff_bps =
-                ((i64::from(radius_mm) - dist).max(200) * 10_000) / i64::from(radius_mm.max(1));
-            let eff_imp = ((i64::from(impulse_mm_s) * falloff_bps) / 10_000) as i32;
-            let eff_dmg = ((i64::from(damage_bps) * falloff_bps) / 10_000) as u16;
-            if let Some(ev) = self.strike_slot(tick, slot, dir_q16, eff_imp, eff_dmg, fiery) {
-                out_breaks.push(ev);
+            if let Some(hit) = wave.at(self, slot)
+                && let Some(brk) =
+                    self.strike_slot(tick, slot, hit.dir, hit.speed, hit.damage_bps, fiery)
+            {
+                out_breaks.push(brk);
             }
         }
     }
@@ -634,96 +640,6 @@ impl DestructibleBubble192 {
                 impact_dir_q16: self.impact_dir_q16[i],
                 surface_normal_q16: self.surface_normal_q16[i],
             });
-        }
-    }
-
-    /// Step all awake props against live `SettlementScene` ground/stairs/walls (single-threaded
-    /// deterministic per `LWR-14` since `1T` beats `MT` below ~2,500 rigid bodies!).
-    pub fn step_in_scene(
-        &mut self,
-        scene: &SettlementScene,
-        wall_boxes: &[crate::aegis_crowd::SolidBox2dMm],
-        use_simd: bool,
-    ) {
-        let n = self.count;
-        if n == 0 || self.awake_count() == 0 {
-            return;
-        }
-        // Save pre-step positions for post-primal dual velocity derivation.
-        let mut prev_y = [0i32; MAX_DESTRUCTIBLE_BODIES];
-        prev_y[..n].copy_from_slice(&self.pos_y[..n]);
-
-        // Step 1: Bit-exact AVX2 / scalar SoA linear gravity + Q16 integration!
-        integrate_soa_axis(
-            &mut self.pos_x,
-            &mut self.vel_x,
-            &self.active_mask,
-            0,
-            use_simd,
-        );
-        integrate_soa_axis(
-            &mut self.pos_y,
-            &mut self.vel_y,
-            &self.active_mask,
-            GRAVITY_TICK_MM_S,
-            use_simd,
-        );
-        integrate_soa_axis(
-            &mut self.pos_z,
-            &mut self.vel_z,
-            &self.active_mask,
-            0,
-            use_simd,
-        );
-
-        // Step 2 (LWR-07): Symmetric FORWARD primal sweep (floor/stairs/walls + prop-vs-prop)!
-        for i in 0..n {
-            if self.active_mask[i] != 0 {
-                self.clamp_scene_bounds_single(i, scene, wall_boxes);
-            }
-        }
-        self.resolve_prop_vs_prop_grid_primal(false);
-
-        // Step 3 (LWR-07): Symmetric BACKWARD primal sweep BEFORE dual ascent (prevents 100:1 trampolining)!
-        self.resolve_prop_vs_prop_grid_primal(true);
-        for i in (0..n).rev() {
-            if self.active_mask[i] != 0 {
-                self.clamp_scene_bounds_single(i, scene, wall_boxes);
-            }
-        }
-
-        // Step 4: Dual ascent + Q30 orientation integration + resting zero-restitution clamp + auto-sleep.
-        for (i, &py) in prev_y.iter().enumerate().take(n) {
-            if self.active_mask[i] == 0 {
-                continue;
-            }
-            let floor_y = scene_support_height_mm(
-                scene,
-                self.pos_x[i],
-                self.pos_z[i],
-                self.hx[i],
-                self.hz[i],
-            );
-            let min_y = floor_y + self.hy[i];
-            let grounded = self.pos_y[i] <= min_y + 2;
-            if grounded {
-                self.pos_y[i] = min_y;
-                // Zero-restitution resting clamp (`LWR-07`) kills any heavy-on-light rebound!
-                let dy = self.pos_y[i] - py;
-                if dy.abs() <= 4 && self.vel_y[i].abs() < 600 {
-                    self.vel_y[i] = 0;
-                }
-                self.dual_penalty_k[i] = (self.dual_penalty_k[i] + 2_000).min(12_000_000);
-            } else {
-                let k_min = (4 * i64::from(self.mass_grams[i])).max(4_000);
-                self.dual_penalty_k[i] = ((self.dual_penalty_k[i] * 9) / 10).max(k_min);
-            }
-            self.integrate_orientation_and_sleep(i, grounded);
-
-            // Exact tunnel check against scene floor support.
-            if self.pos_y[i] - self.hy[i] < floor_y - 2 {
-                self.tunnels_detected = self.tunnels_detected.saturating_add(1);
-            }
         }
     }
 
@@ -847,76 +763,6 @@ impl DestructibleBubble192 {
     }
 
     #[inline]
-    fn clamp_scene_bounds_single(
-        &mut self,
-        i: usize,
-        scene: &SettlementScene,
-        wall_boxes: &[crate::aegis_crowd::SolidBox2dMm],
-    ) {
-        // 1. Push out of solid ground-level scene wall boxes within local range.
-        let hx = self.hx[i];
-        let hz = self.hz[i];
-        for w in wall_boxes {
-            if self.pos_x[i] + hx > w.min_x_mm
-                && self.pos_x[i] - hx < w.max_x_mm
-                && self.pos_z[i] + hz > w.min_z_mm
-                && self.pos_z[i] - hz < w.max_z_mm
-                && self.pos_y[i] - self.hy[i] < 3_600
-            {
-                let pen_l = (self.pos_x[i] + hx) - w.min_x_mm;
-                let pen_r = w.max_x_mm - (self.pos_x[i] - hx);
-                let pen_b = (self.pos_z[i] + hz) - w.min_z_mm;
-                let pen_t = w.max_z_mm - (self.pos_z[i] - hz);
-                let min_x = pen_l.min(pen_r);
-                let min_z = pen_b.min(pen_t);
-                if min_x <= min_z {
-                    if pen_l <= pen_r {
-                        self.pos_x[i] -= pen_l;
-                        if self.vel_x[i] > 0 {
-                            self.vel_x[i] = (-self.vel_x[i] * 35) / 100;
-                        }
-                        self.surface_normal_q16[i] = [-Q16_ONE, 0, 0];
-                    } else {
-                        self.pos_x[i] += pen_r;
-                        if self.vel_x[i] < 0 {
-                            self.vel_x[i] = (-self.vel_x[i] * 35) / 100;
-                        }
-                        self.surface_normal_q16[i] = [Q16_ONE, 0, 0];
-                    }
-                } else if pen_b <= pen_t {
-                    self.pos_z[i] -= pen_b;
-                    if self.vel_z[i] > 0 {
-                        self.vel_z[i] = (-self.vel_z[i] * 35) / 100;
-                    }
-                    self.surface_normal_q16[i] = [0, 0, -Q16_ONE];
-                } else {
-                    self.pos_z[i] += pen_t;
-                    if self.vel_z[i] < 0 {
-                        self.vel_z[i] = (-self.vel_z[i] * 35) / 100;
-                    }
-                    self.surface_normal_q16[i] = [0, 0, Q16_ONE];
-                }
-            }
-        }
-
-        // 2. Scene terrain, bridge, and stair support elevation with zero-restitution resting clamp.
-        let floor_y =
-            scene_support_height_mm(scene, self.pos_x[i], self.pos_z[i], self.hx[i], self.hz[i]);
-        let min_y = floor_y + self.hy[i];
-        if self.pos_y[i] <= min_y {
-            self.pos_y[i] = min_y;
-            self.surface_normal_q16[i] = [0, Q16_ONE, 0];
-            if self.vel_y[i] < -650 {
-                self.vel_y[i] = (-self.vel_y[i] * 25) / 100;
-            } else if self.vel_y[i] < 0 {
-                self.vel_y[i] = 0;
-            }
-            self.vel_x[i] = (self.vel_x[i] * 86) / 100;
-            self.vel_z[i] = (self.vel_z[i] * 86) / 100;
-        }
-    }
-
-    #[inline]
     fn integrate_orientation_and_sleep(&mut self, i: usize, grounded: bool) {
         if self.omega_x[i] != 0 || self.omega_y[i] != 0 || self.omega_z[i] != 0 {
             self.quat_q30[i] = quat_integrate_omega(
@@ -955,37 +801,30 @@ impl DestructibleBubble192 {
         }
     }
 
-    /// Fixed-stack O(N) spatial-grid prop-vs-prop mass-weighted AVBD primal contact sweep (`LWR-07`).
-    /// Calling `reverse = false` followed by `reverse = true` executes symmetric forward+backward
-    /// Gauss-Seidel primal sweeps BEFORE dual ascent, preventing `100:1` heavy-on-light trampolining!
+    /// Rebuild the footprint index for each mass-weighted contact sweep.
+    /// The reverse sweep sees the corrections made by the forward sweep.
     fn resolve_prop_vs_prop_grid_primal(&mut self, reverse: bool) {
-        let n = self.count;
-        let mut head = [u16::MAX; GRID_CELLS];
-        let mut next = [u16::MAX; MAX_DESTRUCTIBLE_BODIES];
+        self.resolve_contacts(reverse, None);
+    }
 
-        for (i, next_slot) in next.iter_mut().enumerate().take(n) {
-            if self.shattered[i] {
-                continue;
-            }
-            let cx = cell_coord(self.pos_x[i] - self.center_x_mm);
-            let cz = cell_coord(self.pos_z[i] - self.center_z_mm);
-            let cell = cz * GRID_DIM + cx;
-            *next_slot = head[cell];
-            head[cell] = i as u16;
-        }
+    #[inline]
+    fn resolve_contacts(&mut self, reverse: bool, levels: Option<&[u8; MAX_DESTRUCTIBLE_BODIES]>) {
+        let n = self.count;
+        let grid = PropGrid::build(
+            self.center_x_mm,
+            self.center_z_mm,
+            n,
+            &self.active_mask,
+            &self.shattered,
+            |i| [self.pos_x[i], self.pos_z[i], self.hx[i], self.hz[i]],
+        );
 
         for step_idx in 0..n {
             let i = if reverse { n - 1 - step_idx } else { step_idx };
-            if self.active_mask[i] == 0 || self.shattered[i] {
-                continue;
-            }
-            let cx = cell_coord(self.pos_x[i] - self.center_x_mm);
-            let cz = cell_coord(self.pos_z[i] - self.center_z_mm);
-            let mut cur = head[cz * GRID_DIM + cx];
-            while cur != u16::MAX {
-                let j = usize::from(cur);
-                cur = next[j];
-                if j == i || (j < i && self.active_mask[j] != 0) || self.shattered[j] {
+            for j in grid.contacts(i) {
+                if let Some(levels) = levels
+                    && levels[i] != levels[j]
+                {
                     continue;
                 }
                 let dx = self.pos_x[j] - self.pos_x[i];
@@ -1098,64 +937,6 @@ impl DestructibleBubble192 {
     }
 }
 
-#[inline]
-const fn cell_coord(rel_pos_mm: i32) -> usize {
-    let shifted = (rel_pos_mm + 16_384) >> CELL_SHIFT_MM;
-    if shifted < 0 {
-        0
-    } else if shifted >= GRID_DIM as i32 {
-        GRID_DIM - 1
-    } else {
-        shifted as usize
-    }
-}
-
-/// Pure-integer support height in `SettlementScene` including ground, bridges, and walkable stairs.
-#[inline]
-fn scene_support_height_mm(scene: &SettlementScene, x: i32, z: i32, hx: i32, hz: i32) -> i32 {
-    let mut best = scene.ground_height_mm(x, z);
-    for (sx, sz) in [
-        (x - hx, z - hz),
-        (x + hx, z - hz),
-        (x - hx, z + hz),
-        (x + hx, z + hz),
-    ] {
-        let gy = scene.ground_height_mm(sx, sz);
-        if gy > best {
-            best = gy;
-        }
-    }
-    for st in &scene.stairs {
-        if x + hx >= st.min_x && x - hx <= st.max_x && z + hz >= st.min_z && z - hz <= st.max_z {
-            let (span, pos) = match st.ascend_axis {
-                0 => (
-                    (st.max_x - st.min_x).max(1),
-                    (x - st.min_x).clamp(0, st.max_x - st.min_x),
-                ),
-                1 => (
-                    (st.max_x - st.min_x).max(1),
-                    (st.max_x - x).clamp(0, st.max_x - st.min_x),
-                ),
-                2 => (
-                    (st.max_z - st.min_z).max(1),
-                    (z - st.min_z).clamp(0, st.max_z - st.min_z),
-                ),
-                _ => (
-                    (st.max_z - st.min_z).max(1),
-                    (st.max_z - z).clamp(0, st.max_z - st.min_z),
-                ),
-            };
-            let sy = st.base_y_mm
-                + ((i64::from(st.top_y_mm - st.base_y_mm) * i64::from(pos)) / i64::from(span))
-                    as i32;
-            if sy > best {
-                best = sy;
-            }
-        }
-    }
-    best
-}
-
 /// Canonical standalone courtyard + 28° 10-step staircase height function for headless 192-body audit.
 #[inline]
 const fn audit_courtyard_floor_mm(x_mm: i32, z_mm: i32) -> i32 {
@@ -1174,16 +955,8 @@ const fn audit_courtyard_floor_mm(x_mm: i32, z_mm: i32) -> i32 {
 }
 
 #[inline]
-const fn audit_support_height_mm(x: i32, z: i32, hx: i32, hz: i32) -> i32 {
-    let c = audit_courtyard_floor_mm(x, z);
-    let p0 = audit_courtyard_floor_mm(x - hx, z - hz);
-    let p1 = audit_courtyard_floor_mm(x + hx, z - hz);
-    let p2 = audit_courtyard_floor_mm(x - hx, z + hz);
-    let p3 = audit_courtyard_floor_mm(x + hx, z + hz);
-    let m0 = if c > p0 { c } else { p0 };
-    let m1 = if p1 > p2 { p1 } else { p2 };
-    let m2 = if m0 > m1 { m0 } else { m1 };
-    if m2 > p3 { m2 } else { p3 }
+fn audit_support_height_mm(x: i32, z: i32, hx: i32, hz: i32) -> i32 {
+    CourtyardBounds::support_height_mm(x, z, hx, hz, audit_courtyard_floor_mm)
 }
 
 #[inline]
@@ -1199,71 +972,18 @@ fn clamp_audit_bounds_single(
     hy: i32,
     hz: i32,
 ) -> bool {
-    let mut grounded = false;
-    let min_x = -AUDIT_WALL_LIMIT_MM + hx;
-    let max_x = AUDIT_WALL_LIMIT_MM - hx;
-    if *px < min_x {
-        *px = min_x;
-        if *vx < 0 {
-            *vx = (-(*vx) * 35) / 100;
-        }
-    } else if *px > max_x {
-        *px = max_x;
-        if *vx > 0 {
-            *vx = (-(*vx) * 35) / 100;
-        }
-    }
-    let min_z = -AUDIT_WALL_LIMIT_MM + hz;
-    let max_z = AUDIT_WALL_LIMIT_MM - hz;
-    if *pz < min_z {
-        *pz = min_z;
-        if *vz < 0 {
-            *vz = (-(*vz) * 35) / 100;
-        }
-    } else if *pz > max_z {
-        *pz = max_z;
-        if *vz > 0 {
-            *vz = (-(*vz) * 35) / 100;
-        }
-    }
-    let prop_r = if hx > hz { hx } else { hz };
-    for pillar in &AUDIT_PILLARS_MM {
-        if *py - hy <= pillar[3] {
-            let dx = *px - pillar[0];
-            let dz = *pz - pillar[1];
-            let min_d = pillar[2] + prop_r;
-            let dist_sq = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
-            let min_sq = i64::from(min_d) * i64::from(min_d);
-            if dist_sq < min_sq {
-                let dist = isqrt_u64(dist_sq as u64).max(1) as i64;
-                let nx_q16 = (i64::from(dx) * i64::from(Q16_ONE)) / dist;
-                let nz_q16 = (i64::from(dz) * i64::from(Q16_ONE)) / dist;
-                let pen = i64::from(min_d) - dist;
-                *px += ((nx_q16 * pen) >> 16) as i32;
-                *pz += ((nz_q16 * pen) >> 16) as i32;
-                let vn = (i64::from(*vx) * nx_q16 + i64::from(*vz) * nz_q16) >> 16;
-                if vn < 0 {
-                    let bounce = (-vn * 135) / 100;
-                    *vx += ((nx_q16 * bounce) >> 16) as i32;
-                    *vz += ((nz_q16 * bounce) >> 16) as i32;
-                }
-            }
-        }
-    }
-    let floor_y = audit_support_height_mm(*px, *pz, hx, hz);
-    let min_y = floor_y + hy;
-    if *py <= min_y {
-        *py = min_y;
-        grounded = true;
-        if *vy < -650 {
-            *vy = (-(*vy) * 25) / 100;
-        } else if *vy < 0 {
-            *vy = 0;
-        }
-        *vx = (*vx * 88) / 100;
-        *vz = (*vz * 88) / 100;
-    }
-    grounded
+    const BOUNDS: CourtyardBounds = CourtyardBounds {
+        wall_limit_mm: AUDIT_WALL_LIMIT_MM,
+        pillars_mm: AUDIT_PILLARS_MM,
+        min_bounce_mm_s: 650,
+        bounce_percent: 25,
+    };
+    BOUNDS.project(
+        [px, py, pz],
+        [vx, vy, vz],
+        [hx, hy, hz],
+        audit_courtyard_floor_mm,
+    )
 }
 
 #[allow(clippy::too_many_arguments, clippy::needless_range_loop)]
@@ -1510,13 +1230,15 @@ impl SimWorld {
             }
         }
         for blast in ready {
+            let local = self.combat_physics_v2_enabled;
+            let elevation = if local { blast.base_y_mm } else { 0 };
             self.keg_explosions_total = self.keg_explosions_total.saturating_add(1);
             let pan = ((blast.x_mm - self.player.x_mm) as f32 / 16_000.0).clamp(-1.0, 1.0);
             self.emit_audio(SimAudioKind::KegExplosion, pan, 0.98);
             self.emit_vfx(
                 SimVfxKind::FireMeteorLotus,
                 blast.x_mm,
-                220,
+                elevation + 220,
                 blast.z_mm,
                 0,
                 3_900,
@@ -1525,10 +1247,11 @@ impl SimWorld {
                 [1.0, 0.42, 0.12],
                 [6.2, 2.2, 0.35],
             );
+            self.resolve_road_strike([blast.x_mm, blast.z_mm], 3_900, 2, true);
             self.add_decal(DecalKind::ScorchMark, blast.x_mm, blast.z_mm, 2_900, 0);
             self.spawn_debris(
                 blast.x_mm,
-                560,
+                elevation + 560,
                 blast.z_mm,
                 PropMaterial::IronBrazier,
                 16,
@@ -1541,7 +1264,8 @@ impl SimWorld {
             let r2 = 4_300i64 * 4_300i64;
             let t0 = self.agents.tier0_count;
             for a in 0..t0 {
-                if self.agents.ai_state[a] == AI_DEAD
+                if (local && self.agents.floor_level[a] != blast.floor_level)
+                    || self.agents.ai_state[a] == AI_DEAD
                     || !matches!(
                         Faction::from_u8(self.agents.faction[a]),
                         Faction::BlackwindBandit
@@ -1567,7 +1291,7 @@ impl SimWorld {
             let mut chain_targets = Vec::new();
             for pi in 0..prop_count {
                 let p = &self.scene.props[pi];
-                if p.is_destroyed {
+                if p.is_destroyed || (local && p.floor_level != blast.floor_level) {
                     continue;
                 }
                 let dx = i64::from(p.x_mm - blast.x_mm);
@@ -1604,6 +1328,17 @@ impl SimWorld {
     }
 
     pub fn damage_prop(&mut self, prop_idx: usize, damage: i32, dir_yaw: u16, fiery: bool) -> bool {
+        self.resolve_prop_hit(prop_idx, damage, dir_yaw, fiery, None)
+    }
+
+    fn resolve_prop_hit(
+        &mut self,
+        prop_idx: usize,
+        damage: i32,
+        dir_yaw: u16,
+        fiery: bool,
+        shove: Option<impacts::Shove>,
+    ) -> bool {
         let p = &mut self.scene.props[prop_idx];
         if p.is_destroyed {
             return false;
@@ -1663,6 +1398,8 @@ impl SimWorld {
             p.is_destroyed = true;
             if kind == PropKind::PowderKeg {
                 self.pending_keg_blasts.push(PendingKegBlast {
+                    floor_level: p.floor_level,
+                    base_y_mm: py,
                     x_mm: px,
                     z_mm: pz,
                     delay_ticks: 2,
@@ -1877,67 +1614,11 @@ impl SimWorld {
             if heat > 0 {
                 self.alert_witnesses(px, pz, 16_000, heat);
             }
-            if self.combat_physics_v2_enabled {
-                let dk = DestructiblePropKind::from_scene_prop_kind(kind);
-                let dir_q16 = [
-                    (i64::from(cos_bps(dir_yaw)) * i64::from(Q16_ONE) / 10_000) as i32,
-                    Q16_ONE / 4,
-                    (i64::from(sin_bps(dir_yaw)) * i64::from(Q16_ONE) / 10_000) as i32,
-                ];
-                let normal_q16 = [0, Q16_ONE, 0];
-                let impulse = (damage.max(25) * 90).clamp(2_200, 12_000);
-                let brk = self
-                    .destructibles_v2
-                    .apply_scene_prop_impulse(self.tick, prop_idx, dir_q16, impulse, 10_000, fiery)
-                    .unwrap_or(SimDestructibleBreakEvent {
-                        tick: self.tick,
-                        prop_id: prop_idx as u16,
-                        scene_prop_idx: prop_idx as i32,
-                        kind: dk,
-                        pos_mm: [px, py + 480, pz],
-                        shatter_dir_q16: dir_q16,
-                        surface_normal_q16: normal_q16,
-                        impulse_mm_s: impulse,
-                        fiery,
-                    });
-                self.destructible_break_events_v2.push(brk);
-                self.destructible_break_history.push(brk);
-                self.push_combat_vfx_event(SimCombatVfxEvent {
-                    tick: self.tick,
-                    kind: dk.vfx_shatter_kind(),
-                    pos_mm: brk.pos_mm,
-                    dir_q16: brk.shatter_dir_q16,
-                    normal_q16: brk.surface_normal_q16,
-                    intensity_bps: 9_200,
-                    radius_mm: kind.radius_mm() * 2 + 450,
-                    weapon: self.hero_build.weapon_class,
-                    prop_kind: dk,
-                    actor_idx: -1,
-                });
-                self.emit_acoustic_combat_event(
-                    dk.acoustic_shatter_kind(),
-                    brk.pos_mm,
-                    dk.acoustic_material_id(),
-                    8_600,
-                );
-            }
         } else {
             self.spawn_debris(px, py + 520, pz, mat, 3, dir_yaw, fiery);
-            if self.combat_physics_v2_enabled {
-                let dir_q16 = [
-                    (i64::from(cos_bps(dir_yaw)) * i64::from(Q16_ONE) / 10_000) as i32,
-                    Q16_ONE / 5,
-                    (i64::from(sin_bps(dir_yaw)) * i64::from(Q16_ONE) / 10_000) as i32,
-                ];
-                let _ = self.destructibles_v2.apply_scene_prop_impulse(
-                    self.tick,
-                    prop_idx,
-                    dir_q16,
-                    (damage.max(15) * 65).clamp(1_600, 8_000),
-                    (damage.max(10) * 60).min(3_500) as u16,
-                    fiery,
-                );
-            }
+        }
+        if self.combat_physics_v2_enabled {
+            self.mirror_prop_hit(prop_idx, damage, dir_yaw, fiery, shove);
         }
         broke
     }
@@ -2053,7 +1734,7 @@ impl SimWorld {
             let floor_mm = if d.y_mm < -5_000 {
                 TOMB_FLOOR_Y_MM
             } else if self.combat_physics_v2_enabled {
-                scene_support_height_mm(&self.scene, d.x_mm, d.z_mm, 80, 80)
+                support::height_mm(&self.scene, d.x_mm, d.z_mm, 80, 80, None)
             } else {
                 0
             };
@@ -2129,7 +1810,7 @@ impl SimWorld {
             &self.scene,
             self.player.x_mm,
             self.player.z_mm,
-            24_000,
+            transfer::RADIUS_MM,
         );
         self.destructibles_v2
             .write_snapshot(self.tick, 0, &mut self.destructibles_v2_snap);
@@ -2153,6 +1834,125 @@ impl SimWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shards_follow_the_body_base_even_after_vertical_motion() {
+        let mut bodies = build_192_audit_bubble(0x507A_D192);
+        for slot in 0..bodies.count {
+            let y = 930 + slot as i32 * 7;
+            bodies.pos_y[slot] = y;
+            let event = bodies
+                .strike_slot(7, slot, [0, 0, Q16_ONE], 6500, 10_000, false)
+                .unwrap();
+            assert_eq!(event.base_y_mm, y - bodies.hy[slot]);
+            assert_eq!(event.pos_mm[1], y);
+            assert!(
+                bodies
+                    .strike_slot(8, slot, [0, 0, Q16_ONE], 6500, 10_000, false)
+                    .is_none()
+            );
+        }
+    }
+
+    #[test]
+    fn an_unloaded_prop_keeps_its_support_and_the_original_hit_point() {
+        let mut world = SimWorld::new(505, 128, 32, &ContentRegistry::default());
+        world.set_combat_physics_v2_enabled(true);
+        world.destructibles_v2 = DestructibleBubble192::empty();
+        for (index, lift) in [760, -250].into_iter().enumerate() {
+            let p = &world.scene.props[index];
+            let ground = world.scene.ground_height_mm(p.x_mm, p.z_mm);
+            let p = &mut world.scene.props[index];
+            p.kind = PropKind::WineJar;
+            p.y_mm = ground + lift;
+            p.is_destroyed = false;
+            assert!(world.damage_prop(index, 999, 0, false));
+            let event = world.destructible_break_events().last().unwrap();
+            assert_eq!(event.scene_prop_idx, index as i32);
+            assert_eq!(event.base_y_mm, ground + lift.max(0));
+            assert_eq!(event.pos_mm[1], ground + lift + 480);
+        }
+    }
+
+    #[test]
+    fn a_prop_at_a_pillar_axis_gets_a_normal_even_when_stationary() {
+        for [cx, cz, radius, top] in AUDIT_PILLARS_MM {
+            let span = radius + 160;
+            for (x_speed, z_speed, exit_x, exit_z) in [
+                (0, 0, span, 0),
+                (800, 0, -span, 0),
+                (-800, 0, span, 0),
+                (0, 800, 0, -span),
+                (0, -800, 0, span),
+                (800, -800, -span, 0),
+                (700, -800, 0, span),
+            ] {
+                let (mut x, mut y, mut z) = (cx, top, cz);
+                let (mut vx, mut vy, mut vz) = (x_speed, 0, z_speed);
+                clamp_audit_bounds_single(
+                    &mut x, &mut y, &mut z, &mut vx, &mut vy, &mut vz, 160, 100, 120,
+                );
+                assert_eq!([x - cx, z - cz], [exit_x, exit_z]);
+                assert_eq!(y, top);
+                assert_eq!(vy, 0);
+                assert_eq!(
+                    vx,
+                    if exit_x == 0 {
+                        x_speed
+                    } else {
+                        -x_speed * 35 / 100
+                    }
+                );
+                assert_eq!(
+                    vz,
+                    if exit_z == 0 {
+                        z_speed
+                    } else {
+                        -z_speed * 35 / 100
+                    }
+                );
+            }
+            let (mut x, mut y, mut z) = (cx, top + 101, cz);
+            let (mut vx, mut vy, mut vz) = (800, 0, -600);
+            clamp_audit_bounds_single(
+                &mut x, &mut y, &mut z, &mut vx, &mut vy, &mut vz, 160, 100, 120,
+            );
+            assert_eq!([x, y, z, vx, vy, vz], [cx, top + 101, cz, 800, 0, -600]);
+        }
+    }
+
+    #[test]
+    fn a_lateral_hit_wakes_the_lower_slot_on_either_side_of_a_cell_edge() {
+        for (x_offset, z_offset) in [(0, 0), (2048, 300), (740, -2048), (740, 540)] {
+            let mut b = DestructibleBubble192::empty();
+            b.count = 2;
+            b.center_x_mm = 8_890;
+            b.center_z_mm = -5_038;
+            for (i, side) in [-1, 1].into_iter().enumerate() {
+                b.pos_x[i] = b.center_x_mm + x_offset + side * 200;
+                b.pos_y[i] = 900;
+                b.pos_z[i] = b.center_z_mm + z_offset + side * 120;
+                b.hx[i] = 220;
+                b.hy[i] = 290;
+                b.hz[i] = 220;
+            }
+            b.quiet_ticks[0] = 20;
+            b.active_mask[1] = 1;
+            b.vel_x[1] = -1_000;
+            let mut shattered = b.clone();
+            shattered.shattered[0] = true;
+            shattered.resolve_prop_vs_prop_grid_primal(false);
+            assert_eq!(shattered.active_mask[0], 0);
+            assert_eq!(shattered.vel_x[1], -1_000);
+
+            b.resolve_prop_vs_prop_grid_primal(false);
+            assert_eq!(b.active_mask[0], 1);
+            assert_eq!(b.quiet_ticks[0], 0);
+            assert_eq!(b.pos_x[1] - b.pos_x[0], 440);
+            assert!(b.vel_x[0] < 0);
+            assert_eq!(b.vel_x[0] + b.vel_x[1], -1_000);
+        }
+    }
 
     #[test]
     fn avbd_symmetric_fwd_bwd_sweep_prevents_100to1_trampolining() {

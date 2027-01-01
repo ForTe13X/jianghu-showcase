@@ -3,9 +3,9 @@
 use super::{
     AsBindGroup, Indices, MaterialPipeline, MaterialPipelineKey, MeshVertexBufferLayoutRef,
     NotShadowCaster, PrimitiveTopology, RenderAssetUsages, RenderPipelineDescriptor, ShaderRef,
-    SimRes, SpecializedMeshPipelineError, TAU, m,
+    SimRes, SpecializedMeshPipelineError, TAU,
 };
-use crate::vfx::field_floor;
+use crate::vfx::GroundArea;
 use bevy::prelude::*;
 use jianghu_sim::{SimWorld, SkillFieldKind, SubstancePoolKind};
 
@@ -48,26 +48,20 @@ pub(super) enum Source {
     Pool(u32),
 }
 
-pub(super) struct Patch {
+struct Patch {
     source: Source,
     transform: Transform,
     params: Vec4,
 }
 
 impl Patch {
-    fn new(
-        source: Source,
-        center: Vec3,
-        radius_mm: i32,
-        age: u16,
-        duration: u16,
-        interval: u8,
-        height: f32,
-    ) -> Option<Self> {
-        if radius_mm <= 0 || age >= duration {
-            return None;
-        }
-        let radius = m(radius_mm);
+    fn new(source: Source, area: GroundArea, interval: u8, height: f32) -> Self {
+        let GroundArea {
+            center,
+            radius,
+            age,
+            duration,
+        } = area;
         let remaining = f32::from(duration - age);
         let intensity = (remaining / 15.).min(1.).min((f32::from(age) + 2.) / 6.);
         let pulse = if interval == 0 {
@@ -83,11 +77,11 @@ impl Patch {
         let transform = Transform::from_translation(center + Vec3::Y * 0.026)
             .with_rotation(Quat::from_rotation_y(seed * TAU))
             .with_scale(Vec3::new(radius, height * radius.min(1.), radius));
-        Some(Self {
+        Self {
             source,
             transform,
             params: Vec4::new(f32::from(age) / 60., intensity, seed, pulse),
-        })
+        }
     }
 }
 
@@ -98,30 +92,25 @@ fn patches(sim: &SimWorld) -> impl Iterator<Item = Patch> + '_ {
             SkillFieldKind::MagmaDomainUlt => 1.32,
             _ => return None,
         };
-        Patch::new(
+        Some(Patch::new(
             Source::Field(f.id),
-            Vec3::new(m(f.x_mm), field_floor(sim, f.x_mm, f.z_mm), m(f.z_mm)),
-            f.radius_mm,
-            f.age_ticks,
-            f.duration_ticks,
+            GroundArea::field(sim, f)?,
             f.pulse_interval,
             height,
-        )
+        ))
     });
-    let pools = sim.substance_pools.iter().filter_map(|p| {
-        if p.kind != SubstancePoolKind::FireSea {
-            return None;
-        }
-        Patch::new(
-            Source::Pool(p.id),
-            Vec3::new(m(p.x_mm), m(p.y_mm), m(p.z_mm)),
-            p.radius_mm,
-            p.age_ticks,
-            p.duration_ticks,
-            0,
-            0.62,
-        )
-    });
+    let pools = sim
+        .substance_pools
+        .iter()
+        .filter(|p| p.kind == SubstancePoolKind::FireSea)
+        .filter_map(|p| {
+            Some(Patch::new(
+                Source::Pool(p.id),
+                GroundArea::pool(p)?,
+                0,
+                0.62,
+            ))
+        });
     fields.chain(pools)
 }
 
@@ -175,19 +164,24 @@ fn fire_mesh() -> Mesh {
     .with_inserted_indices(Indices::U32(indices))
 }
 
+#[derive(Default)]
+pub(super) struct FireRenderCache {
+    mesh: Option<Handle<Mesh>>,
+    pending: Vec<Patch>,
+}
+
 /// Reconcile by source identity, including pool reactions that retain the ID.
 /// No entity or mesh churn on sustained fire or zero-step render frames.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn sync(
     mut commands: Commands,
     sim: Res<SimRes>,
     noise: Res<FireNoise>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<GroundFire>>,
-    mut mesh: Local<Option<Handle<Mesh>>>,
-    mut pending: Local<Vec<Patch>>,
+    mut cache: Local<FireRenderCache>,
     mut active: Query<(Entity, &Source, &mut Transform, &MeshMaterial3d<GroundFire>)>,
 ) {
+    let FireRenderCache { mesh, pending } = &mut *cache;
     if sim.0.combat_physics_v2_enabled {
         pending.extend(patches(&sim.0));
     }
@@ -224,6 +218,7 @@ pub(super) fn sync(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::actors::m;
     use jianghu_sim::{SimSkillField, SimSubstancePool};
 
     fn fixture() -> SimWorld {

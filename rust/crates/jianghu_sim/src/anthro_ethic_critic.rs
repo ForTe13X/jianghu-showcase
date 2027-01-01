@@ -934,6 +934,7 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
             let i = r.agent_idx;
             agents.rel_x_mm[i] += agents.vel_x_mm[i] / 60;
             agents.rel_z_mm[i] += agents.vel_z_mm[i] / 60;
+            agents.sync_agent_3d_pose(i, &scene);
         }
     }
     let kin_sick_care_fired = life.total_kin_sick_cares_live > before_kin_cares;
@@ -1070,6 +1071,7 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
             let i = r.agent_idx;
             agents.rel_x_mm[i] += agents.vel_x_mm[i] / 60;
             agents.rel_z_mm[i] += agents.vel_z_mm[i] / 60;
+            agents.sync_agent_3d_pose(i, &scene);
         }
     }
     let exposed_total = life
@@ -1120,6 +1122,7 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
             let i = r.agent_idx;
             agents.rel_x_mm[i] += agents.vel_x_mm[i] / 60;
             agents.rel_z_mm[i] += agents.vel_z_mm[i] / 60;
+            agents.sync_agent_3d_pose(i, &scene);
         }
     }
     life.weather_override = None;
@@ -1209,6 +1212,7 @@ pub fn run_anthro_ethic_living_audit(seed: u64) -> AnthroEthicLivingReport {
             let i = r.agent_idx;
             agents.rel_x_mm[i] += agents.vel_x_mm[i] / 60;
             agents.rel_z_mm[i] += agents.vel_z_mm[i] / 60;
+            agents.sync_agent_3d_pose(i, &scene);
         }
     }
     let copper_after_welfare = total_conserved_copper(&life, &gastro, &supply_chain, &carriers);

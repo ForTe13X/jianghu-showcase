@@ -3,17 +3,27 @@
 //! (18 Song mineral dyes, zero per-NPC mesh allocation!), quadruped wildlings (`梅花鹿` sika deer,
 //! `苍狼` mountain wolves, `山猪` wild boars), focus aim telegraph, and airborne projectiles.
 
+pub mod battle_motion;
 pub mod combat_pose;
 pub mod dead_blend;
+mod equipment;
 pub(crate) mod fabric;
 pub(crate) mod footing;
+mod grip;
 pub(crate) mod headwear;
+#[cfg(test)]
+mod pose_clock;
 pub(crate) mod presence;
 pub(crate) mod skin;
 pub(crate) mod sleeves;
+mod wardrobe;
+#[cfg(test)]
+mod wardrobe_tests;
 pub(crate) mod wicker;
+pub(crate) mod yoke;
 
 pub use dead_blend::{SotaAnimClothPlugin, SotaAnimClothTelemetry};
+pub(crate) use equipment::{BladeObservation, DrawnBlade, HeroWeaponVisual};
 
 #[cfg(test)]
 use crate::chargen_v2::near_camera_actor_visibility_range;
@@ -54,6 +64,28 @@ pub fn sim_yaw_quat(yaw_u16: u16) -> Quat {
     Quat::from_rotation_y(sim_yaw_rad(yaw_u16))
 }
 
+// A Legend measures its lunge yaw from +Z. The HM08 root and its
+// quarter-turn child expect a world heading from +X.
+fn legend_root_rotation(sim: &SimWorld, yaw: u16) -> Quat {
+    let heading = if sim.combat_physics_v2_enabled {
+        jianghu_core::fixed::swap_yaw_axes(yaw)
+    } else {
+        yaw
+    };
+    sim_yaw_quat(heading)
+}
+
+fn whirlwind_angle(sim: &jianghu_sim::SimWorld) -> f32 {
+    if sim.combat_physics_v2_enabled {
+        // Positive local Y, the same turn as the contact sweep.
+        -sim_yaw_rad(sim.combat_turn_u16())
+    } else {
+        let p = &sim.player;
+        let prog = 1.0 - (f32::from(p.action_ticks) / f32::from(p.action_total));
+        prog * std::f32::consts::TAU * 1.5
+    }
+}
+
 #[inline]
 fn wrap_angle_diff(target: f32, current: f32) -> f32 {
     let mut d = (target - current) % std::f32::consts::TAU;
@@ -79,8 +111,71 @@ pub struct HeroMotionSmoother {
     pub loco_tier: u8,
     /// Last sampled post-collision world `(x_mm, z_mm)` used to measure actual ground displacement (`MOT-01`).
     pub prev_pos_mm: Option<(i32, i32)>,
+    last_facing: Option<f32>,
     /// Actual post-collision horizontal speed (`m/s`); `0.0` when blocked against a wall.
     pub post_collision_speed_mps: f32,
+}
+
+impl HeroMotionSmoother {
+    /// A runner covers almost a metre in a single loaded step. During
+    /// a reversal, waiting for the torso's low pass to finish turning
+    /// can take the next boot across both legs. Anticipate the turn by
+    /// up to one support interval, following measured ground motion.
+    fn running_turn(&self, facing: f32, travel: Vec2, dt: f32) -> Option<f32> {
+        let turn = wrap_angle_diff(facing, self.last_facing?);
+        if dt <= 0. || turn.abs() < 0.0001 || travel == Vec2::ZERO {
+            return None;
+        }
+        // The simulation's yaw runs clockwise from +X. Do not tug at
+        // steady aim, or anticipate a turn away from the direction of travel.
+        let lead = wrap_angle_diff((-travel.y).atan2(travel.x), facing);
+        if lead * turn < 0. {
+            return None;
+        }
+        let advance = (0.18 * turn.abs() / dt).min(1.35);
+        let limit = dt * (2. * std::f32::consts::TAU);
+        let delta = wrap_angle_diff(facing, self.smoothed_yaw) + lead.clamp(-advance, advance);
+        Some(delta.clamp(-limit, limit))
+    }
+}
+
+#[test]
+fn linan_turn_follows_ground_progress_without_dragging_steady_aim() {
+    for direction in [-1., 1.] {
+        for fps in [30., 60., 120.] {
+            let dt = 1. / fps;
+            // At the lake the next shoe takes the load about 1/6 s
+            // after a reversal. Cross zero in both directions.
+            let start = std::f32::consts::TAU - 0.11;
+            let radians =
+                |d: f32| (start + direction * d.to_radians()).rem_euclid(std::f32::consts::TAU);
+            let travel = Vec2::from_angle(-radians(180.));
+            let mut s = HeroMotionSmoother {
+                smoothed_yaw: start,
+                last_facing: Some(start),
+                ..default()
+            };
+            let mut earlier = std::f32::consts::PI;
+            for i in 1..=(fps as i32 / 3) {
+                let face = radians(i as f32 * dt * 360.);
+                assert_eq!(s.running_turn(face, travel, 0.), None);
+                assert_eq!(s.running_turn(face, Vec2::ZERO, dt), None);
+                let delta = s.running_turn(face, travel, dt).unwrap();
+                assert!(delta.abs() <= dt * 12.57);
+                s.smoothed_yaw += delta;
+                s.last_facing = Some(face);
+                let gap = wrap_angle_diff(radians(180.), s.smoothed_yaw).abs();
+                assert!(gap <= earlier + 1.0e-5);
+                if i == fps as i32 / 6 {
+                    assert!(gap <= 61_f32.to_radians());
+                }
+                earlier = gap;
+                assert_eq!(s.running_turn(face, travel, dt), None);
+            }
+            assert!(earlier < 0.001);
+            assert_eq!(s.running_turn(radians(110.), travel, dt), None);
+        }
+    }
 }
 
 /// M39 Per-NPC smooth visual kinematics + HM08 foot-pinning flag (strips all legacy rigid puppet
@@ -564,18 +659,9 @@ pub struct PlayerStaticHead;
 #[derive(Component)]
 pub struct HeroRigMatBound;
 #[derive(Component)]
-pub struct HeroBladeHilt;
-#[derive(Component)]
-pub struct HeroBladeTip;
-#[derive(Component)]
 pub struct WeaponSocketBound;
 #[derive(Component)]
 pub struct OffhandSocketBound;
-#[derive(Component)]
-pub struct HeroWeaponVisual {
-    pub class: WeaponClass,
-    pub offhand: bool,
-}
 #[derive(Component)]
 pub struct HeroActivityProp {
     pub kind: u8,
@@ -672,6 +758,9 @@ pub struct HeroBoneJoint {
     pub rest_pos: Vec3,
     pub rest_rot: Quat,
     pub cur_pos: Vec3,
+    // Filtered presentation and the pose spring have different histories.
+    // Release into the clip from cur_rot, advance the spring from drive_rot.
+    drive_rot: Quat,
     pub cur_rot: Quat,
     pub additive_rot: Quat,
     pub override_weight: f32,
@@ -686,6 +775,7 @@ impl HeroBoneJoint {
             rest_pos,
             rest_rot,
             cur_pos: rest_pos,
+            drive_rot: rest_rot,
             cur_rot: rest_rot,
             additive_rot: Quat::IDENTITY,
             override_weight: 0.0,
@@ -813,6 +903,15 @@ pub fn eval_seated_cavalry_bone_pose(
     }
 }
 
+/// Wave-18 (`W18-3`, `#1045 §2`): True ONLY when Hero is guarding with an actual visible weapon
+/// in hand (`hand_item == HeroRightHandItem::Weapon`). Unarmed peaceful guard-strafe yields cleanly
+/// to `loco_sota` instead of forcing static `Pflug` T-Rex sword-guard arms over empty hands!
+#[inline]
+#[must_use]
+pub(crate) fn hero_armed_guard_active(sim: &SimWorld, hand_item: HeroRightHandItem) -> bool {
+    sim.player.guard_ticks > 0 && hand_item == HeroRightHandItem::Weapon
+}
+
 /// Returns `true` when the hero's legs are under full procedural override (`mounted`, `airborne`,
 /// `dash`, `ultimate`, `strike`, `guard`, `charging`, or active `ActivityKind`) so ground 2-bone
 /// foot-pinning (`footing::plant_lake_feet`) must yield cleanly (`M1` / `M3`).
@@ -867,6 +966,39 @@ pub(crate) fn apply_post_anim_hero_bone_poses(
                     tf.rotation = tf.rotation.slerp(jb.cur_rot, w);
                 }
             }
+        }
+    }
+}
+
+/// Post-`AnimationPlayer` pass applying ONLY `FullOverride` joints (used when `loco_sota` already
+/// owns the grounded 25-bone Hero skeleton so legacy `AdditiveUpperBody` never double-applies!).
+pub(crate) fn apply_post_anim_hero_full_overrides_only(
+    hero_bones: &Query<(Entity, &HeroBoneJoint)>,
+    transforms: &mut Query<&mut Transform>,
+    preserve_loco_lower_body: bool,
+) {
+    for (ent, jb) in hero_bones {
+        if jb.pose_mode != HeroBonePoseMode::FullOverride {
+            continue;
+        }
+        if preserve_loco_lower_body
+            && matches!(
+                jb.bone,
+                "pelvis" | "thigh_l" | "thigh_r" | "shin_l" | "shin_r" | "foot_l" | "foot_r"
+            )
+        {
+            continue;
+        }
+        let Ok(mut tf) = transforms.get_mut(ent) else {
+            continue;
+        };
+        let w = jb.override_weight.clamp(0.0, 1.0);
+        if w >= 0.999 {
+            tf.translation = jb.cur_pos;
+            tf.rotation = jb.cur_rot;
+        } else if w > 0.001 {
+            tf.translation = tf.translation.lerp(jb.cur_pos, w);
+            tf.rotation = tf.rotation.slerp(jb.cur_rot, w);
         }
     }
 }
@@ -1017,9 +1149,46 @@ impl Hm08Gait {
     }
 }
 
-pub(crate) fn trim_hm08_gait(mut actors: Query<(&Hm08Gait, &mut AnimationPlayer)>) {
-    for (gait, mut player) in &mut actors {
+/// Returns `true` when every curve in `clip` starts cleanly at `t[0] <= 0.01 s` (W15-4 repaired
+/// periodic zero-setup-pose HM08 clips — `#855`), so legacy `trim_hm08_gait` skips trimming!
+#[must_use]
+pub(crate) fn hm08_clip_starts_at_zero(clip: &AnimationClip) -> bool {
+    let mut min_start = f32::INFINITY;
+    for curves in clip.curves().values() {
+        for vc in curves {
+            let s = vc.0.domain().start();
+            if s.is_finite() {
+                min_start = min_start.min(s);
+            }
+        }
+    }
+    min_start.is_finite() && min_start <= 0.01
+}
+
+pub(crate) fn trim_hm08_gait(
+    graphs: Option<Res<Assets<AnimationGraph>>>,
+    clips: Option<Res<Assets<AnimationClip>>>,
+    mut actors: Query<(
+        &Hm08Gait,
+        Option<&AnimationGraphHandle>,
+        &mut AnimationPlayer,
+    )>,
+) {
+    for (gait, graph_h, mut player) in &mut actors {
+        let graph = graph_h
+            .zip(graphs.as_deref())
+            .and_then(|(h, gs)| gs.get(&h.0));
         for node in gait.iter() {
+            // W15-3 / #855: Skip legacy 0.10 s setup-pose trim whenever the clip already starts
+            // cleanly at `t[0] <= 0.01 s` (zero-seam periodic loops from W15-4)!
+            if let Some(g) = graph
+                && let Some(gn) = g.get(node)
+                && let bevy::animation::graph::AnimationNodeType::Clip(ref clip_h) = gn.node_type
+                && let Some(clip) = clips.as_deref().and_then(|cs| cs.get(clip_h))
+                && hm08_clip_starts_at_zero(clip)
+            {
+                continue;
+            }
             if let Some(a) = player.animation_mut(node) {
                 let t = a.seek_time();
                 if t < 0.10 || a.just_completed() {
@@ -1030,10 +1199,11 @@ pub(crate) fn trim_hm08_gait(mut actors: Query<(&Hm08Gait, &mut AnimationPlayer)
     }
 }
 
-fn use_stair_gait(x_mm: i32, z_mm: i32, elevation_mm: i32) -> bool {
-    !jianghu_world::linan::SITE.contains(x_mm, z_mm)
-        && elevation_mm > 150
-        && (221..3_250).contains(&(elevation_mm % 3_450))
+/// Wave-15 (`W15-3`): Replaces legacy `elevation_mm % 3_450` hack with W15-1 authoritative
+/// `player.on_stairs` stair contact flag!
+#[inline]
+const fn use_stair_gait(on_stairs: bool) -> bool {
+    on_stairs
 }
 
 /// M38 Marker tagging any live 27-joint + 10-FACS MakeHuman HM08 Northern Song NPC/Boss/Traveler.
@@ -1046,6 +1216,17 @@ pub struct Hm08NpcRig {
     pub active_clip: usize,
     pub clip_time: f32,
     pub seed_phase: f32,
+}
+
+/// Per-HM08-NPC locomotion hysteresis, turn-banking & footstep event state (`W15-3`).
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Hm08NpcLocoState {
+    loco_tier: u8,
+    smoothed_yaw: f32,
+    yaw_rate: f32,
+    step_cycle_phase: f32,
+    last_step_half: u8,
+    yaw_initialized: bool,
 }
 #[derive(Component)]
 pub struct PlayerCloak {
@@ -1158,6 +1339,13 @@ pub struct WuxiaLegendBossRoot {
     pub idx: usize,
 }
 
+/// Wave-16 (`W16-5`): Links a Wuxia Legend Boss's child `Hm08NpcRig` to its boss slot `0..=5`
+/// without altering `pub struct Hm08NpcRig`, enabling full `BattleMotionGraph` 25-bone poses!
+#[derive(Component, Clone, Copy, Debug)]
+pub struct WuxiaLegendBossRig {
+    pub idx: usize,
+}
+
 #[derive(Component)]
 pub struct WuxiaLegendBossHalo {
     pub idx: usize,
@@ -1261,13 +1449,15 @@ pub fn select_npc_detail_visible_hysteresis(dist_m: f32, cutoff_m: f32, was_visi
 }
 
 #[derive(Resource)]
+#[cfg_attr(test, derive(Default))]
 pub struct ActorMaterials {
     pub hero_coat_mat: Handle<StandardMaterial>,
     pub hero_cloak_mat: Handle<StandardMaterial>,
     pub hero_sash_mat: Handle<StandardMaterial>,
     pub hero_trim_mat: Handle<StandardMaterial>,
-    pub applied_uniform: u8,
-    pub applied_seasonal_attire: u16,
+    outfit: Option<wardrobe::Outfit>,
+    lake_robe: Option<Handle<StandardMaterial>>,
+    feiyu: Option<FeiyuPbrMaterials>,
     pub blade_glow: Handle<StandardMaterial>,
     pub weapon_cube: Handle<Mesh>,
     pub weapon_cyl: Handle<Mesh>,
@@ -2495,8 +2685,8 @@ pub fn spawn_actors(
         HeroRimLight,
         PointLight {
             color: Color::srgb(1.0, 0.94, 0.82),
-            intensity: 7_200.0,
-            range: 9.0,
+            intensity: 4_800.0,
+            range: 2.45,
             radius: 0.35,
             shadow_maps_enabled: false,
             ..default()
@@ -2712,7 +2902,7 @@ pub fn spawn_actors(
             .spawn((
                 WuxiaLegendBossRoot { idx },
                 Transform::from_xyz(m(b.x_mm), m(b.elevation_mm), m(b.z_mm))
-                    .with_rotation(sim_yaw_quat(b.yaw_u16)),
+                    .with_rotation(legend_root_rotation(sim, b.yaw_u16)),
                 Visibility::Hidden,
             ))
             .with_children(|boss| {
@@ -2734,6 +2924,7 @@ pub fn spawn_actors(
                     Transform::from_xyz(0.0, 2.45, 0.45),
                 ));
                 boss.spawn((
+                    WuxiaLegendBossRig { idx },
                     Hm08NpcRig {
                         sim_idx: usize::MAX,
                         archetype,
@@ -2928,8 +3119,9 @@ pub fn spawn_actors(
         hero_cloak_mat: hero_mantle,
         hero_sash_mat: hero_sash,
         hero_trim_mat,
-        applied_uniform: u8::MAX,
-        applied_seasonal_attire: u16::MAX,
+        outfit: None,
+        lake_robe: None,
+        feiyu: None,
         blade_glow,
         weapon_cube: cube,
         weapon_cyl: cyl,
@@ -2969,14 +3161,30 @@ pub fn spawn_actors(
     });
 }
 
+/// Permanently retires the legacy translucent yellow 14-sided `PlayerGuardBubble` debug dome
+/// across live play and ALL showcases (`W16 R2-2 P0-1`), keeping `guard_ticks` physics,
+/// martial guard stances, and parry refraction/sparks 100% readable without polygon clutter.
+#[inline]
+pub(crate) fn should_hide_player_guard_bubble(
+    _director: Option<&crate::showcase::ShowcaseDirector>,
+) -> bool {
+    true
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct PlayerTelegraphContext<'w> {
+    sim: Res<'w, crate::SimRes>,
+    dt_step: Res<'w, crate::FrameSimDelta>,
+    rig_ctrl: Res<'w, HeroRigController>,
+    actor_res: Res<'w, ActorMaterials>,
+    director: Option<Res<'w, crate::showcase::ShowcaseDirector>>,
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sync_player_and_telegraph(
-    sim: Res<crate::SimRes>,
-    dt_step: Res<crate::FrameSimDelta>,
-    rig_ctrl: Res<HeroRigController>,
+    ctx: PlayerTelegraphContext,
     mut smoother: ResMut<HeroMotionSmoother>,
     mut mats: ResMut<Assets<StandardMaterial>>,
-    actor_res: Res<ActorMaterials>,
     mut player_q: Query<&mut Transform, With<PlayerRoot>>,
     mut torso_q: Query<&mut Transform, (With<PlayerTorso>, Without<PlayerRoot>)>,
     mut cloak_q: Query<(&PlayerCloak, &mut Transform), (Without<PlayerRoot>, Without<PlayerTorso>)>,
@@ -3051,7 +3259,10 @@ pub fn sync_player_and_telegraph(
         ),
     >,
 ) {
-    let sim = &sim.0;
+    let sim = &ctx.sim.0;
+    let dt_step = &ctx.dt_step;
+    let rig_ctrl = &ctx.rig_ctrl;
+    let actor_res = &ctx.actor_res;
     let t = sim.tick as f32 / 60.0;
     let p = &sim.player;
     let px = m(p.x_mm);
@@ -3093,6 +3304,7 @@ pub fn sync_player_and_telegraph(
         let dt = dt_step.seconds.clamp(0.0, 0.05);
         let raw_yaw = sim_yaw_rad(p.yaw_u16);
         let vel_mps = m(p.vel_x_mm).hypot(m(p.vel_z_mm));
+        let mut travel = Vec2::ZERO;
         let speed_mps = match smoother.prev_pos_mm {
             None => {
                 smoother.prev_pos_mm = Some((p.x_mm, p.z_mm));
@@ -3100,7 +3312,8 @@ pub fn sync_player_and_telegraph(
                 vel_mps
             }
             Some((prev_x, prev_z)) if dt_step.seconds > 0.0 => {
-                let disp_m = m(p.x_mm - prev_x).hypot(m(p.z_mm - prev_z));
+                travel = Vec2::new(m(p.x_mm - prev_x), m(p.z_mm - prev_z));
+                let disp_m = travel.x.hypot(travel.y);
                 smoother.prev_pos_mm = Some((p.x_mm, p.z_mm));
                 let raw_disp = disp_m / dt_step.seconds;
                 let clean = if disp_m > 4.5 || raw_disp > 22.0 {
@@ -3118,12 +3331,38 @@ pub fn sync_player_and_telegraph(
             smoother.smoothed_yaw = raw_yaw;
             smoother.smoothed_speed_mps = speed_mps;
         }
-        // Critically-damped shortest-arc angular smoothing (eliminates 1-frame puppet yaw snaps!)
         let yaw_alpha = 1.0 - (-13.5 * dt).exp();
         let yaw_err = wrap_angle_diff(raw_yaw, smoother.smoothed_yaw);
-        let yaw_delta = yaw_err * yaw_alpha;
+        // The combat facing already advances on a bounded turn. A second
+        // low-pass here can leave the shoulders 35 degrees behind the blade.
+        let fighting = sim.combat_physics_snapshot().hero().is_some_and(|d| {
+            d.in_bind
+                || p.action_ticks > 0
+                || p.guard_ticks > 0
+                || p.combo_timer > 0
+                || sim.deck.charging
+        });
+        let on_foot = p.mounted_horse_idx.is_none();
+        let yaw_delta = if fighting && dt > 0. && on_foot {
+            yaw_err
+        } else if on_foot
+            && matches!(p.anim_state, ANIM_RUN | ANIM_WALK)
+            && p.action_ticks == 0
+            && p.guard_ticks == 0
+            && p.combo_timer == 0
+            && !sim.deck.charging
+            && p.vel_y_mm.abs() <= 180
+            && speed_mps > 3.5
+            && let Some(stride) = smoother.running_turn(raw_yaw, travel, dt)
+        {
+            let weight = ((speed_mps - 3.5) / 1.5).min(1.);
+            (1. - weight) * (yaw_err * yaw_alpha) + weight * stride
+        } else {
+            yaw_err * yaw_alpha
+        };
         smoother.smoothed_yaw += yaw_delta;
         if dt > 0.0 {
+            smoother.last_facing = Some(raw_yaw);
             smoother.yaw_rate = (yaw_delta / dt).clamp(-8.0, 8.0);
         }
         let spd_rate = if speed_mps < 0.02 { 28.0 } else { 11.0 };
@@ -3139,7 +3378,7 @@ pub fn sync_player_and_telegraph(
         } else {
             0.0
         };
-        let on_stair_slope = use_stair_gait(p.x_mm, p.z_mm, p.elevation_mm);
+        let on_stair_slope = use_stair_gait(p.on_stairs);
         // M39 ROOT-CAUSE FIX: When the 27-joint foot-pinned HM08 skeleton is linked, ZERO rigid
         // pogo-stick vertical `bob` or `crouch` offset on `PlayerRoot`! Feet stay glued to the ground.
         let (bob, crouch, ground_pad) = if rig_ctrl.linked {
@@ -3180,7 +3419,7 @@ pub fn sync_player_and_telegraph(
         let yaw_twist = if p.action_ticks > 0 && p.action_total > 0 {
             let prog = 1.0 - (f32::from(p.action_ticks) / f32::from(p.action_total));
             match p.last_delivery {
-                DeliveryKind::Whirlwind => prog * std::f32::consts::TAU * 1.5,
+                DeliveryKind::Whirlwind => whirlwind_angle(sim),
                 _ => -1.15 + prog * 2.55,
             }
         } else if sim.deck.charging {
@@ -3193,21 +3432,22 @@ pub fn sync_player_and_telegraph(
     let moving = matches!(p.anim_state, ANIM_RUN | ANIM_DASH);
     for (cl, mut ctf) in &mut cloak_q {
         let s = cl.segment as f32;
-        let freq = if moving { 14.5 } else { 4.2 };
-        let wave = (t * freq - s * 1.15).sin();
+        let freq = if moving { 9.5 } else { 3.6 };
+        let wave = (t * freq - s * 1.05).sin();
+        // W15-3: Gravity-weighted natural drape (never horizontal ironing-board hinging!).
         let base_tilt = match p.anim_state {
-            ANIM_DASH => -0.82 - s * 0.18,
-            ANIM_RUN => -0.44 - s * 0.15,
-            _ => -0.18 - s * 0.09 - charge * 0.24,
+            ANIM_DASH => -0.30 - s * 0.07,
+            ANIM_RUN => -0.22 - s * 0.06,
+            _ => -0.10 - s * 0.04 - charge * 0.08,
         };
         let amp = if moving {
-            0.16 + s * 0.07
+            0.07 + s * 0.03
         } else {
-            0.06 + s * 0.04
+            0.03 + s * 0.02
         };
-        let tilt = base_tilt + wave * amp;
-        ctf.translation.x = -0.22 - s * (0.09 + (-base_tilt) * 0.17) + wave * s * 0.028;
-        ctf.translation.y = 1.12 - s * (0.28 - (-base_tilt) * 0.055);
+        let tilt = (base_tilt + wave * amp).clamp(-0.56, -0.04);
+        ctf.translation.x = -0.20 - s * (0.06 + (-base_tilt) * 0.10) + wave * s * 0.016;
+        ctf.translation.y = 1.12 - s * (0.29 - (-base_tilt) * 0.025);
         ctf.rotation = Quat::from_rotation_z(tilt);
     }
     if let Ok(mut wtf) = wep_q.single_mut() {
@@ -3232,7 +3472,7 @@ pub fn sync_player_and_telegraph(
         };
     }
     if let Ok(mut gvis) = guard_q.single_mut() {
-        *gvis = if p.guard_ticks > 0 {
+        *gvis = if p.guard_ticks > 0 && !should_hide_player_guard_bubble(ctx.director.as_deref()) {
             Visibility::Visible
         } else {
             Visibility::Hidden
@@ -3371,10 +3611,13 @@ pub fn sync_hero_uniform_and_aura(
         sim.life_sim.weather,
         jianghu_sim::LiveActivityGoal::Commuting,
     );
-    let seasonal_key = ((hero_attire as u16) << 8) | u16::from(sim.active_region as u8);
-    if actor_res.applied_uniform != u as u8 || actor_res.applied_seasonal_attire != seasonal_key {
-        actor_res.applied_uniform = u as u8;
-        actor_res.applied_seasonal_attire = seasonal_key;
+    let outfit = wardrobe::Outfit {
+        uniform: u,
+        season: hero_attire,
+        region: sim.active_region,
+    };
+    if actor_res.outfit != Some(outfit) {
+        actor_res.outfit = Some(outfit);
         let (coat, cloak, sash, trim, rough) =
             compute_hero_seasonal_palette(u, hero_attire, sim.active_region as u8);
         let is_feiyu = u == jianghu_core::HeroUniformId::SixDoorsFeiyu;
@@ -3460,10 +3703,8 @@ pub fn sync_hero_uniform_and_aura(
     }
 }
 
-/// Binds the instantiated `rig_humanoid_song.glb` `AnimationPlayer` to `HeroRigController`,
-/// maps its 6 exported material slots onto our tiled PBR modular sect uniform handles, hides legacy
-/// rigid hero body segments once bound, sockets the sculpted Qi *jian* onto `forearm_r`
-/// (with `HeroBladeHilt`/`HeroBladeTip` markers for the live sword ribbon), and drives clip blends.
+/// Bind the fitted player's animation graph, hide the rigid fallback body
+/// and attach the sword and its live ribbon markers to the right forearm.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sync_hero_skinned_animation(
     mut commands: Commands,
@@ -3473,7 +3714,6 @@ pub fn sync_hero_skinned_animation(
     mut rig_ctrl: ResMut<HeroRigController>,
     mut smoother: ResMut<HeroMotionSmoother>,
     mut graphs: Option<ResMut<Assets<AnimationGraph>>>,
-    mats: Res<Assets<StandardMaterial>>,
     (children_q, name_q, target_id_q): (Query<&Children>, Query<&Name>, Query<&AnimationTargetId>),
     sock_q: Query<(
         Has<WeaponSocketBound>,
@@ -3488,7 +3728,13 @@ pub fn sync_hero_skinned_animation(
         &mut AnimationPlayer,
         Option<&mut AnimationTransitions>,
     )>,
-    mut mat_q: Query<&mut MeshMaterial3d<StandardMaterial>, Without<HeroRigMatBound>>,
+    unbound: Query<
+        (),
+        (
+            With<MeshMaterial3d<StandardMaterial>>,
+            Without<HeroRigMatBound>,
+        ),
+    >,
     mut legacy_vis_q: Query<
         &mut Visibility,
         Or<(
@@ -3512,12 +3758,11 @@ pub fn sync_hero_skinned_animation(
     } else {
         0.0
     };
-    let on_stair_slope = use_stair_gait(p.x_mm, p.z_mm, p.elevation_mm);
+    let on_stair_slope = use_stair_gait(p.on_stairs);
     let airborne = p.vel_y_mm.abs() > 180;
     let extra_spin =
         if p.action_ticks > 0 && p.action_total > 0 && p.last_delivery == DeliveryKind::Whirlwind {
-            let prog = 1.0 - (f32::from(p.action_ticks) / f32::from(p.action_total));
-            prog * std::f32::consts::TAU * 1.5
+            whirlwind_angle(&sim_res.0)
         } else if airborne && p.air_jumps_used >= 1 && p.vel_y_mm > 450 {
             // Mid-air `轻功` `云龙三折` / `梯云纵` acrobatic spiral flip!
             t * 12.6
@@ -3582,13 +3827,18 @@ pub fn sync_hero_skinned_animation(
     rig_tf.translation.y = base_y_off;
     rig_tf.rotation = if sleeping {
         Quat::from_euler(EulerRot::YXZ, std::f32::consts::FRAC_PI_2, -1.46, 0.16)
-    } else {
+    } else if airborne {
         Quat::from_euler(
             EulerRot::YXZ,
             std::f32::consts::FRAC_PI_2 + extra_spin,
             forward_pitch,
             bank_roll,
         )
+    } else {
+        // W15-3: Remove legacy root double-tilt on ground! Slope/speed lean & centripetal
+        // banking live anatomically on skeletal pelvis/spine/chest inside `loco_sota`,
+        // keeping boots planted flush on flagstones and sloped bridges.
+        Quat::from_rotation_y(std::f32::consts::FRAC_PI_2 + extra_spin)
     };
     // M39 ROOT-CAUSE FIX: Keep uniform `1.0` scale on HM08 skeleton (no rubber vertical squash-stretch;
     // chest/ribcage breathing comes organically from the 27-joint skeletal animation!).
@@ -3662,14 +3912,7 @@ pub fn sync_hero_skinned_animation(
     let mut stack = vec![rig_root];
     let mut found_player = false;
     let mut registered_mask_count = 0usize;
-    let hero_snap = sim_res
-        .0
-        .combat_physics_snapshot()
-        .duelists
-        .iter()
-        .take(sim_res.0.combat_physics_snapshot().active_duelist_count as usize)
-        .find(|d| d.active && d.agent_idx == -1)
-        .copied();
+    let hero_snap = sim_res.0.combat_physics_snapshot().hero().copied();
     let simultaneous_strafe_combat = !mounted
         && v_mps > 0.35
         && (p.guard_ticks > 0 || sim_res.0.deck.charging || p.action_ticks > 0);
@@ -3720,48 +3963,38 @@ pub fn sync_hero_skinned_animation(
                 } else {
                     Vec3::new(0.032, 0.30, 0.035)
                 };
+                if bname == "R_Hand" {
+                    commands.entity(ent).insert(grip::Hand::default());
+                }
                 commands
                     .entity(ent)
                     .insert(WeaponSocketBound)
                     .with_children(|hand| {
-                        // 1. All 6 sculpted Blender 5.3 martial weapon archetypes on right-hand socket
-                        // M42: Angled forward-downward cleanly clear of the HM08 sleeve & wrist!
-                        hand.spawn((
-                            Transform::from_translation(hand_pos).with_rotation(Quat::from_euler(
-                                EulerRot::XYZ,
-                                1.22,
-                                0.12,
-                                -0.18,
-                            )),
-                            Visibility::Visible,
-                        ))
-                        .with_children(|sw| {
-                            sw.spawn((
-                                HeroBladeHilt,
-                                Transform::from_xyz(0.0, 0.08, 0.0),
-                                Visibility::Visible,
+                        // Keep the imported grip and the fitted grip in the
+                        // same hand frame when an async model arrives.
+                        // W16-5 (`#905 B5`): Calibrate legacy per-weapon scale so `Dadao` &
+                        // `Shuangbi` match anatomical Northern Song proportions cleanly.
+                        let base_socket = Transform::from_translation(hand_pos)
+                            .with_rotation(Quat::from_euler(EulerRot::XYZ, 1.22, 0.12, -0.18));
+                        for wc in WeaponClass::ALL {
+                            let wc_scale = match wc {
+                                WeaponClass::Dadao => 0.86,
+                                WeaponClass::Qiang => 0.96,
+                                WeaponClass::Tiegon => 0.94,
+                                WeaponClass::Shuangbi => 0.92,
+                                WeaponClass::Jian | WeaponClass::Tieshan => 1.00,
+                            };
+                            hand.spawn((
+                                HeroWeaponVisual::new(wc, false).on_hand(bname == "R_Hand"),
+                                WorldAssetRoot(actor_res.weapon_glbs[wc as usize].clone()),
+                                base_socket.with_scale(Vec3::splat(wc_scale)),
+                                if wc == WeaponClass::Jian {
+                                    Visibility::Visible
+                                } else {
+                                    Visibility::Hidden
+                                },
                             ));
-                            sw.spawn((
-                                HeroBladeTip,
-                                Transform::from_xyz(0.0, 1.38, 0.0),
-                                Visibility::Visible,
-                            ));
-                            for wc in WeaponClass::ALL {
-                                sw.spawn((
-                                    HeroWeaponVisual {
-                                        class: wc,
-                                        offhand: false,
-                                    },
-                                    WorldAssetRoot(actor_res.weapon_glbs[wc as usize].clone()),
-                                    Transform::from_scale(Vec3::splat(1.06)),
-                                    if wc == WeaponClass::Jian {
-                                        Visibility::Visible
-                                    } else {
-                                        Visibility::Hidden
-                                    },
-                                ));
-                            }
-                        });
+                        }
                         // 2. Sculpted Right-Hand Activity Props (Chopsticks, Wine Gourd, Coin String, Fruit, Shadow Purse)
                         // kind 2: Bamboo Chopsticks (`Eat`)
                         hand.spawn((
@@ -3826,22 +4059,30 @@ pub fn sync_hero_skinned_animation(
                     });
             }
             if (bname == "L_Hand" || bname == "forearm_l") && !has_off {
+                let offhand_pos = if bname == "L_Hand" {
+                    Vec3::new(-0.032, 0.088, 0.042)
+                } else {
+                    Vec3::new(0.0, 0.28, 0.0)
+                };
+                let offhand_rot = if bname == "L_Hand" {
+                    Quat::from_euler(EulerRot::XYZ, 1.22, -0.12, 0.18)
+                } else {
+                    Quat::from_euler(EulerRot::XYZ, 0.72, 0.0, 0.12)
+                };
                 commands
                     .entity(ent)
                     .insert(OffhandSocketBound)
                     .with_children(|hand_l| {
-                        // Off-hand Twin Assassin Dagger (`WeaponClass::Shuangbi`)
+                        // Off-hand Twin Assassin Dagger (`WeaponClass::Shuangbi`, mirrored palm grip!)
                         hand_l.spawn((
-                            HeroWeaponVisual {
-                                class: WeaponClass::Shuangbi,
-                                offhand: true,
-                            },
+                            HeroWeaponVisual::new(WeaponClass::Shuangbi, true)
+                                .on_hand(bname == "L_Hand"),
                             WorldAssetRoot(
                                 actor_res.weapon_glbs[WeaponClass::Shuangbi as usize].clone(),
                             ),
-                            Transform::from_xyz(0.0, 0.28, 0.0)
-                                .with_rotation(Quat::from_euler(EulerRot::XYZ, 0.72, 0.0, 0.12))
-                                .with_scale(Vec3::splat(1.06)),
+                            Transform::from_translation(offhand_pos)
+                                .with_rotation(offhand_rot)
+                                .with_scale(Vec3::splat(0.92)),
                             Visibility::Hidden,
                         ));
                         // kind 1: Celadon Song Rice Bowl (`Eat`)
@@ -3864,13 +4105,11 @@ pub fn sync_hero_skinned_animation(
                     });
             }
         }
-        // M38: Preserve Cycles-baked HM08 human skin albedo, textured eyes, hair cards, jade hairpin &
-        // boots untouched; skip `HeroRigMatBound` on `SixDoorsFeiyu` so `guoman_style.rs` never
-        // blasts `emissive = LinearRgba(0.62, 0.58, 0.52)` white washout onto Hero's physical PBR!
+        // Keep the style pass scoped to the player. Clothing changes
+        // use the fitted material system independently of animation.
         if sim_res.0.hero_build.uniform != jianghu_core::HeroUniformId::SixDoorsFeiyu
-            && let Ok(_mat_h) = mat_q.get_mut(ent)
+            && unbound.contains(ent)
         {
-            let _ = (&mats, &actor_res);
             commands.entity(ent).insert(HeroRigMatBound);
         }
         if let Ok((pe, mut player, maybe_tr)) = anim_q.get_mut(ent) {
@@ -3955,101 +4194,44 @@ pub fn sync_hero_skinned_animation(
     }
 }
 
-/// Marker tagging Hero `SixDoorsFeiyu` garment meshes whose dark baked `Mesh::ATTRIBUTE_COLOR`
-/// vertex tint has been stripped on a cloned `Mesh` handle (leaving shared GLB meshes untouched!).
-#[derive(Component)]
-pub struct HeroFeiyuMeshStripped;
-
-/// Dedicated physical PBR materials for `HeroUniformId::SixDoorsFeiyu` kept strictly separate
-/// from `ActorMaterials::hero_*_mat` so `guoman_style.rs::apply_hero_focal_value_lift` never
-/// injects `emissive = LinearRgba(0.62, 0.58, 0.52)` white self-illumination washout!
+/// The three-act edition carries its own physical brocade and leather.
 pub(crate) struct FeiyuPbrMaterials {
+    thread: Handle<StandardMaterial>,
     robe: Handle<StandardMaterial>,
     lapel: Handle<StandardMaterial>,
     trousers: Handle<StandardMaterial>,
     boots: Handle<StandardMaterial>,
 }
 
-/// `PostUpdate` override running AFTER `actors::skin::attach` & `sync_hero_skinned_animation`:
-/// - For `HeroUniformId::SixDoorsFeiyu`: removes `HeroRigMatBound` from Hero's child meshes and
-///   binds dedicated `FeiyuPbrMaterials` (`emissive: LinearRgba::BLACK`): gilded-ochre brocade
-///   `OuterGarment` (`srgb(0.84, 0.58, 0.22)`), deep Song ink-indigo `SongJiaolingLapel`/`Cuff_*`
-///   (`srgb(0.11, 0.17, 0.28)`), charcoal-indigo `Trousers`/`SongXingteng`/`InnerShirt`
-///   (`srgb(0.13, 0.19, 0.30)`), and dark oiled leather boots (`srgb(0.10, 0.08, 0.07)`), winning
-///   cleanly over `MeshMaterial3d<skin::Skin>` + `skin::Source` and stripping `ATTRIBUTE_COLOR`!
-/// - Whenever dynamic 60 Hz OGC `CharacterGarmentCloth` is active (`combat_physics_v2_enabled`),
-///   hides duplicate static GLB `SongRiverMantle` AND upgrades `HeroWeaponVisual` onto the 7
-///   sculpted metallic steel Song weapon GLBs (`models/rbd_vat/weapons/*.glb`)!
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub(crate) fn sync_hero_feiyu_garment_override(
+/// Prepare the fitted finishes once. The wardrobe owns dye selection
+/// and restoration, independently of the weapon sockets.
+fn prepare_fitted_finishes(
     mut commands: Commands,
     sim_res: Res<crate::SimRes>,
-    assets: (
-        Option<ResMut<Assets<Mesh>>>,
-        Option<ResMut<Assets<StandardMaterial>>>,
-        Option<Res<crate::textures::ProceduralTextures>>,
-        Option<Res<AssetServer>>,
-    ),
-    locals: (
-        Local<Option<[Handle<WorldAsset>; 7]>>,
-        Local<Option<FeiyuPbrMaterials>>,
-    ),
-    rig_root_q: Query<Entity, With<PlayerSkinnedRig>>,
-    hierarchy: (Query<&Children>, Query<&Name>),
-    mut mesh_q: Query<(&mut Mesh3d, Has<HeroFeiyuMeshStripped>)>,
-    mut std_mat_q: Query<&mut MeshMaterial3d<StandardMaterial>>,
-    skin_mat_q: Query<(), Or<(With<MeshMaterial3d<skin::Skin>>, With<skin::Source>)>>,
-    rig_bound_q: Query<(), With<HeroRigMatBound>>,
-    mut vis_q: Query<&mut Visibility>,
-    mut wep_vis_q: Query<(&HeroWeaponVisual, &mut WorldAssetRoot, &mut Transform)>,
+    actor: Option<ResMut<ActorMaterials>>,
+    mut std_mats: Option<ResMut<Assets<StandardMaterial>>>,
+    pbr: Option<Res<crate::textures::ProceduralTextures>>,
+    bound: Query<Entity, With<HeroRigMatBound>>,
+    server: Option<Res<AssetServer>>,
 ) {
-    let sim = &sim_res.0;
-    let is_feiyu = sim.hero_build.uniform == jianghu_core::HeroUniformId::SixDoorsFeiyu;
-    let hide_static_mantle = sim.combat_physics_v2_enabled;
-    if !is_feiyu && !hide_static_mantle {
+    let uniform = sim_res.0.hero_build.uniform;
+    if uniform == jianghu_core::HeroUniformId::XingzheCloth {
+        if let (Some(mut actor), Some(assets), Some(server)) =
+            (actor, std_mats.as_deref_mut(), server.as_deref())
+            && actor.lake_robe.is_none()
+        {
+            actor.lake_robe = Some(assets.add(wardrobe::lake_robe(server, pbr.as_deref())));
+        }
         return;
     }
-
-    let (mut meshes, mut std_mats, pbr, asset_server) = assets;
-    let (mut sota_weapons, mut feiyu_mats_slot) = locals;
-    let (children_q, name_q) = hierarchy;
-
-    // Upgrade Hero's 6+1 weapon visuals to crisp forged-steel metallic GLBs (`metallic=0.90, rough=0.22`)!
-    if let Some(server) = asset_server.as_deref() {
-        let handles = sota_weapons.get_or_insert_with(|| {
-            [
-                server.load(GltfAssetLabel::Scene(0).from_asset("models/rbd_vat/weapons/jian.glb")),
-                server
-                    .load(GltfAssetLabel::Scene(0).from_asset("models/rbd_vat/weapons/dadao.glb")),
-                server
-                    .load(GltfAssetLabel::Scene(0).from_asset("models/rbd_vat/weapons/qiang.glb")),
-                server
-                    .load(GltfAssetLabel::Scene(0).from_asset("models/rbd_vat/weapons/tiegon.glb")),
-                server.load(
-                    GltfAssetLabel::Scene(0).from_asset("models/rbd_vat/weapons/tieshan.glb"),
-                ),
-                server.load(
-                    GltfAssetLabel::Scene(0).from_asset("models/rbd_vat/weapons/shuangbi.glb"),
-                ),
-                server.load(
-                    GltfAssetLabel::Scene(0)
-                        .from_asset("models/rbd_vat/weapons/shuangbi_offhand.glb"),
-                ),
-            ]
-        });
-        for (wv, mut wa, mut tf) in &mut wep_vis_q {
-            let idx = if wv.offhand { 6 } else { wv.class as usize };
-            if wa.0 != handles[idx] {
-                wa.0 = handles[idx].clone();
-                tf.scale = Vec3::ONE;
-            }
-        }
+    if uniform != jianghu_core::HeroUniformId::SixDoorsFeiyu {
+        return;
     }
-
-    // Allocate dedicated `FeiyuPbrMaterials` once (`emissive: LinearRgba::BLACK`, full scanned PBR
-    // `char_song_brocade` + `char_worn_leather` triples, completely isolated from `guoman_style.rs`).
-    if is_feiyu
-        && feiyu_mats_slot.is_none()
+    for entity in &bound {
+        commands.entity(entity).remove::<HeroRigMatBound>();
+    }
+    if let Some(mut actor) = actor
+        && actor.feiyu.is_none()
         && let Some(mat_assets) = std_mats.as_deref_mut()
     {
         let brocade_diff = pbr.as_deref().map(|t| t.char_song_brocade.diffuse.clone());
@@ -4059,46 +4241,33 @@ pub(crate) fn sync_hero_feiyu_garment_override(
         let leather_norm = pbr.as_deref().map(|t| t.char_worn_leather.normal.clone());
         let leather_arm = pbr.as_deref().map(|t| t.char_worn_leather.arm.clone());
 
-        let robe = mat_assets.add(StandardMaterial {
-            // Authentic Northern Song matte woven Imperial Scarlet-Crimson *Zhu-Hong Feiyu*
-            // (`朱红锦缎飞鱼服`): `rough=0.74, metallic=0.0, reflectance=0.16` (omitting `arm`
-            // metallic-roughness multiplier so silk stays authentic matte woven damask under
-            // the tavern chandelier — ZERO glossy red vinyl plastic!), keeping full woven
-            // albedo + 3D tangent normal + woven AO!
-            base_color: Color::srgb(0.86, 0.11, 0.09),
-            emissive: LinearRgba::BLACK,
-            base_color_texture: brocade_diff.clone(),
-            normal_map_texture: brocade_norm.clone(),
-            occlusion_texture: brocade_arm.clone(),
-            perceptual_roughness: 0.74,
-            metallic: 0.0,
-            reflectance: 0.16,
-            uv_transform: bevy::math::Affine2::from_scale(Vec2::splat(4.5)),
-            ..default()
-        });
+        // The weave still tiles on UV0. The second set follows each
+        // arm and both points of the skirt across all fitted poses.
+        let robe = mat_assets.add(wardrobe::court_robe(server.as_deref(), pbr.as_deref()));
         let lapel = mat_assets.add(StandardMaterial {
-            // Burnished Imperial Gold brocade collar lapel & cuffs framing the matte crimson robe.
-            base_color: Color::srgb(0.94, 0.74, 0.22),
+            // Burnished Imperial Gold brocade collar lapel & cuffs framing the satin crimson robe.
+            base_color: Color::srgb(0.86, 0.64, 0.30),
             emissive: LinearRgba::BLACK,
             base_color_texture: brocade_diff.clone(),
             normal_map_texture: brocade_norm.clone(),
             metallic_roughness_texture: brocade_arm.clone(),
             occlusion_texture: brocade_arm.clone(),
-            perceptual_roughness: 0.44,
-            metallic: 0.18,
+            perceptual_roughness: 0.38,
+            metallic: 0.22,
+            reflectance: 0.48,
             uv_transform: bevy::math::Affine2::from_scale(Vec2::splat(4.0)),
             ..default()
         });
         let trousers = mat_assets.add(StandardMaterial {
-            // Deep Obsidian-Ink matte woven trousers, martial xingteng leg-wraps & inner collar.
+            // Deep Obsidian-Ink crisp matte woven trousers, martial xingteng leg-wraps & inner collar.
             base_color: Color::srgb(0.08, 0.10, 0.16),
             emissive: LinearRgba::BLACK,
             base_color_texture: brocade_diff,
             normal_map_texture: brocade_norm,
             occlusion_texture: brocade_arm,
-            perceptual_roughness: 0.80,
+            perceptual_roughness: 0.86,
             metallic: 0.0,
-            reflectance: 0.14,
+            reflectance: 0.16,
             uv_transform: bevy::math::Affine2::from_scale(Vec2::splat(3.5)),
             ..default()
         });
@@ -4109,98 +4278,129 @@ pub(crate) fn sync_hero_feiyu_garment_override(
             normal_map_texture: leather_norm,
             metallic_roughness_texture: leather_arm.clone(),
             occlusion_texture: leather_arm,
-            perceptual_roughness: 0.56,
+            perceptual_roughness: 0.48,
             metallic: 0.02,
+            reflectance: 0.38,
             ..default()
         });
-        *feiyu_mats_slot = Some(FeiyuPbrMaterials {
+        actor.feiyu = Some(FeiyuPbrMaterials {
+            thread: mat_assets.add(wardrobe::stitches(server.as_deref(), pbr.as_deref())),
             robe,
             lapel,
             trousers,
             boots,
         });
     }
+}
 
-    let Ok(rig_root) = rig_root_q.single() else {
+/// One-shot marker placed after `calibrate_hm08_character_pbr_quality` refines a skinned
+/// character primitive's PBR material in-place (zero per-frame overhead, zero new untextured mats).
+#[derive(Component)]
+struct CharPbrCalibrated;
+
+/// Wave-17 (`W17-3`): Pure in-place PBR quality calibration for HM08 character surfaces
+/// (warm Northern Song skin specular balance, wet cornea catchlights, dark-silk hair sheen)
+/// strictly preserving dielectric `metallic == 0.0` and textured ORM roughness maps.
+pub(crate) fn apply_hm08_surface_pbr_calibration(
+    node_name: &str,
+    mat: &mut StandardMaterial,
+) -> bool {
+    let Some((_, part)) = node_name.rsplit_once("_27j_") else {
+        return false;
+    };
+    match part {
+        "BodyMesh" => {
+            mat.reflectance = 0.34;
+            mat.metallic = 0.0;
+            if mat.metallic_roughness_texture.is_none() {
+                mat.perceptual_roughness = mat.perceptual_roughness.clamp(0.58, 0.66);
+            } else {
+                // Wave-18 (`W18-3`, `#1045 §6`): Preserve ORM median `0.635` natural matte-soft
+                // skin by keeping multiplier at `1.0` with restrained `reflectance = 0.34`
+                // (eliminating waxy plastic sun glare on face/cheeks).
+                mat.perceptual_roughness = 1.0;
+            }
+            true
+        }
+        "Eyes" | "Cornea" => {
+            // Wave-18 (`W18-3`, `#1045 §6`): Crisp natural corneal specular without harsh double
+            // catchlight fighting the iris texture.
+            mat.perceptual_roughness = 0.14;
+            mat.reflectance = 0.56;
+            mat.metallic = 0.0;
+            true
+        }
+        "SongHairCap" | "Topknot" | "MaidenBackHair" => {
+            mat.perceptual_roughness = 0.48;
+            mat.reflectance = 0.44;
+            mat.metallic = 0.0;
+            true
+        }
+        _ => false,
+    }
+}
+
+#[allow(clippy::type_complexity)]
+fn calibrate_hm08_character_pbr_quality(
+    mut commands: Commands,
+    loaded: Query<
+        (Entity, &MeshMaterial3d<StandardMaterial>, &ChildOf),
+        (
+            With<bevy::mesh::skinning::SkinnedMesh>,
+            Without<CharPbrCalibrated>,
+        ),
+    >,
+    names: Query<&Name>,
+    mats: Option<ResMut<Assets<StandardMaterial>>>,
+) {
+    let Some(mut mats) = mats else {
         return;
     };
-    let feiyu_mats = feiyu_mats_slot.as_ref();
-    let mut stack = vec![(rig_root, 0_u8)];
-    while let Some((ent, mut role)) = stack.pop() {
-        if let Ok(name) = name_q.get(ent) {
-            let bname = name.as_str();
-            if bname.contains("OuterGarment") {
-                role = 1;
-            } else if bname.contains("SongJiaolingLapel") || bname.contains("Cuff_") {
-                role = 2;
-            } else if bname.contains("SongRiverMantle") {
-                role = 3;
-            } else if bname.contains("Trousers")
-                || bname.contains("SongXingteng")
-                || bname.contains("InnerShirt")
-                || bname.contains("SongInnerCollar")
-            {
-                role = 4;
-            } else if bname.contains("BootUpper_")
-                || bname.contains("BootSole_")
-                || bname.contains("BootWelt_")
-            {
-                role = 5;
-            }
-        }
-        if is_feiyu && rig_bound_q.contains(ent) {
-            commands.entity(ent).remove::<HeroRigMatBound>();
-        }
-        if role == 3 && hide_static_mantle {
-            if let Ok(mut v) = vis_q.get_mut(ent) {
-                v.set_if_neq(Visibility::Hidden);
-            } else {
-                commands.entity(ent).insert(Visibility::Hidden);
-            }
-        }
-        if is_feiyu && matches!(role, 1 | 2 | 4 | 5) {
-            if let (Ok((mut mesh_h, false)), Some(mesh_assets)) =
-                (mesh_q.get_mut(ent), meshes.as_deref_mut())
-            {
-                let stripped = mesh_assets.get(&mesh_h.0).map(|orig| {
-                    orig.contains_attribute(Mesh::ATTRIBUTE_COLOR).then(|| {
-                        let mut cloned = orig.clone();
-                        cloned.remove_attribute(Mesh::ATTRIBUTE_COLOR);
-                        cloned
-                    })
-                });
-                if let Some(maybe_cloned) = stripped {
-                    if let Some(cloned) = maybe_cloned {
-                        mesh_h.0 = mesh_assets.add(cloned);
-                    }
-                    commands.entity(ent).insert(HeroFeiyuMeshStripped);
-                }
-            }
-            if let Some(fm) = feiyu_mats {
-                let target = match role {
-                    1 => &fm.robe,
-                    2 => &fm.lapel,
-                    4 => &fm.trousers,
-                    _ => &fm.boots,
-                };
-                if skin_mat_q.contains(ent) {
-                    commands
-                        .entity(ent)
-                        .remove::<(MeshMaterial3d<skin::Skin>, skin::Source)>()
-                        .insert(MeshMaterial3d(target.clone()));
-                } else if let Ok(mut mat_h) = std_mat_q.get_mut(ent)
-                    && mat_h.0 != *target
-                {
-                    mat_h.0 = target.clone();
-                }
-            }
-        }
-        if let Ok(kids) = children_q.get(ent) {
-            for kid in kids.iter() {
-                stack.push((kid, role));
-            }
+    for (ent, mat_h, parent) in &loaded {
+        let Ok(name) = names.get(parent.parent()) else {
+            continue;
+        };
+        if let Some(mut mat) = mats.get_mut(&mat_h.0) {
+            let _ = apply_hm08_surface_pbr_calibration(name.as_str(), &mut mat);
+            commands.entity(ent).insert(CharPbrCalibrated);
         }
     }
+}
+
+/// Fit the garment after the rig and simulated cloth are ready. Refresh
+/// its selected material before visibility propagates to the render world.
+pub(crate) fn install_fitted_materials(app: &mut App) {
+    app.add_systems(
+        Update,
+        (
+            calibrate_hm08_character_pbr_quality.before(skin::attach),
+            skin::attach.after(headwear::fit_headwear),
+        ),
+    );
+    // WorldAssetRoot changes must precede SpawnScene, including new hand sockets.
+    app.add_systems(
+        Update,
+        equipment::switch_models.after(sync_hero_skinned_animation),
+    );
+    // Bind the coat before the first dynamic mantle is published.
+    app.add_systems(
+        PostUpdate,
+        wardrobe::fit.before(crate::song_cloth::sync_character_garment_cloth),
+    );
+    app.add_systems(
+        PostUpdate,
+        (
+            prepare_fitted_finishes,
+            wardrobe::damp_mantle_drape_and_flare_skirt,
+            wardrobe::dress,
+            wardrobe::embroider,
+            skin::refresh,
+        )
+            .chain()
+            .after(wardrobe::fit)
+            .after(crate::song_cloth::sync_character_garment_cloth)
+            .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
+    );
 }
 
 /// Pure, deterministic Hero HM08 clip & cadence selector (`M1` / `MOT-01` / `MOT-04`):
@@ -4243,8 +4443,8 @@ pub fn select_hero_rig_clip(
         let run_spd = (v_mps.max(2.06) / 2.06).clamp(0.78, 2.20);
         (RIG_CLIP_RUN, run_spd, 0.20, true)
     } else if loco_tier == 2 && v_mps > 0.02 {
-        // Measured HM08 `Run_Strut_Fluid` ground speed = 2.06 m/s across all 31 regions (`MOT-01`).
-        let run_spd = (v_mps / 2.06).clamp(0.0, 3.45);
+        // W15-3: Eliminate the legacy `3.45x` Benny-Hill playback speed hack (`<= 2.65x`).
+        let run_spd = (v_mps / 2.06).clamp(0.0, 2.65);
         (RIG_CLIP_RUN, run_spd, 0.24, true)
     } else if loco_tier == 1 && v_mps > 0.02 {
         // Measured HM08 `Walk_Natural` ground speed = 1.43 m / (34 / 30 s) = 1.262 m/s (`MOT-01`).
@@ -4356,6 +4556,55 @@ fn eval_ground_additive_upper_body(
 }
 
 /// M34/Wave-6 — Complete 13-Bone Spring-Damped Martial & Cavalry Pose Synthesizer + Weapon/Armor/Prop Controller (`M1`).
+/// Wave-18 (`W18-P2B`, `#1080 P0-4`): Base HM08 relaxed hanging-arm Euler offset from the GLB's
+/// `+41.2°` A-pose shoulder rest & `+46.5°` pre-bent forearm rest. Blending indoor `ActivityKind`
+/// and `SkuAnimClass` gestures from this relaxed hang (instead of `Vec3::ZERO`) guarantees smooth,
+/// Song-dignified entry/exit without flashing wide `+41°` chicken-wing arms!
+#[inline]
+#[must_use]
+pub(crate) fn hm08_relaxed_arm_base_euler(bone: &str) -> Vec3 {
+    match bone {
+        "upper_arm_l" => Vec3::new(0.06, 0.0, -0.52),
+        "upper_arm_r" => Vec3::new(0.06, 0.0, 0.52),
+        "forearm_l" | "forearm_r" => Vec3::new(-0.32, 0.0, 0.0),
+        _ => Vec3::ZERO,
+    }
+}
+
+/// Wave-18 (`W18-P2B`, `#1080 P0-4`): Refines raw `eval_sku_hm08_bone_euler` outputs for HM08
+/// indoor civic/work/eat/weave/millstone interactions so elbows stay neatly tucked (`~8°..18°`
+/// lateral abduction rather than `+45°..60°` flared chicken-wings) and forearms stay naturally
+/// poised at waist-to-chest height across the entire `env in [0.0, 1.0]` envelope.
+#[inline]
+#[must_use]
+pub(crate) fn refine_hm08_indoor_sku_euler(bone: &str, raw: Vec3, env: f32) -> Vec3 {
+    let e = env.clamp(0.0, 1.0);
+    let base = hm08_relaxed_arm_base_euler(bone);
+    let target = match bone {
+        // HM08 `L_UpperArm` rest is `+41.2°` abducted; `-Z` adducts inward toward the ribs.
+        "upper_arm_l" => Vec3::new(
+            (raw.x * 0.62).clamp(-0.16, 0.60),
+            (raw.y * 0.55).clamp(-0.24, 0.24),
+            (raw.z - 0.34).clamp(-0.62, -0.46),
+        ),
+        // HM08 `R_UpperArm` rest is `+41.2°` abducted; `+Z` adducts inward toward the ribs.
+        "upper_arm_r" => Vec3::new(
+            (raw.x * 0.62).clamp(-0.16, 0.62),
+            (raw.y * 0.55).clamp(-0.24, 0.24),
+            (raw.z + 0.34).clamp(0.46, 0.62),
+        ),
+        // HM08 forearms already have `+46.5°` rest flexion; calm `+0.10..0.46 rad` yields ~52°..73° bend.
+        "forearm_l" | "forearm_r" => Vec3::new(
+            (raw.x * 0.42 - 0.14).clamp(-0.24, 0.46),
+            (raw.y * 0.48).clamp(-0.20, 0.20),
+            (raw.z * 0.38).clamp(-0.16, 0.16),
+        ),
+        "spine" | "chest" | "neck" | "head" => raw * 0.78,
+        _ => raw,
+    };
+    base.lerp(target, e)
+}
+
 #[allow(
     clippy::too_many_arguments,
     clippy::too_many_lines,
@@ -4367,8 +4616,9 @@ pub fn sync_hero_activity_bones_and_weapons(
     tod: Option<Res<crate::TimeOfDay>>,
     smoother: Option<Res<HeroMotionSmoother>>,
     sku_anim: Option<Res<crate::sku_anim_sfx::SkuAnimStateCache>>,
-    mut arm_swivel: Local<[f32; 2]>,
-    mut last_weapon_ease: Local<(Option<WeaponClass>, f32)>,
+    loco_sota_rt: Option<Res<dead_blend::HeroLocoSotaRuntime>>,
+    mut clock: Local<combat_pose::HeroPoseClock>,
+    mut hands: Query<&mut grip::Hand>,
     mut bone_q: Query<(&mut HeroBoneJoint, &mut Transform)>,
     mut weapon_q: Query<
         (&HeroWeaponVisual, &mut Visibility),
@@ -4387,12 +4637,8 @@ pub fn sync_hero_activity_bones_and_weapons(
     let p = &sim.player;
     let act = p.active_activity;
     let snap = sim.combat_physics_snapshot();
-    let wc = snap
-        .duelists
-        .iter()
-        .take(snap.active_duelist_count as usize)
-        .find(|d| d.active && d.agent_idx == -1)
-        .map_or(sim.hero_build.weapon_class, |d| d.weapon);
+    let hero = snap.hero();
+    let wc = hero.map_or(sim.hero_build.weapon_class, |d| d.weapon);
     let mounted = p.mounted_horse_idx.is_some();
     let sleeping = act == ActivityKind::Sleep;
     let use_crown = sim.hero_build.uniform.uses_crest_crown();
@@ -4426,16 +4672,8 @@ pub fn sync_hero_activity_bones_and_weapons(
         ((p.vel_x_mm as f32 * p.vel_x_mm as f32 + p.vel_z_mm as f32 * p.vel_z_mm as f32).sqrt())
             * 0.001;
     let tod_phase = tod.as_deref().map_or(0.35, |t| t.phase);
-    let show_weapon = resolve_hero_right_hand_item(sim, tod_phase, p_speed_mps, hero_has_sku_cgi)
-        == HeroRightHandItem::Weapon;
-    for (wv, mut vis) in &mut weapon_q {
-        let active_match = wv.class == wc && (!wv.offhand || wc.dual_wield());
-        *vis = if show_weapon && active_match {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
-    }
+    let hand_item = resolve_hero_right_hand_item(sim, tod_phase, p_speed_mps, hero_has_sku_cgi);
+    let show_weapon = hand_item == HeroRightHandItem::Weapon;
 
     // 2. Toggle 3D held activity props (Rice Bowl, Chopsticks, Wine Gourd, Coin String, Fruit, Purse, Mat)
     for (ap, mut vis) in &mut prop_q {
@@ -4456,24 +4694,8 @@ pub fn sync_hero_activity_bones_and_weapons(
     }
 
     let dt = dt_step.seconds.clamp(0.0, 0.08);
-    let t_world = sim.tick as f32 / 60.0;
     let airborne = p.vel_y_mm.abs() > 240;
-    let charge = sim.deck.charge_ratio();
-    if last_weapon_ease.0 != Some(wc) {
-        last_weapon_ease.0 = Some(wc);
-        last_weapon_ease.1 = 0.0;
-    } else if dt > 0.0 {
-        last_weapon_ease.1 = (last_weapon_ease.1 + dt).min(combat_pose::WEAPON_SWITCH_EASE_S);
-    }
-    let weapon_ease = combat_pose::weapon_switch_ease_cubic(last_weapon_ease.1);
-    let hero_combat_snap = sim
-        .combat_physics_snapshot()
-        .duelists
-        .iter()
-        .take(sim.combat_physics_snapshot().active_duelist_count as usize)
-        .find(|d| d.active && d.agent_idx == -1)
-        .copied();
-    let apose_hero = APoseCalibration45::canonical();
+    let held = clock.begin(sim, wc, dt);
     let (yaw_rate, ground_spd_mps) = smoother
         .as_ref()
         .map(|s| (s.yaw_rate, s.smoothed_speed_mps))
@@ -4494,36 +4716,6 @@ pub fn sync_hero_activity_bones_and_weapons(
         1.0
     };
 
-    // 4-phase martial strike timing curve (`0..0.22` windup -> `0.22..0.48` snap -> `0.48..0.60` hitstop -> `0.60..1.0` recover)
-    let (strike_active, strike_coil, strike_sweep, strike_lunge) =
-        if p.action_ticks > 0 && p.action_total > 0 {
-            let u = (1.0 - f32::from(p.action_ticks) / f32::from(p.action_total)).clamp(0.0, 1.0);
-            let smooth = |x: f32| {
-                let c = x.clamp(0.0, 1.0);
-                c * c * (3.0 - 2.0 * c)
-            };
-            if u < 0.22 {
-                let w = smooth(u / 0.22);
-                (true, w, -w, 0.15 * w)
-            } else if u < 0.48 {
-                let s = smooth((u - 0.22) / 0.26);
-                (true, 1.0 - s, -1.0 + 2.25 * s, 0.15 + 0.85 * s)
-            } else if u < 0.62 {
-                // Kinetic impact hitstop hold!
-                (true, 0.0, 1.25, 1.0)
-            } else {
-                let r = smooth((u - 0.62) / 0.38);
-                (true, 0.0, 1.25 * (1.0 - r), 1.0 - r)
-            }
-        } else {
-            (false, 0.0, 0.0, 0.0)
-        };
-    let combo_alt = if sim.skill_casts_total.is_multiple_of(2) {
-        1.0f32
-    } else {
-        -1.0f32
-    };
-
     // Precompute horse gallop phase & speed when mounted (`MOT-04`)
     let (horse_gp_u16, horse_spd_mm_s) = p
         .mounted_horse_idx
@@ -4531,14 +4723,61 @@ pub fn sync_hero_activity_bones_and_weapons(
         .map(|h| (h.gallop_phase_u16, h.speed_mm_s))
         .unwrap_or((0, 0));
 
-    let full_override_active = mounted
-        || act != ActivityKind::None
-        || p.ultimate_iframe_ticks > 0
-        || strike_active
-        || p.guard_ticks > 0
-        || sim.deck.charging
-        || airborne
-        || p.dash_ticks > 0;
+    let guard_needs_override = if loco_sota_rt.is_some() {
+        hero_armed_guard_active(sim, hand_item)
+    } else {
+        p.guard_ticks > 0
+    };
+    let martial_active =
+        (p.action_ticks > 0 && p.action_total > 0) || guard_needs_override || sim.deck.charging;
+    let battle_graph_owns_hero = battle_motion::hero_battle_motion_active(sim)
+        && (p.combat_style_state.strike_phase.is_active()
+            || p.combat_style_state.evade_phase.is_active()
+            || p.combat_style_state.hit_react.is_active()
+            || p.combat_style_state.hit_react.is_collapse_fall()
+            || !matches!(
+                p.combat_style_state.parry_phase,
+                jianghu_sim::combat_style::ParryPhase::None
+            ));
+    let busy = mounted || act != ActivityKind::None || p.ultimate_iframe_ticks > 0;
+    let full_override_active =
+        busy || (!battle_graph_owns_hero && (martial_active || airborne || p.dash_ticks > 0));
+    let martial = (!busy && !battle_graph_owns_hero && martial_active && !bone_q.is_empty())
+        .then(|| clock.martial(sim, wc, hero));
+    for (wv, mut vis) in &mut weapon_q {
+        let active_match = wv.class == wc && (!wv.offhand || wc.dual_wield());
+        *vis = if show_weapon && active_match {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+    }
+    // Describe the hand once on its skeleton. Yield `grip::Draw` when `BattleMotionGraph` drives
+    // active 4-phase slashes or directional 3-phase evades so `sleeves::fit` never box-clamps wide arcs!
+    let battle_graph_owns_arms = battle_graph_owns_hero
+        && (p.combat_style_state.strike_phase.is_active()
+            || p.combat_style_state.evade_phase.is_active()
+            || p.combat_style_state.hit_react.is_active()
+            || p.combat_style_state.hit_react.is_collapse_fall());
+    let draw = if busy || battle_graph_owns_arms || hero_has_sku_cgi || active_hero_sku.is_some() {
+        None
+    } else {
+        grip::Draw::new(
+            (sim.world_loads(), sim.tick),
+            dt,
+            hand_item,
+            wc,
+            martial.map(|m| m.guide()),
+        )
+    };
+    let blade = if show_weapon {
+        grip::WorldBlade::measured(draw, hero)
+    } else {
+        None
+    };
+    for mut hand in &mut hands {
+        *hand = grip::Hand { draw, blade };
+    }
     let (slope_pitch, bank_roll, gaze_yaw, gaze_pitch) = if !full_override_active {
         eval_ground_additive_upper_body(sim, yaw_rate, ground_spd_mps)
     } else {
@@ -4555,185 +4794,211 @@ pub fn sync_hero_activity_bones_and_weapons(
         1.0
     };
 
+    // Late joints read the same sample on a held draw. Bound joints keep
+    // their blend until time advances or the world is replaced.
     for (mut jb, mut tf) in &mut bone_q {
+        if held && !jb.is_added() {
+            continue;
+        }
         let mut d_pos = Vec3::ZERO;
         let mut d_euler = Vec3::ZERO; // (pitch_x, yaw_y, roll_z)
 
         if act != ActivityKind::None {
             match act {
                 ActivityKind::Eat => match jb.bone {
-                    "spine" => d_euler = Vec3::new(0.10, 0.0, 0.0),
-                    "head" => d_euler = Vec3::new(0.18 + (t * 8.4).sin() * 0.08, 0.0, 0.0),
-                    "upper_arm_l" => d_euler = Vec3::new(0.95, 0.0, -0.34),
-                    "forearm_l" => d_euler = Vec3::new(0.82, 0.0, -0.35),
+                    // W18-P2B (`#1080 P0-4`): Calm Song dining posture with elbows tucked neatly
+                    // against the torso (`-0.54/+0.54 Z`) instead of flared chicken-wing arms.
+                    "spine" => d_euler = Vec3::new(0.08, 0.0, 0.0),
+                    "head" => d_euler = Vec3::new(0.14 + (t * 8.4).sin() * 0.06, 0.0, 0.0),
+                    "upper_arm_l" => d_euler = Vec3::new(0.54, 0.10, -0.54),
+                    "forearm_l" => d_euler = Vec3::new(0.34, 0.0, -0.14),
                     "upper_arm_r" => {
                         let scoop = (t * 4.4).sin() * 0.5 + 0.5;
-                        d_euler = Vec3::new(0.95 + scoop * 0.55, 0.0, 0.36);
+                        d_euler = Vec3::new(0.52 + scoop * 0.24, -0.10, 0.54);
                     }
                     "forearm_r" => {
                         let scoop = (t * 4.4).sin() * 0.5 + 0.5;
-                        d_euler = Vec3::new(0.55 + scoop * 0.95, 0.0, 0.42);
+                        d_euler = Vec3::new(0.24 + scoop * 0.32, 0.0, 0.16);
                     }
                     _ => {}
                 },
                 ActivityKind::Drink => match jb.bone {
-                    "spine" => d_euler = Vec3::new(-0.26, 0.0, 0.0),
-                    "head" => d_euler = Vec3::new(-0.56 + (t * 3.0).sin() * 0.07, 0.0, 0.0),
-                    "upper_arm_r" => d_euler = Vec3::new(1.88 + (t * 2.6).sin() * 0.16, 0.0, 0.36),
-                    "forearm_r" => d_euler = Vec3::new(1.32, 0.0, 0.52),
-                    "upper_arm_l" => d_euler = Vec3::new(0.24, 0.0, -0.44),
-                    "forearm_l" => d_euler = Vec3::new(0.72, 0.0, 0.28),
+                    "spine" => d_euler = Vec3::new(-0.14, 0.0, 0.0),
+                    "head" => d_euler = Vec3::new(-0.34 + (t * 3.0).sin() * 0.05, 0.0, 0.0),
+                    "upper_arm_r" => {
+                        d_euler = Vec3::new(0.86 + (t * 2.6).sin() * 0.10, -0.12, 0.52)
+                    }
+                    "forearm_r" => d_euler = Vec3::new(0.52, 0.0, 0.20),
+                    "upper_arm_l" => d_euler = Vec3::new(0.20, 0.06, -0.54),
+                    "forearm_l" => d_euler = Vec3::new(0.22, 0.0, 0.10),
                     _ => {}
                 },
                 ActivityKind::Sleep => match jb.bone {
-                    "spine" => d_euler = Vec3::new(0.12, 0.0, 0.08),
-                    "chest" => d_euler = Vec3::new((t * 1.4).sin() * 0.05, 0.0, 0.0),
-                    "head" => d_euler = Vec3::new(0.16, 0.24, 0.22),
-                    "upper_arm_l" => d_euler = Vec3::new(0.68, 0.0, -0.32),
-                    "forearm_l" => d_euler = Vec3::new(0.95, 0.0, 0.30),
-                    "upper_arm_r" => d_euler = Vec3::new(0.84, 0.0, 0.26),
-                    "forearm_r" => d_euler = Vec3::new(1.05, 0.0, -0.25),
-                    "thigh_l" => d_euler = Vec3::new(-0.55, 0.0, -0.10),
-                    "shin_l" => d_euler = Vec3::new(0.72, 0.0, 0.0),
-                    "thigh_r" => d_euler = Vec3::new(-0.48, 0.0, 0.10),
-                    "shin_r" => d_euler = Vec3::new(0.64, 0.0, 0.0),
+                    "spine" => d_euler = Vec3::new(0.10, 0.0, 0.06),
+                    "chest" => d_euler = Vec3::new((t * 1.4).sin() * 0.04, 0.0, 0.0),
+                    "head" => d_euler = Vec3::new(0.14, 0.18, 0.16),
+                    "upper_arm_l" => d_euler = Vec3::new(0.42, 0.08, -0.52),
+                    "forearm_l" => d_euler = Vec3::new(0.36, 0.0, 0.14),
+                    "upper_arm_r" => d_euler = Vec3::new(0.46, -0.08, 0.52),
+                    "forearm_r" => d_euler = Vec3::new(0.40, 0.0, -0.14),
+                    "thigh_l" => d_euler = Vec3::new(-0.36, 0.0, -0.08),
+                    "shin_l" => d_euler = Vec3::new(0.46, 0.0, 0.0),
+                    "thigh_r" => d_euler = Vec3::new(-0.32, 0.0, 0.08),
+                    "shin_r" => d_euler = Vec3::new(0.42, 0.0, 0.0),
                     _ => {}
                 },
                 ActivityKind::Purchased => {
                     let hand_out = (prog * std::f32::consts::PI).sin();
                     match jb.bone {
-                        "spine" => d_euler = Vec3::new(0.20 * hand_out, 0.0, 0.0),
-                        "head" => d_euler = Vec3::new(0.18 * hand_out, 0.0, 0.0),
-                        "upper_arm_r" => d_euler = Vec3::new(1.12 * hand_out, 0.0, 0.14),
-                        "forearm_r" => d_euler = Vec3::new(0.32 * hand_out, 0.0, 0.0),
-                        "upper_arm_l" => d_euler = Vec3::new(0.68 * hand_out, 0.0, -0.18),
-                        "forearm_l" => d_euler = Vec3::new(0.45 * hand_out, 0.0, 0.0),
+                        "spine" => d_euler = Vec3::new(0.14 * hand_out, 0.0, 0.0),
+                        "head" => d_euler = Vec3::new(0.14 * hand_out, 0.0, 0.0),
+                        "upper_arm_r" => d_euler = Vec3::new(0.68 * hand_out, -0.08, 0.52),
+                        "forearm_r" => d_euler = Vec3::new(0.20 * hand_out, 0.0, 0.0),
+                        "upper_arm_l" => d_euler = Vec3::new(0.48 * hand_out, 0.08, -0.52),
+                        "forearm_l" => d_euler = Vec3::new(0.24 * hand_out, 0.0, 0.0),
                         _ => {}
                     }
                 }
                 ActivityKind::Greeting => {
-                    let bow = (prog * std::f32::consts::PI).sin().max(0.0).powf(0.55);
+                    // W16-5 (`#905 L4`) + W18-P2B: Dignified chest-level Song `抱拳作揖` salute —
+                    // subtle bow with elbows neatly tucked (`-0.52/+0.52 Z`) and palms cupped at sternum!
+                    let bow = (prog * std::f32::consts::PI).sin().max(0.0).powf(0.65);
                     match jb.bone {
-                        "spine" => d_euler = Vec3::new(0.48 * bow, 0.0, 0.0),
-                        "chest" => d_euler = Vec3::new(0.26 * bow, 0.0, 0.0),
-                        "head" => d_euler = Vec3::new(0.28 * bow, 0.0, 0.0),
-                        "upper_arm_l" => d_euler = Vec3::new(1.38 * bow, 0.0, -0.52 * bow),
-                        "forearm_l" => d_euler = Vec3::new(0.88 * bow, 0.0, -0.64 * bow),
-                        "upper_arm_r" => d_euler = Vec3::new(1.38 * bow, 0.0, 0.52 * bow),
-                        "forearm_r" => d_euler = Vec3::new(0.88 * bow, 0.0, 0.64 * bow),
+                        "spine" => d_euler = Vec3::new(0.20 * bow, 0.0, 0.0),
+                        "chest" => d_euler = Vec3::new(0.12 * bow, 0.0, 0.0),
+                        "head" => d_euler = Vec3::new(0.14 * bow, 0.0, 0.0),
+                        "upper_arm_l" => d_euler = Vec3::new(0.48 * bow, 0.14 * bow, -0.52),
+                        "forearm_l" => d_euler = Vec3::new(0.44 * bow, 0.16 * bow, -0.24 * bow),
+                        "upper_arm_r" => d_euler = Vec3::new(0.48 * bow, -0.14 * bow, 0.52),
+                        "forearm_r" => d_euler = Vec3::new(0.44 * bow, -0.16 * bow, 0.24 * bow),
                         _ => {}
                     }
                 }
                 ActivityKind::Chatting => match jb.bone {
-                    "spine" => d_euler = Vec3::new(0.06, (t * 1.8).sin() * 0.14, 0.0),
+                    "spine" => d_euler = Vec3::new(0.05, (t * 1.8).sin() * 0.10, 0.0),
                     "head" => {
-                        d_euler = Vec3::new((t * 4.2).sin() * 0.14, (t * 2.1).cos() * 0.16, 0.0)
+                        d_euler = Vec3::new((t * 4.2).sin() * 0.10, (t * 2.1).cos() * 0.12, 0.0)
                     }
-                    "upper_arm_r" => d_euler = Vec3::new(0.72 + (t * 3.6).sin() * 0.34, 0.0, 0.24),
-                    "forearm_r" => d_euler = Vec3::new(0.65 + (t * 3.6).cos() * 0.32, 0.0, 0.16),
-                    "upper_arm_l" => d_euler = Vec3::new(0.48 + (t * 2.8).cos() * 0.28, 0.0, -0.20),
-                    "forearm_l" => d_euler = Vec3::new(0.55 + (t * 2.8).sin() * 0.24, 0.0, -0.12),
+                    "upper_arm_r" => {
+                        d_euler = Vec3::new(0.46 + (t * 3.6).sin() * 0.18, -0.08, 0.52)
+                    }
+                    "forearm_r" => d_euler = Vec3::new(0.30 + (t * 3.6).cos() * 0.16, 0.0, 0.10),
+                    "upper_arm_l" => {
+                        d_euler = Vec3::new(0.34 + (t * 2.8).cos() * 0.16, 0.08, -0.52)
+                    }
+                    "forearm_l" => d_euler = Vec3::new(0.26 + (t * 2.8).sin() * 0.14, 0.0, -0.08),
                     _ => {}
                 },
                 ActivityKind::Hostile => match jb.bone {
-                    "pelvis" => d_pos = Vec3::new(0.0, -0.09, 0.0),
-                    "spine" => d_euler = Vec3::new(0.14, -0.22, 0.0),
-                    "head" => d_euler = Vec3::new(0.18, 0.16, 0.0),
-                    "upper_arm_r" => d_euler = Vec3::new(1.42 + (t * 6.0).sin() * 0.14, 0.0, 0.18),
-                    "forearm_r" => d_euler = Vec3::new(0.24, 0.0, 0.0),
-                    "upper_arm_l" => d_euler = Vec3::new(-0.22, 0.0, -0.45),
-                    "thigh_l" => d_euler = Vec3::new(-0.24, 0.0, -0.22),
-                    "thigh_r" => d_euler = Vec3::new(-0.24, 0.0, 0.22),
-                    "shin_l" | "shin_r" => d_euler = Vec3::new(0.32, 0.0, 0.0),
+                    "pelvis" => d_pos = Vec3::new(0.0, -0.08, 0.0),
+                    "spine" => d_euler = Vec3::new(0.14, -0.20, 0.0),
+                    "head" => d_euler = Vec3::new(0.16, 0.14, 0.0),
+                    "upper_arm_r" => d_euler = Vec3::new(1.18 + (t * 6.0).sin() * 0.12, 0.0, 0.44),
+                    "forearm_r" => d_euler = Vec3::new(0.20, 0.0, 0.0),
+                    "upper_arm_l" => d_euler = Vec3::new(-0.18, 0.0, -0.50),
+                    "thigh_l" => d_euler = Vec3::new(-0.22, 0.0, -0.18),
+                    "thigh_r" => d_euler = Vec3::new(-0.22, 0.0, 0.18),
+                    "shin_l" | "shin_r" => d_euler = Vec3::new(0.28, 0.0, 0.0),
                     _ => {}
                 },
                 ActivityKind::Humor => match jb.bone {
                     "spine" => {
                         d_euler =
-                            Vec3::new(-0.24 + (t * 10.0).sin() * 0.08, 0.0, (t * 5.0).sin() * 0.06)
+                            Vec3::new(-0.16 + (t * 10.0).sin() * 0.06, 0.0, (t * 5.0).sin() * 0.04)
                     }
-                    "chest" => d_euler = Vec3::new((t * 11.0).sin() * 0.09, 0.0, 0.0),
-                    "head" => d_euler = Vec3::new(-0.32 + (t * 11.0).sin() * 0.10, 0.0, 0.0),
-                    "upper_arm_r" => d_euler = Vec3::new(1.25 + (t * 6.8).sin() * 0.32, 0.0, 0.45),
-                    "forearm_r" => d_euler = Vec3::new(0.55 + (t * 6.8).cos() * 0.28, 0.0, 0.20),
-                    "upper_arm_l" => d_euler = Vec3::new(0.64, 0.0, -0.35),
-                    "forearm_l" => d_euler = Vec3::new(0.88, 0.0, -0.32),
+                    "chest" => d_euler = Vec3::new((t * 11.0).sin() * 0.07, 0.0, 0.0),
+                    "head" => d_euler = Vec3::new(-0.22 + (t * 11.0).sin() * 0.08, 0.0, 0.0),
+                    "upper_arm_r" => {
+                        d_euler = Vec3::new(0.72 + (t * 6.8).sin() * 0.18, -0.08, 0.50)
+                    }
+                    "forearm_r" => d_euler = Vec3::new(0.32 + (t * 6.8).cos() * 0.16, 0.0, 0.12),
+                    "upper_arm_l" => d_euler = Vec3::new(0.44, 0.08, -0.52),
+                    "forearm_l" => d_euler = Vec3::new(0.38, 0.0, -0.14),
                     _ => {}
                 },
                 ActivityKind::Steal => {
                     let swipe = ((t * 3.8).sin()).max(0.0);
                     match jb.bone {
-                        "pelvis" => d_pos = Vec3::new(0.0, -0.24, 0.0),
-                        "spine" => d_euler = Vec3::new(0.42, 0.0, 0.0),
-                        "head" => d_euler = Vec3::new(-0.18, (t * 4.8).sin() * 0.48, 0.0),
-                        "upper_arm_r" => d_euler = Vec3::new(0.65 + swipe * 0.92, 0.0, 0.22),
-                        "forearm_r" => d_euler = Vec3::new(0.45 - swipe * 0.28, 0.0, 0.0),
-                        "upper_arm_l" => d_euler = Vec3::new(-0.28, 0.0, -0.44),
-                        "thigh_l" | "thigh_r" => d_euler = Vec3::new(-0.62, 0.0, 0.0),
-                        "shin_l" | "shin_r" => d_euler = Vec3::new(0.92, 0.0, 0.0),
+                        // W18-P2B (`#1080 P0-4`): Calm subtle indoor stealth crouch (`-0.11 m`,
+                        // knee `0.48 rad`) with tucked elbows instead of deep squatting chicken-wing.
+                        "pelvis" => d_pos = Vec3::new(0.0, -0.11, 0.0),
+                        "spine" => d_euler = Vec3::new(0.28, 0.0, 0.0),
+                        "head" => d_euler = Vec3::new(-0.14, (t * 4.8).sin() * 0.36, 0.0),
+                        "upper_arm_r" => d_euler = Vec3::new(0.48 + swipe * 0.44, -0.08, 0.50),
+                        "forearm_r" => d_euler = Vec3::new(0.28 - swipe * 0.16, 0.0, 0.0),
+                        "upper_arm_l" => d_euler = Vec3::new(-0.18, 0.06, -0.52),
+                        "thigh_l" | "thigh_r" => d_euler = Vec3::new(-0.36, 0.0, 0.0),
+                        "shin_l" | "shin_r" => d_euler = Vec3::new(0.48, 0.0, 0.0),
                         _ => {}
                     }
                 }
                 ActivityKind::PickFruit => {
-                    let pluck_r = (t * 4.2).sin() * 0.30;
-                    let pluck_l = (t * 4.2).cos() * 0.30;
+                    let pluck_r = (t * 4.2).sin() * 0.24;
+                    let pluck_l = (t * 4.2).cos() * 0.24;
                     match jb.bone {
-                        "pelvis" => d_pos = Vec3::new(0.0, 0.08, 0.0),
-                        "spine" => d_euler = Vec3::new(-0.18, 0.0, 0.0),
-                        "head" => d_euler = Vec3::new(-0.58, (t * 2.4).sin() * 0.16, 0.0),
-                        "upper_arm_r" => d_euler = Vec3::new(2.62 + pluck_r, 0.0, 0.20),
-                        "forearm_r" => d_euler = Vec3::new(0.22 - pluck_r * 0.5, 0.0, 0.0),
-                        "upper_arm_l" => d_euler = Vec3::new(2.45 + pluck_l, 0.0, -0.20),
-                        "forearm_l" => d_euler = Vec3::new(0.28 - pluck_l * 0.5, 0.0, 0.0),
+                        "pelvis" => d_pos = Vec3::new(0.0, 0.06, 0.0),
+                        "spine" => d_euler = Vec3::new(-0.14, 0.0, 0.0),
+                        "head" => d_euler = Vec3::new(-0.46, (t * 2.4).sin() * 0.14, 0.0),
+                        "upper_arm_r" => d_euler = Vec3::new(2.15 + pluck_r, 0.0, 0.38),
+                        "forearm_r" => d_euler = Vec3::new(0.16 - pluck_r * 0.4, 0.0, 0.0),
+                        "upper_arm_l" => d_euler = Vec3::new(1.98 + pluck_l, 0.0, -0.38),
+                        "forearm_l" => d_euler = Vec3::new(0.20 - pluck_l * 0.4, 0.0, 0.0),
                         _ => {}
                     }
                 }
                 ActivityKind::Robbery => {
                     let thrust = (t * 4.6).sin() * 0.5 + 0.5;
                     match jb.bone {
-                        "pelvis" => d_pos = Vec3::new(0.0, -0.10, 0.08),
-                        "spine" => d_euler = Vec3::new(0.24, -0.32 + thrust * 0.16, 0.0),
-                        "head" => d_euler = Vec3::new(0.12, 0.26, 0.0),
-                        "upper_arm_r" => d_euler = Vec3::new(1.36 + thrust * 0.24, 0.0, -0.45),
-                        "forearm_r" => d_euler = Vec3::new(0.55, 0.0, -0.32),
-                        "upper_arm_l" => d_euler = Vec3::new(1.18, 0.0, -0.18),
-                        "thigh_l" => d_euler = Vec3::new(-0.38, 0.0, -0.18),
-                        "thigh_r" => d_euler = Vec3::new(0.22, 0.0, 0.18),
-                        "shin_l" => d_euler = Vec3::new(0.45, 0.0, 0.0),
+                        "pelvis" => d_pos = Vec3::new(0.0, -0.09, 0.06),
+                        "spine" => d_euler = Vec3::new(0.20, -0.26 + thrust * 0.14, 0.0),
+                        "head" => d_euler = Vec3::new(0.10, 0.22, 0.0),
+                        "upper_arm_r" => d_euler = Vec3::new(1.12 + thrust * 0.20, 0.0, 0.42),
+                        "forearm_r" => d_euler = Vec3::new(0.36, 0.0, -0.18),
+                        "upper_arm_l" => d_euler = Vec3::new(0.86, 0.0, -0.46),
+                        "thigh_l" => d_euler = Vec3::new(-0.32, 0.0, -0.14),
+                        "thigh_r" => d_euler = Vec3::new(0.18, 0.0, 0.14),
+                        "shin_l" => d_euler = Vec3::new(0.38, 0.0, 0.0),
                         _ => {}
                     }
                 }
                 ActivityKind::Relax => match jb.bone {
-                    "spine" => d_euler = Vec3::new(-0.14, (t * 0.9).sin() * 0.10, 0.0),
-                    "head" => d_euler = Vec3::new(-0.12, (t * 1.1).sin() * 0.36, 0.0),
-                    "upper_arm_l" => d_euler = Vec3::new(0.48, 0.0, -0.30),
-                    "forearm_l" => d_euler = Vec3::new(0.42, 0.0, -0.22),
-                    "upper_arm_r" => d_euler = Vec3::new(0.48, 0.0, 0.30),
-                    "forearm_r" => d_euler = Vec3::new(0.42, 0.0, 0.22),
-                    "thigh_l" => d_euler = Vec3::new(-1.28, 0.38, -0.52),
-                    "shin_l" => d_euler = Vec3::new(1.62, 0.0, 0.30),
-                    "thigh_r" => d_euler = Vec3::new(-1.28, -0.38, 0.52),
-                    "shin_r" => d_euler = Vec3::new(1.62, 0.0, -0.30),
+                    // W18-P2B (`#1080 P0-4`): Calm Song leisure poise — softened knee bend
+                    // (`-0.44/+0.54` instead of `-1.28/+1.62` deep squat) and tucked elbows!
+                    "spine" => d_euler = Vec3::new(-0.08, (t * 0.9).sin() * 0.08, 0.0),
+                    "head" => d_euler = Vec3::new(-0.08, (t * 1.1).sin() * 0.24, 0.0),
+                    "upper_arm_l" => d_euler = Vec3::new(0.36, 0.08, -0.54),
+                    "forearm_l" => d_euler = Vec3::new(0.24, 0.0, -0.10),
+                    "upper_arm_r" => d_euler = Vec3::new(0.36, -0.08, 0.54),
+                    "forearm_r" => d_euler = Vec3::new(0.24, 0.0, 0.10),
+                    "thigh_l" => d_euler = Vec3::new(-0.44, 0.16, -0.20),
+                    "shin_l" => d_euler = Vec3::new(0.54, 0.0, 0.10),
+                    "thigh_r" => d_euler = Vec3::new(-0.44, -0.16, 0.20),
+                    "shin_r" => d_euler = Vec3::new(0.54, 0.0, -0.10),
                     _ => {}
                 },
                 ActivityKind::Entertainment => match jb.bone {
                     "spine" => {
-                        d_euler = Vec3::new(0.16, (t * 2.2).sin() * 0.12, (t * 2.2).cos() * 0.05)
+                        d_euler = Vec3::new(0.12, (t * 2.2).sin() * 0.09, (t * 2.2).cos() * 0.04)
                     }
                     "head" => {
                         d_euler =
-                            Vec3::new(0.22 + (t * 4.4).sin() * 0.09, (t * 2.2).sin() * 0.16, 0.0)
+                            Vec3::new(0.16 + (t * 4.4).sin() * 0.07, (t * 2.2).sin() * 0.12, 0.0)
                     }
-                    "upper_arm_l" => d_euler = Vec3::new(0.92, 0.0, -0.22 + (t * 4.6).sin() * 0.22),
-                    "forearm_l" => d_euler = Vec3::new(0.76 + (t * 5.8).sin() * 0.24, 0.0, 0.12),
-                    "upper_arm_r" => d_euler = Vec3::new(0.92, 0.0, 0.22 + (t * 5.2).cos() * 0.24),
-                    "forearm_r" => d_euler = Vec3::new(0.76 + (t * 6.4).cos() * 0.26, 0.0, -0.12),
+                    "upper_arm_l" => {
+                        d_euler = Vec3::new(0.56, 0.10, -0.52 + (t * 4.6).sin() * 0.08)
+                    }
+                    "forearm_l" => d_euler = Vec3::new(0.36 + (t * 5.8).sin() * 0.14, 0.0, 0.08),
+                    "upper_arm_r" => {
+                        d_euler = Vec3::new(0.56, -0.10, 0.52 + (t * 5.2).cos() * 0.08)
+                    }
+                    "forearm_r" => d_euler = Vec3::new(0.36 + (t * 6.4).cos() * 0.16, 0.0, -0.08),
                     _ => {}
                 },
                 ActivityKind::None => {}
             }
             d_pos *= env;
-            d_euler *= env;
+            let arm_base = hm08_relaxed_arm_base_euler(jb.bone);
+            d_euler = arm_base.lerp(d_euler, env);
         } else if mounted {
             // M1 / MOT-04 Calibrated HM08 Seated Warhorse Saddle Biomechanics (`eval_seated_cavalry_bone_pose`):
             // Abducted thighs (`0.62 rad >= 0.45`) & flexed knees (`0.83..0.93 rad >= 0.65`) gripping
@@ -4765,127 +5030,73 @@ pub fn sync_hero_activity_bones_and_weapons(
                 "shin_r" => d_euler = Vec3::new(0.76 * arch, 0.0, 0.0),
                 _ => {}
             }
-        } else if strike_active || p.guard_ticks > 0 || sim.deck.charging {
-            // Wave `U3` Graduated Shared 8-Pose `CombatPoseLib` + `zeroclip_v15` IPC Arm IK +
-            // Report-75 `compute_shoulder_correctives_v21` across all 6 Northern Song weapons!
-            let snap_ref = hero_combat_snap.as_ref();
-            let (pose_kind, phase_01, technique, in_bind, parry_out, flat_rec, clank_rec) =
-                if let Some(hs) = snap_ref {
-                    let pk = if strike_active {
-                        combat_pose::CombatPoseKind::from_guard_v2(hs.guard_stance)
-                    } else if p.guard_ticks > 0 || hs.in_bind {
-                        combat_pose::CombatPoseKind::BindYield
-                    } else if sim.deck.charging {
-                        combat_pose::CombatPoseKind::VomTag
-                    } else {
-                        combat_pose::CombatPoseKind::from_guard_v2(hs.guard_stance)
-                    };
-                    let ph = if strike_active {
-                        (1.0 - f32::from(p.action_ticks) / f32::from(p.action_total.max(1)))
-                            .clamp(0.0, 1.0)
-                    } else {
-                        (f32::from(hs.attack_phase_bps) / 10_000.0).clamp(0.0, 1.0)
-                    };
-                    (
-                        pk,
-                        ph,
-                        hs.compound_technique,
-                        hs.in_bind,
-                        hs.parry_outcome,
-                        (f32::from(hs.flat_slap_recovery_ticks) / 8.0).clamp(0.0, 1.0),
-                        (f32::from(hs.wall_clank_stun_ticks) / 8.0).clamp(0.0, 1.0),
-                    )
-                } else if strike_active {
-                    let ph = (0.5 + 0.5 * strike_sweep.clamp(-1.0, 1.0)).clamp(0.0, 1.0);
-                    let pk = match wc {
-                        WeaponClass::Qiang => combat_pose::CombatPoseKind::ThrustFull,
-                        WeaponClass::Dadao if strike_coil > 0.4 => {
-                            combat_pose::CombatPoseKind::VomTag
-                        }
-                        _ => combat_pose::CombatPoseKind::CutApex,
-                    };
-                    (
-                        pk,
-                        ph,
-                        jianghu_sim::sim::CompoundTechniqueKind::None,
-                        false,
-                        jianghu_sim::sim::ParryOutcomeKind::None,
-                        0.0,
-                        0.0,
-                    )
-                } else if p.guard_ticks > 0 {
-                    (
-                        combat_pose::CombatPoseKind::BindYield,
-                        0.5,
-                        jianghu_sim::sim::CompoundTechniqueKind::None,
-                        true,
-                        jianghu_sim::sim::ParryOutcomeKind::ParryBind,
-                        0.0,
-                        0.0,
-                    )
-                } else {
-                    (
-                        combat_pose::CombatPoseKind::VomTag,
-                        charge,
-                        jianghu_sim::sim::CompoundTechniqueKind::None,
-                        false,
-                        jianghu_sim::sim::ParryOutcomeKind::None,
-                        0.0,
-                        0.0,
-                    )
-                };
-            let (mp, me) = combat_pose::eval_hero_martial_bone_delta(
-                jb.bone,
-                wc,
-                pose_kind,
-                technique,
-                phase_01,
-                combo_alt,
-                in_bind,
-                parry_out,
-                flat_rec,
-                clank_rec,
-                &apose_hero,
-                snap_ref,
-                &mut arm_swivel,
-            );
-            // Smooth `0.22 s` cubic smoothstep ease on weapon switch transitions (`LWR-06`).
-            let ease_scale = 0.65 + 0.35 * weapon_ease;
-            let tremble = if sim.deck.charging {
-                (t_world * 26.0).sin() * 0.03 * charge
+        } else if battle_graph_owns_hero {
+            // W16-5: Universal `BattleMotionGraph` drives the full 25-bone pose in `PostUpdate`
+            // directly after `sync_hero_loco_sota_post_anim` — keep `HeroBoneJoint` cleanly
+            // yielded so `plant_lake_feet` never overwrites `BattleMotionGraph`!
+            jb.override_weight = 0.0;
+            jb.additive_rot = Quat::IDENTITY;
+            jb.pose_mode = HeroBonePoseMode::AnimationOwned;
+            continue;
+        } else if let Some(sample) = martial {
+            (d_pos, d_euler) = sample.delta(jb.bone);
+        } else if airborne || p.dash_ticks > 0 {
+            // W16-5 (`#905 B4`): Dynamic directional Qinggong leap/glide (zero static scissor lock!).
+            let rising = p.vel_y_mm >= 0;
+            let k = battle_motion::eval_evade_kinematics(&p.combat_style_state);
+            let air_pitch = if p.combat_style_state.evade_phase.is_active() {
+                k.chest_euler.x
+            } else if rising {
+                0.20
+            } else {
+                0.30
+            };
+            let air_roll = if p.combat_style_state.evade_phase.is_active() {
+                k.chest_euler.z
             } else {
                 0.0
             };
-            d_pos = mp * ease_scale;
-            d_euler = me * ease_scale + Vec3::new(0.0, 0.0, tremble);
-            let _ = strike_lunge;
-        } else if airborne || p.dash_ticks > 0 {
-            // Dynamic Qinggong Swallow-Glide (`凌波踏燕轻功`) & Dash Burst
-            let rising = p.vel_y_mm >= 0;
+            let air_yaw = if p.combat_style_state.evade_phase.is_active() {
+                k.chest_euler.y
+            } else {
+                0.0
+            };
+            let stride = if rising { 0.42 } else { -0.26 };
             match jb.bone {
-                "pelvis" => d_pos = Vec3::new(0.0, if rising { 0.04 } else { -0.05 }, 0.0),
-                "spine" => {
-                    d_euler = Vec3::new(if p.dash_ticks > 0 { 0.42 } else { 0.24 }, 0.0, 0.0)
+                "pelvis" => {
+                    d_pos = if p.combat_style_state.evade_phase.is_active() {
+                        k.pelvis_offset_char
+                    } else {
+                        Vec3::new(0.0, if rising { 0.04 } else { -0.06 }, 0.0)
+                    }
                 }
-                "chest" => d_euler = Vec3::new(0.14, 0.0, 0.0),
-                "head" => d_euler = Vec3::new(-0.24, 0.0, 0.0),
-                "upper_arm_l" => d_euler = Vec3::new(-0.68, 0.0, -0.62),
-                "forearm_l" => d_euler = Vec3::new(0.45, 0.0, -0.18),
-                "upper_arm_r" => d_euler = Vec3::new(-0.52, 0.0, 0.56),
-                "forearm_r" => d_euler = Vec3::new(0.55, 0.0, 0.14),
-                "thigh_l" => d_euler = Vec3::new(-0.88, 0.0, -0.14),
-                "shin_l" => d_euler = Vec3::new(1.28, 0.0, 0.0),
-                "thigh_r" => d_euler = Vec3::new(0.32, 0.0, 0.14),
-                "shin_r" => d_euler = Vec3::new(0.62, 0.0, 0.0),
+                "spine" => d_euler = Vec3::new(air_pitch * 0.72, air_yaw * 0.65, air_roll * 0.72),
+                "chest" => d_euler = Vec3::new(air_pitch * 0.55, air_yaw * 0.55, air_roll * 0.65),
+                "head" => d_euler = Vec3::new(-air_pitch * 0.50, -air_yaw * 0.50, -air_roll * 0.50),
+                "upper_arm_l" => {
+                    d_euler = Vec3::new(-0.32 + stride * 0.4, 0.0, -0.36 + air_roll * 0.4)
+                }
+                "forearm_l" => d_euler = Vec3::new(0.55, 0.0, -0.14),
+                "upper_arm_r" => {
+                    d_euler = Vec3::new(-0.28 - stride * 0.4, 0.0, 0.34 + air_roll * 0.4)
+                }
+                "forearm_r" => d_euler = Vec3::new(0.60, 0.0, 0.14),
+                "thigh_l" => d_euler = Vec3::new(-0.56 - stride * 0.35, 0.0, -0.08),
+                "shin_l" => d_euler = Vec3::new(0.86 + stride * 0.30, 0.0, 0.0),
+                "thigh_r" => d_euler = Vec3::new(0.22 + stride * 0.28, 0.0, 0.08),
+                "shin_r" => d_euler = Vec3::new(0.54 - stride * 0.20, 0.0, 0.0),
                 _ => {}
             }
-        } else if let Some((sku_act, sku_prog, sku_env)) = active_hero_sku
+        } else if p_speed_mps < 0.85
+            && let Some((sku_act, sku_prog, sku_env)) = active_hero_sku
             && let Some(sku_euler) =
                 crate::sku_anim_sfx::eval_sku_hm08_bone_euler(sku_act.anim, jb.bone, sku_prog)
         {
-            // Wave-10 (`M118`) Per-SKU HM08 upper-body interaction pose (arms/spine/head ONLY;
-            // pelvis & legs fall through to AnimationOwned so feet never slide!).
-            d_euler = sku_euler * sku_env;
+            // Wave-10 (`M118`) + Wave-17 (`W17-3`) + Wave-18 (`W18-P2B`, `#1080 P0-4`):
+            // Per-SKU HM08 upper-body interaction pose ONLY while Hero is calmly settled
+            // (`p_speed_mps < 0.85`), refined from HM08's `+41°` A-pose rest into a tucked,
+            // Song-dignified indoor posture with elbows close to the ribs!
+            d_euler = refine_hm08_indoor_sku_euler(jb.bone, sku_euler, sku_env);
         } else {
             // M1 State-Scoped Authority for Ordinary Ground `idle` / `walk` / `run`:
             // Strictly additive upper-body slope-lean, turn-lean banking & landmark/target head-gaze
@@ -4943,11 +5154,12 @@ pub fn sync_hero_activity_bones_and_weapons(
             jb.rest_rot * Quat::from_euler(EulerRot::XYZ, d_euler.x, d_euler.y, d_euler.z);
         if mounted && jb.pose_mode != HeroBonePoseMode::FullOverride {
             jb.cur_pos = target_pos;
-            jb.cur_rot = target_rot;
+            jb.drive_rot = target_rot;
         } else if alpha > 0.0 {
             jb.cur_pos = jb.cur_pos.lerp(target_pos, alpha);
-            jb.cur_rot = jb.cur_rot.slerp(target_rot, alpha);
+            jb.drive_rot = jb.drive_rot.slerp(target_rot, alpha);
         }
+        jb.cur_rot = jb.drive_rot;
         jb.additive_rot = Quat::IDENTITY;
         jb.override_weight = if dt > 0.0 {
             (jb.override_weight + (1.0 - jb.override_weight) * alpha).clamp(0.0, 1.0)
@@ -4981,9 +5193,7 @@ pub fn sync_boss_skinned_animations(
     let sim = &sim_res.0;
     let dadao_glb = if let Some(server) = asset_server.as_deref() {
         sota_dadao
-            .get_or_insert_with(|| {
-                server.load(GltfAssetLabel::Scene(0).from_asset("models/rbd_vat/weapons/dadao.glb"))
-            })
+            .get_or_insert_with(|| equipment::load_forged(server, WeaponClass::Dadao, false))
             .clone()
     } else {
         actor_res.weapon_glbs[WeaponClass::Dadao as usize].clone()
@@ -5096,14 +5306,8 @@ pub fn sync_boss_skinned_animations(
     }
 }
 
-/// M38 Real-Time 10-FACS Facial Expression Engine & HM08 27-Joint NLA Animation Controller.
-/// Drives:
-///   1. Live `MorphWeights` across all 10 CC0 MakeHuman FACS targets (`Blink`, `Smile`, `TalkOpen`,
-///      `BrowRaise`, `BrowFurrow`, `MouthPucker`, `FrownSad`, `SneerAngry`, `SmirkAsym`, `WideAwe`)
-///      on the Hero (`PlayerSkinnedRig`) and every HM08 Tier-0 citizen, boss & regional traveler!
-///   2. Smooth C² minimum-jerk foot-pinned NLA clip playback from `Hm08AnimLibrary` across all 5
-///      distinct Northern Song NPC archetypes (`Lin Wan`, `Scholar Su`, `Merchant Zhang`,
-///      `Constable Zhan`, `Warlord Hu`).
+/// Drive the active HM08 residents' expressions and gestures. The hero
+/// resolves after animation in presence::expression::hero.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn sync_hm08_facs_and_npc_clips(
     mut commands: Commands,
@@ -5111,17 +5315,22 @@ pub(crate) fn sync_hm08_facs_and_npc_clips(
     dt_step: Res<crate::FrameSimDelta>,
     hm08_lib: Res<Hm08AnimLibrary>,
     sku_anim: Option<Res<crate::sku_anim_sfx::SkuAnimStateCache>>,
+    mut step_bus: Option<ResMut<crate::loco_sota::LocoStepEventBus>>,
     children_q: Query<&Children>,
-    hero_rig_q: Query<Entity, With<PlayerSkinnedRig>>,
     mut npc_rig_q: Query<(Entity, &mut Hm08NpcRig)>,
     mut anim_q: Query<(
         Entity,
         &mut AnimationPlayer,
         Option<&mut AnimationTransitions>,
+        Option<&mut footing::LakeFeet>,
     )>,
     mut morph_q: Query<&mut MorphWeights>,
     names: Query<&Name>,
-    (mut family, mut npc_disp_cache): (Local<Vec<Entity>>, Local<Vec<(Option<(i32, i32)>, f32)>>),
+    (mut family, mut npc_disp_cache, mut npc_loco_map): (
+        Local<Vec<Entity>>,
+        Local<Vec<(Option<(i32, i32)>, f32)>>,
+        Local<std::collections::HashMap<Entity, Hm08NpcLocoState>>,
+    ),
     mut actors: Query<&mut crate::confectionery::performance::Performer>,
 ) {
     let sim = &sim_res.0;
@@ -5151,76 +5360,10 @@ pub(crate) fn sync_hm08_facs_and_npc_clips(
             }
         };
 
-    // 1. Hero (*Xingzhe*) Live 10-FACS facial expression driven by real combat/vital/social state!
-    if let Ok(hero_root) = hero_rig_q.single() {
-        let p = &sim.player;
-        let blink_cycle = (t * 0.28).fract();
-        let blink = if blink_cycle > 0.94 {
-            ((blink_cycle - 0.94) / 0.06 * std::f32::consts::PI).sin()
-        } else {
-            0.0
-        };
-        let hp_low = p.hp * 100 < p.max_hp.max(1) * 35;
-        let mut w = [0.0f32; 10];
-        w[0] = blink;
-        if p.action_ticks > 0 || p.ultimate_iframe_ticks > 0 {
-            // Fierce martial exertion & battle focus!
-            w[4] = 0.85; // BrowFurrow
-            w[7] = 0.62; // SneerAngry
-            w[2] = 0.34 * ((t * 14.0).sin() * 0.5 + 0.5); // TalkOpen battle shout
-        } else if matches!(
-            p.active_activity,
-            ActivityKind::Greeting
-                | ActivityKind::Chatting
-                | ActivityKind::Humor
-                | ActivityKind::Purchased
-        ) {
-            w[1] = 0.82; // Smile
-            w[3] = 0.28; // BrowRaise
-            w[2] = 0.42 * ((t * 7.5).sin().abs()); // Animated speech lip open
-        } else if hp_low {
-            w[6] = 0.72; // FrownSad / pained
-            w[4] = 0.35;
-        } else if p.guard_ticks > 0 || p.dash_ticks > 0 {
-            w[4] = 0.60; // Focused BrowFurrow
-            w[8] = 0.32; // Confident SmirkAsym
-        } else if sim.active_region == jianghu_world::WorldRegionId::LinanWestLake {
-            // The imported smile includes a jaw opening. At rest use
-            // only the asymmetric corner for warmth, leaving the jaw
-            // closed until the traveller speaks.
-            w[0] = presence::blink(sim.tick, 0);
-            w[4] = 0.074;
-            w[8] = 0.071 + 0.022 * (t * 0.7).sin();
-        } else {
-            // Calm poised wuxia hero expression with subtle breathing & warmth
-            w[1] = 0.22 + 0.08 * (t * 0.7).sin();
-            w[8] = 0.14;
-            w[3] = 0.08;
-        }
-        let mut grip = 0.;
-        if sim.counter.phase != jianghu_sim::sim::confection::Sale::Ready
-            && let Ok(mut actor) = actors.get_mut(hero_root)
-        {
-            (w, grip) = actor.face(sim);
-        } else if p.action_ticks == 0
-            && p.ultimate_iframe_ticks == 0
-            && let Some((sku_act, sku_prog, sku_env)) = sku_anim
-                .as_deref()
-                .and_then(|c| c.active_for_protagonist(sim.tick))
-        {
-            let ov = crate::sku_anim_sfx::eval_sku_facs10_overlay(sku_act.anim, sku_prog, sku_env);
-            for k in 0..10 {
-                w[k] = w[k].max(ov[k]).clamp(0.0, 1.0);
-            }
-        }
-        apply_facs_tree(hero_root, w, grip, &mut family);
-    }
-
     let seller = sim
         .counter_server()
         .filter(|_| sim.active_region == jianghu_world::WorldRegionId::QingheTown);
     let baker = sim.confectioner().map(|r| r.agent_idx);
-    // 2. All HM08 27-Joint Northern Song NPCs, Bosses & Streamed Regional Travelers!
     let player_x_mm = sim.player.x_mm;
     let player_z_mm = sim.player.z_mm;
     let active_cutoff_sq =
@@ -5234,6 +5377,7 @@ pub(crate) fn sync_hm08_facs_and_npc_clips(
             }
         }
         let arch = (rig.archetype as usize).min(4);
+        let npc_state = npc_loco_map.entry(root_ent).or_default();
         let (target_clip, use_run_node, speed, alive, attacking, moving) = if rig.sim_idx
             < sim.agents.tier0_count
         {
@@ -5265,10 +5409,108 @@ pub(crate) fn sync_hm08_facs_and_npc_clips(
                 Some(_) => npc_disp_cache[i].1,
             };
             let attacking = anim == ANIM_ATTACK;
-            // MOT-01: Never advance walk/run clip when post-collision displacement is zero (wall-blocked)!
-            let moving = spd_mps > 0.14
-                && (anim == ANIM_RUN || (anim == ANIM_WALK && spd_mps > 0.18) || spd_mps > 0.30);
-            let want_run = moving && spd_mps > 2.45 && hm08_lib.runs[arch].is_some();
+            // W15-3: Walk/Run/Idle hysteresis bands (zero walk<->run boundary flicker!) +
+            // strict post-collision displacement lock (zero wall-blocked moonwalking!).
+            let has_run = hm08_lib.runs[arch].is_some();
+            npc_state.loco_tier = if !alive || attacking || spd_mps < 0.02 {
+                0
+            } else {
+                match npc_state.loco_tier {
+                    0 => {
+                        if has_run && spd_mps > 2.65 {
+                            2
+                        } else if spd_mps > 0.28 {
+                            1
+                        } else {
+                            0
+                        }
+                    }
+                    1 => {
+                        if has_run && spd_mps > 2.65 {
+                            2
+                        } else if spd_mps < 0.14 {
+                            0
+                        } else {
+                            1
+                        }
+                    }
+                    _ => {
+                        if spd_mps < 0.14 {
+                            0
+                        } else if !has_run || spd_mps < 2.10 {
+                            1
+                        } else {
+                            2
+                        }
+                    }
+                }
+            };
+            let moving = npc_state.loco_tier >= 1;
+            let want_run = npc_state.loco_tier == 2 && has_run;
+
+            // Track smooth yaw & angular velocity for turn banking & gaze anticipation!
+            let raw_yaw = sim_yaw_rad(sim.agents.yaw_u16[i]);
+            if !npc_state.yaw_initialized {
+                npc_state.smoothed_yaw = raw_yaw;
+                npc_state.yaw_initialized = true;
+            } else if dt_step.seconds > 1e-5 {
+                let mut dy = raw_yaw - npc_state.smoothed_yaw;
+                while dy > std::f32::consts::PI {
+                    dy -= std::f32::consts::TAU;
+                }
+                while dy < -std::f32::consts::PI {
+                    dy += std::f32::consts::TAU;
+                }
+                let alpha = 1.0 - (-12.0 * dt_step.seconds).exp();
+                let step_dy = dy * alpha;
+                npc_state.smoothed_yaw += step_dy;
+                let inst_omega = (step_dy / dt_step.seconds).clamp(-4.5, 4.5);
+                npc_state.yaw_rate +=
+                    (inst_omega - npc_state.yaw_rate) * (1.0 - (-10.0 * dt_step.seconds).exp());
+            }
+
+            // Emit nearby HM08 NPC `LocomotionStepEvent`s (`<= 18 m` from hero) cleanly into `LocoStepEventBus`!
+            if moving && dt_step.seconds > 1e-5 {
+                let stride_m = if want_run { 1.48 } else { 0.88 };
+                let d_phase = (spd_mps * dt_step.seconds) / stride_m;
+                npc_state.step_cycle_phase = (npc_state.step_cycle_phase + d_phase).fract();
+                let half = u8::from(npc_state.step_cycle_phase >= 0.5);
+                if half != npc_state.last_step_half {
+                    npc_state.last_step_half = half;
+                    let dx_h = m(rx - player_x_mm);
+                    let dz_h = m(rz - player_z_mm);
+                    if dx_h * dx_h + dz_h * dz_h <= 18.0 * 18.0
+                        && let Some(ref mut bus) = step_bus
+                    {
+                        let wx = m(rx);
+                        let wz = m(rz);
+                        let wy = m(sim.scene.ground_height_mm(rx, rz));
+                        let surface = if sim.active_region
+                            == jianghu_world::WorldRegionId::QingheTown
+                            && (-8.5..=0.5).contains(&wx)
+                            && (11.0..=20.0).contains(&wz)
+                            && wy > 0.12
+                        {
+                            crate::loco_sota::FootSurface::Timber
+                        } else {
+                            crate::loco_sota::FootSurface::Stone
+                        };
+                        bus.push_step(crate::loco_sota::LocomotionStepEvent {
+                            tick: sim.tick,
+                            kind: crate::loco_sota::StepEventKind::HeelStrike,
+                            foot: if half == 0 {
+                                crate::loco_sota::FootSide::Left
+                            } else {
+                                crate::loco_sota::FootSide::Right
+                            },
+                            world_pos: Vec3::new(wx, wy, wz),
+                            impact_speed_mps: spd_mps.clamp(0.4, 6.0),
+                            surface,
+                            on_stairs: false,
+                        });
+                    }
+                }
+            }
             let live_res = sim.life_sim.resident_for_agent(i);
             let clip = if !alive {
                 0usize
@@ -5376,58 +5618,47 @@ pub(crate) fn sync_hm08_facs_and_npc_clips(
             rig.clip_time += dt_step.seconds * speed;
         }
 
-        // Compute live 10-FACS mood expression with natural staggered blinking
-        let blink_c = ((t + rig.seed_phase) * 0.27).fract();
-        let blink = if alive && blink_c > 0.94 {
-            ((blink_c - 0.94) / 0.06 * std::f32::consts::PI).sin()
-        } else if !alive {
-            1.0
-        } else {
-            0.0
-        };
-        let mut fw = [0.0f32; 10];
-        fw[0] = blink;
-        if alive {
-            if attacking || rig.mood == 3 {
-                fw[4] = 0.88; // BrowFurrow
-                fw[7] = 0.76; // SneerAngry
-                fw[2] = if attacking { 0.36 } else { 0.08 };
-            } else if baker == Some(rig.sim_idx) {
-                // Check the shelf in silence. Reserve the greeting for an
-                // actual customer, even when the merchant clip is playing.
-                if sim.agents.ai_state[rig.sim_idx] == jianghu_sim::agents::AI_FLEE
-                    || sim.agents.hit_flash[rig.sim_idx] > 0
-                {
-                    fw[4] = 0.68;
-                    fw[2] = 0.21;
-                } else {
-                    fw[1] = 0.075;
-                    fw[3] = 0.04;
-                }
-            } else if rig.mood == 1 {
-                // Joyful merchant / tea-shed host
-                fw[1] = 0.86; // Smile
-                fw[3] = 0.30; // BrowRaise
-                fw[2] = if !moving {
-                    0.34 * ((t * 5.8 + rig.seed_phase).sin().abs())
-                } else {
-                    0.0
-                };
-            } else if rig.mood == 2 {
-                // Focused Six Doors constable
-                fw[4] = 0.56;
-                fw[8] = 0.24;
-            } else {
-                // Serene scholar / Lin Wan warm smile + subtle talk
-                fw[1] = 0.52 + 0.12 * (t * 0.8 + rig.seed_phase).sin();
-                fw[3] = 0.16;
-                fw[2] = if target_clip == 3 {
-                    0.28 * ((t * 6.2 + rig.seed_phase).sin().abs())
-                } else {
-                    0.0
-                };
+        use presence::expression::Demeanour;
+        let state = if !alive {
+            Demeanour::Fallen
+        } else if attacking {
+            let snap = sim.combat_physics_snapshot();
+            let phase = snap
+                .duelists
+                .iter()
+                .take(usize::from(snap.active_duelist_count))
+                .find(|d| d.active && d.agent_idx == rig.sim_idx as i32)
+                .map_or(rig.clip_time * 2.5, |d| {
+                    f32::from(d.attack_phase_bps) / 10_000.
+                });
+            Demeanour::Attacking(phase)
+        } else if baker == Some(rig.sim_idx) {
+            Demeanour::Working {
+                alarmed: sim.agents.ai_state[rig.sim_idx] == jianghu_sim::agents::AI_FLEE
+                    || sim.agents.hit_flash[rig.sim_idx] > 0,
             }
-        }
+        } else if !moving
+            && rig.sim_idx < sim.agents.tier0_count
+            && sim
+                .life_sim
+                .resident_for_agent(rig.sim_idx)
+                .is_some_and(|r| {
+                    use jianghu_sim::LiveActivityGoal as G;
+                    matches!(
+                        r.goal,
+                        G::GreetingNeighbor
+                            | G::TeaContestSocial
+                            | G::PeddlingWares
+                            | G::ForeignMerchantTrade
+                            | G::PerformingStage
+                    )
+                })
+        {
+            Demeanour::Speaking
+        } else {
+            Demeanour::Rest
+        };
+        let mut fw = presence::expression::resident(sim.tick, &rig, state);
         let mut grip = 0.;
         if seller == Some(rig.sim_idx)
             && let Ok(mut actor) = actors.get_mut(root_ent)
@@ -5454,8 +5685,19 @@ pub(crate) fn sync_hm08_facs_and_npc_clips(
         } else {
             hm08_lib.nodes[arch][target_clip]
         };
+        let npc_yaw_rate = npc_state.yaw_rate;
+        let bank_roll = if moving && alive {
+            (-npc_yaw_rate * 0.028 * (speed.min(1.6))).clamp(-0.10, 0.10)
+        } else {
+            0.0
+        };
+        let gaze_lead_yaw = if alive {
+            (npc_yaw_rate * 0.065).clamp(-0.22, 0.22)
+        } else {
+            0.0
+        };
         for &ent in family.iter() {
-            if let Ok((pe, mut player, maybe_tr)) = anim_q.get_mut(ent) {
+            if let Ok((pe, mut player, maybe_tr, maybe_feet)) = anim_q.get_mut(ent) {
                 match maybe_tr {
                     None => {
                         let mut tr = AnimationTransitions::new();
@@ -5465,24 +5707,37 @@ pub(crate) fn sync_hm08_facs_and_npc_clips(
                         }
                         active.set_speed(speed);
                         active.seek_to(rig.clip_time);
+                        // Persist HM08 NPC turn-banking & gaze anticipation onto `LakeFeet` so
+                        // `PostUpdate::plant_lake_feet` applies them AFTER `AnimationSystems`
+                        // (never overwritten by `bevy::animation::animate_targets`!).
                         commands.entity(pe).insert((
                             AnimationGraphHandle(graph_h.clone()),
                             tr,
                             Hm08Gait::for_actor(&hm08_lib, arch),
-                            footing::LakeFeet::actor(root_ent),
+                            footing::LakeFeet::actor(root_ent)
+                                .with_turn_pose(bank_roll, gaze_lead_yaw),
                         ));
                     }
                     Some(mut tr) => {
+                        if let Some(mut feet) = maybe_feet {
+                            feet.set_turn_pose(bank_roll, gaze_lead_yaw);
+                        }
                         if clip_changed
                             || tr.get_main_animation() != Some(node)
                             || !player.is_playing_animation(node)
                         {
                             let seek =
                                 Hm08Gait::for_actor(&hm08_lib, arch).match_step(&player, &tr, node);
+                            // C1-paced smooth crossfade: crisp 0.22s for run/attack, 0.30s for walk/idle.
+                            let blend_dur = if use_run_node || attacking {
+                                0.22
+                            } else {
+                                0.30
+                            };
                             let active = tr.play(
                                 &mut player,
                                 node,
-                                std::time::Duration::from_secs_f32(0.28),
+                                std::time::Duration::from_secs_f32(blend_dur),
                             );
                             if alive {
                                 active.repeat();
@@ -5604,6 +5859,7 @@ pub fn sync_npcs_and_projectiles(
         Query<&Children>,
         Query<(), With<NpcPrimitiveFallbackRoot>>,
     ),
+    mut collapse_tracker: Local<battle_motion::CollapseTracker>,
 ) {
     let (asset_server, bvh_cache, children_q, fallback_root_q) = rig_72j_env;
     let sim = &sim_res.0;
@@ -5721,89 +5977,125 @@ pub fn sync_npcs_and_projectiles(
             && sim.agents.vel_z_mm[i] == 0
             && sim.life_sim.resident_is_sleeping_on_bed(i);
         if sim.agents.ai_state[i] == AI_DEAD || sim.agents.anim_state[i] == ANIM_DEAD {
+            // W16-5 (`#905 B3`): Smooth `>= 22`-tick biomechanical `CollapseFall` trajectory
+            // (eliminates 1-frame instant A-pose-to-flat corpse teleport!).
             let cleared = dead_blend::resolve_fallen_npc_clear_xz(
                 Vec3::new(nx, ground_y, nz),
                 sm.smoothed_yaw,
                 bvh_cache.as_deref(),
                 &sim.scene,
             );
-            tf.translation = Vec3::new(cleared.x, ground_y + 0.24, cleared.z);
-            tf.rotation = Quat::from_rotation_y(sm.smoothed_yaw) * Quat::from_rotation_x(1.48);
-        } else if indoor_hm08_sleeping {
-            // Wave-7 (`W4`) + Wave-11 (`P2.1`): Indoor HM08 residents resting on `InnBed`s recline
-            // supine centered over `(nx, nz)` at idempotent mattress height (zero double-offset!).
-            let floor_y = resolve_indoor_sleeper_floor_y_m(sim, i);
-            let (supine_pos, supine_rot) =
-                compute_indoor_hm08_supine_pose(nx, floor_y, nz, sm.smoothed_yaw);
-            tf.translation = supine_pos;
-            tf.rotation = supine_rot;
-        } else if sm.has_hm08_rig {
-            // M39 ROOT-CAUSE FIX: Foot-pinned 27-joint HM08 Song NPCs NEVER receive artificial
-            // rigid-body `bob`, `sway`, or `stride_twist`! All natural hip/chest motion comes strictly
-            // from the C² skeletal armature while feet stay smoothly planted at `ground_y` (3D floor/stairs).
-            tf.translation = Vec3::new(nx, ground_y, nz);
-            tf.rotation = Quat::from_rotation_y(sm.smoothed_yaw);
+            let fall = collapse_tracker.sample_collapse_pose(
+                i as i32,
+                sim.tick,
+                sim.combat_style_for_agent(i).map(|s| s.hit_react),
+                sm.smoothed_yaw,
+            );
+            let settled_xz = Vec2::new(nx, nz)
+                .lerp(Vec2::new(cleared.x, cleared.z), fall.progress_01)
+                + fall.knock_xz_m * (1.0 - 0.5 * fall.progress_01);
+            tf.translation = Vec3::new(
+                settled_xz.x,
+                (ground_y + fall.y_offset_m).max(ground_y - 0.04),
+                settled_xz.y,
+            );
+            tf.rotation = Quat::from_rotation_y(sm.smoothed_yaw)
+                * Quat::from_rotation_x(fall.pitch_rad)
+                * Quat::from_rotation_z(fall.roll_rad);
         } else {
-            let bob = match sim.agents.anim_state[i] {
-                ANIM_RUN if lod < 2 => {
-                    phase_n.sin().abs() * if tag.is_wildling { 0.14 } else { 0.08 }
-                }
-                ANIM_WALK if lod == 0 => phase_n.sin().abs() * 0.04,
-                _ => 0.0,
-            };
-            let sway = if !tag.is_wildling && lod < 2 && sim.agents.anim_state[i] == ANIM_WALK {
-                phase_n.cos() * 0.032
+            collapse_tracker.clear(i as i32);
+            if indoor_hm08_sleeping {
+                // Wave-7 (`W4`) + Wave-11 (`P2.1`): Indoor HM08 residents resting on `InnBed`s recline
+                // supine centered over `(nx, nz)` at idempotent mattress height (zero double-offset!).
+                let floor_y = resolve_indoor_sleeper_floor_y_m(sim, i);
+                let (supine_pos, supine_rot) =
+                    compute_indoor_hm08_supine_pose(nx, floor_y, nz, sm.smoothed_yaw);
+                tf.translation = supine_pos;
+                tf.rotation = supine_rot;
+            } else if sm.has_hm08_rig {
+                // M39 ROOT-CAUSE FIX: Foot-pinned 27-joint HM08 Song NPCs NEVER receive artificial
+                // rigid-body `bob`, `sway`, or `stride_twist`! Active combat hit-reacts are driven
+                // skeletally in `PostUpdate` by `BattleMotionGraph`.
+                tf.translation = Vec3::new(nx, ground_y, nz);
+                tf.rotation = Quat::from_rotation_y(sm.smoothed_yaw);
             } else {
-                0.0
-            };
-            tf.translation = Vec3::new(nx, ground_y + 0.02 + bob, nz);
-            if tag.is_wildling {
-                let graze_pitch = if sim.agents.anim_state[i] == ANIM_RUN {
-                    phase_n.sin() * 0.08
-                } else {
-                    ((t * 1.15 + i as f32 * 0.93).sin().max(0.0)) * -0.16
-                };
-                tf.rotation =
-                    Quat::from_rotation_y(sm.smoothed_yaw) * Quat::from_rotation_z(graze_pitch);
-            } else {
-                let stride_twist =
-                    if matches!(sim.agents.anim_state[i], ANIM_WALK | ANIM_RUN) && lod == 0 {
-                        phase_n.sin() * 0.06
-                    } else {
-                        0.0
-                    };
-                let (react_pitch, react_roll, react_bob) = if sim.player.activity_target_npc
-                    == Some(i as u32)
-                    && sim.player.active_activity != ActivityKind::None
-                {
-                    match sim.player.active_activity {
-                        ActivityKind::Greeting | ActivityKind::Purchased => {
-                            (0.24 * (t * 2.8).sin().abs(), 0.0, 0.0)
-                        }
-                        ActivityKind::Chatting => {
-                            ((t * 3.8).sin() * 0.07, (t * 2.4).cos() * 0.05, 0.0)
-                        }
-                        ActivityKind::Humor => (
-                            -0.12 + (t * 8.0).sin() * 0.06,
-                            (t * 4.5).sin() * 0.05,
-                            (t * 8.0).sin().abs() * 0.04,
-                        ),
-                        ActivityKind::Hostile | ActivityKind::Robbery => {
-                            (-0.18, (t * 12.0).sin() * 0.06, 0.0)
-                        }
-                        ActivityKind::Entertainment => (
-                            (t * 4.2).sin() * 0.06,
-                            (t * 2.1).cos() * 0.06,
-                            (t * 4.2).sin().abs() * 0.03,
-                        ),
-                        _ => (0.0, 0.0, 0.0),
+                let bob = match sim.agents.anim_state[i] {
+                    ANIM_RUN if lod < 2 => {
+                        phase_n.sin().abs() * if tag.is_wildling { 0.14 } else { 0.08 }
                     }
-                } else {
-                    (0.0, 0.0, 0.0)
+                    ANIM_WALK if lod == 0 => phase_n.sin().abs() * 0.04,
+                    _ => 0.0,
                 };
-                tf.translation.y += react_bob;
-                tf.rotation = Quat::from_rotation_y(sm.smoothed_yaw)
-                    * Quat::from_euler(EulerRot::YXZ, stride_twist, react_pitch, sway + react_roll);
+                let sway = if !tag.is_wildling && lod < 2 && sim.agents.anim_state[i] == ANIM_WALK {
+                    phase_n.cos() * 0.032
+                } else {
+                    0.0
+                };
+                tf.translation = Vec3::new(nx, ground_y + 0.02 + bob, nz);
+                if tag.is_wildling {
+                    let graze_pitch = if sim.agents.anim_state[i] == ANIM_RUN {
+                        phase_n.sin() * 0.08
+                    } else {
+                        ((t * 1.15 + i as f32 * 0.93).sin().max(0.0)) * -0.16
+                    };
+                    tf.rotation =
+                        Quat::from_rotation_y(sm.smoothed_yaw) * Quat::from_rotation_z(graze_pitch);
+                } else {
+                    let stride_twist =
+                        if matches!(sim.agents.anim_state[i], ANIM_WALK | ANIM_RUN) && lod == 0 {
+                            phase_n.sin() * 0.06
+                        } else {
+                            0.0
+                        };
+                    let hit_recoil = sim
+                        .combat_style_for_agent(i)
+                        .filter(|s| s.hit_react.is_active())
+                        .map(|s| {
+                            let kf = battle_motion::eval_hit_react_kinematics(
+                                &s.hit_react,
+                                sm.smoothed_yaw,
+                            );
+                            (kf.chest_euler.x * 0.55, kf.chest_euler.z * 0.55)
+                        })
+                        .unwrap_or((0.0, 0.0));
+                    let (react_pitch, react_roll, react_bob) = if sim.player.activity_target_npc
+                        == Some(i as u32)
+                        && sim.player.active_activity != ActivityKind::None
+                    {
+                        match sim.player.active_activity {
+                            ActivityKind::Greeting | ActivityKind::Purchased => {
+                                (0.24 * (t * 2.8).sin().abs(), 0.0, 0.0)
+                            }
+                            ActivityKind::Chatting => {
+                                ((t * 3.8).sin() * 0.07, (t * 2.4).cos() * 0.05, 0.0)
+                            }
+                            ActivityKind::Humor => (
+                                -0.12 + (t * 8.0).sin() * 0.06,
+                                (t * 4.5).sin() * 0.05,
+                                (t * 8.0).sin().abs() * 0.04,
+                            ),
+                            ActivityKind::Hostile | ActivityKind::Robbery => {
+                                (-0.18, (t * 12.0).sin() * 0.06, 0.0)
+                            }
+                            ActivityKind::Entertainment => (
+                                (t * 4.2).sin() * 0.06,
+                                (t * 2.1).cos() * 0.06,
+                                (t * 4.2).sin().abs() * 0.03,
+                            ),
+                            _ => (0.0, 0.0, 0.0),
+                        }
+                    } else {
+                        (hit_recoil.0, hit_recoil.1, 0.0)
+                    };
+                    tf.translation.y += react_bob;
+                    tf.rotation = Quat::from_rotation_y(sm.smoothed_yaw)
+                        * Quat::from_euler(
+                            EulerRot::YXZ,
+                            stride_twist,
+                            react_pitch,
+                            sway + react_roll,
+                        );
+                }
             }
         }
         tf.scale = Vec3::splat(tag.base_scale);
@@ -6341,6 +6633,15 @@ pub fn sync_articulated_npc_and_creature_limbs(
 /// sculpts upper shoulders/crown without scorching a bright white spot on flagstones underfoot.
 pub(crate) const HERO_RIM_LIGHT_HEIGHT_M: f32 = 1.95;
 
+/// Place the accent just past one shoulder as seen by the playing camera.
+/// Turning during a slash must not swing the light across the actor's face.
+fn hero_rim_position(sole: Vec3, eye: Option<Vec3>, forward: Vec3) -> Vec3 {
+    let behind = eye
+        .and_then(|cam| (sole - cam).with_y(0.).try_normalize())
+        .unwrap_or(-forward);
+    sole + Vec3::Y * HERO_RIM_LIGHT_HEIGHT_M + behind * 0.56 + behind.cross(Vec3::Y) * 0.46
+}
+
 /// Strict gate (`ODY-V6` / `PARITY-4`) delegating to W8-6A's unified
 /// `CharacterWeatherGear::should_hold_umbrella` so Hero rain-umbrella visibility matches NPCs,
 /// Companions, and Outer Citizens bit-for-bit (never indoors, underground, or on horseback!).
@@ -6401,25 +6702,27 @@ pub fn resolve_tier0_npc_umbrella_allowed(sim: &SimWorld, agent_idx: usize) -> b
     )
 }
 
-/// M57: Syncs the two 3D Sacred-Mountain Grandmasters (`风清玄 · 华山剑圣` & `灭绝静慧 · 峨眉宗师`)
-/// and tracks the AgX-calibrated 3-point `HeroRimLight` behind the player for crisp figure-ground
-/// silhouette separation on both sunlit plazas and misty mountain summits.
-#[allow(clippy::type_complexity)]
-pub fn sync_mountain_trial_bosses_and_rim_light(
+/// Track the shoulder in the resolved shot. The art style sets light output.
+pub(crate) fn sync_hero_rim_light(
     sim_res: Res<crate::SimRes>,
-    mut rim_q: Query<(&mut Transform, &mut PointLight), With<HeroRimLight>>,
-    mut boss_q: Query<
-        (&MountainTrialBossRoot, &mut Transform, &mut Visibility),
-        Without<HeroRimLight>,
-    >,
-    mut weapon_q: Query<
-        (&MountainTrialBossWeapon, &mut Transform),
-        (Without<HeroRimLight>, Without<MountainTrialBossRoot>),
-    >,
+    view: Res<crate::framing::PlayView>,
+    mut rim_q: Query<&mut Transform, With<HeroRimLight>>,
+) {
+    if let Ok(mut rtf) = rim_q.single_mut() {
+        let hero_fwd = sim_yaw_quat(sim_res.0.player.yaw_u16) * Vec3::X;
+        rtf.translation = hero_rim_position(view.hero.sole, view.hero.eye, hero_fwd);
+    }
+}
+
+/// M57: Sync the two Sacred Mountain Grandmasters and their weapons and auras.
+#[allow(clippy::type_complexity)]
+pub fn sync_mountain_trial_bosses(
+    sim_res: Res<crate::SimRes>,
+    mut boss_q: Query<(&MountainTrialBossRoot, &mut Transform, &mut Visibility)>,
+    mut weapon_q: Query<(&MountainTrialBossWeapon, &mut Transform), Without<MountainTrialBossRoot>>,
     mut aura_q: Query<
         (&MountainTrialBossAura, &mut Transform),
         (
-            Without<HeroRimLight>,
             Without<MountainTrialBossRoot>,
             Without<MountainTrialBossWeapon>,
         ),
@@ -6427,31 +6730,7 @@ pub fn sync_mountain_trial_bosses_and_rim_light(
 ) {
     let sim = &sim_res.0;
     let t = sim.tick as f32 / 60.0;
-    let in_subterranean = crate::tomb_render::is_subterranean_active(sim);
-
-    // 1. Track AgX-calibrated Hero Rim-Accent Light behind the hero's upper silhouette along
-    //    `-hero_fwd` so figure-ground separation reads crisply (`WEAK_SILHOUETTE`) without
-    //    scorching flagstones underfoot or blowing `blown_rgb245` highlights (`ADV-01` / `ODY-V5`).
-    if let Ok((mut rtf, mut rlight)) = rim_q.single_mut() {
-        let p = &sim.player;
-        let base_y = resolve_player_render_base_y_m(sim);
-        let hero_fwd = sim_yaw_quat(p.yaw_u16) * Vec3::X;
-        rtf.translation = Vec3::new(
-            m(p.x_mm) - hero_fwd.x * 0.42,
-            base_y + HERO_RIM_LIGHT_HEIGHT_M,
-            m(p.z_mm) - hero_fwd.z * 0.42,
-        );
-        if in_subterranean {
-            rlight.intensity = 2_800.0;
-        } else if p.is_indoors {
-            rlight.intensity = 2_400.0;
-        } else {
-            rlight.intensity = rlight.intensity.clamp(3_200.0, 5_600.0);
-        }
-    }
-
-    // 2. Sync Sacred Mountain Grandmaster avatars (hidden while inside underground tombs or M106 crypts)
-    let hide_overworld = in_subterranean;
+    let hide_overworld = crate::tomb_render::is_subterranean_active(sim);
     for (root, mut btf, mut bvis) in &mut boss_q {
         if hide_overworld {
             *bvis = Visibility::Hidden;
@@ -6509,10 +6788,12 @@ pub fn sync_mountain_trial_bosses_and_rim_light(
     }
 }
 
-/// M80 Synchronizes all 6 Tiered Wuxia Legend Boss 3D rigs, weapons, and sculpted sovereign back-halos.
+/// M80 + W16-5 Synchronizes all 6 Tiered Wuxia Legend Boss 3D rigs, weapons, multi-tick
+/// `CollapseFall` trajectories, and sculpted sovereign back-halos (ZERO frozen A-pose bosses!).
 #[allow(clippy::type_complexity)]
 pub fn sync_wuxia_legend_bosses(
     sim_res: Res<crate::SimRes>,
+    mut collapse_tracker: Local<battle_motion::CollapseTracker>,
     mut root_q: Query<(&WuxiaLegendBossRoot, &mut Transform, &mut Visibility)>,
     mut weapon_q: Query<(&WuxiaLegendBossWeapon, &mut Transform), Without<WuxiaLegendBossRoot>>,
     mut halo_q: Query<
@@ -6525,25 +6806,71 @@ pub fn sync_wuxia_legend_bosses(
     let hide_overworld = crate::tomb_render::is_subterranean_active(sim);
     for (root, mut btf, mut bvis) in &mut root_q {
         let b = &sim.wuxia_gauntlet.bosses[root.idx];
-        if hide_overworld || !b.engaged || b.hp <= 0 {
+        let boss_actor_id = jianghu_sim::combat_style::BOSS_ACTOR_LEGEND - root.idx as i32;
+        let sim_boss_hit = sim
+            .combat_style_for_boss(jianghu_sim::combat_style::BOSS_ACTOR_LEGEND)
+            .map(|s| s.hit_react);
+
+        if hide_overworld || !b.engaged {
             *bvis = Visibility::Hidden;
+            collapse_tracker.clear(boss_actor_id);
             continue;
         }
+        if b.hp <= 0 {
+            // W16-5 (`#905 B3`): Keep defeated Legend Boss visible through full `>= 22`-tick
+            // `CollapseFall` + 12-tick ground settle instead of vanishing in 1 frame!
+            let fall = collapse_tracker.sample_collapse_pose(
+                boss_actor_id,
+                sim.tick,
+                sim_boss_hit,
+                sim_yaw_rad(b.yaw_u16),
+            );
+            if collapse_tracker.is_animating(boss_actor_id, 12)
+                || sim_boss_hit.is_some_and(|h| h.is_collapse_fall() && h.ticks_remaining > 0)
+            {
+                *bvis = Visibility::Visible;
+                btf.translation = Vec3::new(
+                    m(b.x_mm) + fall.knock_xz_m.x,
+                    m(b.elevation_mm) + fall.y_offset_m,
+                    m(b.z_mm) + fall.knock_xz_m.y,
+                );
+                btf.rotation = legend_root_rotation(sim, b.yaw_u16)
+                    * Quat::from_rotation_x(fall.pitch_rad)
+                    * Quat::from_rotation_z(fall.roll_rad);
+                btf.scale = Vec3::splat(1.02);
+            } else {
+                *bvis = Visibility::Hidden;
+            }
+            continue;
+        }
+        collapse_tracker.clear(boss_actor_id);
         *bvis = Visibility::Visible;
+        let boss_style = battle_motion::resolve_legend_boss_combat_style(sim, root.idx);
+        let kf = battle_motion::evaluate_combatant_kinematics(
+            &boss_style,
+            sim_yaw_rad(b.yaw_u16) + std::f32::consts::FRAC_PI_2,
+            t * 24.0,
+        );
         let stagger_pitch = if b.deathblow_window_ticks > 0 {
             0.34 // Dramatic knee-drop execution posture!
         } else if b.stagger_ticks > 0 {
-            0.18
+            0.22
         } else {
-            0.0
+            kf.pelvis_euler.x * 0.45
         };
         let sink_y = if b.deathblow_window_ticks > 0 {
             -0.22
         } else {
-            0.0
+            kf.pelvis_offset_char.y * 0.35
         };
         btf.translation = Vec3::new(m(b.x_mm), m(b.elevation_mm) + sink_y, m(b.z_mm));
-        btf.rotation = sim_yaw_quat(b.yaw_u16) * Quat::from_rotation_x(stagger_pitch);
+        btf.rotation = legend_root_rotation(sim, b.yaw_u16)
+            * Quat::from_euler(
+                EulerRot::YXZ,
+                kf.pelvis_euler.y * 0.4,
+                stagger_pitch,
+                kf.pelvis_euler.z * 0.5,
+            );
         let scale_pulse = if b.hit_flash > 0 {
             1.06
         } else if b.phase >= 3 {
@@ -6556,13 +6883,27 @@ pub fn sync_wuxia_legend_bosses(
 
     for (wep, mut wtf) in &mut weapon_q {
         let b = &sim.wuxia_gauntlet.bosses[wep.idx];
-        if b.active_windup_ticks > 0 {
+        let boss_style = battle_motion::resolve_legend_boss_combat_style(sim, wep.idx);
+        if boss_style.strike_phase.is_active() {
+            let kf = battle_motion::evaluate_combatant_kinematics(
+                &boss_style,
+                sim_yaw_rad(b.yaw_u16) + std::f32::consts::FRAC_PI_2,
+                t * 28.0,
+            );
+            let dir = kf.blade_dir_char.normalize_or(Vec3::Z);
+            wtf.rotation = Quat::from_rotation_arc(Vec3::Y, dir);
+        } else if b.active_windup_ticks > 0 {
             let u = 1.0
                 - (f32::from(b.active_windup_ticks) / f32::from(b.active_windup_total.max(1)))
                     .clamp(0.0, 1.0);
             wtf.rotation = Quat::from_euler(EulerRot::YXZ, u * 2.2 - 0.8, 0.0, 0.45 + u * 0.55);
         } else {
-            wtf.rotation = Quat::from_rotation_y((t * 3.6 + wep.idx as f32).sin() * 0.35);
+            wtf.rotation = Quat::from_euler(
+                EulerRot::YXZ,
+                (t * 2.8 + wep.idx as f32).sin() * 0.28,
+                0.18,
+                0.32,
+            );
         }
     }
 
@@ -6758,6 +7099,7 @@ pub fn sync_m85_biomech_v11_and_hand_props(
     )>,
     mut prop_q: Query<(
         &crate::biomech_v11::SongHandPropVisual,
+        Option<&mut sleeves::lamp::HandLamp>,
         &mut Transform,
         &mut Visibility,
     )>,
@@ -6839,17 +7181,26 @@ pub fn sync_m85_biomech_v11_and_hand_props(
                         .with_children(|hand| {
                             for kind in SongHandPropKind::ALL {
                                 let tf = kind.hand_socket_transform();
-                                hand.spawn((
+                                let lamp = kind == SongHandPropKind::SilkLotusLantern;
+                                let model = if lamp {
+                                    &tex.glb_hero_lantern
+                                } else {
+                                    &tex.glb_m85_hand_props[kind as usize]
+                                };
+                                let mut item = hand.spawn((
                                     SongHandPropVisual {
                                         kind,
                                         is_hero: true,
                                         owner_sim_idx: usize::MAX,
                                         base_rot: tf.rotation,
                                     },
-                                    WorldAssetRoot(tex.glb_m85_hand_props[kind as usize].clone()),
+                                    WorldAssetRoot(model.clone()),
                                     tf,
                                     Visibility::Hidden,
                                 ));
+                                if lamp {
+                                    item.insert(sleeves::lamp::HandLamp::default());
+                                }
                             }
                         });
                     break;
@@ -7048,7 +7399,7 @@ pub fn sync_m85_biomech_v11_and_hand_props(
 
     // 3. Drive live visibility & 1-DOF damped gravity pendulum sway on all M85 bone-socketed props
     let mut active_hand_props = 0u32;
-    for (hp, mut tf, mut vis) in &mut prop_q {
+    for (hp, lamp, mut tf, mut vis) in &mut prop_q {
         if hp.is_hero {
             let show = hero_active_prop == Some(hp.kind);
             *vis = if show {
@@ -7057,7 +7408,11 @@ pub fn sync_m85_biomech_v11_and_hand_props(
             } else {
                 Visibility::Hidden
             };
-            if hp.kind == SongHandPropKind::OiledPaperUmbrella {
+            if let Some(mut lamp) = lamp {
+                // The fitted handle stays in the palm. Only the shade
+                // inherits the existing wind and acceleration signal.
+                lamp.swing = hero_pend_rad;
+            } else if hp.kind == SongHandPropKind::OiledPaperUmbrella {
                 let is_chase = cam_mode
                     .as_deref()
                     .is_some_and(|m| *m == crate::CameraMode::ArchVizPerspective);
@@ -7538,13 +7893,13 @@ pub fn compute_hero_seasonal_palette(
     region_id: u8,
 ) -> ([f32; 3], [f32; 3], [f32; 3], [f32; 3], f32) {
     let (coat, cloak, sash, trim) = if uniform == jianghu_core::HeroUniformId::SixDoorsFeiyu {
-        // Authentic Northern Song Imperial Vermilion-Crimson *Zhu-Hong Feiyu* (`朱红锦缎飞鱼服`)
-        // with burnished Imperial Gold lapel/trim and deep Obsidian-Ink lower attire.
+        // The fitted tunic and the fallback share the current Feiyu
+        // vermilion brocade, darker mantle and burnished gold accents.
         (
-            [0.86, 0.11, 0.09],
-            [0.78, 0.09, 0.09],
-            [0.92, 0.72, 0.22],
-            [0.92, 0.72, 0.22],
+            [0.73, 0.145, 0.108],
+            [0.52, 0.086, 0.108],
+            [0.85, 0.63, 0.29],
+            [0.85, 0.63, 0.29],
         )
     } else {
         uniform.palette()
@@ -8822,6 +9177,22 @@ mod w6_hero_biomech_tests {
     }
 
     #[test]
+    fn hero_rim_tracks_camera_across_aim_reversals_and_vertical_views() {
+        let sole = Vec3::new(2., -5., 1.);
+        for dir in [Vec3::X, Vec3::Z, -Vec3::X, -Vec3::Z] {
+            let eye = Some(sole + dir * 4. + Vec3::Y);
+            let rim = hero_rim_position(sole, eye, Vec3::X);
+            assert_eq!(rim, hero_rim_position(sole, eye, -Vec3::X));
+            assert!((rim - sole).dot(dir) < -0.5);
+            assert_eq!(rim.y, sole.y + HERO_RIM_LIGHT_HEIGHT_M);
+        }
+        assert_eq!(
+            hero_rim_position(sole, Some(sole + Vec3::Y), Vec3::Z),
+            hero_rim_position(sole, None, Vec3::Z),
+        );
+    }
+
+    #[test]
     fn w8_ody_v5_v6_v15_hero_umbrella_gate_rim_height_and_tucked_cloth_bolt() {
         // ODY-V5: Elevated rim light height avoids underfoot flagstone scorch.
         const { assert!(HERO_RIM_LIGHT_HEIGHT_M >= 1.90) };
@@ -9029,8 +9400,9 @@ mod w6_hero_biomech_tests {
             hero_cloak_mat: Handle::default(),
             hero_sash_mat: Handle::default(),
             hero_trim_mat: Handle::default(),
-            applied_uniform: 0,
-            applied_seasonal_attire: 0,
+            outfit: None,
+            lake_robe: None,
+            feiyu: None,
             blade_glow: Handle::default(),
             weapon_cube: Handle::default(),
             weapon_cyl: Handle::default(),
@@ -9281,6 +9653,403 @@ mod w6_hero_biomech_tests {
             chase_tf.translation.x > base_tf.translation.x
                 && chase_tf.translation.z > base_tf.translation.z,
             "Horizon Chase hero umbrella must offset slightly outward/forward for hero head readability"
+        );
+    }
+
+    #[test]
+    fn w15_legacy_hacks_retired_clean_clip_trim_skip_stair_flag_and_no_3_45x_benny_hill() {
+        // 1. Authoritative `player.on_stairs` replaces `elevation_mm % 3_450` hack!
+        assert!(!use_stair_gait(false));
+        assert!(use_stair_gait(true));
+
+        // 2. Zero `3.45x` Benny-Hill run playback speed hack (even at 10 m/s!).
+        let (clip, rate, _, _) =
+            select_hero_rig_clip(false, 0, 0, ActivityKind::None, 0, false, false, 0, 2, 10.0);
+        assert_eq!(clip, RIG_CLIP_RUN);
+        assert!(
+            rate <= 2.66,
+            "run playback speed must stay <= 2.65x (no 3.45x Benny-Hill!), got {rate:.3}"
+        );
+
+        // 3. `hm08_clip_starts_at_zero` skips `trim_hm08_gait` for W15-4 zero-seam clips (`t[0] = 0.0`)
+        //    while retaining fallback trim for legacy `t[0] = 0.0333s` clips!
+        let mut clean_clip = AnimationClip::default();
+        let target = AnimationTargetId::from_name(&Name::new("Hips"));
+        let curve_zero = bevy::animation::animated_field!(Transform::translation);
+        let samples_zero =
+            UnevenSampleAutoCurve::new([(0.0_f32, Vec3::ZERO), (1.0_f32, Vec3::Y)]).unwrap();
+        clean_clip.add_curve_to_target(
+            target,
+            bevy::animation::animation_curves::AnimatableCurve::new(curve_zero, samples_zero),
+        );
+        assert!(
+            hm08_clip_starts_at_zero(&clean_clip),
+            "W15-4 periodic clip starting at t[0]=0.0 must skip trim_hm08_gait"
+        );
+
+        let mut legacy_clip = AnimationClip::default();
+        let curve_legacy = bevy::animation::animated_field!(Transform::translation);
+        let samples_legacy =
+            UnevenSampleAutoCurve::new([(0.0333_f32, Vec3::ZERO), (1.0333_f32, Vec3::Y)]).unwrap();
+        legacy_clip.add_curve_to_target(
+            target,
+            bevy::animation::animation_curves::AnimatableCurve::new(curve_legacy, samples_legacy),
+        );
+        assert!(
+            !hm08_clip_starts_at_zero(&legacy_clip),
+            "legacy clip starting at t[0]=0.0333s must remain eligible for trim_hm08_gait"
+        );
+    }
+
+    #[test]
+    fn w15_player_guard_bubble_retired_across_live_play_and_all_showcases() {
+        use crate::showcase::{ShowcaseDirector, ShowcaseKind};
+
+        assert!(should_hide_player_guard_bubble(None));
+        let other = ShowcaseDirector::new(ShowcaseKind::DualViewGapEvalM97);
+        assert!(should_hide_player_guard_bubble(Some(&other)));
+        let battle = ShowcaseDirector::new(ShowcaseKind::BattleStyleStress);
+        assert!(should_hide_player_guard_bubble(Some(&battle)));
+        let loco = ShowcaseDirector::new(ShowcaseKind::LocomotionStress);
+        assert!(should_hide_player_guard_bubble(Some(&loco)));
+
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = SimWorld::new(42, 256, 32, &content);
+        sim.player.guard_ticks = 14;
+
+        let mut app = App::new();
+        app.init_resource::<Assets<StandardMaterial>>();
+        let dummy_mat = app
+            .world_mut()
+            .resource_mut::<Assets<StandardMaterial>>()
+            .add(StandardMaterial::default());
+        app.insert_resource(crate::SimRes(sim));
+        app.insert_resource(crate::FrameSimDelta {
+            seconds: 1.0 / 60.0,
+            move_requested: false,
+        });
+        app.insert_resource(HeroRigController {
+            graph: Handle::default(),
+            nodes: [AnimationNodeIndex::default(); 6],
+            upper_combat_node: AnimationNodeIndex::default(),
+            mask_targets_registered: false,
+            linked: false,
+            active_clip: RIG_CLIP_IDLE,
+            clip_time: 0.0,
+        });
+        app.insert_resource(HeroMotionSmoother::default());
+        app.insert_resource(ActorMaterials {
+            hero_coat_mat: Handle::default(),
+            hero_cloak_mat: Handle::default(),
+            hero_sash_mat: Handle::default(),
+            hero_trim_mat: Handle::default(),
+            outfit: None,
+            lake_robe: None,
+            feiyu: None,
+            blade_glow: dummy_mat.clone(),
+            weapon_cube: Handle::default(),
+            weapon_cyl: Handle::default(),
+            weapon_sphere: Handle::default(),
+            weapon_glbs: std::array::from_fn(|_| Handle::default()),
+            armor_glbs: std::array::from_fn(|_| Handle::default()),
+            tomb_boss_crest_glb: Handle::default(),
+            prop_celadon_mat: Handle::default(),
+            prop_lacquer_mat: Handle::default(),
+            prop_peach_mat: Handle::default(),
+            prop_gold_mat: Handle::default(),
+            prop_shadow_mat: Handle::default(),
+            steel_mat: Handle::default(),
+            brass_mat: Handle::default(),
+            boss_fire_edge: Handle::default(),
+            boss_jade_edge: Handle::default(),
+            telegraph_fill: dummy_mat.clone(),
+            telegraph_ring: dummy_mat.clone(),
+            telegraph_arrow: dummy_mat,
+            hit_flash: Handle::default(),
+            chilled: Handle::default(),
+            burning: Handle::default(),
+            knife_mesh: Handle::default(),
+            knife_trail_mesh: Handle::default(),
+            knife_mat: Handle::default(),
+            net_mesh: Handle::default(),
+            net_mat: Handle::default(),
+            liumai_wave_mesh: Handle::default(),
+            liumai_wave_mat: Handle::default(),
+            liumai_core_mat: Handle::default(),
+            active_projectiles: FxHashMap::default(),
+            lod_counts: [0; 3],
+            npc_lod_tiers: Vec::new(),
+            rig_72j_scene: None,
+            rig_72j_checked: true,
+        });
+        let bubble = app
+            .world_mut()
+            .spawn((PlayerGuardBubble, Visibility::Visible))
+            .id();
+        app.add_systems(Update, sync_player_and_telegraph);
+
+        // 1. Ordinary live play (`guard_ticks > 0`): legacy debug sphere stays permanently hidden
+        //    while guard physics (`guard_ticks == 14`) stay completely intact.
+        app.update();
+        assert_eq!(
+            *app.world().get::<Visibility>(bubble).unwrap(),
+            Visibility::Hidden
+        );
+        assert_eq!(
+            app.world().resource::<crate::SimRes>().0.player.guard_ticks,
+            14
+        );
+
+        // 2. BattleStyleStress & LocomotionStress (`guard_ticks > 0`): permanently hidden.
+        app.insert_resource(ShowcaseDirector::new(ShowcaseKind::BattleStyleStress));
+        app.update();
+        assert_eq!(
+            *app.world().get::<Visibility>(bubble).unwrap(),
+            Visibility::Hidden
+        );
+        app.insert_resource(ShowcaseDirector::new(ShowcaseKind::LocomotionStress));
+        app.update();
+        assert_eq!(
+            *app.world().get::<Visibility>(bubble).unwrap(),
+            Visibility::Hidden
+        );
+        assert_eq!(
+            app.world().resource::<crate::SimRes>().0.player.guard_ticks,
+            14
+        );
+    }
+
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn w17_hm08_character_pbr_calibration_refines_skin_cornea_hair_and_feiyu_contrast() {
+        // 1. Untextured skin (e.g. LinWan) clamps into natural matte-soft `0.58..=0.66`, `reflectance = 0.34`.
+        let mut skin_plain = StandardMaterial::default();
+        skin_plain.perceptual_roughness = 0.44;
+        assert!(apply_hm08_surface_pbr_calibration(
+            "song_heroine_linwan_27j_BodyMesh",
+            &mut skin_plain
+        ));
+        assert!((0.58..=0.66).contains(&skin_plain.perceptual_roughness));
+        assert!((skin_plain.reflectance - 0.34).abs() < 1e-4 && skin_plain.metallic == 0.0);
+
+        // 2. ORM-textured skin (Hero/Zhan/Su) preserves `1.0` ORM multiplier (`0.635` median matte-soft skin,
+        //    `reflectance = 0.34`, killing waxy plastic sun glare!).
+        let mut skin_orm = StandardMaterial::default();
+        skin_orm.perceptual_roughness = 0.90;
+        skin_orm.metallic_roughness_texture = Some(Handle::default());
+        assert!(apply_hm08_surface_pbr_calibration(
+            "song_hero_xingzhe_27j_BodyMesh",
+            &mut skin_orm
+        ));
+        assert!((skin_orm.perceptual_roughness - 1.0).abs() < 1e-4);
+        assert!((skin_orm.reflectance - 0.34).abs() < 1e-4 && skin_orm.metallic == 0.0);
+
+        // 3. Cornea/Eyes receive natural glint (`0.14`, `reflectance = 0.56`, `metallic = 0.0`).
+        let mut eye = StandardMaterial::default();
+        eye.perceptual_roughness = 0.35;
+        assert!(apply_hm08_surface_pbr_calibration(
+            "song_hero_xingzhe_27j_Eyes",
+            &mut eye
+        ));
+        assert!(
+            (eye.perceptual_roughness - 0.14).abs() < 1e-4
+                && (eye.reflectance - 0.56).abs() < 1e-4
+                && eye.metallic == 0.0
+        );
+
+        // 4. Hair cap/topknot gets natural dark-silk sheen (`0.48`, `reflectance = 0.44`, `metallic = 0.0`).
+        let mut hair = StandardMaterial::default();
+        hair.perceptual_roughness = 0.68;
+        assert!(apply_hm08_surface_pbr_calibration(
+            "song_hero_xingzhe_27j_SongHairCap",
+            &mut hair
+        ));
+        assert!((hair.perceptual_roughness - 0.48).abs() < 1e-4 && hair.metallic == 0.0);
+
+        // 5. Garment contrast: Six Doors crimson silk brocade (`0.52`) vs matte obsidian cotton (`0.86`).
+        let court = wardrobe::court_robe(None, None);
+        assert!(
+            (0.42..=0.56).contains(&court.perceptual_roughness) && court.reflectance >= 0.30,
+            "Six Doors court robe must carry silk-brocade sheen contrast, got r={} rf={}",
+            court.perceptual_roughness,
+            court.reflectance
+        );
+    }
+
+    #[test]
+    fn w18_unarmed_peaceful_guard_yields_pflug_full_override_while_armed_guard_keeps_stance() {
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 32, 4, &jianghu_core::ContentRegistry::default());
+        sim.player.guard_ticks = 14;
+        sim.player.loco_intent = jianghu_sim::LocomotionIntentState::Strafe;
+        // Peaceful street (`hand_item == None`): `hero_armed_guard_active` MUST be false!
+        let peaceful_item = resolve_hero_right_hand_item(&sim, 0.35, 1.8, false);
+        assert_eq!(peaceful_item, HeroRightHandItem::None);
+        assert!(!hero_armed_guard_active(&sim, peaceful_item));
+
+        let mut app = App::new();
+        app.insert_resource(crate::SimRes(sim));
+        app.init_resource::<dead_blend::HeroLocoSotaRuntime>();
+        app.insert_resource(crate::FrameSimDelta {
+            seconds: 1.0 / 60.0,
+            move_requested: true,
+        });
+        let arm_r = app
+            .world_mut()
+            .spawn((
+                HeroBoneJoint {
+                    bone: "upper_arm_r",
+                    rest_pos: Vec3::ZERO,
+                    rest_rot: Quat::IDENTITY,
+                    cur_pos: Vec3::ZERO,
+                    cur_rot: Quat::IDENTITY,
+                    drive_rot: Quat::IDENTITY,
+                    additive_rot: Quat::IDENTITY,
+                    override_weight: 0.0,
+                    pose_mode: HeroBonePoseMode::AnimationOwned,
+                },
+                Transform::IDENTITY,
+            ))
+            .id();
+        app.add_systems(Update, sync_hero_activity_bones_and_weapons);
+        app.update();
+        assert_ne!(
+            app.world().get::<HeroBoneJoint>(arm_r).unwrap().pose_mode,
+            HeroBonePoseMode::FullOverride,
+            "unarmed peaceful guard-strafe must NEVER enter Pflug FullOverride T-Rex arms!"
+        );
+
+        // Engage combat (`combo_timer > 0` -> `HeroRightHandItem::Weapon`): armed guard enters FullOverride!
+        app.world_mut()
+            .resource_mut::<crate::SimRes>()
+            .0
+            .player
+            .combo_timer = 18;
+        let armed_item = resolve_hero_right_hand_item(
+            &app.world().resource::<crate::SimRes>().0,
+            0.35,
+            1.8,
+            false,
+        );
+        assert_eq!(armed_item, HeroRightHandItem::Weapon);
+        assert!(hero_armed_guard_active(
+            &app.world().resource::<crate::SimRes>().0,
+            armed_item
+        ));
+        app.update();
+        assert_eq!(
+            app.world().get::<HeroBoneJoint>(arm_r).unwrap().pose_mode,
+            HeroBonePoseMode::FullOverride,
+            "armed combat guard with visible weapon must retain Pflug guard FullOverride"
+        );
+    }
+
+    #[test]
+    fn w18_indoor_sku_and_activity_poses_tuck_elbows_and_soften_squat() {
+        // Real HM08 GLB rest quaternions (`song_hero_xingzhe_27j.glb`, `+41.2°` A-pose rest).
+        let hips = Quat::from_xyzw(-0.172, 0.0, 0.0, 0.985).normalize();
+        let spine = hips * Quat::from_xyzw(0.167, 0.0, 0.0, 0.986).normalize();
+        let chest = spine * Quat::from_xyzw(0.067, 0.0, 0.0, 0.998).normalize();
+        let l_sh = chest * Quat::from_xyzw(-0.043, -0.043, -0.764, 0.642).normalize();
+        let r_sh = chest * Quat::from_xyzw(-0.043, 0.043, 0.764, 0.642).normalize();
+        let l_ua_rest = Quat::from_xyzw(0.001, 0.003, -0.333, 0.943).normalize();
+        let r_ua_rest = Quat::from_xyzw(0.001, -0.003, 0.333, 0.943).normalize();
+        let l_fa_rest = Quat::from_xyzw(0.392, 0.018, 0.044, 0.919).normalize();
+        let r_fa_rest = Quat::from_xyzw(0.392, -0.018, -0.044, 0.919).normalize();
+
+        let eval_abd_and_bend = |left: bool, ua_e: Vec3, fa_e: Vec3| -> (f32, f32) {
+            let (sh, ua_r, fa_r) = if left {
+                (l_sh, l_ua_rest, l_fa_rest)
+            } else {
+                (r_sh, r_ua_rest, r_fa_rest)
+            };
+            let ua_q = sh * ua_r * Quat::from_euler(EulerRot::XYZ, ua_e.x, ua_e.y, ua_e.z);
+            let fa_q = ua_q * fa_r * Quat::from_euler(EulerRot::XYZ, fa_e.x, fa_e.y, fa_e.z);
+            let ua_dir = ua_q * Vec3::Y;
+            let fa_dir = fa_q * Vec3::Y;
+            let lat = if left { ua_dir.x } else { -ua_dir.x };
+            let abd_deg = lat.atan2(-ua_dir.y).to_degrees();
+            let bend_deg = ua_dir.dot(fa_dir).clamp(-1.0, 1.0).acos().to_degrees();
+            (abd_deg, bend_deg)
+        };
+
+        // 1. All 12 indoor SKU interaction classes across entry/peak/exit (`env` & `prog`) must
+        //    keep HM08 elbows neatly tucked (`abd <= 24°`, never 45°–60° chicken-wing) & bend <= 85°!
+        for &anim in &jianghu_core::sku_fx::SkuAnimClass::ALL {
+            for &prog in &[0.15_f32, 0.50, 0.85] {
+                for &env in &[0.0_f32, 0.35, 1.0] {
+                    let l_ua_raw =
+                        crate::sku_anim_sfx::eval_sku_hm08_bone_euler(anim, "upper_arm_l", prog)
+                            .unwrap();
+                    let l_fa_raw =
+                        crate::sku_anim_sfx::eval_sku_hm08_bone_euler(anim, "forearm_l", prog)
+                            .unwrap();
+                    let r_ua_raw =
+                        crate::sku_anim_sfx::eval_sku_hm08_bone_euler(anim, "upper_arm_r", prog)
+                            .unwrap();
+                    let r_fa_raw =
+                        crate::sku_anim_sfx::eval_sku_hm08_bone_euler(anim, "forearm_r", prog)
+                            .unwrap();
+
+                    let l_ua = refine_hm08_indoor_sku_euler("upper_arm_l", l_ua_raw, env);
+                    let l_fa = refine_hm08_indoor_sku_euler("forearm_l", l_fa_raw, env);
+                    let r_ua = refine_hm08_indoor_sku_euler("upper_arm_r", r_ua_raw, env);
+                    let r_fa = refine_hm08_indoor_sku_euler("forearm_r", r_fa_raw, env);
+
+                    let (l_abd, l_bend) = eval_abd_and_bend(true, l_ua, l_fa);
+                    let (r_abd, r_bend) = eval_abd_and_bend(false, r_ua, r_fa);
+                    assert!(
+                        l_abd <= 24.0 && r_abd <= 24.0,
+                        "{anim:?} prog={prog} env={env} elbow abduction too wide: L={l_abd:.1}° R={r_abd:.1}°"
+                    );
+                    assert!(
+                        l_bend <= 85.0 && r_bend <= 85.0,
+                        "{anim:?} prog={prog} env={env} elbow bend too pinched: L={l_bend:.1}° R={r_bend:.1}°"
+                    );
+                }
+            }
+        }
+
+        // 2. Indoor `ActivityKind::Relax` softens deep squat (shin <= 0.65 rad) & tucks elbows cleanly!
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 32, 4, &jianghu_core::ContentRegistry::default());
+        sim.player.active_activity = ActivityKind::Relax;
+        sim.player.activity_total = 120;
+        sim.player.activity_ticks = 60;
+        let mut app = App::new();
+        app.insert_resource(crate::SimRes(sim));
+        app.insert_resource(crate::FrameSimDelta {
+            seconds: 0.0,
+            move_requested: false,
+        });
+        let l_ua_e = app
+            .world_mut()
+            .spawn((
+                HeroBoneJoint::new("upper_arm_l", Vec3::ZERO, l_ua_rest),
+                Transform::IDENTITY,
+            ))
+            .id();
+        let shin_l_e = app
+            .world_mut()
+            .spawn((
+                HeroBoneJoint::new("shin_l", Vec3::ZERO, Quat::IDENTITY),
+                Transform::IDENTITY,
+            ))
+            .id();
+        app.add_systems(Update, sync_hero_activity_bones_and_weapons);
+        app.update();
+        let ua_rot = app.world().get::<HeroBoneJoint>(l_ua_e).unwrap().cur_rot;
+        let ua_dir = (l_sh * ua_rot) * Vec3::Y;
+        let relax_abd = ua_dir.x.atan2(-ua_dir.y).to_degrees();
+        assert!(
+            relax_abd <= 22.0,
+            "ActivityKind::Relax must keep elbows tucked (got {relax_abd:.1}°)"
+        );
+        let shin_rot = app.world().get::<HeroBoneJoint>(shin_l_e).unwrap().cur_rot;
+        let shin_angle = shin_rot.angle_between(Quat::IDENTITY);
+        assert!(
+            shin_angle <= 0.65,
+            "ActivityKind::Relax knee bend must stay softened <= 0.65 rad (not 1.62 rad deep squat!), got {shin_angle:.2} rad"
         );
     }
 }

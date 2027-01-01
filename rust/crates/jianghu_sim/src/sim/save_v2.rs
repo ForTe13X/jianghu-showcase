@@ -15,12 +15,12 @@ use jianghu_core::{
         SavedCampaignChapter, SavedCircuitCrisisNode, SavedCircuitReliefContract,
         SavedCompanionMember, SavedCompanionSquad, SavedCulinaryState, SavedLivingCampaign,
         SavedNarrativeExam, SavedOuterBossesCrypts, SavedPlayerWorldState, SavedRaidsState,
-        SavedStoryLedger, SavedTombState, SavedWorldProgress, WorldSaveSnapshot,
+        SavedRoadCombat, SavedStoryLedger, SavedTombState, SavedWorldProgress, WorldSaveSnapshot,
     },
 };
 use jianghu_world::{TOMB_FLOOR_Y_MM, TombSiteId, WorldRegionId};
 
-use super::{ActiveTombState, SimAudioKind, SimWorld, StoryOutcomeKind, confection};
+use super::{ActiveTombState, SimAudioKind, SimWorld, StoryOutcomeKind};
 use crate::{
     banquet_tournament::{BanquetMatchPhase, BanquetTrophyRank, BanquetVenueId},
     bounty_board::{BOUNTY_SLOT_COUNT, BountyContract, BountyKind, BountyRank, BountyStatus},
@@ -389,6 +389,13 @@ impl SimWorld {
             transit_arbitrage_trades_completed: self.empire_transit.arbitrage_trades_completed,
             transit_arbitrage_profit_wen: self.empire_transit.arbitrage_profit_wen,
             transit_convoy_passages_taken: self.empire_transit.convoy_passages_taken,
+            road_combat: (self.open_road.ambush_resolved
+                || self.empire_transit.live_ambushes_cleared > 0)
+                .then_some(SavedRoadCombat {
+                    coach_rescued: self.open_road.ambush_resolved,
+                    dry_rations: self.open_road.survival.dry_rations,
+                    live_ambushes_cleared: self.empire_transit.live_ambushes_cleared,
+                }),
         };
 
         let lc = &self.living_campaign;
@@ -531,6 +538,15 @@ impl SimWorld {
         let Some(v2) = snap.world_v2.as_ref() else {
             return Err("v2存档缺少世界数据");
         };
+        if let Some(road) = &v2.raids.road_combat
+            && ((!road.coach_rescued && road.live_ambushes_cleared == 0)
+                || road.dry_rations > 6
+                || road.live_ambushes_cleared > v2.raids.transit_escorts_completed
+                || road.live_ambushes_cleared > v2.raids.transit_escort_ambushes_repelled
+                || road.live_ambushes_cleared > v2.raids.transit_arbitrage_trades_completed)
+        {
+            return Err("驿路救援记录与押镖账目不符");
+        }
         if snap.world_seed != self.rng.root_seed() || v2.rng.root_seed() != self.rng.root_seed() {
             return Err("世界种子不一致");
         }
@@ -583,32 +599,29 @@ impl SimWorld {
         Ok(())
     }
 
-    /// Atomically restores full deterministic world & gameplay state from a v2 snapshot.
+    /// Successful world replacements in this session. Presentation uses this
+    /// to discard old effects even on a same-tick load. Never saved or hashed.
+    pub fn world_loads(&self) -> u64 {
+        self.world_loads
+    }
+
+    /// Unserialized state must have the same origin on the first load and
+    /// every later load. In particular the physics window must start from
+    /// pristine authored props, never the remnants of the previous fight.
     pub fn apply_world_save_v2(&mut self, snap: &SaveSnapshot) -> Result<(), &'static str> {
         self.validate_world_save_v2(snap)?;
         let v2 = snap.world_v2.as_ref().ok_or("v2存档缺少世界数据")?;
+        let mut next = Self::from_template(self.template.clone());
+        // Validate destination sizes before copying any slot-backed slices.
+        next.validate_world_save_v2(snap)?;
+        next.restore_progress(snap, v2);
+        next.set_combat_physics_v2_enabled(self.combat_physics_v2_enabled);
+        next.world_loads = self.world_loads.wrapping_add(1);
+        *self = next;
+        Ok(())
+    }
 
-        // Reset transient combat/counter state cleanly before applying restored state.
-        self.counter = confection::Counter::default();
-        self.boss_telegraphs.clear();
-        self.pending_keg_blasts.clear();
-        self.projectiles.clear();
-        self.skill_fields.clear();
-        self.hitstop_ticks = 0;
-        self.screen_shake_bps = 0;
-        self.prev_trigger_held = false;
-        self.prev_charge_stage = 0;
-        self.deck.charging = false;
-        self.deck.charge_ticks = 0;
-        self.player.jump_buffer_ticks = 0;
-        self.player.dash_buffer_ticks = 0;
-        self.player.attack_buffer_ticks = 0;
-        self.player.attack_buffer_stage = 0;
-        self.player.menpai_buffer_skill = None;
-        self.player.menpai_buffer_ticks = 0;
-        self.player.coyote_ticks = 0;
-        self.player.jumped_from_ground = false;
-
+    fn restore_progress(&mut self, snap: &SaveSnapshot, v2: &WorldSaveSnapshot) {
         // 1. Core tick, RNG cursors, hero build & raid counters
         self.tick = snap.tick;
         self.rng = v2.rng.clone();
@@ -1017,6 +1030,13 @@ impl SimWorld {
         self.empire_transit.arbitrage_trades_completed = rd.transit_arbitrage_trades_completed;
         self.empire_transit.arbitrage_profit_wen = rd.transit_arbitrage_profit_wen;
         self.empire_transit.convoy_passages_taken = rd.transit_convoy_passages_taken;
+        if let Some(road) = &rd.road_combat {
+            if road.coach_rescued {
+                self.open_road.mark_coach_rescued();
+            }
+            self.open_road.survival.dry_rations = road.dry_rations;
+            self.empire_transit.live_ambushes_cleared = road.live_ambushes_cleared;
+        }
 
         // 11. M105 Living Campaign (preserving exact mass/coin conservation pools)
         let slc = &v2.living_campaign;
@@ -1166,30 +1186,6 @@ impl SimWorld {
             last_exam_hash_lo: sne.last_exam_hash_lo,
         };
 
-        // 14. Wave U2/U5 transient V2 physics, PARITY-4 AI, destructibles, and acoustic state reset
-        //     so reloading never leaks pre-load blade velocities, delay buffers, shattered props,
-        //     or VFX/acoustic events from an abandoned timeline (zero impact on legacy V2=false).
-        self.combat_physics_v2 = super::CombatPhysicsV2State::new();
-        self.parity_ai_v2 = super::ParityAiRoster16::new();
-        self.destructibles_v2 = super::DestructibleBubble192::empty();
-        self.destructibles_v2_snap = super::SimDestructibleSnapshot::default();
-        self.destructible_break_events_v2.clear();
-        self.destructible_break_history.clear();
-        self.acoustic_combat_events_v2.clear();
-        self.pending_validated_cmd = None;
-        if self.combat_physics_v2_enabled {
-            self.combat_physics_v2.snapshot.enabled = true;
-            self.elevation_datum_receipts_v2 =
-                super::combat_physics::compute_elevation_datum_receipts(&self.scene);
-            self.combat_physics_v2.snapshot.elevation_datum_hash =
-                super::combat_physics::fold_elevation_datum_hash(&self.elevation_datum_receipts_v2);
-            self.acoustic_router_v2 = self.build_acoustic_router_from_scene();
-            self.sync_destructibles_v2_from_scene();
-        } else {
-            self.elevation_datum_receipts_v2.clear();
-            self.acoustic_router_v2 = crate::living_campaign::AcousticOcclusionRouter::new();
-        }
-
         self.emit_audio(SimAudioKind::ForgeChime, 0.0, 0.86);
         self.push_log(
             format!(
@@ -1202,7 +1198,6 @@ impl SimWorld {
             ),
             [0.56, 0.92, 0.84],
         );
-        Ok(())
     }
 
     /// Clean file-helper API writing a full v2 world snapshot atomically to `path`.
@@ -1642,6 +1637,9 @@ pub fn run_u5_merkle_save_soak_audit(seed: u64) -> MerkleSoakAuditReport {
         merkle_root: archive.merkle_root,
     }
 }
+
+#[cfg(test)]
+mod reload;
 
 #[cfg(test)]
 mod tests {

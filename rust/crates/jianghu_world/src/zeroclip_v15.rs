@@ -384,7 +384,14 @@ impl TriangleMesh {
 
     /// Compute per-vertex area-weighted outward normals.
     pub fn compute_vertex_normals(&self) -> Vec<Vec3> {
-        let mut normals = vec![Vec3::ZERO; self.vertices.len()];
+        let mut normals = Vec::new();
+        self.write_vertex_normals(&mut normals);
+        normals
+    }
+
+    fn write_vertex_normals(&self, normals: &mut Vec<Vec3>) {
+        normals.clear();
+        normals.resize(self.vertices.len(), Vec3::ZERO);
         for &[i0, i1, i2] in &self.indices {
             let a = self.vertices[i0];
             let b = self.vertices[i1];
@@ -394,10 +401,9 @@ impl TriangleMesh {
             normals[i1] = normals[i1].add(n);
             normals[i2] = normals[i2].add(n);
         }
-        for n in &mut normals {
+        for n in normals {
             *n = n.norm_or(Vec3::Y);
         }
-        normals
     }
 
     /// Signed volume of a closed triangle mesh (positive => outward CCW winding).
@@ -2057,12 +2063,12 @@ pub fn solve_twostage_zeroclip_arm_ik(
 // 4. Single-Sided OGC Cloth Safety-Bubble Solver (SIGGRAPH 2025 + Law 4 Rule 1)
 // =============================================================================
 
-/// Minimum guaranteed post-OGC cloth clearance (`0.80 mm` hard floor; solver targets `>= 2.0 mm`).
+/// Minimum clearance required for an OGC pass, measured in millimetres.
 pub const OGC_MIN_CLEARANCE_FLOOR_MM: f32 = 0.80;
 /// Outward-hemisphere normal guard threshold (`n_hit · v_norm >= 0.20`, Report-70 Law 4 Rule 1).
 pub const OGC_OUTWARD_HEMISPHERE_DOT: f32 = 0.20;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct OgcClothResult {
     pub vertices_tested: usize,
     pub vertices_pushed: usize,
@@ -2073,215 +2079,8 @@ pub struct OgcClothResult {
     pub passed: bool,
 }
 
-/// Computes SIGGRAPH-2025 OGC per-vertex safety bubble radii: `0.45 * min_incident_edge_length`.
-pub fn compute_ogc_safety_bubbles(vertices: &[Vec3], triangles: &[[usize; 3]]) -> Vec<f32> {
-    let mut min_edge = vec![f32::INFINITY; vertices.len()];
-    for &[i0, i1, i2] in triangles {
-        let edges = [(i0, i1), (i1, i2), (i2, i0)];
-        for (a, b) in edges {
-            let d = vertices[a].sub(vertices[b]).len();
-            if d > 1e-6 {
-                min_edge[a] = min_edge[a].min(d);
-                min_edge[b] = min_edge[b].min(d);
-            }
-        }
-    }
-    min_edge
-        .into_iter()
-        .map(|e| if e.is_finite() { 0.45 * e } else { 0.008 })
-        .collect()
-}
-
-/// Single-Sided OGC Cloth Safety-Bubble Solver over body + furniture `SdfObstacle` surfaces.
-///
-/// Enforces:
-/// - Per-vertex safety-bubble step clamp `r_bubble = 0.45 * min_edge` (no fold-through leaps).
-/// - Outward-hemisphere guard (`n_hit · v_norm >= 0.20`): prevents thin-shell backface pull-in.
-/// - Gentle neighbor tangential smoothing followed by exact shell clearance projection so
-///   final clearance strictly exceeds `0.8 mm` with `0` inverted / folded-through triangles.
-pub fn ogc_resolve_single_sided_cloth(
-    mesh: &mut TriangleMesh,
-    obstacles: &[SdfObstacle],
-    target_offset_m: f32,
-    iterations: usize,
-) -> OgcClothResult {
-    let n = mesh.vertices.len();
-    if n == 0 || obstacles.is_empty() {
-        return OgcClothResult {
-            vertices_tested: n,
-            vertices_pushed: 0,
-            initial_min_clearance_mm: 0.0,
-            final_min_clearance_mm: 0.0,
-            fold_through_triangles: 0,
-            guard_activations: 0,
-            passed: true,
-        };
-    }
-
-    let orig_normals = mesh.compute_vertex_normals();
-    let orig_tri_normals: Vec<Vec3> = mesh
-        .indices
-        .iter()
-        .map(|&[i0, i1, i2]| {
-            let a = mesh.vertices[i0];
-            let b = mesh.vertices[i1];
-            let c = mesh.vertices[i2];
-            b.sub(a).cross(c.sub(a)).norm_or(Vec3::Y)
-        })
-        .collect();
-    let bubbles = compute_ogc_safety_bubbles(&mesh.vertices, &mesh.indices);
-
-    // Build deterministic vertex adjacency list for smooth tangential relaxation
-    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
-    for &[i0, i1, i2] in &mesh.indices {
-        for (u, v) in [(i0, i1), (i1, i2), (i2, i0)] {
-            if !adj[u].contains(&v) {
-                adj[u].push(v);
-            }
-            if !adj[v].contains(&u) {
-                adj[v].push(u);
-            }
-        }
-    }
-
-    let initial_min_clr = min_cloth_clearance_m(&mesh.vertices, obstacles);
-    let mut pushed_flags = vec![false; n];
-    let mut guard_activations = 0usize;
-    let iters = iterations.max(4);
-    let effective_offset = target_offset_m.max(0.0022); // >= 2.2 mm target, safely > 0.8 mm floor
-
-    for iter in 0..iters {
-        for i in 0..n {
-            let mut p = mesh.vertices[i];
-            let r_bub = bubbles[i].max(0.0025);
-            let v_norm = orig_normals[i];
-            for obs in obstacles {
-                let (sd, mut norm) = obs.signed_dist_and_normal(p);
-                if sd < effective_offset {
-                    // Outward-hemisphere guard (Report-70 Law 4 Rule 1):
-                    // never pull single-sided cloth backward into a thin obstacle's backface!
-                    if norm.dot(v_norm) < OGC_OUTWARD_HEMISPHERE_DOT {
-                        guard_activations += 1;
-                        let blended = norm.add(v_norm.scale(1.25)).norm_or(v_norm);
-                        norm = if blended.dot(v_norm) >= OGC_OUTWARD_HEMISPHERE_DOT {
-                            blended
-                        } else {
-                            v_norm
-                        };
-                    }
-                    let req = effective_offset - sd + 0.0006;
-                    let push = req.min(r_bub);
-                    p = p.add(norm.scale(push));
-                    pushed_flags[i] = true;
-                }
-            }
-            mesh.vertices[i] = p;
-        }
-
-        // Tangential XPBD neighbor smoothing on all but final 2 hard-clearance projection passes
-        if iter + 2 < iters {
-            let snapshot = mesh.vertices.clone();
-            for i in 0..n {
-                if !pushed_flags[i] || adj[i].is_empty() {
-                    continue;
-                }
-                let mut avg = Vec3::ZERO;
-                for &nb in &adj[i] {
-                    avg = avg.add(snapshot[nb]);
-                }
-                avg = avg.scale(1.0 / (adj[i].len() as f32));
-                // Project smoothing strictly tangent to vertex normal so we never lose clearance
-                let delta = avg.sub(snapshot[i]);
-                let nrm = orig_normals[i];
-                let tang = delta.sub(nrm.scale(delta.dot(nrm)));
-                let step_clamped = if tang.len() > bubbles[i] * 0.25 {
-                    tang.norm_or(Vec3::ZERO).scale(bubbles[i] * 0.25)
-                } else {
-                    tang.scale(0.18)
-                };
-                mesh.vertices[i] = snapshot[i].add(step_clamped);
-            }
-        }
-    }
-
-    // Final exact clearance guarantee sweep for vertices AND triangle edge midpoints
-    // (prevents coarse cloth edges from slicing across sharp 90-degree furniture corners!)
-    for _ in 0..8 {
-        let mut any_below = false;
-        for i in 0..n {
-            let mut p = mesh.vertices[i];
-            let r_bub = bubbles[i].max(0.004);
-            let v_norm = orig_normals[i];
-            for obs in obstacles {
-                let (sd, mut norm) = obs.signed_dist_and_normal(p);
-                if sd < effective_offset {
-                    if norm.dot(v_norm) < OGC_OUTWARD_HEMISPHERE_DOT {
-                        let blended = norm.add(v_norm.scale(1.25)).norm_or(v_norm);
-                        norm = if blended.dot(v_norm) >= OGC_OUTWARD_HEMISPHERE_DOT {
-                            blended
-                        } else {
-                            v_norm
-                        };
-                    }
-                    let push = (effective_offset - sd + 0.0005).min(r_bub);
-                    p = p.add(norm.scale(push));
-                    pushed_flags[i] = true;
-                    any_below = true;
-                }
-            }
-            mesh.vertices[i] = p;
-        }
-        for &[i0, i1, i2] in &mesh.indices {
-            for (ea, eb) in [(i0, i1), (i1, i2), (i2, i0)] {
-                let mid = mesh.vertices[ea].lerp(mesh.vertices[eb], 0.5);
-                for obs in obstacles {
-                    let (sd, mut norm) = obs.signed_dist_and_normal(mid);
-                    if sd < effective_offset {
-                        let avg_n = orig_normals[ea].add(orig_normals[eb]).norm_or(Vec3::Y);
-                        if norm.dot(avg_n) < OGC_OUTWARD_HEMISPHERE_DOT {
-                            norm = avg_n;
-                        }
-                        let push_a = (effective_offset - sd + 0.0008).min(bubbles[ea].max(0.004));
-                        let push_b = (effective_offset - sd + 0.0008).min(bubbles[eb].max(0.004));
-                        mesh.vertices[ea] = mesh.vertices[ea].add(norm.scale(push_a));
-                        mesh.vertices[eb] = mesh.vertices[eb].add(norm.scale(push_b));
-                        pushed_flags[ea] = true;
-                        pushed_flags[eb] = true;
-                        any_below = true;
-                    }
-                }
-            }
-        }
-        if !any_below {
-            break;
-        }
-    }
-
-    let final_min_clr = min_cloth_clearance_m(&mesh.vertices, obstacles);
-    // Count fold-through / inverted triangles (face normal flipped > 90 deg from initial midsurface)
-    let mut fold_through = 0usize;
-    for (ti, &[i0, i1, i2]) in mesh.indices.iter().enumerate() {
-        let a = mesh.vertices[i0];
-        let b = mesh.vertices[i1];
-        let c = mesh.vertices[i2];
-        let cur_n = b.sub(a).cross(c.sub(a)).norm_or(orig_tri_normals[ti]);
-        if cur_n.dot(orig_tri_normals[ti]) <= 0.0 {
-            fold_through += 1;
-        }
-    }
-
-    let final_mm = final_min_clr * 1_000.0;
-    let pushed = pushed_flags.iter().filter(|&&b| b).count();
-    OgcClothResult {
-        vertices_tested: n,
-        vertices_pushed: pushed,
-        initial_min_clearance_mm: initial_min_clr * 1_000.0,
-        final_min_clearance_mm: final_mm,
-        fold_through_triangles: fold_through,
-        guard_activations,
-        passed: final_mm > OGC_MIN_CLEARANCE_FLOOR_MM && fold_through == 0,
-    }
-}
+mod cloth;
+pub use cloth::{OgcWorkspace, compute_ogc_safety_bubbles, ogc_resolve_single_sided_cloth};
 
 fn min_cloth_clearance_m(verts: &[Vec3], obstacles: &[SdfObstacle]) -> f32 {
     let mut min_clr = f32::INFINITY;

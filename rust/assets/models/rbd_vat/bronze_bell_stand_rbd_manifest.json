@@ -3,7 +3,35 @@
   "asset_id": "bronze_bell_stand_rbd",
   "prop_id": "bronze_bell_stand",
   "baker_mode": "houdini_22.0.508_rbdmaterialfracture4_bullet",
-  "bullet_unpack_verify_err_mm": 0.0001,
+  "bullet_unpack_verify_err_mm": 0.000466,
+  "bullet_unpack_point_samples": 286512,
+  "motion": {
+    "format": "JH_RBD_RGBA32F_LE_V1",
+    "rel_path": "models/rbd_vat/bronze_bell_stand_rbd_motion.vat",
+    "crc32": 3441172263,
+    "glb_crc32": 440971537,
+    "piece_radii_m": [
+      0.65133,
+      0.29308,
+      0.7559,
+      0.60737,
+      0.15569,
+      0.485,
+      0.61813,
+      0.09742,
+      0.20095,
+      0.32219,
+      0.28601,
+      0.44714,
+      0.55932,
+      0.50724,
+      0.4857,
+      0.55751,
+      0.41839,
+      0.3087,
+      0.22778
+    ]
+  },
   "glb_rel_path": "models/rbd_vat/bronze_bell_stand_rbd_base.glb",
   "pos_tex_rel_path": "models/rbd_vat/bronze_bell_stand_rbd_pos.png",
   "rot_tex_rel_path": "models/rbd_vat/bronze_bell_stand_rbd_rot.png",
@@ -12,12 +40,12 @@
   "sampler_filter": "nearest_for_textureLoad",
   "piece_count": 19,
   "tex_width": 64,
-  "tex_height": 64,
+  "tex_height": 128,
   "pivot_row": 0,
   "frame_row_start": 1,
-  "frame_count": 63,
+  "frame_count": 127,
   "fps": 60,
-  "duration_sec": 1.0333,
+  "duration_sec": 2.1,
   "pivot_min": [
     -0.295531,
     0.302943,
@@ -29,14 +57,14 @@
     0.185
   ],
   "pos_min": [
-    -0.030701,
-    -1.52015,
-    -0.225236
+    -0.09057,
+    -1.544637,
+    -0.239862
   ],
   "pos_max": [
-    3.883689,
-    0.218138,
-    1.983809
+    2.218973,
+    0.190528,
+    1.216443
   ],
   "bounds_rest_min": [
     -0.56,
@@ -49,23 +77,23 @@
     0.29
   ],
   "bounds_sim_min": [
-    -0.30791,
-    0.00052,
-    -0.2803
+    -0.36545,
+    0.00621,
+    -0.29492
   ],
   "bounds_sim_max": [
-    4.2971,
-    1.73417,
-    2.11346
+    2.63239,
+    1.71482,
+    1.37117
   ],
   "vertex_count": 12594,
   "triangle_count": 4198,
-  "vram_rgba8_bytes": 32768,
-  "vram_rgba32f_bytes": 38608,
+  "vram_rgba8_bytes": 65536,
+  "vram_rgba32f_bytes": 77520,
   "uv_channel": "TEXCOORD_1",
   "uv_layout": {
     "u": "(piece_idx + 0.5) / 64.0  -> piece_idx = i32(floor(uv_b.x * 64.0))",
-    "v": "0.5 / 64.0  (row 0 pivot texel center)"
+    "v": "0.5 / 64.0  (mesh tag only, sample motion by integer row)"
   },
   "color_attribute": {
     "attribute": "COLOR_0",
@@ -75,7 +103,7 @@
   "decode_formula": {
     "piece_idx": "clamp(i32(floor(vertex.uv_b.x * f32(tex_width))), 0, 18)",
     "pivot": "mix(pivot_min, pivot_max, textureLoad(pos_tex, vec2<i32>(piece_idx, 0), 0).rgb)",
-    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 62.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 62); t = fract(f)",
+    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 126.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 126); t = fract(f)",
     "delta_pos": "mix(mix(pos_min, pos_max, p0.rgb), mix(pos_min, pos_max, p1.rgb), t) where pK = textureLoad(pos_tex, vec2<i32>(piece_idx, 1 + fK), 0)",
     "quat_nlerp": "q0 = normalize(r0 * 2.0 - 1.0); q1 = normalize(r1 * 2.0 - 1.0); q = normalize(mix(q0, select(q1, -q1, dot(q0, q1) < 0.0), t))",
     "world_local_pos": "quat_rotate(q, vertex.position - pivot) + pivot + delta_pos",
@@ -191,12 +219,14 @@
   ],
   "files_bytes": {
     "glb": 757380,
-    "pos_png": 2123,
-    "rot_png": 2439
+    "pos_png": 2629,
+    "rot_png": 3189,
+    "motion": 77520
   },
   "sha256": {
     "glb": "718e300aee3f439ac60d41e80608933cf518c4c6d20ee7f7fd0dcf007757389a",
-    "pos_png": "6fe480fa66d38ba6c670848e57ce5eba93896034bbfed58e74e1bfb142d97a36",
-    "rot_png": "6487e0d2d912d04fd4032577b329d8ef7f673c7ef02b1a9883fd1460aff094fe"
+    "pos_png": "523f2d3daf2cf972cc52883c5cfa3e178efc49c7d8ff825da3aac63e6b0ff96f",
+    "rot_png": "3e104e83d88442583cdc5f8c95461546a6d34fc96c9908df39d3c72c11ab9e1a",
+    "motion": "ba16f1af53ce64541a810b615d1b9dec2793ba690bc9ce4b0a23b32a72625c25"
   }
 }

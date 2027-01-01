@@ -375,9 +375,15 @@ fn macro_pad_height(id: &str) -> f32 {
 #[inline]
 pub fn macro_expansion_pad_elev(x_m: f32, z_m: f32) -> Option<f32> {
     for stamp in SONG_HERO_STAMPS {
-        if stamp.kind == StampKind::MacroExpansionRegion
-            && (x_m - stamp.center_x_m).hypot(z_m - stamp.center_z_m) <= stamp.plateau_radius_m
-        {
+        if stamp.kind != StampKind::MacroExpansionRegion {
+            continue;
+        }
+        // Reject the far cities before computing the radial distance. Keep
+        // the original hypot comparison at the curved edge of each pad.
+        let dx = x_m - stamp.center_x_m;
+        let dz = z_m - stamp.center_z_m;
+        let r = stamp.plateau_radius_m;
+        if dx.abs() <= r && dz.abs() <= r && dx.hypot(dz) <= r {
             return Some(macro_pad_height(stamp.id));
         }
     }
@@ -454,14 +460,11 @@ pub fn nearest_regional_stamp(x_m: f32, z_m: f32) -> (&'static HeroStampDef, f32
 /// `±248 m` Qinghe Hero Hub into `sample_song_macro_geology` across `±12 km`, with gentle highway
 /// embankments along the N-S/E-W Imperial Post-Roads and flat architectural pads at regional stamps.
 pub fn sample_continent_ground_height_m(seed: u64, x_m: f32, z_m: f32) -> f32 {
-    let max_abs = x_m.abs().max(z_m.abs());
-    if max_abs <= HERO_HUB_HALF_M as f32 {
-        return 0.0;
-    }
-    let elev = interpolated_height(x_m, z_m, |x, z| {
-        sample_song_macro_geology(seed, x, z).elevation_m
-    });
-    finish_height(seed, x_m, z_m, elev)
+    finish_height(seed, x_m, z_m, || {
+        interpolated_height(x_m, z_m, |x, z| {
+            sample_song_macro_geology(seed, x, z).elevation_m
+        })
+    })
 }
 
 /// The terrain colouring and support height of one integer vertex.
@@ -470,7 +473,7 @@ pub fn sample_continent_ground_height_m(seed: u64, x_m: f32, z_m: f32) -> f32 {
 pub fn sample_continent_vertex(seed: u64, x_m: i32, z_m: i32) -> (SongMacroGeologySample, f32) {
     let sample = sample_song_macro_geology(seed, x_m, z_m);
     let h = if x_m % 4 == 0 && z_m % 4 == 0 {
-        finish_height(seed, x_m as f32, z_m as f32, sample.elevation_m.max(0.))
+        finish_height(seed, x_m as f32, z_m as f32, || sample.elevation_m.max(0.))
     } else {
         sample_continent_ground_height_m(seed, x_m as f32, z_m as f32)
     };
@@ -500,31 +503,24 @@ fn interpolated_height(x_m: f32, z_m: f32, mut sample: impl FnMut(i32, i32) -> f
     }
 }
 
-fn finish_height(seed: u64, x_m: f32, z_m: f32, mut elev: f32) -> f32 {
+// Walkers need the support height alone. The colour pass still requests
+// raw geology at each vertex, even inside a flat city.
+fn finish_height(seed: u64, x_m: f32, z_m: f32, terrain: impl FnOnce() -> f32) -> f32 {
     let max_abs = x_m.abs().max(z_m.abs());
     if max_abs <= HERO_HUB_HALF_M as f32 {
         return 0.0;
+    }
+    if let Some(height) = macro_expansion_pad_elev(x_m, z_m) {
+        return height;
     }
     let seam_t = smoothstep(
         HERO_HUB_HALF_M as f32,
         HERO_HUB_HALF_M as f32 + 44.0,
         max_abs,
     );
+    let mut elev = crate::horizon_waygraph::apply_parted_sightline_corridors(x_m, z_m, terrain());
 
-    // 1. Exact inner pad return for all 18 outer macro cities (bit-exact with `macro_expansion_pad_elev`)
-    for stamp in &SONG_HERO_STAMPS[1..] {
-        if stamp.kind == StampKind::MacroExpansionRegion {
-            let d = (x_m - stamp.center_x_m).hypot(z_m - stamp.center_z_m);
-            if d <= stamp.plateau_radius_m {
-                return macro_pad_height(stamp.id);
-            }
-        }
-    }
-
-    // 2. Part intervening karst/mesa ridges along long-horizon monument sightline cones (`B2`)
-    elev = crate::horizon_waygraph::apply_parted_sightline_corridors(x_m, z_m, elev);
-
-    // 3. Flatten architectural pads & outer skirts at regional Hero Stamps (applied BEFORE spur
+    // Flatten architectural pads & outer skirts at regional Hero Stamps (applied BEFORE spur
     //    highway grading so the 18-city pre-relaxed highway roadbed retains strict <= 10 deg authority!)
     for stamp in &SONG_HERO_STAMPS[1..] {
         let d = (x_m - stamp.center_x_m).hypot(z_m - stamp.center_z_m);
@@ -558,7 +554,7 @@ fn finish_height(seed: u64, x_m: f32, z_m: f32, mut elev: f32) -> f32 {
         }
     }
 
-    // 4. Longitudinal <= 10 deg highway grade & bridge embankment smoothing across all 18-city spurs (`B4`)
+    // Longitudinal <= 10 deg highway grade & bridge embankment smoothing across all 18-city spurs (`B4`)
     if let Some(spur) = crate::horizon_waygraph::sample_spur_road(x_m, z_m) {
         let outer_w = if spur.over_bridge { 11.5 } else { 30.0 };
         if spur.dist_m < outer_w {
@@ -1886,6 +1882,57 @@ pub fn continent_chunk_structure_aabbs_mm(seed: u64, cx: i32, cz: i32) -> Vec<[i
 mod tests {
     use super::*;
 
+    #[test]
+    fn flat_ground_never_requests_the_countryside_samples() {
+        let no_grid = || panic!("unreachable interpolation");
+        assert_eq!(finish_height(42, 0., 0., no_grid), 0.);
+        for stamp in SONG_HERO_STAMPS {
+            if stamp.kind == StampKind::MacroExpansionRegion {
+                let x = stamp.center_x_m + 0.125;
+                let z = stamp.center_z_m - 0.375;
+                let h = macro_pad_height(stamp.id);
+                assert_eq!(finish_height(42, x, z, no_grid).to_bits(), h.to_bits());
+            }
+        }
+        let mut samples = 0;
+        finish_height(42, 11_937., -12_000., || {
+            samples += 1;
+            2.25
+        });
+        assert_eq!(samples, 1);
+    }
+
+    #[test]
+    fn pad_queries_keep_the_exact_radial_test_and_first_matching_city() {
+        for pad in SONG_HERO_STAMPS {
+            let r = pad.plateau_radius_m;
+            for (dx, dz) in [
+                (r, 0.),
+                (-r, 0.),
+                (0., r),
+                (0., -r),
+                (0.6 * r, 0.8 * r),
+                (-0.8 * r, -0.6 * r),
+                (r, r),
+            ] {
+                let x = pad.center_x_m + dx;
+                let z = pad.center_z_m + dz;
+                for x in [x.next_down(), x, x.next_up()] {
+                    for z in [z.next_down(), z, z.next_up()] {
+                        let direct = SONG_HERO_STAMPS.iter().find(|s| {
+                            s.kind == StampKind::MacroExpansionRegion
+                                && (x - s.center_x_m).hypot(z - s.center_z_m) <= s.plateau_radius_m
+                        });
+                        assert_eq!(
+                            macro_expansion_pad_elev(x, z),
+                            direct.map(|s| macro_pad_height(s.id))
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     // Keep the previous unconditional four-corner interpolation as an
     // independent numerical reference for the sampling optimisation.
     fn reference_ground(seed: u64, x_m: f32, z_m: f32) -> f32 {
@@ -1913,7 +1960,7 @@ mod tests {
         let hx0 = h00 + (h10 - h00) * fx;
         let hx1 = h01 + (h11 - h01) * fx;
         let elev = (hx0 + (hx1 - hx0) * fz).max(raw * 0.0);
-        finish_height(seed, x_m, z_m, elev)
+        finish_height(seed, x_m, z_m, || elev)
     }
 
     #[test]

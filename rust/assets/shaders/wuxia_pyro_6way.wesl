@@ -20,7 +20,7 @@ import bevy_pbr::render::{
 import bevy_pbr::prepass::utils::prepass_depth;
 
 struct WuxiaPyro6WayParams {
-    // x = frame_f (0..63), y = grid_size (8.0), z = flow_strength (0.045), w = sim_time (tick / 60.0)
+    // Current frame, grid side, displacement in cell UVs, simulation seconds.
     anim: vec4<f32>,
     // rgb = sunlit smoke albedo base tint (linear), a = opacity_mult
     smoke_tint: vec4<f32>,
@@ -86,8 +86,9 @@ fn atlas_cell_uv(local_uv: vec2<f32>, frame_idx: f32, grid: f32) -> vec2<f32> {
     let idx = clamp(floor(frame_idx), 0.0, total - 1.0);
     let col = idx - floor(idx / g) * g;
     let row = floor(idx / g);
-    // Strict cell inset `[0.012, 0.988]` prevents optical-flow UV warp from bleeding into neighboring frames!
-    let safe_uv = clamp(local_uv, vec2<f32>(0.012), vec2<f32>(0.988));
+    // Stop at the first and last texel centers, including on 32px procedural cells.
+    let inset = vec2<f32>(0.5 * g) / vec2<f32>(textureDimensions(flow_tex, 0));
+    let safe_uv = clamp(local_uv, inset, vec2<f32>(1.0) - inset);
     return (vec2<f32>(col, row) + safe_uv) / g;
 }
 

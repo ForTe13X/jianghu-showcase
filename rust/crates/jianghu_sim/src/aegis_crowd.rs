@@ -13,6 +13,7 @@
 //! - **Bit-exact deterministic `StateHash`** contribution across repeated replays.
 
 use jianghu_core::hash::StateHasher;
+pub use jianghu_core::isqrt_u64;
 
 /// Axis-aligned 2D solid wall / stall footprint in integer millimeters (`0` floats!).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,22 +31,6 @@ pub const MAX_ACTIVE_CBF_CONSTRAINTS: usize = 12;
 pub const RESERVED_WALL_SLOTS: usize = 4;
 /// Maximum pedestrian/horse neighbor constraints (`8`), leaving `4` guaranteed wall slots.
 const MAX_NEIGHBOR_CBF_SLOTS: usize = MAX_ACTIVE_CBF_CONSTRAINTS - RESERVED_WALL_SLOTS;
-
-/// Integer square root (`floor(sqrt(n))`) for exact millimeter Euclidean norms without floats.
-#[inline]
-pub const fn isqrt_u64(n: u64) -> u64 {
-    if n < 2 {
-        return n;
-    }
-    let mut x = 1u64 << ((64 - n.leading_zeros()).div_ceil(2));
-    loop {
-        let next = (x + n / x) >> 1;
-        if next >= x {
-            return x;
-        }
-        x = next;
-    }
-}
 
 /// Compile-time unbypassable safe crowd velocity minted strictly by `AegisCrowdShield`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,6 +113,11 @@ impl AegisCrowdShield {
     pub const SSM_REACT_MS: i64 = 240;
     /// Wave-10 (`M118`): Predictive RVO / Time-to-Collision lookahead horizon (`1_500 ms`).
     pub const RVO_TTC_HORIZON_MS: i64 = 1_500;
+    /// Wave-15 (`W15-1`): Maximum non-emergency RVO lateral-to-forward velocity ratio (`30%` = `3_000 bps`,
+    /// ~`16.7°` max passing veer) so NPCs curve smoothly around peers instead of sideways-skating.
+    pub const RVO_MAX_LATERAL_RATIO_BPS: i64 = 3_000;
+    /// Wave-15 (`W15-1`): Hard cap on summed non-emergency RVO perpendicular impulse (`mm/s`).
+    pub const RVO_DAMPED_CAP_MM_S: i32 = 560;
 
     /// Projects `(desire_vx, desire_vz)` onto the intersection of up to 8 moving-pedestrian SSM
     /// and solid building/stall wall CBF half-spaces over 4 joint active-set passes.
@@ -208,6 +198,8 @@ impl AegisCrowdShield {
         let mut rvo_delta_vx: i64 = 0;
         let mut rvo_delta_vz: i64 = 0;
         let mut rvo_yielded = false;
+        let mut has_cavalry_push = false;
+        let mut has_hard_overlap = false;
 
         let des_spd2 = (i64::from(desire_vx_mm) * i64::from(desire_vx_mm)
             + i64::from(desire_vz_mm) * i64::from(desire_vz_mm)) as u64;
@@ -238,6 +230,7 @@ impl AegisCrowdShield {
             }
 
             if extra_r > 0 {
+                has_cavalry_push = true;
                 if c_len >= MAX_NEIGHBOR_CBF_SLOTS {
                     continue;
                 }
@@ -369,9 +362,9 @@ impl AegisCrowdShield {
                         let urgency_bps = ((Self::RVO_TTC_HORIZON_MS - t_ca_ms) * 10_000
                             / Self::RVO_TTC_HORIZON_MS)
                             .clamp(2_000, 10_000);
-                        let yield_spd = ((i64::from(max_speed_mm).min(2_600) * 32) / 100
-                            * urgency_bps)
-                            / 10_000;
+                        // Wave-15 (`W15-1`): Scale RVO yield proportionally to actual forward speed
+                        // so strolling/walking NPCs carve gentle passing arcs instead of crab-skating.
+                        let yield_spd = ((des_spd.min(2_400) * 26) / 100 * urgency_bps) / 10_000;
                         rvo_delta_vx += (right_x_q14 * side_sign * yield_spd) / 16_384;
                         rvo_delta_vz += (right_z_q14 * side_sign * yield_spd) / 16_384;
                         rvo_yielded = true;
@@ -394,6 +387,9 @@ impl AegisCrowdShield {
             let closing_bonus = (nb_vn.max(0) * Self::SSM_REACT_MS) / 1_000;
             let safe_d = i64::from(personal_space_mm) + closing_bonus.min(720);
             let h_mm = dist - safe_d;
+            if h_mm < 0 {
+                has_hard_overlap = true;
+            }
             // CBF condition: `v_self · n >= v_nb · n - alpha * h` (alpha = 2.5 s^-1 -> `* 5 / 2`)
             let min_vn = (nb_vn - (h_mm * 5) / 2).clamp(-max_speed_mm as i64, max_speed_mm as i64);
             if h_mm < 520 {
@@ -461,15 +457,30 @@ impl AegisCrowdShield {
         let mut ssm_yielded = false;
 
         if rvo_yielded {
-            let rvo_cap = (max_speed_mm / 3).clamp(320, 920);
+            // Wave-15 (`W15-1`): Speed-coupled lateral clamp (`<= 30%` of forward speed, `<= 560 mm/s`)
+            // prevents multi-neighbor RVO summation from creating sideways-skating spikes.
+            let rvo_cap = ((des_spd * Self::RVO_MAX_LATERAL_RATIO_BPS) / 10_000)
+                .min(i64::from(max_speed_mm) / 4)
+                .clamp(180, i64::from(Self::RVO_DAMPED_CAP_MM_S));
             let rvo_sq = (rvo_delta_vx * rvo_delta_vx + rvo_delta_vz * rvo_delta_vz) as u64;
             if rvo_sq > (rvo_cap as u64) * (rvo_cap as u64) {
                 let rvo_norm = isqrt_u64(rvo_sq).max(1) as i64;
-                rvo_delta_vx = (rvo_delta_vx * i64::from(rvo_cap)) / rvo_norm;
-                rvo_delta_vz = (rvo_delta_vz * i64::from(rvo_cap)) / rvo_norm;
+                rvo_delta_vx = (rvo_delta_vx * rvo_cap) / rvo_norm;
+                rvo_delta_vz = (rvo_delta_vz * rvo_cap) / rvo_norm;
             }
             vx = vx.saturating_add(rvo_delta_vx as i32);
             vz = vz.saturating_add(rvo_delta_vz as i32);
+            // Preserve smooth walking speed envelope when curving around a peer (avoid sudden speed surge).
+            if des_spd > 0 {
+                let blended_sq =
+                    (i64::from(vx) * i64::from(vx) + i64::from(vz) * i64::from(vz)) as u64;
+                let max_curve_spd = des_spd + (des_spd / 20);
+                if blended_sq > (max_curve_spd as u64) * (max_curve_spd as u64) {
+                    let bnorm = isqrt_u64(blended_sq).max(1) as i64;
+                    vx = ((i64::from(vx) * max_curve_spd) / bnorm) as i32;
+                    vz = ((i64::from(vz) * max_curve_spd) / bnorm) as i32;
+                }
+            }
             intervened = true;
             metrics.rvo_yields_total = metrics.rvo_yields_total.saturating_add(1);
         }
@@ -487,7 +498,7 @@ impl AegisCrowdShield {
                         // Asymmetric lane-clearing tangent eliminates head-on deadlocks!
                         let (lat_x, lat_z) = if enable_rvo {
                             // Y-up right-hand tangent aligned with RVO & `site_nav` portal lanes
-                            let lat = (deficit * 24) / 100;
+                            let lat = (deficit * 20) / 100;
                             (
                                 ((lat * i64::from(c.nz_q14)) / 16_384) as i32,
                                 ((lat * i64::from(-c.nx_q14)) / 16_384) as i32,
@@ -507,6 +518,34 @@ impl AegisCrowdShield {
                         wall_vetoed = true;
                     }
                     intervened = true;
+                }
+            }
+        }
+
+        // Wave-15 (`W15-1`): Damp excess perpendicular velocity spikes on non-emergency pedestrian
+        // RVO peer passing (preserving companion escort `enable_rvo == false`, wall vetoes,
+        // warhorse step-aside, and hard-overlap separation 100% untouched!).
+        if enable_rvo
+            && intervened
+            && !wall_vetoed
+            && !has_cavalry_push
+            && !has_hard_overlap
+            && des_spd >= 350
+        {
+            let fx_q14 = (i64::from(desire_vx_mm) * 16_384) / des_spd;
+            let fz_q14 = (i64::from(desire_vz_mm) * 16_384) / des_spd;
+            let rx_q14 = -fz_q14;
+            let rz_q14 = fx_q14;
+            let v_fwd = (i64::from(vx) * fx_q14 + i64::from(vz) * fz_q14) / 16_384;
+            let v_lat = (i64::from(vx) * rx_q14 + i64::from(vz) * rz_q14) / 16_384;
+            if v_fwd > 250 {
+                let lat_limit = (v_fwd * 42) / 100;
+                if v_lat.abs() > lat_limit {
+                    let excess = v_lat.abs() - lat_limit;
+                    let damped_abs = lat_limit + (excess * 45) / 100;
+                    let damped_lat = if v_lat >= 0 { damped_abs } else { -damped_abs };
+                    vx = ((v_fwd * fx_q14 + damped_lat * rx_q14) / 16_384) as i32;
+                    vz = ((v_fwd * fz_q14 + damped_lat * rz_q14) / 16_384) as i32;
                 }
             }
         }
@@ -1035,6 +1074,59 @@ mod tests {
             safe_north.vx_mm() > 150,
             "heading North (-Z), Y-up right-hand RVO yield must deflect East (+X), got vx={}",
             safe_north.vx_mm()
+        );
+    }
+
+    #[test]
+    fn w15_damped_rvo_curves_smoothly_without_sideways_skating_spikes() {
+        let mut metrics = AegisCrowdMetrics::default();
+        // Three oncoming peers simultaneously closing at short range (`1.6..2.2 m`) while strolling
+        // North (`1_200 mm/s`): damped RVO must curve smoothly right WITHOUT sideways-skating spikes!
+        let peers = [
+            NeighborPedestrian {
+                x_mm: -80,
+                z_mm: -1_800,
+                vx_mm: 0,
+                vz_mm: 1_400,
+                extra_radius_mm: 0,
+            },
+            NeighborPedestrian {
+                x_mm: 120,
+                z_mm: -2_050,
+                vx_mm: 0,
+                vz_mm: 1_300,
+                extra_radius_mm: 0,
+            },
+            NeighborPedestrian {
+                x_mm: -200,
+                z_mm: -2_250,
+                vx_mm: 0,
+                vz_mm: 1_200,
+                extra_radius_mm: 0,
+            },
+        ];
+        let safe = AegisCrowdShield::project_safe_velocity_doorway_aware(
+            0,
+            0,
+            0,
+            -1_200,
+            2_400,
+            false,
+            &peers,
+            &[],
+            &mut metrics,
+        );
+        assert!(metrics.rvo_yields_total >= 1);
+        assert!(
+            safe.vx_mm() > 120 && safe.vx_mm() <= 400,
+            "strolling RVO deflection must curve smoothly without >35% crab-skating spike: got vx={} vz={}",
+            safe.vx_mm(),
+            safe.vz_mm()
+        );
+        assert!(
+            safe.vz_mm() <= -1_000,
+            "forward stride momentum must remain dominant during gentle passing curve: got vz={}",
+            safe.vz_mm()
         );
     }
 }

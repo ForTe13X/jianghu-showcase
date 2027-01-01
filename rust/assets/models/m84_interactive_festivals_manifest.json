@@ -18,7 +18,7 @@
     },
     "m84_diancha_whisk_table": {
       "file": "rust/assets/models/m84_interactive_festivals/m84_diancha_whisk_table.glb",
-      "bytes": 195184,
+      "bytes": 3547660,
       "triangles": 736,
       "extents_m": [
         1.64,
@@ -30,7 +30,7 @@
     },
     "m84_lantern_pier_boarding_arch": {
       "file": "rust/assets/models/m84_interactive_festivals/m84_lantern_pier_boarding_arch.glb",
-      "bytes": 57372,
+      "bytes": 58556,
       "triangles": 424,
       "extents_m": [
         3.867,

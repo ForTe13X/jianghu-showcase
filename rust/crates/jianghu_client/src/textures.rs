@@ -268,7 +268,7 @@ use std::path::Path;
 use crate::ktx2_runtime::{PbrDiskResolution, active_asset_root, resolve_pbr_asset_path};
 
 /// Startup PBR & prop inventory logged as `[jianghu_pbr]` (`unavailable` must always be `0`).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct PbrStartupInventory {
     pub disk_files: usize,
     pub portable_files: usize,
@@ -470,6 +470,72 @@ impl PbrTriple {
             && (!self.arm_from_server || asset_server.is_loaded_with_dependencies(self.arm.id()))
     }
 
+    /// Wave-19 (`W19-3`, `#1121 §1.1`): Prevents double-roughness collapse when an ARM
+    /// (`metallic_roughness_texture`) already encodes physical roughness in channel `G`.
+    /// Bevy computes `effective_roughness = perceptual_roughness * arm.g`, so passing `0.46–0.82`
+    /// crushed calibrated `0.75–0.88` ARM maps down into `0.30–0.50` shiny rubber/vinyl.
+    /// - Dry matte dielectrics (`requested >= 0.70`): `1.0` (100% ARM-driven, zero collapse).
+    /// - Semi-matte wood/lacquer/silk (`0.45..0.70`): `0.94..=1.0` (preserves ARM dry floor).
+    /// - Stoneware / celadon glaze (`< 0.45`): `0.74..=0.94` (refined ceramic sheen, never mirror).
+    /// - True metals (`metallic >= 0.35`): `0.74..=1.0` (brushed bronze/steel without chrome crush).
+    #[inline]
+    #[must_use]
+    pub(crate) fn calibrate_arm_roughness_scale(requested_roughness: f32, metallic: f32) -> f32 {
+        let r = if requested_roughness.is_finite() {
+            requested_roughness.clamp(0.08, 1.0)
+        } else {
+            1.0
+        };
+        if metallic >= 0.35 {
+            return (0.74 + (r - 0.25).clamp(0.0, 0.75) * (0.26 / 0.75)).clamp(0.74, 1.0);
+        }
+        if r >= 0.70 {
+            1.0
+        } else if r >= 0.45 {
+            (0.94 + ((r - 0.45) / 0.25) * 0.06).clamp(0.94, 1.0)
+        } else {
+            (0.74 + ((r - 0.18).max(0.0) / 0.27) * 0.20).clamp(0.74, 0.94)
+        }
+    }
+
+    /// Wave-19 (`W19-3`, `#1121 §1.1`): Zeroes accidental non-metal dielectric metallic smears
+    /// (`0.02..0.18` on timber, plaster, roof tiles, ceramics, stone, cloth) while keeping true
+    /// forged metals (`>= 0.35`: brass, bronze, iron, steel) 100% intact.
+    #[inline]
+    #[must_use]
+    pub(crate) fn calibrate_dielectric_metallic(metallic: f32) -> f32 {
+        if !metallic.is_finite() || metallic < 0.35 {
+            0.0
+        } else {
+            metallic.clamp(0.35, 1.0)
+        }
+    }
+
+    /// Wave-19 (`W19-3`, `#1121 §1.1`): Calibrates physical dielectric `reflectance` out of Bevy's
+    /// default `0.50` (`F0 = 4%` plastic Fresnel rim) into authentic matte mineral/timber/cloth
+    /// (`0.18..=0.28`) and stoneware glaze (`0.34`), leaving true metals at standard `0.50`.
+    #[inline]
+    #[must_use]
+    pub(crate) fn calibrate_dielectric_reflectance(requested_roughness: f32, metallic: f32) -> f32 {
+        if metallic >= 0.35 {
+            return 0.50;
+        }
+        let r = if requested_roughness.is_finite() {
+            requested_roughness.clamp(0.08, 1.0)
+        } else {
+            0.85
+        };
+        if r >= 0.84 {
+            0.18
+        } else if r >= 0.72 {
+            0.22
+        } else if r >= 0.52 {
+            0.28
+        } else {
+            0.34
+        }
+    }
+
     pub fn to_material(
         &self,
         materials: &mut Assets<StandardMaterial>,
@@ -477,14 +543,42 @@ impl PbrTriple {
         roughness: f32,
         metallic: f32,
     ) -> Handle<StandardMaterial> {
+        let cal_metallic = Self::calibrate_dielectric_metallic(metallic);
+        let cal_roughness = Self::calibrate_arm_roughness_scale(roughness, cal_metallic);
+        let cal_reflectance = Self::calibrate_dielectric_reflectance(roughness, cal_metallic);
         materials.add(StandardMaterial {
             base_color: tint,
             base_color_texture: Some(self.diffuse.clone()),
             normal_map_texture: Some(self.normal.clone()),
             occlusion_texture: Some(self.arm.clone()),
             metallic_roughness_texture: Some(self.arm.clone()),
-            perceptual_roughness: roughness,
-            metallic,
+            perceptual_roughness: cal_roughness,
+            reflectance: cal_reflectance,
+            metallic: cal_metallic,
+            ..default()
+        })
+    }
+
+    /// Mints a `StandardMaterial` backed by this `PbrTriple` with explicit calibrated roughness
+    /// scale and dielectric reflectance (zero accidental dielectric metallic).
+    pub fn to_material_calibrated(
+        &self,
+        materials: &mut Assets<StandardMaterial>,
+        tint: Color,
+        roughness_scale: f32,
+        metallic: f32,
+        reflectance: f32,
+    ) -> Handle<StandardMaterial> {
+        let cal_metallic = Self::calibrate_dielectric_metallic(metallic);
+        materials.add(StandardMaterial {
+            base_color: tint,
+            base_color_texture: Some(self.diffuse.clone()),
+            normal_map_texture: Some(self.normal.clone()),
+            occlusion_texture: Some(self.arm.clone()),
+            metallic_roughness_texture: Some(self.arm.clone()),
+            perceptual_roughness: roughness_scale.clamp(0.20, 1.0),
+            reflectance: reflectance.clamp(0.16, 0.50),
+            metallic: cal_metallic,
             ..default()
         })
     }
@@ -497,6 +591,9 @@ impl PbrTriple {
         metallic: f32,
         puddle_scale: f32,
     ) -> Handle<SongWetPavementMaterial> {
+        let cal_metallic = Self::calibrate_dielectric_metallic(metallic);
+        let cal_roughness = Self::calibrate_arm_roughness_scale(roughness, cal_metallic);
+        let cal_reflectance = Self::calibrate_dielectric_reflectance(roughness, cal_metallic);
         materials.add(ExtendedMaterial {
             base: StandardMaterial {
                 base_color: tint,
@@ -504,8 +601,9 @@ impl PbrTriple {
                 normal_map_texture: Some(self.normal.clone()),
                 occlusion_texture: Some(self.arm.clone()),
                 metallic_roughness_texture: Some(self.arm.clone()),
-                perceptual_roughness: roughness,
-                metallic,
+                perceptual_roughness: cal_roughness,
+                reflectance: cal_reflectance,
+                metallic: cal_metallic,
                 ..default()
             },
             extension: SongWetPavementExt {
@@ -532,6 +630,9 @@ impl PbrTriple {
         plinth_height_m: f32,
         roof_moss_boost: f32,
     ) -> Handle<SongWeatheredFacadeMaterial> {
+        let cal_metallic = Self::calibrate_dielectric_metallic(metallic);
+        let cal_roughness = Self::calibrate_arm_roughness_scale(roughness, cal_metallic);
+        let cal_reflectance = Self::calibrate_dielectric_reflectance(roughness, cal_metallic);
         materials.add(ExtendedMaterial {
             base: StandardMaterial {
                 base_color: tint,
@@ -539,8 +640,9 @@ impl PbrTriple {
                 normal_map_texture: Some(self.normal.clone()),
                 occlusion_texture: Some(self.arm.clone()),
                 metallic_roughness_texture: Some(self.arm.clone()),
-                perceptual_roughness: roughness,
-                metallic,
+                perceptual_roughness: cal_roughness,
+                reflectance: cal_reflectance,
+                metallic: cal_metallic,
                 ..default()
             },
             extension: SongWeatheredFacadeExt {
@@ -565,14 +667,25 @@ impl PbrTriple {
         roughness: f32,
         reflectance: f32,
     ) -> Handle<StandardMaterial> {
+        let is_wet_puddle = roughness < 0.25;
+        let cal_roughness = if is_wet_puddle {
+            roughness.clamp(0.12, 0.25)
+        } else {
+            Self::calibrate_arm_roughness_scale(roughness, 0.0)
+        };
+        let cal_reflectance = if is_wet_puddle {
+            reflectance.clamp(0.30, 0.72)
+        } else {
+            reflectance.clamp(0.16, 0.34)
+        };
         materials.add(StandardMaterial {
             base_color: tint,
             base_color_texture: Some(self.diffuse.clone()),
             normal_map_texture: Some(self.normal.clone()),
             occlusion_texture: Some(self.arm.clone()),
             metallic_roughness_texture: Some(self.arm.clone()),
-            perceptual_roughness: roughness,
-            reflectance,
+            perceptual_roughness: cal_roughness,
+            reflectance: cal_reflectance,
             metallic: 0.0,
             alpha_mode: AlphaMode::Blend,
             depth_bias: 2.0,
@@ -613,8 +726,8 @@ impl SongMaterialFactory {
                 &tex.oak_timber,
                 materials,
                 Color::srgb(0.54, 0.37, 0.24),
-                0.68,
-                0.02,
+                0.90,
+                0.0,
             ),
             // Clean Song warm limewash interior plaster (`plaster_wall` / `auditorium-plaster` —
             // strictly free of exterior `song_weathered_plaster` green mold bands & barcode streaks!)
@@ -622,43 +735,43 @@ impl SongMaterialFactory {
                 &tex.plaster_wall,
                 materials,
                 Color::srgb(0.87, 0.84, 0.77),
-                0.86,
+                1.0,
                 0.0,
             ),
             dark_wainscoting: Self::tinted(
                 &tex.aged_wood,
                 materials,
                 Color::srgb(0.36, 0.25, 0.17),
-                0.62,
-                0.03,
+                0.88,
+                0.0,
             ),
             granite_stone: Self::tinted(
                 &tex.limestone,
                 materials,
                 Color::srgb(0.62, 0.61, 0.58),
-                0.82,
-                0.03,
+                1.0,
+                0.0,
             ),
             celadon_ceramic: Self::tinted(
                 &tex.celadon_glaze,
                 materials,
                 Color::srgb(0.68, 0.78, 0.74),
-                0.34,
-                0.06,
+                0.50,
+                0.0,
             ),
             silk_brocade: Self::tinted(
                 &tex.char_song_brocade,
                 materials,
                 Color::srgb(0.76, 0.72, 0.66),
-                0.64,
-                0.02,
+                0.86,
+                0.0,
             ),
             lacquer_wood: Self::tinted(
                 &tex.door_timber,
                 materials,
                 Color::srgb(0.42, 0.21, 0.13),
-                0.48,
-                0.05,
+                0.72,
+                0.0,
             ),
             aged_bronze_iron: Self::tinted(
                 &tex.brass,
@@ -671,7 +784,7 @@ impl SongMaterialFactory {
                 &tex.dirt,
                 materials,
                 Color::srgb(0.68, 0.61, 0.51),
-                0.90,
+                1.0,
                 0.0,
             ),
             shanshui_ink_silk: materials.add(StandardMaterial {
@@ -680,7 +793,8 @@ impl SongMaterialFactory {
                 normal_map_texture: Some(tex.linen_fabric.normal.clone()),
                 occlusion_texture: Some(tex.linen_fabric.arm.clone()),
                 metallic_roughness_texture: Some(tex.linen_fabric.arm.clone()),
-                perceptual_roughness: 0.78,
+                perceptual_roughness: 1.0,
+                reflectance: 0.22,
                 metallic: 0.0,
                 ..default()
             }),
@@ -725,7 +839,7 @@ impl SongMaterialFactory {
     }
 }
 
-fn load_ktx2(
+pub(crate) fn load_ktx2(
     asset_server: &AssetServer,
     path: String,
     is_srgb: bool,
@@ -1154,6 +1268,7 @@ pub struct ProceduralTextures {
     pub linan_boarding_arch: Handle<WorldAsset>,
     // M85 SOTA v11/v12 Song Action-Grounded Bone-Socketed Hand Props (8 GLBs — AR7 64/64!)
     pub glb_m85_hand_props: [Handle<WorldAsset>; 8],
+    pub glb_hero_lantern: Handle<WorldAsset>,
     // M87 `AFTERLIGHT` Song Bronze Interior GI Light Fixtures (2 GLBs — AR7 66/66!)
     pub glb_m87_bronze_incense_censer: Handle<WorldAsset>,
     pub glb_m87_palace_floor_brazier: Handle<WorldAsset>,
@@ -2225,6 +2340,7 @@ impl ProceduralTextures {
             glb_m84_lantern_pier_boarding_arch: glb(
                 "m84_interactive_festivals/m84_lantern_pier_boarding_arch",
             ),
+            glb_hero_lantern: glb("m85_song_hand_props/m85_silk_lotus_hand_lantern_fit"),
             glb_m85_hand_props: [
                 glb("m85_song_hand_props/m85_bamboo_tea_whisk"),
                 glb("m85_song_hand_props/m85_silk_lotus_hand_lantern"),
@@ -2582,6 +2698,7 @@ impl ProceduralTextures {
             &self.glb_m84_diancha_whisk_table,
             &self.glb_m84_lantern_pier_boarding_arch,
             &self.linan_boarding_arch,
+            &self.glb_hero_lantern,
             &self.glb_m85_hand_props[0],
             &self.glb_m85_hand_props[1],
             &self.glb_m85_hand_props[2],

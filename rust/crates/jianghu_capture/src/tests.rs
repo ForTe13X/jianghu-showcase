@@ -289,6 +289,290 @@ fn burst_frames_and_mux_publish_cleanly_in_standalone_capture_crate() {
 }
 
 #[test]
+#[ignore = "Requires local FFmpeg. Run bevy_dev.ps1 -Action CaptureCheck"]
+fn accepted_lens_frames_and_ring_readbacks_share_one_movie_and_report() {
+    let scratch = Scratch::new();
+    let frames = scratch.0.join("frames").join(".jianghu-run-test");
+    let prior = scratch.0.join("playtest_telemetry.json");
+    fs::write(&prior, b"previous report").unwrap();
+    let mut images = Assets::default();
+    let mut cap = OffscreenCapture::start(
+        &mut images,
+        scratch.output(),
+        frames.clone(),
+        640,
+        360,
+        60,
+        4,
+        SilentWavSink,
+    )
+    .unwrap();
+    let mut pipe =
+        CapturePipelineState::new_mp4(&mut images, cap.target.clone(), 640, 360, &frames);
+    let data = pixels(640, 360);
+    let mut finishes = vec![];
+    cap.in_flight = Some(Instant::now());
+    assert!(
+        handle_readback_complete(
+            data.clone(),
+            Some(ReadbackJob::WarmupOrReview),
+            &mut cap,
+            Some(&mut pipe),
+            |n, _| {
+                finishes.push(n);
+                Ok(())
+            }
+        )
+        .is_none()
+    );
+    assert!(cap.scene_ready);
+    assert_eq!(pipe.rendered_gpu_frames, 0);
+    cap.warmup_frames = 0;
+    cap.start_review_view();
+    for frame in 0..4 {
+        pipe.mark_frame_stepped(frame);
+        cap.observe_projection(frame >= 2);
+        cap.pending_keyframe = Some((format!("shot_{frame}.png"), frame));
+        cap.pending_burst_frame = Some((format!("qa/burst_00/frame_{frame}.png"), frame));
+        // Both the opening frame and the cut must wait, with no submissions for rejected probes.
+        let lens = frame == 0 || frame == 2;
+        assert_eq!(cap.waiting_for_view(), lens);
+        let samples = if lens { LENS_SAMPLES } else { 1 };
+        for sample in 0..samples {
+            pipe.prepared_tick = Some(if lens {
+                PreparedCaptureTick::ReviewViewProbe
+            } else {
+                PreparedCaptureTick::RenderAndReadback {
+                    frame_idx: frame,
+                    slot: pipe.free_slot_index().unwrap(),
+                    burst_path: None,
+                }
+            });
+            let (request, exit) =
+                submit_capture_tick(&mut cap, Some(&mut pipe), true, Some(true), |_| Ok(()));
+            assert!(exit.is_none());
+            let finished = handle_readback_complete(
+                data.clone(),
+                Some(request.unwrap().1),
+                &mut cap,
+                Some(&mut pipe),
+                |n, _| {
+                    finishes.push(n);
+                    Ok(())
+                },
+            );
+            let accepted = sample + 1 == samples;
+            let expected = frame + u32::from(accepted);
+            assert_eq!(finished, (expected == 4).then_some(AppExit::Success));
+            assert_eq!(cap.captured_frames, expected);
+            assert_eq!(pipe.submitted_frames, expected);
+            assert_eq!(pipe.readback_frames, expected);
+            assert_eq!(pipe.rendered_gpu_frames, expected);
+            assert_eq!(pipe.stepped_frame, (!accepted).then_some(frame));
+            assert_eq!(frames.join(format!("shot_{frame}.png")).is_file(), accepted);
+            assert_eq!(
+                frames
+                    .join(format!("qa/burst_00/frame_{frame}.png"))
+                    .is_file(),
+                accepted
+            );
+        }
+    }
+    assert_eq!(finishes, vec![4]);
+    assert_eq!(fs::read(prior).unwrap(), b"previous report");
+    let report: serde_json::Value =
+        serde_json::from_slice(&fs::read(frames.join("playtest_telemetry.json")).unwrap()).unwrap();
+    assert_eq!(report["mode"], "mp4_capture");
+    assert_eq!(report["total_frames"], 4);
+    assert_eq!(report["readback_frames"], 4);
+    assert_eq!(report["rendered_gpu_frames"], 4);
+    assert_eq!(report["skipped_gpu_frames"], 0);
+    assert_eq!(report["frame_count"], 3); // Frame times measure intervals.
+    assert!(report.get("probe_frames").is_none());
+    encoder::verify_test_streams(&scratch.output(), &scratch.0.join("decode.txt"), 4);
+}
+
+#[test]
+fn fast_probe_accounts_for_settle_and_skip_and_propagates_report_failure() {
+    let scratch = Scratch::new();
+    let frames = scratch.0.join("frames");
+    let mut images = Assets::default();
+    let mut cap = OffscreenCapture::start_fast_probe(
+        &mut images,
+        frames.clone(),
+        640,
+        360,
+        30,
+        2,
+        SilentWavSink,
+    )
+    .unwrap();
+    let plan = FastProbePlan::build(2, &[], &frames);
+    let mut pipe = CapturePipelineState::new_fast_probe(
+        &mut images,
+        cap.target.clone(),
+        640,
+        360,
+        &frames,
+        plan,
+    )
+    .unwrap();
+    cap.scene_ready = true;
+    cap.warmup_frames = 0;
+    let path = scratch.0.join("playtest_telemetry.json");
+    fs::create_dir(&path).unwrap();
+    for frame in 0..2 {
+        pipe.mark_frame_stepped(frame);
+        pipe.prepared_tick = Some(if frame == 0 {
+            PreparedCaptureTick::FastRenderSettleOnly { frame_idx: frame }
+        } else {
+            PreparedCaptureTick::FastSkipGpu { frame_idx: frame }
+        });
+        let (request, exit) =
+            submit_capture_tick(&mut cap, Some(&mut pipe), true, Some(true), |_| Ok(()));
+        assert!(request.is_none());
+        assert_eq!(exit, (frame == 1).then_some(AppExit::error()));
+    }
+    assert_eq!(pipe.submitted_frames, 2);
+    assert_eq!(pipe.rendered_gpu_frames, 1);
+    assert_eq!(pipe.readback_frames, 0);
+    assert_eq!(pipe.skipped_gpu_frames, 1);
+    assert!(cap.finished && !pipe.telemetry_written);
+    fs::remove_dir(&path).unwrap();
+    pipe.write_playtest_telemetry(&cap).unwrap();
+    assert!(pipe.telemetry_written && path.is_file());
+    let report: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(
+        report["probe_frames"],
+        serde_json::json!({"rendered":[0], "readback":[]})
+    );
+}
+
+#[test]
+fn retryable_assets_wait_but_bad_shaders_veto_a_final_readback() {
+    use CachedPipelineState::{Err as Failed, Queued};
+    for state in [
+        Queued,
+        Failed(ShaderCacheError::ShaderNotLoaded(AssetId::default())),
+        Failed(ShaderCacheError::ShaderImportNotYetAvailable),
+    ] {
+        assert!(pipeline_failure(&state).is_none());
+    }
+    for error in [
+        ShaderCacheError::ProcessShaderError("bad import".to_owned()),
+        ShaderCacheError::CreateShaderModule("duplicate binding".to_owned()),
+    ] {
+        let scratch = Scratch::new();
+        let mut images = Assets::default();
+        let mut cap = OffscreenCapture::start_fast_probe(
+            &mut images,
+            scratch.0.join("frames"),
+            640,
+            360,
+            60,
+            1,
+            SilentWavSink,
+        )
+        .unwrap();
+        cap.in_flight = Some(Instant::now());
+        let mut app = App::new();
+        app.insert_resource(cap);
+        app.world_mut().write_message(AppExit::Success);
+        let failure = Failed(error);
+        type Probe = OffscreenCapture<SilentWavSink>;
+        Probe::reject_render(app.world_mut(), pipeline_failure(&failure).unwrap());
+        assert_eq!(app.should_exit(), Some(AppExit::error()));
+        let mut probe = app.world_mut().resource_mut::<Probe>();
+        assert!(probe.finished && probe.in_flight.is_none());
+        assert!(
+            handle_readback_complete(Vec::new(), None, &mut probe, None, |_, _| panic!(
+                "committed failed exposure"
+            ))
+            .is_none()
+        );
+    }
+}
+
+#[test]
+fn probe_indices_follow_dynamic_exports_in_submission_order() {
+    let scratch = Scratch::new();
+    let frames = scratch.0.join("frames");
+    let mut images = Assets::default();
+    let mut cap = OffscreenCapture::start_fast_probe(
+        &mut images,
+        frames.clone(),
+        640,
+        360,
+        60,
+        4,
+        SilentWavSink,
+    )
+    .unwrap();
+    let plan = FastProbePlan::build(4, &[], &frames);
+    assert_eq!(plan.planned_readback_frames(), 0);
+    let mut pipe = CapturePipelineState::new_fast_probe(
+        &mut images,
+        cap.target.clone(),
+        640,
+        360,
+        &frames,
+        plan,
+    )
+    .unwrap();
+    cap.scene_ready = true;
+    cap.warmup_frames = 0;
+    let mut jobs = Vec::new();
+    for frame in 0..4 {
+        pipe.mark_frame_stepped(frame);
+        pipe.prepared_tick = Some(match frame {
+            0 => PreparedCaptureTick::FastSkipGpu { frame_idx: frame },
+            1 => PreparedCaptureTick::FastRenderSettleOnly { frame_idx: frame },
+            _ => {
+                cap.pending_keyframe = Some((format!("dynamic_{frame}.png"), frame));
+                PreparedCaptureTick::RenderAndReadback {
+                    frame_idx: frame,
+                    slot: pipe.free_slot_index().unwrap(),
+                    burst_path: None,
+                }
+            }
+        });
+        let (request, exit) =
+            submit_capture_tick(&mut cap, Some(&mut pipe), true, Some(true), |_| Ok(()));
+        assert!(exit.is_none());
+        if let Some((_, job)) = request {
+            jobs.push(job);
+        }
+    }
+    assert_eq!(jobs.len(), 2);
+    assert_eq!(cap.captured_frames, 2);
+    assert!(pipe.write_playtest_telemetry(&cap).is_err());
+    assert!(!scratch.0.join("playtest_telemetry.json").exists());
+    for (i, job) in jobs.into_iter().rev().enumerate() {
+        let exit = handle_readback_complete(
+            pixels(640, 360),
+            Some(job),
+            &mut cap,
+            Some(&mut pipe),
+            |_, _| Ok(()),
+        );
+        assert_eq!(exit, (i == 1).then_some(AppExit::Success));
+    }
+    let report: serde_json::Value =
+        serde_json::from_slice(&fs::read(scratch.0.join("playtest_telemetry.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        report["probe_frames"],
+        serde_json::json!({"rendered":[1,2,3], "readback":[2,3]})
+    );
+    assert_eq!(report["skipped_gpu_frames"], 1);
+    assert_eq!(report["rendered_gpu_frames"], 3);
+    assert_eq!(report["readback_frames"], 2);
+    for frame in 2..4 {
+        assert!(frames.join(format!("dynamic_{frame}.png")).is_file());
+    }
+}
+
+#[test]
 fn avx2_rgba8_to_rgb24_matches_scalar_bit_exact_across_sizes() {
     for pixel_count in [
         0usize,
@@ -481,9 +765,12 @@ fn w13_capture_pipeline_pauses_camera_while_in_flight_and_resets_taa_on_wake() {
     assert_eq!(load.concurrent_rustc_count, 2);
     assert!(load.host_contended);
 
-    pipe.rendered_gpu_frames = 12;
-    pipe.readback_frames = 12;
-    pipe.frame_times_us = vec![12_000, 14_000, 16_000, 42_000];
+    let mut at = Instant::now();
+    for frame in 0..12 {
+        at += Duration::from_millis([12, 14, 16, 42][frame % 4]);
+        pipe.record_submission(frame as u32, Submission::Readback(at))
+            .unwrap();
+    }
     pipe.write_playtest_telemetry(&cap).unwrap();
     let tel_path = scratch.0.join("playtest_telemetry.json");
     let raw = fs::read_to_string(&tel_path).unwrap();
@@ -524,6 +811,15 @@ fn w13_fast_probe_executes_without_ffmpeg_and_writes_keyframes_bursts_and_teleme
     .unwrap();
 
     let rgba = vec![180u8; 640 * 360 * 4];
+    // The real submission ledger is ordered even when a callback arrives early.
+    for frame in 0..10 {
+        let action = match pipe.fast_probe.as_ref().unwrap().action_for(frame, false) {
+            FastProbeAction::SkipGpu => Submission::Skip,
+            FastProbeAction::RenderSettleOnly => Submission::Settle(Instant::now()),
+            FastProbeAction::RenderAndReadback { .. } => Submission::Readback(Instant::now()),
+        };
+        pipe.record_submission(frame, action).unwrap();
+    }
     // Feed frames 0..10 (including out-of-order readback arrival for 9 before 8)
     for f in [0u32, 1, 2, 3, 4, 5, 6, 7, 9, 8] {
         let kf = if f == 2 {
@@ -559,6 +855,13 @@ fn w13_fast_probe_executes_without_ffmpeg_and_writes_keyframes_bursts_and_teleme
     assert!(frames_dir.join("living_01.png").is_file());
     assert!(frames_dir.join("living_02.png").is_file());
     assert!(scratch.0.join("playtest_telemetry.json").is_file());
+    let report: serde_json::Value =
+        serde_json::from_slice(&fs::read(scratch.0.join("playtest_telemetry.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        report["probe_frames"]["readback"],
+        serde_json::json!([0, 1, 2, 5, 6, 7, 8, 9])
+    );
 }
 
 #[test]
@@ -632,4 +935,81 @@ fn w13_three_slot_mp4_preserves_pending_burst_frames_and_out_of_order_drain() {
             "3-slot pipelined capture must publish qa/burst_00/frame_{f:04}.png"
         );
     }
+}
+
+#[test]
+fn camera_holds_explain_every_missing_interval_in_publication_order() {
+    let scratch = Scratch::new();
+    let frames = scratch.0.join("frames");
+    let mut images = Assets::default();
+    let mut cap = OffscreenCapture::start_fast_probe(
+        &mut images,
+        frames.clone(),
+        16,
+        16,
+        60,
+        5,
+        SilentWavSink,
+    )
+    .unwrap();
+    cap.scene_ready = true;
+    cap.warmup_frames = 0;
+    let mut pipe = CapturePipelineState::new_mp4(&mut images, cap.target.clone(), 16, 16, &frames);
+    let at = Instant::now();
+    pipe.record_submission(0, Submission::Readback(at)).unwrap();
+    let slots = std::array::from_fn::<_, CAPTURE_RING_SLOTS, _>(|_| pipe.alloc_slot(at).unwrap());
+    let mut app = App::new();
+    app.insert_resource(cap)
+        .insert_resource(pipe)
+        .add_systems(Update, prepare_capture_camera_for::<SilentWavSink, ()>);
+    app.world_mut().spawn((
+        Camera::default(),
+        RenderTarget::default(),
+        Projection::default(),
+    ));
+    // The same full ring can stall the Update loop several times.
+    app.update();
+    app.update();
+    {
+        let mut pipe = app.world_mut().resource_mut::<CapturePipelineState>();
+        pipe.clear_slot_busy_for_test(slots[0]);
+        pipe.record_submission(1, Submission::Readback(at)).unwrap();
+    }
+    app.world_mut()
+        .resource_mut::<OffscreenCapture<SilentWavSink>>()
+        .in_flight = Some(at);
+    app.update();
+    {
+        let mut pipe = app.world_mut().resource_mut::<CapturePipelineState>();
+        pipe.record_submission(2, Submission::Readback(at)).unwrap();
+    }
+    {
+        let mut cap = app
+            .world_mut()
+            .resource_mut::<OffscreenCapture<SilentWavSink>>();
+        cap.in_flight = None;
+        cap.start_review_view();
+    }
+    app.update();
+    let mut pipe = app
+        .world_mut()
+        .remove_resource::<CapturePipelineState>()
+        .unwrap();
+    pipe.record_submission(3, Submission::Readback(at)).unwrap();
+    pipe.record_submission(4, Submission::Readback(at + Duration::from_millis(12)))
+        .unwrap();
+    let cap = app.world().resource::<OffscreenCapture<SilentWavSink>>();
+    pipe.write_playtest_telemetry(cap).unwrap();
+    let data: serde_json::Value =
+        serde_json::from_slice(&fs::read(scratch.0.join("playtest_telemetry.json")).unwrap())
+            .unwrap();
+    assert_eq!(data["frame_count"], 1);
+    assert_eq!(data["frame_time_p50_us"], 12_000);
+    assert_eq!(
+        data["capture_holds"],
+        serde_json::json!({
+            "ring_full":[1],"pending_readback":[2],
+            "view_change":[3],"no_step":[]
+        })
+    );
 }

@@ -22,6 +22,7 @@ pub(super) enum Field {
     View,
     Guide,
     Controls,
+    Slots,
     Lock,
     Aside,
     Notice,
@@ -101,6 +102,7 @@ pub(super) fn spawn(root: &mut ChildSpawnerCommands, paint: &Palette) {
         notes.spawn((Field::Travel, paint.label(14., AMBER)));
         notes.spawn((Field::Details, Panel::Journal, paint.label(14., MIST)));
         notes.spawn((Field::Controls, Panel::Journal, paint.label(13., CREAM)));
+        notes.spawn((Field::Slots, Panel::Journal, paint.label(13., CREAM)));
     });
 
     // A single letter on the bronze rim marks the corner. Moving
@@ -559,9 +561,9 @@ fn controls(ui: Presentation) -> &'static str {
         };
     }
     if ui.english {
-        "V  Interact      R  Ride      F8  Scout      N  Travel\nM  Map      C  Character      Tab  Lock      I  Weapon\nF9  Cinema   F10  View   F11  Language    O  Options\nF6  Slot      F5  Save      C then Ctrl+L  Load character"
+        "V  Interact      R  Ride      F8  Scout      N  Travel\nM  Map      C  Character      Tab  Lock      I  Weapon\nF9  Cinema   F10  View   F11  Language    O  Options"
     } else {
-        "V  交谈拾取       R  骑乘       F8  望气       N  换境\nM  舆图       C  行卷       Tab  锁定       I  换兵\nF9  观景      F10  视角      F11  语言     O  设置\nF6  换档       F5  存盘       行卷内 Ctrl+L  读角色档"
+        "V  交谈拾取       R  骑乘       F8  望气       N  换境\nM  舆图       C  行卷       Tab  锁定       I  换兵\nF9  观景      F10  视角      F11  语言     O  设置"
     }
 }
 
@@ -703,6 +705,14 @@ pub(super) fn update(
                 .map_or(("", MIST), |(label, tint)| (label.as_str(), *tint)),
             Details => (&details, MIST),
             Controls => (if ui.guide { controls(*ui) } else { "" }, CREAM),
+            Slots => (
+                if ui.guide && !ui.pad {
+                    crate::character_ui::slot_shortcuts(locale.0)
+                } else {
+                    ""
+                },
+                CREAM,
+            ),
             View => (camera.switch_label(locale.0), CREAM),
             Guide => (shortcut(*ui), CREAM),
             Lock => (

@@ -34,9 +34,13 @@ use bevy::{
 };
 use jianghu_core::{
     ELEM_STAT_CAP_BPS, EQUIP_SLOT_COUNT, ElemAxis, JadeInlay, MAX_JADE_SOCKETS, MaterialKind,
-    RecipeId, STRONGHOLD_PROVENANCE,
+    RecipeId, STRONGHOLD_PROVENANCE, UiLocale,
 };
 use jianghu_sim::deck::{OFFERINGS_PER_PAGE, PAGE_TITLES};
+
+mod actions;
+use actions::DrawerLabel;
+pub(crate) use actions::{DrawerActionBtn, slot_shortcuts};
 
 const VISIBLE_ROWS: usize = 8;
 const STUDIO_ORIGIN: Vec3 = Vec3::new(0.0, -140.0, 0.0);
@@ -263,16 +267,6 @@ pub struct DrawerInspectSynergy;
 pub struct DrawerTabBtn(pub DrawerTab);
 #[derive(Component)]
 pub struct DrawerTabText(pub DrawerTab);
-#[derive(Component)]
-pub struct DrawerActionBtn(pub u8); // 0=uniform, 1=meridian, 2=reforge, 3=fuse, 4=reset, 5=save, 6=load, 7=slot, 8=salvage, 9=menpai, 10=ore_forge, 11=locale
-#[derive(Component)]
-pub struct DrawerSaveSlotText;
-#[derive(Component)]
-pub struct DrawerLocaleBtnText;
-#[derive(Component)]
-pub struct DrawerHeaderTitle;
-#[derive(Component)]
-pub struct DrawerHeaderSub;
 #[derive(Component)]
 pub struct DrawerRightSub;
 #[derive(Component)]
@@ -642,15 +636,15 @@ pub fn spawn_character_drawer(
                                 })
                                 .with_children(|tt| {
                                     tt.spawn((
-                                        DrawerHeaderTitle,
-                                        Text::new("侠客行卷 · 人物与秘藏"),
+                                        DrawerLabel::Title,
+                                        Text::new(DrawerLabel::Title.text(UiLocale::Zh, 1)),
                                         font_px(&font, 14.5),
                                         TextColor(ivory),
                                         TextLayout::new(Justify::Left, LineBreak::NoWrap),
                                     ));
                                     tt.spawn((
-                                        DrawerHeaderSub,
-                                        Text::new("双层宋刻·现代无衬线字体 · F11 中/EN 切换"),
+                                        DrawerLabel::Shortcuts,
+                                        Text::new(DrawerLabel::Shortcuts.text(UiLocale::Zh, 1)),
                                         font_px(&ui_font, 9.6),
                                         TextColor(muted),
                                         TextLayout::new(Justify::Left, LineBreak::NoWrap),
@@ -727,22 +721,17 @@ pub fn spawn_character_drawer(
                                 ..default()
                             })
                             .with_children(|acts| {
-                                for (code, lbl) in [
-                                    (11u8, "中"),
-                                    (7, "档一"),
-                                    (5, "F5存"),
-                                    (6, "读档"),
-                                    (4, "重置"),
-                                ] {
+                                for action in DrawerActionBtn::HEADER {
+                                    let label = DrawerLabel::Action(action);
                                     acts.spawn((
-                                        DrawerActionBtn(code),
+                                        action,
                                         Node {
                                             padding: UiRect::axes(Val::Px(5.5), Val::Px(3.0)),
                                             border: UiRect::all(Val::Px(1.0)),
                                             border_radius: BorderRadius::all(Val::Px(2.0)),
                                             ..default()
                                         },
-                                        BackgroundColor(if code == 11 {
+                                        BackgroundColor(if action == DrawerActionBtn::Locale {
                                             Color::srgba(0.14, 0.32, 0.30, 0.94)
                                         } else {
                                             badge_bg
@@ -750,17 +739,13 @@ pub fn spawn_character_drawer(
                                         BorderColor::all(Color::srgba(0.85, 0.72, 0.46, 0.44)),
                                     ))
                                     .with_children(|b| {
-                                        let mut t = b.spawn((
-                                            Text::new(lbl),
+                                        b.spawn((
+                                            label,
+                                            Text::new(label.text(UiLocale::Zh, 1)),
                                             font_px(&ui_font, 9.8),
-                                            TextColor(if code == 11 { ivory } else { gold }),
+                                            TextColor(if action == DrawerActionBtn::Locale { ivory } else { gold }),
                                             TextLayout::new(Justify::Center, LineBreak::NoWrap),
                                         ));
-                                        if code == 7 {
-                                            t.insert(DrawerSaveSlotText);
-                                        } else if code == 11 {
-                                            t.insert(DrawerLocaleBtnText);
-                                        }
                                     });
                                 }
                             });
@@ -1432,16 +1417,10 @@ pub fn spawn_character_drawer(
                                                     ..default()
                                                 })
                                                 .with_children(|btns| {
-                                                    for (code, lbl) in [
-                                                        (0u8, "U · 易装换袍"),
-                                                        (1, "B · 经脉调息"),
-                                                        (2, "装备 G · 重铸"),
-                                                        (3, "灵玉 H · 合玉"),
-                                                        (10, "装备 O · 锻兵"),
-                                                        (9, "P · 切换门派"),
-                                                    ] {
+                                                    for action in DrawerActionBtn::EQUIPMENT {
+                                                        let label = DrawerLabel::Action(action);
                                                         btns.spawn((
-                                                            DrawerActionBtn(code),
+                                                            action,
                                                             Node {
                                                                 flex_grow: 1.0,
                                                                 padding: UiRect::axes(
@@ -1464,7 +1443,8 @@ pub fn spawn_character_drawer(
                                                         ))
                                                         .with_children(|b| {
                                                             b.spawn((
-                                                                Text::new(lbl),
+                                                                label,
+                                                                Text::new(label.text(UiLocale::Zh, 1)),
                                                                 font_px(&ui_font, 9.8),
                                                                 TextColor(gold),
                                                             ));
@@ -1691,21 +1671,7 @@ pub fn handle_character_drawer_clicks(
     }
     for (node, tf, btn) in &act_q {
         if node.contains_point(*tf, phys_cursor) {
-            match btn.0 {
-                0 => pending.cycle_uniform = true,
-                1 => pending.cycle_meridian = true,
-                2 => pending.reforge_slot = Some(drawer.selected_slot as u8),
-                3 => pending.fuse_jades = true,
-                4 => pending.reset_raids = true,
-                5 => pending.save_snapshot = true,
-                6 => pending.load_snapshot = true,
-                7 => pending.cycle_save_slot = true,
-                8 => pending.salvage_focused_stash = true,
-                9 => pending.cycle_menpai = true,
-                10 => pending.ore_forge_slot = Some(drawer.selected_slot as u8),
-                11 => pending.cycle_locale = true,
-                _ => {}
-            }
+            btn.request(&mut pending, drawer.selected_slot);
             return;
         }
     }
@@ -2821,10 +2787,7 @@ pub fn update_character_drawer_right(
             Without<DrawerRowTitle>,
             Without<DrawerRowMeta>,
             Without<DrawerRightSub>,
-            Without<DrawerSaveSlotText>,
-            Without<DrawerLocaleBtnText>,
-            Without<DrawerHeaderTitle>,
-            Without<DrawerHeaderSub>,
+            Without<DrawerLabel>,
         ),
     >,
     mut sub_q: Query<
@@ -2833,11 +2796,8 @@ pub fn update_character_drawer_right(
             With<DrawerRightSub>,
             Without<DrawerRowTitle>,
             Without<DrawerRowMeta>,
-            Without<DrawerSaveSlotText>,
+            Without<DrawerLabel>,
             Without<DrawerTabText>,
-            Without<DrawerLocaleBtnText>,
-            Without<DrawerHeaderTitle>,
-            Without<DrawerHeaderSub>,
         ),
     >,
     mut row_btn_q: Query<
@@ -2851,10 +2811,7 @@ pub fn update_character_drawer_right(
             Without<DrawerRightSub>,
             Without<DrawerRowMeta>,
             Without<DrawerTabText>,
-            Without<DrawerSaveSlotText>,
-            Without<DrawerLocaleBtnText>,
-            Without<DrawerHeaderTitle>,
-            Without<DrawerHeaderSub>,
+            Without<DrawerLabel>,
         ),
     >,
     mut row_m_q: Query<
@@ -2862,41 +2819,11 @@ pub fn update_character_drawer_right(
         (
             Without<DrawerRightSub>,
             Without<DrawerRowTitle>,
-            Without<DrawerSaveSlotText>,
+            Without<DrawerLabel>,
             Without<DrawerTabText>,
-            Without<DrawerLocaleBtnText>,
-            Without<DrawerHeaderTitle>,
-            Without<DrawerHeaderSub>,
         ),
     >,
-    mut slot_lbl_q: Query<
-        &mut Text,
-        (
-            With<DrawerSaveSlotText>,
-            Without<DrawerRightSub>,
-            Without<DrawerRowTitle>,
-            Without<DrawerRowMeta>,
-            Without<DrawerTabText>,
-            Without<DrawerLocaleBtnText>,
-            Without<DrawerHeaderTitle>,
-            Without<DrawerHeaderSub>,
-        ),
-    >,
-    mut loc_lbl_q: Query<
-        (
-            &mut Text,
-            Option<&DrawerLocaleBtnText>,
-            Option<&DrawerHeaderTitle>,
-            Option<&DrawerHeaderSub>,
-        ),
-        (
-            Without<DrawerRightSub>,
-            Without<DrawerRowTitle>,
-            Without<DrawerRowMeta>,
-            Without<DrawerTabText>,
-            Without<DrawerSaveSlotText>,
-        ),
-    >,
+    mut labels: Query<(&DrawerLabel, &mut Text)>,
 ) {
     if !drawer.open {
         return;
@@ -2909,38 +2836,8 @@ pub fn update_character_drawer_right(
         .unwrap_or(drawer.focused_row)
         .min(VISIBLE_ROWS - 1);
 
-    if let Ok(mut sl) = slot_lbl_q.single_mut() {
-        sl.0 = match (drawer.save_slot, locale.0) {
-            (2, jianghu_core::UiLocale::En) => "Slot 2".to_owned(),
-            (3, jianghu_core::UiLocale::En) => "Slot 3".to_owned(),
-            (_, jianghu_core::UiLocale::En) => "Slot 1".to_owned(),
-            (2, _) => "档二".to_owned(),
-            (3, _) => "档三".to_owned(),
-            _ => "档一".to_owned(),
-        };
-    }
-    for (mut txt, is_loc, is_ht, is_hs) in &mut loc_lbl_q {
-        if is_loc.is_some() {
-            txt.0 = locale.0.badge().to_owned();
-        } else if is_ht.is_some() {
-            txt.0 = match locale.0 {
-                jianghu_core::UiLocale::Zh => "侠客行卷 · 人物与秘藏".to_owned(),
-                jianghu_core::UiLocale::Bilingual => "侠客行卷 · Hero & Codex Scroll".to_owned(),
-                jianghu_core::UiLocale::En => "Jianghu Art-Scroll · Hero & Codex".to_owned(),
-            };
-        } else if is_hs.is_some() {
-            txt.0 = match locale.0 {
-                jianghu_core::UiLocale::Zh => {
-                    "F5 存 · F6 换档 · Ctrl+L 读角色与秘境 · 世界继续".to_owned()
-                }
-                jianghu_core::UiLocale::Bilingual => {
-                    "F5 存 · F6 档 · Ctrl+L 读 · Hero & raids only".to_owned()
-                }
-                jianghu_core::UiLocale::En => {
-                    "Hero & raids only · F5 Save · F6 Slot · Ctrl+L Load".to_owned()
-                }
-            };
-        }
+    for (label, mut text) in &mut labels {
+        crate::hud::set_text_if_changed(&mut text, label.text(locale.0, drawer.save_slot));
     }
 
     for (btn, mut bg, mut border) in &mut tab_btn_q {

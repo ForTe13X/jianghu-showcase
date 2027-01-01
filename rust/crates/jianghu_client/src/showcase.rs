@@ -3,7 +3,10 @@
 
 use std::sync::OnceLock;
 
+pub(crate) mod capture_schedule;
 pub(crate) mod review;
+pub(crate) mod shot;
+use shot::ShotAnchor;
 
 use bevy::prelude::Resource;
 use jianghu_core::UnifiedProgressSnapshot;
@@ -14,6 +17,12 @@ use crate::{
     world_render::{ArchVizPose, CinemaScopeState},
     wuxia_mythos::MythicCgPlate,
 };
+
+/// Wave-14 (`M122`, `sota_vfx_16`): Restrained Act II tavern horizontal pan (m) keeping the brick
+/// hearth, crane rug, brocade aisle runner & dressed east lattice partition balanced (`center_flat < 28%`).
+pub(crate) const SOTA_ACT2_EYE_PAN_X_M: f32 = 0.14;
+/// Wave-14 (`M122`, `sota_vfx_16`): Act II tavern interior camera vertical FOV (degrees).
+pub(crate) const SOTA_ACT2_FOV_DEG: f32 = 53.0;
 
 // The older art reels can still be used to inspect the individual pieces.
 // Resolve the focus from the same survey as the props and body checks.
@@ -175,6 +184,8 @@ pub enum ShowcaseKind {
     HorizonOdyssey,
     LivingDayEcosystem,
     SotaCombatVfx,
+    LocomotionStress,
+    BattleStyleStress,
 }
 
 impl ShowcaseKind {
@@ -240,6 +251,9 @@ pub struct ShowcaseDirector {
     pub world_map_extras: Option<(u8, bool, Option<usize>)>,
     /// M114 Wave-6 Over-Shoulder Horizon Chase Perspective override (`0` hard camera cuts).
     pub horizon_chase_override: bool,
+    /// Coordinate space of the requested camera. The presented pose is
+    /// resolved once, after every substep for the frame has completed.
+    pub(crate) shot_anchor: ShotAnchor,
     /// M114 Wave-6 Pinned Horizon Landmark override (`Some(Some(region))` locks compass chevron without opening `[M]`).
     pub pinned_horizon_override: Option<Option<jianghu_world::WorldRegionId>>,
     /// M114 Wave-6 Exact per-frame substep ceiling & maximum horizontal displacement cap (`mm`) for zero-teleport continent rides.
@@ -261,6 +275,18 @@ pub struct ShowcaseDirector {
     living_day_detour_sign: i8,
     living_day_visited_venues: Vec<&'static str>,
     living_day_kf_next: usize,
+    /// Wave-15 (`M123`, `W15-6B`) continuous close-up locomotion stress tour state machine.
+    loco_stress_phase: u8,
+    loco_stress_indoor_dwell: u16,
+    loco_stress_kf_next: usize,
+    loco_stress_cam_off: [f32; 3],
+    loco_stress_look_y: f32,
+    loco_stress_fov_deg: f32,
+    /// Wave-16 (`M124`, `W16-7`) continuous 60fps close-up battle style & Houdini VFX stress tour state.
+    battle_stress_kf_next: usize,
+    battle_stress_cam_off: [f32; 3],
+    battle_stress_look_y: f32,
+    battle_stress_fov_deg: f32,
     /// Track 2 optional `qa/burst_*/*.png` frame relative path emitted by showcases (e.g. `SotaCombatVfx`).
     pub pending_burst_relpath: Option<String>,
     /// M51 Tier 2 Live GPU-Rendered Autonomous Visual Patrol bot cohort (5 personas).
@@ -342,6 +368,8 @@ impl ShowcaseDirector {
             ShowcaseKind::HorizonOdyssey => 1_800, // 60.0 s @ 30 fps 100% zero-cut, zero-teleport Qinghe -> Wuchang Yellow Crane Horizon Odyssey
             ShowcaseKind::LivingDayEcosystem => 1_800, // 60.0 s @ 30 fps 100% zero-cut, zero-teleport Qinghe Living-Day Civic Ecosystem Tour (`M115`)
             ShowcaseKind::SotaCombatVfx => 1_800, // 30.0 s @ 60 fps 3-Act SOTA physics combat & real-time VFX showcase
+            ShowcaseKind::LocomotionStress => 1_800, // 30.0 s @ 60 fps unbroken 6-beat close-up locomotion stress showcase (`M123` `W15-6B`)
+            ShowcaseKind::BattleStyleStress => 1_800, // 30.0 s @ 60 fps unbroken 6-beat close-up battle style & Houdini VFX stress showcase (`M124` `W16-7`)
         };
         let initial_caption = match kind {
             ShowcaseKind::WeekLifeChronicle => "第一日 · 清河早市 · 虹桥晨烟",
@@ -514,6 +542,12 @@ impl ShowcaseDirector {
             ShowcaseKind::SotaCombatVfx => {
                 "SOTA 物理剑术与实时特效演武 · Physics Combat & Real-Time VFX"
             }
+            ShowcaseKind::LocomotionStress => {
+                "第一幕 · 清河长街立姿微息与原地旋步 · Idle & Turn-in-Place"
+            }
+            ShowcaseKind::BattleStyleStress => {
+                "第一幕 · 演武定势与青霜三连 · Grounded Stance & 4-Phase Jian Combo"
+            }
         };
         Self {
             kind,
@@ -532,6 +566,7 @@ impl ShowcaseDirector {
             anatomy_hud_override: None,
             world_map_extras: None,
             horizon_chase_override: false,
+            shot_anchor: ShotAnchor::World,
             pinned_horizon_override: None,
             exact_substeps_override: None,
             max_frame_disp_mm_override: None,
@@ -549,6 +584,16 @@ impl ShowcaseDirector {
             living_day_detour_sign: 1,
             living_day_visited_venues: Vec::new(),
             living_day_kf_next: 0,
+            loco_stress_phase: 0,
+            loco_stress_indoor_dwell: 0,
+            loco_stress_kf_next: 0,
+            loco_stress_cam_off: [0.85, 2.22, 2.02],
+            loco_stress_look_y: 0.94,
+            loco_stress_fov_deg: 46.0,
+            battle_stress_kf_next: 0,
+            battle_stress_cam_off: [-3.15, 2.38, 2.05],
+            battle_stress_look_y: 1.02,
+            battle_stress_fov_deg: 46.0,
             pending_burst_relpath: None,
             m51_bots: [
                 AutonomousPlayerBot::new(PlaytestPersona::ExplorerParkourist, 5101),
@@ -566,6 +611,7 @@ impl ShowcaseDirector {
         self.cinema_override = None;
         self.world_map_extras = None;
         self.horizon_chase_override = false;
+        self.shot_anchor = ShotAnchor::World;
         self.pinned_horizon_override = None;
         self.exact_substeps_override = None;
         self.max_frame_disp_mm_override = None;
@@ -707,6 +753,8 @@ impl ShowcaseDirector {
             ShowcaseKind::HorizonOdyssey => self.eval_horizon_odyssey(frame, world),
             ShowcaseKind::LivingDayEcosystem => self.eval_living_day_ecosystem(frame, world),
             ShowcaseKind::SotaCombatVfx => self.eval_sota_combat_vfx(frame, world),
+            ShowcaseKind::LocomotionStress => self.eval_locomotion_stress(frame, world),
+            ShowcaseKind::BattleStyleStress => self.eval_battle_style_stress(frame, world),
         };
         self.current_caption = step.caption;
         self.target_zoom = step.target_zoom;
@@ -15705,29 +15753,7 @@ impl ShowcaseDirector {
             secret_crypt_entrance_for_region,
         };
 
-        const TOUR_KEYS: [(u32, &str); 18] = [
-            (45, "tour_01.png"),
-            (150, "tour_02.png"),
-            (265, "tour_03.png"),
-            (350, "tour_04.png"),
-            (475, "tour_05.png"),
-            (520, "tour_06.png"),
-            (670, "tour_07.png"),
-            (760, "tour_08.png"),
-            (895, "tour_09.png"),
-            (985, "tour_10.png"),
-            (1085, "tour_11.png"),
-            (1160, "tour_12.png"),
-            (1260, "tour_13.png"),
-            (1375, "tour_14.png"),
-            (1470, "tour_15.png"),
-            (1565, "tour_16.png"),
-            (1705, "tour_17.png"),
-            (1770, "tour_18.png"),
-        ];
-        let keyframe_name = TOUR_KEYS
-            .iter()
-            .find_map(|&(kf, name)| (kf == f).then(|| name.to_owned()));
+        let keyframe_name = capture_schedule::TOUR.keyframe(f);
 
         let mut intent = PlayerIntent::default();
         let mut sim_speed_mult: u8 = 1;
@@ -15762,14 +15788,14 @@ impl ShowcaseDirector {
                 let rx = f64::from(w.player.x_mm - ox);
                 let rz = f64::from(w.player.z_mm - oz);
                 let d = rx.hypot(rz);
-                if d > 1.0 && d < 1_150.0 {
+                if d > 1.0 && d < 1_450.0 {
                     let ahead = -(rx * ux + rz * uz) / d;
-                    if ahead > 0.05 {
-                        let weight = ((1_150.0 - d) / 1_150.0) * 1.15;
+                    if ahead > -0.05 {
+                        let weight = ((1_450.0 - d) / 1_450.0) * 1.85;
                         let tx_side = -uz;
                         let tz_side = ux;
-                        push_x += (rx / d + tx_side * 0.75) * weight;
-                        push_z += (rz / d + tz_side * 0.75) * weight;
+                        push_x += (rx / d + tx_side * 1.05) * weight;
+                        push_z += (rz / d + tz_side * 1.05) * weight;
                     }
                 }
             };
@@ -15798,19 +15824,20 @@ impl ShowcaseDirector {
             if f < 58 {
                 caption = "一 · 清河长街 · 步赴清河酒楼门前";
                 zoom = 1.06;
-                let (mx, mz) = steer_clear(w, -3_400, 1_800);
+                let (mx, mz) = steer_clear(w, -4_100, 1_800);
                 intent.move_x = mx;
                 intent.move_z = mz;
             } else if f < 175 {
                 caption = "一 · 清河酒楼 · 剖面入室暖光与雅座器物";
                 zoom = 0.94;
-                // Enter via the clear east half of the paired doorway (`x = -3_300`, clear of
-                // westbound tavern patrons at `x ≈ -5.4 m`), stroll deep into the hall past the
-                // doorway traffic corridor (`z <= -3.6 m`), then angle cleanly for the exit lane.
-                let target = if f < 120 {
-                    (-3_300, -3_800)
+                // Enter dead-center down the unobstructed 3.6 m grand aisle (`x = -4_100`,
+                // clear of walls at `-6_200`/`-2_600` & westbound patrons at `-5.4 m`), then
+                // shift onto the wide-open eastern exit lane (`x = -3_600`) clear of indoor
+                // patrons (`-4.8 m`) and trailing companions!
+                let target = if f < 118 {
+                    (-4_100, -3_200)
                 } else {
-                    (-4_600, -3_600)
+                    (-3_600, -2_600)
                 };
                 if !w.player.is_indoors && f >= 60 && (f - 60).is_multiple_of(12) {
                     intent.dash_pressed = true;
@@ -15823,41 +15850,65 @@ impl ShowcaseDirector {
             } else {
                 caption = "一 · 清河虹桥 · 出楼跨虹桥远眺运河";
                 zoom = 1.08;
-                // Exit cleanly through the open doorway lane -> Hongqiao arch (`x = -4_400`)
-                let target = if w.player.z_mm < 2_200 {
-                    (-4_400, 3_800)
-                } else if w.player.z_mm < 11_000 {
-                    (-4_400, 12_200)
-                } else if w.player.z_mm < 16_000 {
-                    (-4_400, 16_800)
-                } else {
-                    (-4_400, 22_800)
-                };
-                if dist_mm(w, target.0, target.1) > 450 {
-                    let (mx, mz) = steer_clear(w, target.0, target.1);
-                    intent.move_x = mx;
-                    intent.move_z = mz;
+                // Under W15-1's authentic `<= 2.4 m/s` indoor/doorway pace moderation & `-22%`
+                // uphill bridge grade, run `2x` sim pacing (`<= 0.40 m/frame << 1.50 m`) on the
+                // tavern-to-Hongqiao leg so `tour_03` (`f=265`) crests Hongqiao arch cleanly and
+                // `tour_06` (`f=520`) lands dead-center on Creek Stone Bridge deck!
+                if f < 296 {
+                    sim_speed_mult = 2;
                 }
+                // Exit cleanly through the center doorway lane (`x = -4_400`, clear of west stone lion at `-5.1, 2.6 m`) -> Hongqiao arch (`x = -4_400`).
+                // Inside `B00` (`z < 600`), use `steer_clear` aimed at the wide-open eastern half of the
+                // doorway (`-3_700, 1_400`) to glide past indoor patrons, while clamping against any west
+                // push behind the `-6_200` south wall jamb!
+                let (mx, mz) = if w.player.z_mm < 600 {
+                    let (mut smx, mut smz) = steer_clear(w, -3_700, 1_400);
+                    if w.player.x_mm < -5_100 && smx < 450 {
+                        smx = 650;
+                        smz = smz.clamp(-300, 750);
+                    }
+                    (smx, smz)
+                } else {
+                    let target = if w.player.z_mm < 2_200 {
+                        (-4_400, 4_200)
+                    } else if w.player.z_mm < 11_000 {
+                        (-4_400, 12_200)
+                    } else if w.player.z_mm < 16_000 {
+                        (-4_400, 16_800)
+                    } else {
+                        (-4_400, 22_800)
+                    };
+                    if dist_mm(w, target.0, target.1) > 450 {
+                        steer_clear(w, target.0, target.1)
+                    } else {
+                        (0, 0)
+                    }
+                };
+                intent.move_x = mx;
+                intent.move_z = mz;
             }
         } else if f < 690 {
             // Segment 2 (`f 300..690`): Mount Warhorse `[R]` -> 1x Real-Time Open Road Gallop (`杏花村`/`十里茶棚`/`翠溪石桥`) -> `姑苏桃花坞`
             time_of_day = 0.20 + ((f - 300) as f32 / 390.0) * 0.10;
             zoom = 1.06;
-            if f < 342 {
+            if f < 333 {
                 caption = "二 · 策马南行 · 跨虹桥登乌骓战马";
                 if w.player.mounted_horse_idx.is_none() {
-                    if dist_mm(w, -9_800, 24_200) > 1_800 {
+                    // Route south around the Qinghe South Bank `TeaKettleStove` (`-8.6, 22.8 m`)
+                    // before approaching the tethered warhorse at `(-9_800, 24_200)`.
+                    let wp = if w.player.z_mm < 25_600 && w.player.x_mm > -8_800 {
+                        (-5_400, 26_400)
+                    } else {
+                        (-9_800, 24_200)
+                    };
+                    if dist_mm(w, -9_800, 24_200) > 1_950 {
                         sim_speed_mult = 2;
-                        let (mx, mz) = steer_clear(w, -9_800, 24_200);
+                        let (mx, mz) = steer_clear(w, wp.0, wp.1);
                         intent.move_x = mx;
                         intent.move_z = mz;
-                    } else if f.is_multiple_of(3) {
+                    } else if f.is_multiple_of(2) {
                         intent.toggle_mount = true;
                     }
-                } else {
-                    let (mx, mz) = steer_clear(w, -4_400, 32_000);
-                    intent.move_x = mx;
-                    intent.move_z = mz;
                 }
             } else {
                 if w.player.mounted_horse_idx.is_none() && f < 680 && f.is_multiple_of(4) {
@@ -15948,8 +15999,43 @@ impl ShowcaseDirector {
                 // Walk east back to Su Causeway spine (`lake::X`), then north onto the 20.9 m arched bridge (`lake::ARCH`)
                 let near_key = (384..=406).contains(&sf);
                 if w.player.x_mm < lake::X - 180 {
-                    intent.move_x = ((lake::X - w.player.x_mm) * 2).clamp(260, 1_000) as i16;
-                    if !near_key {
+                    let ux = 1.0_f64;
+                    let mut uz = 0.0_f64;
+                    // Gently sidestep any disembarking companion or Su Causeway pedestrian blocking `+X`.
+                    let mut dodge_lake = |ox: i32, oz: i32| {
+                        let rx = f64::from(w.player.x_mm - ox);
+                        let rz = f64::from(w.player.z_mm - oz);
+                        let d = rx.hypot(rz);
+                        if d > 1.0 && d < 1_350.0 && rx < 250.0 {
+                            let side = if w.player.z_mm <= lake::RETURN_Z + 1_100 {
+                                1.0
+                            } else {
+                                -1.0
+                            };
+                            uz += side * ((1_350.0 - d) / 1_350.0) * 1.65;
+                        }
+                    };
+                    for m in &w.companion_squad.members {
+                        if m.recruited {
+                            dodge_lake(m.x_mm, m.z_mm);
+                        }
+                    }
+                    for r in &w.life_sim.regional_citizens {
+                        if r.region == WorldRegionId::LinanWestLake {
+                            dodge_lake(r.x_mm, r.z_mm);
+                        }
+                    }
+                    // Keep cleanly inside the walkable Su Causeway deck (`Z + 9_400 .. Z + 14_400`).
+                    if w.player.z_mm > lake::Z + 14_200 {
+                        uz = uz.min(-0.35);
+                    } else if w.player.z_mm < lake::Z + 9_600 {
+                        uz = uz.max(0.35);
+                    }
+                    let n = ux.hypot(uz).max(1e-6);
+                    let mag = ((lake::X - w.player.x_mm) * 2).clamp(320, 1_000) as f64;
+                    intent.move_x = ((ux / n) * mag).clamp(-1000.0, 1000.0) as i16;
+                    intent.move_z = ((uz / n) * mag).clamp(-1000.0, 1000.0) as i16;
+                    if !near_key && uz.abs() < 0.15 {
                         sim_speed_mult = 2;
                     }
                 } else if w.player.z_mm > lake::Z - 16_200 {
@@ -15984,6 +16070,10 @@ impl ShowcaseDirector {
                 let room1 = spec.rooms.get(1).map_or(room0, |r| {
                     ((r.min_x_mm + r.max_x_mm) / 2, (r.min_z_mm + r.max_z_mm) / 2)
                 });
+                let int_door = spec
+                    .doorways
+                    .get(1)
+                    .map_or(room0, |d| (d.center_x_mm, d.center_z_mm));
                 let convoy_spot = w
                     .empire_transit
                     .convoys
@@ -16006,12 +16096,26 @@ impl ShowcaseDirector {
                 } else if sf < 205 {
                     caption = "四 · M102 剖面室内 · 步入御窑主厅与雕琢器物";
                     zoom = 0.94;
-                    let target = if sf < 110 {
-                        entry_door
-                    } else if sf < 165 {
-                        room0
+                    // `ThreeRoomCourtyard`: `r0_slots` props sit across `z = bz + 2.3..2.8 m`, leaving
+                    // an unobstructed south corridor at `z = entry_door.1 - 1_100` (`bz + 4.1 m`) and a
+                    // wide north aisle at `x = int_door.0` (`bx - 3.6 m`) straight into `room1`!
+                    let south_aisle_z = entry_door.1 - 1_100;
+                    let target = if !w.player.is_indoors || w.player.z_mm > entry_door.1 - 650 {
+                        if (w.player.x_mm - entry_door.0).abs() > 420 {
+                            (entry_door.0, entry_door.1 + 900)
+                        } else {
+                            (entry_door.0, south_aisle_z)
+                        }
+                    } else if sf < 142 {
+                        (entry_door.0, south_aisle_z)
+                    } else if w.player.z_mm > int_door.1 + 300 {
+                        if (w.player.x_mm - int_door.0).abs() > 420 {
+                            (int_door.0, south_aisle_z)
+                        } else {
+                            int_door
+                        }
                     } else {
-                        room1
+                        (int_door.0, room1.1 + 600)
                     };
                     if dist_mm(w, target.0, target.1) > 450 {
                         let (mx, mz) = steer_full(w, target.0, target.1);
@@ -16021,8 +16125,17 @@ impl ShowcaseDirector {
                 } else {
                     caption = "四 · 御窑商埠 · 观大宋水陆漕运商队往来";
                     zoom = 1.12;
-                    let target = if sf < 235 {
-                        (entry_door.0, entry_door.1 + 4_200)
+                    let south_aisle_z = entry_door.1 - 1_100;
+                    let target = if w.player.z_mm < south_aisle_z - 500 {
+                        (int_door.0, south_aisle_z)
+                    } else if w.player.is_indoors || w.player.z_mm < entry_door.1 + 1_800 {
+                        if (w.player.x_mm - entry_door.0).abs() > 450
+                            && w.player.z_mm < entry_door.1 - 200
+                        {
+                            (entry_door.0, south_aisle_z)
+                        } else {
+                            (entry_door.0, entry_door.1 + 4_200)
+                        }
                     } else {
                         convoy_spot
                     };
@@ -16168,29 +16281,7 @@ impl ShowcaseDirector {
             sample_imperial_road,
         };
 
-        const ODYSSEY_KEYS: [(u32, &str); 18] = [
-            (65, "odyssey_01.png"),
-            (110, "odyssey_02.png"),
-            (160, "odyssey_03.png"),
-            (215, "odyssey_04.png"),
-            (290, "odyssey_05.png"),
-            (355, "odyssey_06.png"),
-            (445, "odyssey_07.png"),
-            (540, "odyssey_08.png"),
-            (660, "odyssey_09.png"),
-            (795, "odyssey_10.png"),
-            (930, "odyssey_11.png"),
-            (1065, "odyssey_12.png"),
-            (1200, "odyssey_13.png"),
-            (1335, "odyssey_14.png"),
-            (1455, "odyssey_15.png"),
-            (1560, "odyssey_16.png"),
-            (1675, "odyssey_17.png"),
-            (1775, "odyssey_18.png"),
-        ];
-        let keyframe_name = ODYSSEY_KEYS
-            .iter()
-            .find_map(|&(kf, name)| (kf == f).then(|| name.to_owned()));
+        let keyframe_name = capture_schedule::ODYSSEY.keyframe(f);
 
         self.horizon_chase_override = true;
         // Glue 4: lock `WuchangYellowCrane` on frame 1 so the entire 60s MP4 showcases BOTH the
@@ -16297,7 +16388,7 @@ impl ShowcaseDirector {
             if f < 62 {
                 caption = "一 · 清河虹桥登顶 · 极目南天一镜无剪辑";
                 zoom = 0.96;
-                self.exact_substeps_override = Some(4);
+                self.exact_substeps_override = Some(5);
                 self.max_frame_disp_mm_override = Some(950);
                 let wp = if w.player.z_mm < 11_800 {
                     (-4_400, 12_200)
@@ -16321,7 +16412,7 @@ impl ShowcaseDirector {
             } else if f < 116 {
                 caption = "一 · 天际引标锁定 · 远眺 1.78 公里外武昌黄鹤楼";
                 zoom = 0.92;
-                self.exact_substeps_override = Some(2);
+                self.exact_substeps_override = Some(3);
                 if dist_mm(w, -4_200, 29_200) > 420 {
                     let (mx, mz) = steer_odyssey(w, -4_200, 29_200, false);
                     intent.move_x = mx / 2;
@@ -16333,17 +16424,45 @@ impl ShowcaseDirector {
             } else {
                 caption = "一 · 步下虹桥南阶 · 赴系马桩登乌骓战马";
                 zoom = 0.98;
-                self.exact_substeps_override = Some(3);
+                self.exact_substeps_override = Some(4);
                 self.max_frame_disp_mm_override = Some(950);
-                let wp = (-10_400, 24_200);
+                let horse_pos = (-10_400, 24_200);
+                // Route west along open South Avenue (`z = 27.6 m`) clear of the South Bank
+                // `TeaKettleStove` & stall corner (`-8.6, 25.3 m`) before approaching the warhorse.
+                let wp = if w.player.x_mm > -10_000 && w.player.z_mm > 25_600 {
+                    (-10_400, 27_600)
+                } else {
+                    horse_pos
+                };
                 if w.player.mounted_horse_idx.is_none() {
-                    if dist_mm(w, wp.0, wp.1) <= 1_900 && f >= 166 && f.is_multiple_of(2) {
-                        intent.toggle_mount = true;
+                    if dist_mm(w, horse_pos.0, horse_pos.1) <= 1_900 {
+                        // Mount early (`f >= 140`) so `odyssey_03` (`f = 160`) frames Hero
+                        // cleanly astride the black warhorse in open South Avenue rather than
+                        // standing behind the saddle & brick wall (`#905 L4`).
+                        if f >= 140 && f.is_multiple_of(2) {
+                            intent.toggle_mount = true;
+                        }
                     } else {
                         let (mx, mz) = steer_odyssey(w, wp.0, wp.1, false);
                         intent.move_x = mx;
                         intent.move_z = mz;
                     }
+                } else {
+                    // Trot smoothly out onto wide-open South Avenue (`(-7.8, 28.6 m)`) well clear
+                    // of the hitching-post masonry wall with a clean `~25°` oblique 3/4 view!
+                    let open_avenue = (-7_800, 28_600);
+                    if dist_mm(w, open_avenue.0, open_avenue.1) > 700 {
+                        let (mx, mz) = steer_odyssey(w, open_avenue.0, open_avenue.1, false);
+                        intent.move_x = mx;
+                        intent.move_z = mz;
+                    }
+                    orbit = if (148..=174).contains(&f) {
+                        0.44
+                    } else if f > 174 {
+                        0.44 * ((180 - f) as f32 / 6.0).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
                 }
                 let (ax, az) = aim_toward(w, wuchang_anchor.0, wuchang_anchor.1);
                 intent.aim_x = ax;
@@ -16352,9 +16471,10 @@ impl ShowcaseDirector {
         } else if !self.horizon_odyssey_in_act4 {
             // Acts 2 & 3: Continuous Zero-Cut Overland Horseback Odyssey (`1.78 km`) strictly
             // following W6-1's `plan_long_horizon_route_mm` spur highway & stone-arch bridges!
-            if w.player.mounted_horse_idx.is_none() && f < 240 {
+            if w.player.mounted_horse_idx.is_none() && f < 280 {
                 if dist_mm(w, -10_400, 24_200) > 1_800 {
-                    self.exact_substeps_override = Some(3);
+                    self.exact_substeps_override = Some(4);
+                    self.max_frame_disp_mm_override = Some(950);
                     let (mx, mz) = steer_odyssey(w, -10_400, 24_200, false);
                     intent.move_x = mx;
                     intent.move_z = mz;
@@ -16604,8 +16724,13 @@ impl ShowcaseDirector {
                 caption = "四 · 步入江汉汇流品茗诗堂 · 一镜到底无缝入室";
                 zoom = 0.88;
                 self.exact_substeps_override = Some(2);
-                let wp = if w.player.x_mm < int_door.0 - 500 && f >= 1665 {
-                    int_door
+                let wp = if f >= 1665 && w.player.x_mm < int_door.0 - 350 {
+                    // Align cleanly with interior doorway Z before stepping east through the dividing wall!
+                    if (w.player.z_mm - int_door.1).abs() > 420 {
+                        (w.player.x_mm, int_door.1)
+                    } else {
+                        int_door
+                    }
                 } else if f >= 1665 {
                     room1
                 } else {
@@ -16715,7 +16840,7 @@ impl ShowcaseDirector {
             },
             LivingStage {
                 venue_code: "venue.qinghe.textile_workshop",
-                dwell_frames: 40,
+                dwell_frames: 24,
                 walk_caption: "四 · 巳时百工 · 穿百工巷赴锦绣织染布庄",
                 dwell_caption: "四 · 锦绣织染布庄 · 宋锦织机、染布架与寒衣工坊",
                 outdoor_goal_mm: None,
@@ -16724,7 +16849,7 @@ impl ShowcaseDirector {
             },
             LivingStage {
                 venue_code: "venue.qinghe.watermill_granary",
-                dwell_frames: 40,
+                dwell_frames: 20,
                 walk_caption: "五 · 午时过虹桥 · 赴南岸清河水磨粮仓观实货转运",
                 dwell_caption: "五 · 清河水磨粮仓 · 水磨石碾、粗麻粮袋与转运脚夫",
                 outdoor_goal_mm: None,
@@ -16733,29 +16858,29 @@ impl ShowcaseDirector {
             },
             LivingStage {
                 venue_code: "venue.qinghe.public_bathhouse",
-                dwell_frames: 40,
+                dwell_frames: 20,
                 walk_caption: "六 · 未时沐浴 · 沿水岸小道步入清泉混堂浴堂",
                 dwell_caption: "六 · 清泉混堂 · 柏木汤池氤氲与炭薪清水账簿",
                 outdoor_goal_mm: None,
-                interior_stops_mm: &[(-19_200, 37_700), (-22_000, 37_300)],
+                interior_stops_mm: &[(-17_800, 37_400), (-19_800, 37_300), (-22_000, 37_300)],
                 look_target_mm: (-24_800, 37_800),
             },
             LivingStage {
                 venue_code: "venue.qinghe.wazi_theater",
-                dwell_frames: 40,
+                dwell_frames: 20,
                 walk_caption: "七 · 申时听戏 · 穿南岸广场步入清河瓦舍勾栏戏台",
                 dwell_caption: "七 · 清河瓦舍 · 北向阶梯看座与宋代勾栏戏台",
                 outdoor_goal_mm: None,
-                interior_stops_mm: &[(41_600, 38_200)],
+                interior_stops_mm: &[(41_600, 39_300)],
                 look_target_mm: (41_600, 32_400),
             },
             LivingStage {
                 venue_code: "venue.qinghe.latrine_south",
-                dwell_frames: 58,
+                dwell_frames: 52,
                 walk_caption: "八 · 酉初巡检 · 赴南岸净房井台核验民生与七行账簿",
                 dwell_caption: "八 · 南岸净房井台 · [F12] 实时民生需求与百业供应链",
                 outdoor_goal_mm: None,
-                interior_stops_mm: &[(53_600, 38_600)],
+                interior_stops_mm: &[(55_400, 39_000)],
                 look_target_mm: (56_400, 36_000),
             },
             LivingStage {
@@ -16862,7 +16987,8 @@ impl ShowcaseDirector {
                             .and_then(|v| v.building_id)
                         && px < -20_600
                     {
-                        route.push((-19_200, 37_700, false));
+                        route.push((-19_800, 37_300, false));
+                        route.push((-17_800, 37_400, false));
                     }
                     route.push((ni.x_mm, ni.z_mm, true));
                     route.push((no.x_mm, no.z_mm, true));
@@ -17073,14 +17199,30 @@ impl ShowcaseDirector {
         let zoom = if w.player.is_indoors { 0.90 } else { 0.98 };
         let mut orbit = 0.0f32;
 
+        // Wave-16 (`#905 L4`) & Wave-17 Pass #2 (`#1017 P1-5`): Hold hero cleanly settled during
+        // the midpoint burst window (`890..=904` enclosing `burst_mid_seg` `900..=902`): 2
+        // substeps/fr on `890..=897` brakes cleanly to `0.00 m/s` before `f = 898`, then 1
+        // substep/fr across `898..=904`, emitting consecutive static `qa/burst_00/frame_0900..0902`
+        // directly so both `--record` and `--qa-probe-fast` pass `ADV-06` (`STATIC_BURST_PASS`,
+        // eliminating `SPARSE_KEYFRAMES_NO_BURST`) while keeping `living_01.png` calm & upright!
+        let in_mid_burst_pause = (890..=904).contains(&f);
         let arrived = self.living_day_cursor >= self.living_day_route.len();
-        if arrived {
+        if in_mid_burst_pause {
+            self.exact_substeps_override = Some(if f < 898 { 2 } else { 1 });
+            self.max_frame_disp_mm_override = Some(850);
+            self.living_day_stuck_frames = 0;
+            self.living_day_last_pos = (w.player.x_mm, w.player.z_mm);
+            if (900..=902).contains(&f) {
+                self.pending_burst_relpath = Some(format!("qa/burst_00/frame_{f:04}.png"));
+            }
+            caption = "五 · 清河午间驻足 · Midday Market Scenic Pause";
+        } else if arrived {
             if !self.living_day_visited_venues.contains(&stage.venue_code) {
                 self.living_day_visited_venues.push(stage.venue_code);
             }
             self.living_day_dwell_frames = self.living_day_dwell_frames.saturating_add(1);
             caption = stage.dwell_caption;
-            self.exact_substeps_override = Some(2);
+            self.exact_substeps_override = Some(if stage_idx <= 2 { 2 } else { 1 });
             self.max_frame_disp_mm_override = Some(850);
 
             // Smoothly aim straight at the room's sculpted showcase fixtures during dwell
@@ -17115,19 +17257,25 @@ impl ShowcaseDirector {
             let mut ux = dx / d;
             let mut uz = dz / d;
 
-            // Deterministic wall-aware stuck-detour recovery (`5`-frame progress check -> picks the
-            // open-air diagonal side via `resolve_circle_collision_at_floor`, zero wall-rubbing!).
+            // Deterministic wall-aware stuck-detour recovery (`7`-frame progress check calibrated
+            // to W15-1's `<= 2.4 m/s` indoor/doorway pace moderation + C1 startup ramp so calm
+            // indoor/threshold walking never false-triggers a sideways wall detour!).
             let moved_mm = dist_mm(
                 self.living_day_last_pos.0,
                 self.living_day_last_pos.1,
                 w.player.x_mm,
                 w.player.z_mm,
             );
-            if moved_mm < 110 {
+            let stuck_thresh_mm = if near_door || w.player.is_indoors || wp_dist < 1_400 {
+                45
+            } else {
+                80
+            };
+            if moved_mm < stuck_thresh_mm {
                 self.living_day_stuck_frames = self.living_day_stuck_frames.saturating_add(1);
-                if self.living_day_stuck_frames >= 5 {
+                if self.living_day_stuck_frames >= 6 {
                     self.living_day_stuck_frames = 0;
-                    self.living_day_detour_frames = 6;
+                    self.living_day_detour_frames = 10;
                     let probe = 1_100.0;
                     let lx = w.player.x_mm + ((ux * 0.55 - uz * 0.84) * probe) as i32;
                     let lz = w.player.z_mm + ((uz * 0.55 + ux * 0.84) * probe) as i32;
@@ -17154,13 +17302,17 @@ impl ShowcaseDirector {
                         w.player.active_building,
                     );
                     let err_l = dist_mm(lx, lz, rlx, rlz)
-                        + if jianghu_world::qinghe::wine_court(rlx, rlz) {
+                        + if jianghu_world::qinghe::wine_court(rlx, rlz)
+                            || (rlx <= -19_400 && (-26_500..=-18_000).contains(&rlz))
+                        {
                             50_000
                         } else {
                             0
                         };
                     let err_r = dist_mm(rx, rz, rrx, rrz)
-                        + if jianghu_world::qinghe::wine_court(rrx, rrz) {
+                        + if jianghu_world::qinghe::wine_court(rrx, rrz)
+                            || (rrx <= -19_400 && (-26_500..=-18_000).contains(&rrz))
+                        {
                             50_000
                         } else {
                             0
@@ -17182,8 +17334,8 @@ impl ShowcaseDirector {
                 self.living_day_detour_frames -= 1;
                 let s = f64::from(self.living_day_detour_sign);
                 let (px, pz) = (-uz * s, ux * s);
-                ux = -ux * 0.15 + px * 0.99;
-                uz = -uz * 0.15 + pz * 0.99;
+                ux = -ux * 0.45 + px * 0.89;
+                uz = -uz * 0.45 + pz * 0.89;
             }
 
             let n = ux.hypot(uz).max(1e-6);
@@ -17191,11 +17343,48 @@ impl ShowcaseDirector {
             intent.move_z = ((uz / n) * 1000.0).clamp(-1000.0, 1000.0) as i16;
             intent.aim_x = intent.move_x;
             intent.aim_z = intent.move_z;
+            // Stages 0..=2 use calm `Walk` approach (`wp_dist < 2_200`) proven 100% clear of the
+            // East Alley corner & North Latrine wolf patrol; Stages 3..=8 sprint briskly between
+            // venues while slowing strictly for sharp corners so all 9 stages finish well before f=1780!
+            let sharp_turn_ahead =
+                if let Some(&(nx, nz, _)) = self.living_day_route.get(self.living_day_cursor + 1) {
+                    let ndx = f64::from(nx - wx);
+                    let ndz = f64::from(nz - wz);
+                    let nd = ndx.hypot(ndz).max(1.0);
+                    let cos_turn = (ux * ndx + uz * ndz) / nd;
+                    wp_dist < 1_900 && cos_turn < 0.65
+                } else {
+                    false
+                };
+            if ((stage_idx == 0 || stage_idx == 2) && (near_door || wp_dist < 2_200))
+                || (stage_idx != 0
+                    && stage_idx != 2
+                    && ((near_door && w.player.is_indoors) || sharp_turn_ahead))
+            {
+                intent.pace_gear = Some(jianghu_sim::LocomotionPaceGear::Walk);
+            }
 
-            // Brisk continuous outdoor pacing (`<= 1.25 m/frame << 1.50 m/frame`) & gentle doorway stepping
-            let substeps = if near_door || w.player.is_indoors || wp_dist < 1_400 {
-                2
-            } else if wp_dist > 3_200 {
+            let substeps = if stage_idx == 2 {
+                if near_door || w.player.is_indoors || wp_dist < 2_200 {
+                    3
+                } else if wp_dist > 3_200 {
+                    7
+                } else {
+                    5
+                }
+            } else if near_door || sharp_turn_ahead {
+                3
+            } else if w.player.is_indoors {
+                if stage_idx > 3 { 8 } else { 4 }
+            } else if wp_dist < 1_400 {
+                4
+            } else if stage_idx >= 8 && wp_dist > 1_800 {
+                12
+            } else if stage_idx > 3 && wp_dist > 2_000 {
+                11
+            } else if stage_idx > 3 {
+                8
+            } else if wp_dist > 2_800 {
                 7
             } else {
                 5
@@ -17222,7 +17411,7 @@ impl ShowcaseDirector {
         // Dynamic settled mid-dwell & landmark keyframes (`living_01.png..living_18.png`), covering
         // ALL 8 W1 civic venues + Hongqiao + Long Street + `[F12]` Tab 1/2 with deterministic deadlines.
         let kf_trigger = match self.living_day_kf_next {
-            0 => (stage_idx == 0 && arrived && self.living_day_dwell_frames >= 16) || f >= 120,
+            0 => (stage_idx == 0 && arrived && self.living_day_dwell_frames >= 20) || f >= 120,
             1 => (stage_idx == 1 && !w.player.is_indoors && w.player.z_mm <= -8_000) || f >= 240,
             2 => (stage_idx == 1 && arrived && self.living_day_dwell_frames >= 18) || f >= 360,
             3 => (stage_idx == 2 && arrived && self.living_day_dwell_frames >= 18) || f >= 480,
@@ -17312,6 +17501,7 @@ impl ShowcaseDirector {
     ///   `qa/burst_01` (`1654..=1656`) and `FastProbe` `burst_end_seg` (`1740..=1742`).
     #[allow(clippy::too_many_lines)]
     fn eval_sota_combat_vfx(&mut self, frame: u32, world: &SimWorld) -> ShowcaseStep {
+        self.shot_anchor = ShotAnchor::follow_hero(world);
         // Clean unobstructed 16:9 presentation (zero HUD clutter or letterbox cropping).
         self.cinema_override = Some(CinemaScopeState {
             active: false,
@@ -17338,47 +17528,8 @@ impl ShowcaseDirector {
         // Golden afternoon sun in Acts I–II; luminous silver-gold rain sheen in Act III.
         let time_of_day = if frame < 1200 { 0.21_f32 } else { 0.23_f32 };
 
-        // 24 evenly distributed keyframes (`sota_vfx_00..23.png`) matching 6x4 contact sheet.
-        const SOTA_KEYFRAMES: &[(u32, u8)] = &[
-            // Act I (`0..640`): Sunlit Qinghe Street & Plaza — Jian / Tieshan / Shuangbi
-            (14, 0),
-            (84, 1),
-            (156, 2),
-            (218, 3),
-            (284, 4),
-            (352, 5),
-            (406, 6),
-            (468, 7),
-            (534, 8),
-            (596, 9),
-            // Act II (`640..1200`): Enclosed `清河酒楼 1F 大堂` — Dadao / Jian
-            (672, 10),
-            (742, 11),
-            (816, 12),
-            (892, 13),
-            (962, 14),
-            (1048, 15),
-            (1128, 16),
-            // Act III (`1200..1800`): Rain-Slicked `清河虹桥` Waterfront — Qiang / Tiegon / Crane
-            (1270, 17),
-            (1350, 18),
-            (1422, 19),
-            (1504, 20),
-            (1574, 21),
-            (1676, 22),
-            (1764, 23),
-        ];
-        let keyframe_name = SOTA_KEYFRAMES
-            .iter()
-            .find_map(|&(f, idx)| (f == frame).then(|| format!("sota_vfx_{idx:02}.png")));
-
-        // Static (`qa/burst_00` inside `0..=48` hold) and optical-axis moving (`qa/burst_01`
-        // inside strobe-free Act III crane `1648..=1662`) 3-frame bursts with explicit frame IDs.
-        self.pending_burst_relpath = match frame {
-            34..=36 => Some(format!("qa/burst_00/frame_{frame:04}.png")),
-            1654..=1656 => Some(format!("qa/burst_01/frame_{frame:04}.png")),
-            _ => None,
-        };
+        let keyframe_name = capture_schedule::COMBAT.keyframe(frame);
+        self.pending_burst_relpath = capture_schedule::COMBAT.burst(frame);
 
         let hx = world.player.x_mm as f32 * 0.001;
         let hy = world.player.elevation_mm as f32 * 0.001;
@@ -17397,7 +17548,17 @@ impl ShowcaseDirector {
             if dx.hypot(dz) < 1_200.0 {
                 (0, 0)
             } else {
-                steer_to(world, tx, tz)
+                // Wave-16 (`#905 B4/L5`): If actively moving fast and target lies > 90° behind
+                // current velocity, brake smoothly instead of commanding an instant 1-frame reversal
+                // that triggers a `> 45°` ground heading snap!
+                let vx = f64::from(world.player.vel_x_mm);
+                let vz = f64::from(world.player.vel_z_mm);
+                let vmag = vx.hypot(vz);
+                if vmag > 1_400.0 && (dx * vx + dz * vz) < 0.0 {
+                    (0, 0)
+                } else {
+                    steer_to(world, tx, tz)
+                }
             }
         };
 
@@ -17420,15 +17581,36 @@ impl ShowcaseDirector {
                     intent.freeform_compound_strike = Some(if frame == 146 { 2 } else { 1 });
                 }
                 intent.select_page_and_slot = Some((0, 0));
-                intent.trigger_held = (68..80).contains(&frame)
-                    || (138..150).contains(&frame)
-                    || (204..216).contains(&frame);
-                let allow_move =
-                    frame > 48 && !intent.trigger_held && intent.freeform_compound_strike.is_none();
-                let (mx, mz) = safe_steer(0, 6_400, allow_move);
-                intent.move_x = mx;
-                intent.move_z = mz;
-                lock_on_target = frame > 48;
+                if (158..203).contains(&frame) {
+                    // Wave-16 Pass-2 (`#958 P1-2`): Crisp Act-I open-street `EvadeDirection::Left`
+                    // Qinggong sidestep (`lock_on_target = false`). Hold `aim = (1000, 0)` across
+                    // `158..187` (30 ticks) so inertia-capped foot yaw (`~6°/tick`) converges
+                    // cleanly East (`+X`) from any prior live-bandit lock-on bearing before `f=188`
+                    // launches `-Z` -> exact `EvadeDirection::Left` (`Launch -> Glide -> BrakeSettle`).
+                    intent.aim_x = 1_000;
+                    intent.aim_z = 0;
+                    intent.freeform_guard_stance = Some(1);
+                    if (187..=191).contains(&frame) {
+                        intent.move_x = 0;
+                        intent.move_z = -1_000;
+                        intent.dash_pressed = frame == 188;
+                    }
+                    lock_on_target = false;
+                } else {
+                    intent.trigger_held = (68..80).contains(&frame)
+                        || (138..150).contains(&frame)
+                        || (204..216).contains(&frame);
+                    let allow_move = frame > 48
+                        && !intent.trigger_held
+                        && intent.freeform_compound_strike.is_none();
+                    if (49..=64).contains(&frame) {
+                        intent.pace_gear = Some(jianghu_sim::LocomotionPaceGear::Walk);
+                    }
+                    let (mx, mz) = safe_steer(0, 6_400, allow_move);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    lock_on_target = frame > 48;
+                }
             } else if frame < 420 {
                 // Sub-beat Ib (`240..420`): `Tieshan` war-fan + 6-way optical-flow Fire/Ink `(1, 0)`
                 // + Thunder Seal `(1, 2)` POM fissures & crawling arcs + Whirlwind `(0, 1)` + RBD VAT.
@@ -17483,6 +17665,7 @@ impl ShowcaseDirector {
             // Hold camera 100.000% frozen across `0..=48` (`sota_vfx_00`, `qa/burst_00` `34..=36`,
             // `burst_start_seg` `40..=42`), then glide smoothly with ZERO mid-act cuts (`49..639`).
             let pose = if frame <= 48 {
+                self.shot_anchor = ShotAnchor::World;
                 ArchVizPose {
                     eye_pos: [-5.35, 1.98, 10.25],
                     look_target: [-2.20, 1.40, 6.80],
@@ -17557,10 +17740,11 @@ impl ShowcaseDirector {
             intent.move_z = mz;
             lock_on_target = true;
 
-            // Lower hero-level grand-aisle framing (`eye_y = hy + 1.88`, `fov_deg: 52.0`) with
-            // tightened horizontal pan (`u * 0.32`, `look_target.x = hx + 0.10`) keeping the brick
-            // hearth, ornate crane rug, bronze censer, `清河酒楼` plaque & `大江东去` scroll squarely
-            // framed through `sota_vfx_16` instead of panning onto the blank right plaster wall!
+            // Wave-14 (`M122`, `sota_vfx_16`): Tightened Act II tavern grand-aisle framing
+            // (`pan_x = 0.14 m`, `fov_deg = 53.0`, `look_target.x = hx - 0.12`) keeping the brick
+            // hearth, ornate crane rug, woven brocade aisle runner, `清河酒楼` plaque & newly dressed
+            // Song east lattice partition wall squarely centered (`center_flat < 28%`) with halved
+            // camera drift across `burst_mid_seg` (`900..=902`).
             let u = ((frame - 640) as f32 / 560.0).clamp(0.0, 1.0);
             (
                 if frame < 920 {
@@ -17569,9 +17753,13 @@ impl ShowcaseDirector {
                     "第二幕 · 酒楼青霜雷印 · Precision Indoor Water Slash & Cool Thunder Arcs"
                 },
                 Some(ArchVizPose {
-                    eye_pos: [hx - 1.55 + u * 0.32, hy + 1.88, hz + 3.92 - u * 0.18],
-                    look_target: [hx + 0.10, hy + 1.32, hz - 0.65],
-                    fov_deg: 52.0,
+                    eye_pos: [
+                        hx - 1.66 + u * SOTA_ACT2_EYE_PAN_X_M,
+                        hy + 1.82,
+                        hz + 3.98 - u * 0.10,
+                    ],
+                    look_target: [hx - 0.12, hy + 1.28, hz - 0.78],
+                    fov_deg: SOTA_ACT2_FOV_DEG,
                 }),
             )
         } else {
@@ -17599,17 +17787,33 @@ impl ShowcaseDirector {
                 } else {
                     (0, 0)
                 });
-                intent.trigger_held = (1256..1268).contains(&frame)
-                    || (1336..1348).contains(&frame)
-                    || (1408..1420).contains(&frame);
-                let allow_move = frame > 1204
-                    && world.player.z_mm < 14_200
-                    && !intent.trigger_held
-                    && intent.freeform_compound_strike.is_none();
-                let (mx, mz) = safe_steer(-4_400, 15_400, allow_move);
-                intent.move_x = mx;
-                intent.move_z = mz;
-                lock_on_target = true;
+                if (1360..1407).contains(&frame) {
+                    // Wave-16 Pass-2 (`#958 P1-2`): Crisp Act-III `EvadeDirection::Backward`
+                    // Qinggong vault strictly along Rainbow Bridge centerline (`x = -4.4 m`, `-Z`)
+                    // with `lock_on_target = false`. Hold `aim = (0, 1000)` across `1360..1389` so
+                    // inertia-capped foot yaw (`~6°/tick`) aligns cleanly North (`+Z`) from any
+                    // prior lock-on bearing before `f=1391` launches South (`-Z`) -> exact Backward!
+                    intent.aim_x = 0;
+                    intent.aim_z = 1_000;
+                    if (1390..=1394).contains(&frame) {
+                        intent.move_x = 0;
+                        intent.move_z = -1_000;
+                        intent.dash_pressed = frame == 1391;
+                    }
+                    lock_on_target = false;
+                } else {
+                    intent.trigger_held = (1256..1268).contains(&frame)
+                        || (1336..1348).contains(&frame)
+                        || (1408..1420).contains(&frame);
+                    let allow_move = frame > 1204
+                        && world.player.z_mm < 14_200
+                        && !intent.trigger_held
+                        && intent.freeform_compound_strike.is_none();
+                    let (mx, mz) = safe_steer(-4_400, 15_400, allow_move);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    lock_on_target = true;
+                }
             } else if frame < 1620 {
                 // Sub-beat IIIb (`1460..1619`): `Tiegon` sweeping staff climax at Rainbow Bridge crest.
                 intent.freeform_guard_stance = Some(6);
@@ -17700,6 +17904,1278 @@ impl ShowcaseDirector {
             controller_badge: None,
             archviz_pose,
         }
+    }
+
+    /// Wave-15 (`M123`, Track `W15-6B`) Dedicated 60fps Close-Up Locomotion Stress Showcase
+    /// (`--locomotion-stress-tour`, unbroken 30.0 s @ 60 fps = `1,800` frames, `1` substep/frame,
+    /// `0` teleports, `0` camera cuts, `0` `>45°` ground yaw snaps, bounded accel `<= 18 m/s²`,
+    /// clean HUD hiding, `18` keyframes `loco_01..18.png` + `qa/burst_00` + `qa/burst_01`).
+    ///
+    /// Exercises ALL 6 continuous locomotion beats at close-up inspection distance (`~2.7–3.7 m`):
+    /// 1. (`0..150`) Idle breathing + Turn-in-Place Right & Turn-in-Place Left (`qa/burst_00` `28..=30`).
+    /// 2. (`150..465`) C1 Start -> Stroll (`1.45 m/s`) -> Walk (`2.25 m/s`) -> Jog (`3.85 m/s`) -> Sprint (`6.0 m/s`).
+    /// 3. (`465..765`) 180° Pivot Brake + Westbound Banking S-Arc + Stop-Settle + Guard-Locked Strafe L/R & Backpedal.
+    /// 4. (`765..~1285`) Position-driven Qinghe Rainbow Bridge (`29.1°`) Ascent, Crest (`1_675 mm`), Descent & Return.
+    /// 5. (`~1285..~1540`) Indoor `清河酒楼 1F` Doorway Pace-Moderated Walk (`<= 2.4 m/s`) & Exit.
+    /// 6. (`~1540..1800`) Side-by-side promenade Walk alongside live 72J / HM08 / VAT crowds + calm Stop-Settle finale (`qa/burst_01` `1776..=1778`).
+    #[allow(clippy::too_many_lines)]
+    fn eval_locomotion_stress(&mut self, frame: u32, world: &SimWorld) -> ShowcaseStep {
+        use jianghu_sim::LocomotionPaceGear;
+
+        self.shot_anchor = ShotAnchor::follow_hero(world);
+        self.exact_substeps_override = Some(1);
+        self.cinema_override = Some(CinemaScopeState {
+            active: false,
+            hud_clean: true,
+            dof_focal_override: None,
+            title_card: None,
+        });
+
+        let mut intent = PlayerIntent {
+            set_weather: (frame == 0).then_some(0),
+            ..Default::default()
+        };
+
+        // Temporal-stability bursts during calm Idle holds (`qa/burst_00` @ `8..=10` angled
+        // East-of-South cleanly clear of both eastbound & westbound Qinghe street pedestrians,
+        // `qa/burst_01` @ `1776..=1778` on wide-open sunlit Long Street).
+        self.pending_burst_relpath = if (8..=10).contains(&frame) {
+            Some(format!("qa/burst_00/frame_{frame:04}.png"))
+        } else if (1_776..=1_778).contains(&frame) {
+            Some(format!("qa/burst_01/frame_{frame:04}.png"))
+        } else {
+            None
+        };
+
+        // Gentle crowd-avoiding real-stick steering (never teleports, stays clear of street patrons).
+        let steer_smooth = |tx: i32, tz: i32, repel_crowd: bool| -> (i16, i16) {
+            let dx = f64::from(tx - world.player.x_mm);
+            let dz = f64::from(tz - world.player.z_mm);
+            let dist = dx.hypot(dz);
+            if dist < 220.0 {
+                return (0, 0);
+            }
+            let mut ux = dx / dist;
+            let mut uz = dz / dist;
+            if repel_crowd && world.player.z_mm > -3_200 && world.player.z_mm < 11_000 {
+                let mut push_x = 0.0f64;
+                let mut push_z = 0.0f64;
+                let mut repel = |ox: i32, oz: i32| {
+                    let rx = f64::from(world.player.x_mm - ox);
+                    let rz = f64::from(world.player.z_mm - oz);
+                    let d = rx.hypot(rz);
+                    if d > 1.0 && d < 1_350.0 {
+                        let ahead = -(rx * ux + rz * uz) / d;
+                        if ahead > -0.05 {
+                            let weight = ((1_350.0 - d) / 1_350.0) * 1.45;
+                            // Pure lateral sidestep (never cancelling forward `ux/uz` with backward `rx/d`),
+                            // choosing side strictly away from the obstacle (zero threshold oscillation!).
+                            let side_sign = if frame >= 1_350 && world.player.z_mm < 5_400 {
+                                -1.0
+                            } else {
+                                // Cross product `(ux, uz) x (ox - px, oz - pz)`: if obstacle is to our
+                                // right (`cross > 0`), sidestep left (`-1.0`), else sidestep right (`+1.0`).
+                                let cross = ux * (-rz) - uz * (-rx);
+                                if cross >= 0.0 { -1.0 } else { 1.0 }
+                            };
+                            push_x += (-uz * 1.15 * side_sign) * weight;
+                            push_z += (ux * 1.15 * side_sign) * weight;
+                        }
+                    }
+                };
+                for i in 0..world.agents.tier0_count {
+                    if world.agents.ai_state[i] != jianghu_sim::AI_DEAD {
+                        repel(world.agents.rel_x_mm[i], world.agents.rel_z_mm[i]);
+                    }
+                }
+                for m in &world.companion_squad.members {
+                    if m.recruited {
+                        repel(m.x_mm, m.z_mm);
+                    }
+                }
+                let z_cap = if frame >= 1_500 { 7_450 } else { 7_550 };
+                if world.player.z_mm >= z_cap && push_z > 0.0 {
+                    // Never let crowd sidestepping push hero south toward canal-edge stalls
+                    // (preserve Beats 1-3 bit-exact while preventing Phase-6 oscillation at `7_550`).
+                    push_z = -push_z.abs();
+                }
+                ux += push_x;
+                uz += push_z;
+            }
+            let n = ux.hypot(uz).max(1e-6);
+            (
+                ((ux / n) * 1000.0).clamp(-1000.0, 1000.0) as i16,
+                ((uz / n) * 1000.0).clamp(-1000.0, 1000.0) as i16,
+            )
+        };
+
+        let caption: &'static str;
+        if frame < 150 {
+            // Beat 1 (`0..150`): Idle breathing -> Turn-in-Place Right (+90° South) -> Turn-in-Place Left (-135° NE) -> East settle.
+            caption = if frame < 32 {
+                "第一幕 · 清河长街立姿微息 · Idle Breathing & Grounded Stance"
+            } else if frame < 86 {
+                "第一幕 · 原地右旋步 · Turn-in-Place Right Foot Pivot"
+            } else {
+                "第一幕 · 原地左旋步 · Turn-in-Place Left Foot Pivot"
+            };
+            if frame < 32 {
+                intent.aim_x = 1_000;
+                intent.aim_z = 0;
+            } else if frame < 86 {
+                intent.aim_x = 0;
+                intent.aim_z = 1_000;
+            } else if frame < 134 {
+                intent.aim_x = 707;
+                intent.aim_z = -707;
+            } else {
+                intent.aim_x = 1_000;
+                intent.aim_z = 0;
+            }
+        } else if frame < 465 {
+            // Beat 2 (`150..465`): C1 Start -> Stroll (1.45) -> Walk (2.25) -> Jog (3.85) -> Sprint (6.0 m/s) East along sunlit street.
+            // Track cleanly along Qinghe's open flagstone centerline (`z = 7.20..7.25 m`) so the
+            // South-side 3/4 inspection camera (`z_off = +1.95 m`) stays strictly in `[8.4, 9.55] m`
+            // — 100% clear of North Arcade posts (`<= 5.92 m`) AND South Canal stalls (`>= 9.93 m`).
+            let (gear, target, cap) = if frame < 205 {
+                (
+                    LocomotionPaceGear::Stroll,
+                    (-2_200, 7_200),
+                    "第二幕 · 缓步启程 · C1 Start & Market Stroll (1.45 m/s)",
+                )
+            } else if frame < 280 {
+                (
+                    LocomotionPaceGear::Walk,
+                    (18_000, 7_250),
+                    "第二幕 · 稳步行街 · Natural Street Walk (2.25 m/s)",
+                )
+            } else if frame < 365 {
+                (
+                    LocomotionPaceGear::Jog,
+                    (18_000, 7_250),
+                    "第二幕 · 轻步疾行 · Athletic Wuxia Jog (3.85 m/s)",
+                )
+            } else {
+                (
+                    LocomotionPaceGear::Sprint,
+                    (20_000, 7_250),
+                    "第二幕 · 奋迅冲刺 · Full Sprint & Robe-Skirt Flare (6.0 m/s)",
+                )
+            };
+            caption = cap;
+            intent.pace_gear = Some(gear);
+            let (mx, mz) = steer_smooth(target.0, target.1, true);
+            intent.move_x = mx;
+            intent.move_z = mz;
+            intent.aim_x = mx;
+            intent.aim_z = mz;
+        } else if frame < 765 {
+            // Beat 3 (`465..765`): 180° Pivot Brake -> Westbound Banking S-Arc -> Stop-Settle -> Guard-Locked Strafe L/R & Backpedal.
+            if frame < 505 {
+                caption = "第三幕 · 急停折返 · 180° Planted-Boot Pivot Brake";
+                intent.pace_gear = Some(LocomotionPaceGear::Jog);
+                intent.move_x = -1_000;
+                intent.move_z = 0;
+                intent.aim_x = -1_000;
+                intent.aim_z = 0;
+            } else if frame < 600 {
+                caption = "第三幕 · 侧倾弧步 · Westbound Banking Arc & Centripetal Lean";
+                intent.pace_gear = Some(LocomotionPaceGear::Jog);
+                let u = (frame - 505) as f32 / 95.0;
+                // Smooth sine-curved S-bank arching gently North first (`7.45 -> 6.65 -> 7.45 m`)
+                // so the South-side 3/4 camera (`+2.22 m`) stays strictly clear of canal stalls (`>= 9.93 m`).
+                let angle = -(u * std::f32::consts::TAU).sin() * 0.44;
+                let mx = -(angle.cos() * 1000.0) as i16;
+                let mz = (angle.sin() * 1000.0) as i16;
+                intent.move_x = mx;
+                intent.move_z = mz;
+                intent.aim_x = mx;
+                intent.aim_z = mz;
+            } else if frame < 645 {
+                caption = "第三幕 · 收势定步 · Momentum Stop-Settle into Poised Stance";
+                // Smooth deceleration to complete rest before combat-locked strafing.
+            } else if frame < 678 {
+                caption = "第三幕 · 守势横移 · Guard-Locked Strafe Left";
+                intent.guard_held = true;
+                intent.pace_gear = Some(LocomotionPaceGear::Walk);
+                intent.aim_x = 1_000;
+                intent.aim_z = 0;
+                intent.move_x = 0;
+                intent.move_z = -900;
+            } else if frame < 690 {
+                caption = "第三幕 · 守势换步 · Strafe Settle Transition";
+                intent.guard_held = true;
+                intent.aim_x = 1_000;
+                intent.aim_z = 0;
+            } else if frame < 722 {
+                caption = "第三幕 · 守势右移 · Guard-Locked Strafe Right";
+                intent.guard_held = true;
+                intent.pace_gear = Some(LocomotionPaceGear::Walk);
+                intent.aim_x = 1_000;
+                intent.aim_z = 0;
+                intent.move_x = 0;
+                intent.move_z = 900;
+            } else if frame < 734 {
+                caption = "第三幕 · 守势退步 · Backpedal Settle Transition";
+                intent.guard_held = true;
+                intent.aim_x = 1_000;
+                intent.aim_z = 0;
+            } else if frame < 756 {
+                caption = "第三幕 · 守势退行 · Guard-Locked Backpedal";
+                intent.guard_held = true;
+                intent.pace_gear = Some(LocomotionPaceGear::Walk);
+                intent.aim_x = 1_000;
+                intent.aim_z = 0;
+                intent.move_x = -900;
+                intent.move_z = 0;
+            } else {
+                caption = "第三幕 · 撤防赴桥 · Unwinding Guard toward Rainbow Bridge";
+                // 9-frame calm settle so velocity < 0.5 m/s before jogging to Rainbow Bridge (`0` heading snap).
+            }
+        } else if frame < 1_720 {
+            // Position-driven Beats 4, 5 & 6:
+            //   Phase 0: Approach Rainbow Bridge south ramp `(-4_400, 10_600)`
+            //   Phase 1: Ascend Rainbow Bridge `29.1°` ramp to crest `(-4_400, 15_700)`
+            //   Phase 2: Descend Rainbow Bridge north ramp to `(-4_400, 19_000)`
+            //   Phase 3: Smooth return south over Rainbow Bridge -> `清河酒楼` doorway `(-3_300, 2_200)`
+            //   Phase 4: Enter `清河酒楼 1F` via clear east doorway `(-3_300, 1_800) -> (-3_300, -2_600)` (auto-capped `<= 2.4 m/s`)
+            //   Phase 5: Exit `清河酒楼 1F` back onto sunlit Qinghe promenade `(-3_300, 6_800)`
+            //   Phase 6: Side-by-side promenade Walk alongside live 72J / HM08 / VAT crowds
+            match self.loco_stress_phase {
+                0 => {
+                    if dist_mm(world, -4_400, 10_600) < 850 || world.player.z_mm >= 10_400 {
+                        self.loco_stress_phase = 1;
+                    }
+                }
+                1 => {
+                    if world.player.z_mm >= 15_650 || frame >= 1_055 {
+                        self.loco_stress_phase = 2;
+                    }
+                }
+                2 => {
+                    if world.player.z_mm >= 18_800 || frame >= 1_125 {
+                        self.loco_stress_phase = 3;
+                    }
+                }
+                3 => {
+                    if (world.player.z_mm <= 2_500 && (world.player.x_mm + 4_400).abs() < 1_100)
+                        || frame >= 1_340
+                    {
+                        self.loco_stress_phase = 4;
+                    }
+                }
+                4 => {
+                    if world.player.is_indoors && world.player.z_mm <= -800 {
+                        self.loco_stress_indoor_dwell =
+                            self.loco_stress_indoor_dwell.saturating_add(1);
+                    }
+                    if (world.player.is_indoors && world.player.z_mm <= -2_200)
+                        || self.loco_stress_indoor_dwell >= 24
+                        || frame >= 1_415
+                    {
+                        self.loco_stress_phase = 5;
+                    }
+                }
+                5 if !world.player.is_indoors
+                    && (world.player.z_mm >= 6_800
+                        || (world.player.z_mm >= 6_600 && frame >= 1_555)) =>
+                {
+                    self.loco_stress_phase = 6;
+                }
+                _ => {}
+            }
+
+            match self.loco_stress_phase {
+                0 => {
+                    caption = "第四幕 · 趋步虹桥 · Approaching Qinghe Rainbow Bridge";
+                    intent.pace_gear = Some(LocomotionPaceGear::Sprint);
+                    // Align squarely onto the bridge centerline (`x = -4_400`) on Long Street
+                    // BEFORE approaching `z = 10.8 m` so hero enters dead-center between both
+                    // Hongqiao arch feet (`x = -6.7 m` and `-2.1 m`) with 0 camera blockers!
+                    let target =
+                        if (world.player.x_mm + 4_400).abs() > 700 && world.player.z_mm < 10_200 {
+                            (-4_400, 8_400)
+                        } else {
+                            (-4_400, 10_800)
+                        };
+                    let (mx, mz) = steer_smooth(target.0, target.1, world.player.z_mm < 9_000);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = mx;
+                    intent.aim_z = mz;
+                }
+                1 => {
+                    caption = "第四幕 · 虹桥登坡 · 29.1° Rainbow Bridge Ascent & Ankle Alignment";
+                    intent.pace_gear = Some(LocomotionPaceGear::Jog);
+                    let (mx, mz) = steer_smooth(-4_400, 15_900, false);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = mx;
+                    intent.aim_z = mz;
+                }
+                2 => {
+                    caption = "第四幕 · 虹桥下坡 · 29.1° Rainbow Bridge Crest & Descent";
+                    intent.pace_gear = Some(LocomotionPaceGear::Jog);
+                    let (mx, mz) = steer_smooth(-4_400, 19_200, false);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = mx;
+                    intent.aim_z = mz;
+                }
+                3 => {
+                    caption = "第四幕 · 回渡清河 · Smooth Bridge Return toward Qinghe Tavern";
+                    let cur_spd_mm_s = ((i64::from(world.player.vel_x_mm)
+                        * i64::from(world.player.vel_x_mm)
+                        + i64::from(world.player.vel_z_mm) * i64::from(world.player.vel_z_mm))
+                        as f64)
+                        .sqrt() as i32;
+                    // On arrival at north plaza while still heading north (`vel_z > 400`), smoothly
+                    // arc west-south around `(-5_050, 19_200)` or brake cleanly before heading south
+                    // so there is ZERO `>45°` 1-frame heading jump!
+                    let target = if world.player.z_mm > 18_200 && world.player.vel_z_mm > 450 {
+                        (-5_100, 18_900)
+                    } else if world.player.z_mm > 16_000 {
+                        (-4_400, 15_500)
+                    } else if world.player.z_mm > 10_600 {
+                        (-4_400, 9_800)
+                    } else {
+                        (-4_400, 2_200)
+                    };
+                    intent.pace_gear = Some(
+                        if (world.player.z_mm > 18_000 && cur_spd_mm_s > 1_800)
+                            || world.player.z_mm <= 4_800
+                        {
+                            // Smoothly moderate down to Walk (`2.25 m/s`) before reaching Qinghe
+                            // Tavern's doorway (`z = 500`) so EVERY indoor frame stays `<= 2.4 m/s`!
+                            LocomotionPaceGear::Walk
+                        } else {
+                            LocomotionPaceGear::Sprint
+                        },
+                    );
+                    let (mx, mz) = steer_smooth(target.0, target.1, world.player.z_mm < 10_600);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = mx;
+                    intent.aim_z = mz;
+                }
+                4 => {
+                    caption = "第五幕 · 入楼缓步 · Indoor Qinghe Tavern 1F Pace-Moderated Walk (<=2.4m/s)";
+                    // Walk calmly across the outdoor porch (`!is_indoors`), then deliberately
+                    // request Sprint once inside `清河酒楼 1F` to prove W15-1's indoor moderation
+                    // holds ground speed strictly `<= 2.4 m/s` on every indoor frame!
+                    intent.pace_gear = Some(if world.player.is_indoors {
+                        LocomotionPaceGear::Sprint
+                    } else {
+                        LocomotionPaceGear::Walk
+                    });
+                    let target = if world.player.z_mm > 1_200 {
+                        (-3_850, 900)
+                    } else {
+                        (-3_850, -3_800)
+                    };
+                    let (mx, mz) = steer_smooth(target.0, target.1, world.player.z_mm > 800);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = mx;
+                    intent.aim_z = mz;
+                }
+                5 => {
+                    caption = "第五幕 · 出楼归街 · Exiting Qinghe Tavern 1F to Market Promenade";
+                    // Keep calm Walk across the indoor room & doorway (`<= 2.4 m/s`), then Jog
+                    // cleanly down the sunlit exit lane (`x = -4_350`) onto open Long Street
+                    // (`z = 7_450`) so Beat 6 reaches wide-open eastern flagstones well clear
+                    // of the tavern `Feast` brazier (`(-6.18, 3.80)`) before `qa/burst_01`.
+                    intent.pace_gear =
+                        Some(if world.player.is_indoors || world.player.z_mm < 1_800 {
+                            LocomotionPaceGear::Walk
+                        } else {
+                            LocomotionPaceGear::Jog
+                        });
+                    let target = if world.player.z_mm < 1_400 {
+                        (-4_350, 2_200)
+                    } else if world.player.z_mm < 4_600 && world.player.x_mm > -3_650 {
+                        // Stay cleanly west of the outdoor `WaterCistern` (`(-2_525, 4_945)`, `r = 680 mm`)
+                        (-4_550, 4_200)
+                    } else if world.player.z_mm < 5_400 {
+                        (-4_050, 5_900)
+                    } else {
+                        (-3_800, 7_150)
+                    };
+                    let (mx, mz) = steer_smooth(target.0, target.1, world.player.z_mm >= 1_400);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = mx;
+                    intent.aim_z = mz;
+                }
+                _ => {
+                    caption = "第六幕 · 闹市同行 · Side-by-Side Walk with 72J / HM08 / VAT Crowds";
+                    intent.pace_gear = Some(LocomotionPaceGear::Walk);
+                    let target = if world.player.z_mm < 6_850 {
+                        (-4_350, 7_050)
+                    } else {
+                        (4_600, 7_050)
+                    };
+                    let (mx, mz) = steer_smooth(target.0, target.1, world.player.z_mm >= 6_850);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                    intent.aim_x = mx;
+                    intent.aim_z = mz;
+                }
+            }
+        } else {
+            // Finale (`1720..1800`): Smooth Stop-Settle into calm grounded Idle enclosing `qa/burst_01` (`1776..=1778`) & `loco_18.png`.
+            caption = "尾声 · 长街定步 · Grounded Stop-Settle & Live Song Crowd Finale";
+        }
+
+        // Deterministic chronological 18-keyframe schedule (`loco_01.png..loco_18.png`).
+        let kf_trigger = match self.loco_stress_kf_next {
+            0 => frame >= 14,
+            1 => frame >= 50,
+            2 => frame >= 104,
+            3 => frame >= 188,
+            4 => frame >= 254,
+            5 => frame >= 430,
+            6 => frame >= 476,
+            7 => frame >= 522,
+            8 => frame >= 666,
+            9 => (self.loco_stress_phase == 1 && world.player.z_mm >= 13_100) || frame >= 995,
+            10 => {
+                (self.loco_stress_phase == 1 && world.player.z_mm >= 15_300)
+                    || (self.loco_stress_phase == 2 && world.player.elevation_mm >= 1_500)
+                    || frame >= 1_045
+            }
+            11 => (self.loco_stress_phase == 2 && world.player.z_mm >= 17_400) || frame >= 1_090,
+            12 => (self.loco_stress_phase == 4 && world.player.z_mm <= 2_400) || frame >= 1_330,
+            13 => {
+                (self.loco_stress_phase == 4
+                    && world.player.is_indoors
+                    && self.loco_stress_indoor_dwell >= 6)
+                    || frame >= 1_405
+            }
+            14 => {
+                (self.loco_stress_phase == 5
+                    && !world.player.is_indoors
+                    && world.player.z_mm >= 2_400)
+                    || frame >= 1_520
+            }
+            15 => frame >= 1_610,
+            16 => frame >= 1_690,
+            17 => frame >= 1_784,
+            _ => false,
+        };
+        let keyframe_name = if kf_trigger && self.loco_stress_kf_next < 18 {
+            self.loco_stress_kf_next += 1;
+            Some(format!("loco_{:02}.png", self.loco_stress_kf_next))
+        } else {
+            None
+        };
+
+        // Smooth, zero-cut close-up camera (`~2.7–3.7 m`) showing boots, knees, pelvis/thorax,
+        // Six Doors robe skirt, and live nearby 72J / HM08 / VAT citizens.
+        // Outdoor Long Street keeps the camera strictly on the wide-open South flagstone road
+        // (`cam_z in [8.6, 9.7] m`), completely clear of North Arcade posts/flags/brazier (`<= 5.92 m`),
+        // South Canal stalls (`>= 9.93 m`), and all 3 follow-formation companion slots!
+        let (target_off, target_look_y, target_fov) = if world.player.z_mm >= 9_000 {
+            // Rainbow Bridge west-canal side-three-quarter (`dist ~ 3.68 m`, elevated cleanly
+            // above approach feet & railings so `ShotAnchor::follow_hero` has 0 camera blockers).
+            ([-3.08, 2.44, -1.28], 0.94, 46.0)
+        } else if world.player.is_indoors {
+            // Enclosed `清河酒楼 1F` cutaway close-up (`dist ~ 3.12 m`, strictly once indoors!).
+            ([-2.25, 1.65, -1.95], 0.90, 50.0)
+        } else if world.player.z_mm <= 4_500 {
+            // Exterior `清河酒楼` courtyard doorway approach (`loco_13`, `loco_15`) centered in the
+            // open South lane between `Feast` (`x <= -5.22 m`) and `GateLamp` (`x >= -1.31 m`).
+            ([0.45, 1.98, 2.40], 0.94, 46.0)
+        } else if frame <= 18 {
+            // Beat 1 calm Idle + `qa/burst_00` (`8..=10`) + `loco_01` (`14`) angled East-of-South
+            // cleanly in the open gap between early eastbound & westbound street pedestrians!
+            ([0.85, 2.22, 2.02], 0.94, 46.0)
+        } else if (485..=565).contains(&frame) {
+            // Beat 3 (`loco_08` @ f=522) westbound banking arc: angle camera South-East into
+            // the completely open SE street quadrant so SW-flanking companions (`苏书生`, `林晚`)
+            // stay > 1.3 m clear of the camera->hero ray.
+            ([1.15, 2.22, 1.95], 0.94, 46.0)
+        } else if frame >= 1_675 {
+            // Finale Stop-Settle + `qa/burst_01` (`1776..=1778`) + `loco_18` (`1784`) framed
+            // cleanly down the open center-south gap ahead of south-edge street pedestrians
+            // (staying strictly inside `cam_z in [7.0, 9.85] m`).
+            ([0.25, 2.72, 1.92], 0.94, 46.0)
+        } else {
+            // Sunlit open-street South-3/4 side-profile framing (`dist ~ 2.54 m`), centered
+            // cleanly in the 3.75 m empty south gap between LinWan (`-52°`) & SuShusheng (`+51°`)
+            // with ZERO pillar/flag/brazier/canal-stall/companion occlusion.
+            ([-0.45, 2.22, 2.15], 0.94, 46.0)
+        };
+        let in_burst_freeze = frame <= 18 || (1_766..=1_788).contains(&frame);
+        let alpha = if frame == 0 {
+            1.0
+        } else if in_burst_freeze {
+            0.0
+        } else {
+            0.085
+        };
+        if alpha >= 0.999 {
+            self.loco_stress_cam_off = target_off;
+        } else if alpha > 0.0 {
+            // Cylindrical polar interpolation around hero so transitions between South street,
+            // Rainbow Bridge, and indoor `清河酒楼 1F` orbit smoothly at constant close-up radius
+            // without ever chord-cutting through the hero's body.
+            let cur_r = self.loco_stress_cam_off[0].hypot(self.loco_stress_cam_off[2]);
+            let tgt_r = target_off[0].hypot(target_off[2]);
+            let cur_ang = self.loco_stress_cam_off[0].atan2(self.loco_stress_cam_off[2]);
+            let tgt_ang = target_off[0].atan2(target_off[2]);
+            let mut d_ang = (tgt_ang - cur_ang + std::f32::consts::PI)
+                .rem_euclid(std::f32::consts::TAU)
+                - std::f32::consts::PI;
+            if d_ang < -std::f32::consts::PI {
+                d_ang += std::f32::consts::TAU;
+            }
+            let next_r = cur_r + (tgt_r - cur_r) * alpha;
+            let next_ang = cur_ang + d_ang * alpha;
+            self.loco_stress_cam_off[0] = next_r * next_ang.sin();
+            self.loco_stress_cam_off[1] += (target_off[1] - self.loco_stress_cam_off[1]) * alpha;
+            self.loco_stress_cam_off[2] = next_r * next_ang.cos();
+        }
+        self.loco_stress_look_y += (target_look_y - self.loco_stress_look_y) * alpha;
+        self.loco_stress_fov_deg += (target_fov - self.loco_stress_fov_deg) * alpha;
+
+        let hx = world.player.x_mm as f32 * 0.001;
+        let hy = world.player.elevation_mm as f32 * 0.001;
+        let hz = world.player.z_mm as f32 * 0.001;
+        let archviz_pose = Some(ArchVizPose {
+            eye_pos: [
+                hx + self.loco_stress_cam_off[0],
+                hy + self.loco_stress_cam_off[1],
+                hz + self.loco_stress_cam_off[2],
+            ],
+            look_target: [hx, hy + self.loco_stress_look_y, hz],
+            fov_deg: self.loco_stress_fov_deg,
+        });
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 0.96,
+            target_orbit_rad: 0.0,
+            time_of_day: 0.20 + (frame as f32 / 1_800.0) * 0.04,
+            day_number: 1,
+            camera_focus_override: None,
+            teleport_mm: None,
+            teleport_floor: None,
+            drawer_open: false,
+            drawer_tab: None,
+            ensure_full_rage: false,
+            world_map_view: None,
+            keyframe_name,
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target: false,
+            cg_plate: None,
+            controller_badge: None,
+            archviz_pose,
+        }
+    }
+
+    /// Wave-16 (`M124`, Track `W16-7`) Dedicated 60fps Close-Up Battle Style, Directional Evade &
+    /// Houdini 22 VFX Stress Tour (`--battle-style-stress-tour`, unbroken `30.0 s @ 60 fps` =
+    /// `1,800` frames, `exact_substeps_override = Some(1)`, `0` hero teleports, `0` camera cuts,
+    /// `0` `>45°` snaps, `hud_clean = true`, `18` keyframes `battle_01..18.png` + `qa/burst_00..01`).
+    ///
+    /// Exercises ALL 6 uninterrupted close-up (`~3.8–4.4 m`) combat + locomotion beats:
+    /// 1. (`0..300`) Calm `qa/burst_00` (`10..=12`) -> Sprint -> 4-Phase `Jian` 3-Hit Combo -> C1 Walk recovery.
+    /// 2. (`300..600`) 4-Way Directional 3-Phase Qinggong Evades (`Forward`/`Left`/`Right`/`Backward`).
+    /// 3. (`600..900`) Multi-Weapon Showcase (`Dadao` -> `Qiang` -> `Shuangbi` -> `Tieshan`) with swept ribbons & Pyro.
+    /// 4. (`900..1200`) Live Timed Parry Clash + Hitstop (`30–80 ms`) + Shockwave + Riposte + `CollapseFall` + Bridge approach.
+    /// 5. (`1200..1500`) Sloped Qinghe Rainbow Bridge (`25–29°`) Combat Strikes & Directional Evades -> Street return.
+    /// 6. (`1500..1800`) Multi-Blade Hero + Companion + Bandit Skirmish -> Calm Settled `qa/burst_01` (`1766..=1768`) Finale.
+    #[allow(clippy::too_many_lines)]
+    fn eval_battle_style_stress(&mut self, frame: u32, world: &SimWorld) -> ShowcaseStep {
+        use jianghu_sim::LocomotionPaceGear;
+
+        self.shot_anchor = ShotAnchor::follow_hero(world);
+        self.exact_substeps_override = Some(1);
+        self.cinema_override = Some(CinemaScopeState {
+            active: false,
+            hud_clean: true,
+            dof_focal_override: None,
+            title_card: None,
+        });
+
+        let mut intent = PlayerIntent {
+            set_weather: (frame == 0).then_some(0),
+            ..Default::default()
+        };
+
+        // Calm settled temporal-stability bursts (`qa/burst_00` @ `10..=12`, `qa/burst_01` @ `1766..=1768`).
+        self.pending_burst_relpath = if (10..=12).contains(&frame) {
+            Some(format!("qa/burst_00/frame_{frame:04}.png"))
+        } else if (1_766..=1_768).contains(&frame) {
+            Some(format!("qa/burst_01/frame_{frame:04}.png"))
+        } else {
+            None
+        };
+
+        let steer_smooth_battle = |tx: i32, tz: i32| -> (i16, i16) {
+            let dx = f64::from(tx - world.player.x_mm);
+            let dz = f64::from(tz - world.player.z_mm);
+            let dist = dx.hypot(dz);
+            if dist < 240.0 {
+                return (0, 0);
+            }
+            // Brake cleanly if reversing > 90° at speed so zero `> 45°` ground heading snaps occur.
+            let vx = f64::from(world.player.vel_x_mm);
+            let vz = f64::from(world.player.vel_z_mm);
+            if vx.hypot(vz) > 1_600.0 && (dx * vx + dz * vz) < 0.0 {
+                return (0, 0);
+            }
+            let ux = dx / dist;
+            let uz = dz / dist;
+            (
+                (ux * 1000.0).clamp(-1000.0, 1000.0) as i16,
+                (uz * 1000.0).clamp(-1000.0, 1000.0) as i16,
+            )
+        };
+
+        let mut lock_on_target = false;
+        let caption: &'static str;
+
+        if frame < 300 {
+            // =========================================================================
+            // BEAT 1 (`0..300`): Calm `qa/burst_00` -> Sprint -> 4-Phase `Jian` 3-Hit Combo -> C1 Walk
+            // =========================================================================
+            if frame < 60 {
+                caption = "第一幕 · 清河演武定势 · Calm Grounded Stance & Static Burst";
+                intent.aim_x = 1_000;
+                intent.aim_z = 0;
+            } else if frame < 118 {
+                caption = "第一幕 · 疾步切入 · C1 Sprint Approach into Jian Duel";
+                intent.pace_gear = Some(if frame < 76 {
+                    LocomotionPaceGear::Walk
+                } else {
+                    LocomotionPaceGear::Sprint
+                });
+                let (mx, mz) = steer_smooth_battle(-1_200, 7_250);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                intent.aim_x = 1_000;
+                intent.aim_z = 0;
+            } else if frame < 238 {
+                caption = "第一幕 · 青霜三连斩 · 4-Phase Jian 3-Hit Combo & Swept Ribbon";
+                intent.aim_x = 1_000;
+                intent.aim_z = 0;
+                intent.select_page_and_slot = Some((0, 0));
+                intent.trigger_held = (128..134).contains(&frame)
+                    || (164..170).contains(&frame)
+                    || (200..206).contains(&frame);
+                if matches!(frame, 134 | 170 | 206) {
+                    intent.freeform_compound_strike = Some(if frame == 170 { 2 } else { 1 });
+                }
+                lock_on_target = true;
+            } else {
+                caption = "第一幕 · 收剑缓步 · Smooth C1 Walk Recovery into Beat 2";
+                intent.pace_gear = Some(LocomotionPaceGear::Walk);
+                let (mx, mz) = steer_smooth_battle(400, 7_300);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                intent.aim_x = 1_000;
+                intent.aim_z = 0;
+            }
+        } else if frame < 600 {
+            // =========================================================================
+            // BEAT 2 (`300..600`): 4-Way Directional 3-Phase Qinggong Evades (`Fwd/Left/Right/Back`)
+            // =========================================================================
+            intent.aim_x = 1_000;
+            intent.aim_z = 0;
+            if (334..=338).contains(&frame) {
+                caption = "第二幕 · 前跃轻功闪避 · Forward 3-Phase Qinggong Evade";
+                intent.move_x = 1_000;
+                intent.move_z = 0;
+                intent.dash_pressed = frame == 335;
+            } else if (399..=403).contains(&frame) {
+                caption = "第二幕 · 左掠轻功闪避 · Left 3-Phase Qinggong Evade";
+                intent.move_x = 0;
+                intent.move_z = -1_000;
+                intent.dash_pressed = frame == 400;
+            } else if (464..=468).contains(&frame) {
+                caption = "第二幕 · 右掠轻功闪避 · Right 3-Phase Qinggong Evade";
+                intent.move_x = 0;
+                intent.move_z = 1_000;
+                intent.dash_pressed = frame == 465;
+            } else if (529..=533).contains(&frame) {
+                caption = "第二幕 · 后撤轻功闪避 · Backward 3-Phase Qinggong Evade";
+                intent.move_x = -1_000;
+                intent.move_z = 0;
+                intent.dash_pressed = frame == 530;
+            } else {
+                caption = "第二幕 · 轻功收势调息 · Directional Evade Brake-Settle & Wind Wake";
+                // Calm 2-step recenter toward open Long Street (`z = 7_300`) between evades so
+                // Hero never drifts into north arcade or south canal stalls!
+                if frame >= 565 {
+                    intent.pace_gear = Some(LocomotionPaceGear::Walk);
+                    let (mx, mz) = steer_smooth_battle(400, 7_300);
+                    intent.move_x = mx;
+                    intent.move_z = mz;
+                }
+            }
+        } else if frame < 900 {
+            // =========================================================================
+            // BEAT 3 (`600..900`): Multi-Weapon Showcase (`Dadao` -> `Qiang` -> `Shuangbi` -> `Tieshan`)
+            // =========================================================================
+            intent.aim_x = 1_000;
+            intent.aim_z = 0;
+            lock_on_target = true;
+            if frame < 675 {
+                caption = "第三幕 · 雁翎大刀重劈 · Dadao Heavy Cleave & Wide Ribbon";
+                intent.select_page_and_slot = Some((0, 0));
+                intent.trigger_held = (620..626).contains(&frame) || (648..654).contains(&frame);
+                if matches!(frame, 626 | 654) {
+                    intent.freeform_compound_strike = Some(5);
+                }
+            } else if frame < 750 {
+                caption = "第三幕 · 红缨长枪疾刺 · Qiang Lunge Thrust & Linear Wake";
+                intent.select_page_and_slot = Some((0, 0));
+                intent.trigger_held = (695..701).contains(&frame) || (724..730).contains(&frame);
+                if matches!(frame, 701 | 730) {
+                    intent.freeform_compound_strike = Some(1);
+                }
+            } else if frame < 825 {
+                caption = "第三幕 · 子母双匕交错斩 · Shuangbi Dual-Blade Cross-Slash";
+                intent.select_page_and_slot = Some((0, 2));
+                intent.trigger_held = (770..776).contains(&frame) || (798..804).contains(&frame);
+                if matches!(frame, 776 | 804) {
+                    intent.freeform_compound_strike = Some(2);
+                }
+            } else {
+                caption = "第三幕 · 玄铁折扇六向焰 · Tieshan Whirlwind & 6-Way Houdini Pyro";
+                intent.select_page_and_slot = Some(if frame < 866 { (1, 0) } else { (0, 1) });
+                intent.trigger_held = (844..850).contains(&frame) || (872..878).contains(&frame);
+                if matches!(frame, 850 | 878) {
+                    intent.freeform_compound_strike = Some(3);
+                }
+            }
+        } else if frame < 1_200 {
+            // =========================================================================
+            // BEAT 4 (`900..1200`): Timed Parry Clash + Hitstop + Riposte + `CollapseFall` -> Bridge
+            // =========================================================================
+            if frame < 1_070 {
+                intent.aim_x = 1_000;
+                intent.aim_z = 0;
+                lock_on_target = true;
+                if (930..=936).contains(&frame) {
+                    caption =
+                        "第四幕 · 见招拆招弹反 · Timed Parry Deflect, Hitstop & Forged Sparks";
+                    intent.guard_held = true;
+                } else if (946..=966).contains(&frame) {
+                    caption = "第四幕 · 破招反击绝杀 · Riposte Counter-Strike & Stagger";
+                    intent.select_page_and_slot = Some((0, 0));
+                    intent.trigger_held = (946..949).contains(&frame);
+                    if frame == 949 {
+                        intent.freeform_compound_strike = Some(1);
+                    }
+                } else if (995..=1_065).contains(&frame) {
+                    caption = "第四幕 · 破防击倒 · Lethal Multi-Tick CollapseFall (0 Corpse Snap)";
+                    intent.select_page_and_slot = Some((0, 0));
+                    intent.trigger_held =
+                        (998..1_004).contains(&frame) || (1_024..1_030).contains(&frame);
+                    if matches!(frame, 1_004 | 1_030) {
+                        intent.freeform_compound_strike = Some(2);
+                    }
+                } else {
+                    caption = "第四幕 · 蓄势迎敌 · Poised Parry Guard Stance";
+                }
+            } else {
+                caption = "第四幕 · 趋步虹桥 · Smooth Sprint to Sloped Rainbow Bridge";
+                intent.pace_gear = Some(if frame < 1_090 {
+                    LocomotionPaceGear::Walk
+                } else {
+                    LocomotionPaceGear::Sprint
+                });
+                let wp = if (world.player.x_mm + 4_400).abs() > 750 && world.player.z_mm < 10_000 {
+                    (-4_400, 7_600)
+                } else {
+                    (-4_400, 12_600)
+                };
+                let (mx, mz) = steer_smooth_battle(wp.0, wp.1);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                intent.aim_x = mx;
+                intent.aim_z = mz;
+            }
+        } else if frame < 1_500 {
+            // =========================================================================
+            // BEAT 5 (`1200..1500`): Sloped Rainbow Bridge (`25–29°`) Combat Footing -> Street Return
+            // =========================================================================
+            if frame < 1_272 {
+                caption = "第五幕 · 虹桥登坡赴战 · Ascending 29.1° Rainbow Bridge Planks";
+                intent.pace_gear = Some(if world.player.z_mm < 13_400 {
+                    LocomotionPaceGear::Sprint
+                } else {
+                    LocomotionPaceGear::Jog
+                });
+                let wp = if (world.player.x_mm + 4_400).abs() > 650 && world.player.z_mm < 10_600 {
+                    (-4_400, 8_200)
+                } else {
+                    (-4_400, 15_100)
+                };
+                let (mx, mz) = steer_smooth_battle(wp.0, wp.1);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                intent.aim_x = mx;
+                intent.aim_z = mz;
+            } else if frame < 1_395 {
+                caption = "第五幕 · 虹桥斜坡交锋 · 29° Sloped Bridge Strikes & Evade Footing";
+                intent.aim_x = 0;
+                intent.aim_z = 1_000;
+                intent.select_page_and_slot = Some((0, 0));
+                if (1_352..=1_372).contains(&frame) {
+                    // Wave-16 Pass-2 (`#958 P0-4`): Aim bridge evade strictly South along deck
+                    // centerline (`-Z`, `EvadeDirection::Backward`, `lock_on_target = false`)
+                    // so Hero NEVER dashes sideways over the west bridge railing!
+                    if (1_358..=1_362).contains(&frame) {
+                        intent.move_x = 0;
+                        intent.move_z = -1_000;
+                        intent.dash_pressed = frame == 1_359;
+                    }
+                    lock_on_target = false;
+                } else {
+                    lock_on_target = true;
+                    intent.trigger_held =
+                        (1_282..1_288).contains(&frame) || (1_318..1_324).contains(&frame);
+                    if matches!(frame, 1_288 | 1_324) {
+                        intent.freeform_compound_strike = Some(1);
+                    }
+                }
+            } else {
+                caption = "第五幕 · 下桥归街 · Smooth Descent to Sunlit Qinghe Long Street";
+                intent.pace_gear = Some(if frame < 1_408 {
+                    LocomotionPaceGear::Walk
+                } else {
+                    LocomotionPaceGear::Sprint
+                });
+                // Stay strictly on bridge centerline `x = -4_400` until cleanly off the south ramp
+                // (`z <= 10_000`), then sprint East onto wide-open sunlit Qinghe Plaza (`(-1.6, 7.35 m)`),
+                // `>= 7.5 m` clear of the striped west-canal umbrella (`(-9.61, 10.84 m)`)!
+                let wp = if world.player.z_mm > 10_000 {
+                    (-4_400, 9_400)
+                } else if world.player.z_mm > 8_200 {
+                    (-4_100, 7_350)
+                } else {
+                    (-1_400, 7_350)
+                };
+                let (mx, mz) = steer_smooth_battle(wp.0, wp.1);
+                intent.move_x = mx;
+                intent.move_z = mz;
+                intent.aim_x = mx;
+                intent.aim_z = mz;
+            }
+        } else {
+            // =========================================================================
+            // BEAT 6 (`1500..1800`): Multi-Blade Hero + LinWan + Boss Skirmish -> Calm `qa/burst_01`
+            // =========================================================================
+            if frame < 1_672 {
+                caption = "第六幕 · 侠侣合击混战 · Multi-Blade Hero, Companion & Boss Skirmish";
+                intent.aim_x = 1_000;
+                intent.aim_z = 0;
+                lock_on_target = true;
+                intent.select_page_and_slot = Some(if frame < 1_585 { (0, 0) } else { (0, 1) });
+                if (1_606..=1_612).contains(&frame) {
+                    intent.guard_held = true;
+                } else if (1_640..=1_656).contains(&frame) {
+                    // Let `f=1626` strike lunge brake cleanly to `<0.5 m/s` before dashing East (`+X`)
+                    // with `lock_on_target = false` so zero `>45°` ground heading snap occurs!
+                    lock_on_target = false;
+                    if (1_644..=1_648).contains(&frame) {
+                        intent.move_x = 1_000;
+                        intent.move_z = 0;
+                        intent.dash_pressed = frame == 1_645;
+                    }
+                } else {
+                    intent.trigger_held = (1_535..1_541).contains(&frame)
+                        || (1_575..1_581).contains(&frame)
+                        || (1_622..1_626).contains(&frame);
+                    if matches!(frame, 1_541 | 1_581 | 1_626) {
+                        intent.freeform_compound_strike = Some(2);
+                    }
+                }
+            } else {
+                caption = "尾声 · 收刃定步 · Calm Grounded Stop-Settle & Static Burst Finale";
+                intent.aim_x = 1_000;
+                intent.aim_z = 0;
+            }
+        }
+
+        // Deterministic chronological 18-keyframe schedule (`battle_01.png..battle_18.png`).
+        let kf_trigger = match self.battle_stress_kf_next {
+            0 => frame >= 16,
+            1 => frame >= 92,
+            2 => frame >= 140,
+            3 => frame >= 208,
+            4 => frame >= 340,
+            5 => frame >= 405,
+            6 => frame >= 470,
+            7 => frame >= 535,
+            8 => frame >= 630,
+            9 => frame >= 705,
+            10 => frame >= 780,
+            11 => frame >= 854,
+            12 => frame >= 935,
+            13 => frame >= 954,
+            14 => frame >= 1_292,
+            15 => frame >= 1_364,
+            16 => frame >= 1_584,
+            17 => frame >= 1_780,
+            _ => false,
+        };
+        let keyframe_name = if kf_trigger && self.battle_stress_kf_next < 18 {
+            self.battle_stress_kf_next += 1;
+            Some(format!("battle_{:02}.png", self.battle_stress_kf_next))
+        } else {
+            None
+        };
+
+        // Smooth zero-cut close-up 3/4 battle camera (`~3.68–4.05 m`), keeping `cam_z` strictly
+        // inside open Qinghe Long Street (`[7.8, 9.7] m`) clear of North Arcade & Canal stalls,
+        // and using the proven 0-blocker Qinghe Rainbow Bridge west-canal vantage (`z >= 9_000`).
+        let (target_off, target_look_y, target_fov) = if world.player.z_mm >= 9_000 {
+            ([-3.08, 2.44, -1.28], 0.94, 46.0)
+        } else {
+            ([-3.15, 2.38, 2.05], 1.02, 46.0)
+        };
+        let in_burst_freeze = frame <= 18 || (1_755..=1_785).contains(&frame);
+        let alpha = if frame == 0 {
+            1.0
+        } else if in_burst_freeze {
+            0.0
+        } else {
+            0.085
+        };
+        if alpha >= 0.999 {
+            self.battle_stress_cam_off = target_off;
+        } else if alpha > 0.0 {
+            let cur_r = self.battle_stress_cam_off[0].hypot(self.battle_stress_cam_off[2]);
+            let tgt_r = target_off[0].hypot(target_off[2]);
+            let cur_ang = self.battle_stress_cam_off[0].atan2(self.battle_stress_cam_off[2]);
+            let tgt_ang = target_off[0].atan2(target_off[2]);
+            let mut d_ang = (tgt_ang - cur_ang + std::f32::consts::PI)
+                .rem_euclid(std::f32::consts::TAU)
+                - std::f32::consts::PI;
+            if d_ang < -std::f32::consts::PI {
+                d_ang += std::f32::consts::TAU;
+            }
+            let next_r = cur_r + (tgt_r - cur_r) * alpha;
+            let next_ang = cur_ang + d_ang * alpha;
+            self.battle_stress_cam_off[0] = next_r * next_ang.sin();
+            self.battle_stress_cam_off[1] +=
+                (target_off[1] - self.battle_stress_cam_off[1]) * alpha;
+            self.battle_stress_cam_off[2] = next_r * next_ang.cos();
+        }
+        self.battle_stress_look_y += (target_look_y - self.battle_stress_look_y) * alpha;
+        self.battle_stress_fov_deg += (target_fov - self.battle_stress_fov_deg) * alpha;
+
+        let hx = world.player.x_mm as f32 * 0.001;
+        let hy = world.player.elevation_mm as f32 * 0.001;
+        let hz = world.player.z_mm as f32 * 0.001;
+        let archviz_pose = Some(ArchVizPose {
+            eye_pos: [
+                hx + self.battle_stress_cam_off[0],
+                hy + self.battle_stress_cam_off[1],
+                hz + self.battle_stress_cam_off[2],
+            ],
+            look_target: [hx + 0.35, hy + self.battle_stress_look_y, hz],
+            fov_deg: self.battle_stress_fov_deg,
+        });
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 0.96,
+            target_orbit_rad: 0.0,
+            time_of_day: 0.21 + (frame as f32 / 1_800.0) * 0.03,
+            day_number: 1,
+            camera_focus_override: None,
+            teleport_mm: None,
+            teleport_floor: None,
+            drawer_open: false,
+            drawer_tab: None,
+            ensure_full_rage: true,
+            world_map_view: None,
+            keyframe_name,
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target,
+            cg_plate: None,
+            controller_badge: None,
+            archviz_pose,
+        }
+    }
+}
+
+/// Shared deterministic per-frame opponent & weapon staging for `ShowcaseKind::BattleStyleStress`
+/// (called identically by `step_showcase_offscreen`, `precompute_fast_probe_keyframes`, and tests).
+/// Never teleports the Hero — stages only sparring bandits, companion joins, deterministic weapon
+/// rotation, and the 1-tick timed parry-deflect cue cleanly inside `SimWorld`.
+pub(crate) fn stage_battle_style_stress_frame(
+    frame: u32,
+    sim: &mut SimWorld,
+    step: &mut ShowcaseStep,
+) {
+    use jianghu_core::cultivation::WeaponClass;
+
+    // Keep giant arcade circles offscreen outside the 1-tick timed parry-deflect cue frames.
+    if !matches!(frame, 933..=935 | 1_609..=1_611) {
+        sim.boss_telegraphs.clear();
+    }
+
+    // Deterministic multi-weapon rotation through real `cycle_weapon`:
+    // `0=Jian`, `600=Dadao`, `675=Qiang`, `750=Shuangbi`, `825=Tieshan`, `900=Jian`, `1200=Qiang`, `1500=Jian`.
+    let switch_weapon = match frame {
+        600 => Some(WeaponClass::Dadao),
+        675 => Some(WeaponClass::Qiang),
+        750 => Some(WeaponClass::Shuangbi),
+        825 => Some(WeaponClass::Tieshan),
+        900 => Some(WeaponClass::Jian),
+        1_200 => Some(WeaponClass::Qiang),
+        1_500 => Some(WeaponClass::Jian),
+        _ => None,
+    };
+    if let Some(target_wc) = switch_weapon {
+        sim.hero_build.weapon_class = WeaponClass::from_u8((target_wc as u8 + 5) % 6);
+        step.intent.cycle_weapon = true;
+    }
+
+    let park_all_bandits = |sim: &mut SimWorld| {
+        for i in 0..sim.agents.tier0_count {
+            if sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8 {
+                sim.agents.rel_x_mm[i] = -26_000 - ((i as i32 % 4) * 1_600);
+                sim.agents.rel_z_mm[i] = 6_000 + ((i as i32 % 3) * 1_400);
+                sim.agents.elevation_mm[i] = 0;
+                sim.agents.active_building[i] = None;
+                sim.agents.is_indoors[i] = false;
+                sim.agents.vel_x_mm[i] = 0;
+                sim.agents.vel_z_mm[i] = 0;
+                if sim.agents.ai_state[i] != jianghu_sim::AI_DEAD {
+                    sim.agents.ai_state[i] = jianghu_sim::AI_IDLE;
+                }
+            }
+        }
+    };
+
+    let stage_bandits_at = |sim: &mut SimWorld, targets: &[(i32, i32, i16)]| -> Option<usize> {
+        park_all_bandits(sim);
+        let mut staged = 0usize;
+        let mut first_idx = None;
+        for allow_revive in [false, true] {
+            if staged >= targets.len() {
+                break;
+            }
+            for i in 0..sim.agents.tier0_count {
+                if staged >= targets.len() {
+                    break;
+                }
+                if sim.agents.faction[i] != jianghu_core::Faction::BlackwindBandit as u8 {
+                    continue;
+                }
+                let is_dead = sim.agents.ai_state[i] == jianghu_sim::AI_DEAD;
+                if !allow_revive && is_dead {
+                    continue;
+                }
+                if allow_revive && !is_dead {
+                    continue;
+                }
+                let (tx, tz, hp) = targets[staged];
+                sim.agents.rel_x_mm[i] = tx;
+                sim.agents.rel_z_mm[i] = tz;
+                sim.agents.elevation_mm[i] = sim.scene.terrain_height_at(tx, tz, 5_000).0;
+                sim.agents.active_building[i] = None;
+                sim.agents.is_indoors[i] = false;
+                sim.agents.vel_x_mm[i] = 0;
+                sim.agents.vel_z_mm[i] = 0;
+                sim.agents.max_hp[i] = sim.agents.max_hp[i].max(hp);
+                sim.agents.hp[i] = hp;
+                sim.agents.posture[i] = 100;
+                sim.agents.stun_ticks[i] = 0;
+                sim.agents.burn_ticks[i] = 0;
+                sim.agents.ai_state[i] = jianghu_sim::AI_CHASE;
+                sim.agents.anim_state[i] = jianghu_sim::ANIM_IDLE;
+                if first_idx.is_none() {
+                    first_idx = Some(i);
+                }
+                staged += 1;
+            }
+        }
+        sim.agents.rebuild_tier0_spatial();
+        first_idx
+    };
+
+    let clear_arena_civilians = |sim: &mut SimWorld| {
+        for i in 0..sim.agents.tier0_count {
+            let is_bandit = sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8;
+            if !is_bandit
+                && (-12_000..=14_000).contains(&sim.agents.rel_x_mm[i])
+                && (2_000..=21_800).contains(&sim.agents.rel_z_mm[i])
+            {
+                let slot = (i as i32) % 6;
+                let tx = if i.is_multiple_of(2) {
+                    -16_500 - slot * 1_100
+                } else {
+                    17_500 + slot * 1_100
+                };
+                let tz = 7_300 + ((slot % 3) - 1) * 1_200;
+                sim.agents.rel_x_mm[i] = tx;
+                sim.agents.rel_z_mm[i] = tz;
+                sim.agents.elevation_mm[i] = sim.scene.terrain_height_at(tx, tz, 5_000).0;
+                sim.agents.active_building[i] = None;
+                sim.agents.is_indoors[i] = false;
+                sim.agents.vel_x_mm[i] = 0;
+                sim.agents.vel_z_mm[i] = 0;
+                if sim.agents.ai_state[i] != jianghu_sim::AI_DEAD {
+                    sim.agents.ai_state[i] = jianghu_sim::AI_IDLE;
+                }
+            }
+        }
+        sim.agents.rebuild_tier0_spatial();
+    };
+
+    let hx = sim.player.x_mm;
+    let hz = sim.player.z_mm;
+
+    match frame {
+        // Frame 0: solo arena during Beats 1..5 so `qa/burst_00` (`10..=12`) & 4-way evades are 100% unobstructed.
+        0 => {
+            for m in &mut sim.companion_squad.members {
+                m.recruited = false;
+            }
+            park_all_bandits(sim);
+            clear_arena_civilians(sim);
+        }
+        // Beat 1 (`65..238`): stage 2 bandits cleanly ahead on Qinghe Long Street for Jian 3-hit combo.
+        65 => {
+            stage_bandits_at(sim, &[(400, 7_250, 260), (1_500, 6_750, 260)]);
+            clear_arena_civilians(sim);
+        }
+        // Beat 2 (`300..599`): clear street so all 4 directional Qinggong evades have full open runway.
+        300 => {
+            park_all_bandits(sim);
+            clear_arena_civilians(sim);
+        }
+        // Beat 3 (`600..899`): refresh 2 sparring targets ahead of Hero for each weapon showcase.
+        600 | 675 | 750 | 825 => {
+            stage_bandits_at(
+                sim,
+                &[
+                    (hx + 1_650, hz.clamp(6_600, 7_800) - 250, 300),
+                    (hx + 2_350, hz.clamp(6_600, 7_800) + 450, 300),
+                ],
+            );
+        }
+        // Beat 4 (`900..1070`): Timed Parry Clash + Riposte + Lethal Multi-Tick `CollapseFall`!
+        900 => {
+            stage_bandits_at(
+                sim,
+                &[
+                    (hx + 1_550, hz.clamp(6_600, 7_800), 260),
+                    (hx + 1_800, hz.clamp(6_600, 7_800) - 450, 55),
+                ],
+            );
+        }
+        934 => {
+            // 1-tick detonating incoming bandit strike while Hero holds `ParryPhase::ActiveDeflect`
+            // -> triggers genuine `on_player_parry_deflect` (`hitstop >= 3`, `ParryRecoil`, `RiposteWindow`,
+            // attacker `HitReactKind::Stagger`, `BattleCueKind::ParryDeflect` + `HitStagger`)!
+            let caster_idx = (0..sim.agents.tier0_count)
+                .find(|&i| {
+                    sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8
+                        && sim.agents.ai_state[i] != jianghu_sim::AI_DEAD
+                        && (sim.agents.rel_x_mm[i] - hx).abs() < 4_500
+                })
+                .unwrap_or(0);
+            sim.boss_telegraphs.push(jianghu_sim::SimBossTelegraph {
+                id: 96_101,
+                caster_idx: caster_idx as u32,
+                shape: jianghu_sim::BossTelegraphShape::Circle,
+                x_mm: hx,
+                z_mm: hz,
+                yaw_u16: 32_768,
+                radius_mm: 3_200,
+                age_ticks: 19,
+                windup_ticks: 20,
+                damage: 42,
+                enraged: false,
+                is_palace: false,
+                is_fortress: false,
+                title_zh: "黑风斩",
+            });
+        }
+        994 => {
+            // Stage weakened bandit directly in blade reach for genuine lethal `CollapseFall` (>=22 ticks)!
+            stage_bandits_at(sim, &[(hx + 1_350, hz.clamp(6_600, 7_800), 24)]);
+        }
+        // Beat 5 (`1200..1499`): clear bridge & stage 2 sloped-plank opponents on `清河虹桥` (`25–29°`)!
+        1_200 => {
+            park_all_bandits(sim);
+            clear_arena_civilians(sim);
+        }
+        1_268 => {
+            // Stage bridge duelists squarely along bridge centerline (`x = -4.4..-4.0 m`) so Hero
+            // stays dead-center on the arched deck and never drifts toward the west railing!
+            stage_bandits_at(sim, &[(-4_400, 15_600, 280), (-3_900, 16_200, 280)]);
+            clear_arena_civilians(sim);
+        }
+        1_395 => {
+            park_all_bandits(sim);
+            clear_arena_civilians(sim);
+        }
+        // Beat 6 (`1500..1800`): recruit `LinWan` companion + stage bandit skirmish, then calm settled finale!
+        1_500 => {
+            if let Some(m) = sim.companion_squad.members.first_mut() {
+                m.recruited = true;
+                m.x_mm = hx - 1_550;
+                m.z_mm = hz - 950;
+                m.y_mm = sim.scene.terrain_height_at(m.x_mm, m.z_mm, 5_000).0;
+            }
+            stage_bandits_at(
+                sim,
+                &[
+                    (hx + 1_650, hz.clamp(6_600, 7_800) - 200, 320),
+                    (hx + 2_300, hz.clamp(6_600, 7_800) + 450, 280),
+                ],
+            );
+            clear_arena_civilians(sim);
+        }
+        1_610 => {
+            let caster_idx = (0..sim.agents.tier0_count)
+                .find(|&i| {
+                    sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8
+                        && sim.agents.ai_state[i] != jianghu_sim::AI_DEAD
+                        && (sim.agents.rel_x_mm[i] - hx).abs() < 5_000
+                })
+                .unwrap_or(0);
+            sim.boss_telegraphs.push(jianghu_sim::SimBossTelegraph {
+                id: 96_102,
+                caster_idx: caster_idx as u32,
+                shape: jianghu_sim::BossTelegraphShape::Circle,
+                x_mm: hx,
+                z_mm: hz,
+                yaw_u16: 32_768,
+                radius_mm: 3_200,
+                age_ticks: 19,
+                windup_ticks: 20,
+                damage: 38,
+                enraged: false,
+                is_palace: false,
+                is_fortress: false,
+                title_zh: "黑风斩",
+            });
+        }
+        1_675 => {
+            // Park skirmishers & calm companions before `qa/burst_01` (`1766..=1768`) & `battle_18`.
+            park_all_bandits(sim);
+            clear_arena_civilians(sim);
+            for m in &mut sim.companion_squad.members {
+                m.recruited = false;
+            }
+        }
+        _ => {}
     }
 }
 
@@ -17874,6 +19350,9 @@ mod tests {
         let mut emitted: Vec<(u32, String)> = Vec::new();
         let mut saw_indoors_seg1 = false;
         let mut saw_hongqiao_elev = false;
+        let mut max_z_seg1 = i32::MIN;
+        let mut max_elev_seg1 = i32::MIN;
+        let mut seg1_end = (0i32, 0i32, 0i32);
         let mut saw_mounted_seg2 = false;
         let mut max_z_seg2 = 0i32;
         let mut saw_west_lake_boat = false;
@@ -17941,6 +19420,11 @@ mod tests {
                 }
                 if sim.player.elevation_mm > 900 {
                     saw_hongqiao_elev = true;
+                }
+                max_z_seg1 = max_z_seg1.max(sim.player.z_mm);
+                max_elev_seg1 = max_elev_seg1.max(sim.player.elevation_mm);
+                if frame == 299 {
+                    seg1_end = (sim.player.x_mm, sim.player.elevation_mm, sim.player.z_mm);
                 }
             } else if frame < 690 {
                 if sim.player.mounted_horse_idx.is_some() {
@@ -18024,7 +19508,10 @@ mod tests {
             saw_indoors_seg1,
             "Seg 1 must walk inside Qinghe cutaway tavern"
         );
-        assert!(saw_hongqiao_elev, "Seg 1 must cross arched Hongqiao bridge");
+        assert!(
+            saw_hongqiao_elev,
+            "Seg 1 must cross arched Hongqiao bridge (max_z_seg1={max_z_seg1}, max_elev_seg1={max_elev_seg1}, seg1_end={seg1_end:?})"
+        );
         assert!(saw_mounted_seg2, "Seg 2 must mount warhorse via [R]");
         assert!(
             max_z_seg2 >= 130_000,
@@ -18702,10 +20189,58 @@ mod tests {
         let mut oob_frames = 0usize;
         let mut stuck_streak = 0u32;
         let mut stuck_frames = 0usize;
+        let mut max_ground_speed_mps = 0.0_f32;
+        let mut ground_yaw_snaps_gt45 = 0usize;
+        let mut max_ground_yaw_snap_deg = 0.0_f32;
+        let mut prev_heading_deg: Option<f32> = None;
+        let mut evade_dirs_completed = std::collections::BTreeSet::new();
+        let mut evade_trace: Vec<(u32, u8, u8, u16)> = Vec::new();
+        let mut active_evade_dir: Option<jianghu_sim::EvadeDirection> = None;
+        let mut evade_stage: i32 = -1;
 
         for frame in 0..director.total_frames {
             let start_pos = (sim.player.x_mm, sim.player.z_mm);
-            let step = director.evaluate(frame, &sim);
+            let mut step = director.evaluate(frame, &sim);
+            // Mirror live `main.rs::stage_sota_combat_vfx_frame` weapon rotations & Act I/III
+            // bandit staging so `lock_on_target` + weapon evade timings match 1:1 with live play!
+            let stage_wc = match frame {
+                240 => Some(jianghu_core::cultivation::WeaponClass::Tieshan),
+                420 => Some(jianghu_core::cultivation::WeaponClass::Shuangbi),
+                640 => Some(jianghu_core::cultivation::WeaponClass::Dadao),
+                920 => Some(jianghu_core::cultivation::WeaponClass::Jian),
+                1200 => Some(jianghu_core::cultivation::WeaponClass::Qiang),
+                1460 => Some(jianghu_core::cultivation::WeaponClass::Tiegon),
+                _ => None,
+            };
+            if let Some(target_wc) = stage_wc {
+                sim.hero_build.weapon_class =
+                    jianghu_core::cultivation::WeaponClass::from_u8((target_wc as u8 + 5) % 6);
+                step.intent.cycle_weapon = true;
+            }
+            if matches!(frame, 49 | 1200) {
+                let targets: &[(i32, i32)] = if frame == 49 {
+                    &[(400, 6_200), (1_800, 5_200)]
+                } else {
+                    &[(-5_500, 15_200), (-3_300, 14_500)]
+                };
+                let mut placed = 0usize;
+                for i in 0..sim.agents.tier0_count {
+                    if sim.agents.faction[i] != jianghu_core::Faction::BlackwindBandit as u8 {
+                        continue;
+                    }
+                    if placed < targets.len() {
+                        let (tx, tz) = targets[placed];
+                        sim.agents.rel_x_mm[i] = tx;
+                        sim.agents.rel_z_mm[i] = tz;
+                        sim.agents.elevation_mm[i] = sim.scene.terrain_height_at(tx, tz, 5_000).0;
+                        sim.agents.active_building[i] = None;
+                        sim.agents.is_indoors[i] = false;
+                        sim.agents.hp[i] = sim.agents.max_hp[i].max(160);
+                        sim.agents.ai_state[i] = jianghu_sim::AI_CHASE;
+                        placed += 1;
+                    }
+                }
+            }
             if let Some(k) = step.keyframe_name.clone() {
                 keyframes.push((frame, k));
             }
@@ -18720,10 +20255,57 @@ mod tests {
                 sim.player.vel_x_mm = 0;
                 sim.player.vel_y_mm = 0;
                 sim.player.vel_z_mm = 0;
+                prev_heading_deg = None;
+            }
+            if step.lock_on_target
+                && let Some((tx, tz, _)) = sim.nearest_combat_target_mm(22_000)
+            {
+                let dx = f32::from((tx - sim.player.x_mm).clamp(-30_000, 30_000) as i16);
+                let dz = f32::from((tz - sim.player.z_mm).clamp(-30_000, 30_000) as i16);
+                let len = dx.hypot(dz).max(1.0);
+                step.intent.aim_x = ((dx / len) * 1000.0).clamp(-1000.0, 1000.0) as i16;
+                step.intent.aim_z = ((dz / len) * 1000.0).clamp(-1000.0, 1000.0) as i16;
             }
             sim.grant_rage_bps(jianghu_sim::RAGE_MAX_BPS);
             sim.step(step.intent);
             sim.set_solar_clock(step.day_number, step.time_of_day);
+
+            if ((185..=202).contains(&frame) || (1388..=1406).contains(&frame))
+                && (sim.player.evade_phase != jianghu_sim::EvadePhase::None
+                    || frame == 188
+                    || frame == 1391)
+            {
+                evade_trace.push((
+                    frame,
+                    sim.player.evade_dir as u8,
+                    sim.player.evade_phase as u8,
+                    sim.player.yaw_u16,
+                ));
+            }
+            match sim.player.evade_phase {
+                jianghu_sim::EvadePhase::None => {
+                    active_evade_dir = None;
+                    evade_stage = -1;
+                }
+                jianghu_sim::EvadePhase::Launch => {
+                    active_evade_dir = Some(sim.player.evade_dir);
+                    evade_stage = 0;
+                }
+                jianghu_sim::EvadePhase::Glide
+                    if active_evade_dir == Some(sim.player.evade_dir)
+                        && (evade_stage == 0 || evade_stage == 1) =>
+                {
+                    evade_stage = 1;
+                }
+                jianghu_sim::EvadePhase::BrakeSettle
+                    if active_evade_dir == Some(sim.player.evade_dir) && evade_stage == 1 =>
+                {
+                    evade_dirs_completed.insert(sim.player.evade_dir as u8);
+                    active_evade_dir = None;
+                    evade_stage = -1;
+                }
+                _ => {}
+            }
 
             if (640..1200).contains(&frame) && sim.player.is_indoors {
                 saw_act2_indoors = true;
@@ -18735,6 +20317,30 @@ mod tests {
                 max_act3_elev_mm = max_act3_elev_mm.max(sim.player.elevation_mm);
             }
             let end_pos = (sim.player.x_mm, sim.player.z_mm);
+            if step.teleport_mm.is_none() && !sim.player.on_rooftop {
+                let spd =
+                    (sim.player.vel_x_mm as f32 * 0.001).hypot(sim.player.vel_z_mm as f32 * 0.001);
+                max_ground_speed_mps = max_ground_speed_mps.max(spd);
+                let dx_m = (end_pos.0 - start_pos.0) as f32 * 0.001;
+                let dz_m = (end_pos.1 - start_pos.1) as f32 * 0.001;
+                if dx_m.hypot(dz_m) >= 0.02 && spd >= 0.5 {
+                    let hdg = dx_m.atan2(dz_m).to_degrees();
+                    if let Some(prev_h) = prev_heading_deg {
+                        let mut diff = (hdg - prev_h + 180.0).rem_euclid(360.0) - 180.0;
+                        if diff < -180.0 {
+                            diff += 360.0;
+                        }
+                        let snap = diff.abs();
+                        max_ground_yaw_snap_deg = max_ground_yaw_snap_deg.max(snap);
+                        if snap > 45.0 {
+                            ground_yaw_snaps_gt45 += 1;
+                        }
+                    }
+                    prev_heading_deg = Some(hdg);
+                } else {
+                    prev_heading_deg = None;
+                }
+            }
             if crate::track_qa::is_out_of_bounds(
                 &sim,
                 end_pos.0 as f32 * 0.001,
@@ -18778,5 +20384,959 @@ mod tests {
         );
         assert_eq!(oob_frames, 0, "SotaCombatVfx must have 0 OOB frames");
         assert_eq!(stuck_frames, 0, "SotaCombatVfx must have 0 stuck events");
+        assert!(
+            max_ground_speed_mps <= 10.5,
+            "SotaCombatVfx must never rocket-slide > 10.5 m/s (got {max_ground_speed_mps:.2} m/s)"
+        );
+        assert_eq!(
+            ground_yaw_snaps_gt45, 0,
+            "SotaCombatVfx must have 0 ground combat-to-loco yaw snaps > 45° (max={max_ground_yaw_snap_deg:.1}°)"
+        );
+        assert!(
+            evade_dirs_completed.contains(&(jianghu_sim::EvadeDirection::Left as u8))
+                && evade_dirs_completed.contains(&(jianghu_sim::EvadeDirection::Backward as u8)),
+            "SotaCombatVfx must complete both Left and Backward 3-phase directional evades (P1-2), got {evade_dirs_completed:?}, trace={evade_trace:?}"
+        );
+    }
+
+    #[test]
+    fn w14_sota_vfx_16_act2_framing_centers_tavern_relief_and_cuts_burst_drift() {
+        const {
+            assert!(SOTA_ACT2_EYE_PAN_X_M <= 0.16);
+            assert!(SOTA_ACT2_FOV_DEG >= 52.0 && SOTA_ACT2_FOV_DEG <= 55.0);
+        }
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = SimWorld::new(42, 128, 16, &content);
+        sim.player.x_mm = -3_900;
+        sim.player.z_mm = -4_400;
+        sim.player.is_indoors = true;
+        let mut director = ShowcaseDirector::new(ShowcaseKind::SotaCombatVfx);
+
+        let step_16 = director.evaluate(1_128, &sim);
+        assert_eq!(step_16.keyframe_name.as_deref(), Some("sota_vfx_16.png"));
+        let pose_16 = step_16
+            .archviz_pose
+            .expect("sota_vfx_16 must emit an Act II ArchVizPose");
+        assert!((pose_16.fov_deg - SOTA_ACT2_FOV_DEG).abs() < 1e-4);
+        let hx = sim.player.x_mm as f32 * 0.001;
+        // Eye stays cleanly left of hero to frame the brick hearth, crane rug, brocade runner & lattice wall!
+        assert!(
+            pose_16.eye_pos[0] < hx - 1.45,
+            "sota_vfx_16 eye_x ({:.3}) must stay left of blank east plaster corner (hx={hx:.3})",
+            pose_16.eye_pos[0]
+        );
+        assert!(
+            pose_16.look_target[0] < hx,
+            "sota_vfx_16 look_target.x ({:.3}) must bias toward hearth & dressed partition",
+            pose_16.look_target[0]
+        );
+
+        // Smooth zero-cut burst continuity across `burst_mid_seg` (`900..=902`).
+        let p0 = director.evaluate(900, &sim).archviz_pose.unwrap();
+        let p2 = director.evaluate(902, &sim).archviz_pose.unwrap();
+        let drift_x = (p2.eye_pos[0] - p0.eye_pos[0]).abs();
+        assert!(
+            drift_x <= 0.002,
+            "Act II burst_mid_seg horizontal drift must stay <= 2 mm across 3 frames, got {drift_x:.5} m"
+        );
+    }
+
+    #[test]
+    fn w15_locomotion_stress_tour_1800_frames_60fps_bounded_accel_zero_snaps_all_6_beats() {
+        use jianghu_sim::{LocomotionIntentState, LocomotionPaceGear};
+
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = SimWorld::new(42, 256, 32, &content);
+        let mut director = ShowcaseDirector::new(ShowcaseKind::LocomotionStress);
+        assert_eq!(director.total_frames, 1_800);
+
+        let mut keyframes = Vec::new();
+        let mut bursts = Vec::new();
+        let mut oob_frames = 0usize;
+        let mut stuck_streak = 0u32;
+        let mut stuck_events: Vec<(u32, u8, i32, i32, jianghu_sim::LocomotionIntentState)> =
+            Vec::new();
+        let mut teleport_count = 0usize;
+        let mut saw_turn_right = false;
+        let mut saw_turn_left = false;
+        let mut saw_start = false;
+        let mut saw_stroll = false;
+        let mut saw_walk = false;
+        let mut saw_jog = false;
+        let mut saw_sprint = false;
+        let mut saw_pivot_brake = false;
+        let mut saw_stop_settle = false;
+        let mut saw_strafe = false;
+        let mut saw_indoors = false;
+        let mut max_indoor_speed_mps = 0.0_f32;
+        let mut max_bridge_elev_mm = 0_i32;
+        let mut max_bridge_slope_deg = 0.0_f32;
+        let mut saw_promenade_crowd = false;
+        let mut bridge_blocker_hits: Vec<(u32, &'static str, i32, i32, [f32; 3])> = Vec::new();
+        let mut street_sightline_violations: Vec<(u32, String, f32)> = Vec::new();
+        let mut companion_blocker_hits: Vec<(u32, String, &'static str, f32, f32)> = Vec::new();
+        let mut burst01_max_speed_mps = 0.0_f32;
+        let mut accels = Vec::with_capacity(1_800);
+        let mut yaw_snaps_gt45 = 0usize;
+        let mut max_yaw_snap_deg = 0.0_f32;
+
+        let angle_diff_deg = |a: f32, b: f32| -> f32 {
+            let mut d = (b - a + 180.0).rem_euclid(360.0) - 180.0;
+            if d < -180.0 {
+                d += 360.0;
+            }
+            d.abs()
+        };
+
+        let mut prev_pos = (sim.player.x_mm, sim.player.z_mm);
+        let mut prev_speed = 0.0_f32;
+        let mut prev_facing_deg = f32::from(sim.player.yaw_u16) * 360.0 / 65_536.0;
+        let mut prev_heading_deg: Option<f32> = None;
+
+        for frame in 0..director.total_frames {
+            let step = director.evaluate(frame, &sim);
+            assert_eq!(director.exact_substeps_override, Some(1));
+            assert!(
+                step.teleport_mm.is_none(),
+                "frame {frame}: LocomotionStress must have 0 teleports"
+            );
+            assert!(
+                director
+                    .cinema_override
+                    .as_ref()
+                    .is_some_and(|c| c.hud_clean),
+                "frame {frame}: LocomotionStress must hide HUD cleanly"
+            );
+            if let Some(k) = step.keyframe_name.clone() {
+                keyframes.push((frame, k));
+            }
+            if let Some(b) = director.pending_burst_relpath.take() {
+                bursts.push((frame, b));
+            }
+            let raw_pose = step
+                .archviz_pose
+                .expect("LocomotionStress must emit a continuous close-up ArchVizPose");
+
+            sim.step(step.intent);
+            sim.set_solar_clock(step.day_number, step.time_of_day);
+
+            let resolved_pose = director.shot_anchor.resolve(raw_pose, &sim);
+            let eye = bevy::prelude::Vec3::from_array(resolved_pose.eye_pos);
+            let look = bevy::prelude::Vec3::from_array(resolved_pose.look_target);
+            let cam_dist = eye.distance(look);
+            assert!(
+                (2.5..=4.5).contains(&cam_dist),
+                "frame {frame}: close-up camera distance must stay ~2.6-3.8m, got {cam_dist:.2}m"
+            );
+            let is_open_street_shot = step.keyframe_name.as_deref().is_some_and(|k| {
+                matches!(
+                    k,
+                    "loco_01.png"
+                        | "loco_02.png"
+                        | "loco_03.png"
+                        | "loco_04.png"
+                        | "loco_05.png"
+                        | "loco_06.png"
+                        | "loco_07.png"
+                        | "loco_08.png"
+                        | "loco_09.png"
+                        | "loco_16.png"
+                        | "loco_17.png"
+                        | "loco_18.png"
+                )
+            }) || (8..=10).contains(&frame)
+                || (1_776..=1_778).contains(&frame);
+            if is_open_street_shot && !(7.0..=9.85).contains(&eye.z) {
+                street_sightline_violations.push((
+                    frame,
+                    step.keyframe_name
+                        .clone()
+                        .unwrap_or_else(|| "burst".to_owned()),
+                    eye.z,
+                ));
+            }
+            if is_open_street_shot {
+                // Verify ZERO North-Arcade wine posts, flags, cloth masts, or Feast brazier
+                // lie within `0.65 m` of the camera-to-hero sightline segment!
+                let ax = eye.x;
+                let az = eye.z;
+                let bx = sim.player.x_mm as f32 * 0.001;
+                let bz = sim.player.z_mm as f32 * 0.001;
+                let seg_x = bx - ax;
+                let seg_z = bz - az;
+                let seg_len_sq = (seg_x * seg_x + seg_z * seg_z).max(1e-6);
+                let check_blocker = |label: &str, ox_mm: i32, oz_mm: i32, min_clear_m: f32| {
+                    let ox = ox_mm as f32 * 0.001;
+                    let oz = oz_mm as f32 * 0.001;
+                    let t = (((ox - ax) * seg_x + (oz - az) * seg_z) / seg_len_sq).clamp(0.0, 0.95);
+                    let cx = ax + seg_x * t;
+                    let cz = az + seg_z * t;
+                    let d = (ox - cx).hypot(oz - cz);
+                    assert!(
+                        d >= min_clear_m,
+                        "frame {frame} ({:?}): `{label}` at ({ox:.2}, {oz:.2}) obstructs camera->hero ray ({ax:.2},{az:.2})->({bx:.2},{bz:.2}) at dist={d:.2}m (t={t:.2})",
+                        step.keyframe_name
+                    );
+                };
+                for &(px, pz) in &jianghu_world::qinghe::WINE_POSTS {
+                    check_blocker("WINE_POST", px, pz, 0.65);
+                }
+                for mast in &jianghu_world::qinghe::layout::CLOTH_MASTS {
+                    check_blocker("CLOTH_MAST", mast.foot.0, mast.foot.1, 0.65);
+                }
+                check_blocker(
+                    "BREAKFAST_FLAG",
+                    jianghu_world::qinghe::layout::BREAKFAST_FLAG.0,
+                    jianghu_world::qinghe::layout::BREAKFAST_FLAG.1,
+                    0.65,
+                );
+                check_blocker(
+                    "TEA_FLAG",
+                    jianghu_world::qinghe::layout::TEA_FLAG.0,
+                    jianghu_world::qinghe::layout::TEA_FLAG.1,
+                    0.65,
+                );
+                check_blocker("FEAST_BRAZIER", -6_175, 3_800, 0.95);
+                for m in &sim.companion_squad.members {
+                    if m.recruited {
+                        let ox = m.x_mm as f32 * 0.001;
+                        let oz = m.z_mm as f32 * 0.001;
+                        let t = ((ox - ax) * seg_x + (oz - az) * seg_z) / seg_len_sq;
+                        if (0.05..=0.88).contains(&t) {
+                            let cx = ax + seg_x * t;
+                            let cz = az + seg_z * t;
+                            let d = (ox - cx).hypot(oz - cz);
+                            if d < 0.55 {
+                                companion_blocker_hits.push((
+                                    frame,
+                                    step.keyframe_name
+                                        .clone()
+                                        .unwrap_or_else(|| "burst".to_owned()),
+                                    m.id.name_zh(),
+                                    t,
+                                    d,
+                                ));
+                            }
+                        }
+                    }
+                }
+                if (8..=10).contains(&frame)
+                    || (1_776..=1_778).contains(&frame)
+                    || step.keyframe_name.as_deref() == Some("loco_01.png")
+                {
+                    for i in 0..sim.agents.tier0_count {
+                        if sim.agents.ai_state[i] == jianghu_sim::AI_DEAD {
+                            continue;
+                        }
+                        let ox = sim.agents.rel_x_mm[i] as f32 * 0.001;
+                        let oz = sim.agents.rel_z_mm[i] as f32 * 0.001;
+                        let t = ((ox - ax) * seg_x + (oz - az) * seg_z) / seg_len_sq;
+                        if (0.05..=0.92).contains(&t) {
+                            let cx = ax + seg_x * t;
+                            let cz = az + seg_z * t;
+                            let d = (ox - cx).hypot(oz - cz);
+                            if d < 0.70 {
+                                companion_blocker_hits.push((
+                                    frame,
+                                    step.keyframe_name
+                                        .clone()
+                                        .unwrap_or_else(|| "burst_npc".to_owned()),
+                                    "tier0_npc",
+                                    t,
+                                    d,
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+            let chest = crate::framing::HeroView::new(&sim, Some(eye)).chest();
+            if let Some(b) = crate::camera_collision::bridge_blocker(&sim.scene, eye, chest) {
+                bridge_blocker_hits.push((
+                    frame,
+                    b,
+                    sim.player.x_mm,
+                    sim.player.z_mm,
+                    eye.to_array(),
+                ));
+            }
+
+            let cur_pos = (sim.player.x_mm, sim.player.z_mm);
+            let step_manhattan_mm = (cur_pos.0 - prev_pos.0).abs() + (cur_pos.1 - prev_pos.1).abs();
+            let dx_m = (cur_pos.0 - prev_pos.0) as f32 * 0.001;
+            let dz_m = (cur_pos.1 - prev_pos.1) as f32 * 0.001;
+            let horiz_m = dx_m.hypot(dz_m);
+            if frame > 0 && horiz_m > 1.5 {
+                teleport_count += 1;
+            }
+
+            let speed_mps =
+                (sim.player.vel_x_mm as f32 * 0.001).hypot(sim.player.vel_z_mm as f32 * 0.001);
+            if (1_776..=1_778).contains(&frame) {
+                burst01_max_speed_mps = burst01_max_speed_mps.max(speed_mps);
+            }
+            let facing_deg = f32::from(sim.player.yaw_u16) * 360.0 / 65_536.0;
+            if frame > 0 {
+                let accel = (speed_mps - prev_speed).abs() * 60.0;
+                accels.push(accel);
+
+                let mut snap = angle_diff_deg(prev_facing_deg, facing_deg);
+                if !sim.player.on_rooftop && horiz_m >= 0.02 && speed_mps >= 0.5 {
+                    let hdg = dx_m.atan2(dz_m).to_degrees();
+                    if let Some(prev_h) = prev_heading_deg {
+                        snap = snap.max(angle_diff_deg(prev_h, hdg));
+                    }
+                    prev_heading_deg = Some(hdg);
+                } else {
+                    prev_heading_deg = None;
+                }
+                max_yaw_snap_deg = max_yaw_snap_deg.max(snap);
+                if snap > 45.0 {
+                    yaw_snaps_gt45 += 1;
+                }
+            }
+            prev_pos = cur_pos;
+            prev_speed = speed_mps;
+            prev_facing_deg = facing_deg;
+
+            match sim.player.loco_intent {
+                LocomotionIntentState::TurnInPlaceRight => saw_turn_right = true,
+                LocomotionIntentState::TurnInPlaceLeft => saw_turn_left = true,
+                LocomotionIntentState::Start => saw_start = true,
+                LocomotionIntentState::Walk => saw_walk = true,
+                LocomotionIntentState::Jog => saw_jog = true,
+                LocomotionIntentState::Sprint => saw_sprint = true,
+                LocomotionIntentState::PivotBrake => saw_pivot_brake = true,
+                LocomotionIntentState::StopSettle => saw_stop_settle = true,
+                LocomotionIntentState::Strafe => saw_strafe = true,
+                _ => {}
+            }
+            if sim.player.pace_gear == LocomotionPaceGear::Stroll && speed_mps > 0.8 {
+                saw_stroll = true;
+            }
+            if sim.player.is_indoors {
+                saw_indoors = true;
+                max_indoor_speed_mps = max_indoor_speed_mps.max(speed_mps);
+            }
+            if sim.player.z_mm >= 11_250 && sim.player.z_mm <= 20_150 {
+                max_bridge_elev_mm = max_bridge_elev_mm.max(sim.player.elevation_mm);
+                max_bridge_slope_deg =
+                    max_bridge_slope_deg.max(crate::track_qa::sample_real_local_slope_deg(&sim));
+            }
+            if frame >= 1_550 && !sim.player.is_indoors {
+                let near_npc = (0..sim.agents.tier0_count).any(|i| {
+                    sim.agents.ai_state[i] != jianghu_sim::AI_DEAD
+                        && dist_mm(&sim, sim.agents.rel_x_mm[i], sim.agents.rel_z_mm[i]) <= 12_000
+                });
+                if near_npc {
+                    saw_promenade_crowd = true;
+                }
+            }
+
+            if crate::track_qa::is_out_of_bounds(
+                &sim,
+                cur_pos.0 as f32 * 0.001,
+                cur_pos.1 as f32 * 0.001,
+            ) {
+                oob_frames += 1;
+            }
+            let move_req =
+                (i32::from(step.intent.move_x).abs() + i32::from(step.intent.move_z).abs()) > 400;
+            let stuck_min_mm = crate::track_qa::stuck_motion_threshold_mm(1);
+            if frame > 0 && move_req && step_manhattan_mm < stuck_min_mm {
+                stuck_streak += 1;
+                if stuck_streak == 24 {
+                    stuck_events.push((
+                        frame,
+                        director.loco_stress_phase,
+                        cur_pos.0,
+                        cur_pos.1,
+                        sim.player.loco_intent,
+                    ));
+                }
+            } else {
+                stuck_streak = 0;
+            }
+        }
+
+        accels.sort_by(|a, b| a.total_cmp(b));
+        let p99_idx = ((accels.len() * 99) / 100).min(accels.len().saturating_sub(1));
+        let accel_p99 = accels.get(p99_idx).copied().unwrap_or(0.0);
+
+        assert_eq!(keyframes.len(), 18, "keyframes={keyframes:?}");
+        for (i, (_, name)) in keyframes.iter().enumerate() {
+            assert_eq!(name, &format!("loco_{:02}.png", i + 1));
+        }
+        assert_eq!(
+            bursts.len(),
+            6,
+            "expected qa/burst_00 + qa/burst_01 (6 frames), got {bursts:?}"
+        );
+        assert_eq!(teleport_count, 0, "LocomotionStress must have 0 teleports");
+        assert_eq!(oob_frames, 0, "LocomotionStress must have 0 OOB frames");
+        assert!(
+            stuck_events.is_empty(),
+            "LocomotionStress must have 0 stuck events, got {stuck_events:?} (end_pos=({}, {}), phase={}, max_bridge_elev={}, saw_indoors={}, accel_p99={accel_p99:.2}, yaw_snaps_gt45={yaw_snaps_gt45}, max_yaw_snap={max_yaw_snap_deg:.1})",
+            sim.player.x_mm,
+            sim.player.z_mm,
+            director.loco_stress_phase,
+            max_bridge_elev_mm,
+            saw_indoors
+        );
+        assert!(
+            bridge_blocker_hits.is_empty(),
+            "ShotAnchor::follow_hero must prevent all bridge camera blockers, got {bridge_blocker_hits:?}"
+        );
+        assert!(
+            street_sightline_violations.is_empty(),
+            "open-street keyframes & static bursts must keep camera in open road z in [7.0, 9.85]m, got {street_sightline_violations:?}"
+        );
+        assert!(
+            companion_blocker_hits.is_empty(),
+            "open-street keyframes & static bursts must keep companions clear of camera->hero ray, got {companion_blocker_hits:?}"
+        );
+        assert!(
+            sim.player.x_mm >= -1_000,
+            "Beat 6 finale must walk onto wide-open East Long Street clear of the tavern brazier (end x_mm={}, z_mm={})",
+            sim.player.x_mm,
+            sim.player.z_mm
+        );
+        assert!(
+            burst01_max_speed_mps <= 0.05,
+            "qa/burst_01 (f1776..=1778) must occur in calm settled Idle, got {burst01_max_speed_mps:.3} m/s"
+        );
+        assert!(
+            accel_p99 <= 18.0,
+            "root accel P99 must stay <= 18.0 m/s², got {accel_p99:.2} m/s²"
+        );
+        assert_eq!(
+            yaw_snaps_gt45, 0,
+            "must have 0 ground yaw snaps > 45° (max_yaw_snap_deg={max_yaw_snap_deg:.1}°)"
+        );
+        assert!(saw_turn_right, "Beat 1 must exercise TurnInPlaceRight");
+        assert!(saw_turn_left, "Beat 1 must exercise TurnInPlaceLeft");
+        assert!(saw_start, "Beat 2 must exercise C1 Start");
+        assert!(saw_stroll, "Beat 2 must exercise Stroll (1.45 m/s)");
+        assert!(saw_walk, "Beat 2 must exercise Walk (2.25 m/s)");
+        assert!(saw_jog, "Beat 2 must exercise Jog (3.85 m/s)");
+        assert!(saw_sprint, "Beat 2 must exercise Sprint (6.0 m/s)");
+        assert!(saw_pivot_brake, "Beat 3 must exercise 180° PivotBrake");
+        assert!(saw_stop_settle, "Beat 3 must exercise StopSettle");
+        assert!(
+            saw_strafe,
+            "Beat 3 must exercise guard-locked Strafe L/R & Backpedal"
+        );
+        assert!(
+            max_bridge_elev_mm >= 1_450,
+            "Beat 4 must crest Rainbow Bridge (max_bridge_elev_mm={max_bridge_elev_mm})"
+        );
+        assert!(
+            max_bridge_slope_deg >= 20.0,
+            "Beat 4 must register real ~29.1° Rainbow Bridge slope (max={max_bridge_slope_deg:.1}°)"
+        );
+        assert!(saw_indoors, "Beat 5 must enter enclosed Qinghe Tavern 1F");
+        assert!(
+            max_indoor_speed_mps <= 2.55,
+            "Beat 5 indoor walk must stay pace-moderated <= 2.4 m/s (got {max_indoor_speed_mps:.2} m/s)"
+        );
+        assert!(
+            saw_promenade_crowd,
+            "Beat 6 must walk alongside live nearby Qinghe street citizens"
+        );
+    }
+
+    #[test]
+    fn w16_battle_style_stress_tour_1800_frames_60fps_all_6_beats_zero_snaps() {
+        use jianghu_sim::{EvadeDirection, EvadePhase, HitReactKind, ParryPhase, StrikePhase};
+
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = SimWorld::new(42, 256, 32, &content);
+        sim.set_combat_physics_v2_enabled(true);
+        sim.hero_build.uniform = jianghu_core::HeroUniformId::SixDoorsFeiyu;
+        let mut director = ShowcaseDirector::new(ShowcaseKind::BattleStyleStress);
+        assert_eq!(director.total_frames, 1_800);
+
+        let mut keyframes = Vec::new();
+        let mut bursts = Vec::new();
+        let mut oob_frames = 0usize;
+        let mut teleport_count = 0usize;
+        let mut stuck_streak = 0u32;
+        let mut stuck_events: Vec<(u32, i32, i32)> = Vec::new();
+        let mut bridge_blocker_hits: Vec<(u32, &'static str)> = Vec::new();
+        let mut yaw_snaps_gt45 = 0usize;
+        let mut yaw_snap_events: Vec<(u32, f32, i32, i32)> = Vec::new();
+        let mut max_yaw_snap_deg = 0.0_f32;
+        let mut max_ground_speed_mps = 0.0_f32;
+        let mut burst00_max_speed_mps = 0.0_f32;
+        let mut burst01_max_speed_mps = 0.0_f32;
+
+        // Clinical 6-beat coverage flags
+        let mut strike_stage: i32 = -1;
+        let mut complete_4phase_strikes = 0u32;
+        let mut evade_dirs_completed = std::collections::BTreeSet::new();
+        let mut active_evade_dir: Option<EvadeDirection> = None;
+        let mut evade_stage: i32 = -1;
+        let mut weapons_seen = std::collections::BTreeSet::new();
+        let mut saw_parry_deflect = false;
+        let mut saw_hitstop = false;
+        let mut saw_riposte = false;
+        let mut saw_target_stagger = false;
+        let mut saw_collapse_fall = false;
+        let mut max_bridge_combat_elev_mm = 0_i32;
+        let mut max_bridge_combat_slope_deg = 0.0_f32;
+        let mut saw_beat6_companion = false;
+        let mut floating_feet_hits: Vec<(u32, i32, i32, f32)> = Vec::new();
+        let mut bridge_deck_offside_hits: Vec<(u32, i32, i32)> = Vec::new();
+        let mut beat6_umbrella_risk_hits: Vec<(u32, i32, i32)> = Vec::new();
+
+        let mut prev_pos = (sim.player.x_mm, sim.player.z_mm);
+        let mut prev_heading_deg: Option<f32> = None;
+
+        for frame in 0..director.total_frames {
+            let mut step = director.evaluate(frame, &sim);
+            assert_eq!(director.exact_substeps_override, Some(1));
+            assert!(
+                step.teleport_mm.is_none(),
+                "frame {frame}: BattleStyleStress must have 0 hero teleports"
+            );
+            assert!(
+                director
+                    .cinema_override
+                    .as_ref()
+                    .is_some_and(|c| c.hud_clean),
+                "frame {frame}: BattleStyleStress must hide HUD cleanly"
+            );
+            stage_battle_style_stress_frame(frame, &mut sim, &mut step);
+            if step.ensure_full_rage {
+                sim.grant_rage_bps(jianghu_sim::RAGE_MAX_BPS);
+            }
+            if step.lock_on_target
+                && let Some((tx, tz, _)) = sim.nearest_combat_target_mm(22_000)
+            {
+                let dx = f32::from((tx - sim.player.x_mm).clamp(-30_000, 30_000) as i16);
+                let dz = f32::from((tz - sim.player.z_mm).clamp(-30_000, 30_000) as i16);
+                let len = dx.hypot(dz).max(1.0);
+                step.intent.aim_x = ((dx / len) * 1000.0).clamp(-1000.0, 1000.0) as i16;
+                step.intent.aim_z = ((dz / len) * 1000.0).clamp(-1000.0, 1000.0) as i16;
+            }
+            if let Some(k) = step.keyframe_name.clone() {
+                keyframes.push((frame, k));
+            }
+            if let Some(b) = director.pending_burst_relpath.take() {
+                bursts.push((frame, b));
+            }
+            let raw_pose = step
+                .archviz_pose
+                .expect("BattleStyleStress must emit a continuous close-up ArchVizPose");
+
+            sim.step(step.intent);
+            sim.set_solar_clock(step.day_number, step.time_of_day);
+
+            if !sim.player.is_indoors
+                && !sim.player.on_rooftop
+                && sim.player.vel_y_mm == 0
+                && sim.player.floor_level == 0
+            {
+                let exp_floor_mm = crate::track_qa::resolve_expected_floor_mm(&sim);
+                let gap_m = (sim.player.elevation_mm - exp_floor_mm) as f32 * 0.001;
+                if !(-0.45..=0.55).contains(&gap_m) {
+                    floating_feet_hits.push((frame, sim.player.x_mm, sim.player.z_mm, gap_m));
+                }
+            }
+            if (1_260..=1_410).contains(&frame)
+                && sim.player.z_mm >= 11_250
+                && !(-5_650..=-3_150).contains(&sim.player.x_mm)
+            {
+                bridge_deck_offside_hits.push((frame, sim.player.x_mm, sim.player.z_mm));
+            }
+            if frame >= 1_500 && (sim.player.x_mm < -3_800 || sim.player.z_mm > 8_800) {
+                beat6_umbrella_risk_hits.push((frame, sim.player.x_mm, sim.player.z_mm));
+            }
+
+            let resolved_pose = director.shot_anchor.resolve(raw_pose, &sim);
+            let eye = bevy::prelude::Vec3::from_array(resolved_pose.eye_pos);
+            let look = bevy::prelude::Vec3::from_array(resolved_pose.look_target);
+            let cam_dist = eye.distance(look);
+            assert!(
+                (3.0..=5.0).contains(&cam_dist),
+                "frame {frame}: BattleStyleStress close-up camera distance must stay ~3.8-4.4m, got {cam_dist:.2}m"
+            );
+            let chest = crate::framing::HeroView::new(&sim, Some(eye)).chest();
+            if let Some(b) = crate::camera_collision::bridge_blocker(&sim.scene, eye, chest) {
+                bridge_blocker_hits.push((frame, b));
+            }
+
+            let cur_pos = (sim.player.x_mm, sim.player.z_mm);
+            let step_manhattan_mm = (cur_pos.0 - prev_pos.0).abs() + (cur_pos.1 - prev_pos.1).abs();
+            let dx_m = (cur_pos.0 - prev_pos.0) as f32 * 0.001;
+            let dz_m = (cur_pos.1 - prev_pos.1) as f32 * 0.001;
+            let horiz_m = dx_m.hypot(dz_m);
+            if frame > 0 && horiz_m > 1.5 {
+                teleport_count += 1;
+            }
+            let spd =
+                (sim.player.vel_x_mm as f32 * 0.001).hypot(sim.player.vel_z_mm as f32 * 0.001);
+            max_ground_speed_mps = max_ground_speed_mps.max(spd);
+            if (10..=12).contains(&frame) {
+                burst00_max_speed_mps = burst00_max_speed_mps.max(spd);
+            }
+            if (1_766..=1_768).contains(&frame) {
+                burst01_max_speed_mps = burst01_max_speed_mps.max(spd);
+            }
+            if frame > 0 && !sim.player.on_rooftop && horiz_m >= 0.02 && spd >= 0.5 {
+                let hdg = dx_m.atan2(dz_m).to_degrees();
+                if let Some(prev_h) = prev_heading_deg {
+                    let mut diff = (hdg - prev_h + 180.0).rem_euclid(360.0) - 180.0;
+                    if diff < -180.0 {
+                        diff += 360.0;
+                    }
+                    let snap = diff.abs();
+                    max_yaw_snap_deg = max_yaw_snap_deg.max(snap);
+                    if snap > 45.0 {
+                        yaw_snaps_gt45 += 1;
+                        yaw_snap_events.push((frame, snap, cur_pos.0, cur_pos.1));
+                    }
+                }
+                prev_heading_deg = Some(hdg);
+            } else {
+                prev_heading_deg = None;
+            }
+            prev_pos = cur_pos;
+
+            if crate::track_qa::is_out_of_bounds(
+                &sim,
+                cur_pos.0 as f32 * 0.001,
+                cur_pos.1 as f32 * 0.001,
+            ) {
+                oob_frames += 1;
+            }
+            let move_req =
+                (i32::from(step.intent.move_x).abs() + i32::from(step.intent.move_z).abs()) > 400;
+            if frame > 0
+                && move_req
+                && step_manhattan_mm < crate::track_qa::stuck_motion_threshold_mm(1)
+            {
+                stuck_streak += 1;
+                if stuck_streak == 24 {
+                    stuck_events.push((frame, cur_pos.0, cur_pos.1));
+                }
+            } else {
+                stuck_streak = 0;
+            }
+
+            // Track 4-phase strike progression
+            match sim.player.strike_phase {
+                StrikePhase::None => strike_stage = -1,
+                StrikePhase::Anticipation => strike_stage = 0,
+                StrikePhase::ActiveStrike if strike_stage == 0 || strike_stage == 1 => {
+                    strike_stage = 1;
+                }
+                StrikePhase::FollowThrough if strike_stage == 1 || strike_stage == 2 => {
+                    strike_stage = 2;
+                }
+                StrikePhase::CancelRecovery if strike_stage == 2 => {
+                    complete_4phase_strikes += 1;
+                    strike_stage = -1;
+                }
+                _ => {}
+            }
+
+            // Track 4-way 3-phase evade progression (`Launch -> Glide -> BrakeSettle`)
+            match sim.player.evade_phase {
+                EvadePhase::None => {
+                    active_evade_dir = None;
+                    evade_stage = -1;
+                }
+                EvadePhase::Launch => {
+                    active_evade_dir = Some(sim.player.evade_dir);
+                    evade_stage = 0;
+                }
+                EvadePhase::Glide
+                    if active_evade_dir == Some(sim.player.evade_dir)
+                        && (evade_stage == 0 || evade_stage == 1) =>
+                {
+                    evade_stage = 1;
+                }
+                EvadePhase::BrakeSettle
+                    if active_evade_dir == Some(sim.player.evade_dir) && evade_stage == 1 =>
+                {
+                    evade_dirs_completed.insert(sim.player.evade_dir as u8);
+                    active_evade_dir = None;
+                    evade_stage = -1;
+                }
+                _ => {}
+            }
+
+            weapons_seen.insert(sim.player_weapon_family() as u8);
+            if matches!(sim.player.parry_phase, ParryPhase::ParryRecoil) {
+                saw_parry_deflect = true;
+            }
+            if sim.player.hitstop_ticks >= 2 {
+                saw_hitstop = true;
+            }
+            if sim.player.combat_style_state.beat == jianghu_sim::CombatBeatKind::Riposte {
+                saw_riposte = true;
+            }
+            for i in 0..sim.agents.tier0_count {
+                let hr = sim.agent_hit_react(i);
+                if hr.kind == HitReactKind::Stagger {
+                    saw_target_stagger = true;
+                }
+                if hr.kind == HitReactKind::CollapseFall {
+                    saw_collapse_fall = true;
+                }
+            }
+            if (1_200..1_450).contains(&frame) && sim.player.z_mm >= 11_250 {
+                max_bridge_combat_elev_mm = max_bridge_combat_elev_mm.max(sim.player.elevation_mm);
+                max_bridge_combat_slope_deg = max_bridge_combat_slope_deg
+                    .max(crate::track_qa::sample_real_local_slope_deg(&sim));
+            }
+            if (1_500..1_670).contains(&frame)
+                && sim.companion_squad.members.iter().any(|m| m.recruited)
+            {
+                saw_beat6_companion = true;
+            }
+        }
+
+        assert_eq!(keyframes.len(), 18, "keyframes={keyframes:?}");
+        for (i, (_, name)) in keyframes.iter().enumerate() {
+            assert_eq!(name, &format!("battle_{:02}.png", i + 1));
+        }
+        assert_eq!(
+            bursts.len(),
+            6,
+            "expected qa/burst_00 + qa/burst_01 (6 frames), got {bursts:?}"
+        );
+        assert_eq!(teleport_count, 0, "BattleStyleStress must have 0 teleports");
+        assert_eq!(oob_frames, 0, "BattleStyleStress must have 0 OOB frames");
+        assert!(
+            stuck_events.is_empty(),
+            "BattleStyleStress must have 0 STUCK_MOTION events, got {stuck_events:?}"
+        );
+        assert!(
+            bridge_blocker_hits.is_empty(),
+            "BattleStyleStress must have 0 bridge camera blockers, got {bridge_blocker_hits:?}"
+        );
+        assert!(
+            floating_feet_hits.is_empty(),
+            "BattleStyleStress must have 0 FLOATING_FEET / TERRAIN_SINK anomalies, got {floating_feet_hits:?}"
+        );
+        assert!(
+            bridge_deck_offside_hits.is_empty(),
+            "Beat 5 bridge combat & evade must stay strictly inside bridge deck x in [-5.65, -3.15]m, got {bridge_deck_offside_hits:?}"
+        );
+        assert!(
+            beat6_umbrella_risk_hits.is_empty(),
+            "Beat 6 skirmish & finale must stay on open sunlit Qinghe Long Street clear of the west-canal umbrella (x >= -3.8m, z <= 8.8m), got first hits {:?}",
+            &beat6_umbrella_risk_hits[..beat6_umbrella_risk_hits.len().min(6)]
+        );
+        assert!(
+            max_ground_speed_mps <= 18.0,
+            "BattleStyleStress ground speed must stay <= 18 m/s (got {max_ground_speed_mps:.2} m/s)"
+        );
+        assert_eq!(
+            yaw_snaps_gt45, 0,
+            "BattleStyleStress must have 0 ground yaw snaps > 45° (max={max_yaw_snap_deg:.1}°, events={yaw_snap_events:?})"
+        );
+        assert!(
+            complete_4phase_strikes >= 4,
+            "expected >= 4 full 4-phase strikes across Beats 1/3/4/5/6, got {complete_4phase_strikes}"
+        );
+        assert_eq!(
+            evade_dirs_completed.len(),
+            4,
+            "Beat 2 must complete all 4 directional 3-phase evades (Fwd/Right/Back/Left), got {evade_dirs_completed:?}"
+        );
+        assert!(
+            weapons_seen.len() >= 5,
+            "Beat 3 must exercise Jian/Dadao/Qiang/Shuangbi/Tieshan (>=5 weapons), got {weapons_seen:?}"
+        );
+        assert!(
+            saw_parry_deflect,
+            "Beat 4 must trigger live timed ParryDeflect"
+        );
+        assert!(saw_hitstop, "Beat 4 must trigger crisp >=2-tick hitstop");
+        assert!(saw_riposte, "Beat 4 must unleash Riposte counter-strike");
+        assert!(
+            saw_target_stagger,
+            "Beat 4 must apply multi-tick HitReactKind::Stagger"
+        );
+        assert!(
+            saw_collapse_fall,
+            "Beat 4 must apply multi-tick HitReactKind::CollapseFall"
+        );
+        assert!(
+            max_bridge_combat_elev_mm >= 1_200 && max_bridge_combat_slope_deg >= 20.0,
+            "Beat 5 must fight on sloped Qinghe Rainbow Bridge (elev={max_bridge_combat_elev_mm}mm, slope={max_bridge_combat_slope_deg:.1}°)"
+        );
+        assert!(
+            saw_beat6_companion,
+            "Beat 6 must fight alongside recruited LinWan companion"
+        );
+        assert!(
+            burst00_max_speed_mps <= 0.05 && burst01_max_speed_mps <= 0.05,
+            "both static bursts must be settled Idle <= 0.05 m/s (b00={burst00_max_speed_mps:.3}, b01={burst01_max_speed_mps:.3})"
+        );
+    }
+
+    #[test]
+    fn w16_carryover_odyssey_03_mounted_oblique_and_living_day_mid_burst_settled() {
+        let content = jianghu_core::ContentRegistry::default();
+
+        // 1. `odyssey_03` (`f = 160`): Hero mounted on warhorse, out on open South Avenue
+        //    with clean `~25°` oblique azimuth (`orbit >= 0.40`), never stuck behind saddle/wall!
+        let mut sim_od = SimWorld::new(42, 256, 32, &content);
+        let mut dir_od = ShowcaseDirector::new(ShowcaseKind::HorizonOdyssey);
+        let mut od03_mounted = false;
+        let mut od03_orbit = 0.0_f32;
+        for f in 0..=165u32 {
+            let step = dir_od.evaluate(f, &sim_od);
+            let substeps = dir_od.exact_substeps_override.unwrap_or(2);
+            for sub in 0..substeps {
+                let sub_intent = if sub == 0 {
+                    step.intent
+                } else {
+                    step.intent.held_only()
+                };
+                sim_od.step(sub_intent);
+            }
+            if f == 160 {
+                assert_eq!(step.keyframe_name.as_deref(), Some("odyssey_03.png"));
+                od03_mounted = sim_od.player.mounted_horse_idx.is_some();
+                od03_orbit = step.target_orbit_rad;
+            }
+        }
+        assert!(
+            od03_mounted,
+            "odyssey_03 (f=160) must frame Hero cleanly mounted on warhorse (not standing behind saddle)"
+        );
+        assert!(
+            (0.35..=0.55).contains(&od03_orbit),
+            "odyssey_03 (f=160) must use ~25 deg oblique camera azimuth, got {od03_orbit:.3} rad"
+        );
+
+        // 2. `Living Day` `qa/burst_00` (`f = 900..=902`): Hero must be calmly settled (`<= 0.05 m/s`)
+        //    AND emit all 3 consecutive burst frames directly (`STATIC_BURST_PASS`, never `NO_BURST`)!
+        let mut sim_ld = SimWorld::new(42, 256, 32, &content);
+        let mut dir_ld = ShowcaseDirector::new(ShowcaseKind::LivingDayEcosystem);
+        let mut mid_burst_max_spd = 0.0_f32;
+        let mut ld_bursts: Vec<(u32, String)> = Vec::new();
+        for f in 0..=904u32 {
+            let step = dir_ld.evaluate(f, &sim_ld);
+            if let Some(b) = dir_ld.pending_burst_relpath.take() {
+                ld_bursts.push((f, b));
+            }
+            let substeps = dir_ld.exact_substeps_override.unwrap_or(2);
+            for sub in 0..substeps {
+                let sub_intent = if sub == 0 {
+                    step.intent
+                } else {
+                    step.intent.held_only()
+                };
+                sim_ld.step(sub_intent);
+            }
+            if (900..=902).contains(&f) {
+                let spd = (sim_ld.player.vel_x_mm as f32 * 0.001)
+                    .hypot(sim_ld.player.vel_z_mm as f32 * 0.001);
+                mid_burst_max_spd = mid_burst_max_spd.max(spd);
+            }
+        }
+        assert!(
+            mid_burst_max_spd <= 0.05,
+            "Living Day qa/burst_00 (f=900..=902) must be calmly settled <= 0.05 m/s, got {mid_burst_max_spd:.3} m/s"
+        );
+        assert_eq!(
+            ld_bursts,
+            vec![
+                (900, "qa/burst_00/frame_0900.png".to_string()),
+                (901, "qa/burst_00/frame_0901.png".to_string()),
+                (902, "qa/burst_00/frame_0902.png".to_string()),
+            ],
+            "Living Day must emit 3 consecutive settled burst frames at f=900..=902 for ADV-06"
+        );
+    }
+
+    #[test]
+    fn w17_living_01_settled_upright_and_loco_stress_frames_hands_posture_sprint_turn() {
+        // 1. Verify `LivingDayEcosystem` `living_01.png` arrives via calm Walk into Stage 0 dwell
+        //    with zero active SKU / activity / overhead gesture and settled speed `< 0.05 m/s`!
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = SimWorld::new(42, 128, 16, &content);
+        let mut director = ShowcaseDirector::new(ShowcaseKind::LivingDayEcosystem);
+        let mut saw_living_01 = false;
+        for frame in 0..140u32 {
+            let step = director.evaluate(frame, &sim);
+            let substeps = director.exact_substeps_override.unwrap_or(2);
+            for s in 0..substeps {
+                let sub = if s == 0 {
+                    step.intent
+                } else {
+                    step.intent.held_only()
+                };
+                sim.step(sub);
+            }
+            sim.set_solar_clock(step.day_number, step.time_of_day);
+            if step.keyframe_name.as_deref() == Some("living_01.png") {
+                saw_living_01 = true;
+                let spd =
+                    (sim.player.vel_x_mm as f32 * 0.001).hypot(sim.player.vel_z_mm as f32 * 0.001);
+                assert!(
+                    spd < 0.05,
+                    "living_01.png (frame {frame}) must be cleanly settled upright (spd={spd:.3})"
+                );
+                assert_eq!(
+                    sim.player.active_activity,
+                    jianghu_core::ActivityKind::None,
+                    "living_01.png must have zero active overhead ActivityKind"
+                );
+                assert_eq!(
+                    sim.sku_fx_ring.protagonist_emitted, 0,
+                    "living_01.png opener must not fire a Protagonist SKU gesture"
+                );
+                break;
+            }
+        }
+        assert!(
+            saw_living_01,
+            "LivingDayEcosystem must emit living_01.png within 140 frames"
+        );
+
+        // 2. Verify `LocomotionStress` `loco_02`/`loco_04`/`loco_06`/`loco_07` capture hands,
+        //    walk posture, sprint elbow pump (`>= 5.0 m/s`), and turnaround cleanly at close-up!
+        let mut sim_l = SimWorld::new(42, 128, 16, &content);
+        let mut dir_l = ShowcaseDirector::new(ShowcaseKind::LocomotionStress);
+        let mut seen: std::collections::BTreeMap<String, (f32, f32)> = Default::default();
+        for frame in 0..520u32 {
+            let step = dir_l.evaluate(frame, &sim_l);
+            sim_l.step(step.intent);
+            sim_l.set_solar_clock(step.day_number, step.time_of_day);
+            if let Some(kf) = step.keyframe_name
+                && matches!(
+                    kf.as_str(),
+                    "loco_02.png" | "loco_04.png" | "loco_06.png" | "loco_07.png"
+                )
+            {
+                let pose = dir_l
+                    .shot_anchor
+                    .resolve(step.archviz_pose.unwrap(), &sim_l);
+                let dist = bevy::prelude::Vec3::from_array(pose.eye_pos)
+                    .distance(bevy::prelude::Vec3::from_array(pose.look_target));
+                let spd = (sim_l.player.vel_x_mm as f32 * 0.001)
+                    .hypot(sim_l.player.vel_z_mm as f32 * 0.001);
+                seen.insert(kf, (dist, spd));
+            }
+        }
+        for kf in ["loco_02.png", "loco_04.png", "loco_06.png", "loco_07.png"] {
+            let &(dist, _spd) = seen.get(kf).unwrap_or_else(|| panic!("missing {kf}"));
+            assert!(
+                (2.1..=3.2).contains(&dist),
+                "{kf} must frame close-up at 2.1..3.2 m for 1:1 posture/hands QA, got {dist:.2} m"
+            );
+        }
+        assert!(
+            seen["loco_06.png"].1 >= 5.0,
+            "loco_06.png must capture full sprint (>= 5.0 m/s), got {:.2} m/s",
+            seen["loco_06.png"].1
+        );
     }
 }

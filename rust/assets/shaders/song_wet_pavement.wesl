@@ -91,6 +91,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // STRICT WGSL UNIFORM CONTROL FLOW: compute screen-space footprint BEFORE any conditional branches!
     let wp_rate = max(length(dpdx(wp)), length(dpdy(wp)));
     let ripple_aa_fade = 1.0 - smoothstep(0.032, 0.11, wp_rate);
+    let micro_aa_fade = 1.0 - smoothstep(0.010, 0.058, wp_rate);
     let up_facing = smoothstep(0.55, 0.92, pbr.world_normal.y);
     // Estimate micro-crown height in perceptual sRGB space (`base_color.rgb` is linear!) so only true
     // mortar crevices & plank grooves classify as recessed valleys instead of entire mid-dark flagstones.
@@ -103,8 +104,26 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let silt_noise = fbm3(wp * (0.28 * p_scale) + vec2(17.1, -9.2));
     let moss_field = fbm3(wp * (0.21 * p_scale) + vec2(-21.5, -4.8));
 
+    // Wave-19 (`W19-4`): Band-limited world-space stone/brick/packed-earth micro-grain relief
+    // (breaks smooth silicone cobble/brick/dirt specular planes at native shader resolution).
+    let mg_eps = 0.045;
+    let mg_a0 = vnoise(wp * 7.8 + vec2(3.7, -11.2));
+    let mg_b0 = vnoise(wp * 17.5 + vec2(-14.6, 8.9));
+    let mg_h0 = mg_a0 * 0.58 + mg_b0 * 0.42;
+    let mg_hx = vnoise((wp + vec2(mg_eps, 0.0)) * 7.8 + vec2(3.7, -11.2)) * 0.58
+        + vnoise((wp + vec2(mg_eps, 0.0)) * 17.5 + vec2(-14.6, 8.9)) * 0.42;
+    let mg_hz = vnoise((wp + vec2(0.0, mg_eps)) * 7.8 + vec2(3.7, -11.2)) * 0.58
+        + vnoise((wp + vec2(0.0, mg_eps)) * 17.5 + vec2(-14.6, 8.9)) * 0.42;
+    let mg_grad = vec2<f32>(mg_h0 - mg_hx, mg_h0 - mg_hz);
+    pbr.N = normalize(
+        pbr.N + vec3<f32>(mg_grad.x, 0.0, mg_grad.y) * (0.38 * micro_aa_fade * up_facing),
+    );
+    let micro_rough = (mg_h0 - 0.5) * 0.11 * micro_aa_fade;
+
     // 1. Multi-meter tonal aging & foot-traffic wear breakup (calm architectural rest over stone faces)
-    var aged_rgb = pbr.material.base_color.rgb * mix(0.86, 1.06, macro_patina);
+    var aged_rgb = pbr.material.base_color.rgb
+        * mix(0.86, 1.06, macro_patina)
+        * (1.0 + (mg_h0 - 0.5) * 0.09 * micro_aa_fade);
     // 2. Road dust / clay silt concentrated inside recessed stone mortar joints & plank seams
     let grime_mask = clamp(smoothstep(0.42, 0.80, silt_noise) * (0.14 + 0.86 * stone_valley), 0.0, 0.65) * up_facing;
     let silt_rgb = mix(vec3(0.115, 0.102, 0.084), vec3(0.165, 0.145, 0.112), macro_patina);
@@ -115,13 +134,22 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     aged_rgb = mix(aged_rgb, moss_rgb, moss_mask * 0.54);
     pbr.material.base_color = vec4(aged_rgb, pbr.material.base_color.a);
 
-    // 4. Micro-roughness contrast: worn pedestrian stone crowns polish slightly; silty/mossy joints roughen
+    // 4. Anti-rubber dry roughness floor (`>= 0.85` on dry stone/brick/dirt) + rain-only wear polish.
+    // Eliminates `#1120`/`#1162` sunlit dry brick alley `f90` grazing glare while keeping rain puddles crisp.
+    let wet_ramp = smoothstep(0.01, 0.18, wetness);
+    let dry_floor = mix(0.85, 0.24, wet_ramp);
     let wear_polish = smoothstep(0.56, 0.84, macro_patina) * (1.0 - stone_valley);
+    let wet_wear_polish = wear_polish * 0.10 * smoothstep(0.04, 0.30, wetness);
+    let base_rough = max(pbr.material.perceptual_roughness, dry_floor);
     pbr.material.perceptual_roughness = clamp(
-        pbr.material.perceptual_roughness + grime_mask * 0.16 + moss_mask * 0.18 - wear_polish * 0.14,
-        0.22,
+        base_rough + grime_mask * 0.14 + moss_mask * 0.16 + micro_rough - wet_wear_polish,
+        dry_floor,
         0.96,
     );
+    // Restrain dry porous masonry/dirt dielectric Fresnel F0 (`<= 0.14`, cutting Bevy 0.20 grazing
+    // `f90` from `0.62 -> 0.15` — 4x sunlit brick glare reduction; rain puddles release via `wet_ramp`!).
+    let dry_refl_cap = mix(0.14, 1.0, wet_ramp);
+    pbr.material.reflectance = min(pbr.material.reflectance, vec3<f32>(dry_refl_cap));
 
     // --- M62 / Wave U4 (`LWR-03`) Deferred SSR-Ready Bimodal Rain Puddles (`0.018` roughness) ---
     if wetness > 0.01 {

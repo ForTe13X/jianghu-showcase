@@ -6,7 +6,7 @@
   "assets": {
     "m83_timber_war_balcony": {
       "file": "rust/assets/models/m83_citadel_raid/m83_timber_war_balcony.glb",
-      "bytes": 506708,
+      "bytes": 508152,
       "triangles": 336,
       "extents_m": [
         4.6,
@@ -18,7 +18,7 @@
     },
     "m83_imperial_set_vault_chest": {
       "file": "rust/assets/models/m83_citadel_raid/m83_imperial_set_vault_chest.glb",
-      "bytes": 317540,
+      "bytes": 318908,
       "triangles": 312,
       "extents_m": [
         1.46,

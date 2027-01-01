@@ -2,7 +2,7 @@
   "schema_version": 1,
   "baker_mode": "python_numpy_parametric_song_cad_off_d_fallback",
   "blender_off_d_found": null,
-  "elapsed_sec": 0.937,
+  "elapsed_sec": 1.538,
   "coordinate_convention": {
     "origin": "(0, 0, 0) = primary right-hand grip/bolster anchor (matches poc_anim.rs DuelistSwordVisual & Layer-A duelist.blade_hilt_mm)",
     "blade_axis": "+Y (exact real-world meters matching KineticWeaponKind::profile().blade_len_mm at Transform scale = Vec3::ONE)",
@@ -14,8 +14,8 @@
   },
   "weapon_count_core": 6,
   "glb_count_total": 7,
-  "total_disk_bytes": 705416,
-  "total_gpu_mesh_bytes": 671376,
+  "total_disk_bytes": 752516,
+  "total_gpu_mesh_bytes": 717408,
   "total_texture_vram_bytes": 0,
   "weapons": [
     {
@@ -172,35 +172,37 @@
       "primary_grip_y_m": 0.0,
       "secondary_grip_y_m": null,
       "open_arc_deg": 112.0,
+      "hinge_y_m": 0.086,
       "glb_rel_path": "models/rbd_vat/weapons/tieshan.glb",
       "bevy_asset_label": "GltfAssetLabel::Scene(0).from_asset(\"models/rbd_vat/weapons/tieshan.glb\")",
-      "vertex_count": 3504,
-      "triangle_count": 1168,
+      "vertex_count": 5736,
+      "triangle_count": 1912,
       "bounds_min_m": [
-        -0.39794,
-        -0.075,
-        -0.01902
+        -0.32664,
+        -0.162,
+        -0.019
       ],
       "bounds_max_m": [
-        0.39794,
-        0.47998,
-        0.01902
+        0.32664,
+        0.48,
+        0.019
       ],
-      "tip_alignment_err_mm": 0.0153,
+      "tip_alignment_err_mm": 0.0,
       "embedded_textures": 0,
       "texture_vram_bytes": 0,
-      "file_bytes": 162012,
-      "gpu_mesh_bytes": 156240,
-      "unique_vertex_count": 2963,
-      "primitive_count": 5,
+      "file_bytes": 209112,
+      "gpu_mesh_bytes": 202272,
+      "unique_vertex_count": 3736,
+      "primitive_count": 6,
       "material_names": [
         "SongAntiqueBronze",
+        "SongIndigoSilkCord",
         "SongCrimsonTasselSilk",
         "SongForgedDarkIron",
         "SongForgedSteel",
         "SongXuanInkFanLeaf"
       ],
-      "sha256": "097a1be137f226c4e799d93c3413908279a8647e1596e9dfcf88717e45b175fe"
+      "sha256": "e057679a00e104f43a2edf67e95a0f3de8a7b3155c4398ff21141529c9524a25"
     },
     {
       "weapon_id": "shuangbi",
@@ -278,23 +280,26 @@
   "r4_vram_audit": {
     "budget_total_new_vfx_vram_mib": 24.0,
     "required_pbd_headroom_mib": 8.0,
-    "estimated_gpu_pbd_low64k_mib": 6.0,
+    "estimated_gpu_pbd_low64k_mib": 6.2502,
+    "gpu_pbd_low64k_bytes": 6553760,
+    "active_texture_bytes": 10090304,
     "vfx_active_9_base_mib": 9.0,
-    "vfx_all_10_base_mib": 12.25,
-    "vfx_all_10_with_mips_mib": 16.3333,
-    "rbd_vat_4prop_rgba8_mib": 0.3438,
-    "rbd_vat_4prop_rgba32f_mib": 0.7364,
+    "vfx_all_base_mib": 11.25,
+    "vfx_all_with_mips_mib": 15.0,
+    "procedural_texture_bytes": 81920,
+    "rbd_vat_4prop_rgba8_mib": 0.25,
+    "rbd_vat_4prop_rgba32f_mib": 0.5447,
     "weapons_texture_vram_mib": 0.0,
-    "weapons_mesh_gpu_vbo_ibo_mib": 0.6403,
-    "weapons_disk_total_bytes": 704552,
-    "pre_pbd_runtime_total_mib": 10.3767,
-    "pre_pbd_all_base_total_mib": 13.6267,
-    "pre_pbd_all_with_mips_total_mib": 17.71,
-    "headroom_for_gpu_pbd_runtime_mib": 13.6233,
-    "headroom_for_gpu_pbd_all_base_mib": 10.3733,
-    "headroom_for_gpu_pbd_all_with_mips_mib": 6.29,
-    "projected_r4_total_runtime_with_64k_pbd_mib": 16.3767,
-    "projected_r4_total_all_mips_with_64k_pbd_mib": 23.71
+    "weapons_mesh_gpu_vbo_ibo_mib": 0.6842,
+    "weapons_disk_total_bytes": 752516,
+    "pre_pbd_runtime_total_mib": 10.307,
+    "pre_pbd_all_base_total_mib": 13.2029,
+    "pre_pbd_all_with_mips_total_mib": 16.9529,
+    "headroom_for_gpu_pbd_runtime_mib": 13.693,
+    "headroom_for_gpu_pbd_all_base_mib": 10.7971,
+    "headroom_for_gpu_pbd_all_with_mips_mib": 7.0471,
+    "projected_r4_total_runtime_with_64k_pbd_mib": 16.5572,
+    "projected_r4_total_all_mips_with_64k_pbd_mib": 23.2031
   },
   "dihedral_curvature_ao": {
     "quant_mm": 0.1,
@@ -385,8 +390,8 @@
           1.0
         ],
         "ao_min": 0.76,
-        "ao_mean": 0.9504,
-        "shared_edges": 1704
+        "ao_mean": 0.9531,
+        "shared_edges": 2820
       }
     ]
   }

@@ -117,8 +117,8 @@ pub const CORE_HUB_DESCRIPTORS: [RegionPackDescriptor; 13] = [
         name_zh: "清河镇 · 虹桥漕市",
         name_en: "Qinghe Town · Rainbow Bridge",
         circuit_id: 0,
-        anchor_mm: (0, 6_000),
-        bounds_half_mm: (42_000, 38_000),
+        anchor_mm: (14_000, 11_000),
+        bounds_half_mm: (48_000, 55_000),
         base_elev_mm: 0,
         climate: RegionalClimate::CentralPlainsMild,
         cultural_archetype: CulturalArchetype::UrbanMercantile,
@@ -133,7 +133,7 @@ pub const CORE_HUB_DESCRIPTORS: [RegionPackDescriptor; 13] = [
         name_zh: "西山药谷 · 翠篁秘径",
         name_en: "Western Herb Valley",
         circuit_id: 0,
-        anchor_mm: (-72_000, -14_000),
+        anchor_mm: (-72_000, -10_000),
         bounds_half_mm: (34_000, 34_000),
         base_elev_mm: 1_200,
         climate: RegionalClimate::CentralPlainsMild,
@@ -149,8 +149,8 @@ pub const CORE_HUB_DESCRIPTORS: [RegionPackDescriptor; 13] = [
         name_zh: "南岸渔港 · 碧波苇荡",
         name_en: "South Fishery Pier",
         circuit_id: 0,
-        anchor_mm: (26_000, 48_000),
-        bounds_half_mm: (32_000, 26_000),
+        anchor_mm: (84_000, 26_000),
+        bounds_half_mm: (20_000, 24_000),
         base_elev_mm: 0,
         climate: RegionalClimate::JiangnanHumid,
         cultural_archetype: CulturalArchetype::RuralPastoral,
@@ -165,8 +165,8 @@ pub const CORE_HUB_DESCRIPTORS: [RegionPackDescriptor; 13] = [
         name_zh: "北境关隘 · 伏牛险寨",
         name_en: "Northern Frontier Outpost",
         circuit_id: 3,
-        anchor_mm: (0, -76_000),
-        bounds_half_mm: (38_000, 32_000),
+        anchor_mm: (12_000, -78_000),
+        bounds_half_mm: (94_000, 32_000),
         base_elev_mm: 2_400,
         climate: RegionalClimate::SteppeFrontier,
         cultural_archetype: CulturalArchetype::FrontierGarrison,
@@ -181,8 +181,8 @@ pub const CORE_HUB_DESCRIPTORS: [RegionPackDescriptor; 13] = [
         name_zh: "武当山 · 紫霄仙观",
         name_en: "Mount Wudang · Purple Cloud",
         circuit_id: 4,
-        anchor_mm: (-108_000, -108_000),
-        bounds_half_mm: (42_000, 42_000),
+        anchor_mm: (-116_000, 74_000),
+        bounds_half_mm: (38_000, 32_000),
         base_elev_mm: 18_000,
         climate: RegionalClimate::AlpineHighland,
         cultural_archetype: CulturalArchetype::DaoistMountain,
@@ -213,8 +213,8 @@ pub const CORE_HUB_DESCRIPTORS: [RegionPackDescriptor; 13] = [
         name_zh: "听风悬城 · 绝壁雄关",
         name_en: "Windcliff Citadel",
         circuit_id: 7,
-        anchor_mm: (-108_000, 108_000),
-        bounds_half_mm: (42_000, 42_000),
+        anchor_mm: (-124_000, -138_000),
+        bounds_half_mm: (36_000, 44_000),
         base_elev_mm: 14_000,
         climate: RegionalClimate::AlpineHighland,
         cultural_archetype: CulturalArchetype::FrontierGarrison,
@@ -229,8 +229,8 @@ pub const CORE_HUB_DESCRIPTORS: [RegionPackDescriptor; 13] = [
         name_zh: "祁连大漠 · 沧浪雪峰",
         name_en: "Qilian Desert & Snow Peak",
         circuit_id: 9,
-        anchor_mm: (108_000, 108_000),
-        bounds_half_mm: (46_000, 46_000),
+        anchor_mm: (168_000, -60_000),
+        bounds_half_mm: (44_000, 44_000),
         base_elev_mm: 4_000,
         climate: RegionalClimate::HexiArid,
         cultural_archetype: CulturalArchetype::SilkRoadOasis,
@@ -1416,5 +1416,48 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn w20_core_and_all_31_regions_have_zero_aabb_overlap() {
+        let reg = RegionRegistry::canonical();
+        let descs = &reg.descriptors;
+        for i in 0..descs.len() {
+            for j in (i + 1)..descs.len() {
+                let a = &descs[i];
+                let b = &descs[j];
+                let ox = (a.anchor_mm.0 + a.bounds_half_mm.0)
+                    .min(b.anchor_mm.0 + b.bounds_half_mm.0)
+                    - (a.anchor_mm.0 - a.bounds_half_mm.0).max(b.anchor_mm.0 - b.bounds_half_mm.0);
+                let oz = (a.anchor_mm.1 + a.bounds_half_mm.1)
+                    .min(b.anchor_mm.1 + b.bounds_half_mm.1)
+                    - (a.anchor_mm.1 - a.bounds_half_mm.1).max(b.anchor_mm.1 - b.bounds_half_mm.1);
+                assert!(
+                    ox <= 0 || oz <= 0,
+                    "Region AABB overlap between {} ({:?} ± {:?}) and {} ({:?} ± {:?}): {}x{} mm",
+                    a.code,
+                    a.anchor_mm,
+                    a.bounds_half_mm,
+                    b.code,
+                    b.anchor_mm,
+                    b.bounds_half_mm,
+                    ox,
+                    oz
+                );
+            }
+        }
+        // Verify swapped-sign / Bianjing-collision landmarks now sit in their true quadrants
+        let by_region = |wr: WorldRegionId| {
+            CORE_HUB_DESCRIPTORS
+                .iter()
+                .find(|d| d.world_region == Some(wr))
+                .expect("core descriptor")
+        };
+        let wudang = by_region(WorldRegionId::WudangPeak);
+        assert!(wudang.anchor_mm.0 < -80_000 && wudang.anchor_mm.1 > 46_000);
+        let windcliff = by_region(WorldRegionId::WindcliffCitadel);
+        assert!(windcliff.anchor_mm.0 < -82_000 && windcliff.anchor_mm.1 < -68_000);
+        let qilian = by_region(WorldRegionId::QilianWilds);
+        assert!(qilian.anchor_mm.0 > 120_000 && qilian.anchor_mm.1 < 0);
     }
 }

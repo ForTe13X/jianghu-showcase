@@ -3,7 +3,50 @@
   "asset_id": "bamboo_clump_rbd",
   "prop_id": "bamboo_clump",
   "baker_mode": "houdini_22.0.508_rbdmaterialfracture4_bullet",
-  "bullet_unpack_verify_err_mm": 0.0002,
+  "bullet_unpack_verify_err_mm": 0.000564,
+  "bullet_unpack_point_samples": 151130,
+  "motion": {
+    "format": "JH_RBD_RGBA32F_LE_V1",
+    "rel_path": "models/rbd_vat/bamboo_clump_rbd_motion.vat",
+    "crc32": 3933462505,
+    "glb_crc32": 1498676859,
+    "piece_radii_m": [
+      0.44306,
+      0.47414,
+      0.3859,
+      0.26514,
+      0.1776,
+      0.23823,
+      0.30941,
+      1.13168,
+      0.18019,
+      0.42061,
+      0.19549,
+      0.44452,
+      0.2582,
+      0.13653,
+      0.2016,
+      0.35834,
+      0.12471,
+      0.30701,
+      0.37082,
+      0.39202,
+      0.38137,
+      0.32841,
+      0.28748,
+      0.30026,
+      0.26467,
+      0.27261,
+      0.23886,
+      0.38757,
+      0.24997,
+      0.129,
+      0.1063,
+      0.27446,
+      0.2491,
+      0.12312
+    ]
+  },
   "glb_rel_path": "models/rbd_vat/bamboo_clump_rbd_base.glb",
   "pos_tex_rel_path": "models/rbd_vat/bamboo_clump_rbd_pos.png",
   "rot_tex_rel_path": "models/rbd_vat/bamboo_clump_rbd_rot.png",
@@ -12,12 +55,12 @@
   "sampler_filter": "nearest_for_textureLoad",
   "piece_count": 34,
   "tex_width": 64,
-  "tex_height": 64,
+  "tex_height": 128,
   "pivot_row": 0,
   "frame_row_start": 1,
-  "frame_count": 63,
+  "frame_count": 127,
   "fps": 60,
-  "duration_sec": 1.0333,
+  "duration_sec": 2.1,
   "pivot_min": [
     -0.326,
     0.165242,
@@ -29,14 +72,14 @@
     0.189066
   ],
   "pos_min": [
-    -1.11486,
-    -1.987546,
-    -1.671819
+    -0.740542,
+    -1.989032,
+    -0.976485
   ],
   "pos_max": [
-    4.24909,
-    0.752044,
-    2.507729
+    1.744172,
+    0.509506,
+    1.227087
   ],
   "bounds_rest_min": [
     -0.44,
@@ -49,23 +92,23 @@
     0.38105
   ],
   "bounds_sim_min": [
-    -1.42127,
-    0.01777,
-    -1.63147
+    -1.03951,
+    -0.00668,
+    -1.07232
   ],
   "bounds_sim_max": [
-    4.21831,
-    2.31242,
-    2.67164
+    1.94995,
+    2.36024,
+    1.3731
   ],
   "vertex_count": 6372,
   "triangle_count": 2124,
-  "vram_rgba8_bytes": 32768,
-  "vram_rgba32f_bytes": 69088,
+  "vram_rgba8_bytes": 65536,
+  "vram_rgba32f_bytes": 138720,
   "uv_channel": "TEXCOORD_1",
   "uv_layout": {
     "u": "(piece_idx + 0.5) / 64.0  -> piece_idx = i32(floor(uv_b.x * 64.0))",
-    "v": "0.5 / 64.0  (row 0 pivot texel center)"
+    "v": "0.5 / 64.0  (mesh tag only, sample motion by integer row)"
   },
   "color_attribute": {
     "attribute": "COLOR_0",
@@ -75,7 +118,7 @@
   "decode_formula": {
     "piece_idx": "clamp(i32(floor(vertex.uv_b.x * f32(tex_width))), 0, 33)",
     "pivot": "mix(pivot_min, pivot_max, textureLoad(pos_tex, vec2<i32>(piece_idx, 0), 0).rgb)",
-    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 62.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 62); t = fract(f)",
+    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 126.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 126); t = fract(f)",
     "delta_pos": "mix(mix(pos_min, pos_max, p0.rgb), mix(pos_min, pos_max, p1.rgb), t) where pK = textureLoad(pos_tex, vec2<i32>(piece_idx, 1 + fK), 0)",
     "quat_nlerp": "q0 = normalize(r0 * 2.0 - 1.0); q1 = normalize(r1 * 2.0 - 1.0); q = normalize(mix(q0, select(q1, -q1, dot(q0, q1) < 0.0), t))",
     "world_local_pos": "quat_rotate(q, vertex.position - pivot) + pivot + delta_pos",
@@ -266,12 +309,14 @@
   ],
   "files_bytes": {
     "glb": 384028,
-    "pos_png": 3353,
-    "rot_png": 4867
+    "pos_png": 4043,
+    "rot_png": 6460,
+    "motion": 138720
   },
   "sha256": {
     "glb": "2fdcb56d4c9243d4264d8dc3a833f9ce0212a014df75b714c3d4d153530ef18d",
-    "pos_png": "53072598e8056a557f8e21e5025223eb3685520ac64891dc85e534a812981daa",
-    "rot_png": "c2fe3ece34761d69377312beeae96fa9f58d2193242fd03b6351d0eba526b026"
+    "pos_png": "c6c5ca284e4f9c6a3c42b5987a2121a0f3041cda2b82e969e6c37619c7df55a8",
+    "rot_png": "da2dd46c0c54d7095b198cc60fc3c59edcf585c125b4398b8e64497c224ae8c0",
+    "motion": "b1bc6ad379c5b56aff85dff84d846ec891e8da7d74eeac6cd4988a2e4c101373"
   }
 }

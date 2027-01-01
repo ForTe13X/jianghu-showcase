@@ -54,8 +54,8 @@ use bevy::{
 use jianghu_core::user_options::{ArtStyleOption, GpuPbdTier};
 
 use crate::{
-    SimRes, actors::m, guoman_style::ActiveArtStyle, options_menu::UserOptionsState,
-    world_render::SunLight,
+    SimRes, actors::m, framing::PlayView, guoman_style::ActiveArtStyle,
+    options_menu::UserOptionsState,
 };
 
 /// Opt-in `Low64k` grain count (`65,536` colliding 3D grains).
@@ -419,6 +419,7 @@ struct GpuPbdClientWorldState {
     shock_strength: f32,
     pulse_energy: f32,
     last_tick: u64,
+    world_loads: u64,
 }
 
 #[derive(Resource, Clone)]
@@ -664,7 +665,7 @@ fn sync_gpu_pbd_client_world(
     mut state: ResMut<GpuPbdClientWorldState>,
     guard_flags: Res<GpuPbdGuardFlags>,
     mut telemetry: ResMut<GpuPbdClientTelemetry>,
-    sun_q: Query<&GlobalTransform, With<SunLight>>,
+    view: Res<PlayView>,
 ) {
     let sim = &sim_res.0;
     let requested_tier = override_cfg.forced_tier.unwrap_or_else(|| {
@@ -721,11 +722,13 @@ fn sync_gpu_pbd_client_world(
     });
 
     // Physics lives in plate-local metres. A stage cut only updates the
-    // vertex offset. Keep both particle buffers and the spatial grid.
-    let need_alloc = state
-        .allocated
-        .as_ref()
-        .is_none_or(|alloc| alloc.tier != effective_tier || alloc.plate_radius_m != plate_radius);
+    // vertex offset. A loaded slot can be on the same tick or in the
+    // future. No particle data from the previous world can survive it.
+    let need_alloc = sim.tick < state.last_tick
+        || sim.world_loads() != state.world_loads
+        || state.allocated.as_ref().is_none_or(|alloc| {
+            alloc.tier != effective_tier || alloc.plate_radius_m != plate_radius
+        });
 
     if need_alloc {
         let grain_count = gpu_pbd_grain_count(effective_tier);
@@ -760,6 +763,7 @@ fn sync_gpu_pbd_client_world(
             render_shader: asset_server.load("shaders/pbd_grain_render.wesl"),
         });
         state.last_tick = sim.tick;
+        state.world_loads = sim.world_loads();
         state.clear_impulses();
     } else if let Some(alloc) = state.allocated.as_mut() {
         let previous = alloc.plate_center;
@@ -819,11 +823,7 @@ fn sync_gpu_pbd_client_world(
         state.pulse_energy = (state.pulse_energy - dt_tick * 1.10).max(0.0);
     }
 
-    let sun_dir = sun_q
-        .iter()
-        .next()
-        .map(|gt| (-gt.forward().as_vec3()).normalize_or(Vec3::new(-0.42, 0.78, 0.46)))
-        .unwrap_or_else(|| Vec3::new(-0.42, 0.78, 0.46).normalize());
+    let sun_dir = view.toward_sun;
     let style = art_style
         .as_deref()
         .map_or(ArtStyleOption::SongPhotoreal, |s| s.style);
@@ -1251,6 +1251,7 @@ impl Plugin for GpuPbdClientPlugin {
                 Update,
                 sync_gpu_pbd_client_world
                     .in_set(ApplyGrainImpulses)
+                    .after(crate::framing::resolve_view)
                     .after(crate::vfx::drain_and_spawn_vfx),
             );
 
@@ -1298,15 +1299,8 @@ mod tests {
 
     #[test]
     fn grain_relocation_reuses_buffers_and_localizes_only_current_impulses() {
-        use bevy::app::TaskPoolPlugin;
-        let sim =
-            jianghu_sim::SimWorld::new(42, 256, 32, &jianghu_core::ContentRegistry::default());
-        let before = sim.state_hash();
-        let mut app = App::new();
-        app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()))
-            .init_asset::<Shader>()
-            .insert_resource(SimRes(sim))
-            .add_plugins(GpuPbdClientPlugin);
+        let mut app = grain_app();
+        let before = app.world().resource::<SimRes>().0.state_hash();
         let start = Vec3::new(2., 1., -3.);
         let end = Vec3::new(22., -5., 24.);
         app.insert_resource(GpuPbdClientOverride {
@@ -1359,6 +1353,20 @@ mod tests {
         let state = app.world().resource::<GpuPbdClientWorldState>();
         assert_eq!(state.allocated.as_ref().unwrap().plate_radius_m, 3.);
         assert_ne!(state.allocated.as_ref().unwrap().particles_a.id(), id);
+        let resized = state.allocated.as_ref().unwrap().particles_a.id();
+        app.update();
+        let state = app.world().resource::<GpuPbdClientWorldState>();
+        assert_eq!(state.allocated.as_ref().unwrap().particles_a.id(), resized);
+        assert!(!state.sim_active);
+        // Emulate a view from one tick in the future without writing to SimWorld.
+        let mut state = app.world_mut().resource_mut::<GpuPbdClientWorldState>();
+        state.last_tick += 1;
+        state.shock_strength = 1.8;
+        app.update();
+        let state = app.world().resource::<GpuPbdClientWorldState>();
+        assert_ne!(state.allocated.as_ref().unwrap().particles_a.id(), resized);
+        assert_eq!(state.params.pyro_origin_str.w, 0.);
+        assert!(!state.sim_active);
         app.world_mut()
             .resource_mut::<GpuPbdClientOverride>()
             .forced_tier = Some(GpuPbdTier::Off);
@@ -1370,6 +1378,60 @@ mod tests {
                 .is_none()
         );
         assert_eq!(app.world().resource::<SimRes>().0.state_hash(), before);
+    }
+
+    fn grain_app() -> App {
+        use bevy::app::TaskPoolPlugin;
+        let sim =
+            jianghu_sim::SimWorld::new(42, 256, 32, &jianghu_core::ContentRegistry::default());
+        let mut app = App::new();
+        app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()))
+            .init_asset::<Shader>()
+            .insert_resource(SimRes(sim))
+            .init_resource::<PlayView>()
+            .add_plugins(GpuPbdClientPlugin);
+        app
+    }
+
+    #[test]
+    fn loading_at_the_same_or_a_later_tick_replaces_grain_buffers_once() {
+        let mut app = grain_app();
+        app.insert_resource(GpuPbdClientOverride {
+            forced_tier: Some(GpuPbdTier::Low64k),
+            plate_center: Some(Vec3::ZERO),
+            plate_radius_m: 2.,
+        });
+        app.update();
+        let buffer = |app: &App| {
+            let state = app.world().resource::<GpuPbdClientWorldState>();
+            state.allocated.as_ref().unwrap().particles_a.id()
+        };
+        let mut source =
+            jianghu_sim::SimWorld::new(42, 256, 32, &jianghu_core::ContentRegistry::default());
+        for _ in 0..2 {
+            let previous = buffer(&app);
+            let slot = source.export_world_save_v2();
+            app.world_mut()
+                .resource_mut::<SimRes>()
+                .0
+                .apply_save_snapshot(&slot)
+                .unwrap();
+            app.world_mut()
+                .resource_mut::<GpuPbdClientWorldState>()
+                .shock_strength = 1.8;
+            app.update();
+            let current = buffer(&app);
+            assert_ne!(previous, current);
+            assert_eq!(
+                app.world()
+                    .resource::<GpuPbdClientWorldState>()
+                    .shock_strength,
+                0.
+            );
+            app.update();
+            assert_eq!(buffer(&app), current);
+            source.step(jianghu_sim::PlayerIntent::default());
+        }
     }
 
     #[test]

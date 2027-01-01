@@ -419,6 +419,20 @@ pub struct WuxiaLegendBossLive {
 }
 
 impl WuxiaLegendBossLive {
+    /// Where this strike would land at the current aim. The warning and the
+    /// release use exactly the same lunge and arena clipping.
+    pub(crate) fn strike_center_mm(&self) -> (i32, i32) {
+        let lunge = if self.active_perilous == PerilousKind::Thrust {
+            2_100
+        } else {
+            1_050
+        };
+        let x = self.x_mm + sin_bps(self.yaw_u16) * lunge / 10_000;
+        let z = self.z_mm + cos_bps(self.yaw_u16) * lunge / 10_000;
+        let (min_x, max_x, min_z, max_z) = self.kind.arena_bounds_mm();
+        (x.clamp(min_x, max_x), z.clamp(min_z, max_z))
+    }
+
     pub fn new(kind: WuxiaLegendBossId) -> Self {
         let (x_mm, z_mm, elevation_mm) = kind.arena_center_mm();
         Self {
@@ -848,17 +862,7 @@ impl WuxiaBossGauntletState {
             b.active_windup_ticks -= 1;
             b.anim_phase = b.anim_phase.wrapping_add(1_850);
             if b.active_windup_ticks == 0 {
-                // Lunge step forward during strike release (strictly clamped to arena bounds!)
-                let lunge = if b.active_perilous == PerilousKind::Thrust {
-                    2_100
-                } else {
-                    1_050
-                };
-                let nx = b.x_mm + (sin_bps(b.yaw_u16) * lunge) / 10_000;
-                let nz = b.z_mm + (cos_bps(b.yaw_u16) * lunge) / 10_000;
-                let (min_x, max_x, min_z, max_z) = b.kind.arena_bounds_mm();
-                b.x_mm = nx.clamp(min_x, max_x);
-                b.z_mm = nz.clamp(min_z, max_z);
+                (b.x_mm, b.z_mm) = b.strike_center_mm();
 
                 let per = b.active_perilous;
                 let dmg = b.active_strike_damage;

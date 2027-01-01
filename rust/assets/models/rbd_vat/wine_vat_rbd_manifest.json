@@ -3,7 +3,45 @@
   "asset_id": "wine_vat_rbd",
   "prop_id": "wine_vat",
   "baker_mode": "houdini_22.0.508_rbdmaterialfracture4_bullet",
-  "bullet_unpack_verify_err_mm": 0.0001,
+  "bullet_unpack_verify_err_mm": 0.000292,
+  "bullet_unpack_point_samples": 345440,
+  "motion": {
+    "format": "JH_RBD_RGBA32F_LE_V1",
+    "rel_path": "models/rbd_vat/wine_vat_rbd_motion.vat",
+    "crc32": 1026308930,
+    "glb_crc32": 3981213085,
+    "piece_radii_m": [
+      0.31145,
+      0.28723,
+      0.19019,
+      0.3221,
+      0.17412,
+      0.13143,
+      0.27876,
+      0.23001,
+      0.15689,
+      0.1748,
+      0.239,
+      0.34099,
+      0.15592,
+      0.19182,
+      0.37831,
+      0.23325,
+      0.22256,
+      0.06506,
+      0.23691,
+      0.19123,
+      0.11239,
+      0.32906,
+      0.09967,
+      0.26211,
+      0.36777,
+      0.20849,
+      0.20487,
+      0.13217,
+      0.12975
+    ]
+  },
   "glb_rel_path": "models/rbd_vat/wine_vat_rbd_base.glb",
   "pos_tex_rel_path": "models/rbd_vat/wine_vat_rbd_pos.png",
   "rot_tex_rel_path": "models/rbd_vat/wine_vat_rbd_rot.png",
@@ -12,12 +50,12 @@
   "sampler_filter": "nearest_for_textureLoad",
   "piece_count": 29,
   "tex_width": 64,
-  "tex_height": 64,
+  "tex_height": 128,
   "pivot_row": 0,
   "frame_row_start": 1,
-  "frame_count": 63,
+  "frame_count": 127,
   "fps": 60,
-  "duration_sec": 1.0333,
+  "duration_sec": 2.1,
   "pivot_min": [
     -0.33268,
     0.044062,
@@ -29,14 +67,14 @@
     0.360865
   ],
   "pos_min": [
-    -0.386004,
-    -0.82,
-    -0.587006
+    -0.287647,
+    -0.792636,
+    -0.484288
   ],
   "pos_max": [
-    3.008173,
-    0.395698,
-    2.667049
+    1.593123,
+    0.317925,
+    1.682265
   ],
   "bounds_rest_min": [
     -0.4,
@@ -49,23 +87,23 @@
     0.4
   ],
   "bounds_sim_min": [
-    -0.63021,
-    0.01275,
-    -0.75057
+    -0.53484,
+    0.0179,
+    -0.64315
   ],
   "bounds_sim_max": [
-    3.28611,
-    1.2537,
-    2.90358
+    1.87106,
+    1.1733,
+    1.94196
   ],
   "vertex_count": 15738,
   "triangle_count": 5246,
-  "vram_rgba8_bytes": 32768,
-  "vram_rgba32f_bytes": 58928,
+  "vram_rgba8_bytes": 65536,
+  "vram_rgba32f_bytes": 118320,
   "uv_channel": "TEXCOORD_1",
   "uv_layout": {
     "u": "(piece_idx + 0.5) / 64.0  -> piece_idx = i32(floor(uv_b.x * 64.0))",
-    "v": "0.5 / 64.0  (row 0 pivot texel center)"
+    "v": "0.5 / 64.0  (mesh tag only, sample motion by integer row)"
   },
   "color_attribute": {
     "attribute": "COLOR_0",
@@ -75,7 +113,7 @@
   "decode_formula": {
     "piece_idx": "clamp(i32(floor(vertex.uv_b.x * f32(tex_width))), 0, 28)",
     "pivot": "mix(pivot_min, pivot_max, textureLoad(pos_tex, vec2<i32>(piece_idx, 0), 0).rgb)",
-    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 62.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 62); t = fract(f)",
+    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 126.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 126); t = fract(f)",
     "delta_pos": "mix(mix(pos_min, pos_max, p0.rgb), mix(pos_min, pos_max, p1.rgb), t) where pK = textureLoad(pos_tex, vec2<i32>(piece_idx, 1 + fK), 0)",
     "quat_nlerp": "q0 = normalize(r0 * 2.0 - 1.0); q1 = normalize(r1 * 2.0 - 1.0); q = normalize(mix(q0, select(q1, -q1, dot(q0, q1) < 0.0), t))",
     "world_local_pos": "quat_rotate(q, vertex.position - pivot) + pivot + delta_pos",
@@ -241,12 +279,14 @@
   ],
   "files_bytes": {
     "glb": 945984,
-    "pos_png": 3007,
-    "rot_png": 3822
+    "pos_png": 3407,
+    "rot_png": 4795,
+    "motion": 118320
   },
   "sha256": {
     "glb": "5473ba97725faa0b7046d42970b6edf832ab60c904dedc90ec09ff36d7df4718",
-    "pos_png": "a7eebb24ac08adde1aa6b1a7bc40179bd44856702c0adc7ced12a99e0252d39b",
-    "rot_png": "dc6a2e2f66a8a482c023fe9a696f138d1112a20d4da33f10ce5a3b139cdc94c2"
+    "pos_png": "d89ae76f541541b5d869bc035e11e170f4f497eb2e07c91207d6c6de3efce037",
+    "rot_png": "0e46717a4da0515877de62ebd2032316b9ad976f145c1a20eb102064b58f534e",
+    "motion": "9c9351164178824d882a67dc1e877d0357cb495dae4a239b1b6857c5f25f94a1"
   }
 }

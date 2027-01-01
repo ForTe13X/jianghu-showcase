@@ -3,7 +3,52 @@
   "asset_id": "tea_table_rbd",
   "prop_id": "tea_table",
   "baker_mode": "houdini_22.0.508_rbdmaterialfracture4_bullet",
-  "bullet_unpack_verify_err_mm": 0.0001,
+  "bullet_unpack_verify_err_mm": 0.000495,
+  "bullet_unpack_point_samples": 259334,
+  "motion": {
+    "format": "JH_RBD_RGBA32F_LE_V1",
+    "rel_path": "models/rbd_vat/tea_table_rbd_motion.vat",
+    "crc32": 1716173608,
+    "glb_crc32": 3509700002,
+    "piece_radii_m": [
+      0.64997,
+      0.21045,
+      0.46564,
+      0.41463,
+      0.58163,
+      0.58415,
+      0.1566,
+      0.18922,
+      0.34428,
+      0.19728,
+      0.20337,
+      0.30299,
+      0.63858,
+      0.30676,
+      0.21983,
+      0.11073,
+      0.18873,
+      0.15774,
+      0.24826,
+      0.2102,
+      0.74735,
+      0.15847,
+      0.08431,
+      0.10543,
+      0.26472,
+      0.10923,
+      0.08894,
+      0.0766,
+      0.07592,
+      0.30485,
+      0.14643,
+      0.32165,
+      0.11276,
+      0.21264,
+      0.20189,
+      0.12546
+    ]
+  },
   "glb_rel_path": "models/rbd_vat/tea_table_rbd_base.glb",
   "pos_tex_rel_path": "models/rbd_vat/tea_table_rbd_pos.png",
   "rot_tex_rel_path": "models/rbd_vat/tea_table_rbd_rot.png",
@@ -12,12 +57,12 @@
   "sampler_filter": "nearest_for_textureLoad",
   "piece_count": 36,
   "tex_width": 64,
-  "tex_height": 64,
+  "tex_height": 128,
   "pivot_row": 0,
   "frame_row_start": 1,
-  "frame_count": 63,
+  "frame_count": 127,
   "fps": 60,
-  "duration_sec": 1.0333,
+  "duration_sec": 2.1,
   "pivot_min": [
     -0.611419,
     0.046243,
@@ -29,14 +74,14 @@
     0.374
   ],
   "pos_min": [
-    -0.491924,
-    -0.713785,
-    -0.815043
+    -0.357192,
+    -0.740011,
+    -1.159796
   ],
   "pos_max": [
-    4.734772,
-    0.644537,
-    1.689004
+    1.978292,
+    0.258417,
+    1.18741
   ],
   "bounds_rest_min": [
     -0.682,
@@ -49,23 +94,23 @@
     0.452
   ],
   "bounds_sim_min": [
-    -0.99728,
-    -0.00204,
-    -1.18404
+    -0.81712,
+    0.00567,
+    -1.5288
   ],
   "bounds_sim_max": [
-    5.31898,
-    1.13945,
-    2.01045
+    2.57149,
+    1.00942,
+    1.50057
   ],
   "vertex_count": 11400,
   "triangle_count": 3800,
-  "vram_rgba8_bytes": 32768,
-  "vram_rgba32f_bytes": 73152,
+  "vram_rgba8_bytes": 65536,
+  "vram_rgba32f_bytes": 146880,
   "uv_channel": "TEXCOORD_1",
   "uv_layout": {
     "u": "(piece_idx + 0.5) / 64.0  -> piece_idx = i32(floor(uv_b.x * 64.0))",
-    "v": "0.5 / 64.0  (row 0 pivot texel center)"
+    "v": "0.5 / 64.0  (mesh tag only, sample motion by integer row)"
   },
   "color_attribute": {
     "attribute": "COLOR_0",
@@ -75,7 +120,7 @@
   "decode_formula": {
     "piece_idx": "clamp(i32(floor(vertex.uv_b.x * f32(tex_width))), 0, 35)",
     "pivot": "mix(pivot_min, pivot_max, textureLoad(pos_tex, vec2<i32>(piece_idx, 0), 0).rgb)",
-    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 62.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 62); t = fract(f)",
+    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 126.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 126); t = fract(f)",
     "delta_pos": "mix(mix(pos_min, pos_max, p0.rgb), mix(pos_min, pos_max, p1.rgb), t) where pK = textureLoad(pos_tex, vec2<i32>(piece_idx, 1 + fK), 0)",
     "quat_nlerp": "q0 = normalize(r0 * 2.0 - 1.0); q1 = normalize(r1 * 2.0 - 1.0); q = normalize(mix(q0, select(q1, -q1, dot(q0, q1) < 0.0), t))",
     "world_local_pos": "quat_rotate(q, vertex.position - pivot) + pivot + delta_pos",
@@ -276,12 +321,14 @@
   ],
   "files_bytes": {
     "glb": 685704,
-    "pos_png": 3691,
-    "rot_png": 5108
+    "pos_png": 4047,
+    "rot_png": 5711,
+    "motion": 146880
   },
   "sha256": {
     "glb": "ab5c4ae0e2847919fbc74ef2ccc91f61ede0cbfa1b34a2d4f01751534c799a4b",
-    "pos_png": "841910f826047c08e2e3ac916a5d177a0198ba5400323ad7a0d1e7e3c1b0de2d",
-    "rot_png": "48cdef39e3a4e2eca7141b76f7622ff8a8031d9eca6af4a39993375a315c7084"
+    "pos_png": "bfe7aac3ce33c9aeb55acb9d5fbdc0deadbd46c3a95691e0e684aaa867dd686f",
+    "rot_png": "c470c56cf150be00a4d726612dfb960bf6774ff0eb8d70d8c7c091d7df9e9865",
+    "motion": "87be1c5310afc4a536fbb9ae40ce0213cf0384bbaf8f0cf45fa7fa4eb5327e7f"
   }
 }

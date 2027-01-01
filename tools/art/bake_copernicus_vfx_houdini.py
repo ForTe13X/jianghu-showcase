@@ -31,6 +31,7 @@ import math
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -42,7 +43,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from tools.art.tool_paths import build_houdini_safe_env, find_houdini_executable, resolve_temp_dir
+from tools.art.tool_paths import (
+    build_houdini_safe_env, find_houdini_executable, houdini_batch_session, houdini_scratch_dir, resolve_temp_dir,
+)
 
 DEFAULT_STAGE_ROOT = resolve_temp_dir("jianghu") / "houdini22_stage"
 DEFAULT_OUT_DIR = DEFAULT_STAGE_ROOT / "pbr" / "vfx"
@@ -88,18 +91,24 @@ def _render_cop_node(
     border: str = "wrap",
 ) -> np.ndarray:
     """Cook a Houdini 22 Copernicus node strictly in raw linear precision via `rop_image`."""
+    if out_path.exists():
+        raise FileExistsError(out_path)
     rop = copnet.createNode("rop_image")
-    rop.setInput(0, src_node, out_idx)
-    rop.parm("setres").set(1)
-    rop.parm("res1").set(size)
-    rop.parm("res2").set(size)
-    rop.parm("setborder").set(1)
-    rop.parm("border").set(border)
-    rop.parm("colorconversion").set("raw")
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    rop.parm("copoutput").set(out_path.as_posix())
-    rop.parm("execute").pressButton()
-    rop.destroy()
+    try:
+        rop.setInput(0, src_node, out_idx)
+        rop.parm("setres").set(1)
+        rop.parm("res1").set(size)
+        rop.parm("res2").set(size)
+        rop.parm("setborder").set(1)
+        rop.parm("border").set(border)
+        rop.parm("colorconversion").set("raw")
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        rop.parm("copoutput").set(out_path.as_posix())
+        rop.parm("execute").pressButton()
+        if errors := rop.errors():
+            raise RuntimeError(f"Copernicus could not render {out_path.name}. {' '.join(errors)}")
+    finally:
+        rop.destroy()
     return _load_cop_png_f32(out_path)
 
 
@@ -717,17 +726,7 @@ def _render_preview_sheet(out_dir: Path, preview_path: Path) -> None:
     canvas.save(preview_path, format="PNG")
 
 
-def run_inside_hython(out_dir: Path, preview_dir: Path, tmp_dir: Path) -> dict[str, Any]:
-    import hou  # type: ignore
-
-    t0 = time.perf_counter()
-    out_dir.mkdir(parents=True, exist_ok=True)
-    preview_dir.mkdir(parents=True, exist_ok=True)
-    tmp_dir.mkdir(parents=True, exist_ok=True)
-
-    hou.hipFile.clear(suppress_save_prompt=True)
-    copnet = hou.node("/obj").createNode("copnet", "jianghu_copernicus_vfx")
-
+def _bake_maps(copnet: Any, out_dir: Path, tmp_dir: Path) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     specs = [
         ("water_slash_flow.png", lambda: bake_water_slash_flow_copernicus(copnet, tmp_dir), True, False, False),
@@ -758,6 +757,22 @@ def run_inside_hython(out_dir: Path, preview_dir: Path, tmp_dir: Path) -> dict[s
     m_wb["bytes"] = p_wb.stat().st_size
     m_wb["sha256"] = hashlib.sha256(p_wb.read_bytes()).hexdigest()
     results.append(m_wb)
+    return results
+
+
+def run_inside_hython(out_dir: Path, preview_dir: Path, tmp_dir: Path) -> dict[str, Any]:
+    hou = houdini_batch_session()
+    t0 = time.perf_counter()
+    tmp_dir = houdini_scratch_dir(tmp_dir)
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    preview_dir.mkdir(parents=True, exist_ok=True)
+
+    hou.hipFile.clear(suppress_save_prompt=True)
+    copnet = hou.node("/obj").createNode("copnet", "jianghu_copernicus_vfx")
+    # Intermediate names repeat across cooks. Only this run owns this directory.
+    with tempfile.TemporaryDirectory(prefix="copernicus_", dir=tmp_dir) as work:
+        results = _bake_maps(copnet, out_dir, Path(work))
 
     preview_path = preview_dir / "copernicus_vfx_preview.png"
     _render_preview_sheet(out_dir, preview_path)
@@ -783,7 +798,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Bake 5 SOTA procedural VFX maps via Houdini 22 Copernicus (COPs 2.0).")
     ap.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     ap.add_argument("--preview-dir", type=Path, default=DEFAULT_PREVIEW_DIR)
-    ap.add_argument("--tmp-dir", type=Path, default=DEFAULT_TMP_DIR)
+    ap.add_argument("--tmp-dir", type=Path, default=DEFAULT_TMP_DIR, help="Parent for isolated COP scratch files")
     ap.add_argument("--hython", type=Path, default=None)
     args = ap.parse_args(argv)
 
@@ -794,11 +809,7 @@ def main(argv: list[str] | None = None) -> int:
             hython_exe = args.hython or find_houdini_executable("hython")
             if hython_exe is None or not hython_exe.is_file():
                 raise FileNotFoundError("Houdini hython executable not found (set HOUDINI_BIN_DIR or HFS)")
-            args.tmp_dir.mkdir(parents=True, exist_ok=True)
-            env = build_houdini_safe_env(ocl_device="CPU", max_threads=8)
-            env["TEMP"] = str(args.tmp_dir)
-            env["TMP"] = str(args.tmp_dir)
-            env["HOUDINI_TEMP_DIR"] = str(args.tmp_dir)
+            env = build_houdini_safe_env(ocl_device="CPU", max_threads=8, temp_dir=args.tmp_dir)
             cmd = [
                 str(hython_exe),
                 str(Path(__file__).resolve()),

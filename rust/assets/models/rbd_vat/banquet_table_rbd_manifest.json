@@ -3,7 +3,56 @@
   "asset_id": "banquet_table_rbd",
   "prop_id": "banquet_table",
   "baker_mode": "houdini_22.0.508_rbdmaterialfracture4_bullet",
-  "bullet_unpack_verify_err_mm": 0.0002,
+  "bullet_unpack_verify_err_mm": 0.000492,
+  "bullet_unpack_point_samples": 288798,
+  "motion": {
+    "format": "JH_RBD_RGBA32F_LE_V1",
+    "rel_path": "models/rbd_vat/banquet_table_rbd_motion.vat",
+    "crc32": 1484822334,
+    "glb_crc32": 2748688005,
+    "piece_radii_m": [
+      0.49037,
+      0.51877,
+      0.81508,
+      0.48914,
+      0.50974,
+      0.16913,
+      0.09051,
+      0.30746,
+      0.09412,
+      0.11318,
+      0.18245,
+      0.08048,
+      0.12832,
+      0.11705,
+      0.29254,
+      0.09795,
+      0.28094,
+      0.11216,
+      0.11204,
+      0.42164,
+      0.24195,
+      0.11801,
+      0.07168,
+      0.21119,
+      0.09476,
+      0.09791,
+      0.94209,
+      0.13993,
+      0.13647,
+      0.69171,
+      0.09901,
+      0.14884,
+      0.32713,
+      0.09412,
+      0.09912,
+      0.09094,
+      0.15806,
+      0.13704,
+      0.22159,
+      0.09412
+    ]
+  },
   "glb_rel_path": "models/rbd_vat/banquet_table_rbd_base.glb",
   "pos_tex_rel_path": "models/rbd_vat/banquet_table_rbd_pos.png",
   "rot_tex_rel_path": "models/rbd_vat/banquet_table_rbd_rot.png",
@@ -12,12 +61,12 @@
   "sampler_filter": "nearest_for_textureLoad",
   "piece_count": 40,
   "tex_width": 64,
-  "tex_height": 64,
+  "tex_height": 128,
   "pivot_row": 0,
   "frame_row_start": 1,
-  "frame_count": 63,
+  "frame_count": 127,
   "fps": 60,
-  "duration_sec": 1.0333,
+  "duration_sec": 2.1,
   "pivot_min": [
     -0.985597,
     0.054861,
@@ -29,14 +78,14 @@
     0.418358
   ],
   "pos_min": [
-    -1.290414,
-    -0.762768,
-    -0.602925
+    -0.650296,
+    -0.764079,
+    -0.846241
   ],
   "pos_max": [
-    3.217196,
-    0.430519,
-    1.532435
+    1.862213,
+    0.342967,
+    1.189527
   ],
   "bounds_rest_min": [
     -1.05,
@@ -49,23 +98,23 @@
     0.475
   ],
   "bounds_sim_min": [
-    -2.14681,
-    -0.03639,
-    -1.00093
+    -1.50669,
+    0.02706,
+    -1.24424
   ],
   "bounds_sim_max": [
-    4.11074,
-    1.19352,
-    1.8816
+    2.77227,
+    1.11597,
+    1.5106
   ],
   "vertex_count": 12600,
   "triangle_count": 4200,
-  "vram_rgba8_bytes": 32768,
-  "vram_rgba32f_bytes": 81280,
+  "vram_rgba8_bytes": 65536,
+  "vram_rgba32f_bytes": 163200,
   "uv_channel": "TEXCOORD_1",
   "uv_layout": {
     "u": "(piece_idx + 0.5) / 64.0  -> piece_idx = i32(floor(uv_b.x * 64.0))",
-    "v": "0.5 / 64.0  (row 0 pivot texel center)"
+    "v": "0.5 / 64.0  (mesh tag only, sample motion by integer row)"
   },
   "color_attribute": {
     "attribute": "COLOR_0",
@@ -75,7 +124,7 @@
   "decode_formula": {
     "piece_idx": "clamp(i32(floor(vertex.uv_b.x * f32(tex_width))), 0, 39)",
     "pivot": "mix(pivot_min, pivot_max, textureLoad(pos_tex, vec2<i32>(piece_idx, 0), 0).rgb)",
-    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 62.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 62); t = fract(f)",
+    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 126.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 126); t = fract(f)",
     "delta_pos": "mix(mix(pos_min, pos_max, p0.rgb), mix(pos_min, pos_max, p1.rgb), t) where pK = textureLoad(pos_tex, vec2<i32>(piece_idx, 1 + fK), 0)",
     "quat_nlerp": "q0 = normalize(r0 * 2.0 - 1.0); q1 = normalize(r1 * 2.0 - 1.0); q = normalize(mix(q0, select(q1, -q1, dot(q0, q1) < 0.0), t))",
     "world_local_pos": "quat_rotate(q, vertex.position - pivot) + pivot + delta_pos",
@@ -296,12 +345,14 @@
   ],
   "files_bytes": {
     "glb": 757724,
-    "pos_png": 4016,
-    "rot_png": 5550
+    "pos_png": 4285,
+    "rot_png": 5919,
+    "motion": 163200
   },
   "sha256": {
     "glb": "c0569ac8ef96e3011f01017bb68bfc50f1fd2ebecc1cd2e53ae68bb8a318b394",
-    "pos_png": "8fad7495ed79bc8e2a8ff2471e7bf1ee857a506cd4895c10f1b260af2c816037",
-    "rot_png": "3906cd8e160efaf4db618ce53c9f428d2f52f71470b17a438f61848f77bd1ca4"
+    "pos_png": "eaa7b573f8dc56a7f186b0066e80ca02bc467ab9a71ad5091def40aaa77e4d3b",
+    "rot_png": "a1701d046fd1bf3c372d8da62d4a867f2954f5f73e262de990e0b9cf97dbfb7c",
+    "motion": "bc824f1b51916e13852d5668074a627164293d6ceaa2cd79025baa454f9d4315"
   }
 }

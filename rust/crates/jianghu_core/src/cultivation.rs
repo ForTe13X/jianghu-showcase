@@ -871,6 +871,14 @@ pub struct SavedStoryLedger {
     pub biopic_duree_depth_bps: u32,
 }
 
+/// Settled roadside combat in a V2 world. Active encounters are transient.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedRoadCombat {
+    pub coach_rescued: bool,
+    pub dry_rations: u8,
+    pub live_ambushes_cleared: u32,
+}
+
 /// Persisted M80 Legend Gauntlet, M81 Squads Lairs, M83 Citadel Raid, and M73 Transit ledgers.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -920,6 +928,10 @@ pub struct SavedRaidsState {
     pub transit_arbitrage_trades_completed: u32,
     pub transit_arbitrage_profit_wen: u64,
     pub transit_convoy_passages_taken: u32,
+    /// Older V2 files have no record of road combat. Omit the field until
+    /// the first settlement so an untouched world retains its encoding.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub road_combat: Option<SavedRoadCombat>,
 }
 
 /// Persisted M105 single chapter progress record.

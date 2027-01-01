@@ -40,7 +40,7 @@ pub const SUPPLY_COMMODITY_COUNT: usize = 28;
 pub const SECTOR_BOM_RECIPE_COUNT: usize = 16;
 pub const SUPPLY_VENUE_COUNT: usize = 12;
 pub const HOUSEHOLD_PANTRY_COUNT: usize = 10;
-pub const MAX_CARRIER_ORDERS: usize = 32;
+pub const MAX_CARRIER_ORDERS: usize = 64;
 
 /// Optional mugwort herbal-bath recovery bonuses applied when `BathhouseResourceLedger` infuses
 /// `SupplyCommodity::MugwortHerbs` (`艾草药浴包`).
@@ -457,6 +457,41 @@ impl SupplyCommodity {
             Self::CeladonWare => 68,
             Self::StationeryScrolls => 52,
             Self::MusicalLutes => 120,
+        }
+    }
+
+    /// Wave-20 (`W20-4`): Target town-wide steady-state par stock used for scarcity pricing,
+    /// adaptive workshop recipe prioritization, overproduction throttling, and trade demand caps.
+    pub const fn target_par_units(self) -> u32 {
+        match self {
+            Self::RawGrain => 48,
+            Self::MilledFlour => 36,
+            Self::CookedMeals => 36,
+            Self::FreshCarp => 24,
+            Self::IronOre => 24,
+            Self::CharcoalFuel => 48,
+            Self::WroughtSteel => 18,
+            Self::ForgedBlades => 14,
+            Self::WildHerbs => 28,
+            Self::HealingElixirs => 20,
+            Self::RawSilk => 28,
+            Self::WovenCloth => 24,
+            Self::WinterCloaks => 14,
+            Self::CleanWater => 48,
+            Self::Soapberry => 24,
+            Self::NightsoilCompost => 12,
+            Self::TeaCakes => 20,
+            Self::AgedWine => 20,
+            Self::SpicesSalt => 24,
+            Self::SummerGauze => 14,
+            Self::WorkTunics => 16,
+            Self::MugwortHerbs => 16,
+            Self::BambooPaper => 24,
+            Self::LampOil => 24,
+            Self::TempleIncense => 20,
+            Self::CeladonWare => 14,
+            Self::StationeryScrolls => 14,
+            Self::MusicalLutes => 10,
         }
     }
 }
@@ -983,6 +1018,43 @@ impl VenueStockLedger {
         moved
     }
 
+    /// Returns `true` if `recipe.venue()` currently holds every required BoM input.
+    pub fn can_execute_bom(&self, recipe: SectorBomRecipe) -> bool {
+        let vi = recipe.venue() as usize;
+        recipe
+            .inputs()
+            .iter()
+            .all(|&(inp, need)| self.stock[vi][inp as usize] >= need)
+    }
+
+    /// Wave-20 (`W20-4`): Selects the highest-deficit craftable BoM recipe from `candidates` while
+    /// throttling outputs that already exceed `2× target_par_units` (eliminating single-SKU spam).
+    pub fn select_adaptive_bom_recipe(
+        &self,
+        candidates: &[SectorBomRecipe],
+    ) -> Option<SectorBomRecipe> {
+        let mut best: Option<(u64, u64, usize, SectorBomRecipe)> = None;
+        for (idx, &recipe) in candidates.iter().enumerate() {
+            if !self.can_execute_bom(recipe) {
+                continue;
+            }
+            let (out_c, _) = recipe.output();
+            let par = out_c.target_par_units().max(1);
+            let total_stock = self.total_commodity(out_c);
+            if total_stock >= par.saturating_mul(2) {
+                continue;
+            }
+            let venue_stock = self.venue_qty(recipe.venue(), out_c);
+            let venue_ratio = (u64::from(venue_stock) * 10_000) / u64::from(par);
+            let total_ratio = (u64::from(total_stock) * 10_000) / u64::from(par);
+            let key = (venue_ratio, total_ratio, idx, recipe);
+            if best.is_none_or(|b| (key.0, key.1, key.2) < (b.0, b.1, b.2)) {
+                best = Some(key);
+            }
+        }
+        best.map(|(_, _, _, r)| r)
+    }
+
     /// Executes one atomic mass-conserving BoM craft step at `recipe.venue()`, paying the worker
     /// from the matching sector treasury when successful. Refuses phantom goods on any shortage!
     pub fn execute_bom_step(
@@ -990,6 +1062,18 @@ impl VenueStockLedger {
         recipe: SectorBomRecipe,
         treasuries: &mut SectorTreasuries,
         worker_purse: &mut u32,
+    ) -> bool {
+        self.execute_bom_step_with_wage_bps(recipe, treasuries, worker_purse, 10_000)
+    }
+
+    /// Executes one atomic mass-conserving BoM craft step with dynamic treasury-scaled `wage_bps`
+    /// (`8_000..=14_000` bps). Refuses phantom goods on any input shortage!
+    pub fn execute_bom_step_with_wage_bps(
+        &mut self,
+        recipe: SectorBomRecipe,
+        treasuries: &mut SectorTreasuries,
+        worker_purse: &mut u32,
+        wage_bps: u16,
     ) -> bool {
         let venue = recipe.venue();
         let vi = venue as usize;
@@ -1009,7 +1093,11 @@ impl VenueStockLedger {
             self.sector_output_units[sec as usize].saturating_add(out_qty);
         self.bom_crafts_completed = self.bom_crafts_completed.saturating_add(1);
         self.closed_loop_transfers = self.closed_loop_transfers.saturating_add(1);
-        let _ = treasuries.pay_wage(sec, worker_purse, recipe.default_wage_wen());
+        let scaled_wage = ((u64::from(recipe.default_wage_wen())
+            * u64::from(wage_bps.clamp(8_000, 14_000)))
+            / 10_000)
+            .max(1) as u32;
+        let _ = treasuries.pay_wage(sec, worker_purse, scaled_wage);
         true
     }
 
@@ -1150,18 +1238,43 @@ impl SanitationCycleLedger {
     }
 
     /// Computes fertilized grain harvest yield from `base_units` using `farm_fertility_bps`
-    /// (`10_000` -> `1.00×`, `14_500` -> `1.45×`) and deposits into `WestGrainField`.
+    /// (`10_000` -> `1.00×`, `14_500` -> `1.45×`), consumes up to `4` real `NightsoilCompost`
+    /// units stored at `WestGrainField` when available for an extra `+1..=+2` bushel yield
+    /// (preventing infinite compost pileup), and deposits the harvest into `WestGrainField`.
     pub fn harvest_grain_with_fertility(
         &mut self,
         base_units: u32,
         ledger: &mut VenueStockLedger,
     ) -> u32 {
-        let boosted = ((u64::from(base_units) * u64::from(self.farm_fertility_bps)) / 10_000)
+        let mut boosted = ((u64::from(base_units) * u64::from(self.farm_fertility_bps)) / 10_000)
             .max(u64::from(base_units)) as u32;
+        let compost_avail = ledger.venue_qty(
+            SupplyVenueId::WestGrainField,
+            SupplyCommodity::NightsoilCompost,
+        );
+        let spread = compost_avail.min(10);
+        if spread > 0
+            && ledger.consume(
+                SupplyVenueId::WestGrainField,
+                SupplyCommodity::NightsoilCompost,
+                spread,
+            )
+        {
+            boosted = boosted.saturating_add(spread.min(2));
+        }
+        let grain_cap = SupplyCommodity::RawGrain
+            .target_par_units()
+            .saturating_mul(2);
+        let grain_now = ledger.total_commodity(SupplyCommodity::RawGrain);
+        let deposit_qty = if grain_now >= grain_cap {
+            boosted.min(2)
+        } else {
+            boosted.min(grain_cap.saturating_sub(grain_now).max(2))
+        };
         ledger.deposit(
             SupplyVenueId::WestGrainField,
             SupplyCommodity::RawGrain,
-            boosted,
+            deposit_qty,
         );
         // Gentle nutrient uptake per harvest so ongoing circular sanitation stays valuable
         self.farm_fertility_bps = self.farm_fertility_bps.saturating_sub(180).max(10_000);
@@ -1812,28 +1925,35 @@ impl LogisticsJobBoard {
         bathhouse: &BathhouseResourceLedger,
     ) -> usize {
         let mut created = 0usize;
-        // 1. Circular sanitation: haul nightsoil from LatrineSanitation -> WestGrainField
-        if sanitation.latrine_waste_units >= 4
-            && ledger.venue_qty(
-                SupplyVenueId::LatrineSanitation,
-                SupplyCommodity::NightsoilCompost,
-            ) >= 4
-            && self
+        // 1. Circular sanitation: haul nightsoil from LatrineSanitation -> WestGrainField promptly
+        //    so latrine waste never piles up to 24/24 capacity or crashes cleanliness!
+        let waste_avail = ledger.venue_qty(
+            SupplyVenueId::LatrineSanitation,
+            SupplyCommodity::NightsoilCompost,
+        );
+        if sanitation.latrine_waste_units >= 3 && waste_avail >= 3 {
+            let haul_qty = if sanitation.latrine_waste_units >= 12 && waste_avail >= 6 {
+                6u16
+            } else {
+                4u16.min(waste_avail as u16)
+            };
+            if self
                 .create_order(
                     SupplyVenueId::LatrineSanitation,
                     SupplyVenueId::WestGrainField,
                     SupplyCommodity::NightsoilCompost,
-                    4,
+                    haul_qty,
                     CarrierKind::SanitationCarrier,
                     14,
                     tick,
                 )
                 .is_some()
-        {
-            created += 1;
+            {
+                created += 1;
+            }
         }
         // 2. Farm grain -> WatermillGranary -> TavernKitchen & MarketStalls
-        if ledger.venue_qty(SupplyVenueId::WatermillGranary, SupplyCommodity::RawGrain) < 16
+        if ledger.venue_qty(SupplyVenueId::WatermillGranary, SupplyCommodity::RawGrain) < 18
             && ledger.venue_qty(SupplyVenueId::WestGrainField, SupplyCommodity::RawGrain) >= 8
             && self
                 .create_order(
@@ -1849,7 +1969,7 @@ impl LogisticsJobBoard {
         {
             created += 1;
         }
-        if ledger.venue_qty(SupplyVenueId::TavernKitchen, SupplyCommodity::MilledFlour) < 12
+        if ledger.venue_qty(SupplyVenueId::TavernKitchen, SupplyCommodity::MilledFlour) < 14
             && ledger.venue_qty(
                 SupplyVenueId::WatermillGranary,
                 SupplyCommodity::MilledFlour,
@@ -1868,7 +1988,7 @@ impl LogisticsJobBoard {
         {
             created += 1;
         }
-        if ledger.venue_qty(SupplyVenueId::MarketStalls, SupplyCommodity::MilledFlour) < 10
+        if ledger.venue_qty(SupplyVenueId::MarketStalls, SupplyCommodity::MilledFlour) < 12
             && ledger.venue_qty(
                 SupplyVenueId::WatermillGranary,
                 SupplyCommodity::MilledFlour,
@@ -1887,24 +2007,60 @@ impl LogisticsJobBoard {
         {
             created += 1;
         }
-        // 3. Bathhouse charcoal, clean water & soapberry replenishment
-        if bathhouse.charcoal_units < 6
-            && ledger.venue_qty(SupplyVenueId::CanalWharf, SupplyCommodity::CharcoalFuel) >= 6
-            && self
-                .create_order(
-                    SupplyVenueId::CanalWharf,
-                    SupplyVenueId::PublicBathhouse,
-                    SupplyCommodity::CharcoalFuel,
-                    6,
-                    CarrierKind::FootPorter,
-                    14,
-                    tick,
-                )
-                .is_some()
-        {
-            created += 1;
+        // 3. Bathhouse & civic charcoal, clean water, soapberry, mugwort & bamboo paper replenishment
+        let charcoal_origin =
+            if ledger.venue_qty(SupplyVenueId::CanalWharf, SupplyCommodity::CharcoalFuel) >= 6 {
+                Some(SupplyVenueId::CanalWharf)
+            } else if ledger.venue_qty(SupplyVenueId::WestGrainField, SupplyCommodity::CharcoalFuel)
+                >= 6
+            {
+                Some(SupplyVenueId::WestGrainField)
+            } else {
+                None
+            };
+        if let Some(c_src) = charcoal_origin {
+            if bathhouse.charcoal_units < 8
+                && self
+                    .create_order(
+                        c_src,
+                        SupplyVenueId::PublicBathhouse,
+                        SupplyCommodity::CharcoalFuel,
+                        6,
+                        CarrierKind::FootPorter,
+                        14,
+                        tick,
+                    )
+                    .is_some()
+            {
+                created += 1;
+            }
+            for &(dest, min_par, batch) in &[
+                (SupplyVenueId::MarketStalls, 12u32, 6u16),
+                (SupplyVenueId::IronSmithy, 10, 6),
+                (SupplyVenueId::TavernKitchen, 12, 6),
+                (SupplyVenueId::ApothecaryHall, 8, 6),
+                (SupplyVenueId::WatermillGranary, 8, 6),
+                (SupplyVenueId::WaziTheater, 6, 4),
+            ] {
+                if ledger.venue_qty(dest, SupplyCommodity::CharcoalFuel) < min_par
+                    && ledger.venue_qty(c_src, SupplyCommodity::CharcoalFuel) >= u32::from(batch)
+                    && self
+                        .create_order(
+                            c_src,
+                            dest,
+                            SupplyCommodity::CharcoalFuel,
+                            batch,
+                            CarrierKind::FootPorter,
+                            14,
+                            tick,
+                        )
+                        .is_some()
+                {
+                    created += 1;
+                }
+            }
         }
-        if bathhouse.water_units < 12
+        if bathhouse.water_units < 16
             && ledger.venue_qty(
                 SupplyVenueId::LatrineSanitation,
                 SupplyCommodity::CleanWater,
@@ -1923,7 +2079,33 @@ impl LogisticsJobBoard {
         {
             created += 1;
         }
-        if bathhouse.soapberry_units < 6
+        // Wave-20 (`W20-4`): CleanWater distribution from well depot -> Apothecary, Granary, Kitchen
+        for &(dest, min_par, batch) in &[
+            (SupplyVenueId::ApothecaryHall, 10u32, 6u16),
+            (SupplyVenueId::WatermillGranary, 10, 6),
+            (SupplyVenueId::TavernKitchen, 10, 6),
+        ] {
+            if ledger.venue_qty(dest, SupplyCommodity::CleanWater) < min_par
+                && ledger.venue_qty(
+                    SupplyVenueId::LatrineSanitation,
+                    SupplyCommodity::CleanWater,
+                ) >= u32::from(batch) + 4
+                && self
+                    .create_order(
+                        SupplyVenueId::LatrineSanitation,
+                        dest,
+                        SupplyCommodity::CleanWater,
+                        batch,
+                        CarrierKind::SanitationCarrier,
+                        12,
+                        tick,
+                    )
+                    .is_some()
+            {
+                created += 1;
+            }
+        }
+        if bathhouse.soapberry_units < 8
             && ledger.venue_qty(SupplyVenueId::WestGrainField, SupplyCommodity::Soapberry) >= 4
             && self
                 .create_order(
@@ -1939,7 +2121,7 @@ impl LogisticsJobBoard {
         {
             created += 1;
         }
-        if bathhouse.mugwort_herb_units < 4
+        if bathhouse.mugwort_herb_units < 6
             && ledger.venue_qty(SupplyVenueId::ApothecaryHall, SupplyCommodity::MugwortHerbs) >= 4
             && self
                 .create_order(
@@ -1955,17 +2137,25 @@ impl LogisticsJobBoard {
         {
             created += 1;
         }
-        if sanitation.bamboo_paper_units < 4
+        if sanitation.bamboo_paper_units < 10
             && ledger.venue_qty(
                 SupplyVenueId::WatermillGranary,
                 SupplyCommodity::BambooPaper,
-            ) >= 6
+            ) >= 4
             && self
                 .create_order(
                     SupplyVenueId::WatermillGranary,
                     SupplyVenueId::LatrineSanitation,
                     SupplyCommodity::BambooPaper,
-                    6,
+                    if ledger.venue_qty(
+                        SupplyVenueId::WatermillGranary,
+                        SupplyCommodity::BambooPaper,
+                    ) >= 6
+                    {
+                        6
+                    } else {
+                        4
+                    },
                     CarrierKind::FootPorter,
                     10,
                     tick,
@@ -1974,8 +2164,9 @@ impl LogisticsJobBoard {
         {
             created += 1;
         }
-        // 4. Industry inputs: ore/charcoal -> IronSmithy, herbs -> ApothecaryHall, silk -> TextileWorkshop
-        if ledger.venue_qty(SupplyVenueId::IronSmithy, SupplyCommodity::IronOre) < 8
+        // 4. Industry & retail routes: ore -> IronSmithy, herbs -> Apothecary/Bathhouse/Kitchen,
+        //    silk -> Textile/Theater, fish -> Kitchen, incense/cloth/meals/oil -> MarketStalls!
+        if ledger.venue_qty(SupplyVenueId::IronSmithy, SupplyCommodity::IronOre) < 10
             && ledger.venue_qty(SupplyVenueId::CanalWharf, SupplyCommodity::IronOre) >= 6
             && self
                 .create_order(
@@ -1991,7 +2182,7 @@ impl LogisticsJobBoard {
         {
             created += 1;
         }
-        if ledger.venue_qty(SupplyVenueId::ApothecaryHall, SupplyCommodity::WildHerbs) < 8
+        if ledger.venue_qty(SupplyVenueId::ApothecaryHall, SupplyCommodity::WildHerbs) < 12
             && ledger.venue_qty(SupplyVenueId::WestGrainField, SupplyCommodity::WildHerbs) >= 6
             && self
                 .create_order(
@@ -2007,7 +2198,39 @@ impl LogisticsJobBoard {
         {
             created += 1;
         }
-        if ledger.venue_qty(SupplyVenueId::TextileWorkshop, SupplyCommodity::RawSilk) < 8
+        if ledger.venue_qty(SupplyVenueId::PublicBathhouse, SupplyCommodity::WildHerbs) < 6
+            && ledger.venue_qty(SupplyVenueId::WestGrainField, SupplyCommodity::WildHerbs) >= 4
+            && self
+                .create_order(
+                    SupplyVenueId::WestGrainField,
+                    SupplyVenueId::PublicBathhouse,
+                    SupplyCommodity::WildHerbs,
+                    4,
+                    CarrierKind::FootPorter,
+                    12,
+                    tick,
+                )
+                .is_some()
+        {
+            created += 1;
+        }
+        if ledger.venue_qty(SupplyVenueId::TavernKitchen, SupplyCommodity::FreshCarp) < 10
+            && ledger.venue_qty(SupplyVenueId::CanalWharf, SupplyCommodity::FreshCarp) >= 6
+            && self
+                .create_order(
+                    SupplyVenueId::CanalWharf,
+                    SupplyVenueId::TavernKitchen,
+                    SupplyCommodity::FreshCarp,
+                    6,
+                    CarrierKind::FootPorter,
+                    14,
+                    tick,
+                )
+                .is_some()
+        {
+            created += 1;
+        }
+        if ledger.venue_qty(SupplyVenueId::TextileWorkshop, SupplyCommodity::RawSilk) < 12
             && ledger.venue_qty(SupplyVenueId::WestGrainField, SupplyCommodity::RawSilk) >= 6
             && self
                 .create_order(
@@ -2017,6 +2240,89 @@ impl LogisticsJobBoard {
                     6,
                     CarrierKind::FootPorter,
                     14,
+                    tick,
+                )
+                .is_some()
+        {
+            created += 1;
+        }
+        if ledger.venue_qty(SupplyVenueId::WaziTheater, SupplyCommodity::RawSilk) < 6
+            && ledger.venue_qty(SupplyVenueId::WestGrainField, SupplyCommodity::RawSilk) >= 4
+            && self
+                .create_order(
+                    SupplyVenueId::WestGrainField,
+                    SupplyVenueId::WaziTheater,
+                    SupplyCommodity::RawSilk,
+                    4,
+                    CarrierKind::FootPorter,
+                    14,
+                    tick,
+                )
+                .is_some()
+        {
+            created += 1;
+        }
+        if ledger.venue_qty(SupplyVenueId::MarketStalls, SupplyCommodity::TempleIncense) < 10
+            && ledger.venue_qty(
+                SupplyVenueId::ApothecaryHall,
+                SupplyCommodity::TempleIncense,
+            ) >= 6
+            && self
+                .create_order(
+                    SupplyVenueId::ApothecaryHall,
+                    SupplyVenueId::MarketStalls,
+                    SupplyCommodity::TempleIncense,
+                    6,
+                    CarrierKind::FootPorter,
+                    12,
+                    tick,
+                )
+                .is_some()
+        {
+            created += 1;
+        }
+        if ledger.venue_qty(SupplyVenueId::MarketStalls, SupplyCommodity::LampOil) < 10
+            && ledger.venue_qty(SupplyVenueId::CanalWharf, SupplyCommodity::LampOil) >= 6
+            && self
+                .create_order(
+                    SupplyVenueId::CanalWharf,
+                    SupplyVenueId::MarketStalls,
+                    SupplyCommodity::LampOil,
+                    6,
+                    CarrierKind::FootPorter,
+                    12,
+                    tick,
+                )
+                .is_some()
+        {
+            created += 1;
+        }
+        if ledger.venue_qty(SupplyVenueId::MarketStalls, SupplyCommodity::CookedMeals) < 10
+            && ledger.venue_qty(SupplyVenueId::TavernKitchen, SupplyCommodity::CookedMeals) >= 12
+            && self
+                .create_order(
+                    SupplyVenueId::TavernKitchen,
+                    SupplyVenueId::MarketStalls,
+                    SupplyCommodity::CookedMeals,
+                    6,
+                    CarrierKind::FootPorter,
+                    12,
+                    tick,
+                )
+                .is_some()
+        {
+            created += 1;
+        }
+        if ledger.venue_qty(SupplyVenueId::MarketStalls, SupplyCommodity::WovenCloth) < 8
+            && ledger.venue_qty(SupplyVenueId::TextileWorkshop, SupplyCommodity::WovenCloth) >= 10
+            && self
+                .create_order(
+                    SupplyVenueId::TextileWorkshop,
+                    SupplyVenueId::MarketStalls,
+                    SupplyCommodity::WovenCloth,
+                    4,
+                    CarrierKind::FootPorter,
+                    12,
                     tick,
                 )
                 .is_some()
@@ -2171,6 +2477,12 @@ pub struct SupplyChainState {
     pub granary_relief_grain_issued: u64,
     pub convoy_cargo_units_received: u64,
     pub coach_cargo_units_received: u64,
+    /// Wave-20 (`W20-4`): Pure-integer dynamic scarcity price index (`7_500..=15_000` bps) per SKU.
+    pub price_bps: [u16; SUPPLY_COMMODITY_COUNT],
+    /// Wave-20 (`W20-4`): Pure-integer treasury-responsive wage multiplier (`8_000..=14_000` bps) per sector.
+    pub wage_bps: [u16; SECTOR_COUNT],
+    /// Wave-20 (`W20-4`): Last real solar day stepped into `OntologySupplyState` (`1×/real solar day`).
+    pub last_ontology_supply_day: u16,
 }
 
 impl Default for SupplyChainState {
@@ -2198,7 +2510,118 @@ impl SupplyChainState {
             granary_relief_grain_issued: 0,
             convoy_cargo_units_received: 0,
             coach_cargo_units_received: 0,
+            price_bps: [10_000; SUPPLY_COMMODITY_COUNT],
+            wage_bps: [10_000; SECTOR_COUNT],
+            last_ontology_supply_day: 0,
         }
+    }
+
+    /// Wave-20 (`W20-4`): Recomputes pure-integer dynamic scarcity prices (`7_500..=15_000` bps)
+    /// from `(target_par / current_stock)` and treasury-responsive wages (`8_000..=14_000` bps).
+    pub fn recompute_dynamic_market_rates(&mut self) {
+        for &comm in &SupplyCommodity::ALL {
+            let ci = comm as usize;
+            let par = comm.target_par_units().max(1);
+            let stock = self.venues.total_commodity(comm);
+            let target: u16 = if stock == 0 {
+                15_000
+            } else {
+                ((u64::from(par) * 10_000) / u64::from(stock)).clamp(7_500, 15_000) as u16
+            };
+            self.price_bps[ci] = ((u32::from(self.price_bps[ci]) + u32::from(target)) / 2)
+                .clamp(7_500, 15_000) as u16;
+        }
+        for &sec in &SectorKind::ALL {
+            let si = sec as usize;
+            let par_copper: u32 = match sec {
+                SectorKind::Kitchen => 6_000,
+                SectorKind::YamenGranary => 5_000,
+                _ => 3_400,
+            };
+            let bal = self.treasuries.balance(sec);
+            let target =
+                ((u64::from(bal) * 10_000) / u64::from(par_copper)).clamp(8_000, 14_000) as u16;
+            self.wage_bps[si] = ((u32::from(self.wage_bps[si]) + u32::from(target)) / 2)
+                .clamp(8_000, 14_000) as u16;
+        }
+    }
+
+    #[inline]
+    pub fn dynamic_price_wen(&self, commodity: SupplyCommodity, base_wen: u32) -> u32 {
+        let bps = self.price_bps[commodity as usize].clamp(7_500, 15_000);
+        ((u64::from(base_wen) * u64::from(bps)) / 10_000).max(1) as u32
+    }
+
+    #[inline]
+    pub fn dynamic_wage_wen(&self, sector: SectorKind, base_wen: u32) -> u32 {
+        let bps = self.wage_bps[sector as usize].clamp(8_000, 14_000);
+        ((u64::from(base_wen) * u64::from(bps)) / 10_000).max(1) as u32
+    }
+
+    /// Wave-20 (`W20-4`): Recycles `gastronomy.guild_kitchen_copper` profit above working capital
+    /// (`8_600` wen) bit-for-bit into `SectorTreasuries` (prioritizing under-capitalized producer
+    /// sectors for wholesale food/fuel/craft procurement, conserving total copper with `Δcopper == 0`).
+    pub fn rebalance_guild_kitchen_and_treasuries(
+        &mut self,
+        gastronomy: &mut GastronomyState,
+    ) -> u32 {
+        let surplus = gastronomy.drain_surplus_copper(8_600);
+        if surplus == 0 {
+            return 0;
+        }
+        let mut remaining = surplus;
+        // 1. First top up any sector treasury below healthy working-capital floor (`3_200 wen`).
+        for &sec in &[
+            SectorKind::Kitchen,
+            SectorKind::YamenGranary,
+            SectorKind::Apothecary,
+            SectorKind::Smithy,
+            SectorKind::Textile,
+            SectorKind::Bathhouse,
+            SectorKind::Theater,
+        ] {
+            if remaining == 0 {
+                break;
+            }
+            let target = match sec {
+                SectorKind::Kitchen => 6_000,
+                SectorKind::YamenGranary => 5_200,
+                _ => 3_200,
+            };
+            let cur = self.treasuries.balance(sec);
+            if cur < target {
+                let grant = (target - cur).min(remaining);
+                self.treasuries.copper_wen[sec as usize] =
+                    self.treasuries.copper_wen[sec as usize].saturating_add(grant);
+                remaining -= grant;
+            }
+        }
+        // 2. Distribute any remaining wholesale profit proportionally across active guilds.
+        if remaining > 0 {
+            let weights: &[(SectorKind, u32)] = &[
+                (SectorKind::Kitchen, 35),
+                (SectorKind::YamenGranary, 20),
+                (SectorKind::Apothecary, 10),
+                (SectorKind::Smithy, 10),
+                (SectorKind::Textile, 10),
+                (SectorKind::Bathhouse, 8),
+                (SectorKind::Theater, 7),
+            ];
+            let pool = remaining;
+            for &(sec, pct) in weights {
+                let share = ((u64::from(pool) * u64::from(pct)) / 100) as u32;
+                let give = share.min(remaining);
+                self.treasuries.copper_wen[sec as usize] =
+                    self.treasuries.copper_wen[sec as usize].saturating_add(give);
+                remaining -= give;
+            }
+            if remaining > 0 {
+                self.treasuries.copper_wen[SectorKind::Kitchen as usize] =
+                    self.treasuries.copper_wen[SectorKind::Kitchen as usize]
+                        .saturating_add(remaining);
+            }
+        }
+        surplus
     }
 
     /// Sells one `WaziTheater` (`勾栏瓦舍`) ticket, routing 2% `商税` to `YamenGranary`.
@@ -2424,6 +2847,30 @@ impl SupplyChainState {
             .saturating_add(u64::from(qty));
     }
 
+    /// Wave-20 (`W20-4`): Demand-throttled road coach intake used by live `SimWorld::step`.
+    /// Accepts cargo strictly up to actual Qinghe town deficit (`stock < 1.5× par`) with conserved
+    /// inter-sector wholesale clearing (`Δcopper == 0`) so trade never floods local stocks!
+    pub fn ingest_coach_delivery_balanced(&mut self, commodity: SupplyCommodity, qty: u16) -> u16 {
+        if qty == 0 {
+            return 0;
+        }
+        let cap = (commodity.target_par_units().saturating_mul(3) / 2).max(16);
+        let cur = self.venues.total_commodity(commodity);
+        let deficit = cap.saturating_sub(cur);
+        let accepted = u32::from(qty).min(deficit) as u16;
+        if accepted == 0 {
+            return 0;
+        }
+        self.ingest_coach_delivery(commodity, accepted);
+        let clearing = u32::from(accepted).saturating_mul(2);
+        let _ = self.treasuries.transfer_between_sectors(
+            commodity.owning_sector(),
+            SectorKind::YamenGranary,
+            clearing,
+        );
+        accepted
+    }
+
     /// Ingests physical cargo unloaded by an `empire_transit::ImperialConvoy` docking on a corridor
     /// strictly into `VenueStockLedger[CanalWharf]` (plus `EmpireTradeSupplyState` &
     /// `OntologySupplyState` mirrors). Wharf cargo must be hauled by carriers before reaching
@@ -2461,6 +2908,72 @@ impl SupplyChainState {
         }
     }
 
+    /// Wave-20 (`W20-4`): Demand-throttled imperial convoy dock settlement used by live `SimWorld::step`.
+    /// Caps wharf imports strictly to actual Qinghe deficits (`total_commodity < 1.5× par` and
+    /// `CanalWharf < par`), exports genuine wharf surpluses, and settles wholesale tariffs inside
+    /// `SectorTreasuries` (`Δcopper == 0`), ending the `+8,722` free wharf deluge!
+    pub fn ingest_convoy_delivery_balanced(
+        &mut self,
+        macro_commodity: MacroCommodity,
+        supply_commodity: SupplyCommodity,
+        qty: u16,
+        is_export: bool,
+        trade: Option<&mut EmpireTradeSupplyState>,
+        ontology: Option<&mut OntologySupplyState>,
+    ) -> u16 {
+        if qty == 0 {
+            return 0;
+        }
+        let par = supply_commodity.target_par_units().max(12);
+        if is_export {
+            let wharf_qty = self
+                .venues
+                .venue_qty(SupplyVenueId::CanalWharf, supply_commodity);
+            let exportable = wharf_qty.saturating_sub(par / 2);
+            let shipped = u32::from(qty).min(exportable) as u16;
+            if shipped > 0 {
+                let _ = self.venues.consume(
+                    SupplyVenueId::CanalWharf,
+                    supply_commodity,
+                    u32::from(shipped),
+                );
+                let _ = self.treasuries.transfer_between_sectors(
+                    SectorKind::YamenGranary,
+                    supply_commodity.owning_sector(),
+                    u32::from(shipped).saturating_mul(2),
+                );
+            }
+            if let Some(tr) = trade {
+                let _ = tr.receive_convoy_cargo(macro_commodity, shipped, true);
+            }
+            return shipped;
+        }
+        let town_cap = (par.saturating_mul(3) / 2).max(16);
+        let town_deficit = town_cap.saturating_sub(self.venues.total_commodity(supply_commodity));
+        let wharf_deficit = par.saturating_sub(
+            self.venues
+                .venue_qty(SupplyVenueId::CanalWharf, supply_commodity),
+        );
+        let accepted = u32::from(qty).min(town_deficit).min(wharf_deficit) as u16;
+        if accepted == 0 {
+            return 0;
+        }
+        self.ingest_convoy_delivery(
+            macro_commodity,
+            supply_commodity,
+            accepted,
+            false,
+            trade,
+            ontology,
+        );
+        let _ = self.treasuries.transfer_between_sectors(
+            supply_commodity.owning_sector(),
+            SectorKind::YamenGranary,
+            u32::from(accepted).saturating_mul(2),
+        );
+        accepted
+    }
+
     /// Mirrors live `SupplyChainState` venue inventories & sector outputs into `OntologySupplyState`
     /// and `SongSocietyState` so every UI panel and critic reads one consistent economy (without
     /// altering `SongSocietyState`'s conserved copper balance!).
@@ -2490,7 +3003,11 @@ impl SupplyChainState {
 
     /// Transfers physically delivered kitchen ingredients out of `VenueStockLedger` into a coupled
     /// `GastronomyState` (strictly conserving total units across `venues + gastronomy`).
+    /// Wave-20 (`W20-4`): Gated strictly on `gastronomy.raw_stock[ing] < target_par` (`24`) AND
+    /// preserving a working reserve (`>= 6` units) at each source venue so workshops never starve!
     pub fn supply_coupled_gastronomy(&mut self, gastronomy: &mut GastronomyState) -> u32 {
+        const GASTRO_TARGET_PAR: u32 = 24;
+        const SOURCE_RESERVE: u32 = 6;
         let mut units = 0u32;
         for &(venue, comm, ing, max_batch) in &[
             (
@@ -2518,8 +3035,14 @@ impl SupplyChainState {
                 4u32,
             ),
         ] {
+            let current_raw = u32::from(gastronomy.raw_stock[ing as usize]);
+            let need = GASTRO_TARGET_PAR.saturating_sub(current_raw);
+            if need == 0 {
+                continue;
+            }
             let avail = self.venues.venue_qty(venue, comm);
-            let move_qty = avail.min(max_batch);
+            let surplus = avail.saturating_sub(SOURCE_RESERVE);
+            let move_qty = surplus.min(need).min(max_batch);
             if move_qty > 0 && self.venues.consume(venue, comm, move_qty) {
                 let _ = gastronomy.deliver_raw_stock(ing, move_qty as u16, 9_650);
                 units += move_qty;
@@ -2546,6 +3069,13 @@ impl SupplyChainState {
             .u64(self.granary_relief_grain_issued)
             .u64(self.convoy_cargo_units_received)
             .u64(self.coach_cargo_units_received);
+        for &p in &self.price_bps {
+            h.u32(u32::from(p));
+        }
+        for &w in &self.wage_bps {
+            h.u32(u32::from(w));
+        }
+        h.u32(u32::from(self.last_ontology_supply_day));
     }
 }
 

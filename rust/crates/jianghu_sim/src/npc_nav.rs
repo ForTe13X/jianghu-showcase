@@ -435,7 +435,7 @@ impl NpcNavSystem {
             .collect();
         const QINGHE_CORE_X: i32 = 75_000;
         const QINGHE_CORE_Z: i32 = 80_000;
-        const WALL_PAD_MM: i32 = 160;
+        const WALL_PAD_MM: i32 = 220;
         let mut qinghe_outdoor_aabbs: Vec<(i32, i32, i32, i32)> = Vec::new();
         for w in &scene.walls {
             if w.floor_level == 0
@@ -927,13 +927,13 @@ impl NpcNavSystem {
         let seg_max_z = az.max(bz);
         let seg_bbox = (seg_min_x, seg_max_x, seg_min_z, seg_max_z);
 
-        // 1. Bian Canal water band (`z in [11_400, 20_000]`): analytic bridge-span clip (`O(bridges)`).
-        if seg_max_z >= 11_400 && seg_min_z <= 20_000 {
+        // 1. Bian Canal water band (`z in [10_900, 20_500]`): analytic bridge-span clip (`O(bridges)`).
+        if seg_max_z >= 10_900 && seg_min_z <= 20_500 {
             let (x_lo, x_hi) = if az == bz {
                 (seg_min_x, seg_max_x)
             } else {
-                let z_a = az.clamp(11_400, 20_000);
-                let z_b = bz.clamp(11_400, 20_000);
+                let z_a = az.clamp(10_900, 20_500);
+                let z_b = bz.clamp(10_900, 20_500);
                 let x_a = ax + ((dx * i64::from(z_a - az)) / dz) as i32;
                 let x_b = ax + ((dx * i64::from(z_b - az)) / dz) as i32;
                 (x_a.min(x_b), x_a.max(x_b))
@@ -976,23 +976,36 @@ impl NpcNavSystem {
     }
 
     /// Picks the nearest reachable `SiteNode` respecting outdoor/building containment so an
-    /// outdoor NPC never snaps through a solid wall onto an indoor room/fixture node.
+    /// outdoor NPC never snaps through a solid wall onto an indoor room/fixture node, and
+    /// avoiding `StairLanding` nodes as generic start/goal anchors unless no floor room node exists.
     fn nearest_reachable_node(&self, x_mm: i32, z_mm: i32, floor_level: u8) -> Option<u16> {
         let cur_b = self.building_at(x_mm, z_mm);
+        let matches_container = |n: &&jianghu_world::SiteNode| -> bool {
+            n.floor_level == floor_level
+                && match cur_b {
+                    Some(bid) => n.building_id == Some(bid),
+                    None => n.building_id.is_none(),
+                }
+        };
         self.graph
             .nodes
             .iter()
-            .filter(|n| {
-                n.floor_level == floor_level
-                    && match cur_b {
-                        Some(bid) => n.building_id == Some(bid),
-                        None => n.building_id.is_none(),
-                    }
-            })
+            .filter(|n| matches_container(n) && n.kind != SiteNodeKind::StairLanding)
             .min_by_key(|n| {
                 let dx = i64::from(n.x_mm - x_mm);
                 let dz = i64::from(n.z_mm - z_mm);
                 ((dx * dx + dz * dz) as u64, n.id)
+            })
+            .or_else(|| {
+                self.graph
+                    .nodes
+                    .iter()
+                    .filter(matches_container)
+                    .min_by_key(|n| {
+                        let dx = i64::from(n.x_mm - x_mm);
+                        let dz = i64::from(n.z_mm - z_mm);
+                        ((dx * dx + dz * dz) as u64, n.id)
+                    })
             })
             .map(|n| n.id)
             .or_else(|| self.graph.nearest_node(x_mm, z_mm, floor_level))
@@ -1096,6 +1109,104 @@ impl NpcNavSystem {
         Some((cands[0].1, None))
     }
 
+    /// Wave-20 (`W20-4`): Picks the closest collision-clear outdoor Qinghe floor-0 goal `SiteNode`
+    /// strictly on the SAME canal bank as `(x_mm, z_mm)` with direct unobstructed LOS (or a 1-bend
+    /// L-corner arrival waypoint) so final venue legs never terminate across a wall or the canal!
+    fn nearest_reachable_goal_with_scene(
+        &self,
+        x_mm: i32,
+        z_mm: i32,
+        floor_level: u8,
+        scene: Option<&SettlementScene>,
+    ) -> Option<(u16, Option<(i32, i32)>)> {
+        let Some(sc) = scene else {
+            return self
+                .nearest_reachable_node(x_mm, z_mm, floor_level)
+                .map(|id| (id, None));
+        };
+        if floor_level != 0
+            || self.building_at(x_mm, z_mm).is_some()
+            || x_mm.abs() > 70_000
+            || z_mm.abs() > 75_000
+        {
+            return self
+                .nearest_reachable_node(x_mm, z_mm, floor_level)
+                .map(|id| (id, None));
+        }
+
+        let goal_south = z_mm >= 15_500;
+        const MAX_CANDS: usize = 8;
+        let mut cands = [(u64::MAX, u16::MAX); MAX_CANDS];
+        let mut cand_len = 0usize;
+        for &nid in &self.qinghe_outdoor_nodes {
+            let n = &self.graph.nodes[usize::from(nid)];
+            let node_south = n.z_mm >= 15_500;
+            if node_south != goal_south && !(10_900..=20_500).contains(&z_mm) {
+                continue;
+            }
+            let dx = i64::from(n.x_mm - x_mm);
+            let dz = i64::from(n.z_mm - z_mm);
+            let key = ((dx * dx + dz * dz) as u64, nid);
+            if cand_len < MAX_CANDS || key < cands[cand_len - 1] {
+                let mut pos = cand_len.min(MAX_CANDS - 1);
+                if cand_len < MAX_CANDS {
+                    cand_len += 1;
+                }
+                while pos > 0 && key < cands[pos - 1] {
+                    cands[pos] = cands[pos - 1];
+                    pos -= 1;
+                }
+                cands[pos] = key;
+            }
+        }
+        if cand_len == 0 {
+            return self
+                .nearest_reachable_node(x_mm, z_mm, floor_level)
+                .map(|id| (id, None));
+        }
+
+        for &(_, nid) in &cands[..cand_len] {
+            let n = &self.graph.nodes[usize::from(nid)];
+            if self.outdoor_segment_clear_for_npc(sc, n.x_mm, n.z_mm, x_mm, z_mm) {
+                return Some((nid, None));
+            }
+        }
+
+        let mut best: Option<(u64, u16, (i32, i32))> = None;
+        for &(_, nid) in &cands[..cand_len] {
+            let n = &self.graph.nodes[usize::from(nid)];
+            let corners = [
+                (n.x_mm, z_mm),
+                (x_mm, n.z_mm),
+                (x_mm + 900, n.z_mm),
+                (x_mm - 900, n.z_mm),
+                (n.x_mm, z_mm + 900),
+                (n.x_mm, z_mm - 900),
+            ];
+            for (cx, cz) in corners {
+                let d1x = i64::from(cx - n.x_mm);
+                let d1z = i64::from(cz - n.z_mm);
+                let d2x = i64::from(x_mm - cx);
+                let d2z = i64::from(z_mm - cz);
+                let cost = isqrt_u64((d1x * d1x + d1z * d1z) as u64)
+                    + isqrt_u64((d2x * d2x + d2z * d2z) as u64);
+                if best.is_some_and(|(bc, bn, _)| (cost, nid) >= (bc, bn)) {
+                    continue;
+                }
+                if self.outdoor_segment_clear_for_npc(sc, n.x_mm, n.z_mm, cx, cz)
+                    && self.outdoor_segment_clear_for_npc(sc, cx, cz, x_mm, z_mm)
+                {
+                    best = Some((cost, nid, (cx, cz)));
+                }
+            }
+        }
+        if let Some((_, nid, corner)) = best {
+            return Some((nid, Some(corner)));
+        }
+
+        Some((cands[0].1, None))
+    }
+
     /// Plans a pure-integer 3D door-to-door path (`<= 16` waypoints) via congestion/blocked-edge
     /// weighted `SettlementNavGraph` A*, swept-circle LOS smoothing, and collision-verified
     /// right-hand bridge/doorway lane offsets while strictly respecting building containment.
@@ -1112,7 +1223,8 @@ impl NpcNavSystem {
     ) -> Option<NpcPath3d> {
         let (start_node, lead_corner) =
             self.nearest_reachable_start_with_scene(start_x_mm, start_z_mm, start_floor, scene)?;
-        let goal_node = self.nearest_reachable_node(goal_x_mm, goal_z_mm, goal_floor)?;
+        let (goal_node, tail_corner) =
+            self.nearest_reachable_goal_with_scene(goal_x_mm, goal_z_mm, goal_floor, scene)?;
         let mut blocked_buf = [(0u16, 0u16); MAX_BLOCKED_NAV_EDGES];
         let blocked_len = self.active_blocked_edges(&mut blocked_buf);
         let mut plan = self.graph.plan_path_weighted(
@@ -1154,6 +1266,23 @@ impl NpcNavSystem {
                     path.waypoints[i + 1] = path.waypoints[i];
                 }
                 path.waypoints[0] = corner_wp;
+            }
+        }
+        if let Some((cx, cz)) = tail_corner {
+            let cur_len = usize::from(path.len);
+            if cur_len < MAX_NPC_WAYPOINTS {
+                path.waypoints[cur_len] = NpcWaypoint3d {
+                    x_mm: cx,
+                    z_mm: cz,
+                    y_mm: scene.map_or(0, |sc| sc.ground_height_mm(cx, cz)),
+                    floor_level: goal_floor,
+                    building_id: None,
+                    node_id: u16::MAX,
+                    is_doorway: false,
+                    is_stair: false,
+                    is_bridge: false,
+                };
+                path.len += 1;
             }
         }
         Some(path)
@@ -1219,14 +1348,15 @@ impl NpcNavSystem {
         Some((goal_node, NpcPath3d::from_plan(&plan, &self.graph)))
     }
 
-    /// Maps every `SupplyVenueId` onto its real walkable Qinghe 3D `(x_mm, z_mm, floor_level)` anchor.
+    /// Maps every `SupplyVenueId` onto its real walkable Qinghe 3D `(x_mm, z_mm, floor_level)` anchor
+    /// synced millimeter-exact to `W20-3` buildings, piers & south farmland (`#1211`).
     pub fn supply_venue_anchor_3d(&self, venue: SupplyVenueId) -> (i32, i32, u8) {
         let cap_hint = match venue {
-            SupplyVenueId::WestGrainField => return (-30_500, 7_800, 0),
-            SupplyVenueId::CanalWharf => Some(SiteCapability::MarketWharf),
+            SupplyVenueId::WestGrainField => return (-25_600, 51_600, 0),
+            SupplyVenueId::CanalWharf => return (6_700, 9_162, 0),
             SupplyVenueId::WatermillGranary => Some(SiteCapability::GrainMillGranary),
-            SupplyVenueId::TavernKitchen => return (-4_400, 4_200, 0),
-            SupplyVenueId::MarketStalls => return (8_200, 7_500, 0),
+            SupplyVenueId::TavernKitchen => return (-4_400, 1_850, 0),
+            SupplyVenueId::MarketStalls => return (7_431, 7_310, 0),
             SupplyVenueId::IronSmithy => Some(SiteCapability::SmithyCraft),
             SupplyVenueId::ApothecaryHall => Some(SiteCapability::ClinicApothecary),
             SupplyVenueId::TextileWorkshop => Some(SiteCapability::TextileTailor),
@@ -1244,15 +1374,15 @@ impl NpcNavSystem {
             return (n.x_mm, n.z_mm, n.floor_level);
         }
         match venue {
-            SupplyVenueId::CanalWharf => (-13_100, 9_800, 0),
+            SupplyVenueId::CanalWharf => (6_700, 9_162, 0),
             SupplyVenueId::WatermillGranary => (-26_200, 27_300, 0),
-            SupplyVenueId::IronSmithy => (37_200, -7_400, 0),
-            SupplyVenueId::ApothecaryHall => (28_400, -8_600, 0),
+            SupplyVenueId::IronSmithy => (39_100, -5_600, 0),
+            SupplyVenueId::ApothecaryHall => (28_000, -4_600, 0),
             SupplyVenueId::TextileWorkshop => (50_800, -7_600, 0),
-            SupplyVenueId::PublicBathhouse => (-23_400, 37_800, 0),
-            SupplyVenueId::LatrineSanitation => (-20_000, -26_800, 0),
+            SupplyVenueId::PublicBathhouse => (-23_400, 38_100, 0),
+            SupplyVenueId::LatrineSanitation => (-20_600, -26_800, 0),
             SupplyVenueId::WaziTheater => (41_600, 35_800, 0),
-            SupplyVenueId::HouseholdQuarter => (-6_200, -29_700, 0),
+            SupplyVenueId::HouseholdQuarter => (-11_200, -27_600, 0),
             _ => (0, 7_500, 0),
         }
     }
@@ -1300,6 +1430,69 @@ impl NpcNavSystem {
         (anchor.x_mm, anchor.z_mm)
     }
 
+    /// Wave-20 (`W20-4`): Zero-alloc circadian district patrol/stroll target for unbound peaceful
+    /// Tier-0 crowd agents (`shichen 0..=1`: morning street promenade, `2..=5`: lively ward loop,
+    /// `6..=8`: evening lantern stroll, `9..=11`: calm retreat off main thoroughfare toward eaves).
+    pub fn calm_circadian_district_target(
+        &self,
+        home_x_mm: i32,
+        home_z_mm: i32,
+        seed_id: u64,
+        tick: u64,
+        shichen: u8,
+    ) -> (i32, i32) {
+        let Some(anchor_id) = self.nearest_reachable_node(home_x_mm, home_z_mm, 0) else {
+            return (home_x_mm, home_z_mm);
+        };
+        let anchor = &self.graph.nodes[usize::from(anchor_id)];
+        let dx = i64::from(anchor.x_mm - home_x_mm);
+        let dz = i64::from(anchor.z_mm - home_z_mm);
+        if dx * dx + dz * dz > 9_000 * 9_000 {
+            return (home_x_mm, home_z_mm);
+        }
+        // Nighttime (`shichen 9..=11`): step gently off the center of Long Street toward residential eaves.
+        if matches!(shichen, 9..=11) {
+            if home_z_mm.abs() <= 11_000 && home_x_mm.abs() <= 45_000 {
+                let quiet_z = if home_z_mm < 5_800 {
+                    home_z_mm
+                } else {
+                    (home_z_mm - 1_400).max(5_900)
+                };
+                return (home_x_mm, quiet_z);
+            }
+            return (home_x_mm, home_z_mm);
+        }
+        let edges = &self.graph.adj[usize::from(anchor_id)];
+        let cadence = if matches!(shichen, 0..=5) { 300 } else { 420 };
+        let phase = ((tick / cadence) + (seed_id & 0x1F) + u64::from(shichen)) as usize;
+        if !edges.is_empty() && !phase.is_multiple_of(4) {
+            let edge = edges[phase % edges.len()];
+            let nb = &self.graph.nodes[usize::from(edge.to)];
+            if nb.floor_level == 0
+                && nb.kind == SiteNodeKind::StreetJunction
+                && !edge.is_bridge
+                && (nb.z_mm >= 15_500) == (home_z_mm >= 15_500)
+            {
+                let span_x = if matches!(shichen, 1..=5) {
+                    4_800
+                } else {
+                    3_200
+                };
+                let span_z = if matches!(shichen, 1..=5) {
+                    3_200
+                } else {
+                    2_200
+                };
+                let mx = home_x_mm + ((nb.x_mm - home_x_mm) / 3).clamp(-span_x, span_x);
+                let mz = home_z_mm + ((nb.z_mm - home_z_mm) / 3).clamp(-span_z, span_z);
+                if !(10_800..=20_600).contains(&mz) {
+                    return (mx, mz);
+                }
+            }
+        }
+        (anchor.x_mm, anchor.z_mm)
+    }
+
     /// Player-parity 3D character collision, smooth `DoorLeaf` traversal, and `StairDef` elevation sync
     /// routed strictly through the shared [`crate::character_kernel::step_character_body`] kernel (`PARITY-1`).
     #[allow(clippy::too_many_arguments)]
@@ -1328,12 +1521,17 @@ impl NpcNavSystem {
             enforce_water_guard: true,
             enforce_building_exclusion: false,
             position_pre_integrated: true,
-            update_locomotion_gait: false,
+            update_locomotion_gait: true,
             ..Default::default()
         };
+        let prev_bldg = *active_building;
         let outcome =
             crate::character_kernel::step_character_body(&mut body, intent, scene, (*x_mm, *z_mm));
-        if outcome.bumped_door.is_some() && allow_smooth_door_pass {
+        if allow_smooth_door_pass
+            && (outcome.bumped_door.is_some()
+                || (!outcome.stair_floor_changed
+                    && body.active_building.map(u16::from) != prev_bldg))
+        {
             self.doorway_traversals_total = self.doorway_traversals_total.saturating_add(1);
         }
         if outcome.stair_floor_changed {
@@ -1345,6 +1543,77 @@ impl NpcNavSystem {
         *floor_level = body.floor_level;
         *active_building = body.active_building.map(u16::from);
         outcome.bumped_door
+    }
+
+    /// Wave-15 (`W15-1`): Full gait-coupled NPC character physics step routing displacement,
+    /// velocity clamping, Walk/Run hysteresis (`2_800 ± 300 mm/s`), and stride phase through
+    /// [`crate::character_kernel::step_character_body`] with `update_locomotion_gait: true`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn step_npc_character_physics_with_gait(
+        &mut self,
+        scene: &SettlementScene,
+        prev_xz: (i32, i32),
+        x_mm: &mut i32,
+        z_mm: &mut i32,
+        vx_mm: &mut i32,
+        vz_mm: &mut i32,
+        elevation_mm: &mut i32,
+        floor_level: &mut u8,
+        active_building: &mut Option<u16>,
+        anim_state: &mut u8,
+        anim_phase: &mut u16,
+        radius_mm: i32,
+        allow_smooth_door_pass: bool,
+    ) -> crate::character_kernel::CharacterStepOutcome {
+        let mut body = crate::character_kernel::CharacterBody {
+            x_mm: *x_mm,
+            z_mm: *z_mm,
+            elevation_mm: *elevation_mm,
+            vx_mm: *vx_mm,
+            vz_mm: *vz_mm,
+            floor_level: *floor_level,
+            active_building: active_building.map(|b| b as u8),
+            anim_state: *anim_state,
+            anim_phase: *anim_phase,
+            radius_mm,
+            ..Default::default()
+        };
+        let intent = crate::character_kernel::CharacterMoveIntent {
+            desire_vx_mm: *vx_mm,
+            desire_vz_mm: *vz_mm,
+            allow_smooth_door: allow_smooth_door_pass,
+            enforce_water_guard: true,
+            enforce_building_exclusion: false,
+            position_pre_integrated: true,
+            stride_phase_per_mm: 32,
+            stride_phase_max_inc: 2_800,
+            update_locomotion_gait: true,
+            run_speed_threshold_mm_s: 2_800,
+            ..Default::default()
+        };
+        let prev_bldg = *active_building;
+        let outcome =
+            crate::character_kernel::step_character_body(&mut body, intent, scene, prev_xz);
+        if allow_smooth_door_pass
+            && (outcome.bumped_door.is_some()
+                || (!outcome.stair_floor_changed
+                    && body.active_building.map(u16::from) != prev_bldg))
+        {
+            self.doorway_traversals_total = self.doorway_traversals_total.saturating_add(1);
+        }
+        if outcome.stair_floor_changed {
+            self.stair_transitions_total = self.stair_transitions_total.saturating_add(1);
+        }
+        *x_mm = body.x_mm;
+        *z_mm = body.z_mm;
+        *vx_mm = body.vx_mm;
+        *vz_mm = body.vz_mm;
+        *elevation_mm = body.elevation_mm;
+        *floor_level = body.floor_level;
+        *active_building = body.active_building.map(u16::from);
+        *anim_state = body.anim_state;
+        *anim_phase = body.anim_phase;
+        outcome
     }
 
     /// Steps a single physical `LiveCarrierAgent` (`LogisticsJobBoard` claim -> pickup -> 3D path
@@ -1508,10 +1777,10 @@ impl NpcNavSystem {
                 return (0, 0);
             }
 
-            let close_final_apron = carrier.leg_stalled_ticks >= 180
+            let close_final_apron = carrier.leg_stalled_ticks >= 150
                 && !wp.is_stair
                 && !wp.is_doorway
-                && dist_manh <= 2_600
+                && dist_manh <= 3_000
                 && afloor == wp.floor_level;
             if (dist_manh <= arrive_thresh && afloor == wp.floor_level) || close_final_apron {
                 carrier.path.advance();
@@ -1647,7 +1916,7 @@ impl NpcNavSystem {
                 };
                 let smooth_yaw = turn_towards_u16(agents.yaw_u16[i], target_yaw, turn_cap);
                 agents.yaw_u16[i] = smooth_yaw;
-                let base_spd = if carrier.carrying { 2_050 } else { 2_300 };
+                let base_spd = if carrier.carrying { 2_900 } else { 3_200 };
                 let spd = if intermediate {
                     base_spd
                 } else {
@@ -1757,6 +2026,17 @@ impl NpcNavSystem {
                 );
                 if delivered > 0 {
                     carrier.deliveries_completed = carrier.deliveries_completed.saturating_add(1);
+                    // Wave-20 (`W20-4`): Carriers spend excess earned wages above `220 wen` on a
+                    // conserved hot meal (`24 wen` -> Kitchen + 2% Yamen tax, `Δcopper == 0`) so
+                    // carrier purses never hoard currency out of Qinghe's economy!
+                    if carrier.purse_wen > 220 {
+                        let _ = supply_chain.treasuries.collect_revenue(
+                            &mut carrier.purse_wen,
+                            crate::supply_chain::SectorKind::Kitchen,
+                            24,
+                            200,
+                        );
+                    }
                     if let Some((ring, tick)) = sku_fx.as_mut() {
                         let (sku_id, comm, dish, profile) = resolve_civic_sku_fx(
                             CivicActionKind::HaulCargo,
@@ -2165,5 +2445,108 @@ mod tests {
             w1.x_mm,
             w1.z_mm
         );
+    }
+
+    #[test]
+    fn w15_npc_nav_physics_updates_locomotion_gait_with_hysteresis() {
+        use crate::agents::{ANIM_IDLE, ANIM_RUN, ANIM_WALK};
+        let mut rng = RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+        let mut nav = NpcNavSystem::from_scene(&scene);
+
+        // Open street position in Qinghe (`(-4_400, 26_000)`)
+        let mut x = -4_400;
+        let mut z = 26_000;
+        let mut vx = 0;
+        let mut vz = 2_100;
+        let mut elev = scene.ground_height_mm(x, z);
+        let mut floor = 0u8;
+        let mut bldg: Option<u16> = None;
+        let mut anim_state = ANIM_IDLE;
+        let mut anim_phase = 0u16;
+
+        // Walk stride (`35 mm/tick = 2_100 mm/s`) -> enters ANIM_WALK & advances phase
+        let prev = (x, z);
+        z += 35;
+        let out = nav.step_npc_character_physics_with_gait(
+            &scene,
+            prev,
+            &mut x,
+            &mut z,
+            &mut vx,
+            &mut vz,
+            &mut elev,
+            &mut floor,
+            &mut bldg,
+            &mut anim_state,
+            &mut anim_phase,
+            320,
+            true,
+        );
+        assert_eq!(out.actual_ds_mm, 35);
+        assert_eq!(anim_state, ANIM_WALK);
+        assert!(anim_phase > 0);
+
+        // Speed `2_940 mm/s` (`49 mm/tick`, inside hysteresis band `2_500..3_100`) stays ANIM_WALK
+        let prev = (x, z);
+        vz = 2_940;
+        z += 49;
+        let _ = nav.step_npc_character_physics_with_gait(
+            &scene,
+            prev,
+            &mut x,
+            &mut z,
+            &mut vx,
+            &mut vz,
+            &mut elev,
+            &mut floor,
+            &mut bldg,
+            &mut anim_state,
+            &mut anim_phase,
+            320,
+            true,
+        );
+        assert_eq!(anim_state, ANIM_WALK);
+
+        // Speed `3_300 mm/s` (`55 mm/tick`, >= 3_100) enters ANIM_RUN, then `2_700 mm/s` stays ANIM_RUN
+        let prev = (x, z);
+        vz = 3_300;
+        z += 55;
+        let _ = nav.step_npc_character_physics_with_gait(
+            &scene,
+            prev,
+            &mut x,
+            &mut z,
+            &mut vx,
+            &mut vz,
+            &mut elev,
+            &mut floor,
+            &mut bldg,
+            &mut anim_state,
+            &mut anim_phase,
+            320,
+            true,
+        );
+        assert_eq!(anim_state, ANIM_RUN);
+
+        let prev = (x, z);
+        vz = 2_700;
+        z += 45;
+        let _ = nav.step_npc_character_physics_with_gait(
+            &scene,
+            prev,
+            &mut x,
+            &mut z,
+            &mut vx,
+            &mut vz,
+            &mut elev,
+            &mut floor,
+            &mut bldg,
+            &mut anim_state,
+            &mut anim_phase,
+            320,
+            true,
+        );
+        assert_eq!(anim_state, ANIM_RUN);
     }
 }

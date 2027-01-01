@@ -19,8 +19,11 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
+import subprocess
 import sys
-from typing import Iterable
+import tempfile
+from typing import Any, Iterable
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SYSTEM_DRIVE = (
@@ -126,29 +129,52 @@ def _first_path_exe(name: str) -> Path | None:
 
 
 def find_blender() -> Path | None:
-    """Locate Blender portably via env overrides, PATH, and standard local installs."""
-    explicit = _first_existing_file(
-        (
-            os.environ.get("BLENDER_EXE"),
-            os.environ.get("JIANGHU_BLENDER"),
-        )
-    )
-    if explicit is not None:
-        return explicit
+    """Locate Blender read-only via env overrides, PATH, and standard local installs.
+
+    Allows read-only invocation of an installed Blender root on `E:`, `D:`, or `C:`
+    (matching `find_houdini_executable()`), while keeping all scratch/output writes
+    strictly off `C:`/`D:`.
+    """
+
+    def _ok_ro(cand: Path | str | None) -> Path | None:
+        if not cand:
+            return None
+        p = Path(cand)
+        try:
+            return p if p.is_file() else None
+        except OSError:
+            return None
+
+    for env_key in ("BLENDER_EXE", "JIANGHU_BLENDER"):
+        hit = _ok_ro(os.environ.get(env_key, "").strip())
+        if hit is not None:
+            return hit
+
+    which_hit = _ok_ro(shutil.which("blender.exe") or shutil.which("blender"))
+    if which_hit is not None:
+        return which_hit
 
     candidates: list[Path | str | None] = [
-        _first_path_exe("blender"),
         Path(r"E:\Program Files\Blender\blender.exe"),
+        Path(r"D:\Program Files\Blender\blender.exe"),
         Path(r"C:\Program Files\Blender\blender.exe"),
     ]
     for base in (
         Path(r"E:\Program Files\Blender Foundation"),
+        Path(r"D:\Program Files\Blender Foundation"),
         Path(r"C:\Program Files\Blender Foundation"),
     ):
-        if base.is_dir():
-            for exe in sorted(base.glob("Blender*/blender.exe"), reverse=True):
-                candidates.append(exe)
-    return _first_existing_file(candidates)
+        try:
+            if base.is_dir():
+                for exe in sorted(base.glob("Blender*/blender.exe"), reverse=True):
+                    candidates.append(exe)
+        except OSError:
+            continue
+    for cand in candidates:
+        hit = _ok_ro(cand)
+        if hit is not None:
+            return hit
+    return None
 
 
 def find_ktx_tool(name: str) -> Path | None:
@@ -280,21 +306,25 @@ def find_pbr_source() -> Path | None:
     return None
 
 
-def resolve_temp_dir(subdir: str = "jianghu") -> Path:
+def resolve_temp_dir(subdir: str = "jianghu", *, env: dict[str, str] | None = None) -> Path:
     """Resolve an off-C: temporary directory on Windows without hardcoding foreign paths."""
+    source = os.environ if env is None else env
     for env_key in ("JIANGHU_TEMP", "TEMP", "TMP", "TMPDIR"):
-        raw = os.environ.get(env_key, "").strip()
+        raw = source.get(env_key, "").strip()
         if not raw:
             continue
         p = Path(raw)
-        if os.name == "nt" and (p.drive.upper() == SYSTEM_DRIVE or _is_forbidden_drive(p)):
+        if os.name == "nt" and (len(p.drive) != 2 or p.drive.upper() == SYSTEM_DRIVE or _is_forbidden_drive(p)):
             continue
         if p.is_absolute():
             return p if (not subdir or p.name.lower() == subdir.lower()) else (p / subdir)
-    if os.name == "nt" and REPO_ROOT.drive.upper() != SYSTEM_DRIVE:
+    if os.name != "nt":
+        base = Path(tempfile.gettempdir()).resolve()
+    elif len(REPO_ROOT.drive) == 2 and REPO_ROOT.drive.upper() != SYSTEM_DRIVE and not _is_forbidden_drive(REPO_ROOT):
         base = Path(REPO_ROOT.anchor) / "tmp"
-        return (base / subdir) if subdir else base
-    return Path(r"E:\tmp") / subdir if subdir else Path(r"E:\tmp")
+    else:
+        base = Path(r"E:\tmp")
+    return (base / subdir) if subdir else base
 
 
 def find_houdini_executable(name: str = "hython") -> Path | None:
@@ -377,26 +407,124 @@ def find_houdini_executable(name: str = "hython") -> Path | None:
     return _ok_ro(which_hit)
 
 
+def _check_scratch_directory(path: Path) -> None:
+    """Reject redirected ancestors before creating any part of the bake tree."""
+    if not path.is_absolute() or ".." in path.parts:
+        raise OSError(f"Invalid Houdini scratch path {path}")
+    for part in (*reversed(path.parents), path):
+        try:
+            entry = part.lstat()
+        except FileNotFoundError:
+            break
+        if not stat.S_ISDIR(entry.st_mode) or (
+            getattr(entry, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+        ):
+            raise OSError(f"Houdini scratch path crosses a redirected or non-directory entry {part}")
+
+
+def houdini_batch_session() -> Any:
+    """The bakers may reset a private hython scene, never the interactive one."""
+    import hou  # type: ignore
+
+    if hou.isUIAvailable():
+        raise RuntimeError("Run this bake in a separate hython process to preserve the open scene")
+    return hou
+
+
+def houdini_scratch_dir(path: Path) -> Path:
+    """Validate an explicit scratch directory before the launcher or baker writes to it."""
+    path = path.absolute()
+    if os.name == "nt" and (len(path.drive) != 2 or path.drive.upper() == SYSTEM_DRIVE or _is_forbidden_drive(path)):
+        raise OSError(f"Choose a local Houdini scratch directory on a writable work drive instead of {path}")
+    _check_scratch_directory(path)
+    return path
+
+
+def houdini_review_dir(path: Path) -> Path:
+    target = houdini_scratch_dir(path)
+    if target.is_relative_to(REPO_ROOT / "rust/assets"):
+        raise ValueError("Choose a scene directory outside the game assets")
+    if target.exists():
+        raise FileExistsError(f"Choose a new scene directory. {target} already exists.")
+    return target
+
+
+def houdini_scene_extension(hou: Any) -> str:
+    """Match the active license. A cleared Indie session also reports untitled.hip."""
+    if hou.licenseCategory() == hou.licenseCategoryType.Indie:
+        return ".hiplc"
+    if hou.isApprentice():
+        return ".hipnc"
+    suffix = Path(hou.hipFile.basename()).suffix
+    if suffix not in (".hip", ".hiplc", ".hipnc"):
+        raise ValueError(f"Unknown native scene type {suffix!r}")
+    return suffix
+
+
 def build_houdini_safe_env(
     *,
     base_env: dict[str, str] | None = None,
     ocl_device: str = "CPU",
     max_threads: int = 8,
+    temp_dir: Path | None = None,
 ) -> dict[str, str]:
-    """Return an environment routing 100% of Houdini temp/cache/prefs onto `resolve_temp_dir('jianghu')`."""
+    """Isolate headless bake caches and preferences from the interactive Houdini session."""
+    if max_threads < 1:
+        raise ValueError("Houdini worker limit must be positive")
     env = dict(os.environ if base_env is None else base_env)
-    tmp_root = resolve_temp_dir("jianghu")
-    htmp = tmp_root / "houdini_tmp"
+    if os.name == "nt":
+        env = {k.upper(): v for k, v in env.items()}
+    # Windows can pass an explicitly empty HFS. Houdini 22 treats it as an
+    # installation root and can fail during Python initialization.
+    if not env.get("HFS", "").strip():
+        env.pop("HFS", None)
+    tmp_root = resolve_temp_dir("jianghu", env=env)
+    htmp = houdini_scratch_dir(temp_dir if temp_dir is not None else tmp_root / "houdini_tmp")
     hpref_parent = tmp_root / "houdini_prefs"
-    htmp.mkdir(parents=True, exist_ok=True)
-    hpref_parent.mkdir(parents=True, exist_ok=True)
-    env["TEMP"] = str(htmp)
-    env["TMP"] = str(htmp)
-    env["HOUDINI_TEMP_DIR"] = str(htmp)
+    cache = tmp_root / "houdini_cache"
+    ocl = htmp / "OCL_CodeCache"
+    for path in (hpref_parent, cache, ocl):
+        _check_scratch_directory(path)
+    for prefs in hpref_parent.glob("houdini[0-9]*"):
+        if prefs.name.removeprefix("houdini").replace(".", "").isdigit():
+            _check_scratch_directory(prefs / "config" / "Icons")
+    for path in (hpref_parent, cache, ocl):
+        path.mkdir(parents=True, exist_ok=True)
+    # A baker may import this module again inside hython. Keep its staging root stable.
+    env["JIANGHU_TEMP"] = str(tmp_root)
+    for key in ("TEMP", "TMP", "TMPDIR", "HOUDINI_TEMP_DIR"):
+        env[key] = str(htmp)
     env["HOUDINI_USER_PREF_DIR"] = str(hpref_parent / "houdini__HVER__")
+    # Let Houdini use the versioned preferences tree for the icon cache.
+    env.pop("HOUDINI_ICON_CACHE_DIR", None)
+    env["HOUDINI_OCL_CACHE_DIR"] = env["OCL_CACHE_DIR"] = str(ocl)
+    env["XDG_CACHE_HOME"] = str(cache)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
     env.setdefault("HOUDINI_OCL_DEVICETYPE", ocl_device)
-    env.setdefault("HOUDINI_MAXTHREADS", str(max_threads))
+    try:
+        requested = int(env.get("HOUDINI_MAXTHREADS", "0"))
+    except ValueError:
+        requested = 0
+    # Zero asks for all processors and a negative value is relative to the host.
+    env["HOUDINI_MAXTHREADS"] = str(min(max_threads, requested) if requested > 0 else max_threads)
     return env
+
+
+def launch_houdini_review(script: Path, args: list[str]) -> int | None:
+    """Re-enter an artist tool in isolated hython. None means we are already there."""
+    if "hou" in sys.modules or Path(sys.executable).stem.lower() == "hython":
+        houdini_batch_session()
+        return None
+    hython = find_houdini_executable()
+    if not hython:
+        raise FileNotFoundError("Set JIANGHU_HYTHON to the installed hython executable")
+    if Path(sys.executable).samefile(hython):
+        raise RuntimeError("Houdini Python did not initialize the hou module")
+    env = build_houdini_safe_env(base_env={
+        **os.environ, "HOUDINI_OCL_DEVICETYPE": "CPU", "OPENBLAS_NUM_THREADS": "1",
+        "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1",
+    }, max_threads=1)
+    return subprocess.run([hython, script.resolve(), *args], env=env, check=False).returncode
 
 
 def resolve_all_tools() -> dict[str, str | None]:

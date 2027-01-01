@@ -18,6 +18,7 @@ project.godot text eol=lf
 *.ttf       binary
 *.otf       binary
 *.png       binary
+*.vat       binary
 *.gif       binary
 *.ogg       binary
 *.wav       binary

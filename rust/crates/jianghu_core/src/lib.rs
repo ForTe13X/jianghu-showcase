@@ -53,7 +53,7 @@ pub use equipment_catalog::{
 pub use data::{ContentRegistry, ItemDef, SkillDef, TileDef};
 pub use fixed::{
     BPS_ONE, Bps, CHUNK_SIZE_M, CHUNK_SIZE_MM, ChunkCoord, WorldPosMm, atan2_u16, cos_bps,
-    isqrt_u64, sin_bps,
+    isqrt_u64, isqrt_u128, sin_bps,
 };
 pub use hash::{StateHash, StateHasher};
 pub use i18n::UiLocale;

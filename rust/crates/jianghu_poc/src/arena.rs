@@ -1628,15 +1628,20 @@ fn load_pbr_repeat(
 ///   kawara roof-tile coping eaves, vermilion-lacquer pilasters/dougong lintels, bamboo groves,
 ///   distant Song roof ridges, and richly detailed Zone 2 timber staircase with side balusters.
 /// - Inner `14 m × 14 m` dueling floor stays clean and uncluttered for Longmire shadow clarity.
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_courtyard_arena(
     mut commands: Commands,
     art_style: Res<PocArtStyle>,
+    dugu_cfg: Option<Res<crate::dugu_gen7::DuguGen7Config>>,
+    loco_cfg: Option<Res<crate::loco_v5::LocoV5Config>>,
     asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
     let is_guoman = *art_style == PocArtStyle::GuomanHuijuan;
+    let dugu_gen7 = dugu_cfg.is_some_and(|c| c.enabled) || loco_cfg.is_some_and(|c| c.enabled);
+    let dugu_guoman = dugu_gen7 && is_guoman;
     let mut tracked_images: Vec<Handle<Image>> = Vec::with_capacity(24);
 
     let flag_diff = load_pbr_repeat(
@@ -1804,7 +1809,9 @@ pub fn spawn_courtyard_arena(
     // On `GuomanHuijuan`, shifts gently toward Northern Song *Qinglü* mineral ink-slate while
     // keeping identical PBR micro-grain and dark figure-ground contrast (`ADV-01 >= 12.0`).
     let floor_mat = materials.add(StandardMaterial {
-        base_color: if is_guoman {
+        base_color: if dugu_guoman {
+            Color::srgb(0.130, 0.175, 0.210)
+        } else if is_guoman {
             Color::srgb(0.150, 0.175, 0.206)
         } else {
             Color::srgb(0.152, 0.172, 0.202)
@@ -1820,7 +1827,9 @@ pub fn spawn_courtyard_arena(
         ..default()
     });
     let outer_floor_mat = materials.add(StandardMaterial {
-        base_color: if is_guoman {
+        base_color: if dugu_guoman {
+            Color::srgb(0.19, 0.28, 0.26)
+        } else if is_guoman {
             Color::srgb(0.21, 0.25, 0.27)
         } else {
             Color::srgb(0.22, 0.24, 0.27)
@@ -1887,7 +1896,9 @@ pub fn spawn_courtyard_arena(
     // mantle (`L* ~ 72`, preserving `|dL*| >= 15` across all 16 keyframes!). On `GuomanHuijuan`,
     // shifts to warm Xuan-parchment lime (`srgb 0.71, 0.69, 0.63`) inside the `|b*| <= 18` band.
     let wall_mat = materials.add(StandardMaterial {
-        base_color: if is_guoman {
+        base_color: if dugu_guoman {
+            Color::srgb(0.71, 0.72, 0.66)
+        } else if is_guoman {
             Color::srgb(0.71, 0.69, 0.63)
         } else {
             Color::srgb(0.68, 0.67, 0.66)
@@ -1902,7 +1913,9 @@ pub fn spawn_courtyard_arena(
         ..default()
     });
     let roof_tile_mat = materials.add(StandardMaterial {
-        base_color: if is_guoman {
+        base_color: if dugu_guoman {
+            Color::srgb(0.30, 0.52, 0.66)
+        } else if is_guoman {
             Color::srgb(0.45, 0.56, 0.68)
         } else {
             Color::srgb(0.56, 0.60, 0.66)
@@ -1952,7 +1965,11 @@ pub fn spawn_courtyard_arena(
     // pillars free of both black-crush and hyper-saturated red shadow spikes (`schr ~ 0.28`)
     // across both `SongPhotoreal` and `GuomanHuijuan`.
     let lacquer_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.68, 0.56, 0.54),
+        base_color: if dugu_guoman {
+            Color::srgb(0.72, 0.44, 0.40)
+        } else {
+            Color::srgb(0.68, 0.56, 0.54)
+        },
         base_color_texture: Some(lacquer_diff),
         normal_map_texture: Some(lacquer_norm),
         occlusion_texture: Some(lacquer_arm.clone()),
@@ -1973,7 +1990,9 @@ pub fn spawn_courtyard_arena(
         ..default()
     });
     let bamboo_culm_mat = materials.add(StandardMaterial {
-        base_color: if is_guoman {
+        base_color: if dugu_guoman {
+            Color::srgb(0.28, 0.56, 0.44)
+        } else if is_guoman {
             Color::srgb(0.36, 0.62, 0.42)
         } else {
             Color::srgb(0.42, 0.60, 0.34)
@@ -1983,7 +2002,9 @@ pub fn spawn_courtyard_arena(
         ..default()
     });
     let foliage_mat = materials.add(StandardMaterial {
-        base_color: if is_guoman {
+        base_color: if dugu_guoman {
+            Color::srgb(0.30, 0.62, 0.46)
+        } else if is_guoman {
             Color::srgb(0.38, 0.68, 0.46)
         } else {
             Color::srgb(0.46, 0.68, 0.38)
@@ -2022,7 +2043,9 @@ pub fn spawn_courtyard_arena(
     // Deep ink-stone Daoist Bagua altar slate so both bright Chladni PBD sand ridges and Hero's
     // upper mantle pop cleanly (`|dL*| >= 15`) on Beat 4 finale keyframes (`poc_13..15`).
     let bagua_mat = materials.add(StandardMaterial {
-        base_color: if is_guoman {
+        base_color: if dugu_guoman {
+            Color::srgb(0.17, 0.24, 0.27)
+        } else if is_guoman {
             Color::srgb(0.20, 0.23, 0.28)
         } else {
             Color::srgb(0.22, 0.24, 0.28)
@@ -2206,8 +2229,12 @@ pub fn spawn_courtyard_arena(
     // slender pale-jade bamboo culms topped with organic drooping bamboo-leaf sprays
     // (`NotShadowCaster` so zero giant dark shadow blotches fall onto perimeter walls or stairs!).
     let bamboo_stalk = meshes.add(Cylinder::new(0.036, 4.9));
-    // Long axis along `+Z` (`0.54 m`) so positive X-pitch droops every leaf spray cleanly downward!
-    let bamboo_leaf_blade = meshes.add(Cuboid::new(0.10, 0.014, 0.54));
+    // Long axis along `+Z`: wider, sleeker tapering emerald frond spray under `--dugu-gen7`!
+    let bamboo_leaf_blade = meshes.add(if dugu_gen7 {
+        Cuboid::new(0.20, 0.008, 0.62)
+    } else {
+        Cuboid::new(0.10, 0.014, 0.54)
+    });
     let grove_anchors = [
         (-12.4_f32, -12.0_f32),
         (-12.6, -1.5),
@@ -2235,18 +2262,26 @@ pub fn spawn_courtyard_arena(
                     .with_rotation(Quat::from_euler(EulerRot::XYZ, tilt_x, 0.0, tilt_z))
                     .with_scale(Vec3::new(1.0, scale_y, 1.0)),
             ));
-            // 4 drooping slender leaf-cluster sprays radiating organically downward (`38°–52°`).
-            for lf in 0..4 {
+            // Drooping slender bamboo leaf-cluster sprays radiating organically downward:
+            // under `--dugu-gen7`, spawn 10 lush multi-tier fanned frond clusters down the upper
+            // `2.3 m` of each culm so bamboo groves read as authentic verdant Song foliage!
+            let leaf_count = if dugu_gen7 { 10 } else { 4 };
+            let leaf_step = if dugu_gen7 { 0.23 } else { 0.42 };
+            for lf in 0..leaf_count {
                 let l_bits = hash_u32((gi as u32) * 211 + (s as u32) * 53 + (lf as u32) * 17);
                 let yaw = (s as f32) * 1.35
-                    + (lf as f32) * 1.57
-                    + ((l_bits & 0xFF) as f32 / 255.0) * 0.55;
-                let droop_pitch = 0.66 + (((l_bits >> 8) & 0xFF) as f32 / 255.0) * 0.24; // 38..52 deg
-                let roll = ((((l_bits >> 16) & 0xFF) as f32 / 255.0) - 0.5) * 0.84; // +/-24 deg
-                let ly = top_y - 0.25 - (lf as f32) * 0.42;
+                    + (lf as f32) * 2.399_963_2
+                    + ((l_bits & 0xFF) as f32 / 255.0) * 0.45;
+                let droop_pitch = 0.56 + (((l_bits >> 8) & 0xFF) as f32 / 255.0) * 0.34;
+                let roll = ((((l_bits >> 16) & 0xFF) as f32 / 255.0) - 0.5) * 0.84;
+                let ly = (top_y - 0.18 - (lf as f32) * leaf_step).max(1.55);
                 let rot = Quat::from_euler(EulerRot::YXZ, yaw, droop_pitch, roll);
                 let node_pos = Vec3::new(gx + ox, ly, gz + oz);
-                let blade_scale = 0.82 + (((l_bits >> 24) & 0xFF) as f32 / 255.0) * 0.34;
+                let blade_scale = if dugu_gen7 {
+                    0.92 + (((l_bits >> 24) & 0xFF) as f32 / 255.0) * 0.48
+                } else {
+                    0.82 + (((l_bits >> 24) & 0xFF) as f32 / 255.0) * 0.34
+                };
                 commands.spawn((
                     Mesh3d(bamboo_leaf_blade.clone()),
                     MeshMaterial3d(foliage_mat.clone()),
@@ -2255,7 +2290,11 @@ pub fn spawn_courtyard_arena(
                         node_pos + rot * Vec3::new(0.0, 0.0, 0.24 * blade_scale),
                     )
                     .with_rotation(rot)
-                    .with_scale(Vec3::new(blade_scale, 1.0, blade_scale)),
+                    .with_scale(Vec3::new(
+                        blade_scale * if dugu_gen7 { 1.35 } else { 1.0 },
+                        1.0,
+                        blade_scale,
+                    )),
                 ));
             }
         }
@@ -2453,43 +2492,129 @@ pub fn spawn_courtyard_arena(
                     });
             }
             PocDestructibleKind::WineJar => {
-                commands.spawn((
-                    PocDestructiblePropVisual {
-                        prop_id: desc.prop_id,
-                        kind: desc.kind,
-                    },
-                    Mesh3d(jar_mesh.clone()),
-                    MeshMaterial3d(ceramic_mat.clone()),
-                    root_tf,
-                ));
-            }
-            PocDestructibleKind::StoneGuardianLion => {
-                commands
-                    .spawn((
+                if dugu_gen7 {
+                    // Sculpted dark Northern Song stoneware amphora silhouette (wide belly +
+                    // narrowed neck + rolled rim) replacing flat beige tin-can cylinders!
+                    let jar_belly = meshes.add(Sphere::new(0.22));
+                    let jar_neck = meshes.add(Cylinder::new(0.11, 0.16));
+                    let jar_rim = meshes.add(Cylinder::new(0.135, 0.045));
+                    let stoneware_mat = materials.add(StandardMaterial {
+                        base_color: if is_guoman {
+                            Color::srgb(0.36, 0.24, 0.16)
+                        } else {
+                            Color::srgb(0.38, 0.22, 0.14)
+                        },
+                        perceptual_roughness: 0.42,
+                        metallic: 0.06,
+                        ..default()
+                    });
+                    commands
+                        .spawn((
+                            PocDestructiblePropVisual {
+                                prop_id: desc.prop_id,
+                                kind: desc.kind,
+                            },
+                            root_tf,
+                            Visibility::Inherited,
+                        ))
+                        .with_children(|p| {
+                            p.spawn((
+                                Mesh3d(jar_belly),
+                                MeshMaterial3d(stoneware_mat.clone()),
+                                Transform::from_xyz(0.0, -0.05, 0.0)
+                                    .with_scale(Vec3::new(1.0, 1.18, 1.0)),
+                            ));
+                            p.spawn((
+                                Mesh3d(jar_neck),
+                                MeshMaterial3d(stoneware_mat.clone()),
+                                Transform::from_xyz(0.0, 0.20, 0.0),
+                            ));
+                            p.spawn((
+                                Mesh3d(jar_rim),
+                                MeshMaterial3d(stoneware_mat),
+                                Transform::from_xyz(0.0, 0.27, 0.0),
+                            ));
+                        });
+                } else {
+                    commands.spawn((
                         PocDestructiblePropVisual {
                             prop_id: desc.prop_id,
                             kind: desc.kind,
                         },
+                        Mesh3d(jar_mesh.clone()),
+                        MeshMaterial3d(ceramic_mat.clone()),
                         root_tf,
-                        Visibility::Inherited,
-                    ))
-                    .with_children(|p| {
-                        p.spawn((
-                            Mesh3d(lion_plinth.clone()),
-                            MeshMaterial3d(bluestone_lion_mat.clone()),
-                            Transform::from_xyz(0.0, -0.35, 0.0),
-                        ));
-                        p.spawn((
-                            Mesh3d(lion_body.clone()),
-                            MeshMaterial3d(bluestone_lion_mat.clone()),
-                            Transform::from_xyz(0.0, 0.04, -0.04),
-                        ));
-                        p.spawn((
-                            Mesh3d(lion_head.clone()),
-                            MeshMaterial3d(bluestone_lion_mat.clone()),
-                            Transform::from_xyz(0.0, 0.34, 0.10),
-                        ));
-                    });
+                    ));
+                }
+            }
+            PocDestructibleKind::StoneGuardianLion => {
+                if dugu_gen7 {
+                    // Carved stepped Northern Song bluestone guardian pedestal (eliminates smooth
+                    // grey-ball-on-box greybox silhouette while matching intact collider bounds!).
+                    let step_base = meshes.add(Cuboid::new(0.70, 0.18, 0.70));
+                    let step_mid = meshes.add(Cuboid::new(0.56, 0.22, 0.56));
+                    let lion_torso = meshes.add(Cuboid::new(0.42, 0.34, 0.48));
+                    let lion_crest = meshes.add(Cuboid::new(0.30, 0.24, 0.30));
+                    commands
+                        .spawn((
+                            PocDestructiblePropVisual {
+                                prop_id: desc.prop_id,
+                                kind: desc.kind,
+                            },
+                            root_tf,
+                            Visibility::Inherited,
+                        ))
+                        .with_children(|p| {
+                            p.spawn((
+                                Mesh3d(step_base),
+                                MeshMaterial3d(bluestone_lion_mat.clone()),
+                                Transform::from_xyz(0.0, -0.43, 0.0),
+                            ));
+                            p.spawn((
+                                Mesh3d(step_mid),
+                                MeshMaterial3d(bluestone_lion_mat.clone()),
+                                Transform::from_xyz(0.0, -0.23, 0.0),
+                            ));
+                            p.spawn((
+                                Mesh3d(lion_torso),
+                                MeshMaterial3d(bluestone_lion_mat.clone()),
+                                Transform::from_xyz(0.0, 0.05, -0.02),
+                            ));
+                            p.spawn((
+                                Mesh3d(lion_crest),
+                                MeshMaterial3d(bluestone_lion_mat.clone()),
+                                Transform::from_xyz(0.0, 0.30, 0.06)
+                                    .with_rotation(Quat::from_rotation_y(0.785)),
+                            ));
+                        });
+                } else {
+                    commands
+                        .spawn((
+                            PocDestructiblePropVisual {
+                                prop_id: desc.prop_id,
+                                kind: desc.kind,
+                            },
+                            root_tf,
+                            Visibility::Inherited,
+                        ))
+                        .with_children(|p| {
+                            p.spawn((
+                                Mesh3d(lion_plinth.clone()),
+                                MeshMaterial3d(bluestone_lion_mat.clone()),
+                                Transform::from_xyz(0.0, -0.35, 0.0),
+                            ));
+                            p.spawn((
+                                Mesh3d(lion_body.clone()),
+                                MeshMaterial3d(bluestone_lion_mat.clone()),
+                                Transform::from_xyz(0.0, 0.04, -0.04),
+                            ));
+                            p.spawn((
+                                Mesh3d(lion_head.clone()),
+                                MeshMaterial3d(bluestone_lion_mat.clone()),
+                                Transform::from_xyz(0.0, 0.34, 0.10),
+                            ));
+                        });
+                }
             }
         }
     }
@@ -2533,7 +2658,9 @@ pub fn spawn_courtyard_arena(
         Vec3::new(9.2, 2.45, 8.2),
     ];
     for (idx, pos) in lantern_positions.into_iter().enumerate() {
-        if idx >= 2 {
+        // Under `--dugu-gen7`, `dugu_gen7.rs` spawns real sculpted `models/stone_lantern.glb` at
+        // `idx >= 2` (`(-8.8, 8.8)` & `(9.2, 8.2)`), so skip primitive cylinder posts to prevent overlap!
+        if idx >= 2 && !dugu_gen7 {
             commands.spawn((
                 Mesh3d(lantern_post_mesh.clone()),
                 MeshMaterial3d(plinth_stone_mat.clone()),
@@ -2545,11 +2672,13 @@ pub fn spawn_courtyard_arena(
                 Transform::from_xyz(pos.x, pos.y + 0.26, pos.z),
             ));
         }
-        commands.spawn((
-            Mesh3d(lantern_mesh.clone()),
-            MeshMaterial3d(lantern_emissive_mat.clone()),
-            Transform::from_translation(pos),
-        ));
+        if idx < 2 || !dugu_gen7 {
+            commands.spawn((
+                Mesh3d(lantern_mesh.clone()),
+                MeshMaterial3d(lantern_emissive_mat.clone()),
+                Transform::from_translation(pos),
+            ));
+        }
         commands.spawn((
             PocDynamicPointLight,
             PointLight {

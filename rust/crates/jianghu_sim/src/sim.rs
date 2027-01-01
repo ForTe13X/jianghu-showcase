@@ -7,8 +7,20 @@ mod interaction;
 pub use interaction::StreetCue;
 mod arrival;
 pub mod combat_physics;
+mod engagement;
+#[cfg(test)]
+mod heading;
+mod incoming;
+#[cfg(test)]
+mod melee;
+use combat_physics::AreaStrike;
 pub mod destructibles;
 pub mod parity_ai;
+mod roadside;
+mod telegraph;
+pub use telegraph::{BossGroundWarning, GROUND_WARNING_SLOTS};
+#[cfg(test)]
+mod strikes;
 pub use combat_physics::{
     CombatBodyIntent, CombatPhysicsAuditReport, CombatPhysicsV2State, CombatVfxEventKind,
     CompoundTechniqueKind, DuelistCombatSnapshot, ElevationDatumReceipt, GuardStanceV2,
@@ -27,9 +39,11 @@ pub use parity_ai::{
     ParityAiRoster16, PerceptualDelayBuffer, PerceptualSnapshot, TacticalAction, TokenCandidate,
     run_u5_parity_ai_audit,
 };
+mod ground;
 #[cfg(test)]
 mod interaction_tests;
 mod market;
+use ground::SceneCollisionAccel;
 pub mod save_v2;
 pub use save_v2::{
     MERKLE_SHARD_COUNT, MerkleSaveArchive, MerkleSoakAuditReport, MerkleTamperError,
@@ -40,6 +54,15 @@ use crate::{
     agents::{
         AI_ATTACK, AI_CHASE, AI_DEAD, AI_FLEE, AI_IDLE, AI_PATROL, AI_STUNNED, ANIM_ATTACK,
         ANIM_DASH, ANIM_DEAD, ANIM_GUARD, ANIM_IDLE, ANIM_RUN, ANIM_WALK, AgentStore,
+    },
+    combat_style::{
+        BOSS_ACTOR_CITADEL, BOSS_ACTOR_LEGEND, BOSS_ACTOR_OUTER, BOSS_ACTOR_TOMB, BattleCueEvent,
+        BattleCueKind, BattleCueRing, CombatBeatKind, CombatStyleState, CombatantStyleTable,
+        EVADE_BRAKE_MAX_DV_TICK_MM_S, EVADE_LAUNCH_MAX_DV_TICK_MM_S, EvadeDirection, EvadePhase,
+        HERO_ACTOR_ID, HitReactImpulse, HitReactKind, LUNGE_BURST_MAX_DV_TICK_MM_S,
+        MAX_COMBAT_LUNGE_SPEED_MM_S, MAX_EVADE_SPEED_MM_S, ParryPhase,
+        STRIKE_ANTICIPATION_BRAKE_DV_MM_S, STRIKE_LUNGE_MAX_DV_TICK_MM_S, StrikePhase,
+        WeaponFamily, combat_style_spec, planar_speed_mm_s,
     },
     deck::{DeliveryKind, OfferingDeck},
     kernels::{
@@ -55,11 +78,11 @@ use jianghu_core::{
     sin_bps,
 };
 use jianghu_world::{
-    ActiveChunkWindow, BOSS_DROP_TIERS, BuildingId, PropKind, PropMaterial, SettlementScene,
-    SongRegionAtlas, TOMB_FLOOR_Y_MM, TombBossKind, TombDungeonLayout, TombPuzzleKind, TombSiteId,
-    WorldRegionId,
+    ActiveChunkWindow, BOSS_DROP_TIERS, BuildingId, FloorStyle, PropKind, PropMaterial,
+    SettlementScene, SongRegionAtlas, TOMB_FLOOR_Y_MM, TombBossKind, TombDungeonLayout,
+    TombPuzzleKind, TombSiteId, WorldRegionId,
 };
-use std::{collections::VecDeque, time::Instant};
+use std::{collections::VecDeque, sync::Arc, time::Instant};
 
 pub const FIXED_HZ: u32 = 60;
 pub const RAGE_MAX_BPS: u16 = 10_000;
@@ -78,6 +101,176 @@ const MAX_LOG: usize = 7;
 pub const TOMB_BOSS_CASTER_ID: u32 = u32::MAX - 1;
 /// Sentinel `SimBossTelegraph::caster_idx` base identifying M106 Outer Wave 4–5B Bosses (`R22..R31`).
 pub const OUTER_BOSS_CASTER_BASE: u32 = u32::MAX - 64;
+
+/// Wave-15 (`W15-1`): Multi-gear on-foot locomotion speed ladder (`mm/s`).
+pub const FOOT_SPEED_STROLL_MM_S: i32 = 1_450;
+pub const FOOT_SPEED_WALK_MM_S: i32 = 2_250;
+pub const FOOT_SPEED_JOG_MM_S: i32 = 3_850;
+pub const FOOT_SPEED_SPRINT_MM_S: i32 = 6_000;
+/// Automatic indoor and doorway threshold speed moderation ceiling (`2.4 m/s`).
+pub const FOOT_SPEED_INDOOR_CAP_MM_S: i32 = 2_400;
+/// Maximum per-tick on-foot acceleration (`260 mm/s` per 60 Hz tick = `15_600 mm/s² <= 16_000 mm/s²`).
+pub const FOOT_MAX_ACCEL_DV_TICK_MM_S: i32 = 260;
+/// Maximum per-tick on-foot braking deceleration (`250 mm/s` per 60 Hz tick = `15_000 mm/s² <= 16_000 mm/s²`).
+pub const FOOT_MAX_DECEL_DV_TICK_MM_S: i32 = 250;
+/// Maximum per-tick planted-boot 180° pivot-brake deceleration (`260 mm/s` = `15_600 mm/s² <= 16_000 mm/s²`).
+pub const FOOT_PIVOT_BRAKE_DV_TICK_MM_S: i32 = 260;
+
+/// Wave-15 (`W15-1`): Deterministic 4-gear on-foot pace ladder (`Stroll / Walk / Jog / Sprint`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum LocomotionPaceGear {
+    /// Relaxed courtyard / market stroll (`1_450 mm/s`).
+    Stroll = 0,
+    /// Natural street and indoor walk (`2_250 mm/s`).
+    Walk = 1,
+    /// Athletic wuxia jog (`3_850 mm/s`).
+    #[default]
+    Jog = 2,
+    /// Open-ground sprint (`6_000 mm/s`).
+    Sprint = 3,
+}
+
+impl LocomotionPaceGear {
+    /// Target on-foot ground speed in millimeters per second (`0` floats).
+    #[inline]
+    pub const fn target_speed_mm_s(self) -> i32 {
+        match self {
+            Self::Stroll => FOOT_SPEED_STROLL_MM_S,
+            Self::Walk => FOOT_SPEED_WALK_MM_S,
+            Self::Jog => FOOT_SPEED_JOG_MM_S,
+            Self::Sprint => FOOT_SPEED_SPRINT_MM_S,
+        }
+    }
+}
+
+/// Wave-15 (`W15-1`): Explicit pure-integer locomotion intent state emitted by `SimWorld::step`
+/// for Phase-2 `loco_sota` motion matching, C1 dead blending, and footstep foley.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum LocomotionIntentState {
+    #[default]
+    Idle = 0,
+    /// Standing pivot toward `-Z` / counter-clockwise from above (`signed yaw delta < 0`).
+    TurnInPlaceLeft = 1,
+    /// Standing pivot toward `+Z` / clockwise from above (`signed yaw delta > 0`).
+    TurnInPlaceRight = 2,
+    /// Initial C1 acceleration launch out of rest (`~180–250 ms` weight-shift build-up).
+    Start = 3,
+    Walk = 4,
+    Jog = 5,
+    Sprint = 6,
+    /// Planted-boot `> 115°` directional reversal braking (`pivot_brake_ticks > 0`).
+    PivotBrake = 7,
+    /// Natural momentum deceleration and post-plant settling into rest (`~220–320 ms`).
+    StopSettle = 8,
+    /// Aim/guard-locked lateral or reverse combat footwork (`|yaw - move_yaw| >= 40°`).
+    Strafe = 9,
+    StairAscend = 10,
+    StairDescend = 11,
+}
+
+/// Wave-15 (`W15-1`): Authoritative ground surface material under the character's soles
+/// for material-aware footstep foley and sole dust / water ripple VFX.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum FootSurfaceKind {
+    #[default]
+    Stone = 0,
+    Timber = 1,
+    Dirt = 2,
+    Water = 3,
+    Grass = 4,
+}
+
+/// Wave-17 (`W17-1`): Minimum standing target-yaw error (`12° = 2_185 u16`) that engages
+/// `LocomotionIntentState::TurnInPlaceLeft` / `TurnInPlaceRight` cleanly so `loco_sota`
+/// drives head-lead (`±55°`) -> shoulder-lead (`±25°`) -> explicit 2-step foot replant.
+pub const TURN_IN_PLACE_THRESHOLD_U16: u16 = 2_185;
+/// Wave-18 (`W18-1`): Minimum pure-integer dwell (`6` ticks = `100 ms` @ 60 Hz / `3` frames @ 2t/fr 30 Hz,
+/// strictly `>= 4` ticks) on non-emergency `loco_intent` changes to eliminate 1–2 frame state flickers.
+pub const LOCO_INTENT_MIN_DWELL_TICKS: u8 = 6;
+/// Wave-18 Pass-2 (`W18-P2C`): Minimum pure-integer dwell (`9` ticks = `150 ms` @ 60 Hz / `>= 3` frames
+/// even at `+3t/fr` real-time 30 Hz LivingDay deceleration) for gait-tier shifts (`Walk`/`Jog`/`Sprint`).
+pub const LOCO_GAIT_TIER_MIN_DWELL_TICKS: u8 = 9;
+/// Wave-18 (`W18-1`): Widened pure-integer gait-tier hysteresis thresholds (`mm/s`).
+pub const LOCO_WALK_TO_JOG_ENTER_MM_S: i32 = 2_850;
+pub const LOCO_JOG_TO_WALK_EXIT_MM_S: i32 = 2_350;
+pub const LOCO_JOG_TO_SPRINT_ENTER_MM_S: i32 = 4_750;
+pub const LOCO_SPRINT_TO_JOG_EXIT_MM_S: i32 = 4_100;
+/// Wave-18 (`W18-1`): Minimum decoupled heading error (`50° = 9_102 u16`) required for `Strafe`.
+pub const STRAFE_DECOUPLED_ANGLE_U16: i32 = 9_102;
+/// Wave-18 Pass-2 (`W18-P2C`): `135°` (`24_576 u16`) seam separating lateral `StrafeLeft/Right`
+/// from `Backpedal` in `map_sim_loco_intent`; defer entering `Strafe` while `yaw_u16` is actively
+/// rotating across this seam toward `desired_yaw_u16` so `Start -> StrafeRight (1f) -> Backpedal` cannot occur.
+pub const STRAFE_BACKPEDAL_SEAM_U16: i32 = 24_576;
+
+/// Pure-integer speed-coupled angular step cap (`u16/tick`) and angular acceleration (`u16/tick²`)
+/// for grounded on-foot turning: brisk at idle/walk, wide athletic bank curve at jog/sprint,
+/// strictly `<< 22°` (`4_004`) and `<< 35°` (`6_371`) per tick!
+#[inline]
+pub(crate) const fn speed_coupled_foot_yaw_caps(
+    planar_spd_mm_s: i32,
+    in_combat: bool,
+) -> (u16, i16) {
+    if in_combat {
+        return (1_092, 360); // 6.0°/tick max in combat aim/guard
+    }
+    if planar_spd_mm_s <= 400 {
+        (728, 220) // 4.0°/tick idle / turn-in-place
+    } else if planar_spd_mm_s <= 2_400 {
+        let t = ((planar_spd_mm_s - 400) * 1_000) / 2_000;
+        let step = 728 - (128 * t) / 1_000; // 4.0° -> 3.3°/tick
+        (step as u16, 200)
+    } else if planar_spd_mm_s <= 4_000 {
+        let t = ((planar_spd_mm_s - 2_400) * 1_000) / 1_600;
+        let step = 600 - (130 * t) / 1_000; // 3.3° -> 2.6°/tick
+        (step as u16, 180)
+    } else {
+        let clamped = if planar_spd_mm_s > 6_000 {
+            6_000
+        } else {
+            planar_spd_mm_s
+        };
+        let t = ((clamped - 4_000) * 1_000) / 2_000;
+        let step = 470 - (106 * t) / 1_000; // 2.6° -> 2.0°/tick wide athletic run arc
+        (step as u16, 160)
+    }
+}
+
+/// Pure-integer critically damped yaw stepper with angular velocity inertia (`0` floats, `0` overshoot).
+/// Returns `(next_yaw_u16, next_yaw_vel_u16)`.
+#[inline]
+pub(crate) fn step_yaw_with_inertia(
+    cur_yaw: u16,
+    cur_vel: i16,
+    target_yaw: u16,
+    max_step: u16,
+    max_acc: i16,
+) -> (u16, i16) {
+    let err = i32::from(target_yaw.wrapping_sub(cur_yaw) as i16);
+    if err == 0 {
+        return (cur_yaw, 0);
+    }
+    let cap = i32::from(max_step.max(1));
+    let acc = i32::from(max_acc.max(1));
+    let abs_err = err.abs();
+    // Discrete braking envelope: keep `v^2 <= 2 * acc * |err|` so yaw settles onto `target_yaw` cleanly.
+    let brake_cap = isqrt_u64((2 * acc as u64) * (abs_err as u64)) as i32;
+    let des_mag = abs_err.min(cap).min(brake_cap.max(acc));
+    let des_vel = if err > 0 { des_mag } else { -des_mag };
+    let v0 = i32::from(cur_vel);
+    let mut next_v = (v0 + (des_vel - v0).clamp(-acc, acc)).clamp(-cap, cap);
+    // Snap cleanly on final tick if step would cross `target_yaw` without introducing a jump > `cap`.
+    if (err > 0 && next_v >= err) || (err < 0 && next_v <= err) {
+        if abs_err <= cap {
+            return (target_yaw, 0);
+        }
+        next_v = if err > 0 { cap } else { -cap };
+    }
+    let next_yaw = cur_yaw.wrapping_add(next_v as i16 as u16);
+    (next_yaw, next_v as i16)
+}
 
 /// Cached immutable specifications for all 10 M106 Outer Wave 4–5B Frontier Bosses & Secret Crypts.
 pub fn outer_boss_crypt_specs() -> &'static [jianghu_world::OuterCityBossCryptPair] {
@@ -1205,6 +1398,9 @@ pub struct PlayerIntent {
     pub freeform_shove_pressed: bool,
     /// Wave `U2`: Mid-windup feint cancel edge (cancels committed swing into center guard).
     pub freeform_feint_cancel: bool,
+    /// Wave-15 (`W15-1`): Optional explicit pace gear (`Stroll / Walk / Jog / Sprint`).
+    /// `None` derives pace smoothly from analog stick magnitude while honoring indoor moderation.
+    pub pace_gear: Option<LocomotionPaceGear>,
 }
 
 impl PlayerIntent {
@@ -1237,6 +1433,7 @@ impl PlayerIntent {
             aim_z: self.aim_z,
             trigger_held: self.trigger_held,
             guard_held: self.guard_held,
+            pace_gear: self.pace_gear,
             ..Self::default()
         }
     }
@@ -1320,8 +1517,48 @@ pub struct PlayerState {
     pub menpai_buffer_ticks: u8,
     pub coyote_ticks: u8,
     pub jumped_from_ground: bool,
-    /// M2: Planted-boot pivot-braking countdown (`8` ticks = `133 ms` on `> 115°` sprint/gallop reversal).
+    /// M2: Planted-boot pivot-braking countdown (`8..=12` ticks on `> 115°` reversal).
     pub pivot_brake_ticks: u8,
+    /// Wave-15 (`W15-1`): Active effective locomotion pace gear (`Stroll / Walk / Jog / Sprint`).
+    pub pace_gear: LocomotionPaceGear,
+    /// Wave-15 (`W15-1`): Authoritative 12-state locomotion intent for `loco_sota` & foley.
+    pub loco_intent: LocomotionIntentState,
+    /// Wave-18 (`W18-1`): Consecutive fixed ticks spent in the current `loco_intent` (saturating `u8`)
+    /// enforcing pure-integer minimum-dwell hysteresis (`>= LOCO_INTENT_MIN_DWELL_TICKS`) on non-emergency shifts.
+    pub loco_intent_dwell_ticks: u8,
+    /// Wave-15 (`W15-1`): Authoritative ground surface material under the hero's soles.
+    pub foot_surface: FootSurfaceKind,
+    /// Wave-15 (`W15-1`): Authoritative stair-contact flag from 3D world geometry.
+    pub on_stairs: bool,
+    /// Wave-15 (`W15-1`): Signed per-tick angular velocity (`u16` units/tick) for speed-coupled yaw inertia.
+    pub yaw_vel_u16: i16,
+    /// Wave-17 (`W17-1`): Authoritative target heading (`0..65_536`) derived from player `aim`/`move` intent
+    /// (holding `yaw_u16` when neutral, or the active pivot exit heading during `PivotBrake`) so `loco_sota`
+    /// drives true head-first (`±55°`) -> shoulder (`±25°`) -> 2-step turn-arounds & uncrossed `Pivot180`.
+    pub desired_yaw_u16: u16,
+    /// Wave-17 (`W17-1`): Signed shortest-arc remaining turn error `desired_yaw_u16 - yaw_u16` (`i16`).
+    pub turn_target_delta_i16: i16,
+    /// Wave-15 (`W15-1`): Start-ramp countdown (`0..=12` ticks) marking C1 launch out of rest.
+    pub loco_start_ticks: u8,
+    /// Wave-15 (`W15-1`): Post-plant stop-settle countdown (`0..=8` ticks) marking natural stopping settle.
+    pub loco_stop_ticks: u8,
+    /// Wave-15 (`W15-1`): Instantaneous pure-integer planar acceleration magnitude (`|Δv| * 60` in `mm/s²`).
+    pub last_accel_mm_s2: i32,
+    /// Wave-16 (`W16-1`): Authoritative universal combat style state (4-phase strike, 3-phase directional
+    /// evade, parry/riposte, hitstop micro-vibration, bounded root-motion lunge, and hit-react impulse).
+    pub combat_style_state: CombatStyleState,
+    /// Wave-16 (`W16-1`): Active 4-phase strike mirror (`Anticipation / ActiveStrike / FollowThrough / CancelRecovery`).
+    pub strike_phase: StrikePhase,
+    /// Wave-16 (`W16-1`): Active 4-way directional Qinggong evade mirror (`Forward / Right / Backward / Left`).
+    pub evade_dir: EvadeDirection,
+    /// Wave-16 (`W16-1`): Active 3-phase evade curve mirror (`Launch / Glide / BrakeSettle`).
+    pub evade_phase: EvadePhase,
+    /// Wave-16 (`W16-1`): Active guard/deflect/recoil/riposte phase mirror.
+    pub parry_phase: ParryPhase,
+    /// Wave-16 (`W16-1`): Active combat hitstop freeze countdown mirrored onto `PlayerState`.
+    pub hitstop_ticks: u8,
+    /// Wave-16 (`W16-1`): Directional multi-tick hit reaction impulse (`Flinch / Stagger / KnockbackArc / CollapseFall`).
+    pub hit_react: HitReactImpulse,
 }
 
 impl PlayerState {
@@ -1930,6 +2167,8 @@ pub struct SimBoat {
 /// Scheduled deterministic chain-detonation blast from a smashed `PropKind::PowderKeg`.
 #[derive(Clone, Copy, Debug)]
 pub struct PendingKegBlast {
+    pub floor_level: u8,
+    pub base_y_mm: i32,
     pub x_mm: i32,
     pub z_mm: i32,
     pub delay_ticks: u8,
@@ -1944,7 +2183,25 @@ pub const TOMB_RITUAL_BRAZIERS: [(i32, i32); 4] = [
     (-93_200, -55_400),
 ];
 
+/// Per-session starting state. Compile the settlement and navigation once,
+/// before placing residents or reserving any routes. Live copies can change
+/// independently. Do not retain a second copy of the population.
+struct WorldTemplate {
+    population: usize,
+    visible_crowd_target: usize,
+    atlas: SongRegionAtlas,
+    scene: SettlementScene,
+    npc_nav: crate::npc_nav::NpcNavSystem,
+    rng_after_scene: RngService,
+    deck: OfferingDeck,
+    skills_loaded_count: usize,
+    tiles_loaded_count: usize,
+    items_loaded_count: usize,
+}
+
 pub struct SimWorld {
+    template: Arc<WorldTemplate>,
+    world_loads: u64,
     pub tick: u64,
     pub rng: RngService,
     pub atlas: SongRegionAtlas,
@@ -2074,6 +2331,17 @@ pub struct SimWorld {
     pub sighting_ledger: crate::aegis_crowd::SightingProvenanceLedger,
     /// Wave-10 (`M118`): Unified deterministic per-SKU interaction FX ring (`64` slots, Protagonist == NPC).
     pub sku_fx_ring: crate::sku_fx::SkuInteractionFxRing,
+    /// Wave-16 (`W16-1`): Universal pure-integer combat style & multi-tick hit-react table for NPCs, Companions & Bosses.
+    pub combatant_styles: CombatantStyleTable,
+    /// Wave-16 (`W16-1`): Deterministic 128-slot monotonic battle cue ring shared by Phase-2 Motion, Houdini VFX & Foley.
+    pub battle_cues: BattleCueRing,
+    /// Wave-16 (`W16-1`): Previous-tick Tier-0 HP/AI & boss HP snapshots for uniform hit-react & multi-tick collapse detection.
+    prev_t0_hp: Vec<i16>,
+    prev_t0_ai: Vec<u8>,
+    prev_legend_boss_hp: i32,
+    prev_citadel_boss_hp: i32,
+    prev_outer_boss_hp: i32,
+    prev_tomb_boss_hp: i32,
     /// M89 Expanded Wuxia Menpai & Companion Squad Co-op AI (`林晚 / 苏书生 / 展捕头`).
     pub companion_squad: crate::companion_squad::CompanionSquadState,
     /// M90 Song Culinary Mastery (`神级庖厨`) Live Interactive 4-Stage Wok-Cooking & Tasting Loop.
@@ -2139,6 +2407,29 @@ impl SimWorld {
         let mut rng = RngService::new(seed);
         let atlas = SongRegionAtlas::generate(seed, population as u32, content);
         let scene = SettlementScene::build_qinghe(&mut rng);
+        Self::from_template(Arc::new(WorldTemplate {
+            population,
+            visible_crowd_target,
+            atlas,
+            npc_nav: crate::npc_nav::NpcNavSystem::from_scene(&scene),
+            scene,
+            rng_after_scene: rng,
+            deck: OfferingDeck::from_content(content),
+            skills_loaded_count: content.skills.len(),
+            tiles_loaded_count: content.tiles.len(),
+            items_loaded_count: content.items.len(),
+        }))
+    }
+
+    fn from_template(template: Arc<WorldTemplate>) -> Self {
+        let population = template.population;
+        let visible_crowd_target = template.visible_crowd_target;
+        // Resident generation starts at the same cursor on every launch.
+        // A slot replaces these construction cursors with its saved streams.
+        let mut rng = template.rng_after_scene.clone();
+        let seed = rng.root_seed();
+        let atlas = template.atlas.clone();
+        let scene = template.scene.clone();
         let aegis_wall_boxes: Vec<crate::aegis_crowd::SolidBox2dMm> = scene
             .walls
             .iter()
@@ -2152,7 +2443,7 @@ impl SimWorld {
             .collect();
         let mut agents =
             AgentStore::generate(population, visible_crowd_target, &atlas, &scene, &mut rng);
-        let mut npc_nav = crate::npc_nav::NpcNavSystem::from_scene(&scene);
+        let mut npc_nav = template.npc_nav.clone();
         let mut gastronomy = crate::gastronomy::GastronomyState::new();
         gastronomy.supply_chain_coupled = true;
         let supply_chain = crate::supply_chain::SupplyChainState::new();
@@ -2160,7 +2451,7 @@ impl SimWorld {
             crate::life_sim::LivingWorldRoutineState::bind_to_tier0_agents(&mut agents);
         life_sim.bind_home_buildings_from_scene(&scene);
         life_sim.sync_initial_3d_poses_and_routes(&mut agents, &scene, &mut npc_nav);
-        let deck = OfferingDeck::from_content(content);
+        let deck = template.deck.clone();
 
         let start_x = -4_300;
         let start_z = 6_450;
@@ -2199,40 +2490,63 @@ impl SimWorld {
                 agents.set_agent_activity(i, goal, crate::life_sim::CarriedPropKind::None);
             }
         }
-        // Fill remaining logistics & sanitation carrier slots up to 6 (4 FootPorters + 2 SanitationCarriers)
-        // scanning from the tail of Tier-0 so front-plaza civilians remain untouched.
-        for i in (0..agents.tier0_count).rev() {
-            if supply_porters.len() >= 6 {
-                break;
-            }
-            if (agents.faction[i] == Faction::Civilian as u8
-                || agents.faction[i] == Faction::Merchant as u8)
-                && life_sim.resident_for_agent(i).is_none()
-                && !supply_porters.iter().any(|&(a, _)| a == i)
-                && agents.active_building[i].is_none()
-                && agents.rel_x_mm[i].abs() <= 60_000
-                && agents.rel_z_mm[i].abs() <= 60_000
-                && (agents.rel_z_mm[i] >= 5_000 || agents.rel_z_mm[i] <= -16_000)
-            {
-                let slot_idx = supply_porters.len();
-                let (kind, goal) = if slot_idx == 2 || slot_idx >= 5 {
-                    (
-                        crate::supply_chain::CarrierKind::SanitationCarrier,
-                        crate::life_sim::LiveActivityGoal::NightsoilSanitation,
-                    )
+        // Fill remaining logistics & sanitation carrier slots up to 8 (6 FootPorters + 2 SanitationCarriers)
+        // scanning from the tail of Tier-0 so front-plaza civilians remain untouched (`0` AgentStore bloat!).
+        for pass in 0..2u8 {
+            for i in (0..agents.tier0_count).rev() {
+                if supply_porters.len() >= 8 {
+                    break;
+                }
+                let in_band = if pass == 0 {
+                    agents.active_building[i].is_none()
+                        && agents.rel_x_mm[i].abs() <= 60_000
+                        && agents.rel_z_mm[i].abs() <= 60_000
+                        && (agents.rel_z_mm[i] >= 5_000 || agents.rel_z_mm[i] <= -16_000)
                 } else {
-                    (
-                        crate::supply_chain::CarrierKind::FootPorter,
-                        crate::life_sim::LiveActivityGoal::HaulingLogistics,
-                    )
+                    agents.active_building[i].is_none()
+                        && agents.rel_x_mm[i].abs() <= 180_000
+                        && agents.rel_z_mm[i].abs() <= 180_000
                 };
-                supply_porters.push((i, 0u8));
-                porter_carriers.push(crate::npc_nav::LiveCarrierAgent::new(
-                    i,
-                    1_000 + slot_idx as u32,
-                    kind,
-                ));
-                agents.set_agent_activity(i, goal, crate::life_sim::CarriedPropKind::None);
+                if (agents.faction[i] == Faction::Civilian as u8
+                    || agents.faction[i] == Faction::Merchant as u8)
+                    && life_sim.resident_for_agent(i).is_none()
+                    && !supply_porters.iter().any(|&(a, _)| a == i)
+                    && !agents.cold.get(&(i as u32)).is_some_and(|c| c.is_boss)
+                    && in_band
+                {
+                    let slot_idx = supply_porters.len();
+                    let (kind, goal) = if slot_idx == 2 || slot_idx == 5 {
+                        (
+                            crate::supply_chain::CarrierKind::SanitationCarrier,
+                            crate::life_sim::LiveActivityGoal::NightsoilSanitation,
+                        )
+                    } else {
+                        (
+                            crate::supply_chain::CarrierKind::FootPorter,
+                            crate::life_sim::LiveActivityGoal::HaulingLogistics,
+                        )
+                    };
+                    if pass > 0 {
+                        let (sx, sz) =
+                            if kind == crate::supply_chain::CarrierKind::SanitationCarrier {
+                                (-20_600 + (slot_idx as i32 * 450), -22_400)
+                            } else {
+                                (5_400 + (slot_idx as i32 * 450), 9_162)
+                            };
+                        agents.rel_x_mm[i] = sx;
+                        agents.rel_z_mm[i] = sz;
+                        agents.home_x_mm[i] = sx;
+                        agents.home_z_mm[i] = sz;
+                        agents.sync_agent_3d_pose(i, &scene);
+                    }
+                    supply_porters.push((i, 0u8));
+                    porter_carriers.push(crate::npc_nav::LiveCarrierAgent::new(
+                        i,
+                        1_000 + slot_idx as u32,
+                        kind,
+                    ));
+                    agents.set_agent_activity(i, goal, crate::life_sim::CarriedPropKind::None);
+                }
             }
         }
         let cruising_boats = vec![
@@ -2313,6 +2627,9 @@ impl SimWorld {
         let player_needs =
             crate::character_kernel::CharacterNeeds::from_travel_survival(&open_road.survival);
         let scene_collision_accel = SceneCollisionAccel::build(&scene, &aegis_wall_boxes);
+        let init_weapon_family = WeaponFamily::from_weapon_class(hero_build.weapon_class);
+        let prev_t0_hp = agents.hp[..agents.tier0_count].to_vec();
+        let prev_t0_ai = agents.ai_state[..agents.tier0_count].to_vec();
         let mut world = Self {
             tick: 0,
             rng,
@@ -2389,6 +2706,24 @@ impl SimWorld {
                 coyote_ticks: COYOTE_TIME_TICKS,
                 jumped_from_ground: false,
                 pivot_brake_ticks: 0,
+                pace_gear: LocomotionPaceGear::Walk,
+                loco_intent: LocomotionIntentState::Idle,
+                loco_intent_dwell_ticks: LOCO_INTENT_MIN_DWELL_TICKS,
+                foot_surface: FootSurfaceKind::Stone,
+                on_stairs: false,
+                yaw_vel_u16: 0,
+                desired_yaw_u16: 0,
+                turn_target_delta_i16: 0,
+                loco_start_ticks: 0,
+                loco_stop_ticks: 0,
+                last_accel_mm_s2: 0,
+                combat_style_state: CombatStyleState::new(init_weapon_family),
+                strike_phase: StrikePhase::None,
+                evade_dir: EvadeDirection::Forward,
+                evade_phase: EvadePhase::None,
+                parry_phase: ParryPhase::None,
+                hitstop_ticks: 0,
+                hit_react: HitReactImpulse::default(),
             },
             skill_fields: Vec::with_capacity(MAX_SKILL_FIELDS),
             boss_telegraphs: Vec::with_capacity(MAX_BOSS_TELEGRAPHS),
@@ -2461,6 +2796,14 @@ impl SimWorld {
             aegis_metrics: crate::aegis_crowd::AegisCrowdMetrics::default(),
             sighting_ledger: crate::aegis_crowd::SightingProvenanceLedger::new(),
             sku_fx_ring: crate::sku_fx::SkuInteractionFxRing::new(),
+            combatant_styles: CombatantStyleTable::new(),
+            battle_cues: BattleCueRing::new(),
+            prev_t0_hp,
+            prev_t0_ai,
+            prev_legend_boss_hp: 0,
+            prev_citadel_boss_hp: 0,
+            prev_outer_boss_hp: 0,
+            prev_tomb_boss_hp: 0,
             companion_squad: crate::companion_squad::CompanionSquadState::new(
                 start_x,
                 start_z,
@@ -2489,9 +2832,11 @@ impl SimWorld {
             query_scratch: Vec::with_capacity(256),
             prev_trigger_held: false,
             prev_charge_stage: 0,
-            skills_loaded_count: content.skills.len(),
-            tiles_loaded_count: content.tiles.len(),
-            items_loaded_count: content.items.len(),
+            skills_loaded_count: template.skills_loaded_count,
+            tiles_loaded_count: template.tiles_loaded_count,
+            items_loaded_count: template.items_loaded_count,
+            template,
+            world_loads: 0,
             combat_physics_v2_enabled: false,
             combat_physics_v2: CombatPhysicsV2State::new(),
             parity_ai_v2: ParityAiRoster16::new(),
@@ -2527,6 +2872,11 @@ impl SimWorld {
         let was_enabled = self.combat_physics_v2_enabled;
         self.combat_physics_v2_enabled = enabled;
         self.combat_physics_v2.snapshot.enabled = enabled;
+        if was_enabled && !enabled {
+            self.pending_validated_cmd = None;
+            self.combat_physics_v2.leave_melee();
+            self.parity_ai_v2.director = AttackTokenDirector::default();
+        }
         if enabled && !was_enabled {
             self.elevation_datum_receipts_v2 =
                 combat_physics::compute_elevation_datum_receipts(&self.scene);
@@ -2601,10 +2951,16 @@ impl SimWorld {
         &self.elevation_datum_receipts_v2
     }
 
-    /// Wave `U2`: Enqueue a Law-3 compile-time validated combat command for the next sim tick.
+    /// Submit a player command for the next advancing V2 step. A foreign
+    /// actor or weapon cannot claim the player's one pending command.
     #[inline]
     pub fn submit_validated_combat_command(&mut self, cmd: ValidatedCombatCommand) {
-        self.pending_validated_cmd = Some(cmd);
+        if self.combat_physics_v2_enabled
+            && cmd.actor_id() == 0
+            && cmd.weapon() == self.hero_build.weapon_class
+        {
+            self.pending_validated_cmd = Some(cmd);
+        }
     }
 
     /// M35 Controller Target Lock-On (`R3`): returns nearest living hostile Boss, Tomb Guard,
@@ -2682,13 +3038,14 @@ impl SimWorld {
                 continue;
             }
             let fac = Faction::from_u8(self.agents.faction[i]);
-            if !matches!(
-                fac,
-                Faction::BlackwindBandit
-                    | Faction::WildlingWolf
-                    | Faction::WildlingBoar
-                    | Faction::WildlingTiger
-            ) {
+            let wanted = if self.combat_physics_v2_enabled {
+                self.wanted_stars()
+            } else {
+                0
+            };
+            if !engagement::hostile(fac, wanted)
+                || (self.combat_physics_v2_enabled && !self.can_engage(i, fac))
+            {
                 continue;
             }
             let ax = self.agents.rel_x_mm[i];
@@ -2697,7 +3054,9 @@ impl SimWorld {
             let dz = i64::from(az - pz);
             let d2 = dx * dx + dz * dz;
             if d2 <= max_d2 && best.is_none_or(|(bd, _, _, _)| d2 < bd) {
-                let lbl = if fac == Faction::WildlingTiger {
+                let lbl = if fac == Faction::SixDoorsConstable {
+                    "六扇门捕快"
+                } else if fac == Faction::WildlingTiger {
                     "华南猛虎"
                 } else {
                     "黑风寨匪徒"
@@ -3110,6 +3469,11 @@ impl SimWorld {
     pub fn step(&mut self, mut intent: PlayerIntent) {
         let t0 = Instant::now();
         self.tick += 1;
+        // Start every transient channel together, even on a frozen combat
+        // tick. Both early world actions and late melee contacts can publish.
+        self.combat_physics_v2.vfx_events.clear();
+        self.destructible_break_events_v2.clear();
+        self.acoustic_combat_events_v2.clear();
         self.screen_shake_bps = (self.screen_shake_bps * 84) / 100;
         // During a crossing the reducer owns motion. An explicit waypost
         // transfer can still abort the trip without awarding a completed ride.
@@ -3148,10 +3512,6 @@ impl SimWorld {
             // Fast-travel, duel initiation, or citadel/festival interactive action breaks prior hitstop cleanly.
             self.hitstop_ticks = 0;
         }
-        if self.combat_physics_v2_enabled {
-            self.destructible_break_events_v2.clear();
-            self.acoustic_combat_events_v2.clear();
-        }
         if self.hitstop_ticks > 0 {
             self.counter = confection::Counter::default();
             // ADV-04 locally scoped combat hitstop: freeze combatants for crisp impact weight while
@@ -3183,6 +3543,8 @@ impl SimWorld {
             }
             self.prev_trigger_held = intent.trigger_held;
             self.hitstop_ticks -= 1;
+            self.player.combat_style_state.step_hitstop_tick();
+            self.player.hitstop_ticks = self.hitstop_ticks;
             self.step_ambient_during_hitstop();
             self.last_step_us = t0.elapsed().as_micros() as u32;
             return;
@@ -3493,7 +3855,13 @@ impl SimWorld {
             self.player.vel_z_mm = 0;
             self.player.vel_y_mm = 0;
             self.player.air_jumps_used = 0;
-            self.player.yaw_u16 = 32_768;
+            self.player.yaw_u16 = if self.combat_physics_v2_enabled {
+                atan2_u16(bz - hz, bx - hx)
+            } else {
+                32_768
+            };
+            self.player.desired_yaw_u16 = self.player.yaw_u16;
+            self.player.turn_target_delta_i16 = 0;
             self.player.hp = self.player.max_hp;
             self.player.qi_x10 = self.player.max_qi_x10;
             self.squads_lairs.activate_lair(kind, ground_h);
@@ -3741,6 +4109,12 @@ impl SimWorld {
             intent.jump_pressed,
         );
         if ob_out.countered_by_player {
+            self.on_player_parry_deflect(
+                BOSS_ACTOR_OUTER,
+                self.player.x_mm,
+                self.player.elevation_mm + 1_150,
+                self.player.z_mm,
+            );
             self.hitstop_ticks = self.hitstop_ticks.max(4);
             self.boss_telegraphs_deflected = self.boss_telegraphs_deflected.saturating_add(1);
             self.grant_rage_bps(650);
@@ -3766,6 +4140,10 @@ impl SimWorld {
         } else if ob_out.player_damage_taken > 0 {
             self.player.hp = (self.player.hp - ob_out.player_damage_taken).max(1);
             self.player.hit_flash = 10;
+            self.on_player_hit_react(
+                self.player.yaw_u16.wrapping_add(32_768),
+                ob_out.player_damage_taken,
+            );
             self.emit_audio(SimAudioKind::HitImpact, 0.0, 0.90);
             self.emit_damage_popup(
                 self.player.x_mm,
@@ -3995,20 +4373,20 @@ impl SimWorld {
                 let px = self.player.x_mm;
                 let pz = self.player.z_mm;
                 let orbit_yaw = ((self.tick * 910) & 0xFFFF) as u16;
-                let (hits, _) = self.apply_arc_damage(
-                    px,
-                    pz,
-                    orbit_yaw,
-                    4_100,
-                    32_767,
-                    38,
-                    2_600,
-                    8,
-                    0,
-                    60,
-                    true,
-                    ElemAxis::Fire,
-                );
+                let (hits, _) = self.apply_arc_damage(AreaStrike {
+                    center_mm: [px, pz],
+                    aim_yaw: orbit_yaw,
+                    radius_mm: 4_100,
+                    arc_half_u16: 32_767,
+                    damage: 38,
+                    knock_speed: 2_600,
+                    stun: 8,
+                    chill: 0,
+                    burn: 60,
+                    fiery: true,
+                    axis: ElemAxis::Fire,
+                    cast: None,
+                });
                 if hits > 0 {
                     self.grant_rage_bps(180);
                 }
@@ -4040,6 +4418,10 @@ impl SimWorld {
             }
             self.gastronomy
                 .step_shichen_supply_chain(cur_shichen, self.day_count, &mut self.rng);
+            self.supply_chain.recompute_dynamic_market_rates();
+            let _ = self
+                .supply_chain
+                .rebalance_guild_kitchen_and_treasuries(&mut self.gastronomy);
             let _ = self
                 .supply_chain
                 .supply_coupled_gastronomy(&mut self.gastronomy);
@@ -4100,7 +4482,7 @@ impl SimWorld {
         }
         self.open_road.sync_ground_elevations(&self.scene);
         for (_cid, comm, qty) in self.open_road.drain_coach_deliveries() {
-            self.supply_chain.ingest_coach_delivery(comm, qty);
+            let _ = self.supply_chain.ingest_coach_delivery_balanced(comm, qty);
         }
         // Wave-8 (`PARITY-2`): Bidirectional `player_needs` <-> `open_road.survival` mirror and
         // shared 11-axis `step_character_needs` homeostatic drift every 30 ticks!
@@ -4178,22 +4560,70 @@ impl SimWorld {
             || intent.trigger_held
             || intent.dash_pressed
             || self.player.dash_ticks > 0;
+        let (foot_yaw_cap_u16, foot_yaw_acc_u16) =
+            speed_coupled_foot_yaw_caps(pre_planar_spd, in_combat_turn);
+        let prev_player_yaw = self.player.yaw_u16;
+        let mut desired_yaw_u16 = self.player.yaw_u16;
+        let mut desired_yaw_err_i16: i16 = 0;
         if intent.aim_x.abs() > 80 || intent.aim_z.abs() > 80 {
-            let aim_yaw = atan2_u16(i32::from(intent.aim_z), i32::from(intent.aim_x));
-            self.player.yaw_u16 =
-                crate::life_sim::turn_towards_u16(self.player.yaw_u16, aim_yaw, 1_638);
+            let raw_aim_yaw = atan2_u16(i32::from(intent.aim_z), i32::from(intent.aim_x));
+            // Suppress 1-2 LSB (`<= 0.011°`) CORDIC quantization drift when aim already matches
+            // current facing (e.g. cardinal `+X` aim `(1000, 0)` vs `yaw_u16 == 0`).
+            let aim_yaw =
+                if (raw_aim_yaw.wrapping_sub(self.player.yaw_u16) as i16).unsigned_abs() <= 2 {
+                    self.player.yaw_u16
+                } else {
+                    raw_aim_yaw
+                };
+            desired_yaw_u16 = aim_yaw;
+            desired_yaw_err_i16 = aim_yaw.wrapping_sub(self.player.yaw_u16) as i16;
+            let (ny, nv) = step_yaw_with_inertia(
+                self.player.yaw_u16,
+                self.player.yaw_vel_u16,
+                aim_yaw,
+                foot_yaw_cap_u16,
+                foot_yaw_acc_u16,
+            );
+            self.player.yaw_u16 = ny;
+            self.player.yaw_vel_u16 = nv;
         } else if intent.move_x.abs() > 120 || intent.move_z.abs() > 120 {
             let move_yaw = atan2_u16(i32::from(intent.move_z), i32::from(intent.move_x));
-            let turn_cap = if self.player.mounted_horse_idx.is_some() {
-                horse_turn_cap_u16
-            } else if in_combat_turn {
-                1_638
+            desired_yaw_u16 = move_yaw;
+            desired_yaw_err_i16 = move_yaw.wrapping_sub(self.player.yaw_u16) as i16;
+            if self.player.mounted_horse_idx.is_some() {
+                self.player.yaw_u16 = crate::life_sim::turn_towards_u16(
+                    self.player.yaw_u16,
+                    move_yaw,
+                    horse_turn_cap_u16,
+                );
+                self.player.yaw_vel_u16 = self.player.yaw_u16.wrapping_sub(prev_player_yaw) as i16;
             } else {
-                1_092
+                let (ny, nv) = step_yaw_with_inertia(
+                    self.player.yaw_u16,
+                    self.player.yaw_vel_u16,
+                    move_yaw,
+                    foot_yaw_cap_u16,
+                    foot_yaw_acc_u16,
+                );
+                self.player.yaw_u16 = ny;
+                self.player.yaw_vel_u16 = nv;
+            }
+        } else if self.player.yaw_vel_u16 != 0 {
+            // Smoothly damp residual angular momentum to zero when stick & aim are neutral.
+            let v0 = i32::from(self.player.yaw_vel_u16);
+            let next_v = if v0.abs() <= 240 {
+                0
+            } else if v0 > 0 {
+                v0 - 240
+            } else {
+                v0 + 240
             };
-            self.player.yaw_u16 =
-                crate::life_sim::turn_towards_u16(self.player.yaw_u16, move_yaw, turn_cap);
+            self.player.yaw_vel_u16 = next_v as i16;
         }
+        self.player.desired_yaw_u16 = desired_yaw_u16;
+        self.player.turn_target_delta_i16 =
+            desired_yaw_u16.wrapping_sub(self.player.yaw_u16) as i16;
+        let yaw_delta_signed_i16 = self.player.yaw_u16.wrapping_sub(prev_player_yaw) as i16;
 
         // --- Qinggong Dash (`A` / Space) with ADV-04 6-tick input buffering & ink-cyan afterimages ---
         let dash_eligible = self.player.dash_cd == 0 && self.player.dash_ticks == 0;
@@ -4222,13 +4652,33 @@ impl SimWorld {
             } else {
                 self.player.yaw_u16
             };
+            let wfam = self.player_weapon_family();
+            let evade_total =
+                self.player
+                    .combat_style_state
+                    .start_evade(wfam, dash_yaw, self.player.yaw_u16);
             self.player.dash_yaw_u16 = dash_yaw;
-            self.player.dash_ticks = 11;
+            self.player.dash_ticks = evade_total;
             self.player.dash_cd = 22;
             self.player.action_ticks = 0;
             self.player.pivot_brake_ticks = 0;
             self.deck.charging = false;
             self.deck.charge_ticks = 0;
+            self.emit_battle_cue(
+                BattleCueKind::EvadeLaunch,
+                wfam,
+                self.player.combat_style_state.beat,
+                self.player.combat_style_state.evade_dir,
+                HERO_ACTOR_ID,
+                HERO_ACTOR_ID,
+                self.player.x_mm,
+                self.player.elevation_mm,
+                self.player.z_mm,
+                dash_yaw,
+                8_500,
+                0,
+            );
+            self.sync_player_combat_style_mirrors();
             self.emit_audio(SimAudioKind::Dash, 0.0, 0.58);
             self.emit_vfx(
                 SimVfxKind::DashAfterimage,
@@ -4244,7 +4694,7 @@ impl SimWorld {
             );
         }
 
-        // --- Qi Guard (`LT` / RMB) ---
+        // --- Qi Guard (`LT` / RMB) & Opening Timed Deflect Window (`W16-1`) ---
         let guarding =
             intent.guard_held && self.player.dash_ticks == 0 && self.player.action_ticks == 0;
         if guarding {
@@ -4255,6 +4705,10 @@ impl SimWorld {
         } else {
             self.player.guard_ticks = 0;
         }
+        let cur_wfam = self.player_weapon_family();
+        self.player
+            .combat_style_state
+            .update_guard(cur_wfam, guarding, self.player.guard_ticks);
 
         // --- Page-specific `绝学` Rage Ultimate (`LB+RB` / `F`) ---
         if intent.trigger_ultimate && self.player.rage_bps >= RAGE_MAX_BPS {
@@ -4462,19 +4916,54 @@ impl SimWorld {
             self.player.coyote_ticks = self.player.coyote_ticks.saturating_sub(1);
         }
 
-        // --- Planar Player Movement (M2: Pure-Integer Accel/Decel, 8-Tick Pivot-Brake, Terrain-Grade Speed & Highway Gallop) ---
+        // --- Planar Player Movement (Wave-15 W15-1: Multi-Gear Speed Ladder, Smooth C1 Accel/Decel <= 16 m/s²,
+        //     Indoor/Doorway Moderation <= 2.4 m/s, Planted Pivot-Brake & Turn-in-Place) ---
+        let pre_move_vx = self.player.vel_x_mm;
+        let pre_move_vz = self.player.vel_z_mm;
         let airborne_now = self.player.vel_y_mm != 0
             || (self.player.active_building.is_none()
                 && self.player.elevation_mm > cur_floor_y + 220);
         let mx = i32::from(intent.move_x);
         let mz = i32::from(intent.move_z);
         let mag = isqrt_u64((mx * mx + mz * mz) as u64) as i32;
+        let mut active_pace_gear = self.player.pace_gear;
+        let mut intended_approach_vel: Option<(i32, i32)> = None;
+        let mut pivot_braked_this_tick = false;
+        let dash_active_this_tick = self.player.dash_ticks > 0;
         if self.player.dash_ticks > 0 {
             self.player.pivot_brake_ticks = 0;
+            self.player.loco_start_ticks = 0;
+            self.player.loco_stop_ticks = 0;
             self.player.dash_ticks -= 1;
-            let spd = 15_800;
-            self.player.vel_x_mm = (cos_bps(self.player.dash_yaw_u16) * spd) / 10_000;
-            self.player.vel_z_mm = (sin_bps(self.player.dash_yaw_u16) * spd) / 10_000;
+            // Wave-16 Pass-2 (`R2-1`): Smooth 4-tick S-curve directional 3-phase Qinggong evade
+            // (`Launch -> Glide -> BrakeSettle`, strictly `<= 9_200 mm/s`) with bounded per-tick
+            // velocity slew (`<= 2_340 mm/s/tick` launch, `<= 1_850 mm/s/tick` brake) so even
+            // 180° opposite-sprint evades never snap in 1 tick.
+            let (evx, evz) = if self.player.combat_style_state.evade_phase.is_active() {
+                self.player.combat_style_state.active_evade_velocity_mm_s()
+            } else {
+                let spd = MAX_EVADE_SPEED_MM_S;
+                (
+                    (cos_bps(self.player.dash_yaw_u16) * spd) / 10_000,
+                    (sin_bps(self.player.dash_yaw_u16) * spd) / 10_000,
+                )
+            };
+            let max_evade_dv = match self.player.combat_style_state.evade_phase {
+                EvadePhase::BrakeSettle => EVADE_BRAKE_MAX_DV_TICK_MM_S,
+                _ => EVADE_LAUNCH_MAX_DV_TICK_MM_S,
+            };
+            let dvx = evx - self.player.vel_x_mm;
+            let dvz = evz - self.player.vel_z_mm;
+            let dvn = planar_speed_mm_s(dvx, dvz);
+            if dvn <= max_evade_dv {
+                self.player.vel_x_mm = evx;
+                self.player.vel_z_mm = evz;
+            } else {
+                self.player.vel_x_mm +=
+                    ((i64::from(dvx) * i64::from(max_evade_dv)) / i64::from(dvn)) as i32;
+                self.player.vel_z_mm +=
+                    ((i64::from(dvz) * i64::from(max_evade_dv)) / i64::from(dvn)) as i32;
+            }
             self.player.anim_state = ANIM_DASH;
             if self.player.dash_ticks.is_multiple_of(3) {
                 self.emit_vfx(
@@ -4499,20 +4988,60 @@ impl SimWorld {
                         .is_on_continent_bridge(self.player.x_mm, self.player.z_mm, 0)
                     || (self.horizon_nav.pathfollow_engaged
                         && self.player.x_mm.abs().max(self.player.z_mm.abs()) >= 24_000));
+            let near_doorway = !is_mounted
+                && !airborne_now
+                && !self.player.on_rooftop
+                && self.is_near_building_doorway_mm(self.player.x_mm, self.player.z_mm);
+            let indoor_moderated = !is_mounted
+                && !airborne_now
+                && !self.player.on_rooftop
+                && (self.player.is_indoors
+                    || self.player.active_building.is_some()
+                    || self.active_tomb.active_inside
+                    || self.outer_bosses_crypts.active_crypt_idx.is_some()
+                    || near_doorway);
+            let requested_gear = if let Some(explicit) = intent.pace_gear {
+                explicit
+            } else if mag <= 340 {
+                LocomotionPaceGear::Stroll
+            } else if mag <= 660 {
+                LocomotionPaceGear::Walk
+            } else if mag <= 910 {
+                LocomotionPaceGear::Jog
+            } else {
+                LocomotionPaceGear::Sprint
+            };
+            active_pace_gear = if indoor_moderated {
+                match requested_gear {
+                    LocomotionPaceGear::Stroll => LocomotionPaceGear::Stroll,
+                    _ => LocomotionPaceGear::Walk,
+                }
+            } else {
+                requested_gear
+            };
             let raw_speed = if self.player.action_ticks > 0 {
                 2_200
             } else if guarding {
                 2_400
             } else if self.deck.charging {
-                4_300
+                if indoor_moderated {
+                    FOOT_SPEED_INDOOR_CAP_MM_S
+                } else {
+                    FOOT_SPEED_JOG_MM_S
+                }
             } else if self.player.on_rooftop {
-                (6_800 * qg.rooftop_speed_bps) / 10_000
+                (FOOT_SPEED_SPRINT_MM_S * qg.rooftop_speed_bps) / 10_000
             } else if airborne_now {
-                (7_400 * qg.rooftop_speed_bps) / 11_000
+                (7_000 * qg.rooftop_speed_bps) / 11_000
             } else if is_mounted {
                 if on_post_road { 16_500 } else { 11_700 }
             } else {
-                6_800
+                let gear_spd = active_pace_gear.target_speed_mm_s();
+                if indoor_moderated {
+                    gear_spd.min(FOOT_SPEED_INDOOR_CAP_MM_S)
+                } else {
+                    gear_spd
+                }
             };
             let cur_spd = isqrt_u64(
                 (i64::from(self.player.vel_x_mm) * i64::from(self.player.vel_x_mm)
@@ -4520,6 +5049,7 @@ impl SimWorld {
                     as u64,
             ) as i32;
             if mag > 80 {
+                self.player.loco_stop_ticks = 0;
                 // Pure-integer terrain-grade speed modulation (`-22%` steep uphill, `+8%` gentle downhill)
                 let grade_bps: i32 = if !airborne_now
                     && !self.player.is_indoors
@@ -4549,30 +5079,101 @@ impl SimWorld {
                     10_000
                 };
                 let graded_speed = ((i64::from(raw_speed) * i64::from(grade_bps)) / 10_000) as i32;
-                let clamped = mag.min(1_000);
-                let spd = (graded_speed * clamped) / 1_000;
+                let mut spd = if intent.pace_gear.is_some() || is_mounted || airborne_now {
+                    if is_mounted || airborne_now {
+                        (graded_speed * mag.min(1_000)) / 1_000
+                    } else {
+                        graded_speed
+                    }
+                } else {
+                    // Analog stick: smoothly interpolate within the active gear's band so small stick
+                    // deflections don't collapse `Stroll` below `800 mm/s` while full stick hits `6_000 mm/s`.
+                    match active_pace_gear {
+                        LocomotionPaceGear::Stroll => {
+                            let band = ((mag - 80).clamp(0, 260) * 1_000) / 260;
+                            (graded_speed * (620 + (380 * band) / 1_000)) / 1_000
+                        }
+                        LocomotionPaceGear::Walk => {
+                            if indoor_moderated && mag >= 660 {
+                                graded_speed
+                            } else {
+                                let band = ((mag - 340).clamp(0, 320) * 1_000) / 320;
+                                (graded_speed * (720 + (280 * band) / 1_000)) / 1_000
+                            }
+                        }
+                        LocomotionPaceGear::Jog => {
+                            let band = ((mag - 660).clamp(0, 250) * 1_000) / 250;
+                            (graded_speed * (780 + (220 * band) / 1_000)) / 1_000
+                        }
+                        LocomotionPaceGear::Sprint => graded_speed,
+                    }
+                };
+                if indoor_moderated {
+                    spd = spd.min(FOOT_SPEED_INDOOR_CAP_MM_S);
+                }
                 if airborne_now {
                     self.player.pivot_brake_ticks = 0;
+                    self.player.loco_start_ticks = 0;
                     // Preserve smooth aerial leap momentum while steering toward desired roof/window
                     let tx = (mx * spd) / mag;
                     let tz = (mz * spd) / mag;
                     self.player.vel_x_mm = (self.player.vel_x_mm * 72 + tx * 28) / 100;
                     self.player.vel_z_mm = (self.player.vel_z_mm * 72 + tz * 28) / 100;
                 } else {
-                    // Check `> 115°` (`cos(115°) ≈ -0.4226`) direction-reversal 8-tick pivot-plant brake
+                    // Check `> 115°` (`cos(115°) ≈ -0.4226`) direction-reversal planted-boot pivot brake
+                    // (crest-safe: require slightly higher speed on `>= 15°` bridge ramps/crests).
                     let dot = i64::from(self.player.vel_x_mm) * i64::from(mx)
                         + i64::from(self.player.vel_z_mm) * i64::from(mz);
-                    let oppose_115 = cur_spd >= 3_600
+                    let steep_crest = !is_mounted && {
+                        let y0 = self
+                            .scene
+                            .terrain_height_at(
+                                self.player.x_mm,
+                                self.player.z_mm,
+                                self.player.elevation_mm,
+                            )
+                            .0;
+                        let y1 = self
+                            .scene
+                            .terrain_height_at(
+                                self.player.x_mm + (mx * 500) / mag,
+                                self.player.z_mm + (mz * 500) / mag,
+                                self.player.elevation_mm,
+                            )
+                            .0;
+                        (y1 - y0).abs() >= 134
+                    };
+                    let pivot_min_spd = if is_mounted {
+                        3_600
+                    } else if steep_crest {
+                        2_600
+                    } else {
+                        2_200
+                    };
+                    let oppose_115 = cur_spd >= pivot_min_spd
                         && dot < -((i64::from(cur_spd) * i64::from(mag) * 4_226) / 10_000);
                     if self.player.pivot_brake_ticks == 0 && oppose_115 {
-                        self.player.pivot_brake_ticks = 8;
+                        self.player.pivot_brake_ticks = if is_mounted {
+                            8
+                        } else {
+                            ((cur_spd / 480).clamp(8, 12)) as u8
+                        };
+                        self.player.loco_start_ticks = 0;
                     }
                     if self.player.pivot_brake_ticks > 0 {
+                        pivot_braked_this_tick = true;
                         self.player.pivot_brake_ticks -= 1;
-                        let brake_step = if is_mounted { 960 } else { 860 };
+                        let brake_step = if is_mounted {
+                            960
+                        } else {
+                            FOOT_PIVOT_BRAKE_DV_TICK_MM_S
+                        };
                         if cur_spd <= brake_step {
                             self.player.vel_x_mm = 0;
                             self.player.vel_z_mm = 0;
+                            if !is_mounted {
+                                self.player.pivot_brake_ticks = 0;
+                            }
                         } else {
                             let rem = cur_spd - brake_step;
                             self.player.vel_x_mm =
@@ -4581,6 +5182,17 @@ impl SimWorld {
                             self.player.vel_z_mm =
                                 ((i64::from(self.player.vel_z_mm) * i64::from(rem))
                                     / i64::from(cur_spd)) as i32;
+                            // Wave-18 Pass-2 (`W18-P2C`): When reversing from full 6.0 m/s sprint,
+                            // 12 ticks only brakes to ~2.88 m/s (>= 2.2 m/s). Continue the same
+                            // uninterrupted PivotBrake until speed drops below `pivot_min_spd`
+                            // instead of flickering `PivotBrake -> Jog (1f) -> PivotBrake` (`f476`)!
+                            if !is_mounted
+                                && self.player.pivot_brake_ticks == 0
+                                && rem >= pivot_min_spd
+                                && oppose_115
+                            {
+                                self.player.pivot_brake_ticks = 1;
+                            }
                         }
                     } else if is_mounted {
                         let (tx, tz) = if cur_spd >= 5_200 {
@@ -4621,73 +5233,100 @@ impl SimWorld {
                                 ((i64::from(dvz) * i64::from(max_dv)) / i64::from(dv_norm)) as i32;
                         }
                     } else {
-                        // Agile wuxia footwork: decompose current planar velocity into forward
-                        // parallel & lateral-slip components so 90° doorway/stall cuts plant cleanly
-                        // without ice-skate drift while preserving genuine multi-tick sprint startup
-                        // (`4.4 -> 5.0 -> 5.6 -> 6.2 -> 6.8 m/s`, `-100 mm`) balanced by crisp
-                        // 3-tick heel-plant stopping (`+106 mm`).
-                        const FOOT_LAUNCH_MM_S: i32 = 4_400;
-                        const FOOT_ACCEL_STEP: i32 = 600;
-                        const FOOT_CUT_DECEL_STEP: i32 = 2_400;
-
-                        let ux_bps = (mx * 10_000) / mag;
-                        let uz_bps = (mz * 10_000) / mag;
-                        let vx = self.player.vel_x_mm;
-                        let vz = self.player.vel_z_mm;
-                        let v_par = ((i64::from(vx) * i64::from(ux_bps)
-                            + i64::from(vz) * i64::from(uz_bps))
-                            / 10_000) as i32;
-                        let v_par_x = ((i64::from(v_par) * i64::from(ux_bps)) / 10_000) as i32;
-                        let v_par_z = ((i64::from(v_par) * i64::from(uz_bps)) / 10_000) as i32;
-                        let v_lat_x = vx - v_par_x;
-                        let v_lat_z = vz - v_par_z;
-                        let v_lat_mag = isqrt_u64(
-                            (i64::from(v_lat_x) * i64::from(v_lat_x)
-                                + i64::from(v_lat_z) * i64::from(v_lat_z))
-                                as u64,
-                        ) as i32;
-
-                        let max_par_dv = if spd > v_par {
-                            if v_par < 0 {
-                                FOOT_CUT_DECEL_STEP
-                            } else if v_par < FOOT_LAUNCH_MM_S {
-                                (FOOT_LAUNCH_MM_S - v_par).clamp(FOOT_ACCEL_STEP, FOOT_LAUNCH_MM_S)
-                            } else {
-                                FOOT_ACCEL_STEP
-                            }
-                        } else {
-                            FOOT_CUT_DECEL_STEP
-                        };
-                        let new_v_par = v_par + (spd - v_par).clamp(-max_par_dv, max_par_dv);
-                        let (new_lat_x, new_lat_z) = if v_lat_mag <= FOOT_CUT_DECEL_STEP {
-                            (0, 0)
-                        } else {
-                            let rem = v_lat_mag - FOOT_CUT_DECEL_STEP;
-                            (
-                                ((i64::from(v_lat_x) * i64::from(rem)) / i64::from(v_lat_mag))
-                                    as i32,
-                                ((i64::from(v_lat_z) * i64::from(rem)) / i64::from(v_lat_mag))
-                                    as i32,
-                            )
-                        };
-
-                        let mut nvx = ((i64::from(new_v_par) * i64::from(ux_bps)) / 10_000) as i32
-                            + new_lat_x;
-                        let mut nvz = ((i64::from(new_v_par) * i64::from(uz_bps)) / 10_000) as i32
-                            + new_lat_z;
-                        let cap_spd = spd.max(cur_spd);
-                        let new_spd = isqrt_u64(
-                            (i64::from(nvx) * i64::from(nvx) + i64::from(nvz) * i64::from(nvz))
-                                as u64,
-                        ) as i32;
-                        if new_spd > cap_spd && new_spd > 0 {
-                            nvx =
-                                ((i64::from(nvx) * i64::from(cap_spd)) / i64::from(new_spd)) as i32;
-                            nvz =
-                                ((i64::from(nvz) * i64::from(cap_spd)) / i64::from(new_spd)) as i32;
+                        // Wave-15 (`W15-1`): Smooth C1-like pure-integer on-foot momentum ramp
+                        // (`|dv/dt| <= 15.6 m/s² <= 16 m/s²`), eliminating 27-G launches and 15-G stops!
+                        if cur_spd < 300 && self.player.loco_start_ticks == 0 {
+                            self.player.loco_start_ticks = 12;
+                        } else if self.player.loco_start_ticks > 0 {
+                            self.player.loco_start_ticks -= 1;
                         }
-                        self.player.vel_x_mm = nvx;
-                        self.player.vel_z_mm = nvz;
+                        let (tx, tz) = ((mx * spd) / mag, (mz * spd) / mag);
+                        if cur_spd < spd / 2 {
+                            intended_approach_vel = Some((tx, tz));
+                        }
+                        let dvx = tx - self.player.vel_x_mm;
+                        let dvz = tz - self.player.vel_z_mm;
+                        let dv_norm = isqrt_u64(
+                            (i64::from(dvx) * i64::from(dvx) + i64::from(dvz) * i64::from(dvz))
+                                as u64,
+                        ) as i32;
+                        // Smooth C1-like S-curve: gentle initial weight-shift (`9.6 -> 12.6 -> 15.6 m/s²`),
+                        // tapering smoothly into cruise speed (strictly `<= 260 mm/s` per tick = `15.6 m/s²`).
+                        let max_dv = if cur_spd < 350 && spd > cur_spd {
+                            160
+                        } else if cur_spd < 850 && spd > cur_spd {
+                            210
+                        } else if dv_norm < 520 {
+                            ((dv_norm * 48) / 100).clamp(115, FOOT_MAX_ACCEL_DV_TICK_MM_S)
+                        } else {
+                            FOOT_MAX_ACCEL_DV_TICK_MM_S
+                        };
+                        if dv_norm <= max_dv {
+                            self.player.vel_x_mm = tx;
+                            self.player.vel_z_mm = tz;
+                        } else {
+                            // Traction-circle athletic corner cut: prioritize shedding unwanted
+                            // perpendicular drift within the exact same `<= 15.6 m/s²` budget
+                            // so 90° street turns stay crisp without ice-skating over curbs.
+                            let v_par = ((i64::from(self.player.vel_x_mm) * i64::from(mx)
+                                + i64::from(self.player.vel_z_mm) * i64::from(mz))
+                                / i64::from(mag)) as i32;
+                            let v_par_x =
+                                ((i64::from(mx) * i64::from(v_par)) / i64::from(mag)) as i32;
+                            let v_par_z =
+                                ((i64::from(mz) * i64::from(v_par)) / i64::from(mag)) as i32;
+                            let v_perp_x = self.player.vel_x_mm - v_par_x;
+                            let v_perp_z = self.player.vel_z_mm - v_par_z;
+                            let v_perp_norm = isqrt_u64(
+                                (i64::from(v_perp_x) * i64::from(v_perp_x)
+                                    + i64::from(v_perp_z) * i64::from(v_perp_z))
+                                    as u64,
+                            ) as i32;
+                            if v_perp_norm > 80 {
+                                let lat_cap = (max_dv * 88) / 100;
+                                let lat_step = v_perp_norm.min(lat_cap);
+                                let (step_lat_x, step_lat_z) = if v_perp_norm <= lat_cap {
+                                    (-v_perp_x, -v_perp_z)
+                                } else {
+                                    (
+                                        -((i64::from(v_perp_x) * i64::from(lat_cap))
+                                            / i64::from(v_perp_norm))
+                                            as i32,
+                                        -((i64::from(v_perp_z) * i64::from(lat_cap))
+                                            / i64::from(v_perp_norm))
+                                            as i32,
+                                    )
+                                };
+                                let rem_sq = (i64::from(max_dv) * i64::from(max_dv)
+                                    - i64::from(lat_step) * i64::from(lat_step))
+                                .max(0) as u64;
+                                let par_cap = isqrt_u64(rem_sq) as i32;
+                                let par_step = (spd - v_par).clamp(-par_cap, par_cap);
+                                let mut step_x = step_lat_x
+                                    + ((i64::from(mx) * i64::from(par_step)) / i64::from(mag))
+                                        as i32;
+                                let mut step_z = step_lat_z
+                                    + ((i64::from(mz) * i64::from(par_step)) / i64::from(mag))
+                                        as i32;
+                                let step_sq = (i64::from(step_x) * i64::from(step_x)
+                                    + i64::from(step_z) * i64::from(step_z))
+                                    as u64;
+                                if step_sq > (max_dv as u64) * (max_dv as u64) {
+                                    let sn = isqrt_u64(step_sq).max(1) as i64;
+                                    step_x = ((i64::from(step_x) * i64::from(max_dv)) / sn) as i32;
+                                    step_z = ((i64::from(step_z) * i64::from(max_dv)) / sn) as i32;
+                                }
+                                self.player.vel_x_mm += step_x;
+                                self.player.vel_z_mm += step_z;
+                            } else {
+                                self.player.vel_x_mm += ((i64::from(dvx) * i64::from(max_dv))
+                                    / i64::from(dv_norm))
+                                    as i32;
+                                self.player.vel_z_mm += ((i64::from(dvz) * i64::from(max_dv))
+                                    / i64::from(dv_norm))
+                                    as i32;
+                            }
+                        }
                     }
                 }
                 if self.player.vel_x_mm != 0 || self.player.vel_z_mm != 0 {
@@ -4695,7 +5334,7 @@ impl SimWorld {
                     let myaw_cap = if is_mounted {
                         horse_turn_cap_u16
                     } else {
-                        1_638
+                        foot_yaw_cap_u16
                     };
                     self.player.move_yaw_u16 = crate::life_sim::turn_towards_u16(
                         self.player.move_yaw_u16,
@@ -4705,14 +5344,96 @@ impl SimWorld {
                 }
             } else if airborne_now {
                 self.player.pivot_brake_ticks = 0;
+                self.player.loco_start_ticks = 0;
+                self.player.loco_stop_ticks = 0;
                 self.player.vel_x_mm = (self.player.vel_x_mm * 94) / 100;
                 self.player.vel_z_mm = (self.player.vel_z_mm * 94) / 100;
+            } else if !is_mounted
+                && !airborne_now
+                && self.player.combat_style_state.strike_phase.is_active()
+            {
+                // Wave-16 (`W16-1`): Bounded pure-integer combat root-motion step-in (`<= 9_500 mm/s`
+                // outdoors, `<= 3_600 mm/s` indoors) during Anticipation/ActiveStrike/FollowThrough.
+                self.player.pivot_brake_ticks = 0;
+                self.player.loco_start_ticks = 0;
+                let (mut lvx, mut lvz) =
+                    self.player.combat_style_state.active_lunge_velocity_mm_s();
+                let lspd = planar_speed_mm_s(lvx, lvz);
+                let cap = if indoor_moderated {
+                    3_600
+                } else {
+                    MAX_COMBAT_LUNGE_SPEED_MM_S
+                };
+                if lspd > cap {
+                    lvx = ((i64::from(lvx) * i64::from(cap)) / i64::from(lspd)) as i32;
+                    lvz = ((i64::from(lvz) * i64::from(cap)) / i64::from(lspd)) as i32;
+                }
+                if lspd > 0 {
+                    let dvx = lvx - self.player.vel_x_mm;
+                    let dvz = lvz - self.player.vel_z_mm;
+                    let dvn = planar_speed_mm_s(dvx, dvz);
+                    // Wave-16 Pass-2 (`R2-1`): Bounded S-curve lunge slew (`<= 820 mm/s/tick` = `49.2 m/s²`
+                    // on standard cuts, `<= 1_200 mm/s/tick` = `72.0 m/s²` on MeridianDash Lunge, and gentle
+                    // `<= 420 mm/s/tick` settle when entering `Anticipation` from walking speed).
+                    let max_lunge_dv = if self.player.combat_style_state.strike_phase
+                        == StrikePhase::Anticipation
+                        && lspd < cur_spd
+                    {
+                        STRIKE_ANTICIPATION_BRAKE_DV_MM_S
+                    } else if self.player.combat_style_state.beat == CombatBeatKind::Lunge {
+                        LUNGE_BURST_MAX_DV_TICK_MM_S
+                    } else {
+                        STRIKE_LUNGE_MAX_DV_TICK_MM_S
+                    };
+                    if dvn <= max_lunge_dv {
+                        self.player.vel_x_mm = lvx;
+                        self.player.vel_z_mm = lvz;
+                    } else {
+                        self.player.vel_x_mm +=
+                            ((i64::from(dvx) * i64::from(max_lunge_dv)) / i64::from(dvn)) as i32;
+                        self.player.vel_z_mm +=
+                            ((i64::from(dvz) * i64::from(max_lunge_dv)) / i64::from(dvn)) as i32;
+                    }
+                } else {
+                    let decel_step = if cur_spd > 1_400 {
+                        FOOT_MAX_DECEL_DV_TICK_MM_S
+                    } else {
+                        190
+                    };
+                    if cur_spd <= decel_step {
+                        self.player.vel_x_mm = 0;
+                        self.player.vel_z_mm = 0;
+                    } else {
+                        let rem = cur_spd - decel_step;
+                        self.player.vel_x_mm = ((i64::from(self.player.vel_x_mm) * i64::from(rem))
+                            / i64::from(cur_spd))
+                            as i32;
+                        self.player.vel_z_mm = ((i64::from(self.player.vel_z_mm) * i64::from(rem))
+                            / i64::from(cur_spd))
+                            as i32;
+                    }
+                }
             } else {
                 self.player.pivot_brake_ticks = 0;
-                let decel_step = if is_mounted { 420 } else { 2_400 };
+                self.player.loco_start_ticks = 0;
+                if !is_mounted && cur_spd >= 750 && self.player.loco_stop_ticks == 0 {
+                    self.player.loco_stop_ticks = 8;
+                }
+                let decel_step = if is_mounted {
+                    420
+                } else if cur_spd > 1_400 {
+                    FOOT_MAX_DECEL_DV_TICK_MM_S
+                } else if cur_spd > 500 {
+                    190
+                } else {
+                    135
+                };
                 if cur_spd <= decel_step {
                     self.player.vel_x_mm = 0;
                     self.player.vel_z_mm = 0;
+                    if self.player.loco_stop_ticks > 0 {
+                        self.player.loco_stop_ticks -= 1;
+                    }
                 } else {
                     let rem = cur_spd - decel_step;
                     self.player.vel_x_mm = ((i64::from(self.player.vel_x_mm) * i64::from(rem))
@@ -4722,7 +5443,12 @@ impl SimWorld {
                 }
             }
         }
+        let step_dvx = i64::from(self.player.vel_x_mm - pre_move_vx);
+        let step_dvz = i64::from(self.player.vel_z_mm - pre_move_vz);
+        self.player.last_accel_mm_s2 =
+            (isqrt_u64((step_dvx * step_dvx + step_dvz * step_dvz) as u64) as i32) * 60;
 
+        let action_active_this_tick = self.player.action_ticks > 0;
         if self.player.action_ticks > 0 {
             self.player.action_ticks -= 1;
             self.player.anim_state = ANIM_ATTACK;
@@ -4733,8 +5459,9 @@ impl SimWorld {
         self.approach_counter(&order);
         let mut prev_x_mm = self.player.x_mm;
         let mut prev_z_mm = self.player.z_mm;
-        // Yield to intended motion even on the tick the hero has to stop.
-        let mut approach_velocity = (self.player.vel_x_mm, self.player.vel_z_mm);
+        // Yield to intended motion even on the tick the hero has to stop or accelerates from rest.
+        let mut approach_velocity =
+            intended_approach_vel.unwrap_or((self.player.vel_x_mm, self.player.vel_z_mm));
         let intended_x_mm = prev_x_mm + ((self.player.vel_x_mm * DT_60HZ_Q16) >> 16);
         let intended_z_mm = prev_z_mm + ((self.player.vel_z_mm * DT_60HZ_Q16) >> 16);
         self.player.x_mm = intended_x_mm;
@@ -4758,6 +5485,7 @@ impl SimWorld {
         let prev_b = self.player.active_building;
         let prev_floor = self.player.floor_level;
         let mut used_character_kernel = false;
+        let mut player_on_stair_this_tick = false;
         if self.active_tomb.active_inside {
             // M34 Seamless Subterranean PCG Tomb-City walkability, puzzles, traps, guards, boss & loot!
             if !self
@@ -4908,7 +5636,7 @@ impl SimWorld {
                     stride_phase_per_mm: 20,
                     stride_phase_max_inc: 4_200,
                     update_locomotion_gait: update_gait,
-                    run_speed_threshold_mm_s: 5_000,
+                    run_speed_threshold_mm_s: 4_300,
                 };
                 let outcome = crate::character_kernel::step_character_body(
                     &mut body,
@@ -4985,7 +5713,7 @@ impl SimWorld {
                             (intended_x_mm, intended_z_mm),
                             20,
                             4_200,
-                            5_000,
+                            4_300,
                             update_gait,
                         );
                         self.player.vel_x_mm = body.vx_mm;
@@ -5207,6 +5935,7 @@ impl SimWorld {
                 }
             }
 
+            player_on_stair_this_tick = on_stair;
             if prev_b == self.player.active_building && self.player.floor_level != prev_floor {
                 self.emit_audio(SimAudioKind::StairStep, 0.0, 0.72);
                 let dir_zh = if self.player.floor_level > prev_floor {
@@ -5270,10 +5999,22 @@ impl SimWorld {
             let eff_spd_mm_s = actual_ds_mm * 60;
             if self.player.dash_ticks == 0 && self.player.action_ticks == 0 && !guarding {
                 if actual_ds_mm > 0 {
-                    self.player.anim_state = if eff_spd_mm_s > 5_000 {
-                        ANIM_RUN
-                    } else {
-                        ANIM_WALK
+                    let hyst = crate::character_kernel::GAIT_RUN_HYSTERESIS_MM_S;
+                    self.player.anim_state = match self.player.anim_state {
+                        ANIM_RUN => {
+                            if eff_spd_mm_s >= 4_300 - hyst {
+                                ANIM_RUN
+                            } else {
+                                ANIM_WALK
+                            }
+                        }
+                        _ => {
+                            if eff_spd_mm_s >= 4_300 + hyst {
+                                ANIM_RUN
+                            } else {
+                                ANIM_WALK
+                            }
+                        }
                     };
                     self.player.anim_phase = self
                         .player
@@ -5298,6 +6039,227 @@ impl SimWorld {
                 &mut self.player.vel_z_mm,
                 PLAYER_RADIUS_MM + 40,
             );
+        }
+        // Wave-15 (`W15-1`): Authoritative `on_stairs`, `pace_gear`, `foot_surface`, and 12-state
+        // `LocomotionIntentState` resolution (strictly pure-integer, `0` floats).
+        self.player.on_stairs = player_on_stair_this_tick;
+        self.player.pace_gear = active_pace_gear;
+        self.player.foot_surface = self.classify_player_foot_surface();
+        let post_dx_mm = self.player.x_mm - prev_x_mm;
+        let post_dz_mm = self.player.z_mm - prev_z_mm;
+        let post_ds_mm = isqrt_u64(
+            (i64::from(post_dx_mm) * i64::from(post_dx_mm)
+                + i64::from(post_dz_mm) * i64::from(post_dz_mm)) as u64,
+        ) as i32;
+        let post_eff_spd = post_ds_mm * 60;
+        let post_vel_spd = isqrt_u64(
+            (i64::from(self.player.vel_x_mm) * i64::from(self.player.vel_x_mm)
+                + i64::from(self.player.vel_z_mm) * i64::from(self.player.vel_z_mm))
+                as u64,
+        ) as i32;
+        let prev_loco = self.player.loco_intent;
+        let explicit_aim = intent.aim_x.abs() > 80 || intent.aim_z.abs() > 80;
+        // Wave-18 (`W18-1` + `W18-P2C`): Tightened `>= 50°` decoupled Strafe gating requiring
+        // explicit guard or aim-vs-move decoupling (`>= 50°`), plus a `135°` seam-crossing guard
+        // when entering `Strafe` mid-turn so `Start -> StrafeRight (1f) -> Backpedal` cannot flicker.
+        let strafe_active = !airborne_now
+            && self.player.dash_ticks == 0
+            && self.player.mounted_horse_idx.is_none()
+            && self.player.pivot_brake_ticks == 0
+            && !pivot_braked_this_tick
+            && mag > 80
+            && post_eff_spd >= 240
+            && (guarding || explicit_aim)
+            && {
+                let v_yaw = atan2_u16(post_dz_mm, post_dx_mm);
+                let cur_diff = angle_diff_u16(self.player.yaw_u16, v_yaw).abs();
+                let body_decoupled = cur_diff >= STRAFE_DECOUPLED_ANGLE_U16;
+                let seam_turning_across = prev_loco != LocomotionIntentState::Strafe
+                    && yaw_delta_signed_i16.unsigned_abs() >= 180
+                    && (cur_diff >= STRAFE_BACKPEDAL_SEAM_U16)
+                        != (angle_diff_u16(self.player.desired_yaw_u16, v_yaw).abs()
+                            >= STRAFE_BACKPEDAL_SEAM_U16);
+                if seam_turning_across {
+                    false
+                } else if guarding {
+                    body_decoupled
+                } else {
+                    let move_yaw = atan2_u16(mz, mx);
+                    body_decoupled
+                        && angle_diff_u16(self.player.desired_yaw_u16, move_yaw).abs()
+                            >= STRAFE_DECOUPLED_ANGLE_U16
+                }
+            };
+        // Wave-18 (`W18-1` + `W18-P2C`): Crest-safe, stop-safe & micro-nudge-safe TurnInPlace gating:
+        // entering TurnInPlace strictly requires `>= 12°` target error (eliminating 2-frame
+        // `Idle -> TurnInPlace -> Idle` flickers on 1°–5° lock-on target drifts), while continuing
+        // an active TurnInPlace finishes smoothly until angular speed drops below `1°/tick`.
+        let continuing_turn = matches!(
+            prev_loco,
+            LocomotionIntentState::TurnInPlaceLeft | LocomotionIntentState::TurnInPlaceRight
+        );
+        let turn_spd_cap = if continuing_turn { 380 } else { 280 };
+        let exceeds_turn_threshold = self.player.turn_target_delta_i16.unsigned_abs()
+            >= TURN_IN_PLACE_THRESHOLD_U16
+            || desired_yaw_err_i16.unsigned_abs() >= TURN_IN_PLACE_THRESHOLD_U16;
+        let standing_turn = !airborne_now
+            && self.player.dash_ticks == 0
+            && self.player.mounted_horse_idx.is_none()
+            && self.player.pivot_brake_ticks == 0
+            && !pivot_braked_this_tick
+            && mag <= 80
+            && post_eff_spd < turn_spd_cap
+            && post_vel_spd < turn_spd_cap
+            && (exceeds_turn_threshold
+                || (continuing_turn && yaw_delta_signed_i16.unsigned_abs() >= 180));
+        let raw_loco = if self.player.pivot_brake_ticks > 0 || pivot_braked_this_tick {
+            LocomotionIntentState::PivotBrake
+        } else if player_on_stair_this_tick && (post_ds_mm > 0 || post_vel_spd >= 180) {
+            if self.player.elevation_mm > prev_elev_mm {
+                LocomotionIntentState::StairAscend
+            } else if self.player.elevation_mm < prev_elev_mm {
+                LocomotionIntentState::StairDescend
+            } else if matches!(
+                prev_loco,
+                LocomotionIntentState::StairAscend | LocomotionIntentState::StairDescend
+            ) {
+                prev_loco
+            } else {
+                LocomotionIntentState::StairAscend
+            }
+        } else if standing_turn {
+            // Wave-18 Pass-2 (`W18-P2C`): Clear any pre-turn stopping settle timer once the hero
+            // pivots in place so TurnInPlace exits cleanly into Idle instead of flickering 2f of
+            // 0.00 m/s `StopSettle` (`LivingDay f55..56`, `f263..264`).
+            self.player.loco_stop_ticks = 0;
+            let turn_dir = if self.player.turn_target_delta_i16 != 0 {
+                self.player.turn_target_delta_i16
+            } else if yaw_delta_signed_i16 != 0 {
+                yaw_delta_signed_i16
+            } else {
+                desired_yaw_err_i16
+            };
+            if turn_dir < 0 {
+                LocomotionIntentState::TurnInPlaceLeft
+            } else {
+                LocomotionIntentState::TurnInPlaceRight
+            }
+        } else if strafe_active {
+            LocomotionIntentState::Strafe
+        } else if mag <= 80
+            && !airborne_now
+            && (post_vel_spd > 0 || self.player.loco_stop_ticks > 0)
+        {
+            LocomotionIntentState::StopSettle
+        } else if mag > 80
+            && !airborne_now
+            && self.player.loco_start_ticks > 0
+            && post_vel_spd < 2_000
+            && post_ds_mm > 0
+        {
+            LocomotionIntentState::Start
+        } else if post_ds_mm > 0 || post_vel_spd >= 180 {
+            let ref_spd = post_eff_spd.max(post_vel_spd);
+            match prev_loco {
+                LocomotionIntentState::Sprint => {
+                    if ref_spd >= LOCO_SPRINT_TO_JOG_EXIT_MM_S {
+                        LocomotionIntentState::Sprint
+                    } else if ref_spd >= LOCO_JOG_TO_WALK_EXIT_MM_S {
+                        LocomotionIntentState::Jog
+                    } else {
+                        LocomotionIntentState::Walk
+                    }
+                }
+                LocomotionIntentState::Jog => {
+                    if ref_spd >= LOCO_JOG_TO_SPRINT_ENTER_MM_S {
+                        LocomotionIntentState::Sprint
+                    } else if ref_spd >= LOCO_JOG_TO_WALK_EXIT_MM_S {
+                        LocomotionIntentState::Jog
+                    } else {
+                        LocomotionIntentState::Walk
+                    }
+                }
+                _ => {
+                    if ref_spd >= LOCO_JOG_TO_SPRINT_ENTER_MM_S {
+                        LocomotionIntentState::Sprint
+                    } else if ref_spd >= LOCO_WALK_TO_JOG_ENTER_MM_S {
+                        LocomotionIntentState::Jog
+                    } else {
+                        LocomotionIntentState::Walk
+                    }
+                }
+            }
+        } else {
+            LocomotionIntentState::Idle
+        };
+        // Wave-18 (`W18-1`): Pure-integer minimum-dwell hysteresis (`>= LOCO_INTENT_MIN_DWELL_TICKS`)
+        // on non-emergency state shifts (`Walk <-> Jog <-> Sprint`, `Walk <-> Strafe`, `Start`, `StopSettle`,
+        // `TurnInPlace`), while preserving immediate physical/emergency transitions (`PivotBrake`, stairs,
+        // complete standstill `Idle`, and direct `TurnInPlace` polarity reversal).
+        let emergency_transition = matches!(raw_loco, LocomotionIntentState::PivotBrake)
+            || (prev_loco == LocomotionIntentState::PivotBrake
+                && self.player.pivot_brake_ticks == 0
+                && !pivot_braked_this_tick)
+            || matches!(
+                raw_loco,
+                LocomotionIntentState::StairAscend | LocomotionIntentState::StairDescend
+            )
+            || (matches!(
+                prev_loco,
+                LocomotionIntentState::StairAscend | LocomotionIntentState::StairDescend
+            ) && !player_on_stair_this_tick)
+            || (matches!(
+                prev_loco,
+                LocomotionIntentState::TurnInPlaceLeft | LocomotionIntentState::TurnInPlaceRight
+            ) && matches!(
+                raw_loco,
+                LocomotionIntentState::TurnInPlaceLeft | LocomotionIntentState::TurnInPlaceRight
+            ) && self.player.turn_target_delta_i16.unsigned_abs()
+                >= TURN_IN_PLACE_THRESHOLD_U16)
+            || (raw_loco == LocomotionIntentState::Idle
+                && !continuing_turn
+                && post_vel_spd == 0
+                && post_ds_mm == 0
+                && self.player.loco_stop_ticks == 0
+                && !standing_turn);
+        let combat_action_active = action_active_this_tick
+            || dash_active_this_tick
+            || self.player.action_ticks > 0
+            || self.player.dash_ticks > 0
+            || self.player.combat_style_state.strike_phase.is_active()
+            || self.player.combat_style_state.evade_phase.is_active();
+        let required_dwell = if matches!(
+            prev_loco,
+            LocomotionIntentState::Walk
+                | LocomotionIntentState::Jog
+                | LocomotionIntentState::Sprint
+        ) && matches!(
+            raw_loco,
+            LocomotionIntentState::Walk
+                | LocomotionIntentState::Jog
+                | LocomotionIntentState::Sprint
+        ) {
+            LOCO_GAIT_TIER_MIN_DWELL_TICKS
+        } else {
+            LOCO_INTENT_MIN_DWELL_TICKS
+        };
+        if raw_loco == prev_loco {
+            self.player.loco_intent = raw_loco;
+            self.player.loco_intent_dwell_ticks = if combat_action_active {
+                1
+            } else {
+                self.player.loco_intent_dwell_ticks.saturating_add(1)
+            };
+        } else if emergency_transition || self.player.loco_intent_dwell_ticks >= required_dwell {
+            self.player.loco_intent = raw_loco;
+            self.player.loco_intent_dwell_ticks = 1;
+        } else {
+            self.player.loco_intent = prev_loco;
+            self.player.loco_intent_dwell_ticks = if combat_action_active {
+                1
+            } else {
+                self.player.loco_intent_dwell_ticks.saturating_add(1)
+            };
         }
         // Unconditional post-movement spatial invariants across all branches (tomb, crypt, window breach, rooftop, indoors)
         if (self.player.is_indoors
@@ -5366,6 +6328,8 @@ impl SimWorld {
             (p.vel_x_mm, p.vel_z_mm) = motion.relative;
             p.vel_y_mm = 0;
             p.yaw_u16 = motion.facing;
+            p.desired_yaw_u16 = motion.facing;
+            p.turn_target_delta_i16 = 0;
             p.anim_state = if motion.relative == (0, 0) {
                 ANIM_IDLE
             } else {
@@ -5390,10 +6354,9 @@ impl SimWorld {
         // M72/M74: Step 21-Region Imperial Caravan/Barge/Fleet Network & live convoy ambush raiders!
         self.empire_transit.step_tick(self.weather.regime);
         for (_id, _reg, mc, comm, qty, is_exp) in self.empire_transit.drain_cargo_deliveries() {
-            // Ingest physical convoy cargo into `supply_chain.venues` & `trade_supply`; keep
-            // `ontology_supply` raw-stock strictly under Base-Stock `on_hand + on_order` control
-            // (with live sector craft mirrored via `mirror_to_ontology_and_society`) for 0 bullwhip.
-            self.supply_chain.ingest_convoy_delivery(
+            // Wave-20 (`W20-4`): Demand-throttled convoy settlement strictly caps wharf cargo to
+            // actual Qinghe deficits with conserved wholesale clearing (`Δcopper == 0`).
+            let _ = self.supply_chain.ingest_convoy_delivery_balanced(
                 mc,
                 comm,
                 qty,
@@ -5407,10 +6370,17 @@ impl SimWorld {
             .step_ambush_tick(self.player.x_mm, self.player.z_mm);
         if raider_hit && raider_dmg > 0 {
             if intent.guard_held {
+                self.on_player_parry_deflect(
+                    HERO_ACTOR_ID,
+                    self.player.x_mm,
+                    self.player.elevation_mm + 1_100,
+                    self.player.z_mm,
+                );
                 self.grant_rage_bps(420);
                 self.emit_audio(SimAudioKind::Deflect, 0.0, 0.85);
             } else {
                 self.player.hp = (self.player.hp - raider_dmg).max(1);
+                self.on_player_hit_react(self.player.yaw_u16.wrapping_add(32_768), raider_dmg);
                 self.emit_damage_popup(
                     self.player.x_mm,
                     1_700,
@@ -5556,6 +6526,7 @@ impl SimWorld {
             self.push_log(msg, rgb);
         }
         if let Some((tag, cx, cy, cz)) = l_counter {
+            self.on_player_parry_deflect(BOSS_ACTOR_LEGEND, cx, cy + 1_150, cz);
             self.hitstop_ticks = self.hitstop_ticks.max(4);
             self.screen_shake_bps = self.screen_shake_bps.max(5_200);
             self.boss_telegraphs_deflected = self.boss_telegraphs_deflected.saturating_add(1);
@@ -5589,7 +6560,13 @@ impl SimWorld {
                 );
             }
         }
-        if let Some((shape, tx, tz, tyaw, trad, twindup, tdmg, tenr, ttitle)) =
+        // The gauntlet resolves its own strike. In V2 its live windup supplies
+        // the ground warning without scheduling a second damage source.
+        if self.combat_physics_v2_enabled {
+            if l_out.spawn_telegraph.is_some() {
+                self.boss_telegraphs_fired = self.boss_telegraphs_fired.wrapping_add(1);
+            }
+        } else if let Some((shape, tx, tz, tyaw, trad, twindup, tdmg, tenr, ttitle)) =
             l_out.spawn_telegraph
             && self.boss_telegraphs.len() < MAX_BOSS_TELEGRAPHS
             && let Some((caster_idx, is_palace, is_fortress)) =
@@ -5692,6 +6669,12 @@ impl SimWorld {
                         self.player.ultimate_iframe_ticks > 0,
                     );
                 if did_deflect {
+                    self.on_player_parry_deflect(
+                        BOSS_ACTOR_LEGEND,
+                        self.player.x_mm,
+                        self.player.elevation_mm + 1_150,
+                        self.player.z_mm,
+                    );
                     self.hitstop_ticks = self.hitstop_ticks.max(4);
                     self.boss_telegraphs_deflected =
                         self.boss_telegraphs_deflected.saturating_add(1);
@@ -5718,6 +6701,8 @@ impl SimWorld {
                 } else if taken > 0 {
                     self.player.hp = (self.player.hp - taken).max(1);
                     self.player.hit_flash = 10;
+                    let impact_yaw = atan2_u16(self.player.z_mm - sz, self.player.x_mm - sx);
+                    self.on_player_hit_react(impact_yaw, taken);
                     self.emit_audio(SimAudioKind::HitImpact, 0.0, 0.90);
                     self.emit_damage_popup(
                         self.player.x_mm,
@@ -5785,6 +6770,12 @@ impl SimWorld {
                 self.player.ultimate_iframe_ticks > 0,
             );
             if did_deflect {
+                self.on_player_parry_deflect(
+                    HERO_ACTOR_ID,
+                    self.player.x_mm,
+                    self.player.elevation_mm + 1_100,
+                    self.player.z_mm,
+                );
                 self.hitstop_ticks = self.hitstop_ticks.max(3);
                 self.emit_audio(SimAudioKind::Deflect, 0.0, 0.92);
                 self.emit_vfx(
@@ -5802,6 +6793,7 @@ impl SimWorld {
             } else if taken > 0 {
                 self.player.hp = (self.player.hp - taken).max(1);
                 self.player.hit_flash = 8;
+                self.on_player_hit_react(self.player.yaw_u16.wrapping_add(32_768), taken);
                 self.emit_audio(SimAudioKind::HitImpact, 0.0, 0.82);
             }
         }
@@ -5816,17 +6808,17 @@ impl SimWorld {
 
         // --- Tier 0 / Tier 1 / Tier 2 100k Agent Simulation ---
         let tk = Instant::now();
-        if self.combat_physics_v2_enabled {
-            self.update_v2_witness_clash_beacon(&intent);
-        }
-        self.step_tier0_agents((prev_x_mm, prev_z_mm), approach_velocity);
+        let combat_command = if self.combat_physics_v2_enabled {
+            let command = self.take_hero_command(&intent);
+            self.update_v2_witness_clash_beacon(command);
+            Some(command)
+        } else {
+            None
+        };
+        let incoming = self.step_tier0_agents((prev_x_mm, prev_z_mm), approach_velocity);
         self.service_step(order);
         self.agents.step_district(self.tick, Some(&self.scene));
         self.agents.step_tier2_events(self.tick);
-        self.last_energy_checksum = sum_kinetic_energy(
-            &self.agents.vel_x_mm[..self.agents.tier0_count],
-            &self.agents.vel_z_mm[..self.agents.tier0_count],
-        );
         self.last_kernel_us = tk.elapsed().as_micros() as u32;
 
         // --- Fracture Debris Physics ---
@@ -5842,9 +6834,23 @@ impl SimWorld {
 
         // Wave `U2`: Authoritative pure-integer Layer-A melee AVBD, lazy 192-prop destructibles,
         // and pure-integer 3D spatial combat acoustics (frozen cleanly during `hitstop_ticks > 0`!).
-        if self.combat_physics_v2_enabled {
-            self.step_combat_physics_v2_tick(&intent);
+        if let Some(command) = combat_command {
+            self.step_combat_physics_v2_tick(command, incoming.as_ref());
+            if let Some(hits) = incoming {
+                hits.settle(self);
+            }
         }
+
+        // Wave-16 (`W16-1`): Advance universal 4-phase strikes, 3-phase directional evades,
+        // multi-tick NPC/Boss hit reactions & collapse falls, and typed `BattleCueRing` events.
+        self.sync_universal_combat_styles_tick();
+
+        // The state hash and diagnostics describe the velocities that
+        // survived this step, including shoves and same-step deflections.
+        self.last_energy_checksum = sum_kinetic_energy(
+            &self.agents.vel_x_mm[..self.agents.tier0_count],
+            &self.agents.vel_z_mm[..self.agents.tier0_count],
+        );
 
         self.last_step_us = t0.elapsed().as_micros() as u32;
     }
@@ -6047,20 +7053,20 @@ impl SimWorld {
                 [1.0, 0.84, 0.34],
                 [5.5, 4.2, 1.2],
             );
-            let _ = self.apply_area_effect(
-                b.x_mm,
-                b.z_mm,
-                self.player.yaw_u16,
-                self.arc_radius(7_500),
-                32_767,
-                42,
-                3_600,
-                90,
-                0,
-                0,
-                false,
-                ElemAxis::Xuan,
-            );
+            let _ = self.apply_area_effect(AreaStrike {
+                center_mm: [b.x_mm, b.z_mm],
+                aim_yaw: self.player.yaw_u16,
+                radius_mm: self.arc_radius(7_500),
+                arc_half_u16: 32_767,
+                damage: 42,
+                knock_speed: 3_600,
+                stun: 90,
+                chill: 0,
+                burn: 0,
+                fiery: false,
+                axis: ElemAxis::Xuan,
+                cast: Some(SimVfxKind::QiEmpowerDome),
+            });
             self.push_log(
                 format!(
                     "【洪钟震关】敲响「{}」· 音波滚荡山谷，近敌尽皆震慑失衡！",
@@ -6653,7 +7659,24 @@ impl SimWorld {
         let Some(wp) = self.scene.wayposts.iter().find(|w| w.region == target) else {
             return;
         };
-        let (tx, tz, wp_name) = (wp.x_mm, wp.z_mm, wp.name_zh);
+        let (mut tx, mut tz, wp_name) = (wp.x_mm, wp.z_mm, wp.name_zh);
+        if self.scene.region_at(tx, tz) != target && target == WorldRegionId::NorthernFrontier {
+            // Wave-20 (`W20-I2`): Anju residential ward widened west to `-26.5 m`, overlapping
+            // the legacy `(-24.0, -24.2 m)` frontier marker; resolve cleanly onto open
+            // NorthernFrontier road clearance so `region_at` & `active_region` stay unified.
+            for &(cand_x, cand_z) in &[(-36_000, -24_200), (-30_000, -24_200), (-24_000, -44_000)] {
+                let (mut rx, mut rz) = (cand_x, cand_z);
+                self.scene
+                    .resolve_circle_collision(&mut rx, &mut rz, 450, false);
+                if self.scene.region_at(rx, rz) == target
+                    && self.scene.building_containing(rx, rz).is_none()
+                {
+                    tx = rx;
+                    tz = rz;
+                    break;
+                }
+            }
+        }
         let arrival = if target == WorldRegionId::QingheTown {
             let Some(party) = self.market_arrivals((tx, tz)) else {
                 self.push_log("虹桥驿口拥挤，请稍后再行。".to_owned(), [0.88, 0.84, 0.56]);
@@ -6699,10 +7722,28 @@ impl SimWorld {
         self.player.jumped_from_ground = false;
         self.player.pivot_brake_ticks = 0;
         self.player.on_rooftop = false;
+        self.player.on_stairs = false;
+        self.player.yaw_vel_u16 = 0;
+        self.player.desired_yaw_u16 = self.player.yaw_u16;
+        self.player.turn_target_delta_i16 = 0;
+        self.player.loco_start_ticks = 0;
+        self.player.loco_stop_ticks = 0;
+        self.player.last_accel_mm_s2 = 0;
+        self.player.loco_intent = LocomotionIntentState::Idle;
+        self.player.loco_intent_dwell_ticks = LOCO_INTENT_MIN_DWELL_TICKS;
+        self.player.combat_style_state.weapon = self.player_weapon_family();
+        self.player.combat_style_state.reset_transient();
+        self.sync_player_combat_style_mirrors();
+        self.combatant_styles.clear();
+        self.prev_t0_hp
+            .clone_from_slice(&self.agents.hp[..self.agents.tier0_count]);
+        self.prev_t0_ai
+            .clone_from_slice(&self.agents.ai_state[..self.agents.tier0_count]);
         self.player.active_building = self.scene.building_containing(tx, tz).map(|b| b.id);
         let (room_zh, indoors) = self.scene.room_label_at_floor(tx, tz, 0);
         self.player.room_name_zh = room_zh;
         self.player.is_indoors = indoors;
+        self.player.foot_surface = self.classify_player_foot_surface();
         self.active_region = target;
         let _ = self.living_campaign.record_region_visit(target as u8);
         self.companion_squad
@@ -6744,13 +7785,7 @@ impl SimWorld {
         self.maze_levers_pulled = 0;
         self.pressure_plates_active = 0;
         self.signal_beacons_lit = 0;
-        for p in &mut self.scene.props {
-            if p.kind == PropKind::PowderKeg && (p.x_mm > 46_000 || p.x_mm < -44_000) {
-                p.is_destroyed = false;
-                p.hp = PropKind::PowderKeg.max_hp();
-                p.hit_flash = 0;
-            }
-        }
+        self.rearm_raid_kegs();
 
         let scale_bps = (10_000 + i32::from(self.raid_tier.saturating_sub(1)) * 1_200).min(20_000);
         let t0 = self.agents.tier0_count;
@@ -7202,20 +8237,20 @@ impl SimWorld {
                     SkillFieldKind::PeachBlossomCyclone => (ElemAxis::Poison, 0, 75, 20, false),
                     SkillFieldKind::AzureDragonVortex => (ElemAxis::Xuan, 0, 60, 28, false),
                 };
-                self.apply_arc_damage(
-                    f.x_mm,
-                    f.z_mm,
-                    f.yaw_u16,
-                    f.radius_mm,
-                    32_767,
-                    f.damage_per_pulse,
-                    2_200,
+                self.apply_arc_damage(AreaStrike {
+                    center_mm: [f.x_mm, f.z_mm],
+                    aim_yaw: f.yaw_u16,
+                    radius_mm: f.radius_mm,
+                    arc_half_u16: 32_767,
+                    damage: f.damage_per_pulse,
+                    knock_speed: 2_200,
                     stun,
                     chill,
                     burn,
                     fiery,
                     axis,
-                );
+                    cast: None,
+                });
             }
             keep.push(f);
         }
@@ -7278,6 +8313,44 @@ impl SimWorld {
         let pz = self.player.z_mm;
         let yaw = self.player.yaw_u16;
         let fury_mult = 100 + i32::from(self.player.fury_ramp_stacks) * 6;
+        let wfam = self.player_weapon_family();
+        let mut lingbo_evade_ticks = 0u8;
+        if skill == MenpaiSkillId::LingboMirage {
+            lingbo_evade_ticks = self.player.combat_style_state.start_evade(wfam, yaw, yaw);
+            self.emit_battle_cue(
+                BattleCueKind::EvadeLaunch,
+                wfam,
+                CombatBeatKind::Lunge,
+                self.player.combat_style_state.evade_dir,
+                HERO_ACTOR_ID,
+                HERO_ACTOR_ID,
+                px,
+                py,
+                pz,
+                yaw,
+                9_000,
+                0,
+            );
+        } else {
+            self.player
+                .combat_style_state
+                .start_strike(wfam, CombatBeatKind::Heavy, yaw);
+            self.emit_battle_cue(
+                BattleCueKind::StrikeStart,
+                wfam,
+                CombatBeatKind::Heavy,
+                EvadeDirection::Forward,
+                HERO_ACTOR_ID,
+                HERO_ACTOR_ID,
+                px,
+                py,
+                pz,
+                yaw,
+                8_800,
+                0,
+            );
+        }
+        self.sync_player_combat_style_mirrors();
 
         match skill {
             MenpaiSkillId::TianxiaWugou => {
@@ -7301,6 +8374,7 @@ impl SimWorld {
                     [0.24, 0.94, 0.56],
                     [1.6, 5.8, 2.4],
                 );
+                self.resolve_road_strike([px, pz], 6_800, 2, true);
                 self.add_decal(DecalKind::InkSlash, px, pz, 5_600, yaw);
                 self.add_decal(
                     DecalKind::ScorchMark,
@@ -7321,20 +8395,20 @@ impl SimWorld {
                     yaw,
                     [0.22, 0.92, 0.54],
                 );
-                let (hits, smashed) = self.apply_arc_damage(
-                    px,
-                    pz,
-                    yaw,
-                    6_800,
-                    32_767,
-                    burst_dmg,
-                    6_400,
-                    36,
-                    0,
-                    120,
-                    false,
-                    ElemAxis::Poison,
-                );
+                let (hits, smashed) = self.apply_arc_damage(AreaStrike {
+                    center_mm: [px, pz],
+                    aim_yaw: yaw,
+                    radius_mm: 6_800,
+                    arc_half_u16: 32_767,
+                    damage: burst_dmg,
+                    knock_speed: 6_400,
+                    stun: 36,
+                    chill: 0,
+                    burn: 120,
+                    fiery: false,
+                    axis: ElemAxis::Poison,
+                    cast: Some(SimVfxKind::GaibangDragonAoE),
+                });
                 self.grant_rage_bps(950);
                 self.push_log(
                     format!(
@@ -7352,8 +8426,9 @@ impl SimWorld {
                 let burst_dmg = (84 * fury_mult) / 100;
                 self.emit_audio(SimAudioKind::FeilongOrbit, 0.0, 0.96);
                 self.screen_shake_bps = self.screen_shake_bps.max(5_200);
+                let cast = SimVfxKind::FeilongOrbitBurst;
                 self.emit_vfx(
-                    SimVfxKind::FeilongOrbitBurst,
+                    cast,
                     px,
                     py + 900,
                     pz,
@@ -7364,20 +8439,20 @@ impl SimWorld {
                     [1.0, 0.72, 0.20],
                     [6.4, 3.8, 0.85],
                 );
-                let (hits, smashed) = self.apply_arc_damage(
-                    px,
-                    pz,
-                    yaw,
-                    4_400,
-                    32_767,
-                    burst_dmg,
-                    5_400,
-                    20,
-                    0,
-                    120,
-                    true,
-                    ElemAxis::Fire,
-                );
+                let (hits, smashed) = self.apply_arc_damage(AreaStrike {
+                    center_mm: [px, pz],
+                    aim_yaw: yaw,
+                    radius_mm: 4_400,
+                    arc_half_u16: 32_767,
+                    damage: burst_dmg,
+                    knock_speed: 5_400,
+                    stun: 20,
+                    chill: 0,
+                    burn: 120,
+                    fiery: true,
+                    axis: ElemAxis::Fire,
+                    cast: Some(cast),
+                });
                 self.grant_rage_bps(720);
                 self.push_log(
                     format!(
@@ -7567,8 +8642,9 @@ impl SimWorld {
                 self.emit_audio(SimAudioKind::StarChartChime, 0.0, 1.0);
                 self.hitstop_ticks = 4;
                 self.screen_shake_bps = self.screen_shake_bps.max(7_800);
+                let cast = SimVfxKind::StarChartMythicArray;
                 self.emit_vfx(
-                    SimVfxKind::StarChartMythicArray,
+                    cast,
                     px,
                     py + 120,
                     pz,
@@ -7579,6 +8655,7 @@ impl SimWorld {
                     [0.54, 0.74, 1.0],
                     [2.4, 3.8, 7.2],
                 );
+                self.resolve_road_strike([px, pz], 8_000, 2, true);
                 self.add_decal(DecalKind::ThunderSeal, px, pz, 6_200, yaw);
                 self.spawn_skill_field(
                     SkillFieldKind::StarChartDomain,
@@ -7591,20 +8668,20 @@ impl SimWorld {
                     yaw,
                     [0.64, 0.80, 1.0],
                 );
-                let (hits, smashed) = self.apply_arc_damage(
-                    px,
-                    pz,
-                    yaw,
-                    8_000,
-                    32_767,
-                    burst_dmg,
-                    5_200,
-                    38,
-                    140,
-                    0,
-                    false,
-                    ElemAxis::Xuan,
-                );
+                let (hits, smashed) = self.apply_arc_damage(AreaStrike {
+                    center_mm: [px, pz],
+                    aim_yaw: yaw,
+                    radius_mm: 8_000,
+                    arc_half_u16: 32_767,
+                    damage: burst_dmg,
+                    knock_speed: 5_200,
+                    stun: 38,
+                    chill: 140,
+                    burn: 0,
+                    fiery: false,
+                    axis: ElemAxis::Xuan,
+                    cast: Some(cast),
+                });
                 self.grant_rage_bps(1_050);
                 self.push_log(
                     format!("【武当星宿 · 北斗神兽天象阵】星图现世天兽降临！落剑震伤 {hits} 敌 · 毁 {smashed} 物"),
@@ -7615,14 +8692,15 @@ impl SimWorld {
                 self.menpai_cd_ticks = 92;
                 self.player.action_ticks = 18;
                 self.player.action_total = 18;
-                self.player.dash_ticks = 14;
+                self.player.dash_ticks = lingbo_evade_ticks;
                 self.player.dash_yaw_u16 = yaw;
                 self.player.super_armor_ticks = 36;
                 let burst_dmg = (106 * fury_mult) / 100;
                 self.emit_audio(SimAudioKind::BlossomSwirl, 0.0, 0.94);
                 self.screen_shake_bps = self.screen_shake_bps.max(4_800);
+                let cast = SimVfxKind::LingboMirageRing;
                 self.emit_vfx(
-                    SimVfxKind::LingboMirageRing,
+                    cast,
                     px,
                     py + 140,
                     pz,
@@ -7633,21 +8711,22 @@ impl SimWorld {
                     [0.24, 0.92, 0.84],
                     [1.2, 5.4, 4.8],
                 );
+                self.resolve_road_strike([px, pz], 6_200, 2, true);
                 self.add_decal(DecalKind::InkSlash, px, pz, 4_600, yaw);
-                let (hits, smashed) = self.apply_arc_damage(
-                    px,
-                    pz,
-                    yaw,
-                    6_200,
-                    32_767,
-                    burst_dmg,
-                    5_400,
-                    28,
-                    120,
-                    0,
-                    false,
-                    ElemAxis::Ice,
-                );
+                let (hits, smashed) = self.apply_arc_damage(AreaStrike {
+                    center_mm: [px, pz],
+                    aim_yaw: yaw,
+                    radius_mm: 6_200,
+                    arc_half_u16: 32_767,
+                    damage: burst_dmg,
+                    knock_speed: 5_400,
+                    stun: 28,
+                    chill: 120,
+                    burn: 0,
+                    fiery: false,
+                    axis: ElemAxis::Ice,
+                    cast: Some(cast),
+                });
                 self.grant_rage_bps(820);
                 self.push_log(
                     format!("【逍遥派 · 凌波洛神阵】五影踏波切掠！伤敌 {hits} · 毁 {smashed} 物"),
@@ -7663,8 +8742,9 @@ impl SimWorld {
                 self.emit_audio(SimAudioKind::GoldenBellChime, 0.0, 1.0);
                 self.hitstop_ticks = 5;
                 self.screen_shake_bps = self.screen_shake_bps.max(9_000);
+                let cast = SimVfxKind::GoldenPalmBellDome;
                 self.emit_vfx(
-                    SimVfxKind::GoldenPalmBellDome,
+                    cast,
                     px,
                     py + 160,
                     pz,
@@ -7675,22 +8755,23 @@ impl SimWorld {
                     [1.0, 0.82, 0.28],
                     [7.2, 5.2, 1.2],
                 );
+                self.resolve_road_strike([px, pz], 7_200, 2, true);
                 self.add_decal(DecalKind::ThunderSeal, px, pz, 5_800, yaw);
                 self.spawn_debris(px, py + 500, pz, PropMaterial::IronBrazier, 12, yaw, false);
-                let (hits, smashed) = self.apply_arc_damage(
-                    px,
-                    pz,
-                    yaw,
-                    7_200,
-                    32_767,
-                    burst_dmg,
-                    9_200,
-                    48,
-                    0,
-                    90,
-                    true,
-                    ElemAxis::Xuan,
-                );
+                let (hits, smashed) = self.apply_arc_damage(AreaStrike {
+                    center_mm: [px, pz],
+                    aim_yaw: yaw,
+                    radius_mm: 7_200,
+                    arc_half_u16: 32_767,
+                    damage: burst_dmg,
+                    knock_speed: 9_200,
+                    stun: 48,
+                    chill: 0,
+                    burn: 90,
+                    fiery: true,
+                    axis: ElemAxis::Xuan,
+                    cast: Some(cast),
+                });
                 self.grant_rage_bps(980);
                 self.push_log(
                     format!(
@@ -7708,8 +8789,9 @@ impl SimWorld {
                 self.emit_audio(SimAudioKind::FrostLotusChime, 0.0, 0.96);
                 self.hitstop_ticks = 3;
                 self.screen_shake_bps = self.screen_shake_bps.max(6_200);
+                let cast = SimVfxKind::FrostLotusEruption;
                 self.emit_vfx(
-                    SimVfxKind::FrostLotusEruption,
+                    cast,
                     px,
                     py + 120,
                     pz,
@@ -7720,6 +8802,7 @@ impl SimWorld {
                     [0.54, 0.90, 1.0],
                     [2.4, 5.4, 7.6],
                 );
+                self.resolve_road_strike([px, pz], 6_600, 2, true);
                 self.add_decal(DecalKind::FrostCrust, px, pz, 5_400, yaw);
                 self.spawn_skill_field(
                     SkillFieldKind::FrostLotusField,
@@ -7732,20 +8815,20 @@ impl SimWorld {
                     yaw,
                     [0.58, 0.92, 1.0],
                 );
-                let (hits, smashed) = self.apply_arc_damage(
-                    px,
-                    pz,
-                    yaw,
-                    6_600,
-                    32_767,
-                    burst_dmg,
-                    4_400,
-                    40,
-                    260,
-                    0,
-                    false,
-                    ElemAxis::Ice,
-                );
+                let (hits, smashed) = self.apply_arc_damage(AreaStrike {
+                    center_mm: [px, pz],
+                    aim_yaw: yaw,
+                    radius_mm: 6_600,
+                    arc_half_u16: 32_767,
+                    damage: burst_dmg,
+                    knock_speed: 4_400,
+                    stun: 40,
+                    chill: 260,
+                    burn: 0,
+                    fiery: false,
+                    axis: ElemAxis::Ice,
+                    cast: Some(cast),
+                });
                 self.grant_rage_bps(880);
                 self.push_log(
                     format!(
@@ -7763,8 +8846,9 @@ impl SimWorld {
                 self.emit_audio(SimAudioKind::BlossomSwirl, 0.0, 1.0);
                 self.hitstop_ticks = 3;
                 self.screen_shake_bps = self.screen_shake_bps.max(5_800);
+                let cast = SimVfxKind::PeachBlossomDance;
                 self.emit_vfx(
-                    SimVfxKind::PeachBlossomDance,
+                    cast,
                     px,
                     py + 220,
                     pz,
@@ -7775,6 +8859,7 @@ impl SimWorld {
                     [1.0, 0.56, 0.72],
                     [6.8, 2.6, 4.2],
                 );
+                self.resolve_road_strike([px, pz], 6_800, 2, true);
                 self.add_decal(DecalKind::InkSlash, px, pz, 5_200, yaw);
                 self.spawn_skill_field(
                     SkillFieldKind::PeachBlossomCyclone,
@@ -7787,20 +8872,20 @@ impl SimWorld {
                     yaw,
                     [0.98, 0.54, 0.70],
                 );
-                let (hits, smashed) = self.apply_arc_damage(
-                    px,
-                    pz,
-                    yaw,
-                    6_800,
-                    32_767,
-                    burst_dmg,
-                    5_600,
-                    30,
-                    0,
-                    90,
-                    false,
-                    ElemAxis::Poison,
-                );
+                let (hits, smashed) = self.apply_arc_damage(AreaStrike {
+                    center_mm: [px, pz],
+                    aim_yaw: yaw,
+                    radius_mm: 6_800,
+                    arc_half_u16: 32_767,
+                    damage: burst_dmg,
+                    knock_speed: 5_600,
+                    stun: 30,
+                    chill: 0,
+                    burn: 90,
+                    fiery: false,
+                    axis: ElemAxis::Poison,
+                    cast: Some(cast),
+                });
                 self.grant_rage_bps(900);
                 self.push_log(
                     format!("【姑苏醉仙 · 落英醉仙舞】漫天绯桃剑舞回旋！斩伤 {hits} 敌 · 毁 {smashed} 物"),
@@ -7817,8 +8902,9 @@ impl SimWorld {
                 self.emit_audio(SimAudioKind::ThunderStrike, 0.0, 0.92);
                 self.hitstop_ticks = 4;
                 self.screen_shake_bps = self.screen_shake_bps.max(8_200);
+                let cast = SimVfxKind::AzureDragonTornado;
                 self.emit_vfx(
-                    SimVfxKind::AzureDragonTornado,
+                    cast,
                     px,
                     py + 160,
                     pz,
@@ -7829,6 +8915,7 @@ impl SimWorld {
                     [0.24, 0.86, 0.96],
                     [2.2, 6.2, 7.6],
                 );
+                self.resolve_road_strike([px, pz], 7_800, 2, true);
                 self.add_decal(DecalKind::ScorchMark, px, pz, 5_600, yaw);
                 self.spawn_skill_field(
                     SkillFieldKind::AzureDragonVortex,
@@ -7841,20 +8928,20 @@ impl SimWorld {
                     yaw,
                     [0.24, 0.88, 0.98],
                 );
-                let (hits, smashed) = self.apply_arc_damage(
-                    px,
-                    pz,
-                    yaw,
-                    7_800,
-                    32_767,
-                    burst_dmg,
-                    7_600,
-                    48,
-                    0,
-                    110,
-                    false,
-                    ElemAxis::Xuan,
-                );
+                let (hits, smashed) = self.apply_arc_damage(AreaStrike {
+                    center_mm: [px, pz],
+                    aim_yaw: yaw,
+                    radius_mm: 7_800,
+                    arc_half_u16: 32_767,
+                    damage: burst_dmg,
+                    knock_speed: 7_600,
+                    stun: 48,
+                    chill: 0,
+                    burn: 110,
+                    fiery: false,
+                    axis: ElemAxis::Xuan,
+                    cast: Some(cast),
+                });
                 self.grant_rage_bps(1_150);
                 self.push_log(
                     format!(
@@ -7981,6 +9068,8 @@ impl SimWorld {
         self.player.vel_y_mm = 0;
         self.player.vel_z_mm = 0;
         self.player.yaw_u16 = 49_152; // Facing North (-Z) straight into the subterranean tomb hall
+        self.player.desired_yaw_u16 = 49_152;
+        self.player.turn_target_delta_i16 = 0;
         self.player.is_indoors = true;
         self.player.active_building = None;
         self.player.floor_level = 0;
@@ -9313,6 +10402,18 @@ impl SimWorld {
                         rgb,
                         hdr,
                     );
+                    if matches!(
+                        id,
+                        crate::companion_squad::CompanionId::LinWan
+                            | crate::companion_squad::CompanionId::SuShusheng
+                    ) {
+                        self.resolve_road_strike(
+                            [res.center_x_mm, res.center_z_mm],
+                            res.radius_mm.min(3_200),
+                            2,
+                            true,
+                        );
+                    }
                     let msg = self.companion_squad.last_banter_zh.clone();
                     self.push_log(msg, rgb);
                 }
@@ -10607,6 +11708,8 @@ impl SimWorld {
             if dx != 0 || dz != 0 {
                 let to_npc = atan2_u16(dz, dx);
                 self.player.yaw_u16 = to_npc;
+                self.player.desired_yaw_u16 = to_npc;
+                self.player.turn_target_delta_i16 = 0;
                 if kind != ActivityKind::Steal {
                     self.agents.yaw_u16[ni] = to_npc.wrapping_add(32_768);
                 }
@@ -10838,6 +11941,26 @@ impl SimWorld {
         let pulse_dmg = (34 * fury_mult) / 100;
         self.emit_audio(SimAudioKind::UltimateRelease, 0.0, 1.0);
         self.hitstop_ticks = 5;
+        let wfam = self.player_weapon_family();
+        self.player
+            .combat_style_state
+            .start_strike(wfam, CombatBeatKind::Ultimate, yaw);
+        self.player.combat_style_state.trigger_strike_hitstop(4, 16);
+        self.emit_battle_cue(
+            BattleCueKind::StrikeStart,
+            wfam,
+            CombatBeatKind::Ultimate,
+            EvadeDirection::Forward,
+            HERO_ACTOR_ID,
+            HERO_ACTOR_ID,
+            px,
+            self.player.elevation_mm,
+            pz,
+            yaw,
+            10_000,
+            4,
+        );
+        self.sync_player_combat_style_mirrors();
         self.screen_shake_bps = self.screen_shake_bps.max(8_400);
 
         let (name_zh, vfx_kind, field_kind, decal_kind, axis, radius, col, hdr, chill, burn, fiery) =
@@ -10883,18 +12006,53 @@ impl SimWorld {
                 ),
             };
 
-        self.emit_vfx(vfx_kind, cx, 120, cz, yaw, radius, 2, true, col, hdr);
+        self.emit_vfx(
+            vfx_kind,
+            cx,
+            self.cast_floor_mm(cx, cz) + 120,
+            cz,
+            yaw,
+            radius,
+            2,
+            true,
+            col,
+            hdr,
+        );
+        self.resolve_road_strike([cx, cz], radius, 2, true);
         self.add_decal(decal_kind, cx, cz, (radius * 78) / 100, yaw);
         self.spawn_skill_field(field_kind, cx, cz, radius, pulse_dmg, 22, 180, yaw, col);
-        let (hits, smashed) = self.apply_arc_damage(
-            cx, cz, yaw, radius, 32_767, burst_dmg, 11_400, 56, chill, burn, fiery, axis,
-        );
+        let (hits, smashed) = self.apply_arc_damage(AreaStrike {
+            center_mm: [cx, cz],
+            aim_yaw: yaw,
+            radius_mm: radius,
+            arc_half_u16: 32_767,
+            damage: burst_dmg,
+            knock_speed: 11_400,
+            stun: 56,
+            chill,
+            burn,
+            fiery,
+            axis,
+            cast: Some(vfx_kind),
+        });
         self.spawn_debris(cx, 720, cz, PropMaterial::IronBrazier, 18, yaw, fiery);
         self.alert_witnesses(cx, cz, 22_000, 180 * hits as i32);
         self.push_log(
             format!("绝学·【{name_zh}】 破阵 {hits} 敌 · 震碎 {smashed} 物"),
             [0.99, 0.84, 0.36],
         );
+    }
+
+    // Low rings and calderas land at the target. Terrain queries alone
+    // cannot see building storeys or a separate underground map.
+    fn cast_floor_mm(&self, x: i32, z: i32) -> i32 {
+        if self.player.is_indoors || self.active_tomb.active_inside {
+            self.player.elevation_mm
+        } else {
+            self.scene
+                .terrain_height_at(x, z, self.player.elevation_mm)
+                .0
+        }
     }
 
     fn try_release_active_offering(&mut self, charge_stage: u8) {
@@ -10930,7 +12088,7 @@ impl SimWorld {
             self.emit_vfx(
                 SimVfxKind::CancelFlash,
                 self.player.x_mm,
-                920,
+                self.player.elevation_mm + 920,
                 self.player.z_mm,
                 self.player.yaw_u16,
                 1_850,
@@ -10964,6 +12122,32 @@ impl SimWorld {
         let px = self.player.x_mm;
         let pz = self.player.z_mm;
         let yaw = self.player.yaw_u16;
+        let wfam = self.player_weapon_family();
+        let beat = if self.player.combat_style_state.riposte_ticks > 0 {
+            CombatBeatKind::Riposte
+        } else if skill.delivery == DeliveryKind::MeridianDash {
+            CombatBeatKind::Lunge
+        } else if charge_stage >= 1 {
+            CombatBeatKind::Heavy
+        } else {
+            self.player.combat_style_state.next_light_or_riposte_beat()
+        };
+        self.player.combat_style_state.start_strike(wfam, beat, yaw);
+        self.emit_battle_cue(
+            BattleCueKind::StrikeStart,
+            wfam,
+            beat,
+            EvadeDirection::Forward,
+            HERO_ACTOR_ID,
+            HERO_ACTOR_ID,
+            px,
+            self.player.elevation_mm,
+            pz,
+            yaw,
+            6_500 + u16::from(charge_stage) * 1_500,
+            0,
+        );
+        self.sync_player_combat_style_mirrors();
         let fx = cos_bps(yaw);
         let fz = sin_bps(yaw);
         let stage_tag = match (charge_stage, empowered) {
@@ -10992,36 +12176,16 @@ impl SimWorld {
 
         match skill.delivery {
             DeliveryKind::BladeArc => {
-                // Step forward slightly for meaty blade momentum (respecting subterranean tomb bounds!).
-                let px0 = self.player.x_mm;
-                let pz0 = self.player.z_mm;
-                self.player.x_mm += (fx * 680) / 10_000;
-                self.player.z_mm += (fz * 680) / 10_000;
-                let recovered = self.constrain_market_player(px0, pz0, self.player.elevation_mm);
-                if self.active_tomb.active_inside {
-                    if !self
-                        .active_tomb
-                        .layout
-                        .is_walkable(self.player.x_mm, self.player.z_mm)
-                    {
-                        self.player.x_mm = px0;
-                        self.player.z_mm = pz0;
-                    }
-                } else if !recovered {
-                    self.scene.resolve_circle_collision(
-                        &mut self.player.x_mm,
-                        &mut self.player.z_mm,
-                        PLAYER_RADIUS_MM,
-                        true,
-                    );
-                }
-                self.constrain_lake_motion(px0, pz0);
+                // Wave-16 Pass-2 (`R2-1`): Zero tick-0 direct position teleport — all forward step-in
+                // flows through C1-smooth S-curve root velocity integration across
+                // `Anticipation -> ActiveStrike -> FollowThrough` via `active_lunge_velocity_mm_s()`.
                 let cx = self.player.x_mm + (fx * 1_050) / 10_000;
                 let cz = self.player.z_mm + (fz * 1_050) / 10_000;
+                let cast = SimVfxKind::BladeArcWave;
                 self.emit_vfx(
-                    SimVfxKind::BladeArcWave,
+                    cast,
                     cx,
-                    1_050,
+                    self.player.elevation_mm + 1_050,
                     cz,
                     yaw,
                     radius,
@@ -11030,6 +12194,7 @@ impl SimWorld {
                     skill.color_rgb,
                     skill.hdr_rgb,
                 );
+                self.resolve_road_strike([cx, cz], radius, charge_stage, empowered);
                 self.add_decal(
                     DecalKind::InkSlash,
                     cx + (fx * 1_100) / 10_000,
@@ -11037,20 +12202,20 @@ impl SimWorld {
                     1_900,
                     yaw,
                 );
-                let (h, b) = self.apply_arc_damage(
-                    px,
-                    pz,
-                    yaw,
-                    radius,
-                    skill.arc_half_u16,
+                let (h, b) = self.apply_arc_damage(AreaStrike {
+                    center_mm: [px, pz],
+                    aim_yaw: yaw,
+                    radius_mm: radius,
+                    arc_half_u16: skill.arc_half_u16,
                     damage,
-                    6_400,
-                    0,
-                    0,
-                    0,
-                    false,
+                    knock_speed: 6_400,
+                    stun: 0,
+                    chill: 0,
+                    burn: 0,
+                    fiery: false,
                     axis,
-                );
+                    cast: Some(cast),
+                });
                 hits += h;
                 smashed += b;
                 self.screen_shake_bps = self
@@ -11058,10 +12223,11 @@ impl SimWorld {
                     .max(2_400 + i32::from(charge_stage) * 1_200);
             }
             DeliveryKind::Whirlwind => {
+                let cast = SimVfxKind::WhirlwindVortex;
                 self.emit_vfx(
-                    SimVfxKind::WhirlwindVortex,
+                    cast,
                     px,
-                    950,
+                    self.player.elevation_mm + 950,
                     pz,
                     yaw,
                     radius,
@@ -11070,10 +12236,22 @@ impl SimWorld {
                     skill.color_rgb,
                     skill.hdr_rgb,
                 );
+                self.resolve_road_strike([px, pz], radius, charge_stage, empowered);
                 self.add_decal(DecalKind::InkSlash, px, pz, (radius * 72) / 100, yaw);
-                let (h, b) = self.apply_arc_damage(
-                    px, pz, yaw, radius, 32_767, damage, 9_200, 12, 0, 0, false, axis,
-                );
+                let (h, b) = self.apply_arc_damage(AreaStrike {
+                    center_mm: [px, pz],
+                    aim_yaw: yaw,
+                    radius_mm: radius,
+                    arc_half_u16: 32_767,
+                    damage,
+                    knock_speed: 9_200,
+                    stun: 12,
+                    chill: 0,
+                    burn: 0,
+                    fiery: false,
+                    axis,
+                    cast: Some(cast),
+                });
                 hits += h;
                 smashed += b;
                 self.screen_shake_bps = self
@@ -11105,7 +12283,7 @@ impl SimWorld {
                 self.emit_vfx(
                     SimVfxKind::HitSpark,
                     px + (fx * 650) / 10_000,
-                    1_120,
+                    self.player.elevation_mm + 1_120,
                     pz + (fz * 650) / 10_000,
                     yaw,
                     950,
@@ -11119,10 +12297,11 @@ impl SimWorld {
             DeliveryKind::FireMeteor => {
                 let cx = px + (fx * 2_950) / 10_000;
                 let cz = pz + (fz * 2_950) / 10_000;
+                let cast = SimVfxKind::FireMeteorLotus;
                 self.emit_vfx(
-                    SimVfxKind::FireMeteorLotus,
+                    cast,
                     cx,
-                    120,
+                    self.cast_floor_mm(cx, cz) + 120,
                     cz,
                     yaw,
                     radius,
@@ -11131,6 +12310,7 @@ impl SimWorld {
                     skill.color_rgb,
                     skill.hdr_rgb,
                 );
+                self.resolve_road_strike([cx, cz], radius, charge_stage, empowered);
                 self.add_decal(DecalKind::ScorchMark, cx, cz, (radius * 78) / 100, yaw);
                 // Persist molten caldera field independently when delay-canceled (`dc`) into follow-up art.
                 self.spawn_skill_field(
@@ -11144,9 +12324,20 @@ impl SimWorld {
                     yaw,
                     skill.color_rgb,
                 );
-                let (h, b) = self.apply_arc_damage(
-                    cx, cz, yaw, radius, 32_767, damage, 10_500, 18, 0, 210, true, axis,
-                );
+                let (h, b) = self.apply_arc_damage(AreaStrike {
+                    center_mm: [cx, cz],
+                    aim_yaw: yaw,
+                    radius_mm: radius,
+                    arc_half_u16: 32_767,
+                    damage,
+                    knock_speed: 10_500,
+                    stun: 18,
+                    chill: 0,
+                    burn: 210,
+                    fiery: true,
+                    axis,
+                    cast: Some(cast),
+                });
                 hits += h;
                 smashed += b;
                 // Spray extra incandescent floating embers
@@ -11158,10 +12349,11 @@ impl SimWorld {
             DeliveryKind::FrostFan => {
                 let cx = px + (fx * 900) / 10_000;
                 let cz = pz + (fz * 900) / 10_000;
+                let cast = SimVfxKind::FrostSpikeFan;
                 self.emit_vfx(
-                    SimVfxKind::FrostSpikeFan,
+                    cast,
                     cx,
-                    120,
+                    self.cast_floor_mm(cx, cz) + 120,
                     cz,
                     yaw,
                     radius,
@@ -11170,6 +12362,7 @@ impl SimWorld {
                     skill.color_rgb,
                     skill.hdr_rgb,
                 );
+                self.resolve_road_strike([cx, cz], radius, charge_stage, empowered);
                 let fc_x = px + (fx * 3_000) / 10_000;
                 let fc_z = pz + (fz * 3_000) / 10_000;
                 self.add_decal(DecalKind::FrostCrust, fc_x, fc_z, (radius * 58) / 100, yaw);
@@ -11184,20 +12377,20 @@ impl SimWorld {
                     yaw,
                     skill.color_rgb,
                 );
-                let (h, b) = self.apply_arc_damage(
-                    px,
-                    pz,
-                    yaw,
-                    radius,
-                    skill.arc_half_u16,
+                let (h, b) = self.apply_arc_damage(AreaStrike {
+                    center_mm: [px, pz],
+                    aim_yaw: yaw,
+                    radius_mm: radius,
+                    arc_half_u16: skill.arc_half_u16,
                     damage,
-                    4_800,
-                    10,
-                    240,
-                    0,
-                    false,
+                    knock_speed: 4_800,
+                    stun: 10,
+                    chill: 240,
+                    burn: 0,
+                    fiery: false,
                     axis,
-                );
+                    cast: Some(cast),
+                });
                 hits += h;
                 smashed += b;
                 self.screen_shake_bps = self.screen_shake_bps.max(3_200);
@@ -11205,10 +12398,11 @@ impl SimWorld {
             DeliveryKind::ThunderPillar => {
                 let cx = px + (fx * 3_950) / 10_000;
                 let cz = pz + (fz * 3_950) / 10_000;
+                let cast = SimVfxKind::ThunderSkyBolt;
                 self.emit_vfx(
-                    SimVfxKind::ThunderSkyBolt,
+                    cast,
                     cx,
-                    80,
+                    self.cast_floor_mm(cx, cz) + 80,
                     cz,
                     yaw,
                     radius,
@@ -11217,6 +12411,7 @@ impl SimWorld {
                     skill.color_rgb,
                     skill.hdr_rgb,
                 );
+                self.resolve_road_strike([cx, cz], radius, charge_stage, empowered);
                 self.add_decal(DecalKind::ThunderSeal, cx, cz, (radius * 76) / 100, yaw);
                 self.spawn_skill_field(
                     SkillFieldKind::ThunderArray,
@@ -11229,9 +12424,20 @@ impl SimWorld {
                     yaw,
                     skill.color_rgb,
                 );
-                let (h, b) = self.apply_arc_damage(
-                    cx, cz, yaw, radius, 32_767, damage, 6_200, 125, 0, 0, true, axis,
-                );
+                let (h, b) = self.apply_arc_damage(AreaStrike {
+                    center_mm: [cx, cz],
+                    aim_yaw: yaw,
+                    radius_mm: radius,
+                    arc_half_u16: 32_767,
+                    damage,
+                    knock_speed: 6_200,
+                    stun: 125,
+                    chill: 0,
+                    burn: 0,
+                    fiery: true,
+                    axis,
+                    cast: Some(cast),
+                });
                 hits += h;
                 smashed += b;
                 self.screen_shake_bps = self
@@ -11239,15 +12445,19 @@ impl SimWorld {
                     .max(6_800 + i32::from(charge_stage) * 1_400);
             }
             DeliveryKind::MeridianDash => {
-                // High-speed stepped pierce thrust emitting 5 cyan-gold shadow ghosts & shattering props in path.
+                // Wave-16 Pass-2 (`R2-1`): Sweep the 5 meridian pierce hitboxes & shadow ghosts forward
+                // while driving Hero's entire physical root displacement smoothly through
+                // `CombatBeatKind::Lunge` S-curve velocity integration (zero tick-0 position teleport!).
                 let steps = 5;
                 let step_len = radius / steps;
+                let mut probe_x = self.player.x_mm;
+                let mut probe_z = self.player.z_mm;
                 for s_idx in 0..steps {
                     self.emit_vfx(
                         SimVfxKind::DashAfterimage,
-                        self.player.x_mm,
-                        0,
-                        self.player.z_mm,
+                        probe_x,
+                        self.player.elevation_mm,
+                        probe_z,
                         yaw,
                         680,
                         2,
@@ -11255,39 +12465,34 @@ impl SimWorld {
                         skill.color_rgb,
                         skill.hdr_rgb,
                     );
-                    let px0 = self.player.x_mm;
-                    let pz0 = self.player.z_mm;
-                    self.player.x_mm += (fx * step_len) / 10_000;
-                    self.player.z_mm += (fz * step_len) / 10_000;
-                    let recovered =
-                        self.constrain_market_player(px0, pz0, self.player.elevation_mm);
+                    let prev_px = probe_x;
+                    let prev_pz = probe_z;
+                    probe_x += (fx * step_len) / 10_000;
+                    probe_z += (fz * step_len) / 10_000;
                     if self.active_tomb.active_inside {
-                        if !self
-                            .active_tomb
-                            .layout
-                            .is_walkable(self.player.x_mm, self.player.z_mm)
-                        {
-                            self.player.x_mm = px0;
-                            self.player.z_mm = pz0;
+                        if !self.active_tomb.layout.is_walkable(probe_x, probe_z) {
+                            probe_x = prev_px;
+                            probe_z = prev_pz;
                         }
-                    } else if !recovered
-                        && let Some(door_idx) = self.scene.resolve_circle_collision(
-                            &mut self.player.x_mm,
-                            &mut self.player.z_mm,
-                            PLAYER_RADIUS_MM,
-                            true,
-                        )
-                    {
+                    } else if let Some(door_idx) = self.scene.resolve_circle_collision(
+                        &mut probe_x,
+                        &mut probe_z,
+                        PLAYER_RADIUS_MM,
+                        true,
+                    ) {
                         self.damage_prop(door_idx, damage * 2, yaw, false);
                         smashed += 1;
                     }
-                    self.constrain_lake_motion(px0, pz0);
                     if s_idx == steps - 1 {
+                        let tip = [
+                            probe_x + (fx * 1_250) / 10_000,
+                            probe_z + (fz * 1_250) / 10_000,
+                        ];
                         self.emit_vfx(
                             SimVfxKind::MeridianPierceCone,
-                            self.player.x_mm + (fx * 1_250) / 10_000,
-                            1_080,
-                            self.player.z_mm + (fz * 1_250) / 10_000,
+                            tip[0],
+                            self.player.elevation_mm + 1_080,
+                            tip[1],
                             yaw,
                             3_600 + i32::from(charge_stage) * 600,
                             charge_stage,
@@ -11295,21 +12500,27 @@ impl SimWorld {
                             skill.color_rgb,
                             skill.hdr_rgb,
                         );
+                        self.resolve_road_strike(
+                            tip,
+                            3_600 + i32::from(charge_stage) * 600,
+                            charge_stage,
+                            empowered,
+                        );
                     }
-                    let (h, b) = self.apply_arc_damage(
-                        self.player.x_mm,
-                        self.player.z_mm,
-                        yaw,
-                        2_450,
-                        32_767,
+                    let (h, b) = self.apply_arc_damage(AreaStrike {
+                        center_mm: [probe_x, probe_z],
+                        aim_yaw: yaw,
+                        radius_mm: 2_450,
+                        arc_half_u16: 32_767,
                         damage,
-                        7_600,
-                        48,
-                        0,
-                        0,
-                        false,
+                        knock_speed: 7_600,
+                        stun: 48,
+                        chill: 0,
+                        burn: 0,
+                        fiery: false,
                         axis,
-                    );
+                        cast: (s_idx == steps - 1).then_some(SimVfxKind::MeridianPierceCone),
+                    });
                     hits += h;
                     smashed += b;
                 }
@@ -11336,10 +12547,11 @@ impl SimWorld {
             DeliveryKind::QiEmpower => {
                 self.deck.empowered = true;
                 self.player.qi_x10 = (self.player.qi_x10 + 320).min(self.player.max_qi_x10);
+                let cast = SimVfxKind::QiEmpowerDome;
                 self.emit_vfx(
-                    SimVfxKind::QiEmpowerDome,
+                    cast,
                     px,
-                    120,
+                    self.cast_floor_mm(px, pz) + 120,
                     pz,
                     yaw,
                     radius,
@@ -11349,9 +12561,20 @@ impl SimWorld {
                     skill.hdr_rgb,
                 );
                 self.add_decal(DecalKind::ThunderSeal, px, pz, 2_500, yaw);
-                let (h, b) = self.apply_arc_damage(
-                    px, pz, yaw, radius, 32_767, damage, 8_400, 20, 0, 0, false, axis,
-                );
+                let (h, b) = self.apply_arc_damage(AreaStrike {
+                    center_mm: [px, pz],
+                    aim_yaw: yaw,
+                    radius_mm: radius,
+                    arc_half_u16: 32_767,
+                    damage,
+                    knock_speed: 8_400,
+                    stun: 20,
+                    chill: 0,
+                    burn: 0,
+                    fiery: false,
+                    axis,
+                    cast: Some(cast),
+                });
                 hits += h;
                 smashed += b;
                 self.screen_shake_bps = self.screen_shake_bps.max(2_800);
@@ -11359,7 +12582,17 @@ impl SimWorld {
         }
 
         if hits > 0 || smashed >= 2 {
-            self.hitstop_ticks = if charge_stage >= 2 || empowered { 4 } else { 2 };
+            let strike_spec = combat_style_spec(wfam).strike(beat);
+            let hs = if charge_stage >= 2 || empowered {
+                strike_spec.hitstop_ticks.max(4)
+            } else {
+                strike_spec.hitstop_ticks.max(2)
+            };
+            self.hitstop_ticks = self.hitstop_ticks.max(hs);
+            self.player
+                .combat_style_state
+                .trigger_strike_hitstop(hs, strike_spec.hitstop_micro_amp_mm);
+            self.sync_player_combat_style_mirrors();
             self.alert_witnesses(px, pz, 18_000, 120 * hits as i32);
         }
         let dc_prefix = if was_dc { "断招·" } else { "" };
@@ -11743,7 +12976,7 @@ impl SimWorld {
     /// Detects active melee/VFX clashes around Hero or nearby hostiles and immediately triggers
     /// pure-integer recoil + flee steering for non-combatant Tier-0 civilians within `8.5 m`
     /// (with M86 AEGIS wall/room LOS isolation) to form a credible `6.5–8.5 m` spectator/flee ring!
-    fn update_v2_witness_clash_beacon(&mut self, intent: &PlayerIntent) {
+    fn update_v2_witness_clash_beacon(&mut self, command: ValidatedCombatCommand) {
         const CLASH_TRIGGER_RADIUS_MM: i64 = 8_500;
         const CLASH_HOLD_TICKS: u16 = 90;
         const WITNESS_RECOIL_TICKS: u8 = 8;
@@ -11760,8 +12993,9 @@ impl SimWorld {
         let wanted = self.wanted_stars();
 
         let hero_clashing = self.player.action_ticks > 0
-            || intent.freeform_compound_strike.is_some()
-            || intent.freeform_shove_pressed
+            || command.intent().commit_mask_u8
+                & (CombatBodyIntent::COMMIT_BIT | CombatBodyIntent::BIND_PUSH_BIT)
+                != 0
             || self.combat_physics_v2.snapshot.bind_active
             || !self.destructible_break_events_v2.is_empty();
 
@@ -11773,14 +13007,8 @@ impl SimWorld {
                 continue;
             }
             let fac = Faction::from_u8(self.agents.faction[i]);
-            let is_hostile = matches!(
-                fac,
-                Faction::BlackwindBandit
-                    | Faction::WildlingWolf
-                    | Faction::WildlingBoar
-                    | Faction::WildlingTiger
-            ) || (fac == Faction::SixDoorsConstable && wanted >= 1);
-            if !is_hostile {
+            let is_hostile = engagement::hostile(fac, wanted);
+            if !is_hostile || !self.can_engage(i, fac) {
                 continue;
             }
             let hx = self.agents.rel_x_mm[i];
@@ -11910,13 +13138,7 @@ impl SimWorld {
             return;
         }
         let fac = Faction::from_u8(self.agents.faction[i]);
-        let is_hostile = matches!(
-            fac,
-            Faction::BlackwindBandit
-                | Faction::WildlingWolf
-                | Faction::WildlingBoar
-                | Faction::WildlingTiger
-        ) || (fac == Faction::SixDoorsConstable && wanted >= 1);
+        let is_hostile = engagement::hostile(fac, wanted);
         if !is_hostile {
             return;
         }
@@ -12028,14 +13250,22 @@ impl SimWorld {
         }
     }
 
-    fn step_tier0_agents(&mut self, player_start: (i32, i32), approach_velocity: (i32, i32)) {
+    fn step_tier0_agents(
+        &mut self,
+        player_start: (i32, i32),
+        approach_velocity: (i32, i32),
+    ) -> Option<incoming::Incoming> {
         let t0 = self.agents.tier0_count;
         let px = self.player.x_mm;
         let pz = self.player.z_mm;
         let wanted = self.wanted_stars();
 
-        let mut incoming_hits = 0i32;
-        let mut deflected = false;
+        let mut incoming = incoming::Incoming::default();
+        let mut openings = if self.combat_physics_v2_enabled {
+            self.melee_openings()
+        } else {
+            0
+        };
 
         // Wave-7 (`L5`): Auto-generate real physical replenishment & nightsoil carrier orders every 120 ticks.
         if self.tick.is_multiple_of(120) {
@@ -12072,6 +13302,9 @@ impl SimWorld {
             }
 
             if self.agents.stun_ticks[i] > 0 {
+                if self.combat_physics_v2_enabled {
+                    self.agents.attack_windup[i] = 0;
+                }
                 self.agents.stun_ticks[i] -= 1;
                 self.agents.vel_x_mm[i] = (self.agents.vel_x_mm[i] * 80) / 100;
                 self.agents.vel_z_mm[i] = (self.agents.vel_z_mm[i] * 80) / 100;
@@ -12088,13 +13321,10 @@ impl SimWorld {
             let dzp = pz - az;
             let d2p = i64::from(dxp) * i64::from(dxp) + i64::from(dzp) * i64::from(dzp);
             let fac = Faction::from_u8(self.agents.faction[i]);
-            let is_hostile = matches!(
-                fac,
-                Faction::BlackwindBandit
-                    | Faction::WildlingWolf
-                    | Faction::WildlingBoar
-                    | Faction::WildlingTiger
-            ) || (fac == Faction::SixDoorsConstable && wanted >= 1);
+            let is_hostile = engagement::hostile(fac, wanted);
+            if self.combat_physics_v2_enabled && !is_hostile {
+                self.agents.attack_windup[i] = 0;
+            }
             let speed_scale = if self.agents.snare_ticks[i] > 0 {
                 12
             } else if self.agents.chill_ticks[i] > 0 {
@@ -12119,7 +13349,16 @@ impl SimWorld {
                     _ if is_boss => 15_000,
                     _ => 11_800,
                 };
-                if d2p < aggro_r * aggro_r && self.may_engage_from_home(i, fac) {
+                let eligible = if self.combat_physics_v2_enabled {
+                    self.can_engage(i, fac)
+                } else {
+                    self.may_engage_from_home(i, fac)
+                };
+                let engaged = d2p < aggro_r * aggro_r && eligible;
+                if self.combat_physics_v2_enabled && !engaged {
+                    self.agents.attack_windup[i] = 0;
+                }
+                if engaged {
                     let yaw_to_p = atan2_u16(dzp, dxp);
                     let casting_tg = is_boss
                         && self
@@ -12225,35 +13464,21 @@ impl SimWorld {
                             && d2p < 2_250 * 2_250
                             && self.player.dash_ticks == 0
                             && self.player.ultimate_iframe_ticks == 0
+                            && (!self.combat_physics_v2_enabled || self.clear_melee_path(ax, az))
                         {
-                            let phys_bind_deflect = self.combat_physics_v2_enabled
-                                && self.combat_physics_v2.snapshot.bind_active
-                                && self.combat_physics_v2.snapshot.parry_outcome
-                                    != ParryOutcomeKind::None;
-                            if phys_bind_deflect
-                                || (self.player.guard_ticks > 0 && self.player.guard_ticks <= 14)
-                            {
-                                deflected = true;
-                                self.agents.stun_ticks[i] = 45;
-                                self.agents.vel_x_mm[i] = -(cos_bps(yaw_to_p) * 7_500) / 10_000;
-                                self.agents.vel_z_mm[i] = -(sin_bps(yaw_to_p) * 7_500) / 10_000;
-                            } else if self.player.guard_ticks > 0
-                                || self.player.super_armor_ticks > 0
-                            {
-                                incoming_hits += 4;
-                            } else {
-                                incoming_hits += 10;
-                            }
+                            incoming.release(self, i, yaw_to_p);
                         }
-                    } else if d2p < 1_850 * 1_850 {
+                    } else if d2p < i64::from(engagement::ATTACK_REACH_MM).pow(2) {
+                        // No grants on entry means wait one step for the director.
                         let token_allowed = !self.combat_physics_v2_enabled
-                            || (self.combat_physics_v2.active_token_agents[0] == -1
-                                && self.combat_physics_v2.active_token_agents[1] == -1)
-                            || self
-                                .combat_physics_v2
-                                .active_token_agents
-                                .contains(&(i as i32));
+                            || (openings > 0
+                                && self
+                                    .combat_physics_v2
+                                    .active_token_agents
+                                    .contains(&(i as i32))
+                                && self.clear_melee_path(ax, az));
                         if self.agents.attack_cd[i] == 0 && token_allowed {
+                            openings = openings.saturating_sub(1);
                             self.agents.attack_windup[i] = 16;
                             self.agents.attack_cd[i] = 74;
                             self.agents.ai_state[i] = AI_ATTACK;
@@ -12532,20 +13757,26 @@ impl SimWorld {
                     }
                 }
             } else {
-                // Wave-7 (`L8`): Migrated off `cycle * 11_213` onto calm `SettlementNavGraph`
-                // street-junction strolling with smooth capped turning (`MOT-02`) & arrival braking!
+                // Wave-7 (`L8`) + Wave-20 (`W20-4`): Zero-alloc circadian `SettlementNavGraph`
+                // street-junction strolling with smooth capped turning (`MOT-02`) & night calm!
                 let base_hx = self.agents.home_x_mm[i];
                 let base_hz = self.agents.home_z_mm[i];
-                let (tx, tz) = if matches!(self.solar_hour_bps, 7_800..=10_000)
-                    && fac != Faction::SixDoorsConstable
-                {
-                    (base_hx, base_hz)
-                } else {
+                let crowd_shichen =
+                    crate::society::SongSocietyState::shichen_index_from_solar(self.solar_hour_bps);
+                let (tx, tz) = if fac == Faction::SixDoorsConstable {
                     self.npc_nav.calm_district_stroll_target(
                         base_hx,
                         base_hz,
                         self.agents.seed_id[i],
                         self.tick,
+                    )
+                } else {
+                    self.npc_nav.calm_circadian_district_target(
+                        base_hx,
+                        base_hz,
+                        self.agents.seed_id[i],
+                        self.tick,
+                        crowd_shichen,
                     )
                 };
                 let gx = tx - ax;
@@ -12648,8 +13879,16 @@ impl SimWorld {
                     }
                 }
             }
+            let is_porter = self.porter_carriers.iter().any(|c| c.agent_idx == i);
+            if is_porter && nb_len == 0 && !cavalry_near {
+                self.agents.vel_x_mm[i] = (self.agents.vel_x_mm[i] * 58 + desire_vx * 42) / 100;
+                self.agents.vel_z_mm[i] = (self.agents.vel_z_mm[i] * 58 + desire_vz * 42) / 100;
+                continue;
+            }
             let max_spd = if self.agents.anim_state[i] == ANIM_RUN {
                 4_200
+            } else if is_porter {
+                3_400
             } else if witness_recoil_step {
                 2_800
             } else if cavalry_near {
@@ -12662,7 +13901,7 @@ impl SimWorld {
                 .iter()
                 .find(|c| c.agent_idx == i)
                 .is_some_and(|c| c.path.near_doorway())
-                || (11_200..=20_200).contains(&az);
+                || (10_800..=20_600).contains(&az);
             let on_market_lane = my_floor == 0 && jianghu_world::qinghe::on_market(ax, az);
             let rvo_before = self.aegis_metrics.rvo_yields_total;
             let safe_v = if on_market_lane && !in_doorway {
@@ -12710,6 +13949,11 @@ impl SimWorld {
                     (self.agents.vel_x_mm[i] * 45 + safe_v.vx_mm() * 55) / 100;
                 self.agents.vel_z_mm[i] =
                     (self.agents.vel_z_mm[i] * 45 + safe_v.vz_mm() * 55) / 100;
+            } else if is_porter {
+                self.agents.vel_x_mm[i] =
+                    (self.agents.vel_x_mm[i] * 58 + safe_v.vx_mm() * 42) / 100;
+                self.agents.vel_z_mm[i] =
+                    (self.agents.vel_z_mm[i] * 58 + safe_v.vz_mm() * 42) / 100;
             } else {
                 self.agents.vel_x_mm[i] =
                     (self.agents.vel_x_mm[i] * 80 + safe_v.vx_mm() * 20) / 100;
@@ -12890,7 +14134,7 @@ impl SimWorld {
                         .iter()
                         .any(|br| next_x >= br.min_x + 380 && next_x <= br.max_x - 380);
                     let into_canal =
-                        my_floor == 0 && (11_000..=20_400).contains(&next_z) && !on_any_bridge;
+                        my_floor == 0 && (10_800..=20_600).contains(&next_z) && !on_any_bridge;
                     if cavalry_near {
                         self.agents.vel_x_mm[ai] = safe_v.vx_mm();
                         if !into_canal {
@@ -12906,15 +14150,31 @@ impl SimWorld {
                             );
                         }
                     } else {
-                        // Smooth 55/45 crowd-yield blend so walking residents glide past peers
-                        // without stalling or breaking waypoint momentum.
-                        let bx = (cur_vx * 45 + safe_v.vx_mm() * 55) / 100;
-                        let bz = (cur_vz * 45 + safe_v.vz_mm() * 55) / 100;
+                        // Wave-15 (`W15-1`): Smooth 62/38 damped crowd-yield blend AND turn NPC
+                        // yaw gently into the curved passing velocity (`540 u16/tick = 3.0°/tick`)
+                        // so walking residents carve natural arcs instead of sideways-skating!
+                        let bx = (cur_vx * 62 + safe_v.vx_mm() * 38) / 100;
+                        let bz = (cur_vz * 62 + safe_v.vz_mm() * 38) / 100;
                         if !into_canal {
                             self.agents.vel_x_mm[ai] = bx;
                             self.agents.vel_z_mm[ai] = bz;
                         } else if !in_canal_band {
                             self.agents.vel_x_mm[ai] = bx;
+                            // Clamp Z velocity so non-bridge RVO never drifts onto the canal embankment
+                            if (az >= 15_500 && self.agents.vel_z_mm[ai] < 0)
+                                || (az < 15_500 && self.agents.vel_z_mm[ai] > 0)
+                            {
+                                self.agents.vel_z_mm[ai] = 0;
+                            }
+                        }
+                        if self.agents.vel_x_mm[ai].abs() + self.agents.vel_z_mm[ai].abs() > 260 {
+                            let syaw =
+                                atan2_u16(self.agents.vel_z_mm[ai], self.agents.vel_x_mm[ai]);
+                            self.agents.yaw_u16[ai] = crate::life_sim::turn_towards_u16(
+                                self.agents.yaw_u16[ai],
+                                syaw,
+                                540,
+                            );
                         }
                     }
                 }
@@ -12976,12 +14236,22 @@ impl SimWorld {
             );
         }
 
-        if self.tick.is_multiple_of(180) && self.tick > 0 {
-            let supply_day = (self.tick / 180) as u16;
-            self.ontology_supply.step_supply_day(supply_day, None);
-            let _ = self
-                .supply_chain
-                .supply_coupled_gastronomy(&mut self.gastronomy);
+        // Wave-20 (`W20-4`): Unify ontology supply clock strictly to `1×/real solar day` after
+        // Day-1's 4-tick initial sync (`tick 180..=720`, preserving M49 720-tick exam contract),
+        // while permanently removing the 180-tick gastronomy vampire drain!
+        if self.tick <= 720 && self.tick.is_multiple_of(180) && self.tick > 0 {
+            let boot_day = (self.tick / 180) as u16;
+            self.supply_chain.last_ontology_supply_day = self.day_count;
+            self.ontology_supply.step_supply_day(boot_day, None);
+            self.supply_chain
+                .mirror_to_ontology_and_society(&mut self.ontology_supply, &mut self.society);
+        } else if self.tick > 720 && self.day_count > self.supply_chain.last_ontology_supply_day {
+            self.supply_chain.last_ontology_supply_day = self.day_count;
+            let ont_day = self.day_count.saturating_add(3);
+            self.ontology_supply.step_supply_day(ont_day, None);
+            self.supply_chain
+                .mirror_to_ontology_and_society(&mut self.ontology_supply, &mut self.society);
+        } else if self.tick.is_multiple_of(600) && self.tick > 0 {
             self.supply_chain
                 .mirror_to_ontology_and_society(&mut self.ontology_supply, &mut self.society);
         }
@@ -13057,13 +14327,18 @@ impl SimWorld {
                         update_locomotion_gait: is_walking_gait,
                         run_speed_threshold_mm_s: 2_800,
                     };
+                    let prev_bldg = self.agents.active_building[i];
                     let outcome = self.scene_collision_accel.step_tier0_character_body(
                         &mut body,
                         move_intent,
                         &self.scene,
                         (px0, pz0),
                     );
-                    if outcome.bumped_door.is_some() && allow_smooth_door {
+                    if allow_smooth_door
+                        && (outcome.bumped_door.is_some()
+                            || (!outcome.stair_floor_changed
+                                && body.active_building.map(u16::from) != prev_bldg))
+                    {
                         self.npc_nav.doorway_traversals_total =
                             self.npc_nav.doorway_traversals_total.saturating_add(1);
                     }
@@ -13144,42 +14419,7 @@ impl SimWorld {
             }
         }
         self.agents.rebuild_tier0_spatial();
-        let (tg_dmg, tg_deflected) = self.tick_boss_telegraphs();
-        incoming_hits += tg_dmg;
-        deflected |= tg_deflected;
-
-        if deflected {
-            self.player.qi_x10 = (self.player.qi_x10 + 180).min(self.player.max_qi_x10);
-            self.grant_rage_bps(1_800);
-            self.hitstop_ticks = 4;
-            self.emit_audio(SimAudioKind::Deflect, 0.0, 0.88);
-            self.emit_damage_popup(
-                self.player.x_mm,
-                2_080,
-                self.player.z_mm,
-                0,
-                DamagePopupKind::Deflect,
-            );
-            self.emit_vfx(
-                SimVfxKind::DeflectRing,
-                self.player.x_mm,
-                1_100,
-                self.player.z_mm,
-                self.player.yaw_u16,
-                2_100,
-                2,
-                true,
-                [1.0, 0.90, 0.42],
-                [8.2, 6.8, 2.2],
-            );
-            self.push_log("护体弹反成功！敌势受挫 · 内力恢复", [1.0, 0.88, 0.38]);
-        }
-        if incoming_hits > 0 {
-            // Keep player alive at minimum 60 HP only if lethal burst hits? No—clamp cleanly to 18 in demo resilience or allow normal HP drop (420 HP easily absorbs demo hits).
-            self.player.hp = (self.player.hp - incoming_hits).max(40);
-            self.player.hit_flash = 7;
-            self.screen_shake_bps = self.screen_shake_bps.max(2_200);
-        }
+        incoming.after_agents(self)
     }
 
     fn tick_boss_telegraphs(&mut self) -> (i32, bool) {
@@ -13204,6 +14444,7 @@ impl SimWorld {
                 c < self.agents.tier0_count
                     && self.agents.ai_state[c] != AI_DEAD
                     && self.agents.stun_ticks[c] == 0
+                    && (!self.combat_physics_v2_enabled || self.shares_melee_floor(c))
             };
             if !caster_ok {
                 self.boss_telegraphs.swap_remove(i);
@@ -13331,7 +14572,7 @@ impl SimWorld {
             if self.player.guard_ticks > 0 && self.player.guard_ticks <= 16 {
                 any_deflect = true;
                 self.boss_telegraphs_deflected = self.boss_telegraphs_deflected.wrapping_add(1);
-                if tg.caster_idx == TOMB_BOSS_CASTER_ID {
+                let parried_actor = if tg.caster_idx == TOMB_BOSS_CASTER_ID {
                     self.active_tomb.boss.poise = (self.active_tomb.boss.poise - 190).max(0);
                     self.active_tomb.boss.stagger_ticks = 110;
                     self.active_tomb.boss.weakness_hits += 1;
@@ -13342,10 +14583,12 @@ impl SimWorld {
                         190,
                         DamagePopupKind::Melt,
                     );
+                    BOSS_ACTOR_TOMB
                 } else if let Some((bx, by, bz)) =
                     self.mountain_trials.on_telegraph_deflected(tg.caster_idx)
                 {
                     self.emit_damage_popup(bx, by + 2_200, bz, 185, DamagePopupKind::Melt);
+                    BOSS_ACTOR_OUTER
                 } else {
                     let c = tg.caster_idx as usize;
                     if c < self.agents.tier0_count {
@@ -13353,16 +14596,28 @@ impl SimWorld {
                         self.agents.posture[c] = (self.agents.posture[c] - 65).max(0);
                         self.agents.vel_x_mm[c] = -(cos_bps(tg.yaw_u16) * 8_200) / 10_000;
                         self.agents.vel_z_mm[c] = -(sin_bps(tg.yaw_u16) * 8_200) / 10_000;
+                        c as i32
+                    } else {
+                        HERO_ACTOR_ID
                     }
-                }
+                };
+                self.on_player_parry_deflect(
+                    parried_actor,
+                    self.player.x_mm,
+                    self.player.elevation_mm + 1_100,
+                    self.player.z_mm,
+                );
                 self.push_log(
                     format!("【破招化解】弹返「{}」· 强敌失衡硬直！", tg.title_zh),
                     [1.0, 0.86, 0.36],
                 );
             } else if self.player.guard_ticks > 0 || self.player.super_armor_ticks > 0 {
-                total_dmg += (tg.damage * 35) / 100;
+                let chip = (tg.damage * 35) / 100;
+                total_dmg += chip;
+                self.on_player_hit_react(tg.yaw_u16, chip);
             } else {
                 total_dmg += tg.damage;
+                self.on_player_hit_react(tg.yaw_u16, tg.damage);
             }
         }
         (total_dmg, any_deflect)
@@ -13399,79 +14654,6 @@ impl SimWorld {
             color_rgb,
             hdr_rgb,
         });
-        // M36: Offensive martial skills also strike dynamic roadside highwaymen during open-road encounters!
-        if !self.active_tomb.active_inside
-            && matches!(
-                kind,
-                SimVfxKind::BladeArcWave
-                    | SimVfxKind::WhirlwindVortex
-                    | SimVfxKind::FireMeteorLotus
-                    | SimVfxKind::FrostSpikeFan
-                    | SimVfxKind::ThunderSkyBolt
-                    | SimVfxKind::MeridianPierceCone
-                    | SimVfxKind::GaibangDragonAoE
-                    | SimVfxKind::AzureDragonTornado
-                    | SimVfxKind::SwordRainUltimate
-                    | SimVfxKind::MagmaCalderaUltimate
-                    | SimVfxKind::StormJudgementUltimate
-                    | SimVfxKind::StarChartMythicArray
-                    | SimVfxKind::GoldenPalmBellDome
-                    | SimVfxKind::PeachBlossomDance
-                    | SimVfxKind::FrostLotusEruption
-                    | SimVfxKind::LingboMirageRing
-            )
-        {
-            let dmg = 78 + i32::from(charge_stage) * 44 + if empowered { 36 } else { 0 };
-            let (hits, resolved_now) = self.open_road.damage_highwaymen_in_radius(
-                x_mm,
-                z_mm,
-                radius_mm.max(3_600) + 1_800,
-                dmg,
-            );
-            if hits > 0 {
-                self.player.combo_hits = self.player.combo_hits.saturating_add(hits as u32);
-                self.player.combo_timer = 210;
-                self.grant_rage_bps((hits as u16) * 320);
-                self.emit_damage_popup(x_mm, 1_800, z_mm, dmg, DamagePopupKind::Crit);
-            }
-            if resolved_now {
-                self.hero_build.copper_wen = self.hero_build.copper_wen.saturating_add(240);
-                self.open_road.survival.dry_rations =
-                    (self.open_road.survival.dry_rations + 1).min(6);
-                self.player.kills = self.player.kills.saturating_add(3);
-                self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.92);
-                self.push_log(
-                    "【驿路奇遇 · 镖车解围】杀退绿林剪径贼！获镖银 240文、干粮 +1，威远镖头续行姑苏！",
-                    [0.98, 0.84, 0.36],
-                );
-            }
-            // M74: Offensive Wuxia/Offering skills strike live Convoy Escort Ambush raiders!
-            let (c_hits, c_cleared) = self.empire_transit.damage_ambush_raiders_in_radius(
-                x_mm,
-                z_mm,
-                radius_mm.max(4_400) + 2_200,
-                dmg,
-            );
-            if c_hits > 0 {
-                self.player.combo_hits = self.player.combo_hits.saturating_add(u32::from(c_hits));
-                self.player.combo_timer = 220;
-                self.grant_rage_bps(u16::from(c_hits) * 380);
-                self.emit_damage_popup(x_mm, 1_900, z_mm, dmg, DamagePopupKind::Crit);
-                self.emit_audio(SimAudioKind::Deflect, 0.0, 0.88);
-            }
-            if let Some((reward_wen, tariff_wen, cargo_zh)) = c_cleared {
-                self.hero_build.copper_wen = self.hero_build.copper_wen.saturating_add(reward_wen);
-                self.player.kills = self.player.kills.saturating_add(3);
-                self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.96);
-                self.push_log(
-                    format!(
-                        "【押镖大捷 · 护漕解围】尽歼劫镖悍匪！护全「{}」，获镖赏与互市净利 {}文（抽分税 {}文）！",
-                        cargo_zh, reward_wen, tariff_wen
-                    ),
-                    [1.00, 0.86, 0.36],
-                );
-            }
-        }
     }
 
     #[inline]
@@ -14174,6 +15356,777 @@ impl SimWorld {
         }
     }
 
+    /// Wave-15 (`W15-1`): Returns `true` when `(x_mm, z_mm)` stands within `0.65 m` of a
+    /// building doorway leaf or outer M102 doorway threshold so pace moderates cleanly indoors
+    /// without slowing open street lanes passing nearby shopfronts.
+    fn is_near_building_doorway_mm(&self, x_mm: i32, z_mm: i32) -> bool {
+        const DOOR_APPROACH_MM: i32 = 650;
+        if self.scene.props.iter().any(|p| {
+            p.kind == PropKind::DoorLeaf
+                && !p.is_destroyed
+                && p.floor_level == self.player.floor_level
+                && (x_mm - p.x_mm).abs() <= DOOR_APPROACH_MM
+                && (z_mm - p.z_mm).abs() <= DOOR_APPROACH_MM
+        }) {
+            return true;
+        }
+        if x_mm.abs() > 300_000 || z_mm.abs() > 300_000 {
+            for interior in &self.scene.macro_interiors {
+                if x_mm < interior.footprint_min_x_mm - 2_000
+                    || x_mm > interior.footprint_max_x_mm + 2_000
+                    || z_mm < interior.footprint_min_z_mm - 2_000
+                    || z_mm > interior.footprint_max_z_mm + 2_000
+                {
+                    continue;
+                }
+                if interior.doorways.iter().any(|d| {
+                    (x_mm - d.center_x_mm).abs() <= DOOR_APPROACH_MM
+                        && (z_mm - d.center_z_mm).abs() <= DOOR_APPROACH_MM
+                }) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Wave-15 (`W15-1`): Pure-integer authoritative footstep surface material classifier
+    /// (`Stone / Timber / Dirt / Water / Grass`) derived from finished world geometry & pools.
+    pub fn classify_player_foot_surface(&self) -> FootSurfaceKind {
+        let px = self.player.x_mm;
+        let pz = self.player.z_mm;
+        let floor = self.player.floor_level;
+
+        if self.festivals.west_pier.engaged() || self.festivals.boat_ride.boarded_boat_idx.is_some()
+        {
+            return FootSurfaceKind::Timber;
+        }
+        if self.active_tomb.active_inside || self.outer_bosses_crypts.active_crypt_idx.is_some() {
+            return FootSurfaceKind::Stone;
+        }
+        if self.player.on_rooftop {
+            return FootSurfaceKind::Stone;
+        }
+        // Shallow water puddles (`SubstancePoolKind::Water`) or woodland creek beds -> `Water`.
+        if floor == 0
+            && self.substance_pools.iter().any(|p| {
+                p.kind == SubstancePoolKind::Water
+                    && (px - p.x_mm).abs() <= p.radius_mm
+                    && (pz - p.z_mm).abs() <= p.radius_mm
+            })
+        {
+            return FootSurfaceKind::Water;
+        }
+        if floor == 0
+            && !self.player.is_indoors
+            && self.scene.woodland_creeks.iter().any(|c| {
+                px >= c.min_x
+                    && px <= c.max_x
+                    && pz >= c.min_z
+                    && pz <= c.max_z
+                    && !(px >= c.bridge_min_x && px <= c.bridge_max_x)
+            })
+        {
+            return FootSurfaceKind::Water;
+        }
+        if self.player.on_stairs {
+            return if self.player.active_building.is_some() {
+                FootSurfaceKind::Timber
+            } else {
+                FootSurfaceKind::Stone
+            };
+        }
+        // Timber piers and canal bridges (Hongqiao Rainbow Bridge is timber!)
+        if floor == 0
+            && self
+                .scene
+                .piers
+                .iter()
+                .any(|p| px >= p.min_x && px <= p.max_x && pz >= p.min_z && pz <= p.max_z)
+        {
+            return FootSurfaceKind::Timber;
+        }
+        if floor == 0
+            && pz >= self.scene.canal_min_z - 2_600
+            && pz <= self.scene.canal_max_z + 2_600
+            && let Some(br) = self
+                .scene
+                .bridges
+                .iter()
+                .find(|b| px >= b.min_x && px <= b.max_x)
+        {
+            return if br.is_timber {
+                FootSurfaceKind::Timber
+            } else {
+                FootSurfaceKind::Stone
+            };
+        }
+        let map_style = |style: FloorStyle| -> FootSurfaceKind {
+            match style {
+                FloorStyle::WarmPinePlank
+                | FloorStyle::OakParlorPlank
+                | FloorStyle::BridgeTimber
+                | FloorStyle::ImperialParquet => FootSurfaceKind::Timber,
+                FloorStyle::ManicuredLawn | FloorStyle::WoodlandFloor => FootSurfaceKind::Grass,
+                FloorStyle::GravelGarden
+                | FloorStyle::RiverApron
+                | FloorStyle::DirtTrail
+                | FloorStyle::FarmlandSoil => FootSurfaceKind::Dirt,
+                FloorStyle::FlagstoneStreet
+                | FloorStyle::CourtyardStone
+                | FloorStyle::ClaySettsLane
+                | FloorStyle::CeladonParlorTile
+                | FloorStyle::ConstableSlate
+                | FloorStyle::ForgeBrick
+                | FloorStyle::BridgeStone
+                | FloorStyle::FortressAshlar
+                | FloorStyle::QuarryHallStone
+                | FloorStyle::JadeMarbleDais
+                | FloorStyle::MossyPlazaFlagstone => FootSurfaceKind::Stone,
+            }
+        };
+        if let Some((_, macro_room)) = self.scene.macro_interior_room_at(px, pz) {
+            return map_style(macro_room.floor_style);
+        }
+        // Prefer specific matching building floor zone first, then ground floor zones.
+        if let Some(bid) = self.player.active_building
+            && let Some(f) = self.scene.floors.iter().find(|f| {
+                f.building_id == Some(bid)
+                    && f.floor_level == floor
+                    && px >= f.min_x
+                    && px <= f.max_x
+                    && pz >= f.min_z
+                    && pz <= f.max_z
+            })
+        {
+            return map_style(f.style);
+        }
+        if let Some(f) = self.scene.floors.iter().rev().find(|f| {
+            f.building_id.is_none()
+                && f.floor_level == floor
+                && px >= f.min_x
+                && px <= f.max_x
+                && pz >= f.min_z
+                && pz <= f.max_z
+        }) {
+            return map_style(f.style);
+        }
+        if floor == 0 && !self.player.is_indoors {
+            if self
+                .scene
+                .crops
+                .iter()
+                .any(|c| px >= c.min_x && px <= c.max_x && pz >= c.min_z && pz <= c.max_z)
+            {
+                return FootSurfaceKind::Dirt;
+            }
+            if !self.scene.is_qinghe_paved_or_interior_mm(px, pz)
+                && px.abs() <= 240_000
+                && pz.abs() <= 240_000
+            {
+                return FootSurfaceKind::Grass;
+            }
+            if imperial_road_distance_mm(px, pz) <= 4_500 {
+                return FootSurfaceKind::Dirt;
+            }
+            return FootSurfaceKind::Grass;
+        }
+        FootSurfaceKind::Stone
+    }
+
+    /// Wave-16 (`W16-1`): Active weapon family of the protagonist (`Jian..Shuangbi`, or `Unarmed`
+    /// when executing unarmed palm/fist skills without a held weapon override).
+    #[inline]
+    pub fn player_weapon_family(&self) -> WeaponFamily {
+        WeaponFamily::from_weapon_class(self.hero_build.weapon_class)
+    }
+
+    /// Wave-16 (`W16-1`): Read-only combat style state for a Tier-0 NPC/Bandit/Boss agent (`0..tier0_count`).
+    #[inline]
+    pub fn combat_style_for_agent(&self, agent_idx: usize) -> Option<CombatStyleState> {
+        self.combatant_styles.get(agent_idx as i32).copied()
+    }
+
+    /// Wave-16 (`W16-1`): Read-only combat style state for a Special Boss (`BOSS_ACTOR_*`).
+    #[inline]
+    pub fn combat_style_for_boss(&self, boss_actor_id: i32) -> Option<CombatStyleState> {
+        self.combatant_styles.get(boss_actor_id).copied()
+    }
+
+    /// Wave-16 (`W16-1`): Authoritative directional hit-reaction / collapse-fall state for a Tier-0 agent.
+    #[inline]
+    pub fn agent_hit_react(&self, agent_idx: usize) -> HitReactImpulse {
+        self.combatant_styles
+            .get(agent_idx as i32)
+            .map_or_else(HitReactImpulse::default, |s| s.hit_react)
+    }
+
+    /// Wave-16 (`W16-1`): Authoritative directional hit-reaction / collapse-fall state for a Special Boss.
+    #[inline]
+    pub fn boss_hit_react(&self, boss_actor_id: i32) -> HitReactImpulse {
+        self.combatant_styles
+            .get(boss_actor_id)
+            .map_or_else(HitReactImpulse::default, |s| s.hit_react)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn emit_battle_cue(
+        &mut self,
+        kind: BattleCueKind,
+        weapon: WeaponFamily,
+        beat: CombatBeatKind,
+        evade_dir: EvadeDirection,
+        actor_id: i32,
+        target_id: i32,
+        x_mm: i32,
+        y_mm: i32,
+        z_mm: i32,
+        yaw_u16: u16,
+        intensity_bps: u16,
+        hitstop_ticks: u8,
+    ) {
+        self.battle_cues.push(BattleCueEvent {
+            seq: 0,
+            tick: self.tick as u32,
+            kind,
+            weapon,
+            beat,
+            evade_dir,
+            actor_id,
+            target_id,
+            x_mm,
+            y_mm,
+            z_mm,
+            yaw_u16,
+            intensity_bps,
+            hitstop_ticks,
+        });
+    }
+
+    #[inline]
+    fn sync_player_combat_style_mirrors(&mut self) {
+        self.player.combat_style_state.weapon = self.player_weapon_family();
+        let mirrored_strike = if self.player.combat_style_state.strike_phase.is_active() {
+            self.player.combat_style_state.strike_phase
+        } else if self.combat_physics_v2_enabled {
+            self.combat_physics_v2.active_stroke_phase(0)
+        } else {
+            StrikePhase::None
+        };
+        self.player.strike_phase = mirrored_strike;
+        self.player.evade_dir = self.player.combat_style_state.evade_dir;
+        self.player.evade_phase = self.player.combat_style_state.evade_phase;
+        self.player.parry_phase = self.player.combat_style_state.parry_phase;
+        self.player.hitstop_ticks = self.hitstop_ticks;
+        self.player.hit_react = self.player.combat_style_state.hit_react;
+    }
+
+    fn on_player_parry_deflect(
+        &mut self,
+        attacker_id: i32,
+        impact_x: i32,
+        impact_y: i32,
+        impact_z: i32,
+    ) {
+        let wfam = self.player_weapon_family();
+        let hs = self.player.combat_style_state.on_parry_deflect(wfam);
+        self.hitstop_ticks = self.hitstop_ticks.max(hs);
+        self.emit_battle_cue(
+            BattleCueKind::ParryDeflect,
+            wfam,
+            CombatBeatKind::Riposte,
+            EvadeDirection::Forward,
+            HERO_ACTOR_ID,
+            attacker_id,
+            impact_x,
+            impact_y,
+            impact_z,
+            self.player.yaw_u16,
+            9_600,
+            hs,
+        );
+        if attacker_id != HERO_ACTOR_ID {
+            let recoil_yaw = self.player.yaw_u16;
+            let attacker_wfam =
+                if attacker_id >= 0 && (attacker_id as usize) < self.agents.tier0_count {
+                    let ai = attacker_id as usize;
+                    let fac = Faction::from_u8(self.agents.faction[ai]);
+                    let is_boss = self
+                        .agents
+                        .cold
+                        .get(&(ai as u32))
+                        .is_some_and(|c| c.is_boss);
+                    WeaponFamily::for_npc_faction(fac, is_boss, self.agents.seed_id[ai])
+                } else {
+                    WeaponFamily::Dadao
+                };
+            let st = self.combatant_styles.get_or_insert_mut(
+                attacker_id,
+                attacker_wfam,
+                self.tick as u32,
+            );
+            st.apply_hit_react(HitReactKind::Stagger, recoil_yaw, 5_200, 8_500);
+            self.emit_battle_cue(
+                BattleCueKind::HitStagger,
+                attacker_wfam,
+                CombatBeatKind::Light1,
+                EvadeDirection::Backward,
+                attacker_id,
+                HERO_ACTOR_ID,
+                impact_x,
+                impact_y,
+                impact_z,
+                recoil_yaw,
+                8_500,
+                hs,
+            );
+        }
+        self.sync_player_combat_style_mirrors();
+    }
+
+    fn on_player_hit_react(&mut self, impact_yaw_u16: u16, damage: i32) {
+        if damage <= 0 {
+            return;
+        }
+        let severity = ((damage.max(1) as u32 * 140).clamp(2_500, 9_500)) as u16;
+        let kind = if damage >= 48 && self.player.super_armor_ticks == 0 {
+            HitReactKind::Stagger
+        } else {
+            HitReactKind::Flinch
+        };
+        let knock = if kind == HitReactKind::Stagger {
+            3_200
+        } else {
+            1_400
+        };
+        self.player
+            .combat_style_state
+            .apply_hit_react(kind, impact_yaw_u16, knock, severity);
+        if kind == HitReactKind::Stagger {
+            let wfam = self.player_weapon_family();
+            self.emit_battle_cue(
+                BattleCueKind::HitStagger,
+                wfam,
+                self.player.combat_style_state.beat,
+                EvadeDirection::Backward,
+                HERO_ACTOR_ID,
+                HERO_ACTOR_ID,
+                self.player.x_mm,
+                self.player.elevation_mm + 1_050,
+                self.player.z_mm,
+                impact_yaw_u16,
+                severity,
+                0,
+            );
+        }
+        self.sync_player_combat_style_mirrors();
+    }
+
+    /// Wave-16 (`W16-1`): Advances hero & NPC/Boss universal combat styles, detects every live hit
+    /// and lethal blow across all damage sources to emit multi-tick `HitReactImpulse` (`CollapseFall >= 22`
+    /// ticks) and typed `BattleCueEvent`s cleanly (100% pure integer, zero per-tick allocations).
+    fn sync_universal_combat_styles_tick(&mut self) {
+        let tick_u32 = self.tick as u32;
+        let wfam = self.player_weapon_family();
+        self.player.combat_style_state.weapon = wfam;
+
+        // 1. Advance protagonist 4-phase strike, 3-phase directional evade, parry/riposte & hit-react.
+        let hero_ev = self.player.combat_style_state.step_tick();
+        if hero_ev.entered_active_strike {
+            self.emit_battle_cue(
+                BattleCueKind::ActiveSwingPeak,
+                wfam,
+                self.player.combat_style_state.beat,
+                EvadeDirection::Forward,
+                HERO_ACTOR_ID,
+                HERO_ACTOR_ID,
+                self.player.x_mm,
+                self.player.elevation_mm + 1_050,
+                self.player.z_mm,
+                self.player.yaw_u16,
+                8_200,
+                0,
+            );
+        }
+        if hero_ev.evade_entered_brake {
+            self.emit_battle_cue(
+                BattleCueKind::EvadeBrake,
+                wfam,
+                self.player.combat_style_state.beat,
+                self.player.combat_style_state.evade_dir,
+                HERO_ACTOR_ID,
+                HERO_ACTOR_ID,
+                self.player.x_mm,
+                self.player.elevation_mm,
+                self.player.z_mm,
+                self.player.dash_yaw_u16,
+                6_400,
+                0,
+            );
+        }
+        // 2. Step existing NPC/Boss/Companion combat styles & hit reactions.
+        self.combatant_styles.step_all(tick_u32);
+
+        // 3. Detect every Tier-0 NPC/Bandit/Boss hit, lethal collapse fall, and active strike windup.
+        let t0 = self.agents.tier0_count;
+        if self.prev_t0_hp.len() != t0 {
+            self.prev_t0_hp = self.agents.hp[..t0].to_vec();
+            self.prev_t0_ai = self.agents.ai_state[..t0].to_vec();
+        }
+        let px = self.player.x_mm;
+        let pz = self.player.z_mm;
+        for i in 0..t0 {
+            let hp = self.agents.hp[i];
+            let ai = self.agents.ai_state[i];
+            let prev_hp = self.prev_t0_hp[i];
+            let prev_ai = self.prev_t0_ai[i];
+            let died_now = (prev_hp > 0 && hp <= 0) || (prev_ai != AI_DEAD && ai == AI_DEAD);
+            let hurt_now = !died_now && hp < prev_hp;
+
+            if died_now || hurt_now {
+                let ax = self.agents.rel_x_mm[i];
+                let ay = self.agents.elevation_mm[i];
+                let az = self.agents.rel_z_mm[i];
+                let fac = Faction::from_u8(self.agents.faction[i]);
+                let is_boss = self.agents.cold.get(&(i as u32)).is_some_and(|c| c.is_boss);
+                let npc_wfam = WeaponFamily::for_npc_faction(fac, is_boss, self.agents.seed_id[i]);
+                let vx = self.agents.vel_x_mm[i];
+                let vz = self.agents.vel_z_mm[i];
+                let knock_spd = planar_speed_mm_s(vx, vz);
+                let impact_yaw = if knock_spd >= 400 {
+                    atan2_u16(vz, vx)
+                } else {
+                    atan2_u16(az - pz, ax - px)
+                };
+                let dmg_delta = i32::from(prev_hp.saturating_sub(hp)).max(1);
+                let severity = ((dmg_delta as u32 * 120).clamp(3_200, 9_800)) as u16;
+                let hs = self.hitstop_ticks;
+
+                let st = self
+                    .combatant_styles
+                    .get_or_insert_mut(i as i32, npc_wfam, tick_u32);
+                if died_now {
+                    st.apply_hit_react(
+                        HitReactKind::CollapseFall,
+                        impact_yaw,
+                        knock_spd.max(3_400),
+                        severity.max(7_600),
+                    );
+                    self.emit_battle_cue(
+                        BattleCueKind::BladeHitImpact,
+                        wfam,
+                        self.player.combat_style_state.beat,
+                        EvadeDirection::Forward,
+                        HERO_ACTOR_ID,
+                        i as i32,
+                        ax,
+                        ay + 1_050,
+                        az,
+                        impact_yaw,
+                        severity,
+                        hs,
+                    );
+                    self.emit_battle_cue(
+                        BattleCueKind::CollapseFall,
+                        npc_wfam,
+                        CombatBeatKind::Heavy,
+                        EvadeDirection::Backward,
+                        i as i32,
+                        HERO_ACTOR_ID,
+                        ax,
+                        ay,
+                        az,
+                        impact_yaw,
+                        severity.max(7_600),
+                        hs,
+                    );
+                } else {
+                    let react_kind = if self.agents.stun_ticks[i] > 0 || self.agents.posture[i] == 0
+                    {
+                        HitReactKind::Stagger
+                    } else if knock_spd >= 4_200 {
+                        HitReactKind::KnockbackArc
+                    } else {
+                        HitReactKind::Flinch
+                    };
+                    st.apply_hit_react(react_kind, impact_yaw, knock_spd, severity);
+                    self.emit_battle_cue(
+                        BattleCueKind::BladeHitImpact,
+                        wfam,
+                        self.player.combat_style_state.beat,
+                        EvadeDirection::Forward,
+                        HERO_ACTOR_ID,
+                        i as i32,
+                        ax,
+                        ay + 1_050,
+                        az,
+                        impact_yaw,
+                        severity,
+                        hs,
+                    );
+                    if matches!(
+                        react_kind,
+                        HitReactKind::Stagger | HitReactKind::KnockbackArc
+                    ) {
+                        self.emit_battle_cue(
+                            BattleCueKind::HitStagger,
+                            npc_wfam,
+                            CombatBeatKind::Light1,
+                            EvadeDirection::Backward,
+                            i as i32,
+                            HERO_ACTOR_ID,
+                            ax,
+                            ay + 1_050,
+                            az,
+                            impact_yaw,
+                            severity,
+                            hs,
+                        );
+                    }
+                }
+            } else if ai != AI_DEAD
+                && (self.agents.attack_windup[i] > 0 || self.agents.anim_state[i] == ANIM_ATTACK)
+            {
+                let fac = Faction::from_u8(self.agents.faction[i]);
+                let is_boss = self.agents.cold.get(&(i as u32)).is_some_and(|c| c.is_boss);
+                let npc_wfam = WeaponFamily::for_npc_faction(fac, is_boss, self.agents.seed_id[i]);
+                let st = self
+                    .combatant_styles
+                    .get_or_insert_mut(i as i32, npc_wfam, tick_u32);
+                if !st.hit_react.is_active() {
+                    if self.agents.attack_windup[i] > 3 {
+                        st.strike_phase = StrikePhase::Anticipation;
+                        st.strike_progress_bps = ((16u32
+                            .saturating_sub(u32::from(self.agents.attack_windup[i].min(16)))
+                            * 10_000)
+                            / 16) as u16;
+                    } else {
+                        st.strike_phase = StrikePhase::ActiveStrike;
+                        st.strike_progress_bps = 7_500;
+                    }
+                }
+            }
+            self.prev_t0_hp[i] = hp;
+            self.prev_t0_ai[i] = ai;
+        }
+
+        // 4. Mirror Special Bosses (Wuxia Legend, Citadel, Outer, Tomb) so no Boss ever stays A-posed!
+        if let Some(idx) = self.wuxia_gauntlet.active_idx {
+            let (b_hp, b_x, b_elev, b_z, b_stagger, b_db_ticks, b_engaged, b_wtot, b_wrem) = {
+                let b = &self.wuxia_gauntlet.bosses[idx];
+                (
+                    b.hp,
+                    b.x_mm,
+                    b.elevation_mm,
+                    b.z_mm,
+                    b.stagger_ticks,
+                    b.deathblow_window_ticks,
+                    b.engaged,
+                    b.active_windup_total,
+                    b.active_windup_ticks,
+                )
+            };
+            let b_wfam = match idx {
+                0 => WeaponFamily::Shuangbi,
+                1 => WeaponFamily::Jian,
+                2 => WeaponFamily::Unarmed,
+                3 => WeaponFamily::Dadao,
+                4 => WeaponFamily::Qiang,
+                _ => WeaponFamily::Tiegon,
+            };
+            let prev_hp = self.prev_legend_boss_hp;
+            if prev_hp > 0 && b_hp < prev_hp {
+                let impact_yaw = atan2_u16(b_z - pz, b_x - px);
+                let died = b_hp <= 0;
+                let react_kind = if died {
+                    HitReactKind::CollapseFall
+                } else if b_stagger > 0 || b_db_ticks > 0 {
+                    HitReactKind::Stagger
+                } else {
+                    HitReactKind::Flinch
+                };
+                let sev = if died { 9_800 } else { 7_200 };
+                let st =
+                    self.combatant_styles
+                        .get_or_insert_mut(BOSS_ACTOR_LEGEND, b_wfam, tick_u32);
+                st.apply_hit_react(
+                    react_kind,
+                    impact_yaw,
+                    if died { 4_200 } else { 1_800 },
+                    sev,
+                );
+                self.emit_battle_cue(
+                    if died {
+                        BattleCueKind::CollapseFall
+                    } else {
+                        BattleCueKind::BladeHitImpact
+                    },
+                    b_wfam,
+                    CombatBeatKind::Heavy,
+                    EvadeDirection::Backward,
+                    BOSS_ACTOR_LEGEND,
+                    HERO_ACTOR_ID,
+                    b_x,
+                    b_elev + 1_100,
+                    b_z,
+                    impact_yaw,
+                    sev,
+                    self.hitstop_ticks,
+                );
+            } else if b_engaged && b_hp > 0 && b_wtot > 0 && b_wrem > 0 {
+                let done = b_wtot.saturating_sub(b_wrem);
+                let ratio = ((u32::from(done) * 10_000) / u32::from(b_wtot)) as u16;
+                let spec = combat_style_spec(b_wfam).strike(CombatBeatKind::Heavy);
+                let (ph, pr) = spec.phase_from_ratio_bps(ratio.max(1));
+                let st =
+                    self.combatant_styles
+                        .get_or_insert_mut(BOSS_ACTOR_LEGEND, b_wfam, tick_u32);
+                if !st.hit_react.is_active() {
+                    st.beat = CombatBeatKind::Heavy;
+                    st.strike_phase = ph;
+                    st.strike_progress_bps = pr;
+                }
+            }
+            self.prev_legend_boss_hp = b_hp;
+        } else {
+            self.prev_legend_boss_hp = 0;
+        }
+
+        let cb = self.citadel_raid.iron_pagoda_boss;
+        if cb.awakened {
+            if self.prev_citadel_boss_hp > 0 && cb.hp < self.prev_citadel_boss_hp {
+                let impact_yaw = atan2_u16(cb.z_mm - pz, cb.x_mm - px);
+                let died = cb.hp <= 0 || cb.defeated;
+                let react = if died {
+                    HitReactKind::CollapseFall
+                } else if cb.posture <= 0 {
+                    HitReactKind::Stagger
+                } else {
+                    HitReactKind::Flinch
+                };
+                let st = self.combatant_styles.get_or_insert_mut(
+                    BOSS_ACTOR_CITADEL,
+                    WeaponFamily::Tiegon,
+                    tick_u32,
+                );
+                st.apply_hit_react(react, impact_yaw, if died { 3_800 } else { 1_600 }, 8_000);
+                self.emit_battle_cue(
+                    if died {
+                        BattleCueKind::CollapseFall
+                    } else {
+                        BattleCueKind::BladeHitImpact
+                    },
+                    WeaponFamily::Tiegon,
+                    CombatBeatKind::Heavy,
+                    EvadeDirection::Backward,
+                    BOSS_ACTOR_CITADEL,
+                    HERO_ACTOR_ID,
+                    cb.x_mm,
+                    cb.y_mm + 1_100,
+                    cb.z_mm,
+                    impact_yaw,
+                    8_000,
+                    self.hitstop_ticks,
+                );
+            }
+            self.prev_citadel_boss_hp = cb.hp;
+        } else {
+            self.prev_citadel_boss_hp = 0;
+        }
+
+        if let Some((ob_hp, ob_poise, ob_defeated, ob_x, ob_elev, ob_z)) = self
+            .outer_bosses_crypts
+            .active_boss()
+            .map(|b| (b.hp, b.poise, b.defeated, b.x_mm, b.elev_mm, b.z_mm))
+        {
+            if self.prev_outer_boss_hp > 0 && ob_hp < self.prev_outer_boss_hp {
+                let impact_yaw = atan2_u16(ob_z - pz, ob_x - px);
+                let died = ob_hp <= 0 || ob_defeated;
+                let react = if died {
+                    HitReactKind::CollapseFall
+                } else if ob_poise <= 0 {
+                    HitReactKind::Stagger
+                } else {
+                    HitReactKind::Flinch
+                };
+                let st = self.combatant_styles.get_or_insert_mut(
+                    BOSS_ACTOR_OUTER,
+                    WeaponFamily::Dadao,
+                    tick_u32,
+                );
+                st.apply_hit_react(react, impact_yaw, if died { 4_000 } else { 1_800 }, 7_800);
+                self.emit_battle_cue(
+                    if died {
+                        BattleCueKind::CollapseFall
+                    } else {
+                        BattleCueKind::BladeHitImpact
+                    },
+                    WeaponFamily::Dadao,
+                    CombatBeatKind::Heavy,
+                    EvadeDirection::Backward,
+                    BOSS_ACTOR_OUTER,
+                    HERO_ACTOR_ID,
+                    ob_x,
+                    ob_elev + 1_100,
+                    ob_z,
+                    impact_yaw,
+                    7_800,
+                    self.hitstop_ticks,
+                );
+            }
+            self.prev_outer_boss_hp = ob_hp;
+        } else {
+            self.prev_outer_boss_hp = 0;
+        }
+
+        let (tb_hp, tb_alive, tb_stagger, tb_x, tb_z) = {
+            let tb = &self.active_tomb.boss;
+            (tb.hp, tb.alive, tb.stagger_ticks, tb.x_mm, tb.z_mm)
+        };
+        if self.active_tomb.active_inside {
+            if self.prev_tomb_boss_hp > 0 && tb_hp < self.prev_tomb_boss_hp {
+                let impact_yaw = atan2_u16(tb_z - pz, tb_x - px);
+                let died = tb_hp <= 0 || !tb_alive;
+                let react = if died {
+                    HitReactKind::CollapseFall
+                } else if tb_stagger > 0 {
+                    HitReactKind::Stagger
+                } else {
+                    HitReactKind::Flinch
+                };
+                let st = self.combatant_styles.get_or_insert_mut(
+                    BOSS_ACTOR_TOMB,
+                    WeaponFamily::Qiang,
+                    tick_u32,
+                );
+                st.apply_hit_react(react, impact_yaw, if died { 4_000 } else { 1_800 }, 8_200);
+                self.emit_battle_cue(
+                    if died {
+                        BattleCueKind::CollapseFall
+                    } else {
+                        BattleCueKind::BladeHitImpact
+                    },
+                    WeaponFamily::Qiang,
+                    CombatBeatKind::Heavy,
+                    EvadeDirection::Backward,
+                    BOSS_ACTOR_TOMB,
+                    HERO_ACTOR_ID,
+                    tb_x,
+                    TOMB_FLOOR_Y_MM + 1_100,
+                    tb_z,
+                    impact_yaw,
+                    8_200,
+                    self.hitstop_ticks,
+                );
+            }
+            self.prev_tomb_boss_hp = tb_hp;
+        } else {
+            self.prev_tomb_boss_hp = 0;
+        }
+
+        self.sync_player_combat_style_mirrors();
+    }
+
     pub fn state_hash(&self) -> StateHash {
         let mut h = StateHash::builder();
         h.u64(self.tick)
@@ -14181,6 +16134,13 @@ impl SimWorld {
             .i32(self.player.z_mm)
             .i32(self.player.elevation_mm)
             .u8(self.player.floor_level)
+            .u8(self.player.loco_intent as u8)
+            .u8(self.player.loco_intent_dwell_ticks)
+            .u8(self.player.pace_gear as u8)
+            .u8(self.player.foot_surface as u8)
+            .u8(u8::from(self.player.on_stairs))
+            .u32(u32::from(self.player.desired_yaw_u16))
+            .i16(self.player.turn_target_delta_i16)
             .i32(self.player.hp)
             .i32(self.player.qi_x10)
             .u32(self.player.kills)
@@ -14298,6 +16258,7 @@ impl SimWorld {
             self.combat_physics_v2.hash_into(&mut h);
             self.parity_ai_v2.hash_into(&mut h);
             self.destructibles_v2.hash_into(&mut h);
+            self.hash_prop_contacts(&mut h);
             h.u32(self.destructible_break_history.len() as u32);
             h.u32(self.acoustic_combat_events_v2.len() as u32);
         }
@@ -14307,6 +16268,9 @@ impl SimWorld {
             .u32(self.aegis_metrics.los_verified_sightings)
             .u32(self.aegis_metrics.los_blocked_false_reports);
         self.sku_fx_ring.hash_into(&mut h);
+        self.player.combat_style_state.hash_into(&mut h);
+        self.combatant_styles.hash_into(&mut h);
+        self.battle_cues.hash_into(&mut h);
         for pool in &self.substance_pools {
             h.u32(pool.id)
                 .u8(pool.kind as u8)
@@ -14548,641 +16512,6 @@ fn push_wildling_out_of_buildings(
         }
     }
     pushed
-}
-
-/// Wave `U5` bit-exact read-only static CSR spatial index accelerating Tier-0 `step_character_body`
-/// & AEGIS wall lookups inside the Qinghe hub (`[-288 m, +288 m]`) by ~100× with ZERO `StateHash`
-/// or behavioral divergence!
-const ACCEL_MIN_MM: i32 = -288_000;
-const ACCEL_CELL_MM: i32 = 8_000;
-const ACCEL_DIM: usize = 72;
-const ACCEL_CELLS: usize = ACCEL_DIM * ACCEL_DIM;
-const ACCEL_PAD_MM: i32 = 1_600;
-
-#[derive(Clone, Debug)]
-struct CsrGridU16 {
-    ranges: Vec<(u32, u16)>,
-    indices: Vec<u16>,
-}
-
-impl CsrGridU16 {
-    fn build<F>(count: usize, mut bounds_fn: F) -> Self
-    where
-        F: FnMut(usize) -> Option<(i32, i32, i32, i32)>,
-    {
-        let mut buckets: Vec<Vec<u16>> = vec![Vec::new(); ACCEL_CELLS];
-        for idx in 0..count {
-            let Some((raw_min_x, raw_max_x, raw_min_z, raw_max_z)) = bounds_fn(idx) else {
-                continue;
-            };
-            let (min_x, max_x) = if raw_min_x <= raw_max_x {
-                (raw_min_x, raw_max_x)
-            } else {
-                (raw_max_x, raw_min_x)
-            };
-            let (min_z, max_z) = if raw_min_z <= raw_max_z {
-                (raw_min_z, raw_max_z)
-            } else {
-                (raw_max_z, raw_min_z)
-            };
-            let cx0 = ((min_x - ACCEL_MIN_MM).div_euclid(ACCEL_CELL_MM))
-                .clamp(0, (ACCEL_DIM - 1) as i32) as usize;
-            let cx1 = ((max_x - ACCEL_MIN_MM).div_euclid(ACCEL_CELL_MM))
-                .clamp(0, (ACCEL_DIM - 1) as i32) as usize;
-            let cz0 = ((min_z - ACCEL_MIN_MM).div_euclid(ACCEL_CELL_MM))
-                .clamp(0, (ACCEL_DIM - 1) as i32) as usize;
-            let cz1 = ((max_z - ACCEL_MIN_MM).div_euclid(ACCEL_CELL_MM))
-                .clamp(0, (ACCEL_DIM - 1) as i32) as usize;
-            let id_u16 = idx as u16;
-            for cz in cz0..=cz1 {
-                let row = cz * ACCEL_DIM;
-                for cx in cx0..=cx1 {
-                    buckets[row + cx].push(id_u16);
-                }
-            }
-        }
-        let total: usize = buckets.iter().map(Vec::len).sum();
-        let mut ranges = Vec::with_capacity(ACCEL_CELLS);
-        let mut indices = Vec::with_capacity(total);
-        for b in buckets {
-            let off = indices.len() as u32;
-            let len = b.len() as u16;
-            indices.extend_from_slice(&b);
-            ranges.push((off, len));
-        }
-        Self { ranges, indices }
-    }
-
-    #[inline]
-    fn cell_idx(x_mm: i32, z_mm: i32) -> Option<usize> {
-        let rx = x_mm - ACCEL_MIN_MM;
-        let rz = z_mm - ACCEL_MIN_MM;
-        if rx < 0 || rz < 0 {
-            return None;
-        }
-        let cx = (rx / ACCEL_CELL_MM) as usize;
-        let cz = (rz / ACCEL_CELL_MM) as usize;
-        if cx >= ACCEL_DIM || cz >= ACCEL_DIM {
-            return None;
-        }
-        Some(cz * ACCEL_DIM + cx)
-    }
-
-    #[inline]
-    fn slice_at(&self, cell: usize) -> &[u16] {
-        let (off, len) = self.ranges[cell];
-        let start = off as usize;
-        &self.indices[start..(start + usize::from(len))]
-    }
-}
-
-#[inline]
-fn push_circle_out_of_aabb_exact(
-    cx: &mut i32,
-    cz: &mut i32,
-    r: i32,
-    min_x: i32,
-    max_x: i32,
-    min_z: i32,
-    max_z: i32,
-) {
-    let qx = (*cx).clamp(min_x, max_x);
-    let qz = (*cz).clamp(min_z, max_z);
-    let dx = *cx - qx;
-    let dz = *cz - qz;
-    let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
-    let r2 = i64::from(r) * i64::from(r);
-    if d2 >= r2 {
-        return;
-    }
-    if d2 > 0 {
-        let d = isqrt_u64(d2 as u64) as i32;
-        let push = r - d;
-        *cx += (dx * push) / d;
-        *cz += (dz * push) / d;
-    } else {
-        let dl = (*cx - min_x).abs();
-        let dr = (max_x - *cx).abs();
-        let dt = (*cz - min_z).abs();
-        let db = (max_z - *cz).abs();
-        let m = dl.min(dr).min(dt).min(db);
-        if m == dl {
-            *cx = min_x - r;
-        } else if m == dr {
-            *cx = max_x + r;
-        } else if m == dt {
-            *cz = min_z - r;
-        } else {
-            *cz = max_z + r;
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-struct SceneCollisionAccel {
-    enabled: bool,
-    aegis_all_in_grid: bool,
-    aegis_walls: CsrGridU16,
-    floor0_walls: CsrGridU16,
-    floor0_props: CsrGridU16,
-    watchtowers: CsrGridU16,
-    farmhouses: CsrGridU16,
-    creeks: CsrGridU16,
-    buildings: CsrGridU16,
-    ramps: CsrGridU16,
-    platforms: CsrGridU16,
-}
-
-impl SceneCollisionAccel {
-    fn build(
-        scene: &SettlementScene,
-        aegis_wall_boxes: &[crate::aegis_crowd::SolidBox2dMm],
-    ) -> Self {
-        let has_hub_macro_interiors = scene.macro_interiors.iter().any(|m| {
-            m.footprint_min_x_mm <= 300_000
-                && m.footprint_max_x_mm >= -300_000
-                && m.footprint_min_z_mm <= 300_000
-                && m.footprint_max_z_mm >= -300_000
-        });
-        let fits_u16 = scene.walls.len() < u16::MAX as usize
-            && scene.props.len() < u16::MAX as usize
-            && aegis_wall_boxes.len() < u16::MAX as usize
-            && scene.watchtowers.len() < u16::MAX as usize
-            && scene.rural_farmhouses.len() < u16::MAX as usize
-            && scene.woodland_creeks.len() < u16::MAX as usize
-            && scene.buildings.len() < u16::MAX as usize
-            && scene.terrain_ramps.len() < u16::MAX as usize
-            && scene.terrain_platforms.len() < u16::MAX as usize;
-        let max_lim = -ACCEL_MIN_MM - 1_600;
-        let aegis_all_in_grid = fits_u16
-            && aegis_wall_boxes.iter().all(|w| {
-                w.min_x_mm >= -max_lim
-                    && w.max_x_mm <= max_lim
-                    && w.min_z_mm >= -max_lim
-                    && w.max_z_mm <= max_lim
-            });
-        let aegis_walls = CsrGridU16::build(aegis_wall_boxes.len(), |i| {
-            let w = aegis_wall_boxes[i];
-            Some((
-                w.min_x_mm - 1_500,
-                w.max_x_mm + 1_500,
-                w.min_z_mm - 1_500,
-                w.max_z_mm + 1_500,
-            ))
-        });
-        let floor0_walls = CsrGridU16::build(scene.walls.len(), |i| {
-            let w = &scene.walls[i];
-            (w.floor_level == 0).then_some((
-                w.min_x - ACCEL_PAD_MM,
-                w.max_x + ACCEL_PAD_MM,
-                w.min_z - ACCEL_PAD_MM,
-                w.max_z + ACCEL_PAD_MM,
-            ))
-        });
-        let floor0_props = CsrGridU16::build(scene.props.len(), |i| {
-            let p = &scene.props[i];
-            if !p.kind.is_solid() || p.floor_level != 0 {
-                return None;
-            }
-            let market_owned = p.building_id.is_none()
-                && (-16_000..=26_000).contains(&p.x_mm)
-                && (1_000..=11_800).contains(&p.z_mm)
-                && p.y_mm < 400;
-            if market_owned {
-                return None;
-            }
-            if p.kind == PropKind::DoorLeaf {
-                let hw = p.width_mm / 2 + ACCEL_PAD_MM;
-                let hd = p.depth_mm / 2 + 120 + ACCEL_PAD_MM;
-                Some((p.x_mm - hw, p.x_mm + hw, p.z_mm - hd, p.z_mm + hd))
-            } else if p.y_mm <= 400 {
-                let r = p.kind.radius_mm() + ACCEL_PAD_MM;
-                Some((p.x_mm - r, p.x_mm + r, p.z_mm - r, p.z_mm + r))
-            } else {
-                None
-            }
-        });
-        let watchtowers = CsrGridU16::build(scene.watchtowers.len(), |i| {
-            let wt = &scene.watchtowers[i];
-            let s = wt.half_span_mm + ACCEL_PAD_MM;
-            Some((wt.x_mm - s, wt.x_mm + s, wt.z_mm - s, wt.z_mm + s))
-        });
-        let farmhouses = CsrGridU16::build(scene.rural_farmhouses.len(), |i| {
-            let fh = &scene.rural_farmhouses[i];
-            let hw = fh.width_mm / 2 + ACCEL_PAD_MM;
-            let hd = fh.depth_mm / 2 + ACCEL_PAD_MM;
-            Some((fh.x_mm - hw, fh.x_mm + hw, fh.z_mm - hd, fh.z_mm + hd))
-        });
-        let creeks = CsrGridU16::build(scene.woodland_creeks.len(), |i| {
-            let ck = &scene.woodland_creeks[i];
-            Some((
-                ck.min_x - ACCEL_PAD_MM,
-                ck.max_x + ACCEL_PAD_MM,
-                ck.min_z - ACCEL_PAD_MM,
-                ck.max_z + ACCEL_PAD_MM,
-            ))
-        });
-        let buildings = CsrGridU16::build(scene.buildings.len(), |i| {
-            let b = &scene.buildings[i];
-            (!b.is_background_shell).then_some((
-                b.min_x - (ACCEL_PAD_MM + 400),
-                b.max_x + (ACCEL_PAD_MM + 400),
-                b.min_z - (ACCEL_PAD_MM + 400),
-                b.max_z + (ACCEL_PAD_MM + 1_000),
-            ))
-        });
-        let ramps = CsrGridU16::build(scene.terrain_ramps.len(), |i| {
-            let r = &scene.terrain_ramps[i];
-            Some((
-                r.min_x - ACCEL_PAD_MM,
-                r.max_x + ACCEL_PAD_MM,
-                r.min_z - ACCEL_PAD_MM,
-                r.max_z + ACCEL_PAD_MM,
-            ))
-        });
-        let platforms = CsrGridU16::build(scene.terrain_platforms.len(), |i| {
-            let p = &scene.terrain_platforms[i];
-            Some((
-                p.min_x - ACCEL_PAD_MM,
-                p.max_x + ACCEL_PAD_MM,
-                p.min_z - ACCEL_PAD_MM,
-                p.max_z + ACCEL_PAD_MM,
-            ))
-        });
-        Self {
-            enabled: fits_u16 && !has_hub_macro_interiors,
-            aegis_all_in_grid,
-            aegis_walls,
-            floor0_walls,
-            floor0_props,
-            watchtowers,
-            farmhouses,
-            creeks,
-            buildings,
-            ramps,
-            platforms,
-        }
-    }
-
-    #[inline]
-    fn query_aegis_walls(
-        &self,
-        ax: i32,
-        az: i32,
-        walls: &[crate::aegis_crowd::SolidBox2dMm],
-        out: &mut [crate::aegis_crowd::SolidBox2dMm; crate::aegis_crowd::RESERVED_WALL_SLOTS],
-    ) -> usize {
-        if !self.aegis_all_in_grid {
-            let mut n = 0usize;
-            for w in walls {
-                if n >= out.len() {
-                    break;
-                }
-                if ax >= w.min_x_mm - 1_500
-                    && ax <= w.max_x_mm + 1_500
-                    && az >= w.min_z_mm - 1_500
-                    && az <= w.max_z_mm + 1_500
-                {
-                    out[n] = *w;
-                    n += 1;
-                }
-            }
-            return n;
-        }
-        let Some(cell) = CsrGridU16::cell_idx(ax, az) else {
-            return 0;
-        };
-        let mut n = 0usize;
-        for &wi in self.aegis_walls.slice_at(cell) {
-            if n >= out.len() {
-                break;
-            }
-            let w = walls[usize::from(wi)];
-            if ax >= w.min_x_mm - 1_500
-                && ax <= w.max_x_mm + 1_500
-                && az >= w.min_z_mm - 1_500
-                && az <= w.max_z_mm + 1_500
-            {
-                out[n] = w;
-                n += 1;
-            }
-        }
-        n
-    }
-
-    fn step_tier0_character_body(
-        &self,
-        body: &mut crate::character_kernel::CharacterBody,
-        intent: crate::character_kernel::CharacterMoveIntent,
-        scene: &SettlementScene,
-        prev_xz: (i32, i32),
-    ) -> crate::character_kernel::CharacterStepOutcome {
-        let start_x = body.x_mm;
-        let start_z = body.z_mm;
-        let in_market_margin =
-            (-19_000..=30_000).contains(&start_x) && (-1_000..=14_200).contains(&start_z);
-        if !self.enabled
-            || body.floor_level != 0
-            || body.active_building.is_some()
-            || !intent.position_pre_integrated
-            || intent.enforce_building_exclusion
-            || intent.target_yaw_u16.is_some()
-            || body.radius_mm > 420
-            || start_x.abs() > 246_000
-            || start_z.abs() > 246_000
-            || in_market_margin
-        {
-            return crate::character_kernel::step_character_body(body, intent, scene, prev_xz);
-        }
-        let Some(cell) = CsrGridU16::cell_idx(start_x, start_z) else {
-            return crate::character_kernel::step_character_body(body, intent, scene, prev_xz);
-        };
-
-        let r = body.radius_mm;
-        let prev_elev = body.elevation_mm;
-        let intended_xz = (start_x, start_z);
-        let mut x = start_x;
-        let mut z = start_z;
-
-        // 1. Canal & lotus pond checks (fast range-guarded; mirrors `settlement.rs:5175` &
-        //    `character_kernel.rs:444` `p.max_z - r` predicate bit-for-bit!).
-        let near_canal = z > scene.canal_min_z - r - 600 && z < scene.canal_max_z + r + 600;
-        let mut intended_in_qinghe_water = false;
-        if near_canal {
-            let on_bridge = scene
-                .bridges
-                .iter()
-                .any(|b| x >= b.min_x + r && x <= b.max_x - r);
-            let on_pier = scene.piers.iter().any(|p| {
-                x >= p.min_x + r && x <= p.max_x - r && z >= p.min_z - r && z <= p.max_z - r
-            });
-            if !on_bridge && !on_pier && x.abs() <= SettlementScene::CANAL_HALF_LENGTH_MM {
-                let water_top = scene.canal_min_z - r;
-                let water_bot = scene.canal_max_z + r;
-                if z > water_top && z < water_bot {
-                    intended_in_qinghe_water = intent.enforce_water_guard;
-                    if (z - water_top) <= (water_bot - z) {
-                        z = water_top;
-                    } else {
-                        z = water_bot;
-                    }
-                    if (z - start_z).abs() > 900 {
-                        return crate::character_kernel::step_character_body(
-                            body, intent, scene, prev_xz,
-                        );
-                    }
-                }
-            }
-        }
-
-        if x >= scene.pond.min_x - r - 600
-            && x <= scene.pond.max_x + r + 600
-            && z >= scene.pond.min_z - r - 600
-            && z <= scene.pond.max_z + r + 600
-        {
-            let on_causeway = x >= 18_100 + r && x <= 20_900 - r;
-            let gdx = i64::from(x - 19_500);
-            let gdz = i64::from(z - 34_000);
-            let on_gazebo = gdx * gdx + gdz * gdz <= 3_150 * 3_150;
-            if !on_causeway && !on_gazebo {
-                push_circle_out_of_aabb_exact(
-                    &mut x,
-                    &mut z,
-                    r,
-                    scene.pond.min_x,
-                    scene.pond.max_x,
-                    scene.pond.min_z,
-                    scene.pond.max_z,
-                );
-                if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
-                    return crate::character_kernel::step_character_body(
-                        body, intent, scene, prev_xz,
-                    );
-                }
-            }
-        }
-
-        // 2. Cell-indexed watchtowers, farmhouses, woodland creeks, floor-0 walls, and floor-0 props.
-        //    Every pass checks immediate `<= 900 mm` excursion (`900 + 420 = 1_320 << 1_600` pad) so
-        //    even transient push-out-then-push-back sequences can NEVER miss a neighbor-cell collider!
-        for &wi in self.watchtowers.slice_at(cell) {
-            let wt = &scene.watchtowers[usize::from(wi)];
-            push_circle_out_of_aabb_exact(
-                &mut x,
-                &mut z,
-                r,
-                wt.x_mm - wt.half_span_mm,
-                wt.x_mm + wt.half_span_mm,
-                wt.z_mm - wt.half_span_mm,
-                wt.z_mm + wt.half_span_mm,
-            );
-            if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
-                return crate::character_kernel::step_character_body(body, intent, scene, prev_xz);
-            }
-        }
-        for &fi in self.farmhouses.slice_at(cell) {
-            let fh = &scene.rural_farmhouses[usize::from(fi)];
-            let hw = fh.width_mm / 2;
-            let hd = fh.depth_mm / 2;
-            push_circle_out_of_aabb_exact(
-                &mut x,
-                &mut z,
-                r,
-                fh.x_mm - hw,
-                fh.x_mm + hw,
-                fh.z_mm - hd,
-                fh.z_mm + hd,
-            );
-            if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
-                return crate::character_kernel::step_character_body(body, intent, scene, prev_xz);
-            }
-        }
-        for &ci in self.creeks.slice_at(cell) {
-            let ck = &scene.woodland_creeks[usize::from(ci)];
-            let on_creek_bridge = x >= ck.bridge_min_x + r && x <= ck.bridge_max_x - r;
-            if !on_creek_bridge && x >= ck.min_x && x <= ck.max_x {
-                push_circle_out_of_aabb_exact(
-                    &mut x, &mut z, r, ck.min_x, ck.max_x, ck.min_z, ck.max_z,
-                );
-                if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
-                    return crate::character_kernel::step_character_body(
-                        body, intent, scene, prev_xz,
-                    );
-                }
-            }
-        }
-        for &wi in self.floor0_walls.slice_at(cell) {
-            let w = &scene.walls[usize::from(wi)];
-            push_circle_out_of_aabb_exact(&mut x, &mut z, r, w.min_x, w.max_x, w.min_z, w.max_z);
-            if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
-                return crate::character_kernel::step_character_body(body, intent, scene, prev_xz);
-            }
-        }
-
-        let mut bumped_door = None;
-        for &pi in self.floor0_props.slice_at(cell) {
-            let idx = usize::from(pi);
-            let p = &scene.props[idx];
-            if p.is_destroyed {
-                continue;
-            }
-            if p.kind == PropKind::DoorLeaf {
-                let hw = p.width_mm / 2;
-                let hd = p.depth_mm / 2 + 120;
-                if x + r > p.x_mm - hw
-                    && x - r < p.x_mm + hw
-                    && z + r > p.z_mm - hd
-                    && z - r < p.z_mm + hd
-                {
-                    bumped_door = Some(idx);
-                    if !intent.allow_smooth_door {
-                        push_circle_out_of_aabb_exact(
-                            &mut x,
-                            &mut z,
-                            r,
-                            p.x_mm - hw,
-                            p.x_mm + hw,
-                            p.z_mm - p.depth_mm / 2,
-                            p.z_mm + p.depth_mm / 2,
-                        );
-                        if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
-                            return crate::character_kernel::step_character_body(
-                                body, intent, scene, prev_xz,
-                            );
-                        }
-                    }
-                }
-                continue;
-            }
-            let pr = p.kind.radius_mm();
-            let dx = x - p.x_mm;
-            let dz = z - p.z_mm;
-            let min_d = r + pr;
-            let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
-            let min_d2 = i64::from(min_d) * i64::from(min_d);
-            if d2 < min_d2 {
-                let d = isqrt_u64(d2 as u64) as i32;
-                let push = min_d - d;
-                if d > 0 {
-                    x += (dx * push) / d;
-                    z += (dz * push) / d;
-                } else {
-                    x += push;
-                }
-                if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
-                    return crate::character_kernel::step_character_body(
-                        body, intent, scene, prev_xz,
-                    );
-                }
-            }
-        }
-
-        // Defensive safety guard: if any extreme push exceeded our padded cell envelope or entered
-        // the market recovery band, fall back to full `step_character_body` from `(start_x, start_z)`!
-        if x.abs() > 248_000
-            || z.abs() > 248_000
-            || ((-18_500..=29_500).contains(&x) && (-600..=13_800).contains(&z))
-        {
-            return crate::character_kernel::step_character_body(body, intent, scene, prev_xz);
-        }
-        let Some(cell_post) = CsrGridU16::cell_idx(x, z) else {
-            return crate::character_kernel::step_character_body(body, intent, scene, prev_xz);
-        };
-
-        body.x_mm = x;
-        body.z_mm = z;
-        let water_blocked = intended_in_qinghe_water && (x, z) != intended_xz;
-
-        // 3. Exact hub `terrain_height_at` using post-collision cell-indexed ramps & platforms.
-        let mut best_y = if let Some(gy) = scene.geo_field.sample_height_mm(x, z) {
-            gy
-        } else if (-7_000..=-1_800).contains(&x) && (11_250..=20_150).contains(&z) {
-            let dy = i64::from(z - 15_700).abs().min(4_450);
-            let span = 4_450i64;
-            let num = (span * span - dy * dy) * 1_560;
-            115 + (num / (span * span)) as i32
-        } else {
-            scene.creek_bridge_height_mm(x, z).unwrap_or_default()
-        };
-        let mut terrain_label: Option<&'static str> = None;
-        for &ri in self.ramps.slice_at(cell_post) {
-            let rm = &scene.terrain_ramps[usize::from(ri)];
-            if x >= rm.min_x && x <= rm.max_x && z >= rm.min_z && z <= rm.max_z {
-                let sx = (rm.max_x - rm.min_x).max(1);
-                let sz = (rm.max_z - rm.min_z).max(1);
-                let t_bps: i64 = match rm.ascend_axis {
-                    0 => i64::from(x - rm.min_x) * 10_000 / i64::from(sx),
-                    1 => i64::from(rm.max_x - x) * 10_000 / i64::from(sx),
-                    2 => i64::from(z - rm.min_z) * 10_000 / i64::from(sz),
-                    _ => i64::from(rm.max_z - z) * 10_000 / i64::from(sz),
-                }
-                .clamp(0, 10_000);
-                let y = rm.base_y_mm
-                    + ((i64::from(rm.top_y_mm - rm.base_y_mm) * t_bps) / 10_000) as i32;
-                if y <= prev_elev + 1_100 && y >= best_y {
-                    best_y = y;
-                    terrain_label = Some("青石登仙台阶");
-                }
-            }
-        }
-        for &pi in self.platforms.slice_at(cell_post) {
-            let pl = &scene.terrain_platforms[usize::from(pi)];
-            if x >= pl.min_x
-                && x <= pl.max_x
-                && z >= pl.min_z
-                && z <= pl.max_z
-                && pl.top_y_mm <= prev_elev + 950
-                && pl.top_y_mm >= best_y
-            {
-                best_y = pl.top_y_mm;
-                terrain_label = Some(pl.name_zh);
-            }
-        }
-
-        // 4. Exact post-collision cell-indexed `building_containing` + stair/storey resolution.
-        let cur_b = self.buildings.slice_at(cell_post).iter().find_map(|&bi| {
-            let b = &scene.buildings[usize::from(bi)];
-            b.contains_cutaway(x, z).then_some(b.id)
-        });
-        body.active_building = cur_b;
-        let mut on_stair = false;
-        let mut stair_floor_changed = false;
-        if let Some(bid) = cur_b {
-            let (new_floor, stair_elev_mm, st_flag) =
-                scene.sample_stair_and_elevation(Some(bid), x, z, 0);
-            on_stair = st_flag;
-            stair_floor_changed = new_floor != 0;
-            body.floor_level = new_floor;
-            body.elevation_mm = if new_floor > 0 || st_flag {
-                stair_elev_mm
-            } else {
-                scene.building_base_y_mm(bid).max(best_y)
-            };
-        } else {
-            body.floor_level = 0;
-            body.elevation_mm = best_y;
-        }
-        body.is_indoors = cur_b.is_some();
-
-        let (actual_ds_mm, eff_speed_mm_s, wall_blocked) = body.apply_post_collision_gait(
-            prev_xz,
-            intended_xz,
-            intent.stride_phase_per_mm,
-            intent.stride_phase_max_inc,
-            intent.run_speed_threshold_mm_s,
-            intent.update_locomotion_gait,
-        );
-        crate::character_kernel::CharacterStepOutcome {
-            bumped_door,
-            water_blocked,
-            wall_blocked,
-            on_stair,
-            stair_floor_changed,
-            actual_ds_mm,
-            eff_speed_mm_s,
-            terrain_label,
-        }
-    }
 }
 
 #[cfg(test)]
@@ -15458,13 +16787,34 @@ mod tests {
             });
             assert!(w.festivals.boat_ride.boarded_boat_idx.is_none());
             w.travel_to_region(WorldRegionId::LinanWestLake);
-            for _ in 0..124 {
+            for _ in 0..175 {
+                let dz = if w.player.z_mm < linan::RETURN_Z - 140 {
+                    180
+                } else {
+                    0
+                };
                 w.step(PlayerIntent {
                     move_x: -1000,
+                    move_z: dz,
                     ..Default::default()
                 });
+                if linan::BOARDING.contains(w.player.x_mm, w.player.z_mm)
+                    && w.player.x_mm <= linan::PIER_X + 200
+                {
+                    break;
+                }
             }
-            assert!(w.nearby_interact_prompt().unwrap().1.contains("登船"));
+            assert!(
+                w.nearby_interact_prompt()
+                    .unwrap_or_else(|| panic!(
+                        "seed={seed} no prompt at rel=({}, {}), elev={}",
+                        w.player.x_mm - linan::X,
+                        w.player.z_mm - linan::Z,
+                        w.player.elevation_mm
+                    ))
+                    .1
+                    .contains("登船")
+            );
             let mut board_steps = 0;
             let mut last = (w.player.x_mm, w.player.z_mm);
             let mut requested = false;
@@ -16177,7 +17527,7 @@ mod tests {
             w.player.x_mm = -6_000;
             w.player.z_mm = -11_200;
             w.player.floor_level = 0;
-            for _ in 0..55 {
+            for _ in 0..165 {
                 w.step(PlayerIntent {
                     move_x: 1000,
                     ..Default::default()
@@ -16205,7 +17555,7 @@ mod tests {
             w.player.z_mm = 56_100;
             w.player.floor_level = 0;
             w.player.active_building = Some(acad_id);
-            for _ in 0..60 {
+            for _ in 0..180 {
                 w.step(PlayerIntent {
                     move_x: 1000,
                     ..Default::default()
@@ -16217,7 +17567,7 @@ mod tests {
             // Climb Stair 2 (2F -> 3F, -X) onto the flat 3F terrace landing!
             w.player.x_mm = 17_200;
             w.player.z_mm = 56_300;
-            for _ in 0..70 {
+            for _ in 0..210 {
                 w.step(PlayerIntent {
                     move_x: -1000,
                     ..Default::default()
@@ -16394,7 +17744,7 @@ mod tests {
                 .scene
                 .building_containing(w.player.x_mm, w.player.z_mm)
                 .map(|b| b.id);
-            for _ in 0..40 {
+            for _ in 0..60 {
                 w.step(PlayerIntent {
                     move_x: -1_000,
                     ..Default::default()
@@ -16428,7 +17778,7 @@ mod tests {
 
             w.player.x_mm = -60_200;
             w.player.z_mm = -37_100;
-            for _ in 0..45 {
+            for _ in 0..90 {
                 w.step(PlayerIntent {
                     move_x: -1_000,
                     ..Default::default()
@@ -18168,19 +19518,19 @@ mod tests {
             ..Default::default()
         });
         assert!(
-            w.player.vel_z_mm > 0 && w.player.vel_z_mm < 6_000,
-            "M2 on-foot tick-1 acceleration must launch below full sprint (< 6,000 mm/s), never snap to 6,800: got {}",
+            w.player.vel_z_mm > 0 && w.player.vel_z_mm <= FOOT_MAX_ACCEL_DV_TICK_MM_S,
+            "W15-1 on-foot tick-1 acceleration must launch smoothly <= 260 mm/s (<= 16 m/s²): got {}",
             w.player.vel_z_mm
         );
-        for _ in 0..20 {
+        for _ in 0..26 {
             w.step(PlayerIntent {
                 move_z: 1_000,
                 ..Default::default()
             });
         }
         assert!(
-            w.player.vel_z_mm >= 6_500,
-            "hero must reach full sprint after ~16 ticks: got {}",
+            (5_850..=FOOT_SPEED_SPRINT_MM_S).contains(&w.player.vel_z_mm),
+            "hero must reach smooth full sprint (6_000 mm/s) after ~26 ticks: got {}",
             w.player.vel_z_mm
         );
         // Command a 180° reversal -> must arm 8-tick pivot-plant brake instead of 1-tick `-6,800` flip!
@@ -18742,25 +20092,30 @@ mod tests {
                 "on-foot tick step exceeded 116 mm during corner cut: {a:?} -> {b:?}"
             );
         };
-        for _ in 0..22 {
+        for _ in 0..32 {
             if q.player.z_mm >= jianghu_world::qinghe::STREET_Z {
                 break;
             }
             step_checked(&mut q, 0, 1_000);
         }
-        for _ in 0..260 {
-            if q.player.x_mm >= jianghu_world::qinghe::X - 98 {
+        for _ in 0..290 {
+            let dx = jianghu_world::qinghe::X - 98 - q.player.x_mm;
+            let vx = q.player.vel_x_mm.max(0);
+            let brake_mm = ((i64::from(vx) * i64::from(vx)) / 30_000) as i32;
+            if dx <= 0 || brake_mm + 40 >= dx {
                 break;
             }
             step_checked(&mut q, 1_000, 0);
         }
-        for _ in 0..24 {
+        for _ in 0..55 {
             if q.player.z_mm <= 6_425 {
                 break;
             }
             step_checked(&mut q, 0, -1_000);
         }
-        step_checked(&mut q, 0, 0);
+        for _ in 0..16 {
+            step_checked(&mut q, 0, 0);
+        }
         assert!(
             q.in_shop_front(),
             "90° stall cut must land squarely inside in_shop_front(), got ({}, {})",
@@ -18768,31 +20123,31 @@ mod tests {
             q.player.z_mm
         );
 
-        // 2. Lin'an West Lake 124-tick West pier walk + neutral stop must stay within 20 mm of the
-        //    pre-momentum 124-tick travel (`linan::X - 124 * 114`) so `pier_step` alignment still
-        //    completes in the exact same 4 ticks (zero frame drift on boarding gangway shots!).
+        // 2. Lin'an West Lake 140-tick C1 sprint West pier walk + 26-tick neutral settle must land
+        //    squarely at `linan::PIER_X` so `pier_step` alignment still completes within 4 ticks
+        //    with zero residual drift (`vel == (0, 0)` and `loco_intent == Idle`).
         let mut l = SimWorld::new(42, 1_200, 96, &content);
         l.step(PlayerIntent {
             travel_region: Some(WorldRegionId::LinanWestLake as u8),
             ..Default::default()
         });
-        for _ in 0..124 {
+        for _ in 0..140 {
             l.step(PlayerIntent {
                 move_x: -1_000,
                 ..Default::default()
             });
         }
-        for _ in 0..16 {
+        for _ in 0..32 {
             l.step(PlayerIntent::default());
         }
-        let baseline_x = jianghu_world::linan::X - 124 * 114;
-        let drift_from_baseline = (l.player.x_mm - baseline_x).abs();
         let pier_err = (l.player.x_mm - jianghu_world::linan::PIER_X).abs();
         let pier_align_ticks = (pier_err + jianghu_world::linan::PIER_STEP_MM - 1)
             / jianghu_world::linan::PIER_STEP_MM;
         assert!(
-            drift_from_baseline <= 20 && pier_align_ticks <= 4,
-            "balanced on-foot start/stop must match baseline pier alignment (<= 20 mm drift, <= 4 ticks), got drift={drift_from_baseline} mm, pier_err={pier_err} mm ({pier_align_ticks} ticks)"
+            pier_align_ticks <= 4 && l.player.vel_x_mm == 0 && l.player.vel_z_mm == 0,
+            "balanced C1 on-foot start/stop must land crisply at pier (<= 4 align ticks, full stop), got pier_err={pier_err} mm ({pier_align_ticks} ticks), vel=({}, {})",
+            l.player.vel_x_mm,
+            l.player.vel_z_mm
         );
     }
 
@@ -21164,12 +22519,7 @@ mod tests {
                             r.goal,
                             LiveActivityGoal::SleepingIndoors | LiveActivityGoal::InnLodging
                         )
-                        && matches!(
-                            r.target_venue,
-                            TownVenue::HousingWest
-                                | TownVenue::HousingEast
-                                | TownVenue::WinehouseInn2F
-                        )
+                        && r.target_venue.is_indoor_dwelling()
                     {
                         let ai = r.agent_idx;
                         let ax = w_night.agents.rel_x_mm[ai];
@@ -21473,9 +22823,23 @@ mod tests {
             );
         }
 
-        // 2. Verify `step_tier0_character_body` matches `step_character_body` bit-for-bit across
-        //    all Tier-0 agents + hub sweep points!
+        // Cover the dense market where walkers reserve endpoints separately.
+        for j in 0..2048 {
+            probes.push((
+                -19_000 + (j * 17_891) % 49_001,
+                -1_000 + (j * 6_943) % 15_201,
+            ));
+        }
         for &(ax, az) in &probes {
+            let (mut x, mut z) = (ax, az);
+            w.scene
+                .resolve_circle_collision(&mut x, &mut z, AGENT_RADIUS_MM, false);
+            assert_eq!(
+                w.scene_collision_accel
+                    .walking_endpoint(&w.scene, (ax, az), AGENT_RADIUS_MM),
+                (x, z),
+                "reservation mismatch at ({ax}, {az})"
+            );
             let base_body = crate::character_kernel::CharacterBody {
                 x_mm: ax + 45,
                 z_mm: az - 35,
@@ -21796,6 +23160,24 @@ mod tests {
             let b0 = bandits[0];
             let b1 = bandits[1];
 
+            let pillar = w
+                .scene
+                .columns
+                .iter()
+                .find(|p| p.floor_level == 0 && (p.x_mm, p.z_mm) == (-2_600, 350))
+                .expect("the front pillar of the Qinghe tavern");
+            let east_edge = pillar.x_mm + pillar.radius_mm;
+            let radius = pillar.radius_mm
+                + combat_physics::WeaponPhysicsProfile::for_weapon(
+                    jianghu_core::WeaponClass::Dadao,
+                )
+                .blade_radius_mm;
+            let column = (
+                pillar.x_mm,
+                pillar.z_mm,
+                pillar.base_y_mm,
+                pillar.base_y_mm + pillar.height_mm,
+            );
             let mut saw_pillar_clank = false;
             let mut act3_wetness_max = 0u16;
 
@@ -21822,14 +23204,17 @@ mod tests {
                     w.hero_build.weapon_class = jianghu_core::WeaponClass::Shuangbi;
                     w.recompute_hero_stats();
                 } else if frame == 120 {
-                    // Act II cut: teleport into `清河酒楼 1F` facing the structural column at `(-2_600, 350)`
+                    // Act II approaches the front column from one metre away.
+                    // Aim at its eastern rim so the leading edge of the
+                    // two-handed sweep travels across the timber.
                     w.player.x_mm = -2_600;
                     w.player.z_mm = -650;
                     w.player.floor_level = 0;
                     w.player.is_indoors = true;
                     w.player.active_building = Some(0);
                     w.player.elevation_mm = w.scene.terrain_height_at(-2_600, -650, 50_000).0;
-                    w.player.yaw_u16 = 0;
+                    w.player.yaw_u16 =
+                        atan2_u16(column.1 - w.player.z_mm, east_edge - w.player.x_mm);
                     w.hero_build.weapon_class = jianghu_core::WeaponClass::Dadao;
                     w.recompute_hero_stats();
                     w.agents.hp[b0] = w.agents.max_hp[b0];
@@ -21896,7 +23281,23 @@ mod tests {
                         "frame {frame} Act cut must clear transient wall_clank_stun_ticks"
                     );
                 }
-                if w.combat_physics_snapshot().wall_clank_events_total > 0 {
+                if (124..=155).contains(&frame)
+                    && w.combat_physics_snapshot().wall_clank_events_total > 0
+                    && w.combat_vfx_events().iter().any(|hit| {
+                        if hit.kind != CombatVfxEventKind::WallClankSpark
+                            || hit.weapon != jianghu_core::WeaponClass::Dadao
+                            || hit.actor_idx != -1
+                            || hit.tick != w.tick
+                        {
+                            return false;
+                        }
+                        let [x, y, z] = hit.pos_mm;
+                        let dx = i64::from(x - column.0);
+                        let dz = i64::from(z - column.1);
+                        (column.2..=column.3).contains(&y)
+                            && dx * dx + dz * dz <= i64::from(radius).pow(2)
+                    })
+                {
                     saw_pillar_clank = true;
                 }
                 if frame >= 240 {
@@ -22044,6 +23445,1588 @@ mod tests {
         assert_eq!(
             h1, h2,
             "Qinghe Tavern 1F brick hearth collision must be 100% deterministic"
+        );
+    }
+
+    #[test]
+    fn w15_speed_ladder_c1_accel_decel_cap_and_indoor_pace_moderation() {
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(15_001, 256, 24, &content);
+        // Open Qinghe South plaza clear of doorways & walls
+        w.player.x_mm = -4_400;
+        w.player.z_mm = 25_000;
+        w.player.elevation_mm = w.scene.ground_height_mm(-4_400, 25_000);
+        w.player.active_building = None;
+        w.player.is_indoors = false;
+        w.player.yaw_u16 = 16_384; // facing +Z south
+        w.player.vel_x_mm = 0;
+        w.player.vel_z_mm = 0;
+
+        // 1. Test all 4 speed gears (`Stroll / Walk / Jog / Sprint`) with strict `|dv/dt| <= 16_000 mm/s²`
+        let gears = [
+            (LocomotionPaceGear::Stroll, FOOT_SPEED_STROLL_MM_S),
+            (LocomotionPaceGear::Walk, FOOT_SPEED_WALK_MM_S),
+            (LocomotionPaceGear::Jog, FOOT_SPEED_JOG_MM_S),
+            (LocomotionPaceGear::Sprint, FOOT_SPEED_SPRINT_MM_S),
+        ];
+        for (gear, target_spd) in gears {
+            w.player.x_mm = -4_400;
+            w.player.z_mm = 24_000;
+            w.player.vel_x_mm = 0;
+            w.player.vel_z_mm = 0;
+            w.player.yaw_u16 = 16_384;
+            let mut saw_start = false;
+            for tick in 0..32u32 {
+                w.step(PlayerIntent {
+                    move_z: 1_000,
+                    pace_gear: Some(gear),
+                    ..Default::default()
+                });
+                assert!(
+                    w.player.last_accel_mm_s2 <= 16_000,
+                    "gear {gear:?} tick {tick}: acceleration {} mm/s² exceeded 16_000 mm/s² cap",
+                    w.player.last_accel_mm_s2
+                );
+                if w.player.loco_intent == LocomotionIntentState::Start {
+                    saw_start = true;
+                }
+            }
+            assert!(
+                saw_start,
+                "gear {gear:?} must emit Start state during launch"
+            );
+            assert_eq!(w.player.pace_gear, gear);
+            assert!(
+                (w.player.vel_z_mm - target_spd).abs() <= 120,
+                "gear {gear:?} settled at {} mm/s, expected ~{target_spd} mm/s",
+                w.player.vel_z_mm
+            );
+            // Smooth stop settle (`|dv/dt| <= 16_000 mm/s²`, emits `StopSettle` -> `Idle`)
+            let mut saw_stop_settle = false;
+            for tick in 0..36u32 {
+                w.step(PlayerIntent::default());
+                assert!(
+                    w.player.last_accel_mm_s2 <= 16_000,
+                    "gear {gear:?} stop tick {tick}: decel {} mm/s² exceeded 16_000 mm/s² cap",
+                    w.player.last_accel_mm_s2
+                );
+                if w.player.loco_intent == LocomotionIntentState::StopSettle {
+                    saw_stop_settle = true;
+                }
+            }
+            assert!(
+                saw_stop_settle,
+                "stopping from {gear:?} must emit StopSettle"
+            );
+            assert_eq!(w.player.vel_z_mm, 0);
+            assert_eq!(w.player.loco_intent, LocomotionIntentState::Idle);
+        }
+
+        // 2. Indoor pace moderation (`<= 2_400 mm/s` even when full Sprint stick is held!)
+        let b0 = w
+            .scene
+            .buildings
+            .iter()
+            .find(|b| (b.max_x - b.min_x) >= 8_000 && (b.max_z - b.min_z) >= 6_000)
+            .cloned()
+            .expect("large walkable Qinghe building");
+        w.player.x_mm = (b0.min_x + b0.max_x) / 2;
+        w.player.z_mm = (b0.min_z + b0.max_z) / 2;
+        w.player.active_building = Some(b0.id);
+        w.player.is_indoors = true;
+        w.player.elevation_mm = w.scene.building_base_y_mm(b0.id);
+        w.player.vel_x_mm = 0;
+        w.player.vel_z_mm = 0;
+        let mut max_indoor_spd = 0i32;
+        for _ in 0..24 {
+            w.step(PlayerIntent {
+                move_x: 1_000,
+                pace_gear: Some(LocomotionPaceGear::Sprint),
+                ..Default::default()
+            });
+            let spd = isqrt_u64(
+                (i64::from(w.player.vel_x_mm) * i64::from(w.player.vel_x_mm)
+                    + i64::from(w.player.vel_z_mm) * i64::from(w.player.vel_z_mm))
+                    as u64,
+            ) as i32;
+            max_indoor_spd = max_indoor_spd.max(spd);
+        }
+        assert!(
+            max_indoor_spd <= FOOT_SPEED_INDOOR_CAP_MM_S,
+            "indoor speed must be moderated <= {FOOT_SPEED_INDOOR_CAP_MM_S} mm/s, got {max_indoor_spd} mm/s"
+        );
+    }
+
+    #[test]
+    fn w15_speed_coupled_yaw_inertia_turn_in_place_strafe_pivot_and_stairs() {
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(15_002, 256, 24, &content);
+        w.player.x_mm = -4_400;
+        w.player.z_mm = 26_000;
+        w.player.elevation_mm = w.scene.ground_height_mm(-4_400, 26_000);
+        w.player.active_building = None;
+        w.player.is_indoors = false;
+        w.player.vel_x_mm = 0;
+        w.player.vel_z_mm = 0;
+        w.player.yaw_u16 = 0; // facing East (+X)
+
+        // 1. Standing TurnInPlaceRight (+Z South -> positive yaw error) & TurnInPlaceLeft (-Z North -> negative)
+        w.step(PlayerIntent {
+            aim_z: 1_000,
+            ..Default::default()
+        });
+        assert_eq!(
+            w.player.loco_intent,
+            LocomotionIntentState::TurnInPlaceRight
+        );
+
+        w.player.yaw_u16 = 0;
+        w.player.yaw_vel_u16 = 0;
+        w.step(PlayerIntent {
+            aim_z: -1_000,
+            ..Default::default()
+        });
+        assert_eq!(w.player.loco_intent, LocomotionIntentState::TurnInPlaceLeft);
+
+        // 2. Speed-coupled yaw cap: turning while sprinting is strictly tighter (lower deg/tick) than at walk,
+        //    and NEVER produces a single-tick yaw snap > 22° (4_004 u16) or > 35° (6_371 u16)!
+        let (walk_cap, _) = speed_coupled_foot_yaw_caps(FOOT_SPEED_WALK_MM_S, false);
+        let (sprint_cap, _) = speed_coupled_foot_yaw_caps(FOOT_SPEED_SPRINT_MM_S, false);
+        assert!(
+            sprint_cap < walk_cap && walk_cap <= 728,
+            "sprint turn cap ({sprint_cap}) must be tighter than walk ({walk_cap})"
+        );
+        w.player.x_mm = -4_400;
+        w.player.z_mm = 24_000;
+        w.player.yaw_u16 = 16_384;
+        w.player.yaw_vel_u16 = 0;
+        w.player.vel_x_mm = 0;
+        w.player.vel_z_mm = 0;
+        let mut saw_jog = false;
+        let mut saw_sprint = false;
+        let mut max_yaw_step = 0i32;
+        for t in 0..48u32 {
+            let py = w.player.yaw_u16;
+            let (mx, mz) = if t < 28 { (0, 1_000) } else { (1_000, 0) };
+            w.step(PlayerIntent {
+                move_x: mx,
+                move_z: mz,
+                ..Default::default()
+            });
+            max_yaw_step = max_yaw_step.max(angle_diff_u16(py, w.player.yaw_u16));
+            if w.player.loco_intent == LocomotionIntentState::Jog {
+                saw_jog = true;
+            }
+            if w.player.loco_intent == LocomotionIntentState::Sprint {
+                saw_sprint = true;
+            }
+        }
+        assert!(
+            saw_jog && saw_sprint,
+            "full outdoor ramp must visit Jog & Sprint"
+        );
+        assert!(
+            max_yaw_step <= 728,
+            "peaceful ground yaw step must stay <= 4.0°/tick (728 u16), got {max_yaw_step}"
+        );
+
+        // 3. 180° Sprint Reversal -> PivotBrake intent + bounded <= 16 m/s² deceleration
+        w.player.x_mm = -4_400;
+        w.player.z_mm = 24_000;
+        w.player.vel_x_mm = 0;
+        w.player.vel_z_mm = 4_800;
+        w.player.yaw_u16 = 16_384;
+        w.player.pivot_brake_ticks = 0;
+        w.step(PlayerIntent {
+            move_z: -1_000,
+            ..Default::default()
+        });
+        assert_eq!(w.player.loco_intent, LocomotionIntentState::PivotBrake);
+        assert!(w.player.pivot_brake_ticks >= 7);
+        assert!(w.player.last_accel_mm_s2 <= 16_000);
+
+        // 4. Aim-locked lateral Strafe (`aim East`, `move South`)
+        w.player.x_mm = -4_400;
+        w.player.z_mm = 24_000;
+        w.player.vel_x_mm = 0;
+        w.player.vel_z_mm = 1_800;
+        w.player.yaw_u16 = 0;
+        w.player.pivot_brake_ticks = 0;
+        w.step(PlayerIntent {
+            move_z: 1_000,
+            aim_x: 1_000,
+            ..Default::default()
+        });
+        assert_eq!(w.player.loco_intent, LocomotionIntentState::Strafe);
+
+        // 5. Authoritative `on_stairs` + `StairAscend` / `StairDescend` + `FootSurfaceKind::Timber`
+        let st = w.scene.stairs[0];
+        let sx = (st.min_x + st.max_x) / 2;
+        let sz_mid = (st.min_z + st.max_z) / 2;
+        w.player.x_mm = sx;
+        w.player.z_mm = sz_mid;
+        w.player.active_building = Some(st.building_id);
+        w.player.is_indoors = true;
+        w.player.floor_level = st.from_floor;
+        w.player.elevation_mm = w
+            .scene
+            .sample_stair_and_elevation(Some(st.building_id), sx, sz_mid, st.from_floor)
+            .1;
+        w.player.vel_x_mm = 0;
+        w.player.vel_z_mm = 0;
+        let mut saw_asc = false;
+        let mut saw_desc = false;
+        let mut saw_timber = false;
+        // Walk both directions along the stair run (`±X` or `±Z` depending on stair axis)
+        let (dx_dir, dz_dir) = if (st.max_x - st.min_x) > (st.max_z - st.min_z) {
+            (1_000i16, 0i16)
+        } else {
+            (0i16, 1_000i16)
+        };
+        for &(mx, mz) in &[(dx_dir, dz_dir), (-dx_dir, -dz_dir)] {
+            w.player.x_mm = sx;
+            w.player.z_mm = sz_mid;
+            w.player.active_building = Some(st.building_id);
+            w.player.floor_level = st.from_floor;
+            w.player.elevation_mm = w
+                .scene
+                .sample_stair_and_elevation(Some(st.building_id), sx, sz_mid, st.from_floor)
+                .1;
+            w.player.vel_x_mm = 0;
+            w.player.vel_z_mm = 0;
+            for _ in 0..16 {
+                w.step(PlayerIntent {
+                    move_x: mx,
+                    move_z: mz,
+                    ..Default::default()
+                });
+                if w.player.on_stairs {
+                    if w.player.foot_surface == FootSurfaceKind::Timber {
+                        saw_timber = true;
+                    }
+                    if w.player.loco_intent == LocomotionIntentState::StairAscend {
+                        saw_asc = true;
+                    }
+                    if w.player.loco_intent == LocomotionIntentState::StairDescend {
+                        saw_desc = true;
+                    }
+                }
+            }
+        }
+        assert!(
+            saw_asc,
+            "ascending stair run must emit StairAscend + on_stairs"
+        );
+        assert!(
+            saw_desc,
+            "descending stair run must emit StairDescend + on_stairs"
+        );
+        assert!(
+            saw_timber,
+            "interior timber stair must report FootSurfaceKind::Timber"
+        );
+
+        // 6. FootSurfaceKind classification across Timber canal bridge, Stone arch bridge/street, and Grass lawn
+        w.player.active_building = None;
+        w.player.is_indoors = false;
+        w.player.on_stairs = false;
+        w.player.floor_level = 0;
+        w.player.x_mm = 24_000;
+        w.player.z_mm = 15_500; // East timber canal bridge (is_timber: true)
+        assert_eq!(w.classify_player_foot_surface(), FootSurfaceKind::Timber);
+        w.player.x_mm = -4_400;
+        w.player.z_mm = 15_500; // Central Hongqiao stone arch bridge (is_timber: false)
+        assert_eq!(w.classify_player_foot_surface(), FootSurfaceKind::Stone);
+        w.player.x_mm = -4_400;
+        w.player.z_mm = 26_000; // Flagstone South Avenue
+        assert_eq!(w.classify_player_foot_surface(), FootSurfaceKind::Stone);
+        w.player.x_mm = 12_500;
+        w.player.z_mm = 27_500; // Qixia Lotus Garden manicured lawn
+        assert_eq!(w.classify_player_foot_surface(), FootSurfaceKind::Grass);
+    }
+
+    #[test]
+    fn w16_four_phase_strikes_all_weapon_families_and_battle_cues() {
+        let content = ContentRegistry::default();
+        let classes = [
+            jianghu_core::WeaponClass::Jian,
+            jianghu_core::WeaponClass::Dadao,
+            jianghu_core::WeaponClass::Qiang,
+            jianghu_core::WeaponClass::Tieshan,
+            jianghu_core::WeaponClass::Tiegon,
+            jianghu_core::WeaponClass::Shuangbi,
+        ];
+        for wc in classes {
+            let mut w = SimWorld::new(42, 512, 96, &content);
+            w.hero_build.weapon_class = wc;
+            w.player.x_mm = 0;
+            w.player.z_mm = 26_000; // open stone plaza
+            let seq0 = w.battle_cues.latest_seq();
+
+            // Hold 1 tick then release to unleash Page 0 Slot 0 BladeArc.
+            w.step(PlayerIntent {
+                trigger_held: true,
+                ..Default::default()
+            });
+            w.step(PlayerIntent::default());
+            assert_eq!(
+                w.player.combat_style_state.weapon,
+                WeaponFamily::from_weapon_class(wc)
+            );
+
+            let mut saw_antic = w.player.strike_phase == StrikePhase::Anticipation;
+            let mut saw_active = w.player.strike_phase == StrikePhase::ActiveStrike;
+            let mut saw_follow = false;
+            let mut saw_cancel = false;
+            for _ in 0..42 {
+                w.step(PlayerIntent::default());
+                match w.player.strike_phase {
+                    StrikePhase::Anticipation => saw_antic = true,
+                    StrikePhase::ActiveStrike => saw_active = true,
+                    StrikePhase::FollowThrough => saw_follow = true,
+                    StrikePhase::CancelRecovery => saw_cancel = true,
+                    StrikePhase::None => {}
+                }
+            }
+            assert!(
+                saw_antic && saw_active && saw_follow && saw_cancel,
+                "{wc:?} strike must traverse all 4 phases (antic={saw_antic}, active={saw_active}, follow={saw_follow}, cancel={saw_cancel})"
+            );
+            let cues: Vec<_> = w.battle_cues.events_since(seq0).collect();
+            assert!(
+                cues.iter().any(|c| c.kind == BattleCueKind::StrikeStart),
+                "{wc:?} must emit BattleCueKind::StrikeStart"
+            );
+            assert!(
+                cues.iter()
+                    .any(|c| c.kind == BattleCueKind::ActiveSwingPeak),
+                "{wc:?} must emit BattleCueKind::ActiveSwingPeak"
+            );
+        }
+    }
+
+    #[test]
+    fn w16_bounded_lunge_kills_rocket_slide_on_blade_arc_and_meridian_dash() {
+        let content = ContentRegistry::default();
+        // Test BOTH BladeArc (page 0 slot 0) and MeridianDash (page 2 slot 0 / page 1 slot 2).
+        for delivery_target in [DeliveryKind::BladeArc, DeliveryKind::MeridianDash] {
+            let mut w = SimWorld::new(42, 512, 96, &content);
+            let slot_idx = w
+                .deck
+                .skills
+                .iter()
+                .position(|s| s.delivery == delivery_target)
+                .expect("delivery skill must exist in OfferingDeck");
+            w.deck
+                .select_page_and_slot((slot_idx / 3) as u8, (slot_idx % 3) as u8);
+            w.player.x_mm = -4_400;
+            w.player.z_mm = 26_000;
+            w.player.yaw_u16 = 0;
+
+            let mut max_tick_disp_mm = 0i32;
+            let mut max_vel_mm_s = 0i32;
+            for t in 0..32 {
+                let prev_x = w.player.x_mm;
+                let prev_z = w.player.z_mm;
+                w.step(PlayerIntent {
+                    trigger_held: t == 0,
+                    ..Default::default()
+                });
+                let dx = w.player.x_mm - prev_x;
+                let dz = w.player.z_mm - prev_z;
+                let disp = planar_speed_mm_s(dx, dz);
+                let vel = planar_speed_mm_s(w.player.vel_x_mm, w.player.vel_z_mm);
+                max_tick_disp_mm = max_tick_disp_mm.max(disp);
+                max_vel_mm_s = max_vel_mm_s.max(vel);
+            }
+            // 9_500 mm/s / 60 Hz = 158.3 mm/tick -> allow <= 165 mm/tick margin (kills 486 mm/tick 29.14 m/s rocket-slide!)
+            assert!(
+                max_tick_disp_mm <= 165 && max_vel_mm_s <= MAX_COMBAT_LUNGE_SPEED_MM_S,
+                "{delivery_target:?} exceeded 9.5 m/s bound: max_disp={max_tick_disp_mm} mm/tick, max_vel={max_vel_mm_s} mm/s"
+            );
+            assert!(
+                max_vel_mm_s >= 2_400,
+                "{delivery_target:?} should still produce real forward athletic step-in, got {max_vel_mm_s} mm/s"
+            );
+        }
+    }
+
+    #[test]
+    fn w16_directional_3phase_evade_all_four_directions_and_speed_bound() {
+        let content = ContentRegistry::default();
+        let cases = [
+            ((1_000i16, 0i16), EvadeDirection::Forward),
+            ((0i16, 1_000i16), EvadeDirection::Right),
+            ((-1_000i16, 0i16), EvadeDirection::Backward),
+            ((0i16, -1_000i16), EvadeDirection::Left),
+        ];
+        for ((mx, mz), expected_dir) in cases {
+            let mut w = SimWorld::new(42, 512, 96, &content);
+            w.player.x_mm = -4_400;
+            w.player.z_mm = 26_000;
+            w.player.yaw_u16 = 0; // facing +X
+            let seq0 = w.battle_cues.latest_seq();
+
+            w.step(PlayerIntent {
+                move_x: mx,
+                move_z: mz,
+                aim_x: 1_000, // lock facing +X so dash_yaw - yaw classifies cleanly
+                dash_pressed: true,
+                ..Default::default()
+            });
+            assert_eq!(w.player.evade_dir, expected_dir);
+
+            let mut saw_launch = w.player.evade_phase == EvadePhase::Launch;
+            let mut saw_glide = w.player.evade_phase == EvadePhase::Glide;
+            let mut saw_brake = w.player.evade_phase == EvadePhase::BrakeSettle;
+            let mut max_spd = planar_speed_mm_s(w.player.vel_x_mm, w.player.vel_z_mm);
+
+            for _ in 0..16 {
+                w.step(PlayerIntent {
+                    aim_x: 1_000,
+                    ..Default::default()
+                });
+                match w.player.evade_phase {
+                    EvadePhase::Launch => saw_launch = true,
+                    EvadePhase::Glide => saw_glide = true,
+                    EvadePhase::BrakeSettle => saw_brake = true,
+                    EvadePhase::None => {}
+                }
+                let spd = planar_speed_mm_s(w.player.vel_x_mm, w.player.vel_z_mm);
+                max_spd = max_spd.max(spd);
+            }
+            assert!(
+                saw_launch && saw_glide && saw_brake,
+                "{expected_dir:?} evade must visit Launch/Glide/BrakeSettle (got {saw_launch}/{saw_glide}/{saw_brake})"
+            );
+            assert!(
+                max_spd <= MAX_EVADE_SPEED_MM_S,
+                "{expected_dir:?} evade speed {max_spd} exceeded {MAX_EVADE_SPEED_MM_S} mm/s"
+            );
+            let cues: Vec<_> = w.battle_cues.events_since(seq0).collect();
+            assert!(
+                cues.iter()
+                    .any(|c| c.kind == BattleCueKind::EvadeLaunch && c.evade_dir == expected_dir)
+            );
+            assert!(
+                cues.iter()
+                    .any(|c| c.kind == BattleCueKind::EvadeBrake && c.evade_dir == expected_dir)
+            );
+        }
+    }
+
+    #[test]
+    fn w16_r2_smooth_evade_launch_and_strike_lunge_ramp_eliminates_1tick_spikes() {
+        let content = ContentRegistry::default();
+
+        // 1. 4-directional Evade from rest: tick-0 launch <= 95 m/s² (vs old 349 m/s²),
+        //    peak accel <= 138 m/s², brake <= 111 m/s², and preserved ~1.10..1.35 m travel distance.
+        for (mx, mz) in [(1_000i16, 0i16), (0, 1_000), (-1_000, 0), (0, -1_000)] {
+            let mut w = SimWorld::new(42, 512, 96, &content);
+            w.player.x_mm = -4_400;
+            w.player.z_mm = 26_000;
+            w.player.yaw_u16 = 0;
+            let start_x = w.player.x_mm;
+            let start_z = w.player.z_mm;
+            let mut max_accel_mm_s2 = 0i32;
+            let mut tick0_accel_mm_s2 = 0i32;
+            let mut prev_vx = 0i32;
+            let mut prev_vz = 0i32;
+            for t in 0..16 {
+                w.step(PlayerIntent {
+                    move_x: if t == 0 { mx } else { 0 },
+                    move_z: if t == 0 { mz } else { 0 },
+                    aim_x: 1_000,
+                    dash_pressed: t == 0,
+                    ..Default::default()
+                });
+                let dv =
+                    planar_speed_mm_s(w.player.vel_x_mm - prev_vx, w.player.vel_z_mm - prev_vz);
+                let acc = dv * 60;
+                if t == 0 {
+                    tick0_accel_mm_s2 = acc;
+                }
+                max_accel_mm_s2 = max_accel_mm_s2.max(acc);
+                prev_vx = w.player.vel_x_mm;
+                prev_vz = w.player.vel_z_mm;
+            }
+            let dist_mm = planar_speed_mm_s(w.player.x_mm - start_x, w.player.z_mm - start_z);
+            assert!(
+                tick0_accel_mm_s2 <= 95_000,
+                "Evade tick-0 accel {tick0_accel_mm_s2} mm/s² exceeded 95 m/s² (old spike was 349 m/s²)"
+            );
+            assert!(
+                max_accel_mm_s2 <= EVADE_LAUNCH_MAX_DV_TICK_MM_S * 60,
+                "Evade peak accel {max_accel_mm_s2} mm/s² exceeded bounded S-curve ceiling"
+            );
+            assert!(
+                dist_mm >= 1_000,
+                "Evade travel distance {dist_mm} mm too short (must preserve snappy Qinggong reach)"
+            );
+        }
+
+        // 2. Opposite-sprint 180° Evade reversal must also obey EVADE_LAUNCH_MAX_DV_TICK_MM_S.
+        {
+            let mut w = SimWorld::new(42, 512, 96, &content);
+            w.player.x_mm = -4_400;
+            w.player.z_mm = 26_000;
+            w.player.yaw_u16 = 0;
+            for _ in 0..24 {
+                w.step(PlayerIntent {
+                    move_x: 1_000,
+                    ..Default::default()
+                });
+            }
+            let mut prev_vx = w.player.vel_x_mm;
+            let mut prev_vz = w.player.vel_z_mm;
+            for t in 0..16 {
+                w.step(PlayerIntent {
+                    move_x: if t == 0 { -1_000 } else { 0 },
+                    dash_pressed: t == 0,
+                    ..Default::default()
+                });
+                let dv =
+                    planar_speed_mm_s(w.player.vel_x_mm - prev_vx, w.player.vel_z_mm - prev_vz);
+                assert!(
+                    dv <= EVADE_LAUNCH_MAX_DV_TICK_MM_S + 20,
+                    "180° reverse evade tick {t} dv={dv} exceeded bounded launch slew"
+                );
+                prev_vx = w.player.vel_x_mm;
+                prev_vz = w.player.vel_z_mm;
+            }
+        }
+
+        // 3. BladeArc (from rest & from walking speed) and MeridianDash: zero tick-0 position
+        //    teleport and bounded S-curve lunge accel (<= 50 m/s² BladeArc, <= 73 m/s² MeridianDash).
+        for (delivery_target, start_walk_ticks, max_dv_cap) in [
+            (
+                DeliveryKind::BladeArc,
+                0usize,
+                STRIKE_LUNGE_MAX_DV_TICK_MM_S,
+            ),
+            (
+                DeliveryKind::BladeArc,
+                14usize,
+                STRIKE_LUNGE_MAX_DV_TICK_MM_S,
+            ),
+            (
+                DeliveryKind::MeridianDash,
+                0usize,
+                LUNGE_BURST_MAX_DV_TICK_MM_S,
+            ),
+        ] {
+            let mut w = SimWorld::new(42, 512, 96, &content);
+            let slot_idx = w
+                .deck
+                .skills
+                .iter()
+                .position(|s| s.delivery == delivery_target)
+                .expect("delivery skill");
+            w.deck
+                .select_page_and_slot((slot_idx / 3) as u8, (slot_idx % 3) as u8);
+            w.player.x_mm = -4_400;
+            w.player.z_mm = 26_000;
+            w.player.yaw_u16 = 0;
+            for _ in 0..start_walk_ticks {
+                w.step(PlayerIntent {
+                    move_x: 500,
+                    ..Default::default()
+                });
+            }
+            let cast_x0 = w.player.x_mm;
+            let cast_z0 = w.player.z_mm;
+            let mut prev_vx = w.player.vel_x_mm;
+            let mut prev_vz = w.player.vel_z_mm;
+            let mut max_dv = 0i32;
+            let mut max_pos_vel_gap_mm_s = 0i32;
+            for t in 0..28 {
+                let px0 = w.player.x_mm;
+                let pz0 = w.player.z_mm;
+                let was_hitstop = w.hitstop_ticks > 0;
+                w.step(PlayerIntent {
+                    trigger_held: t == 0,
+                    ..Default::default()
+                });
+                let dv =
+                    planar_speed_mm_s(w.player.vel_x_mm - prev_vx, w.player.vel_z_mm - prev_vz);
+                max_dv = max_dv.max(dv);
+                let pos_v = planar_speed_mm_s(w.player.x_mm - px0, w.player.z_mm - pz0) * 60;
+                let sim_v = planar_speed_mm_s(w.player.vel_x_mm, w.player.vel_z_mm);
+                if was_hitstop {
+                    assert_eq!(pos_v, 0, "hitstop tick must freeze physical displacement");
+                } else {
+                    max_pos_vel_gap_mm_s = max_pos_vel_gap_mm_s.max((pos_v - sim_v).abs());
+                }
+                prev_vx = w.player.vel_x_mm;
+                prev_vz = w.player.vel_z_mm;
+            }
+            let total_lunge_mm =
+                planar_speed_mm_s(w.player.x_mm - cast_x0, w.player.z_mm - cast_z0);
+            assert!(
+                max_dv <= max_dv_cap + 20,
+                "{delivery_target:?} (walk={start_walk_ticks}) max_dv={max_dv} > {max_dv_cap} mm/s/tick"
+            );
+            assert!(
+                max_pos_vel_gap_mm_s <= 250,
+                "{delivery_target:?} (walk={start_walk_ticks}) had hidden position teleport gap {max_pos_vel_gap_mm_s} mm/s"
+            );
+            assert!(
+                total_lunge_mm >= 350,
+                "{delivery_target:?} (walk={start_walk_ticks}) lunge distance {total_lunge_mm} mm too short"
+            );
+        }
+    }
+
+    #[test]
+    fn w16_timed_parry_deflect_triggers_hitstop_attacker_stagger_and_riposte() {
+        let content = ContentRegistry::default();
+        let mut w = SimWorld::new(42, 512, 96, &content);
+        w.player.x_mm = -4_400;
+        w.player.z_mm = 26_000;
+        let bandit_idx = (0..w.agents.tier0_count)
+            .find(|&i| {
+                Faction::from_u8(w.agents.faction[i]) == Faction::BlackwindBandit
+                    && w.agents.ai_state[i] != AI_DEAD
+            })
+            .expect("bandit agent");
+        w.agents.rel_x_mm[bandit_idx] = -2_800;
+        w.agents.rel_z_mm[bandit_idx] = 26_000;
+
+        // Raise guard -> ActiveDeflect opening window.
+        w.step(PlayerIntent {
+            guard_held: true,
+            ..Default::default()
+        });
+        assert_eq!(w.player.parry_phase, ParryPhase::ActiveDeflect);
+
+        // Schedule a telegraph about to detonate on the player during ActiveDeflect.
+        w.boss_telegraphs.push(SimBossTelegraph {
+            id: 99_001,
+            caster_idx: bandit_idx as u32,
+            shape: BossTelegraphShape::Circle,
+            x_mm: w.player.x_mm,
+            z_mm: w.player.z_mm,
+            yaw_u16: 32_768,
+            radius_mm: 3_000,
+            age_ticks: 19,
+            windup_ticks: 20,
+            damage: 45,
+            enraged: false,
+            is_palace: false,
+            is_fortress: false,
+            title_zh: "黑风斩",
+        });
+        let seq0 = w.battle_cues.latest_seq();
+        w.step(PlayerIntent {
+            guard_held: true,
+            ..Default::default()
+        });
+        assert!(
+            w.hitstop_ticks >= 2 && w.player.hitstop_ticks >= 2,
+            "timed parry deflect must trigger crisp hitstop"
+        );
+        assert_eq!(w.player.parry_phase, ParryPhase::ParryRecoil);
+        assert!(w.player.combat_style_state.riposte_ticks >= 20);
+        assert_eq!(
+            w.agent_hit_react(bandit_idx).kind,
+            HitReactKind::Stagger,
+            "parried attacker must receive HitReactKind::Stagger"
+        );
+        let cues: Vec<_> = w.battle_cues.events_since(seq0).collect();
+        assert!(cues.iter().any(|c| c.kind == BattleCueKind::ParryDeflect));
+        assert!(cues.iter().any(|c| c.kind == BattleCueKind::HitStagger));
+
+        // Drain hitstop + recoil -> RiposteWindow -> unleashing strike consumes Riposte beat!
+        for _ in 0..10 {
+            w.step(PlayerIntent::default());
+        }
+        assert_eq!(w.player.parry_phase, ParryPhase::RiposteWindow);
+        w.step(PlayerIntent {
+            trigger_held: true,
+            ..Default::default()
+        });
+        w.step(PlayerIntent::default());
+        assert_eq!(w.player.combat_style_state.beat, CombatBeatKind::Riposte);
+    }
+
+    #[test]
+    fn w16_multitick_npc_and_boss_hit_react_and_collapse_fall_are_deterministic() {
+        let content = ContentRegistry::default();
+        let run = || {
+            let mut w = SimWorld::new(77, 512, 96, &content);
+            let bandit_idx = (0..w.agents.tier0_count)
+                .find(|&i| {
+                    Faction::from_u8(w.agents.faction[i]) == Faction::BlackwindBandit
+                        && w.agents.ai_state[i] != AI_DEAD
+                })
+                .expect("bandit agent");
+            // 1. Place bandit right in front of hero and strike for non-lethal Flinch/Knockback, then lethal CollapseFall!
+            w.player.x_mm = -4_400;
+            w.player.z_mm = 26_000;
+            w.player.yaw_u16 = 0;
+            w.agents.rel_x_mm[bandit_idx] = -2_900;
+            w.agents.rel_z_mm[bandit_idx] = 26_000;
+            w.agents.hp[bandit_idx] = 180;
+            w.prev_t0_hp[bandit_idx] = 180;
+            w.agents.rebuild_tier0_spatial();
+
+            let seq0 = w.battle_cues.latest_seq();
+            w.step(PlayerIntent {
+                trigger_held: true,
+                ..Default::default()
+            });
+            w.step(PlayerIntent::default());
+            while w.hitstop_ticks > 0 {
+                w.step(PlayerIntent::default());
+            }
+            let react_live = w.agent_hit_react(bandit_idx);
+            assert!(
+                matches!(
+                    react_live.kind,
+                    HitReactKind::Flinch | HitReactKind::Stagger | HitReactKind::KnockbackArc
+                ),
+                "non-lethal hit must trigger live HitReactImpulse, got {react_live:?}"
+            );
+
+            // Finish bandit to verify >= 18-tick CollapseFall (zero 1-frame corpse teleport!).
+            w.agents.hp[bandit_idx] = 10;
+            w.prev_t0_hp[bandit_idx] = 10;
+            w.agents.rel_x_mm[bandit_idx] = w.player.x_mm + 1_200;
+            w.agents.rel_z_mm[bandit_idx] = w.player.z_mm;
+            w.agents.rebuild_tier0_spatial();
+            for _ in 0..25 {
+                w.step(PlayerIntent::default());
+            }
+            w.step(PlayerIntent {
+                trigger_held: true,
+                ..Default::default()
+            });
+            w.step(PlayerIntent::default());
+            while w.hitstop_ticks > 0 {
+                w.step(PlayerIntent::default());
+            }
+            let collapse = w.agent_hit_react(bandit_idx);
+            assert_eq!(collapse.kind, HitReactKind::CollapseFall);
+            assert!(
+                collapse.total_ticks >= crate::combat_style::MIN_COLLAPSE_FALL_TICKS,
+                "lethal hit must trigger >= 18-tick CollapseFall, got {}",
+                collapse.total_ticks
+            );
+            assert!(
+                collapse.ticks_remaining > 0,
+                "CollapseFall must still be falling right after death (not 1-frame corpse snap!)"
+            );
+            let cues: Vec<_> = w.battle_cues.events_since(seq0).collect();
+            assert!(cues.iter().any(|c| c.kind == BattleCueKind::BladeHitImpact));
+            assert!(cues.iter().any(|c| c.kind == BattleCueKind::CollapseFall));
+
+            // 2. Verify Legend Boss receives live HitReactImpulse when struck (zero frozen A-pose boss!).
+            w.step(PlayerIntent {
+                start_legend_duel: Some(crate::WuxiaLegendBossId::ShenTanhua as u8),
+                ..Default::default()
+            });
+            w.step(PlayerIntent::default());
+            if let Some(b) = w.wuxia_gauntlet.active_boss_mut() {
+                b.hp = (b.hp - 120).max(1);
+            }
+            w.step(PlayerIntent::default());
+            let boss_react = w.boss_hit_react(BOSS_ACTOR_LEGEND);
+            assert!(
+                boss_react.is_active(),
+                "Legend Boss must receive live HitReactImpulse when struck, got {boss_react:?}"
+            );
+            w.state_hash()
+        };
+        assert_eq!(
+            run(),
+            run(),
+            "W16-1 combat style state_hash must be bit-exact deterministic"
+        );
+    }
+
+    #[test]
+    fn w16_v2_stroke_uses_weapon_family_4phase_specs_and_travel_resets_combat_style() {
+        let content = ContentRegistry::default();
+        let mut w_fast = SimWorld::new(42, 512, 96, &content);
+        w_fast.set_combat_physics_v2_enabled(true);
+        w_fast.hero_build.weapon_class = jianghu_core::WeaponClass::Shuangbi;
+
+        let mut w_heavy = SimWorld::new(42, 512, 96, &content);
+        w_heavy.set_combat_physics_v2_enabled(true);
+        w_heavy.hero_build.weapon_class = jianghu_core::WeaponClass::Dadao;
+
+        let cmd_fast = ValidatedCombatCommand::validate(
+            0,
+            CombatBodyIntent {
+                guard_stance: GuardStanceV2::DiagonalSlash,
+                commit_mask_u8: CombatBodyIntent::COMMIT_BIT,
+                ..Default::default()
+            },
+            jianghu_core::WeaponClass::Shuangbi,
+            w_fast.player.qi_x10,
+            false,
+        );
+        let cmd_heavy = ValidatedCombatCommand::validate(
+            0,
+            CombatBodyIntent {
+                guard_stance: GuardStanceV2::DiagonalSlash,
+                commit_mask_u8: CombatBodyIntent::COMMIT_BIT,
+                ..Default::default()
+            },
+            jianghu_core::WeaponClass::Dadao,
+            w_heavy.player.qi_x10,
+            false,
+        );
+        w_fast.submit_validated_combat_command(cmd_fast);
+        w_heavy.submit_validated_combat_command(cmd_heavy);
+        w_fast.step(PlayerIntent::default());
+        w_heavy.step(PlayerIntent::default());
+
+        let mut fast_antic = 0u8;
+        let mut heavy_antic = 0u8;
+        let mut saw_all_4_heavy = [false; 4];
+        for _ in 0..28 {
+            let fp = w_fast.combat_physics_v2.active_stroke_phase(0);
+            let hp = w_heavy.combat_physics_v2.active_stroke_phase(0);
+            if fp == StrikePhase::Anticipation {
+                fast_antic += 1;
+            }
+            if hp == StrikePhase::Anticipation {
+                heavy_antic += 1;
+            }
+            if hp.is_active() {
+                saw_all_4_heavy[(hp as usize) - 1] = true;
+            }
+            w_fast.step(PlayerIntent::default());
+            w_heavy.step(PlayerIntent::default());
+        }
+        assert_eq!(
+            saw_all_4_heavy, [true; 4],
+            "V2 free stroke must traverse all 4 StrikePhases"
+        );
+        assert!(
+            heavy_antic > fast_antic,
+            "heavy Dadao anticipation ({heavy_antic} ticks) must exceed agile Shuangbi ({fast_antic} ticks)"
+        );
+
+        // Travel resets transient strike/evade/hit-react cleanly.
+        w_fast.step(PlayerIntent {
+            dash_pressed: true,
+            ..Default::default()
+        });
+        assert!(w_fast.player.evade_phase.is_active());
+        w_fast.travel_to_region(WorldRegionId::LinanWestLake);
+        assert_eq!(w_fast.player.evade_phase, EvadePhase::None);
+        assert_eq!(w_fast.player.strike_phase, StrikePhase::None);
+        assert_eq!(w_fast.combatant_styles.active_count(), 0);
+    }
+
+    #[test]
+    fn w17_desired_yaw_and_turn_target_delta_track_90_180_turns_pivot_and_travel_deterministically()
+    {
+        let content = ContentRegistry::default();
+        let mut w_a = SimWorld::new(42, 512, 96, &content);
+        let mut w_b = SimWorld::new(42, 512, 96, &content);
+        for w in [&mut w_a, &mut w_b] {
+            w.player.x_mm = -4_400;
+            w.player.z_mm = 24_000;
+            w.player.is_indoors = false;
+            w.player.vel_x_mm = 0;
+            w.player.vel_z_mm = 0;
+            w.player.yaw_u16 = 0; // East (+X)
+            w.player.desired_yaw_u16 = 0;
+            w.player.turn_target_delta_i16 = 0;
+            w.player.yaw_vel_u16 = 0;
+        }
+
+        // 1. Standing 90° Right (+Z South -> ~16_384) & exact 180° turn (-X West -> ~32_768, no i16::MIN panic!).
+        let intent_90r = PlayerIntent {
+            aim_z: 1_000,
+            ..Default::default()
+        };
+        w_a.step(intent_90r);
+        w_b.step(intent_90r);
+        let south_yaw = atan2_u16(1_000, 0);
+        let north_yaw = atan2_u16(-1_000, 0);
+        let west_yaw = atan2_u16(0, -1_000);
+        assert_eq!(w_a.player.desired_yaw_u16, south_yaw);
+        assert!(angle_diff_u16(w_a.player.desired_yaw_u16, 16_384) <= 2);
+        assert!(w_a.player.turn_target_delta_i16 > 15_000);
+        assert_eq!(
+            w_a.player.loco_intent,
+            LocomotionIntentState::TurnInPlaceRight
+        );
+        assert_eq!(w_a.state_hash(), w_b.state_hash());
+
+        // Mid-turn instant reversal Left while rightward angular inertia is nonzero -> immediately reports TurnInPlaceLeft!
+        w_a.player.yaw_vel_u16 = 500;
+        let intent_90l = PlayerIntent {
+            aim_z: -1_000,
+            ..Default::default()
+        };
+        w_a.step(intent_90l);
+        assert_eq!(w_a.player.desired_yaw_u16, north_yaw);
+        assert!(angle_diff_u16(w_a.player.desired_yaw_u16, 49_152) <= 2);
+        assert!(w_a.player.turn_target_delta_i16 < -15_000);
+        assert_eq!(
+            w_a.player.loco_intent,
+            LocomotionIntentState::TurnInPlaceLeft
+        );
+
+        // Exact 180° standing turn (desired = 32_768 from yaw = 0 -> pre-step delta = i16::MIN, must not overflow!).
+        w_a.player.yaw_u16 = 0;
+        w_a.player.yaw_vel_u16 = 0;
+        w_a.step(PlayerIntent {
+            aim_x: -1_000,
+            ..Default::default()
+        });
+        assert_eq!(w_a.player.desired_yaw_u16, west_yaw);
+        assert!(angle_diff_u16(w_a.player.desired_yaw_u16, 32_768) <= 2);
+        assert!(w_a.player.turn_target_delta_i16.unsigned_abs() > 31_000);
+        assert!(matches!(
+            w_a.player.loco_intent,
+            LocomotionIntentState::TurnInPlaceLeft | LocomotionIntentState::TurnInPlaceRight
+        ));
+
+        // 2. Standing 12.5° turn (>= TURN_IN_PLACE_THRESHOLD_U16 = 2_185) engages TurnInPlaceRight cleanly.
+        w_a.player.yaw_u16 = 0;
+        w_a.player.yaw_vel_u16 = 0;
+        w_a.step(PlayerIntent {
+            aim_x: 976,
+            aim_z: 217,
+            ..Default::default()
+        });
+        assert!(w_a.player.desired_yaw_u16 >= TURN_IN_PLACE_THRESHOLD_U16);
+        assert_eq!(
+            w_a.player.loco_intent,
+            LocomotionIntentState::TurnInPlaceRight
+        );
+
+        // 3. Neutral standing input holds desired_yaw_u16 == yaw_u16 and turn_target_delta_i16 == 0.
+        for _ in 0..8 {
+            w_a.step(PlayerIntent::default());
+        }
+        assert_eq!(w_a.player.desired_yaw_u16, w_a.player.yaw_u16);
+        assert_eq!(w_a.player.turn_target_delta_i16, 0);
+
+        // 4. High-speed 180° sprint reversal -> PivotBrake holds exact reversed North exit heading.
+        w_a.player.x_mm = -4_400;
+        w_a.player.z_mm = 24_000;
+        w_a.player.vel_x_mm = 0;
+        w_a.player.vel_z_mm = 5_000;
+        w_a.player.yaw_u16 = 16_384; // South (+Z)
+        w_a.player.desired_yaw_u16 = 16_384;
+        w_a.player.yaw_vel_u16 = 0;
+        w_a.player.pivot_brake_ticks = 0;
+        w_a.step(PlayerIntent {
+            move_z: -1_000, // reverse North (-Z)
+            ..Default::default()
+        });
+        assert_eq!(w_a.player.loco_intent, LocomotionIntentState::PivotBrake);
+        assert_eq!(w_a.player.desired_yaw_u16, north_yaw);
+        assert!(w_a.player.turn_target_delta_i16.unsigned_abs() > 30_000);
+        // Holding reversed stick across PivotBrake keeps desired_yaw_u16 locked on North while braking.
+        for _ in 0..4 {
+            w_a.step(PlayerIntent {
+                move_z: -1_000,
+                ..Default::default()
+            });
+            assert_eq!(w_a.player.loco_intent, LocomotionIntentState::PivotBrake);
+            assert_eq!(w_a.player.desired_yaw_u16, north_yaw);
+        }
+        // Releasing stick mid-pivot cleanly cancels into StopSettle with desired_yaw_u16 == yaw_u16.
+        w_a.step(PlayerIntent::default());
+        assert_eq!(w_a.player.loco_intent, LocomotionIntentState::StopSettle);
+        assert_eq!(w_a.player.desired_yaw_u16, w_a.player.yaw_u16);
+        assert_eq!(w_a.player.turn_target_delta_i16, 0);
+
+        // 5. state_hash reflects desired_yaw_u16 / turn_target_delta_i16 and travel_to_region resets both cleanly.
+        let mut w_c = SimWorld::new(42, 512, 96, &content);
+        let w_d = SimWorld::new(42, 512, 96, &content);
+        w_c.player.desired_yaw_u16 = 16_384;
+        w_c.player.turn_target_delta_i16 = 16_384;
+        assert_ne!(w_c.state_hash(), w_d.state_hash());
+        w_c.travel_to_region(WorldRegionId::LinanWestLake);
+        assert_eq!(w_c.player.desired_yaw_u16, w_c.player.yaw_u16);
+        assert_eq!(w_c.player.turn_target_delta_i16, 0);
+    }
+
+    #[test]
+    fn w18_loco_intent_dwell_hysteresis_deadbands_bridge_crest_and_strafe_gating_zero_flickers() {
+        let content = ContentRegistry::default();
+
+        // 1. Widened Walk<->Jog (2_350 / 2_850) & Jog<->Sprint (4_100 / 4_750) deadbands + >= 4-tick dwell:
+        //    oscillating stick magnitude rapidly across speed boundaries must produce ZERO 1-to-2f flickers!
+        let mut w = SimWorld::new(42, 512, 96, &content);
+        w.player.x_mm = -4_400;
+        w.player.z_mm = 24_000;
+        w.player.yaw_u16 = 16_384; // South (+Z)
+        w.player.desired_yaw_u16 = 16_384;
+        let mut runs: Vec<(LocomotionIntentState, u32)> = Vec::new();
+        for t in 0..140u32 {
+            // Alternate stick magnitude every 2 ticks across Walk/Jog/Sprint boundary jitter.
+            let mz = match (t / 2) % 4 {
+                0 => 650,
+                1 => 760,
+                2 => 900,
+                _ => 980,
+            };
+            w.step(PlayerIntent {
+                move_z: mz,
+                ..Default::default()
+            });
+            let st = w.player.loco_intent;
+            if let Some(last) = runs.last_mut()
+                && last.0 == st
+            {
+                last.1 += 1;
+            } else {
+                runs.push((st, 1));
+            }
+        }
+        // Every non-final run must meet minimum dwell (`>= LOCO_INTENT_MIN_DWELL_TICKS`, zero 1-to-2f flickers!).
+        for &(st, len) in runs.iter().take(runs.len().saturating_sub(1)) {
+            assert!(
+                len >= u32::from(LOCO_INTENT_MIN_DWELL_TICKS),
+                "speed-boundary jitter produced short flicker {st:?} lasting only {len} ticks (runs={runs:?})"
+            );
+        }
+
+        // 2. Rainbow Bridge crest walk/decel/turn: ZERO fake Strafe, ZERO fake TurnInPlace, ZERO 1-to-2f flickers!
+        let mut wb = SimWorld::new(42, 512, 96, &content);
+        wb.player.x_mm = -4_400;
+        wb.player.z_mm = 18_500;
+        wb.player.elevation_mm = wb.scene.terrain_height_at(-4_400, 18_500, 2_000).0;
+        wb.player.yaw_u16 = 49_152; // North (-Z) approaching Rainbow Bridge crest
+        wb.player.desired_yaw_u16 = 49_152;
+        let mut bridge_runs: Vec<(LocomotionIntentState, u32)> = Vec::new();
+        for t in 0..90u32 {
+            // Walk up over bridge crest, gently slow & curve heading without aim-strafe or guard.
+            let (mx, mz) = if t < 35 {
+                (0, -680)
+            } else if t < 60 {
+                (180, -450)
+            } else {
+                (0, -620)
+            };
+            wb.step(PlayerIntent {
+                move_x: mx,
+                move_z: mz,
+                ..Default::default()
+            });
+            let st = wb.player.loco_intent;
+            assert_ne!(
+                st,
+                LocomotionIntentState::Strafe,
+                "bridge crest walk tick {t} falsely entered Strafe without guard/decoupled aim"
+            );
+            assert!(
+                !matches!(
+                    st,
+                    LocomotionIntentState::TurnInPlaceLeft
+                        | LocomotionIntentState::TurnInPlaceRight
+                ),
+                "bridge crest walk tick {t} falsely entered {st:?} while move stick was active"
+            );
+            if let Some(last) = bridge_runs.last_mut()
+                && last.0 == st
+            {
+                last.1 += 1;
+            } else {
+                bridge_runs.push((st, 1));
+            }
+        }
+        for &(st, len) in bridge_runs.iter().take(bridge_runs.len().saturating_sub(1)) {
+            assert!(
+                len >= u32::from(LOCO_INTENT_MIN_DWELL_TICKS),
+                "bridge crest produced short flicker {st:?} lasting only {len} ticks (runs={bridge_runs:?})"
+            );
+        }
+
+        // 3. Tightened Strafe gating (`>= 50°` decoupled heading + explicit guard/aim):
+        //    38° offset must NOT enter Strafe; 90° decoupled aim+move MUST enter Strafe cleanly!
+        let mut ws = SimWorld::new(42, 512, 96, &content);
+        ws.player.x_mm = -4_400;
+        ws.player.z_mm = 24_000;
+        ws.player.yaw_u16 = 0; // East (+X)
+        ws.player.desired_yaw_u16 = 0;
+        ws.player.vel_x_mm = 1_600;
+        ws.player.vel_z_mm = 1_250; // ~38° off East (< 50°)
+        ws.player.loco_intent = LocomotionIntentState::Walk;
+        ws.player.loco_intent_dwell_ticks = LOCO_INTENT_MIN_DWELL_TICKS;
+        ws.step(PlayerIntent {
+            aim_x: 1_000,
+            move_x: 788,
+            move_z: 616, // ~38° off aim (< 50°)
+            ..Default::default()
+        });
+        assert_ne!(
+            ws.player.loco_intent,
+            LocomotionIntentState::Strafe,
+            "38° aim/move offset (< 50°) must NOT enter Strafe"
+        );
+        // Now genuinely strafe 90° South while aiming East:
+        ws.player.vel_x_mm = 0;
+        ws.player.vel_z_mm = 1_800;
+        ws.player.loco_intent_dwell_ticks = LOCO_INTENT_MIN_DWELL_TICKS;
+        ws.step(PlayerIntent {
+            aim_x: 1_000,
+            move_z: 1_000,
+            ..Default::default()
+        });
+        assert_eq!(ws.player.loco_intent, LocomotionIntentState::Strafe);
+
+        // 4. Neutral StopSettle never flickers into TurnInPlace even with lingering yaw velocity.
+        let mut wt = SimWorld::new(42, 512, 96, &content);
+        wt.player.x_mm = -4_400;
+        wt.player.z_mm = 24_000;
+        wt.player.vel_z_mm = 220;
+        wt.player.yaw_vel_u16 = 400;
+        wt.player.loco_stop_ticks = 6;
+        wt.player.loco_intent = LocomotionIntentState::StopSettle;
+        wt.player.loco_intent_dwell_ticks = LOCO_INTENT_MIN_DWELL_TICKS;
+        for _ in 0..8 {
+            wt.step(PlayerIntent::default());
+            assert!(
+                !matches!(
+                    wt.player.loco_intent,
+                    LocomotionIntentState::TurnInPlaceLeft
+                        | LocomotionIntentState::TurnInPlaceRight
+                ),
+                "neutral StopSettle must never flicker into TurnInPlace"
+            );
+        }
+
+        // 5. state_hash includes loco_intent_dwell_ticks & travel_to_region resets cleanly.
+        let mut wh1 = SimWorld::new(42, 512, 96, &content);
+        let wh2 = SimWorld::new(42, 512, 96, &content);
+        wh1.player.loco_intent_dwell_ticks = 1;
+        assert_ne!(wh1.state_hash(), wh2.state_hash());
+        wh1.travel_to_region(WorldRegionId::LinanWestLake);
+        assert_eq!(
+            wh1.player.loco_intent_dwell_ticks,
+            LOCO_INTENT_MIN_DWELL_TICKS
+        );
+    }
+
+    #[test]
+    fn w18_p2c_zero_pivot_reentry_micro_turn_post_combat_and_strafe_seam_flickers() {
+        let content = ContentRegistry::default();
+
+        // 1. Reproduce M126_R1_LocomotionStress `f476 pivot180 -> jog (1f) -> pivot180`:
+        //    Full 6.0 m/s sprint reversed 180° must execute ONE uninterrupted PivotBrake with 0 Jog gap!
+        let mut wp = SimWorld::new(42, 512, 96, &content);
+        wp.player.x_mm = -4_400;
+        wp.player.z_mm = 24_000;
+        wp.player.yaw_u16 = 16_384; // South (+Z)
+        wp.player.desired_yaw_u16 = 16_384;
+        wp.player.vel_x_mm = 0;
+        wp.player.vel_z_mm = 6_000; // full sprint speed
+        wp.player.loco_intent = LocomotionIntentState::Sprint;
+        wp.player.loco_intent_dwell_ticks = LOCO_INTENT_MIN_DWELL_TICKS;
+        let mut pivot_runs: Vec<(LocomotionIntentState, u32)> = Vec::new();
+        for _ in 0..36u32 {
+            wp.step(PlayerIntent {
+                move_z: -1_000, // 180° North reversal held throughout brake & re-accel
+                ..Default::default()
+            });
+            let st = wp.player.loco_intent;
+            if let Some(last) = pivot_runs.last_mut()
+                && last.0 == st
+            {
+                last.1 += 1;
+            } else {
+                pivot_runs.push((st, 1));
+            }
+        }
+        let pivot_segment_count = pivot_runs
+            .iter()
+            .filter(|&&(st, _)| st == LocomotionIntentState::PivotBrake)
+            .count();
+        assert_eq!(
+            pivot_segment_count, 1,
+            "6.0 m/s 180° reversal must produce ONE uninterrupted PivotBrake (no f476 Jog gap!), got runs={pivot_runs:?}"
+        );
+        for &(st, len) in pivot_runs.iter().take(pivot_runs.len().saturating_sub(1)) {
+            assert!(
+                len >= u32::from(LOCO_INTENT_MIN_DWELL_TICKS),
+                "180° sprint reversal produced short flicker {st:?} of {len} ticks (runs={pivot_runs:?})"
+            );
+        }
+
+        // 2. Reproduce M126_R1_SotaCombatVfx `f444..445 idle -> turn_in_place_left (2f) -> idle`:
+        //    Sub-12° (~5°) lock-on aim micro-drift while standing Idle must NEVER flicker into TurnInPlace!
+        let mut wm = SimWorld::new(42, 512, 96, &content);
+        wm.player.x_mm = -4_400;
+        wm.player.z_mm = 24_000;
+        wm.player.yaw_u16 = 0; // East (+X)
+        wm.player.desired_yaw_u16 = 0;
+        for _ in 0..12u32 {
+            wm.step(PlayerIntent {
+                aim_x: 996,
+                aim_z: -87, // ~-5.0° micro-nudge (< 12° threshold)
+                ..Default::default()
+            });
+            assert_eq!(
+                wm.player.loco_intent,
+                LocomotionIntentState::Idle,
+                "5° lock-on aim micro-drift must stay Idle (zero 2f TurnInPlace flicker!)"
+            );
+        }
+
+        // 3. Reproduce M126_R1_SotaCombatVfx `f1443 walk -> turn_in_place_left (1f) -> start`:
+        //    Finishing an active strike/action resets dwell so the first post-combat state holds >= 6 ticks.
+        let mut wc = SimWorld::new(42, 512, 96, &content);
+        wc.player.x_mm = -4_400;
+        wc.player.z_mm = 24_000;
+        wc.player.yaw_u16 = 4_000;
+        wc.player.desired_yaw_u16 = 4_000;
+        wc.player.action_ticks = 4;
+        wc.player.action_total = 12;
+        wc.player.loco_intent = LocomotionIntentState::TurnInPlaceLeft;
+        wc.player.loco_intent_dwell_ticks = 20;
+        // Finish action while standing/turning, then start moving on the very next tick:
+        for _ in 0..4u32 {
+            wc.step(PlayerIntent {
+                aim_x: 900,
+                aim_z: -435,
+                ..Default::default()
+            });
+        }
+        assert_eq!(wc.player.action_ticks, 0);
+        assert_eq!(wc.player.loco_intent_dwell_ticks, 1);
+        let mut post_runs: Vec<(LocomotionIntentState, u32)> = Vec::new();
+        for _ in 0..24u32 {
+            wc.step(PlayerIntent {
+                move_z: 1_000,
+                ..Default::default()
+            });
+            let st = wc.player.loco_intent;
+            if let Some(last) = post_runs.last_mut()
+                && last.0 == st
+            {
+                last.1 += 1;
+            } else {
+                post_runs.push((st, 1));
+            }
+        }
+        for &(st, len) in post_runs.iter().take(post_runs.len().saturating_sub(1)) {
+            assert!(
+                len >= u32::from(LOCO_INTENT_MIN_DWELL_TICKS) - 1,
+                "post-combat exit produced 1-2f flicker {st:?} of {len} ticks (runs={post_runs:?})"
+            );
+        }
+
+        // 4. Reproduce M126_R1_SotaCombatVfx `f1450 start -> strafe_right (1f) -> backpedal`:
+        //    Entering Strafe while `yaw_u16` is actively rotating across the 135° Strafe/Backpedal seam
+        //    must defer Strafe until `yaw_u16` crosses onto the same side of 135° as `desired_yaw_u16`!
+        let mut wseam = SimWorld::new(42, 512, 96, &content);
+        wseam.player.x_mm = -4_400;
+        wseam.player.z_mm = 24_000;
+        // Moving South (+Z, ~90° = 16_384). Start yaw at -38° (58_618) turning left toward -52° (56_070).
+        // At -38° vs +90°, diff is 128° (< 135° StrafeRight); target -52° vs +90° is 142° (>= 135° Backpedal).
+        wseam.player.yaw_u16 = 58_618;
+        wseam.player.desired_yaw_u16 = 56_070;
+        wseam.player.yaw_vel_u16 = -700;
+        wseam.player.vel_x_mm = 0;
+        wseam.player.vel_z_mm = 1_400;
+        wseam.player.loco_start_ticks = 8;
+        wseam.player.loco_intent = LocomotionIntentState::Start;
+        wseam.player.loco_intent_dwell_ticks = LOCO_INTENT_MIN_DWELL_TICKS;
+        wseam.step(PlayerIntent {
+            move_z: 1_000,
+            aim_x: 616,
+            aim_z: -788, // ~-52° (Backpedal target relative to +Z move)
+            ..Default::default()
+        });
+        assert_ne!(
+            wseam.player.loco_intent,
+            LocomotionIntentState::Strafe,
+            "must not enter Strafe for 1f on StrafeRight side while actively rotating across 135° seam into Backpedal!"
+        );
+        // Continue until yaw crosses past -45° (135° seam) -> enters Strafe directly on Backpedal side!
+        let mut entered_strafe = false;
+        for _ in 0..8u32 {
+            wseam.step(PlayerIntent {
+                move_z: 1_000,
+                aim_x: 616,
+                aim_z: -788,
+                ..Default::default()
+            });
+            if wseam.player.loco_intent == LocomotionIntentState::Strafe {
+                let v_yaw = atan2_u16(wseam.player.vel_z_mm, wseam.player.vel_x_mm);
+                assert!(
+                    angle_diff_u16(wseam.player.yaw_u16, v_yaw).abs() >= STRAFE_BACKPEDAL_SEAM_U16,
+                    "Strafe must be entered directly on Backpedal (>= 135°) side!"
+                );
+                entered_strafe = true;
+                break;
+            }
+        }
+        assert!(
+            entered_strafe,
+            "must cleanly enter Strafe once yaw crosses 135° seam"
+        );
+
+        // 5. Reproduce M126_R1_LivingDay 30fps `+3t/frame` decel (`sprint -> [jog (2f)] -> walk`)
+        //    AND `turn_in_place -> [stop_settle (2f, 0.00 m/s)] -> idle`:
+        //    a) Sprint -> Walk deceleration sampled every 3 sim ticks must hold Jog for >= 3 rendered frames (`0` 1-2f flicker!).
+        let mut wld = SimWorld::new(42, 512, 96, &content);
+        wld.player.x_mm = -4_400;
+        wld.player.z_mm = 24_000;
+        wld.player.yaw_u16 = 16_384;
+        wld.player.desired_yaw_u16 = 16_384;
+        wld.player.vel_z_mm = 6_000;
+        wld.player.loco_intent = LocomotionIntentState::Sprint;
+        wld.player.loco_intent_dwell_ticks = LOCO_GAIT_TIER_MIN_DWELL_TICKS;
+        let mut ld_30fps_runs: Vec<(LocomotionIntentState, u32)> = Vec::new();
+        for f in 0..16u32 {
+            // 2 steady Sprint frames followed by 14 deceleration frames at +3t/frame (`Sprint -> Walk`):
+            for _ in 0..3u32 {
+                wld.step(if f < 2 {
+                    PlayerIntent {
+                        move_z: 1_000,
+                        pace_gear: Some(LocomotionPaceGear::Sprint),
+                        ..Default::default()
+                    }
+                } else {
+                    PlayerIntent {
+                        move_z: 500, // Walk gear
+                        pace_gear: Some(LocomotionPaceGear::Walk),
+                        ..Default::default()
+                    }
+                });
+            }
+            let st = wld.player.loco_intent;
+            if let Some(last) = ld_30fps_runs.last_mut()
+                && last.0 == st
+            {
+                last.1 += 1;
+            } else {
+                ld_30fps_runs.push((st, 1));
+            }
+        }
+        for &(st, len) in ld_30fps_runs
+            .iter()
+            .take(ld_30fps_runs.len().saturating_sub(1))
+        {
+            assert!(
+                len >= 3,
+                "LivingDay +3t/frame decel produced <=2f flicker {st:?} of {len} frames (runs={ld_30fps_runs:?})"
+            );
+        }
+        //    b) TurnInPlace clears stale pre-turn `loco_stop_ticks` so it exits directly into Idle (zero 0.00 m/s StopSettle flicker!).
+        let mut wti = SimWorld::new(42, 512, 96, &content);
+        wti.player.x_mm = -4_400;
+        wti.player.z_mm = 24_000;
+        wti.player.yaw_u16 = 0;
+        wti.player.desired_yaw_u16 = 0;
+        wti.player.vel_x_mm = 0;
+        wti.player.vel_z_mm = 0;
+        wti.player.loco_stop_ticks = 8;
+        wti.player.loco_intent = LocomotionIntentState::StopSettle;
+        wti.player.loco_intent_dwell_ticks = LOCO_INTENT_MIN_DWELL_TICKS;
+        for _ in 0..8u32 {
+            wti.step(PlayerIntent {
+                aim_z: 1_000,
+                ..Default::default()
+            });
+        }
+        assert_eq!(wti.player.loco_stop_ticks, 0);
+        for _ in 0..10u32 {
+            wti.step(PlayerIntent::default());
+            assert_ne!(
+                wti.player.loco_intent,
+                LocomotionIntentState::StopSettle,
+                "TurnInPlace at 0.00 m/s must exit directly into Idle without a 2f StopSettle flicker!"
+            );
+        }
+        assert_eq!(wti.player.loco_intent, LocomotionIntentState::Idle);
+    }
+
+    #[test]
+    fn w20_self_sufficient_npc_ecology_housing_and_routing_realism() {
+        use crate::life_sim::{TownVenue, VenueSlotRing};
+        use crate::supply_chain::{CarrierKind, SupplyCommodity};
+
+        let content = ContentRegistry::default();
+        let mut world = SimWorld::new(2026_0519, 1_200, 96, &content);
+
+        // 1. Distributed 8-residence non-cramped housing contract (`#1217` + `#1222`, <= 1.0 res/bed)
+        let mut home_counts = [0usize; TownVenue::COUNT];
+        for r in &world.life_sim.residents {
+            home_counts[r.home_venue as usize] += 1;
+        }
+        let expected_capacities: [(TownVenue, usize); 8] = [
+            (TownVenue::WinehouseInn2F, 4),
+            (TownVenue::HousingWest, 5),
+            (TownVenue::HousingEast, 5),
+            (TownVenue::HomeWestQuarter, 6),
+            (TownVenue::HomeEastAlley, 6),
+            (TownVenue::HousingSwNorth, 6),
+            (TownVenue::HousingSwSouth, 5),
+            (TownVenue::HousingSeTheater, 6),
+        ];
+        let mut indoor_total = 0usize;
+        for (venue, beds) in expected_capacities {
+            let count = home_counts[venue as usize];
+            assert!(
+                count >= 4 && count <= beds,
+                "residence {:?} must house 4..={} residents (<= 1.0 res/bed), got {}",
+                venue,
+                beds,
+                count
+            );
+            indoor_total += count;
+            // Verify per-house local bed slots are unique `0..count` (zero dorm stacking!)
+            let mut seen_mask = 0u32;
+            for r in world
+                .life_sim
+                .residents
+                .iter()
+                .filter(|r| r.home_venue == venue)
+            {
+                let slot = VenueSlotRing::resident_local_bed_slot(r.resident_id);
+                assert!(
+                    slot < count,
+                    "local bed slot {slot} out of range 0..{count}"
+                );
+                let bit = 1u32 << slot;
+                assert_eq!(seen_mask & bit, 0, "duplicate bed slot {slot} in {venue:?}");
+                seen_mask |= bit;
+            }
+        }
+        assert_eq!(
+            indoor_total + home_counts[TownVenue::ConfectionAlley as usize],
+            world.life_sim.residents.len(),
+            "all 40 residents accounted for (39 across 8 indoor residences + #12 ConfectionAlley)"
+        );
+
+        // 2. Carrier fleet expansion (`6 FootPorter + 2 SanitationCarrier = 8` active carriers)
+        assert_eq!(world.porter_carriers.len(), 8);
+        let foot_porters = world
+            .porter_carriers
+            .iter()
+            .filter(|c| c.carrier_kind == CarrierKind::FootPorter)
+            .count();
+        let san_carriers = world
+            .porter_carriers
+            .iter()
+            .filter(|c| c.carrier_kind == CarrierKind::SanitationCarrier)
+            .count();
+        assert_eq!(foot_porters, 6);
+        assert_eq!(san_carriers, 2);
+
+        let total_copper = |w: &SimWorld| -> u64 {
+            let sec: u64 = w
+                .supply_chain
+                .treasuries
+                .copper_wen
+                .iter()
+                .map(|&v| u64::from(v))
+                .sum();
+            let res: u64 = w
+                .life_sim
+                .residents
+                .iter()
+                .map(|r| u64::from(r.copper_wen))
+                .sum();
+            let hh: u64 = w
+                .life_sim
+                .households
+                .iter()
+                .map(|h| u64::from(h.shared_savings_wen))
+                .sum();
+            let car: u64 = w
+                .porter_carriers
+                .iter()
+                .map(|c| u64::from(c.purse_wen))
+                .sum();
+            sec + u64::from(w.life_sim.yamen_tax_treasury_wen)
+                + u64::from(w.gastronomy.guild_kitchen_copper)
+                + res
+                + hh
+                + car
+        };
+        let copper_start = total_copper(&world);
+        let guild_start = world.gastronomy.guild_kitchen_copper;
+
+        // 3. Run 12,000 live ticks (spanning dawn, workday, dusk & logistics cycles)
+        let mut real_canal_water_ticks = 0u64;
+        for _ in 0..12_000u32 {
+            world.step(PlayerIntent::default());
+            for r in &world.life_sim.residents {
+                let ai = r.agent_idx;
+                let x = world.agents.rel_x_mm[ai];
+                let z = world.agents.rel_z_mm[ai];
+                if world.agents.floor_level[ai] == 0 && (11_850..=19_550).contains(&z) {
+                    let on_bridge = world
+                        .scene
+                        .bridges
+                        .iter()
+                        .any(|b| x >= b.min_x && x <= b.max_x);
+                    if !on_bridge {
+                        real_canal_water_ticks += 1;
+                    }
+                }
+            }
+        }
+
+        // 4. Bit-exact copper conservation & GuildKitchen vampire killed
+        let copper_end = total_copper(&world);
+        assert_eq!(
+            copper_end, copper_start,
+            "total economy copper must be conserved bit-exact: start={copper_start}, end={copper_end}"
+        );
+        let guild_delta = i64::from(world.gastronomy.guild_kitchen_copper) - i64::from(guild_start);
+        assert!(
+            guild_delta.abs() < 2_500,
+            "GuildKitchen treasury must stay recycled & balanced, got delta={guild_delta}"
+        );
+
+        // 5. Dynamic scarcity pricing & wage scaling strictly within bounds
+        for &p in &world.supply_chain.price_bps {
+            assert!((7_500..=15_000).contains(&p), "price_bps {p} out of bounds");
+        }
+        for &w in &world.supply_chain.wage_bps {
+            assert!((8_000..=14_000).contains(&w), "wage_bps {w} out of bounds");
+        }
+
+        // 6. Real 3D A* doorway routing, zero canal immersion, live BoM crafting & carrier deliveries
+        assert_eq!(
+            real_canal_water_ticks, 0,
+            "zero residents may enter real Bian Canal water off-bridge"
+        );
+        assert!(
+            world.npc_nav.paths_planned_total > 40,
+            "universal 3D A* must plan routes across Qinghe"
+        );
+        assert!(
+            world.npc_nav.doorway_traversals_total > 0,
+            "doorway_traversals_total must be tracked > 0"
+        );
+        assert!(
+            world.supply_chain.jobs.total_orders_delivered > 0,
+            "8-carrier fleet must complete physical logistics deliveries"
+        );
+        let bom_ok = world.supply_chain.venues.bom_crafts_completed;
+        let bom_fail = world.supply_chain.venues.bom_stockout_refusals;
+        assert!(
+            bom_ok >= 10 && bom_ok * 100 >= (bom_ok + bom_fail) * 85,
+            "adaptive BoM craft rate must stay >= 85% (ok={bom_ok}, fail={bom_fail})"
+        );
+        let stocked_skus = SupplyCommodity::ALL
+            .iter()
+            .filter(|&&c| world.supply_chain.venues.total_commodity(c) > 0)
+            .count();
+        assert!(
+            stocked_skus >= 27,
+            "at least 27/28 supply commodities must remain stocked, got {stocked_skus}/28"
+        );
+        assert!(
+            world.ontology_supply.day_cursor <= 6,
+            "ontology supply must step 1x/real solar day after Day-1 bootstrap (not 180t runaway), got day_cursor={}",
+            world.ontology_supply.day_cursor
         );
     }
 }

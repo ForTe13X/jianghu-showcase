@@ -16,6 +16,8 @@ use crate::geology::{GEO_OASIS_CX_M, GEO_OASIS_CZ_M, GeoTerrainField};
 use jianghu_core::{RngService, RngStreamId};
 use serde::{Deserialize, Serialize};
 
+pub(crate) mod walk;
+
 pub type BuildingId = u8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1962,13 +1964,23 @@ impl SettlementScene {
             FloorStyle::ClaySettsLane,
         );
         s.floor(
-            42_500,
-            46_200,
+            43_000,
+            47_200,
             -62_000,
             1_400,
             11,
             FloorStyle::ClaySettsLane,
         );
+        // East perimeter artisan ring lane linking Market Street <-> Promenade <-> Northern Blvd
+        s.floor(
+            60_600,
+            63_800,
+            -23_200,
+            10_600,
+            14,
+            FloorStyle::ClaySettsLane,
+        );
+        s.floor(58_600, 63_800, -2_200, 1_400, 20, FloorStyle::ClaySettsLane);
         // East-west northern artisan boulevard behind Winehouse & Yamen
         s.floor(
             -44_000,
@@ -2024,8 +2036,16 @@ impl SettlementScene {
             18,
             FloorStyle::ConstableSlate,
         );
-        // Apothecary & Smithy front lane apron
-        s.floor(23_400, 42_500, -2_800, 1_400, 22, FloorStyle::ClaySettsLane);
+        // Apothecary & Smithy front lane apron + widened 2.4 m inter-shop firebreak alley
+        s.floor(23_400, 43_200, -2_800, 1_400, 22, FloorStyle::ClaySettsLane);
+        s.floor(
+            32_800,
+            35_200,
+            -11_200,
+            -2_400,
+            16,
+            FloorStyle::ClaySettsLane,
+        );
         // Bamboo shrine gravel terrace west of Winehouse
         s.floor(
             -24_400,
@@ -2148,10 +2168,26 @@ impl SettlementScene {
         });
         s.rooms.push(RoomDef {
             building_id: inn,
+            name_zh: "清河酒楼灶房",
+            min_x: -12_000,
+            max_x: -7_400,
+            min_z: -12_500,
+            max_z: -7_800,
+        });
+        s.rooms.push(RoomDef {
+            building_id: inn,
+            name_zh: "酒楼北堂",
+            min_x: -7_400,
+            max_x: 500,
+            min_z: -12_500,
+            max_z: -7_800,
+        });
+        s.rooms.push(RoomDef {
+            building_id: inn,
             name_zh: "酒楼大堂",
             min_x: -12_000,
             max_x: 500,
-            min_z: -12_500,
+            min_z: -7_800,
             max_z: 500,
         });
         s.rooms.push(RoomDef {
@@ -2163,6 +2199,14 @@ impl SettlementScene {
             max_z: 500,
         });
         s.floor(-11_850, 500, -12_350, 350, 50, FloorStyle::WarmPinePlank);
+        s.floor(
+            -11_850,
+            -7_400,
+            -12_350,
+            -7_800,
+            54,
+            FloorStyle::ConstableSlate,
+        );
         s.floor(500, 5_850, -12_350, 350, 55, FloorStyle::CeladonParlorTile);
         let h = 3_450;
         s.wall(
@@ -2289,8 +2333,12 @@ impl SettlementScene {
             1_720,
             200,
         );
-        for &cx in &[-11_900, -9_000, -6_200, -2_600, 500, 3_250, 5_900] {
+        // Rear north columns clear the shifted 1F->2F stairwell (`-6.95..-2.55 m`);
+        // front south facade columns remain pinned to the doorway jambs (`-6.20 m`, `-2.60 m`)!
+        for &cx in &[-11_900, -9_000, -7_150, -2_350, 500, 3_250, 5_900] {
             s.column(Some(inn), cx, -12_350, h + 150, 175, false);
+        }
+        for &cx in &[-11_900, -9_000, -6_200, -2_600, 500, 3_250, 5_900] {
             s.column(Some(inn), cx, 350, h + 150, 175, true);
         }
         for &cz in &[-8_200, -3_800] {
@@ -2320,26 +2368,37 @@ impl SettlementScene {
             95_000.0,
             11.0,
         );
+        // Open-ended NW kitchen & wine-service counter (`清河酒楼灶房`) with a wide 1.6 m east
+        // service aisle so every hearth, stove, wine vat & wine jar is 100% reachable (0 sealed props!).
         s.prop_sized(
             Some(inn),
             PropKind::ServingCounter,
             -9_600,
-            -10_400,
-            50,
+            -8_350,
+            54,
             0,
-            2_800,
-            880,
+            2_400,
+            780,
         );
-        for &(jx, jz, vat) in &[
-            (-10_900, -11_400, true),
-            (-9_800, -11_450, true),
-            (-8_600, -11_450, true),
-            (-10_900, -9_800, false),
-            (-11_150, -9_000, false),
-            (-11_150, -8_200, false),
-            (-11_150, -7_400, false),
-            (-1_100, -11_300, true),
-            (-200, -11_200, false),
+        s.prop(Some(inn), PropKind::TeaKettleStove, -10_800, -11_400, 54, 0);
+        s.prop_with_light(
+            Some(inn),
+            PropKind::BronzeBrazier,
+            -9_400,
+            -11_400,
+            54,
+            0,
+            [1.0, 0.54, 0.20],
+            118_000.0,
+            11.5,
+        );
+        for &(jx, jz, vat, y_mm) in &[
+            (-8_000, -11_350, true, 54),
+            (-10_950, -9_850, true, 54),
+            (-10_950, -6_600, false, 50),
+            (-10_950, -5_200, false, 50),
+            (-1_100, -11_300, true, 50),
+            (-200, -10_400, false, 50),
         ] {
             s.prop(
                 Some(inn),
@@ -2350,15 +2409,15 @@ impl SettlementScene {
                 },
                 jx,
                 jz,
-                50,
+                y_mm,
                 0,
             );
         }
-        // Symmetric west/east dining columns leaving a wide 3.6 m unobstructed grand aisle
+        // Symmetric west/east dining columns leaving a wide unobstructed grand aisle
         // from the front doorway (-4.4, 0.5) directly to the 1F->2F staircase landing (-6.6, -11.15)!
         for &(tx, tz) in &[
-            (-8_800, -6_400),
-            (-8_800, -2_800),
+            (-8_800, -6_000),
+            (-8_800, -2_600),
             (-2_200, -8_600),
             (-2_200, -4_800),
         ] {
@@ -2380,23 +2439,13 @@ impl SettlementScene {
         s.prop_with_light(
             Some(inn),
             PropKind::BronzeBrazier,
-            -1_400,
-            -10_400,
+            -1_100,
+            -9_800,
             50,
             0,
             [1.0, 0.58, 0.25],
             128_000.0,
             12.0,
-        );
-        s.prop_sized(
-            Some(inn),
-            PropKind::InkScreen,
-            -9_400,
-            -8_500,
-            50,
-            0,
-            2_200,
-            180,
         );
         s.prop_sized(
             Some(inn),
@@ -2644,31 +2693,29 @@ impl SettlementScene {
             s.column(Some(post), cx, -10_350, ph + 120, 160, false);
             s.column(Some(post), cx, -2_650, ph + 120, 160, true);
         }
-        // West records/interrogation alcove + east armory locker + front duty hall
+        // West records/interrogation alcove + east armory locker + open front duty hall `(15_000, -4_500)`
         s.prop_sized(
             Some(post),
             PropKind::InkScreen,
-            12_900,
-            -9_700,
+            12_850,
+            -9_850,
             56,
             0,
-            2_100,
-            160,
+            1_600,
+            150,
         );
-        // Shift TeaTable slightly east (`13_500`) so the `文书审讯室` aisle between `WoodBench`
-        // (`11_550`) and `TeaTable` (`13_500`) stays > 1.9 m clear for full 360 mm actor walkability.
-        s.prop(Some(post), PropKind::TeaTable, 13_500, -8_200, 56, 0);
+        s.prop(Some(post), PropKind::TeaTable, 13_650, -8_200, 56, 0);
         s.prop(Some(post), PropKind::WoodBench, 11_550, -8_200, 56, 16_384);
-        s.prop(Some(post), PropKind::WeaponRack, 17_400, -9_500, 56, 0);
-        s.prop(Some(post), PropKind::WeaponRack, 18_300, -7_800, 56, 16_384);
-        s.prop(Some(post), PropKind::TimberCrate, 16_200, -9_400, 56, 0);
-        s.prop(Some(post), PropKind::TimberCrate, 11_900, -4_600, 50, 0);
-        s.prop(Some(post), PropKind::TimberCrate, 18_100, -4_600, 50, 0);
+        s.prop(Some(post), PropKind::WeaponRack, 18_250, -9_450, 56, 0);
+        s.prop(Some(post), PropKind::WeaponRack, 18_350, -7_550, 56, 16_384);
+        s.prop(Some(post), PropKind::TimberCrate, 16_150, -9_450, 56, 0);
+        s.prop(Some(post), PropKind::TimberCrate, 11_650, -4_450, 50, 0);
+        s.prop(Some(post), PropKind::TimberCrate, 18_350, -4_450, 50, 0);
         s.prop_with_light(
             Some(post),
             PropKind::BronzeBrazier,
-            15_000,
-            -4_400,
+            13_400,
+            -4_500,
             50,
             0,
             [1.0, 0.54, 0.24],
@@ -2878,50 +2925,50 @@ impl SettlementScene {
         s.prop(
             Some(apoth),
             PropKind::ApothecaryCabinet,
-            26_100,
-            -10_200,
+            26_000,
+            -10_300,
             55,
             0,
         );
         s.prop(
             Some(apoth),
             PropKind::ApothecaryCabinet,
-            29_200,
-            -10_200,
+            29_400,
+            -10_300,
             55,
             0,
         );
         s.prop_sized(
             Some(apoth),
             PropKind::ServingCounter,
-            26_800,
-            -7_350,
+            26_500,
+            -7_400,
             55,
             0,
-            3_100,
-            780,
+            2_800,
+            740,
         );
-        s.prop(Some(apoth), PropKind::TeaTable, 26_100, -4_700, 50, 0);
-        s.prop(Some(apoth), PropKind::WoodBench, 25_050, -4_700, 50, 16_384);
-        s.prop(Some(apoth), PropKind::WineJar, 31_400, -9_400, 55, 0);
-        s.prop(Some(apoth), PropKind::WineJar, 31_400, -8_300, 55, 0);
+        s.prop(Some(apoth), PropKind::TeaTable, 26_550, -5_100, 50, 0);
+        s.prop(Some(apoth), PropKind::WoodBench, 25_200, -5_100, 50, 16_384);
+        s.prop(Some(apoth), PropKind::WineJar, 31_650, -10_150, 55, 0);
+        s.prop(Some(apoth), PropKind::WineJar, 31_650, -8_250, 55, 0);
         s.prop_sized(
             Some(apoth),
             PropKind::InkScreen,
-            30_800,
-            -6_100,
+            29_750,
+            -6_250,
             56,
             0,
-            1_750,
+            1_400,
             150,
         );
-        s.prop(Some(apoth), PropKind::WineVat, 31_300, -4_400, 56, 0);
-        s.prop(Some(apoth), PropKind::WoodBench, 30_200, -3_600, 56, 0);
+        s.prop(Some(apoth), PropKind::WineVat, 31_800, -5_650, 56, 0);
+        s.prop(Some(apoth), PropKind::WoodBench, 29_700, -3_350, 56, 0);
         s.prop_with_light(
             Some(apoth),
             PropKind::BronzeBrazier,
-            25_400,
-            -3_400,
+            25_350,
+            -3_450,
             50,
             0,
             [0.95, 0.78, 0.36],
@@ -2940,15 +2987,15 @@ impl SettlementScene {
             9.0,
         );
 
-        // --- Cutaway Building 3: 玄铁打铁铺 (Xuantie Blacksmith Smithy) ---
+        // --- Cutaway Building 3: 玄铁打铁铺 (Xuantie Blacksmith Smithy — shifted +1.0 m E for 2.4 m firebreak alley to B02!) ---
         let smith = 3u8;
         s.buildings.push(BuildingDef {
             id: smith,
             name_zh: "玄铁打铁铺",
             district_zh: "百工巷",
             banner_text: "打铁铺",
-            min_x: 34_200,
-            max_x: 42_000,
+            min_x: 35_200,
+            max_x: 43_000,
             min_z: -10_800,
             max_z: -2_400,
             wall_height_mm: 3_150,
@@ -2965,23 +3012,23 @@ impl SettlementScene {
         s.rooms.push(RoomDef {
             building_id: smith,
             name_zh: "锻造炉间",
-            min_x: 34_200,
-            max_x: 39_100,
+            min_x: 35_200,
+            max_x: 40_100,
             min_z: -10_800,
             max_z: -2_400,
         });
         s.rooms.push(RoomDef {
             building_id: smith,
             name_zh: "淬火料阁",
-            min_x: 39_100,
-            max_x: 42_000,
+            min_x: 40_100,
+            max_x: 43_000,
             min_z: -10_800,
             max_z: -2_400,
         });
-        s.floor(34_350, 39_100, -10_650, -2_550, 50, FloorStyle::ForgeBrick);
+        s.floor(35_350, 40_100, -10_650, -2_550, 50, FloorStyle::ForgeBrick);
         s.floor(
-            39_100,
-            41_850,
+            40_100,
+            42_850,
             -10_650,
             -2_550,
             55,
@@ -2989,8 +3036,8 @@ impl SettlementScene {
         );
         s.wall(
             Some(smith),
-            34_200,
-            42_000,
+            35_200,
+            43_000,
             -10_800,
             -10_800 + t,
             3_150,
@@ -3002,8 +3049,8 @@ impl SettlementScene {
         );
         s.wall(
             Some(smith),
-            34_200,
-            34_200 + t,
+            35_200,
+            35_200 + t,
             -10_800,
             -2_400,
             3_150,
@@ -3015,8 +3062,8 @@ impl SettlementScene {
         );
         s.wall(
             Some(smith),
-            34_200,
-            36_200,
+            35_200,
+            37_200,
             -2_400 - t,
             -2_400,
             3_150,
@@ -3028,8 +3075,8 @@ impl SettlementScene {
         );
         s.wall(
             Some(smith),
-            40_000,
-            42_000,
+            41_000,
+            43_000,
             -2_400 - t,
             -2_400,
             3_150,
@@ -3041,8 +3088,8 @@ impl SettlementScene {
         );
         s.wall(
             Some(smith),
-            42_000 - t,
-            42_000,
+            43_000 - t,
+            43_000,
             -10_800,
             -2_400,
             3_150,
@@ -3055,8 +3102,8 @@ impl SettlementScene {
         // Cutaway interior partition framing the east quenching & steel-stock bay
         s.wall(
             Some(smith),
-            39_000,
-            39_220,
+            40_000,
+            40_220,
             -10_460,
             -7_500,
             2_550,
@@ -3068,8 +3115,8 @@ impl SettlementScene {
         );
         s.wall(
             Some(smith),
-            39_000,
-            39_220,
+            40_000,
+            40_220,
             -4_400,
             -2_740,
             2_550,
@@ -3079,30 +3126,30 @@ impl SettlementScene {
             false,
             false,
         );
-        s.prop(Some(smith), PropKind::ForgeAnvil, 37_200, -6_400, 50, 0);
+        s.prop(Some(smith), PropKind::ForgeAnvil, 38_300, -6_400, 50, 0);
         s.prop(
             Some(smith),
             PropKind::WeaponRack,
-            35_600,
-            -5_200,
+            36_350,
+            -5_100,
             50,
             16_384,
         );
         s.prop(
             Some(smith),
             PropKind::WeaponRack,
-            40_600,
+            41_600,
             -5_400,
             55,
             16_384,
         );
-        s.prop(Some(smith), PropKind::WineVat, 40_500, -7_400, 55, 0);
-        s.prop(Some(smith), PropKind::TimberCrate, 35_600, -8_600, 50, 0);
-        s.prop(Some(smith), PropKind::TimberCrate, 40_500, -9_200, 55, 0);
+        s.prop(Some(smith), PropKind::WineVat, 41_500, -7_400, 55, 0);
+        s.prop(Some(smith), PropKind::TimberCrate, 36_600, -8_600, 50, 0);
+        s.prop(Some(smith), PropKind::TimberCrate, 41_500, -9_200, 55, 0);
         s.prop_with_light(
             Some(smith),
             PropKind::BronzeBrazier,
-            37_200,
+            38_200,
             -9_100,
             50,
             0,
@@ -3110,7 +3157,7 @@ impl SettlementScene {
             195_000.0,
             13.5,
         );
-        s.prop(None, PropKind::MerchantCart, 39_600, -600, 22, 4_000);
+        s.prop(None, PropKind::MerchantCart, 41_800, -900, 22, 4_000);
 
         // =====================================================================
         // 3. SCHOLAR GARDEN WALLS, GAZEBO FURNISHINGS & TAIHU ROCKERIES
@@ -3392,6 +3439,8 @@ impl SettlementScene {
             style: CropStyle::TeaHedge,
             rows: 8,
         });
+        // Medicinal herb terrace strictly behind Huichun Apothecary (`B02`); behind Xuantie
+        // Smithy (`B03`) is a stone-paved charcoal & iron-ore supply yard instead of crops!
         s.crops.push(CropPatchDef {
             min_x: 24_000,
             max_x: 33_200,
@@ -3400,21 +3449,24 @@ impl SettlementScene {
             style: CropStyle::MedicinalHerb,
             rows: 5,
         });
-        s.crops.push(CropPatchDef {
-            min_x: 34_600,
-            max_x: 42_000,
-            min_z: -18_200,
-            max_z: -12_600,
-            style: CropStyle::MedicinalHerb,
-            rows: 5,
-        });
+        s.floor(
+            35_200,
+            43_000,
+            -18_600,
+            -10_800,
+            14,
+            FloorStyle::ClaySettsLane,
+        );
+        s.prop(None, PropKind::FirewoodStack, 37_200, -15_400, 14, 0);
+        s.prop(None, PropKind::TimberCrate, 40_400, -15_400, 14, 0);
+        s.prop(None, PropKind::CargoBale, 38_800, -13_200, 14, 0);
         // Rustic bamboo & pasture timber fences
         for &(x0, z0, x1, z1, bam) in &[
             (-34_600, 46_800, -10_000, 46_800, false),
             (-34_600, 46_800, -34_600, 71_600, false),
             (-9_600, 46_800, -9_600, 71_600, false),
             (-24_400, -200, -13_800, -200, true),
-            (23_600, -18_600, 42_400, -18_600, true),
+            (23_600, -18_600, 33_400, -18_600, true),
             (-17_200, 22_000, -10_200, 22_000, false),
         ] {
             s.fences.push(FenceDef {
@@ -4465,7 +4517,7 @@ impl SettlementScene {
         if x_mm >= 74_000 && z_mm >= 48_000 {
             return WorldRegionId::BianjingMetro;
         }
-        if z_mm < -22_000 && !(-23_900..=32_000).contains(&x_mm)
+        if z_mm < -22_000 && !(-26_500..=64_000).contains(&x_mm)
             || z_mm < -42_000
             || self
                 .district_at(x_mm, z_mm)
@@ -4476,7 +4528,7 @@ impl SettlementScene {
         }
         if x_mm >= 36_000
             && (12_000..=46_000).contains(&z_mm)
-            && !((37_000..=60_200).contains(&x_mm) && (30_200..=43_000).contains(&z_mm))
+            && !((37_000..=62_000).contains(&x_mm) && (29_500..=44_000).contains(&z_mm))
         {
             return WorldRegionId::SouthFishery;
         }
@@ -5138,7 +5190,7 @@ impl SettlementScene {
     }
 
     /// Slides a planar circle `(x_mm, z_mm, radius_mm)` outside walls, canal water, lotus pond,
-    /// and intact solid props on `floor_level == 0`. Returns the index of any bumped `DoorLeaf`.
+    /// and intact solid props on `floor_level == 0`. Door leaves are currently non-solid.
     pub fn resolve_circle_collision(
         &self,
         x_mm: &mut i32,
@@ -5159,6 +5211,46 @@ impl SettlementScene {
         floor_level: u8,
         active_building: Option<BuildingId>,
     ) -> Option<usize> {
+        self.project_on_floor(
+            x_mm,
+            z_mm,
+            radius_mm,
+            floor_level,
+            active_building,
+            |x_mm, z_mm| {
+                for w in &self.walls {
+                    if w.floor_level != floor_level {
+                        continue;
+                    }
+                    push_circle_out_of_aabb(
+                        x_mm, z_mm, radius_mm, w.min_x, w.max_x, w.min_z, w.max_z,
+                    );
+                }
+
+                let mut bumped_door = None;
+                for (idx, p) in self.props.iter().enumerate() {
+                    if p.floor_level == floor_level
+                        && p.resolve_walking_circle(x_mm, z_mm, radius_mm, ignore_doors)
+                    {
+                        bumped_door = Some(idx);
+                    }
+                }
+                bumped_door
+            },
+        )
+    }
+
+    // Keep the boundary, obstacle and recovery passes in the same order
+    // for individual actor moves and the many probes that build a route.
+    fn project_on_floor<T>(
+        &self,
+        x_mm: &mut i32,
+        z_mm: &mut i32,
+        radius_mm: i32,
+        floor_level: u8,
+        active_building: Option<BuildingId>,
+        project_solids: impl FnOnce(&mut i32, &mut i32) -> T,
+    ) -> T {
         let limit = self.continent_half_extent_mm - radius_mm;
         *x_mm = (*x_mm).clamp(-limit, limit);
         *z_mm = (*z_mm).clamp(-limit, limit);
@@ -5248,73 +5340,14 @@ impl SettlementScene {
             *z_mm = (*z_mm).clamp(b.min_z + inset + radius_mm, b.max_z - inset - radius_mm);
         }
 
-        for w in &self.walls {
-            if w.floor_level != floor_level {
-                continue;
-            }
-            push_circle_out_of_aabb(x_mm, z_mm, radius_mm, w.min_x, w.max_x, w.min_z, w.max_z);
-        }
-
-        let mut bumped_door = None;
-        for (idx, p) in self.props.iter().enumerate() {
-            if p.is_destroyed
-                || !p.kind.is_solid()
-                || p.floor_level != floor_level
-                || crate::qinghe::StreetGeometry::owns(p)
-            {
-                continue;
-            }
-            if p.kind == PropKind::DoorLeaf {
-                let hw = p.width_mm / 2;
-                let hd = p.depth_mm / 2 + 120;
-                if *x_mm + radius_mm > p.x_mm - hw
-                    && *x_mm - radius_mm < p.x_mm + hw
-                    && *z_mm + radius_mm > p.z_mm - hd
-                    && *z_mm - radius_mm < p.z_mm + hd
-                {
-                    bumped_door = Some(idx);
-                    if !ignore_doors {
-                        push_circle_out_of_aabb(
-                            x_mm,
-                            z_mm,
-                            radius_mm,
-                            p.x_mm - hw,
-                            p.x_mm + hw,
-                            p.z_mm - p.depth_mm / 2,
-                            p.z_mm + p.depth_mm / 2,
-                        );
-                    }
-                }
-                continue;
-            }
-            let floor_base_y = i32::from(floor_level) * 3_450;
-            if p.y_mm > floor_base_y + 400 {
-                continue;
-            }
-            let pr = p.kind.radius_mm();
-            let dx = *x_mm - p.x_mm;
-            let dz = *z_mm - p.z_mm;
-            let min_d = radius_mm + pr;
-            let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
-            let min_d2 = i64::from(min_d) * i64::from(min_d);
-            if d2 < min_d2 {
-                let d = jianghu_core::isqrt_u64(d2 as u64) as i32;
-                let push = min_d - d;
-                if d > 0 {
-                    *x_mm += (dx * push) / d;
-                    *z_mm += (dz * push) / d;
-                } else {
-                    *x_mm += push;
-                }
-            }
-        }
+        let contact = project_solids(x_mm, z_mm);
         if floor_level == 0 {
             self.resolve_continent_overland_collision(x_mm, z_mm, radius_mm);
             let elev = self.ground_height_mm(*x_mm, *z_mm);
             self.resolve_macro_interior_collision(x_mm, z_mm, radius_mm, elev);
             self.recover_market_position(x_mm, z_mm, radius_mm, 0);
         }
-        bumped_door
+        contact
     }
 
     /// Blocks movement through retractable iron portcullis gates based on per-gate unlock mask
@@ -5641,7 +5674,97 @@ impl SettlementScene {
     }
 }
 
-fn push_circle_out_of_aabb(
+impl PropDef {
+    /// Half-width and half-depth for the walking broad phase, in millimetres.
+    /// The static index includes damaged and destroyed props so that restoring
+    /// one cannot leave a hole. Live projection checks destruction separately.
+    #[inline]
+    pub fn walking_extents_mm(&self) -> Option<[i32; 2]> {
+        if !self.kind.is_solid() || crate::qinghe::StreetGeometry::owns(self) {
+            return None;
+        }
+        if self.kind == PropKind::DoorLeaf {
+            return Some([self.width_mm / 2, self.depth_mm / 2 + 120]);
+        }
+        (self.y_mm <= i32::from(self.floor_level) * 3_450 + 400).then(|| [self.kind.radius_mm(); 2])
+    }
+
+    /// A route probe always passes doors and borrows the scene only while
+    /// building the graph, so destroyed props can be excluded up front.
+    pub(crate) fn blocks_route(&self) -> bool {
+        !self.is_destroyed && self.kind != PropKind::DoorLeaf && self.walking_extents_mm().is_some()
+    }
+
+    /// Resolve one same-floor candidate in scene order. Returns whether the
+    /// circle touched a solid door, including when permitted to pass through.
+    /// Current DoorLeaf props are non-solid and never trigger this contact.
+    #[inline]
+    pub fn resolve_walking_circle(
+        &self,
+        x: &mut i32,
+        z: &mut i32,
+        radius: i32,
+        pass_doors: bool,
+    ) -> bool {
+        if self.is_destroyed {
+            return false;
+        }
+        let Some([hw, hd]) = self.walking_extents_mm() else {
+            return false;
+        };
+        if self.kind != PropKind::DoorLeaf {
+            push_circle_out_of_prop(x, z, radius, self.x_mm, self.z_mm, hw);
+            return false;
+        }
+        if *x + radius <= self.x_mm - hw
+            || *x - radius >= self.x_mm + hw
+            || *z + radius <= self.z_mm - hd
+            || *z - radius >= self.z_mm + hd
+        {
+            return false;
+        }
+        if !pass_doors {
+            let depth = self.depth_mm / 2;
+            push_circle_out_of_aabb(
+                x,
+                z,
+                radius,
+                self.x_mm - hw,
+                self.x_mm + hw,
+                self.z_mm - depth,
+                self.z_mm + depth,
+            );
+        }
+        true
+    }
+}
+
+#[inline]
+pub(crate) fn push_circle_out_of_prop(x: &mut i32, z: &mut i32, r: i32, px: i32, pz: i32, pr: i32) {
+    let limit = r + pr;
+    if x.abs_diff(px) >= limit.unsigned_abs() {
+        return;
+    }
+    let dx = *x - px;
+    let dz = *z - pz;
+    let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
+    if d2 < i64::from(limit) * i64::from(limit) {
+        let d = jianghu_core::isqrt_u64(d2 as u64) as i32;
+        let push = limit - d;
+        if d > 0 {
+            *x += (dx * push) / d;
+            *z += (dz * push) / d;
+        } else {
+            *x += push;
+        }
+    }
+}
+
+/// Slide a circle out of an axis-aligned box in millimetres. When the
+/// centre is inside, equal distances prefer min X, max X, min Z, then max Z.
+/// Callers supply ordered world bounds and a nonnegative character radius.
+#[inline]
+pub fn push_circle_out_of_aabb(
     cx: &mut i32,
     cz: &mut i32,
     r: i32,
@@ -5651,6 +5774,9 @@ fn push_circle_out_of_aabb(
     max_z: i32,
 ) {
     let qx = (*cx).clamp(min_x, max_x);
+    if cx.abs_diff(qx) >= r.unsigned_abs() {
+        return;
+    }
     let qz = (*cz).clamp(min_z, max_z);
     let dx = *cx - qx;
     let dz = *cz - qz;
@@ -5721,7 +5847,7 @@ impl SettlementScene {
                 id: "district.raid.blackwind_outpost",
                 name_zh: "黑风外哨",
                 min_x: -72_000,
-                max_x: -24_000,
+                max_x: -34_000,
                 min_z: -42_000,
                 max_z: -18_000,
                 policy: DistrictPolicy {
@@ -5734,12 +5860,76 @@ impl SettlementScene {
                 },
             },
             DistrictDef {
+                id: "district.qinghe.residential_ward",
+                name_zh: "安居坊",
+                min_x: -26_500,
+                max_x: 64_000,
+                min_z: -40_000,
+                max_z: -21_500,
+                policy: DistrictPolicy {
+                    allow_heavy_carts: false,
+                    pedestrian_priority: true,
+                    curfew_night_watch: true,
+                    artisan_smoke_tier: 0,
+                    six_doors_response_bps: 8_500,
+                    market_density_bps: 2_500,
+                },
+            },
+            DistrictDef {
+                id: "district.qinghe.wazi_theater",
+                name_zh: "瓦舍戏坊",
+                min_x: 37_200,
+                max_x: 64_000,
+                min_z: 29_500,
+                max_z: 60_000,
+                policy: DistrictPolicy {
+                    allow_heavy_carts: false,
+                    pedestrian_priority: true,
+                    curfew_night_watch: false,
+                    artisan_smoke_tier: 0,
+                    six_doors_response_bps: 7_500,
+                    market_density_bps: 6_500,
+                },
+            },
+            DistrictDef {
+                id: "district.qinghe.south_residential",
+                name_zh: "南岸民居坊",
+                min_x: -54_000,
+                max_x: -35_500,
+                min_z: 21_500,
+                max_z: 49_500,
+                policy: DistrictPolicy {
+                    allow_heavy_carts: false,
+                    pedestrian_priority: true,
+                    curfew_night_watch: true,
+                    artisan_smoke_tier: 0,
+                    six_doors_response_bps: 7_500,
+                    market_density_bps: 2_500,
+                },
+            },
+            DistrictDef {
+                id: "district.qinghe.watermill_granary",
+                name_zh: "水磨仓坊",
+                min_x: -33_500,
+                max_x: -15_500,
+                min_z: 21_000,
+                max_z: 33_500,
+                policy: DistrictPolicy {
+                    allow_heavy_carts: true,
+                    pedestrian_priority: false,
+                    curfew_night_watch: false,
+                    artisan_smoke_tier: 1,
+                    six_doors_response_bps: 6_500,
+                    market_density_bps: 5_500,
+                },
+            },
+            DistrictDef {
                 id: "district.qinghe.qixia_garden",
                 name_zh: "栖霞园林",
                 min_x: 5_800,
-                max_x: 38_000,
+                max_x: 37_200,
                 min_z: 22_000,
-                max_z: 59_000,
+                max_z: 66_500,
                 policy: DistrictPolicy {
                     allow_heavy_carts: false,
                     pedestrian_priority: true,
@@ -5770,7 +5960,7 @@ impl SettlementScene {
                 name_zh: "六扇门坊",
                 min_x: 9_500,
                 max_x: 23_000,
-                min_z: -24_000,
+                min_z: -21_500,
                 max_z: 1_500,
                 policy: DistrictPolicy {
                     allow_heavy_carts: false,
@@ -5786,7 +5976,7 @@ impl SettlementScene {
                 name_zh: "百工坊巷",
                 min_x: 23_000,
                 max_x: 84_000,
-                min_z: -24_000,
+                min_z: -21_500,
                 max_z: 10_600,
                 policy: DistrictPolicy {
                     allow_heavy_carts: true,
@@ -6045,9 +6235,9 @@ impl SettlementScene {
     ) {
         let w = max_x - min_x;
         let d = max_z - min_z;
-        let main_d = (d * 38) / 100;
+        let main_d = (d * 30) / 100;
         let wing_w = (w * 25) / 100;
-        let wing_z0 = min_z + main_d + 450;
+        let wing_z0 = min_z + main_d + 2_250;
         let wing_z1 = max_z - 2_300;
         let cx = (min_x + max_x) / 2;
         let cy = (wing_z0 + max_z) / 2;
@@ -6291,20 +6481,7 @@ impl SettlementScene {
             TreeKind::Birch,
         );
         // Southeast waterfront compound (39.2..55.4, 22.2..34.4) replaced in M14 by playable Region 3 (`南岸渔港 · 碧波苇荡`)!
-        self.add_heyuan_compound(
-            -53_000,
-            -37_600,
-            23_400,
-            35_600,
-            false,
-            true,
-            [0.27, 0.30, 0.34],
-            [0.38, 0.31, 0.24],
-            [0.86, 0.82, 0.74],
-            [0.38, 0.24, 0.16],
-            TreeKind::Birch,
-            TreeKind::Maple,
-        );
+        // Southwest shell compound (-53.0..-37.6, 23.4..35.6) upgraded in W20-3 to playable 2-storey South-Bank residences (`南岸合院民居` & `南岸麦田居`)!
 
         // 2. Organic grassy willow cove promontories softening parallel outer canal banks
         //    (positioned strictly outside the central z = 14.3..17.3 m boat shipping channel)
@@ -8024,11 +8201,12 @@ impl SettlementScene {
         let inn = 0u8;
         let fy1 = 3_450;
         let t = 320;
-        // Walkable interior timber staircase along north wall (`x: -6.2..-2.6 m, z: -12.05..-10.25 m`, ascending +X)
+        // Walkable interior timber staircase along north wall (`x: -6.95..-2.55 m, z: -12.05..-10.25 m`,
+        // run = 4.40 m, rise = 3.45 m -> ergonomic 38.1° slope <= 38.5°, ascending +X, reaching top landing at `-2.55 m`)
         self.stairs.push(StairDef {
             building_id: inn,
-            min_x: -6_200,
-            max_x: -2_600,
+            min_x: -6_950,
+            max_x: -2_550,
             min_z: -12_050,
             max_z: -10_250,
             from_floor: 0,
@@ -8037,7 +8215,7 @@ impl SettlementScene {
             top_y_mm: fy1 + 50,
             ascend_axis: 0,
         });
-        // 2F rooms (`二楼 · 临江雅阁` + `二楼 · 客栈卧房`)
+        // 2F rooms (`二楼 · 临江雅阁` + 2 partitioned private 2-bed inn suites: `客栈北卧房` & `客栈南卧房`)
         self.upper_rooms.push(UpperRoomDef {
             building_id: inn,
             floor_level: 1,
@@ -8050,18 +8228,27 @@ impl SettlementScene {
         self.upper_rooms.push(UpperRoomDef {
             building_id: inn,
             floor_level: 1,
-            name_zh: "二楼 · 客栈卧房",
+            name_zh: "二楼 · 客栈北卧房",
             min_x: -1_200,
             max_x: 6_000,
             min_z: -12_500,
+            max_z: -6_000,
+        });
+        self.upper_rooms.push(UpperRoomDef {
+            building_id: inn,
+            floor_level: 1,
+            name_zh: "二楼 · 客栈南卧房",
+            min_x: -1_200,
+            max_x: 6_000,
+            min_z: -6_000,
             max_z: 500,
         });
-        // 2F walkable floor slabs split cleanly around stairwell (`x: -6.3..-2.5, z: -12.2..-10.1`)
+        // 2F walkable floor slabs split cleanly around stairwell (`x: -7.05..-2.45, z: -12.25..-10.1`)
         self.floor_on(
             inn,
             1,
             -11_800,
-            -6_300,
+            -7_050,
             -12_250,
             -10_100,
             fy1 + 50,
@@ -8070,7 +8257,7 @@ impl SettlementScene {
         self.floor_on(
             inn,
             1,
-            -2_500,
+            -2_450,
             -1_200,
             -12_250,
             -10_100,
@@ -8160,14 +8347,16 @@ impl SettlementScene {
             false,
             false,
         );
+        // 2F interior guest-wing corridor wall (`x = -1_200`) with TWO separate 2.2 m private doorways
+        // (North suite `-9.4..-7.2`, South suite `-4.8..-2.6`) + solid E-W suite divider wall at `z = -6_000`!
         self.wall_on(
             Some(inn),
             1,
             fy1,
             -1_340,
             -1_060,
-            -12_100,
-            -7_600,
+            -12_180,
+            -9_400,
             2_750,
             true,
             true,
@@ -8181,8 +8370,8 @@ impl SettlementScene {
             fy1,
             -1_340,
             -1_060,
-            -4_400,
-            160,
+            -7_200,
+            -4_800,
             2_750,
             true,
             true,
@@ -8190,9 +8379,41 @@ impl SettlementScene {
             false,
             false,
         );
-        // 2F columns
-        for &cx in &[-11_850, -6_200, -1_200, 5_850] {
+        self.wall_on(
+            Some(inn),
+            1,
+            fy1,
+            -1_340,
+            -1_060,
+            -2_600,
+            180,
+            2_750,
+            true,
+            true,
+            false,
+            false,
+            false,
+        );
+        self.wall_on(
+            Some(inn),
+            1,
+            fy1,
+            -1_060,
+            5_680,
+            -6_110,
+            -5_890,
+            2_750,
+            true,
+            true,
+            false,
+            false,
+            false,
+        );
+        // 2F columns (north row clears shifted `-6.95..-2.55 m` stairwell opening)
+        for &cx in &[-11_850, -7_150, -1_200, 5_850] {
             self.column_on(inn, 1, fy1, cx, -12_300, h2 + 80, 155, false);
+        }
+        for &cx in &[-11_850, -6_200, -1_200, 5_850] {
             self.column_on(inn, 1, fy1, cx, 300, h2 + 80, 155, true);
         }
         // 2F Furnishings: canal-view salon (`临江雅阁`) & lodging chambers (`客栈卧房`)
@@ -8230,43 +8451,36 @@ impl SettlementScene {
         );
         self.prop_on(inn, 1, PropKind::BronzeBrazier, -6_200, -3_000, fy1 + 50, 0);
         self.prop_on(inn, 1, PropKind::WineJar, -8_400, -5_400, fy1 + 810, 0);
-        // Inn guest beds (`PropKind::InnBed`) in `二楼 · 客栈卧房`
-        self.prop_sized_on(
-            Some(inn),
-            1,
-            PropKind::InnBed,
-            1_400,
-            -9_800,
-            fy1 + 52,
-            0,
-            2_100,
-            1_550,
-        );
-        self.prop_sized_on(
-            Some(inn),
-            1,
-            PropKind::InnBed,
-            4_100,
-            -9_800,
-            fy1 + 52,
-            0,
-            2_100,
-            1_550,
-        );
+        // 2F North Private Inn Suite (`二楼 · 客栈北卧房`, 2 beds) + South Private Inn Suite (`二楼 · 客栈南卧房`, 2 beds)
+        for &bz in &[-10_400, -7_600, -4_600, -1_800] {
+            self.prop_sized_on(
+                Some(inn),
+                1,
+                PropKind::InnBed,
+                4_400,
+                bz,
+                fy1 + 52,
+                0,
+                2_000,
+                1_500,
+            );
+        }
         self.prop_sized_on(
             Some(inn),
             1,
             PropKind::InkScreen,
-            2_750,
-            -9_600,
+            2_100,
+            -10_400,
             fy1 + 52,
             16_384,
-            1_950,
+            1_850,
             150,
         );
-        self.prop_on(inn, 1, PropKind::TeaTable, 2_600, -3_200, fy1 + 52, 0);
-        self.prop_on(inn, 1, PropKind::WoodBench, 1_550, -3_200, fy1 + 52, 16_384);
-        self.prop_on(inn, 1, PropKind::BronzeBrazier, 4_600, -4_800, fy1 + 52, 0);
+        self.prop_on(inn, 1, PropKind::WashBasinStand, 400, -10_800, fy1 + 52, 0);
+        self.prop_on(inn, 1, PropKind::BronzeBrazier, 1_200, -7_400, fy1 + 52, 0);
+        self.prop_on(inn, 1, PropKind::TeaTable, 1_600, -3_200, fy1 + 52, 0);
+        self.prop_on(inn, 1, PropKind::WoodBench, 450, -3_200, fy1 + 52, 16_384);
+        self.prop_on(inn, 1, PropKind::BronzeBrazier, 1_200, -1_400, fy1 + 52, 0);
 
         // --- 2. Brand-New 3-Storey Heyuan Scholar Compound: `栖霞书院 · 藏经合院` ---
         // Footprint `x: 9..30 m, z: 48..66 m` directly south of the Qixia lotus pond causeway!
@@ -8728,10 +8942,10 @@ impl SettlementScene {
             building_id: acad_id,
             floor_level: 2,
             name_zh: "三层 · 栖霞观星台",
-            min_x: 11_000,
-            max_x: 28_000,
-            min_z: 54_200,
-            max_z: 65_200,
+            min_x: 12_200,
+            max_x: 26_600,
+            min_z: 55_200,
+            max_z: 64_200,
         });
         // 3F floor deck split cleanly clear of Stair 2 (`13.4..17.4, 55.4..57.2`) with west landing!
         self.floor_on(
@@ -9936,10 +10150,10 @@ impl SettlementScene {
             building_id: fanlou_id,
             floor_level: 2,
             name_zh: "三层 · 摘星御宴台",
-            min_x: 82_000,
-            max_x: 102_000,
-            min_z: 72_000,
-            max_z: 90_000,
+            min_x: 83_200,
+            max_x: 100_800,
+            min_z: 73_200,
+            max_z: 88_800,
         });
         let h3 = 2_950;
         self.floor_on(
@@ -12602,7 +12816,7 @@ impl SettlementScene {
         // E. MODULAR CONTENT ENRICHMENT ACROSS QINGHE, QIXIA, WUDANG & BIANJING
         // =========================================================================
         // Qinghe Winehouse 1F feast table + Qixia Academy Guqin & Bookshelf + Peach Blossoms
-        self.prop(Some(0), PropKind::BanquetTable, -2_800, -2_000, 50, 0);
+        self.prop(Some(0), PropKind::BanquetTable, -2_200, -1_800, 50, 0);
         self.prop(None, PropKind::GuqinStand, 18_500, 44_200, 40, 0);
         self.prop(None, PropKind::ScrollBookshelf, 24_200, 50_600, 40, 0);
         self.prop(None, PropKind::StoneStupaBrazier, -124_000, -79_000, 34, 0);
@@ -13891,8 +14105,8 @@ impl SettlementScene {
             self.prop(
                 Some(apoth_id),
                 PropKind::HerbDryingRack,
-                31_400,
-                -5_100,
+                31_700,
+                -3_650,
                 56,
                 16_384,
             );
@@ -15347,6 +15561,24 @@ impl SettlementScene {
                 && p.z_mm >= min_z - pad
                 && p.z_mm <= max_z + south_apron)
         });
+        // Replace any directly overlapping background shell (`is_background_shell`, e.g. S04/S08)
+        // and its perimeter walls cleanly when upgrading a shell plot into a walkable civic venue.
+        let mut removed_shells = Vec::new();
+        self.buildings.retain(|b| {
+            let overlaps = b.is_background_shell
+                && b.max_x > min_x + 200
+                && b.min_x < max_x - 200
+                && b.max_z > min_z + 200
+                && b.min_z < max_z - 200;
+            if overlaps {
+                removed_shells.push(b.id);
+            }
+            !overlaps
+        });
+        if !removed_shells.is_empty() {
+            self.walls
+                .retain(|w| !w.building_id.is_some_and(|id| removed_shells.contains(&id)));
+        }
     }
 
     /// Wave-7 (`M115` / `W1`): Adds 8 walkable, data-driven Northern Song cutaway civic venues
@@ -15477,414 +15709,836 @@ impl SettlementScene {
             );
         };
 
+        // Parametric W20-3 Northern Song 2-Storey Segmented Residence Builder (`#1216`/`#1219`):
+        // Builds a spacious 7-room cutaway Song home with ZERO cramped barracks (`<= 2` beds/room):
+        //   1F: Walled `堂屋` (parlor + entry screen + comfortable 34.1° west staircase to 2F),
+        //       walled `灶房` (hearth/cistern/jar), walled `盥洗间` (washbasin + privacy screen),
+        //       walled `一楼卧房` (1–2 private beds).
+        //   2F: `二层廊厅` (landing gallery + basin + bookshelf + dining) + TWO walled private
+        //       2-bed suites (`二层北卧房` + `二层南卧房`) with >= 1.0 m aisles around every bed.
+        #[allow(clippy::too_many_arguments)]
+        let emit_song_2f_residence = |scene: &mut Self,
+                                      name_zh: &'static str,
+                                      district_zh: &'static str,
+                                      banner_text: &'static str,
+                                      min_x: i32,
+                                      max_x: i32,
+                                      min_z: i32,
+                                      max_z: i32,
+                                      door_x: i32,
+                                      north_facing: bool,
+                                      beds_1f: u8,
+                                      room_names: [&'static str; 7],
+                                      roof_tint: [f32; 3],
+                                      plaster_tint: [f32; 3],
+                                      trim_tint: [f32; 3]|
+         -> BuildingId {
+            scene.clear_civic_footprint(min_x, max_x, min_z, max_z);
+            let bid = next_bid(scene);
+            let w = max_x - min_x;
+            let d = max_z - min_z;
+            let h1 = 3_250;
+            let fy1 = h1;
+            let h2 = 2_950;
+            let split_x = min_x + if w >= 12_800 { 6_500 } else { 6_000 };
+            let cz = (min_z + max_z) / 2;
+            let z_k = min_z + if d >= 10_200 { 3_400 } else { 3_200 };
+            let z_w = min_z + if d >= 10_200 { 6_400 } else { 6_000 };
+            let k_mid = (min_z + z_k) / 2;
+            let w_mid = (z_k + z_w) / 2;
+            let b_mid = (z_w + max_z) / 2;
+            let b_door_z = if beds_1f >= 2 { z_w + 1_200 } else { b_mid };
+            let parlor_cx = (min_x + 2_100 + split_x) / 2;
+            let east_cx = (split_x + max_x) / 2;
+            let n2_mid = (min_z + cz) / 2;
+            let s2_mid = (cz + max_z) / 2;
+            let st_x0 = min_x + 400;
+            let st_x1 = min_x + 2_000;
+            let st_z0 = cz - 2_400;
+            let st_z1 = cz + 2_400;
+
+            scene.buildings.push(BuildingDef {
+                id: bid,
+                name_zh,
+                district_zh,
+                banner_text,
+                min_x,
+                max_x,
+                min_z,
+                max_z,
+                wall_height_mm: h1,
+                ridge_height_mm: h1 + h2 + 2_150,
+                has_upper_gallery: true,
+                is_background_shell: false,
+                use_slate_roof: true,
+                has_forge_hearth: false,
+                roof_tint,
+                plaster_tint,
+                trim_tint,
+            });
+            // 1F segmented rooms (`堂屋`, `灶房`, `盥洗间`, `一楼卧房`)
+            scene.rooms.push(RoomDef {
+                building_id: bid,
+                name_zh: room_names[0],
+                min_x,
+                max_x: split_x,
+                min_z,
+                max_z,
+            });
+            scene.rooms.push(RoomDef {
+                building_id: bid,
+                name_zh: room_names[1],
+                min_x: split_x,
+                max_x,
+                min_z,
+                max_z: z_k,
+            });
+            scene.rooms.push(RoomDef {
+                building_id: bid,
+                name_zh: room_names[2],
+                min_x: split_x,
+                max_x,
+                min_z: z_k,
+                max_z: z_w,
+            });
+            scene.rooms.push(RoomDef {
+                building_id: bid,
+                name_zh: room_names[3],
+                min_x: split_x,
+                max_x,
+                min_z: z_w,
+                max_z,
+            });
+            // 1F floors
+            scene.floor(
+                min_x + 150,
+                split_x,
+                min_z + 150,
+                max_z - 150,
+                48,
+                FloorStyle::OakParlorPlank,
+            );
+            scene.floor(
+                split_x,
+                max_x - 150,
+                min_z + 150,
+                z_w,
+                50,
+                FloorStyle::ConstableSlate,
+            );
+            scene.floor(
+                split_x,
+                max_x - 150,
+                z_w,
+                max_z - 150,
+                52,
+                FloorStyle::CeladonParlorTile,
+            );
+            // 1F exterior walls (street doorway `door_x ± 1_200` on North or South face)
+            let d0 = door_x - 1_200;
+            let d1 = door_x + 1_200;
+            if north_facing {
+                scene.wall(
+                    Some(bid),
+                    min_x,
+                    d0,
+                    min_z,
+                    min_z + t,
+                    h1,
+                    false,
+                    false,
+                    true,
+                    false,
+                    false,
+                );
+                scene.wall(
+                    Some(bid),
+                    d1,
+                    max_x,
+                    min_z,
+                    min_z + t,
+                    h1,
+                    false,
+                    false,
+                    true,
+                    false,
+                    false,
+                );
+                scene.wall(
+                    Some(bid),
+                    min_x,
+                    max_x,
+                    max_z - t,
+                    max_z,
+                    h1,
+                    true,
+                    false,
+                    true,
+                    false,
+                    false,
+                );
+            } else {
+                scene.wall(
+                    Some(bid),
+                    min_x,
+                    max_x,
+                    min_z,
+                    min_z + t,
+                    h1,
+                    false,
+                    false,
+                    true,
+                    false,
+                    false,
+                );
+                scene.wall(
+                    Some(bid),
+                    min_x,
+                    d0,
+                    max_z - t,
+                    max_z,
+                    h1,
+                    true,
+                    false,
+                    false,
+                    false,
+                    false,
+                );
+                scene.wall(
+                    Some(bid),
+                    d1,
+                    max_x,
+                    max_z - t,
+                    max_z,
+                    h1,
+                    true,
+                    false,
+                    false,
+                    false,
+                    false,
+                );
+            }
+            scene.wall(
+                Some(bid),
+                min_x,
+                min_x + t,
+                min_z,
+                max_z,
+                h1,
+                false,
+                false,
+                true,
+                false,
+                false,
+            );
+            scene.wall(
+                Some(bid),
+                max_x - t,
+                max_x,
+                min_z,
+                max_z,
+                h1,
+                true,
+                false,
+                true,
+                false,
+                false,
+            );
+            // 1F N-S partition (`split_x`) with 3 dedicated 1.80 m doors (Kitchen / Washroom / Bedroom)
+            let ns_segs_1f = [
+                (min_z + t, k_mid - 900),
+                (k_mid + 900, w_mid - 900),
+                (w_mid + 900, b_door_z - 900),
+                (b_door_z + 900, max_z - t),
+            ];
+            for &(sz0, sz1) in &ns_segs_1f {
+                if sz1 - sz0 >= 120 {
+                    scene.wall(
+                        Some(bid),
+                        split_x - 110,
+                        split_x + 110,
+                        sz0,
+                        sz1,
+                        2_650,
+                        true,
+                        true,
+                        false,
+                        false,
+                        false,
+                    );
+                }
+            }
+            // 1F solid E-W partitions fully walling off Kitchen, Washroom, and 1F Bedroom
+            for &ew_z in &[z_k, z_w] {
+                scene.wall(
+                    Some(bid),
+                    split_x + 110,
+                    max_x - t,
+                    ew_z - 110,
+                    ew_z + 110,
+                    2_650,
+                    true,
+                    true,
+                    false,
+                    false,
+                    false,
+                );
+            }
+            // Street doorway leaf
+            let door_z = if north_facing { min_z } else { max_z };
+            scene.prop_sized(
+                Some(bid),
+                PropKind::DoorLeaf,
+                door_x,
+                door_z,
+                48,
+                0,
+                1_760,
+                180,
+            );
+            // 1F Parlor (`堂屋`): bookshelf opposite door, dining set + tabletop pitcher, raised lantern
+            // Leaves >= 1.14 m unobstructed main hall corridor fronting all 3 east rooms & west stairs!
+            let (shelf_z, shelf_yaw) = if north_facing {
+                (max_z - 1_400, 0u16)
+            } else {
+                (min_z + 1_400, 32_768u16)
+            };
+            scene.prop(
+                Some(bid),
+                PropKind::ScrollBookshelf,
+                door_x,
+                shelf_z,
+                48,
+                shelf_yaw,
+            );
+            scene.prop(Some(bid), PropKind::TeaTable, parlor_cx, cz, 48, 0);
+            scene.prop(Some(bid), PropKind::WineJar, parlor_cx, cz, 810, 0);
+            scene.prop(Some(bid), PropKind::WoodBench, parlor_cx, cz - 1_450, 48, 0);
+            scene.prop(Some(bid), PropKind::WoodBench, parlor_cx, cz + 1_450, 48, 0);
+            scene.prop_with_light(
+                Some(bid),
+                PropKind::HangingLantern,
+                parlor_cx,
+                cz,
+                2_900,
+                0,
+                [1.0, 0.76, 0.42],
+                64_000.0,
+                9.5,
+            );
+            // 1F Kitchen (`灶房`): walled utility with wide >= 1.4 m entry pad, cistern, stove & jar
+            scene.prop(
+                Some(bid),
+                PropKind::WaterCistern,
+                split_x + 2_250,
+                min_z + 1_150,
+                50,
+                0,
+            );
+            scene.prop(
+                Some(bid),
+                PropKind::TeaKettleStove,
+                max_x - 1_250,
+                min_z + 1_150,
+                50,
+                0,
+            );
+            scene.prop(
+                Some(bid),
+                PropKind::WineJar,
+                max_x - 1_100,
+                z_k - 900,
+                50,
+                0,
+            );
+            scene.prop_with_light(
+                Some(bid),
+                PropKind::HangingLantern,
+                east_cx,
+                k_mid,
+                2_900,
+                0,
+                [1.0, 0.72, 0.36],
+                54_000.0,
+                8.5,
+            );
+            // 1F Washroom (`盥洗间`): fully walled private hygiene room with wide 1.4 m corridor to basin, stool & ewer
+            scene.prop(
+                Some(bid),
+                PropKind::WashBasinStand,
+                max_x - 1_150,
+                z_w - 860,
+                50,
+                0,
+            );
+            scene.prop(
+                Some(bid),
+                PropKind::WoodBench,
+                split_x + 2_350,
+                z_k + 820,
+                50,
+                0,
+            );
+            scene.prop(
+                Some(bid),
+                PropKind::WineJar,
+                max_x - 1_150,
+                z_k + 820,
+                50,
+                0,
+            );
+            scene.prop_with_light(
+                Some(bid),
+                PropKind::HangingLantern,
+                east_cx,
+                w_mid,
+                2_900,
+                0,
+                [1.0, 0.78, 0.48],
+                50_000.0,
+                8.0,
+            );
+            // 1F Private Bedroom (`一楼卧房`): 1 or 2 spaciously spaced beds (NEVER > 2/room!)
+            if beds_1f >= 2 {
+                scene.prop(
+                    Some(bid),
+                    PropKind::InnBed,
+                    split_x + 1_750,
+                    max_z - 1_450,
+                    52,
+                    0,
+                );
+                scene.prop(
+                    Some(bid),
+                    PropKind::InnBed,
+                    split_x + 4_450,
+                    max_z - 1_450,
+                    52,
+                    0,
+                );
+                scene.prop(
+                    Some(bid),
+                    PropKind::WoodBench,
+                    split_x + 3_250,
+                    z_w + 950,
+                    52,
+                    0,
+                );
+            } else {
+                scene.prop(Some(bid), PropKind::InnBed, max_x - 1_650, b_mid, 52, 0);
+                scene.prop(
+                    Some(bid),
+                    PropKind::TeaTable,
+                    split_x + 1_900,
+                    max_z - 1_200,
+                    52,
+                    0,
+                );
+                scene.prop(
+                    Some(bid),
+                    PropKind::IncenseCenser,
+                    split_x + 1_900,
+                    max_z - 1_200,
+                    810,
+                    0,
+                );
+            }
+            scene.prop_with_light(
+                Some(bid),
+                PropKind::HangingLantern,
+                east_cx,
+                b_mid,
+                2_900,
+                0,
+                [1.0, 0.74, 0.40],
+                56_000.0,
+                9.0,
+            );
+
+            // Comfortable 34.1° 1F -> 2F Timber Staircase along west hall wall (`run = 4.80 m, rise = 3.25 m`)
+            scene.stairs.push(StairDef {
+                building_id: bid,
+                min_x: st_x0,
+                max_x: st_x1,
+                min_z: st_z0,
+                max_z: st_z1,
+                from_floor: 0,
+                to_floor: 1,
+                base_y_mm: 48,
+                top_y_mm: fy1 + 48,
+                ascend_axis: if north_facing { 2 } else { 3 },
+            });
+            // 2F Segmented Upper Rooms (`二层廊厅` + `二层北卧房` [2 beds] + `二层南卧房` [2 beds])
+            scene.upper_rooms.push(UpperRoomDef {
+                building_id: bid,
+                floor_level: 1,
+                name_zh: room_names[4],
+                min_x,
+                max_x: split_x,
+                min_z,
+                max_z,
+            });
+            scene.upper_rooms.push(UpperRoomDef {
+                building_id: bid,
+                floor_level: 1,
+                name_zh: room_names[5],
+                min_x: split_x,
+                max_x,
+                min_z,
+                max_z: cz,
+            });
+            scene.upper_rooms.push(UpperRoomDef {
+                building_id: bid,
+                floor_level: 1,
+                name_zh: room_names[6],
+                min_x: split_x,
+                max_x,
+                min_z: cz,
+                max_z,
+            });
+            // 2F floor slabs split cleanly around west stairwell (`[min_x+300..min_x+2_100, st_z0-150..st_z1+150]`)
+            scene.floor_on(
+                bid,
+                1,
+                min_x + 150,
+                split_x,
+                min_z + 150,
+                st_z0 - 150,
+                fy1 + 48,
+                FloorStyle::OakParlorPlank,
+            );
+            scene.floor_on(
+                bid,
+                1,
+                min_x + 150,
+                split_x,
+                st_z1 + 150,
+                max_z - 150,
+                fy1 + 48,
+                FloorStyle::OakParlorPlank,
+            );
+            scene.floor_on(
+                bid,
+                1,
+                min_x + 2_100,
+                split_x,
+                st_z0 - 150,
+                st_z1 + 150,
+                fy1 + 48,
+                FloorStyle::OakParlorPlank,
+            );
+            scene.floor_on(
+                bid,
+                1,
+                split_x,
+                max_x - 150,
+                min_z + 150,
+                max_z - 150,
+                fy1 + 52,
+                FloorStyle::CeladonParlorTile,
+            );
+            // 2F exterior walls (lattice-windowed, cutaway S/E)
+            scene.wall_on(
+                Some(bid),
+                1,
+                fy1,
+                min_x,
+                max_x,
+                min_z,
+                min_z + t,
+                h2,
+                false,
+                false,
+                true,
+                false,
+                false,
+            );
+            scene.wall_on(
+                Some(bid),
+                1,
+                fy1,
+                min_x,
+                min_x + t,
+                min_z,
+                max_z,
+                h2,
+                false,
+                false,
+                true,
+                false,
+                false,
+            );
+            scene.wall_on(
+                Some(bid),
+                1,
+                fy1,
+                min_x,
+                max_x,
+                max_z - t,
+                max_z,
+                h2,
+                true,
+                false,
+                true,
+                false,
+                false,
+            );
+            scene.wall_on(
+                Some(bid),
+                1,
+                fy1,
+                max_x - t,
+                max_x,
+                min_z,
+                max_z,
+                h2,
+                true,
+                false,
+                true,
+                false,
+                false,
+            );
+            // 2F N-S partition (`split_x`) with TWO 1.80 m private doorways (`cz - 1_250`, `cz + 1_250`)
+            // + solid E-W wall at `cz` dividing North & South 2F bedrooms!
+            for &(sz0, sz1) in &[
+                (min_z + t, cz - 2_150),
+                (cz - 350, cz + 350),
+                (cz + 2_150, max_z - t),
+            ] {
+                if sz1 - sz0 >= 120 {
+                    scene.wall_on(
+                        Some(bid),
+                        1,
+                        fy1,
+                        split_x - 110,
+                        split_x + 110,
+                        sz0,
+                        sz1,
+                        2_650,
+                        true,
+                        true,
+                        false,
+                        false,
+                        false,
+                    );
+                }
+            }
+            scene.wall_on(
+                Some(bid),
+                1,
+                fy1,
+                split_x + 110,
+                max_x - t,
+                cz - 110,
+                cz + 110,
+                2_650,
+                true,
+                true,
+                false,
+                false,
+                false,
+            );
+            // 2F Upper Landing Gallery (`二层廊厅`): 7 props -> S-grade >= 0.095/m², 100% clear of stairwell!
+            scene.prop_on(bid, 1, PropKind::TeaTable, parlor_cx, cz, fy1 + 48, 0);
+            scene.prop_on(
+                bid,
+                1,
+                PropKind::WoodBench,
+                parlor_cx,
+                cz - 1_450,
+                fy1 + 48,
+                0,
+            );
+            scene.prop_on(
+                bid,
+                1,
+                PropKind::WoodBench,
+                parlor_cx,
+                cz + 1_450,
+                fy1 + 48,
+                0,
+            );
+            scene.prop_on(
+                bid,
+                1,
+                PropKind::ScrollBookshelf,
+                parlor_cx,
+                min_z + 1_150,
+                fy1 + 48,
+                32_768,
+            );
+            scene.prop_on(
+                bid,
+                1,
+                PropKind::WashBasinStand,
+                parlor_cx,
+                max_z - 1_150,
+                fy1 + 48,
+                0,
+            );
+            scene.prop_on(bid, 1, PropKind::WineJar, parlor_cx - 250, cz, fy1 + 810, 0);
+            scene.prop_on(
+                bid,
+                1,
+                PropKind::IncenseCenser,
+                parlor_cx + 250,
+                cz,
+                fy1 + 810,
+                0,
+            );
+            // 2F North Private Bedroom (`二层北卧房`, 2 beds spaced 1.02 m apart + tea table + censer lamp)
+            scene.prop_on(
+                bid,
+                1,
+                PropKind::InnBed,
+                split_x + 1_750,
+                min_z + 1_450,
+                fy1 + 52,
+                0,
+            );
+            scene.prop_on(
+                bid,
+                1,
+                PropKind::InnBed,
+                split_x + 4_450,
+                min_z + 1_450,
+                fy1 + 52,
+                0,
+            );
+            scene.prop_on(
+                bid,
+                1,
+                PropKind::TeaTable,
+                split_x + 3_100,
+                cz - 1_200,
+                fy1 + 52,
+                0,
+            );
+            scene.prop_on(
+                bid,
+                1,
+                PropKind::IncenseCenser,
+                split_x + 3_100,
+                cz - 1_200,
+                fy1 + 810,
+                0,
+            );
+            // 2F South Private Bedroom (`二层南卧房`, 2 beds spaced 1.02 m apart + tea table + censer lamp)
+            scene.prop_on(
+                bid,
+                1,
+                PropKind::InnBed,
+                split_x + 1_750,
+                max_z - 1_450,
+                fy1 + 52,
+                0,
+            );
+            scene.prop_on(
+                bid,
+                1,
+                PropKind::InnBed,
+                split_x + 4_450,
+                max_z - 1_450,
+                fy1 + 52,
+                0,
+            );
+            scene.prop_on(
+                bid,
+                1,
+                PropKind::TeaTable,
+                split_x + 3_100,
+                cz + 1_200,
+                fy1 + 52,
+                0,
+            );
+            scene.prop_on(
+                bid,
+                1,
+                PropKind::IncenseCenser,
+                split_x + 3_100,
+                cz + 1_200,
+                fy1 + 810,
+                0,
+            );
+            let _ = (n2_mid, s2_mid);
+            bid
+        };
+
         // =====================================================================
-        // 1. 安居坊民居甲 (West Residential Dwelling: `[-14.5..-2.5, -34.5..-25.0]`)
+        // 1. 安居坊民居甲 (North-West 2-Storey Segmented Residence: `[-14.5..-2.5, -34.5..-25.0]`, 5 beds)
         // =====================================================================
-        self.clear_civic_footprint(-14_500, -2_500, -34_500, -25_000);
-        let b_home_w = next_bid(self);
-        self.buildings.push(BuildingDef {
-            id: b_home_w,
-            name_zh: "安居坊民居甲",
-            district_zh: "安居坊",
-            banner_text: "安居坊",
-            min_x: -14_500,
-            max_x: -2_500,
-            min_z: -34_500,
-            max_z: -25_000,
-            wall_height_mm: 3_250,
-            ridge_height_mm: 5_250,
-            has_upper_gallery: false,
-            is_background_shell: false,
-            use_slate_roof: true,
-            has_forge_hearth: false,
-            roof_tint: [0.28, 0.33, 0.40],
-            plaster_tint: [0.91, 0.88, 0.80],
-            trim_tint: [0.46, 0.24, 0.16],
-        });
-        self.rooms.push(RoomDef {
-            building_id: b_home_w,
-            name_zh: "西坊民居堂屋",
-            min_x: -14_500,
-            max_x: -8_000,
-            min_z: -34_500,
-            max_z: -25_000,
-        });
-        self.rooms.push(RoomDef {
-            building_id: b_home_w,
-            name_zh: "西厢卧房",
-            min_x: -8_000,
-            max_x: -2_500,
-            min_z: -34_500,
-            max_z: -25_000,
-        });
-        self.floor(
-            -14_350,
-            -8_000,
-            -34_350,
-            -25_150,
-            48,
-            FloorStyle::OakParlorPlank,
-        );
-        self.floor(
-            -8_000,
-            -2_650,
-            -34_350,
-            -25_150,
-            52,
-            FloorStyle::CeladonParlorTile,
-        );
-        self.floor(
-            -13_200,
-            -9_200,
-            -25_000,
-            -23_100,
-            16,
-            FloorStyle::CourtyardStone,
-        );
-        emit_cutaway_shell(
+        let _b_home_w = emit_song_2f_residence(
             self,
-            b_home_w,
+            "安居坊民居甲",
+            "安居坊",
+            "安居坊",
             -14_500,
             -2_500,
             -34_500,
             -25_000,
-            3_250,
-            (-12_300, -10_100),
-            None,
-        );
-        // Interior partition between hall & bedroom with wide `2.6 m` central doorway (`>= 1.99 m` clear of south door!)
-        self.wall(
-            Some(b_home_w),
-            -8_110,
-            -7_890,
-            -34_160,
-            -31_000,
-            2_650,
-            true,
-            true,
-            false,
-            false,
-            false,
-        );
-        self.wall(
-            Some(b_home_w),
-            -8_110,
-            -7_890,
-            -28_400,
-            -25_340,
-            2_650,
-            true,
-            true,
-            false,
-            false,
-            false,
-        );
-        self.prop_sized(
-            Some(b_home_w),
-            PropKind::DoorLeaf,
             -11_200,
+            false,
+            1,
+            [
+                "西坊民居堂屋",
+                "西坊灶房",
+                "西坊盥洗间",
+                "西坊一楼卧房",
+                "甲坊二层廊厅",
+                "甲坊二层北卧房",
+                "甲坊二层南卧房",
+            ],
+            [0.28, 0.33, 0.40],
+            [0.91, 0.88, 0.80],
+            [0.46, 0.24, 0.16],
+        );
+        self.floor(
+            -14_500,
+            -2_200,
             -25_000,
-            48,
-            0,
-            1_720,
-            180,
-        );
-        // Room 1 (`西坊民居堂屋`, 61.75 m², 8 props -> 0.130/m²)
-        self.prop(Some(b_home_w), PropKind::TeaTable, -11_200, -29_600, 48, 0);
-        self.prop(
-            Some(b_home_w),
-            PropKind::WoodBench,
-            -12_300,
-            -29_600,
-            48,
-            16_384,
-        );
-        self.prop(
-            Some(b_home_w),
-            PropKind::WoodBench,
-            -10_100,
-            -29_600,
-            48,
-            16_384,
-        );
-        self.prop(
-            Some(b_home_w),
-            PropKind::TeaKettleStove,
-            -12_800,
-            -32_800,
-            48,
-            0,
-        );
-        self.prop(
-            Some(b_home_w),
-            PropKind::WaterCistern,
-            -9_600,
-            -32_800,
-            48,
-            0,
-        );
-        self.prop(
-            Some(b_home_w),
-            PropKind::ScrollBookshelf,
-            -11_200,
-            -33_100,
-            48,
-            32_768,
-        );
-        self.prop_with_light(
-            Some(b_home_w),
-            PropKind::HangingLantern,
-            -11_200,
-            -29_600,
-            2_900,
-            0,
-            [1.0, 0.76, 0.42],
-            64_000.0,
-            9.5,
-        );
-        // Room 2 (`西厢卧房`, 52.25 m², 7 props -> 0.134/m²)
-        self.prop(Some(b_home_w), PropKind::InnBed, -4_200, -32_600, 52, 0);
-        self.prop(Some(b_home_w), PropKind::InnBed, -4_200, -27_000, 52, 0);
-        self.prop(
-            Some(b_home_w),
-            PropKind::InkScreen,
-            -6_400,
-            -32_600,
-            52,
-            16_384,
-        );
-        self.prop(
-            Some(b_home_w),
-            PropKind::WashBasinStand,
-            -6_400,
-            -26_800,
-            52,
-            0,
-        );
-        self.prop(Some(b_home_w), PropKind::TeaTable, -4_800, -29_800, 52, 0);
-        self.prop(
-            Some(b_home_w),
-            PropKind::IncenseCenser,
-            -4_800,
-            -29_800,
-            820,
-            0,
-        );
-        self.prop_with_light(
-            Some(b_home_w),
-            PropKind::HangingLantern,
-            -5_200,
-            -29_800,
-            2_900,
-            0,
-            [1.0, 0.74, 0.40],
-            58_000.0,
-            9.0,
-        );
-
-        // =====================================================================
-        // 2. 安居坊民居乙 (East Residential Dwelling: `[+12.6..+25.6, -34.5..-25.0]`)
-        // =====================================================================
-        self.clear_civic_footprint(12_600, 25_600, -34_500, -25_000);
-        let b_home_e = next_bid(self);
-        self.buildings.push(BuildingDef {
-            id: b_home_e,
-            name_zh: "安居坊民居乙",
-            district_zh: "安居坊",
-            banner_text: "东坊民居",
-            min_x: 12_600,
-            max_x: 25_600,
-            min_z: -34_500,
-            max_z: -25_000,
-            wall_height_mm: 3_250,
-            ridge_height_mm: 5_250,
-            has_upper_gallery: false,
-            is_background_shell: false,
-            use_slate_roof: true,
-            has_forge_hearth: false,
-            roof_tint: [0.24, 0.30, 0.37],
-            plaster_tint: [0.89, 0.86, 0.79],
-            trim_tint: [0.24, 0.31, 0.38],
-        });
-        self.rooms.push(RoomDef {
-            building_id: b_home_e,
-            name_zh: "东坊民居堂屋",
-            min_x: 12_600,
-            max_x: 19_600,
-            min_z: -34_500,
-            max_z: -25_000,
-        });
-        self.rooms.push(RoomDef {
-            building_id: b_home_e,
-            name_zh: "东厢卧房",
-            min_x: 19_600,
-            max_x: 25_600,
-            min_z: -34_500,
-            max_z: -25_000,
-        });
-        self.floor(
-            12_750,
-            19_600,
-            -34_350,
-            -25_150,
-            48,
-            FloorStyle::OakParlorPlank,
-        );
-        self.floor(
-            19_600,
-            25_450,
-            -34_350,
-            -25_150,
-            52,
-            FloorStyle::CeladonParlorTile,
-        );
-        self.floor(
-            14_000,
-            18_000,
-            -25_000,
-            -23_100,
+            -23_000,
             16,
             FloorStyle::CourtyardStone,
         );
-        emit_cutaway_shell(
+
+        // =====================================================================
+        // 2. 安居坊民居乙 (North-Central 2-Storey Segmented Residence: `[+12.6..+25.6, -34.5..-25.0]`, 5 beds)
+        // =====================================================================
+        let _b_home_e = emit_song_2f_residence(
             self,
-            b_home_e,
+            "安居坊民居乙",
+            "安居坊",
+            "东坊民居",
             12_600,
             25_600,
             -34_500,
             -25_000,
-            3_250,
-            (14_900, 17_100),
-            None,
-        );
-        self.wall(
-            Some(b_home_e),
-            19_490,
-            19_710,
-            -34_160,
-            -31_000,
-            2_650,
-            true,
-            true,
-            false,
-            false,
-            false,
-        );
-        self.wall(
-            Some(b_home_e),
-            19_490,
-            19_710,
-            -28_400,
-            -25_340,
-            2_650,
-            true,
-            true,
-            false,
-            false,
-            false,
-        );
-        self.prop_sized(
-            Some(b_home_e),
-            PropKind::DoorLeaf,
             16_000,
+            false,
+            1,
+            [
+                "东坊民居堂屋",
+                "东坊灶房",
+                "东坊盥洗间",
+                "东坊一楼卧房",
+                "乙坊二层廊厅",
+                "乙坊二层北卧房",
+                "乙坊二层南卧房",
+            ],
+            [0.24, 0.30, 0.37],
+            [0.89, 0.86, 0.79],
+            [0.24, 0.31, 0.38],
+        );
+        self.floor(
+            12_400,
+            31_000,
             -25_000,
-            48,
-            0,
-            1_720,
-            180,
+            -23_000,
+            16,
+            FloorStyle::CourtyardStone,
         );
-        // Room 1 (`东坊民居堂屋`, 66.5 m², 8 props -> 0.120/m²)
-        self.prop(Some(b_home_e), PropKind::TeaTable, 16_000, -29_600, 48, 0);
-        self.prop(
-            Some(b_home_e),
-            PropKind::WoodBench,
-            14_900,
-            -29_600,
-            48,
-            16_384,
-        );
-        self.prop(
-            Some(b_home_e),
-            PropKind::WoodBench,
-            17_100,
-            -29_600,
-            48,
-            16_384,
-        );
-        self.prop(
-            Some(b_home_e),
-            PropKind::TeaKettleStove,
-            14_200,
-            -32_800,
-            48,
-            0,
-        );
-        self.prop(
-            Some(b_home_e),
-            PropKind::WaterCistern,
-            17_800,
-            -32_800,
-            48,
-            0,
-        );
-        self.prop(
-            Some(b_home_e),
-            PropKind::ScrollBookshelf,
-            16_000,
-            -33_100,
-            48,
-            32_768,
-        );
-        self.prop_with_light(
-            Some(b_home_e),
-            PropKind::HangingLantern,
-            16_000,
-            -29_600,
-            2_900,
-            0,
-            [1.0, 0.76, 0.42],
-            64_000.0,
-            9.5,
-        );
-        // Room 2 (`东厢卧房`, 57.0 m², 7 props -> 0.123/m²)
-        self.prop(Some(b_home_e), PropKind::InnBed, 23_800, -32_600, 52, 0);
-        self.prop(Some(b_home_e), PropKind::InnBed, 23_800, -27_000, 52, 0);
-        self.prop(
-            Some(b_home_e),
-            PropKind::InkScreen,
-            21_400,
-            -32_600,
-            52,
-            16_384,
-        );
-        self.prop(
-            Some(b_home_e),
-            PropKind::WashBasinStand,
-            21_400,
-            -26_800,
-            52,
-            0,
-        );
-        self.prop(Some(b_home_e), PropKind::TeaTable, 22_800, -29_800, 52, 0);
-        self.prop(
-            Some(b_home_e),
-            PropKind::IncenseCenser,
-            22_800,
-            -29_800,
-            820,
-            0,
-        );
-        self.prop_with_light(
-            Some(b_home_e),
-            PropKind::HangingLantern,
-            22_600,
-            -29_800,
-            2_900,
-            0,
-            [1.0, 0.74, 0.40],
-            58_000.0,
-            9.0,
-        );
+        // Anju East neighborhood potable well in the 5.4 m courtyard pocket between B40 & B47
+        self.prop(None, PropKind::StoneWell, 28_200, -24_400, 16, 0);
         // Preserve lush residential courtyard canopy north of the two dwellings
         for &(tx, tz, kind) in &[
             (-11_000, -37_400, TreeKind::Ginkgo),
@@ -15901,17 +16555,18 @@ impl SettlementScene {
         }
 
         // =====================================================================
-        // 3. 北坊净房井台 (North Public Latrine & Wash-Well: `[-23.8..-16.2, -33.0..-25.0]`)
+        // 3. 北坊净房井台 (North Public Latrine & Wash-Well: `[-24.4..-16.8, -33.0..-25.0]`,
+        //    shifted -0.6 m W for 2.3 m firebreak alley to B39 + privacy vestibule + paved apron!)
         // =====================================================================
-        self.clear_civic_footprint(-23_800, -16_200, -33_000, -24_000);
+        self.clear_civic_footprint(-24_400, -16_800, -33_000, -24_000);
         let b_lat_n = next_bid(self);
         self.buildings.push(BuildingDef {
             id: b_lat_n,
             name_zh: "北坊净房井台",
             district_zh: "安居坊",
             banner_text: "北坊净房",
-            min_x: -23_800,
-            max_x: -16_200,
+            min_x: -24_400,
+            max_x: -16_800,
             min_z: -33_000,
             max_z: -25_000,
             wall_height_mm: 3_200,
@@ -15927,53 +16582,76 @@ impl SettlementScene {
         self.rooms.push(RoomDef {
             building_id: b_lat_n,
             name_zh: "北坊净房",
-            min_x: -23_800,
-            max_x: -16_200,
+            min_x: -24_400,
+            max_x: -16_800,
             min_z: -33_000,
             max_z: -25_000,
         });
         self.floor(
-            -23_650,
-            -16_350,
+            -24_250,
+            -16_950,
             -32_850,
             -25_150,
             48,
             FloorStyle::ConstableSlate,
         );
+        // Continuous paved CourtyardStone apron joining B41 doorway -> B39 courtyard -> Northern Blvd
         self.floor(
-            -23_600,
-            -16_400,
+            -24_600,
+            -14_500,
             -25_000,
-            -23_100,
+            -22_800,
             16,
             FloorStyle::CourtyardStone,
+        );
+        self.floor(
+            -16_800,
+            -14_500,
+            -33_000,
+            -25_000,
+            14,
+            FloorStyle::ClaySettsLane,
         );
         emit_cutaway_shell(
             self,
             b_lat_n,
-            -23_800,
-            -16_200,
+            -24_400,
+            -16_800,
             -33_000,
             -25_000,
             3_200,
-            (-21_000, -19_000),
+            (-20_700, -18_700),
             None,
+        );
+        // Cutaway privacy vestibule baffle partition separating front handwash zone from rear stalls
+        self.wall(
+            Some(b_lat_n),
+            -21_600,
+            -18_600,
+            -28_610,
+            -28_390,
+            2_350,
+            true,
+            true,
+            false,
+            false,
+            false,
         );
         self.prop_sized(
             Some(b_lat_n),
             PropKind::DoorLeaf,
-            -20_000,
+            -19_700,
             -25_000,
             48,
             0,
             1_720,
             180,
         );
-        // 3× privacy-screened latrine stalls + `影壁` screen + wash-basin + cistern + nightsoil yoke (9 props / 60.8 m² = 0.148/m²)
+        // 3× privacy-screened latrine stalls + wash-basin + cistern + nightsoil yoke (8 props / 60.8 m² = 0.132/m²)
         self.prop(
             Some(b_lat_n),
             PropKind::TimberLatrineStall,
-            -22_200,
+            -22_800,
             -31_400,
             48,
             0,
@@ -15981,7 +16659,7 @@ impl SettlementScene {
         self.prop(
             Some(b_lat_n),
             PropKind::TimberLatrineStall,
-            -20_000,
+            -20_600,
             -31_400,
             48,
             0,
@@ -15989,40 +16667,39 @@ impl SettlementScene {
         self.prop(
             Some(b_lat_n),
             PropKind::TimberLatrineStall,
-            -17_800,
+            -18_400,
             -31_400,
             48,
             0,
         );
-        self.prop(Some(b_lat_n), PropKind::InkScreen, -20_000, -28_400, 48, 0);
         self.prop(
             Some(b_lat_n),
             PropKind::WashBasinStand,
-            -22_200,
-            -26_800,
+            -22_800,
+            -26_600,
             48,
             0,
         );
         self.prop(
             Some(b_lat_n),
             PropKind::WaterCistern,
-            -17_800,
-            -26_800,
+            -22_800,
+            -29_500,
             48,
             0,
         );
         self.prop(
             Some(b_lat_n),
             PropKind::NightsoilWaterYoke,
-            -17_800,
-            -29_200,
+            -18_400,
+            -29_600,
             48,
             16_384,
         );
         self.prop_with_light(
             Some(b_lat_n),
             PropKind::HangingLantern,
-            -20_000,
+            -20_600,
             -29_600,
             2_880,
             0,
@@ -16031,7 +16708,7 @@ impl SettlementScene {
             8.5,
         );
         // Outdoor public wash-well right outside the west apron of North Latrine
-        self.prop(None, PropKind::StoneWell, -22_600, -23_800, 16, 0);
+        self.prop(None, PropKind::StoneWell, -23_200, -23_600, 16, 0);
 
         // =====================================================================
         // 4. 锦绣织染布庄 (Silk Loom & Tailor Workshop: `[+47.2..+58.6, -11.2..-2.2]`)
@@ -16274,9 +16951,9 @@ impl SettlementScene {
         );
         self.floor(
             -30_200,
-            -17_800,
+            -14_600,
             32_000,
-            34_000,
+            34_300,
             16,
             FloorStyle::ClaySettsLane,
         );
@@ -16488,11 +17165,19 @@ impl SettlementScene {
         );
         self.floor(
             37_400,
-            50_400,
+            60_200,
             40_800,
-            42_000,
+            45_200,
             18,
             FloorStyle::CourtyardStone,
+        );
+        self.floor(
+            50_000,
+            52_300,
+            34_800,
+            40_800,
+            16,
+            FloorStyle::ClaySettsLane,
         );
         emit_cutaway_shell(
             self,
@@ -16548,17 +17233,17 @@ impl SettlementScene {
             Some(b_theater),
             PropKind::StorytellerStage,
             41_600,
-            33_400,
+            32_900,
             52,
             32_768,
         );
-        self.prop(Some(b_theater), PropKind::WarDrum, 39_200, 33_400, 52, 0);
-        self.prop(Some(b_theater), PropKind::GuqinStand, 44_000, 33_400, 52, 0);
+        self.prop(Some(b_theater), PropKind::WarDrum, 39_050, 35_750, 52, 0);
+        self.prop(Some(b_theater), PropKind::GuqinStand, 44_150, 35_750, 52, 0);
         self.prop(
             Some(b_theater),
             PropKind::TheaterBenchRow,
             39_600,
-            37_600,
+            37_900,
             52,
             0,
         );
@@ -16566,7 +17251,7 @@ impl SettlementScene {
             Some(b_theater),
             PropKind::TheaterBenchRow,
             41_600,
-            37_600,
+            37_900,
             52,
             0,
         );
@@ -16574,7 +17259,7 @@ impl SettlementScene {
             Some(b_theater),
             PropKind::TheaterBenchRow,
             43_600,
-            37_600,
+            37_900,
             52,
             0,
         );
@@ -16597,26 +17282,26 @@ impl SettlementScene {
             2_950,
             0,
         );
-        // Room 2 (`瓦舍茗座阁`, 46.0 m², 6 props -> 0.130/m²)
+        // Room 2 (`瓦舍茗座阁`, 46.0 m², 6 props -> 0.130/m²; TeaKettleStove unsealed on side station!)
         self.prop(
             Some(b_theater),
             PropKind::ServingCounter,
-            47_700,
-            32_600,
+            47_000,
+            32_500,
             56,
             0,
         );
         self.prop(
             Some(b_theater),
             PropKind::TeaKettleStove,
-            47_700,
-            32_600,
-            860,
+            48_800,
+            33_400,
+            56,
             0,
         );
-        self.prop(Some(b_theater), PropKind::TeaTable, 47_600, 35_800, 56, 0);
-        self.prop(Some(b_theater), PropKind::WoodBench, 47_600, 36_900, 56, 0);
-        self.prop(Some(b_theater), PropKind::WineVat, 48_200, 38_800, 56, 0);
+        self.prop(Some(b_theater), PropKind::TeaTable, 47_600, 35_700, 56, 0);
+        self.prop(Some(b_theater), PropKind::WoodBench, 47_600, 37_050, 56, 0);
+        self.prop(Some(b_theater), PropKind::WineVat, 48_300, 39_100, 56, 0);
         self.prop_with_light(
             Some(b_theater),
             PropKind::HangingLantern,
@@ -16630,9 +17315,10 @@ impl SettlementScene {
         );
 
         // =====================================================================
-        // 7. 清泉混堂 · 公共浴堂 (Public Bathhouse: `[-26.8..-14.8, +34.0..+41.6]`)
+        // 7. 清泉混堂 · 公共浴堂 (Public Bathhouse: `[-26.8..-14.8, +34.3..+41.9]`,
+        //    shifted +0.3 m S for 2.3 m clear grain-cart lane to B43 + paved south apron!)
         // =====================================================================
-        self.clear_civic_footprint(-26_800, -14_800, 34_000, 41_600);
+        self.clear_civic_footprint(-26_800, -14_800, 34_300, 41_900);
         let b_bath = next_bid(self);
         self.buildings.push(BuildingDef {
             id: b_bath,
@@ -16641,8 +17327,8 @@ impl SettlementScene {
             banner_text: "清泉混堂",
             min_x: -26_800,
             max_x: -14_800,
-            min_z: 34_000,
-            max_z: 41_600,
+            min_z: 34_300,
+            max_z: 41_900,
             wall_height_mm: 3_250,
             ridge_height_mm: 5_200,
             has_upper_gallery: false,
@@ -16658,40 +17344,48 @@ impl SettlementScene {
             name_zh: "混堂汤池阁",
             min_x: -26_800,
             max_x: -20_600,
-            min_z: 34_000,
-            max_z: 41_600,
+            min_z: 34_300,
+            max_z: 41_900,
         });
         self.rooms.push(RoomDef {
             building_id: b_bath,
             name_zh: "浴堂更衣茶室",
             min_x: -20_600,
             max_x: -14_800,
-            min_z: 34_000,
-            max_z: 41_600,
+            min_z: 34_300,
+            max_z: 41_900,
         });
         self.floor(
             -26_650,
             -20_600,
-            34_150,
-            41_450,
+            34_450,
+            41_750,
             50,
             FloorStyle::CeladonParlorTile,
         );
         self.floor(
             -20_600,
             -14_950,
-            34_150,
-            41_450,
+            34_450,
+            41_750,
             52,
             FloorStyle::OakParlorPlank,
+        );
+        self.floor(
+            -27_000,
+            -14_600,
+            41_900,
+            44_800,
+            16,
+            FloorStyle::CourtyardStone,
         );
         emit_cutaway_shell(
             self,
             b_bath,
             -26_800,
             -14_800,
-            34_000,
-            41_600,
+            34_300,
+            41_900,
             3_250,
             (-19_000, -16_600),
             None,
@@ -16700,8 +17394,8 @@ impl SettlementScene {
             Some(b_bath),
             -20_710,
             -20_490,
-            34_340,
-            36_400,
+            34_640,
+            36_700,
             2_650,
             true,
             true,
@@ -16713,8 +17407,8 @@ impl SettlementScene {
             Some(b_bath),
             -20_710,
             -20_490,
-            39_000,
-            41_260,
+            39_300,
+            41_560,
             2_650,
             true,
             true,
@@ -16726,20 +17420,20 @@ impl SettlementScene {
             Some(b_bath),
             PropKind::DoorLeaf,
             -17_800,
-            41_600,
+            41_900,
             52,
             0,
             1_720,
             180,
         );
         // Room 1 (`混堂汤池阁`, 47.12 m², 7 props -> 0.149/m²)
-        self.prop(Some(b_bath), PropKind::BathSteamTub, -24_800, 36_200, 50, 0);
-        self.prop(Some(b_bath), PropKind::BathSteamTub, -24_800, 39_400, 50, 0);
+        self.prop(Some(b_bath), PropKind::BathSteamTub, -24_800, 36_500, 50, 0);
+        self.prop(Some(b_bath), PropKind::BathSteamTub, -24_800, 39_700, 50, 0);
         self.prop(
             Some(b_bath),
             PropKind::WashBasinStand,
             -22_200,
-            36_000,
+            36_200,
             50,
             0,
         );
@@ -16747,45 +17441,45 @@ impl SettlementScene {
             Some(b_bath),
             PropKind::BronzeBrazier,
             -22_200,
-            38_400,
+            38_500,
             50,
             0,
             [1.0, 0.56, 0.22],
             76_000.0,
             9.5,
         );
-        self.prop(Some(b_bath), PropKind::InkScreen, -22_200, 40_000, 50, 0);
+        self.prop(Some(b_bath), PropKind::InkScreen, -22_200, 40_650, 50, 0);
         self.prop(
             Some(b_bath),
             PropKind::HangingLantern,
             -23_600,
-            37_800,
+            38_100,
             2_920,
             0,
         );
         // Room 2 (`浴堂更衣茶室`, 44.08 m², 7 props -> 0.159/m²)
-        self.prop(Some(b_bath), PropKind::TeaTable, -17_400, 36_000, 52, 0);
+        self.prop(Some(b_bath), PropKind::TeaTable, -17_300, 36_400, 52, 0);
         self.prop(
             Some(b_bath),
             PropKind::WoodBench,
-            -16_300,
-            36_000,
+            -15_950,
+            36_400,
             52,
             16_384,
         );
         self.prop(
             Some(b_bath),
             PropKind::TeaKettleStove,
-            -17_400,
-            36_000,
-            820,
+            -19_150,
+            36_300,
+            52,
             0,
         );
         self.prop(
             Some(b_bath),
             PropKind::WashBasinStand,
             -19_200,
-            38_600,
+            39_100,
             52,
             0,
         );
@@ -16793,7 +17487,7 @@ impl SettlementScene {
             Some(b_bath),
             PropKind::FirewoodStack,
             -16_000,
-            38_800,
+            39_200,
             52,
             0,
         );
@@ -16801,7 +17495,7 @@ impl SettlementScene {
             Some(b_bath),
             PropKind::HangingLantern,
             -17_600,
-            37_800,
+            38_100,
             2_920,
             0,
             [1.0, 0.76, 0.42],
@@ -16810,17 +17504,18 @@ impl SettlementScene {
         );
 
         // =====================================================================
-        // 8. 南岸净房井台 (South Public Latrine & Wash-Well: `[+51.6..+59.2, +34.8..+40.8]`)
+        // 8. 南岸净房井台 (South Public Latrine & Wash-Well: `[+52.3..+59.9, +34.8..+40.8]`,
+        //    shifted +0.7 m E for 2.3 m clear theater alley to B44 + privacy vestibule!)
         // =====================================================================
-        self.clear_civic_footprint(51_600, 59_200, 33_000, 40_800);
+        self.clear_civic_footprint(52_300, 59_900, 33_000, 40_800);
         let b_lat_s = next_bid(self);
         self.buildings.push(BuildingDef {
             id: b_lat_s,
             name_zh: "南岸净房井台",
             district_zh: "瓦舍戏坊",
             banner_text: "南岸净房",
-            min_x: 51_600,
-            max_x: 59_200,
+            min_x: 52_300,
+            max_x: 59_900,
             min_z: 34_800,
             max_z: 40_800,
             wall_height_mm: 3_200,
@@ -16836,54 +17531,59 @@ impl SettlementScene {
         self.rooms.push(RoomDef {
             building_id: b_lat_s,
             name_zh: "南岸净房",
-            min_x: 51_600,
-            max_x: 59_200,
+            min_x: 52_300,
+            max_x: 59_900,
             min_z: 34_800,
             max_z: 40_800,
         });
         self.floor(
-            51_750,
-            59_050,
+            52_450,
+            59_750,
             34_950,
             40_650,
             48,
             FloorStyle::ConstableSlate,
         );
-        self.floor(
-            51_200,
-            59_600,
-            40_800,
-            42_000,
-            16,
-            FloorStyle::CourtyardStone,
-        );
         emit_cutaway_shell(
             self,
             b_lat_s,
-            51_600,
-            59_200,
+            52_300,
+            59_900,
             34_800,
             40_800,
             3_200,
-            (54_400, 56_400),
+            (55_100, 57_100),
             None,
+        );
+        // Cutaway privacy vestibule baffle separating south wash zone from north stalls
+        self.wall(
+            Some(b_lat_s),
+            54_600,
+            57_600,
+            38_140,
+            38_360,
+            2_350,
+            true,
+            true,
+            false,
+            false,
+            false,
         );
         self.prop_sized(
             Some(b_lat_s),
             PropKind::DoorLeaf,
-            55_400,
+            56_100,
             40_800,
             48,
             0,
             1_720,
             180,
         );
-        // 3× privacy-screened latrine stalls + `影壁` + wash-basin + nightsoil yoke (8 props / 45.6 m² = 0.175/m²)
-        // Spaced with full `> 1.0 m` walkable privacy aisles around `InkScreen` (`r = 820 mm`) into all 3 stalls!
+        // 3× privacy-screened latrine stalls + wash-basin + nightsoil yoke (7 props / 45.6 m² = 0.154/m²)
         self.prop(
             Some(b_lat_s),
             PropKind::TimberLatrineStall,
-            53_200,
+            53_900,
             35_900,
             48,
             0,
@@ -16891,7 +17591,7 @@ impl SettlementScene {
         self.prop(
             Some(b_lat_s),
             PropKind::TimberLatrineStall,
-            55_400,
+            56_100,
             35_900,
             48,
             0,
@@ -16899,16 +17599,15 @@ impl SettlementScene {
         self.prop(
             Some(b_lat_s),
             PropKind::TimberLatrineStall,
-            57_600,
+            58_300,
             35_900,
             48,
             0,
         );
-        self.prop(Some(b_lat_s), PropKind::InkScreen, 55_400, 38_250, 48, 0);
         self.prop(
             Some(b_lat_s),
             PropKind::WashBasinStand,
-            52_650,
+            53_350,
             39_600,
             48,
             0,
@@ -16916,7 +17615,7 @@ impl SettlementScene {
         self.prop(
             Some(b_lat_s),
             PropKind::NightsoilWaterYoke,
-            58_150,
+            58_850,
             39_600,
             48,
             16_384,
@@ -16924,7 +17623,7 @@ impl SettlementScene {
         self.prop_with_light(
             Some(b_lat_s),
             PropKind::HangingLantern,
-            55_400,
+            56_100,
             37_600,
             2_880,
             0,
@@ -16933,7 +17632,218 @@ impl SettlementScene {
             8.5,
         );
         // Outdoor public wash-well right on the open south apron of South Latrine (clear of doorway & walls!)
-        self.prop(None, PropKind::StoneWell, 52_400, 42_000, 16, 0);
+        self.prop(None, PropKind::StoneWell, 53_100, 42_000, 16, 0);
+
+        // =====================================================================
+        // 9. NEW B47 安居坊民居丙 (Upgraded from S04: `[31.0..43.0, -36.5..-25.0]`, 2F, 6 beds)
+        // =====================================================================
+        let _b_home_bing = emit_song_2f_residence(
+            self,
+            "安居坊民居丙",
+            "安居坊",
+            "丙坊民居",
+            31_000,
+            43_000,
+            -36_500,
+            -25_000,
+            34_200,
+            false,
+            2,
+            [
+                "丙坊民居堂屋",
+                "丙坊灶房",
+                "丙坊盥洗间",
+                "丙坊一楼卧房",
+                "丙坊二层廊厅",
+                "丙坊二层北卧房",
+                "丙坊二层南卧房",
+            ],
+            [0.27, 0.34, 0.34],
+            [0.90, 0.87, 0.79],
+            [0.26, 0.36, 0.28],
+        );
+        self.floor(
+            30_800,
+            43_200,
+            -25_000,
+            -23_000,
+            16,
+            FloorStyle::CourtyardStone,
+        );
+
+        // =====================================================================
+        // 10. NEW B48 安居坊民居丁 (Upgraded from S08: `[47.4..60.4, -36.5..-25.0]`, 2F, 6 beds)
+        // =====================================================================
+        let _b_home_ding = emit_song_2f_residence(
+            self,
+            "安居坊民居丁",
+            "安居坊",
+            "丁坊民居",
+            47_400,
+            60_400,
+            -36_500,
+            -25_000,
+            50_800,
+            false,
+            2,
+            [
+                "丁坊民居堂屋",
+                "丁坊灶房",
+                "丁坊盥洗间",
+                "丁坊一楼卧房",
+                "丁坊二层廊厅",
+                "丁坊二层北卧房",
+                "丁坊二层南卧房",
+            ],
+            [0.24, 0.29, 0.36],
+            [0.87, 0.85, 0.78],
+            [0.28, 0.31, 0.38],
+        );
+        self.floor(
+            47_200,
+            60_600,
+            -25_000,
+            -23_000,
+            16,
+            FloorStyle::CourtyardStone,
+        );
+        self.prop(None, PropKind::StoneWell, 58_800, -23_800, 16, 0);
+
+        // =====================================================================
+        // 11. NEW B49 南岸合院民居 (South-West Bank 2F Residence: `[-50.5..-38.0, 24.4..35.4]`, 6 beds)
+        // =====================================================================
+        let _b_home_sw_n = emit_song_2f_residence(
+            self,
+            "南岸合院民居",
+            "南岸民居坊",
+            "南岸合院",
+            -50_500,
+            -38_000,
+            24_400,
+            35_400,
+            -47_100,
+            false,
+            2,
+            [
+                "南合院堂屋",
+                "南合院灶房",
+                "南合院盥洗间",
+                "南合院一楼卧房",
+                "南合院二层廊厅",
+                "南合院二层北卧房",
+                "南合院二层南卧房",
+            ],
+            [0.26, 0.31, 0.35],
+            [0.89, 0.86, 0.78],
+            [0.36, 0.24, 0.16],
+        );
+
+        // =====================================================================
+        // 12. NEW B50 戏坊南居 (South-East Bank 2F Residence replacing S12: `[38.6..51.6, 47.8..58.2]`, 6 beds)
+        // =====================================================================
+        let _b_home_se = emit_song_2f_residence(
+            self,
+            "戏坊南居",
+            "瓦舍戏坊",
+            "戏坊南居",
+            38_600,
+            51_600,
+            47_800,
+            58_200,
+            42_000,
+            true,
+            2,
+            [
+                "戏坊南居堂屋",
+                "戏坊南居灶房",
+                "戏坊南居盥洗间",
+                "戏坊南居一楼卧房",
+                "戏坊南居二层廊厅",
+                "戏坊南居二层北卧房",
+                "戏坊南居二层南卧房",
+            ],
+            [0.31, 0.27, 0.34],
+            [0.91, 0.88, 0.80],
+            [0.44, 0.22, 0.18],
+        );
+        self.floor(
+            38_200,
+            52_000,
+            44_400,
+            47_800,
+            16,
+            FloorStyle::CourtyardStone,
+        );
+        self.prop(None, PropKind::StoneWell, 36_800, 49_200, 16, 0);
+        self.prop_with_light(
+            None,
+            PropKind::StreetLantern,
+            44_600,
+            46_200,
+            16,
+            0,
+            [1.0, 0.66, 0.28],
+            58_000.0,
+            9.0,
+        );
+
+        // =====================================================================
+        // 13. NEW B51 南岸麦田居 (South-West Bank 2F Residence replacing S14: `[-50.5..-38.0, 38.4..47.9]`, 5 beds)
+        // =====================================================================
+        let _b_home_sw_s = emit_song_2f_residence(
+            self,
+            "南岸麦田居",
+            "南岸民居坊",
+            "南岸麦田居",
+            -50_500,
+            -38_000,
+            38_400,
+            47_900,
+            -47_100,
+            true,
+            1,
+            [
+                "麦田居堂屋",
+                "麦田居灶房",
+                "麦田居盥洗间",
+                "麦田居一楼卧房",
+                "麦田居二层廊厅",
+                "麦田居二层北卧房",
+                "麦田居二层南卧房",
+            ],
+            [0.34, 0.30, 0.25],
+            [0.88, 0.84, 0.75],
+            [0.42, 0.25, 0.15],
+        );
+        // Shared South-West Residential Courtyard joining B49 & B51 straight onto West Timber Ave!
+        self.floor(
+            -50_800,
+            -33_800,
+            35_400,
+            38_400,
+            15,
+            FloorStyle::CourtyardStone,
+        );
+        self.floor(
+            -38_000,
+            -34_800,
+            38_400,
+            41_200,
+            15,
+            FloorStyle::CourtyardStone,
+        );
+        self.prop(None, PropKind::StoneWell, -36_400, 39_800, 15, 0);
+        self.prop_with_light(
+            None,
+            PropKind::StreetLantern,
+            -39_000,
+            35_800,
+            15,
+            0,
+            [1.0, 0.66, 0.28],
+            58_000.0,
+            9.0,
+        );
 
         // Wave-11 (`M119` / `P1.2` + `V8`): Prune any Qinghe core tree whose trunk or 2.8 m canopy
         // clips a walkable building roof/ceiling (e.g. `南岸净房`) or grows inside a paved street,
@@ -17141,8 +18051,8 @@ impl SettlementScene {
             (2_400, 55_600, 21_400, 58_000, 120, 0x1201_0002, false),
             // Southern meadow terrace lawn (deer habitat beside south road)
             (-31_600, 1_100, 21_400, 45_600, 95, 0x1201_0003, false),
-            // Medicinal herb & garden lawn behind Huichun Apothecary
-            (22_400, 43_600, -28_600, -14_400, 65, 0x1201_0004, true),
+            // Medicinal herb & garden lawn behind Huichun Apothecary (strictly clear of smithy yard & B47)
+            (23_600, 34_800, -18_800, -13_800, 50, 0x1201_0004, true),
             // West & Northeast woodland/park aprons framing Qinghe town perimeter
             (-58_000, -14_400, -40_000, 600, 75, 0x1201_0005, true),
         ];
@@ -18300,8 +19210,8 @@ mod tests {
         let mut rng = RngService::new(42);
         let scene = SettlementScene::build_qinghe(&mut rng);
 
-        // 1. 0/86 CivicVenueAnchor region_at mismatches (both anchor & entry coordinates!)
-        assert_eq!(scene.civic_venues.len(), 86);
+        // 1. 0/91 CivicVenueAnchor region_at mismatches (both anchor & entry coordinates!)
+        assert_eq!(scene.civic_venues.len(), 91);
         for v in &scene.civic_venues {
             let reg_anchor = scene.region_at(v.anchor_x_mm, v.anchor_z_mm);
             assert_eq!(
@@ -18571,5 +19481,419 @@ mod tests {
             south_meadow_count >= 50,
             "Southern meadow lawn must be populated (>= 50, got {south_meadow_count})"
         );
+    }
+
+    #[test]
+    fn w20_urban_city_plan_housing_floorplan_and_zoning_gate() {
+        use std::collections::VecDeque;
+
+        let mut rng = RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+
+        // 1. Spacious Housing Distribution (`#1216`/`#1219`): >= 40 individual InnBeds across BOTH
+        //    North & South banks, ZERO cramped rooms (> 2 beds/room), and EVERY residence segmented
+        //    into walled `堂屋` + `灶房` + `盥洗间` + private bedrooms with comfortable <= 36° stairs!
+        let qinghe_walkable: Vec<&BuildingDef> = scene
+            .buildings
+            .iter()
+            .filter(|b| {
+                !b.is_background_shell
+                    && (-70_000..=66_000).contains(&b.min_x)
+                    && (-42_000..=66_000).contains(&b.min_z)
+            })
+            .collect();
+        let qh_beds: usize = scene
+            .props
+            .iter()
+            .filter(|p| {
+                p.kind == PropKind::InnBed
+                    && p.building_id
+                        .is_some_and(|bid| qinghe_walkable.iter().any(|b| b.id == bid))
+            })
+            .count();
+        assert!(
+            qh_beds >= 40,
+            "Expected >= 40 individual InnBeds across Qinghe residences, got {qh_beds}"
+        );
+        // Zero cramped dorms: max 2 InnBeds per segmented room across ALL Qinghe storeys!
+        let mut south_bank_residences = 0usize;
+        let mut north_bank_residences = 0usize;
+        for b in &qinghe_walkable {
+            let b_beds: usize = scene
+                .props
+                .iter()
+                .filter(|p| p.building_id == Some(b.id) && p.kind == PropKind::InnBed)
+                .count();
+            if b_beds == 0 {
+                continue;
+            }
+            if b.min_z >= 20_000 {
+                south_bank_residences += 1;
+            } else {
+                north_bank_residences += 1;
+            }
+            for r in scene.rooms.iter().filter(|r| r.building_id == b.id) {
+                let cnt = scene
+                    .props
+                    .iter()
+                    .filter(|p| {
+                        p.building_id == Some(b.id)
+                            && p.floor_level == 0
+                            && p.kind == PropKind::InnBed
+                            && p.x_mm >= r.min_x
+                            && p.x_mm <= r.max_x
+                            && p.z_mm >= r.min_z
+                            && p.z_mm <= r.max_z
+                    })
+                    .count();
+                assert!(
+                    cnt <= 2,
+                    "Cramped 1F bedroom {} in {} has {cnt} > 2 InnBeds!",
+                    r.name_zh,
+                    b.name_zh
+                );
+            }
+            for ur in scene.upper_rooms.iter().filter(|r| r.building_id == b.id) {
+                let cnt = scene
+                    .props
+                    .iter()
+                    .filter(|p| {
+                        p.building_id == Some(b.id)
+                            && p.floor_level == ur.floor_level
+                            && p.kind == PropKind::InnBed
+                            && p.x_mm >= ur.min_x
+                            && p.x_mm <= ur.max_x
+                            && p.z_mm >= ur.min_z
+                            && p.z_mm <= ur.max_z
+                    })
+                    .count();
+                assert!(
+                    cnt <= 2,
+                    "Cramped {}F bedroom {} in {} has {cnt} > 2 InnBeds!",
+                    ur.floor_level + 1,
+                    ur.name_zh,
+                    b.name_zh
+                );
+            }
+            // Dedicated residences (not Winehouse 2F) must have 堂屋 + 灶房 + 盥洗间 + <= 36° stair!
+            if b.id != 0 {
+                let rnames: Vec<&str> = scene
+                    .rooms
+                    .iter()
+                    .filter(|r| r.building_id == b.id)
+                    .map(|r| r.name_zh)
+                    .collect();
+                assert!(
+                    rnames.iter().any(|n| n.contains("堂屋"))
+                        && rnames.iter().any(|n| n.contains("灶房"))
+                        && rnames.iter().any(|n| n.contains("盥洗间"))
+                        && rnames.iter().any(|n| n.contains("卧房")),
+                    "Residence {} missing required room segmentation (堂屋/灶房/盥洗间/卧房): {:?}",
+                    b.name_zh,
+                    rnames
+                );
+                let st = scene
+                    .stairs
+                    .iter()
+                    .find(|s| s.building_id == b.id)
+                    .unwrap_or_else(|| panic!("2F residence {} missing staircase", b.name_zh));
+                let run = f64::from((st.max_x - st.min_x).max(st.max_z - st.min_z));
+                let rise = f64::from(st.top_y_mm - st.base_y_mm);
+                let deg = rise.atan2(run).to_degrees();
+                assert!(
+                    deg <= 36.0,
+                    "Residence {} stair slope {deg:.1}° exceeds 36° comfort cap",
+                    b.name_zh
+                );
+            }
+        }
+        assert!(
+            south_bank_residences >= 3 && north_bank_residences >= 5,
+            "Expected >= 5 north & >= 3 south residences, got N={north_bank_residences}, S={south_bank_residences}"
+        );
+
+        // 2. Pairwise building separation >= 2.2 m across ALL Qinghe core buildings (walkable + shells)
+        let qinghe_all: Vec<&BuildingDef> = scene
+            .buildings
+            .iter()
+            .filter(|b| {
+                b.max_x >= -65_000 && b.min_x <= 66_000 && b.max_z >= -45_000 && b.min_z <= 66_000
+            })
+            .collect();
+        for i in 0..qinghe_all.len() {
+            for j in (i + 1)..qinghe_all.len() {
+                let a = qinghe_all[i];
+                let b = qinghe_all[j];
+                let dx = (a.min_x - b.max_x).max(b.min_x - a.max_x).max(0);
+                let dz = (a.min_z - b.max_z).max(b.min_z - a.max_z).max(0);
+                let gap_mm = jianghu_core::isqrt_u64(
+                    (i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz)) as u64,
+                ) as i32;
+                assert!(
+                    gap_mm >= 2_200,
+                    "Qinghe building pinch (< 2.2 m): B{}({}) <-> B{}({}) gap={} mm",
+                    a.id,
+                    a.name_zh,
+                    b.id,
+                    b.name_zh,
+                    gap_mm
+                );
+            }
+        }
+
+        // 3. Dedicated Qinghe district zoning (安居坊 / 瓦舍戏坊 / 水磨仓坊 + west-pushed blackwind_outpost)
+        assert_eq!(
+            scene.district_at(-11_200, -29_600).id,
+            "district.qinghe.residential_ward"
+        );
+        assert_eq!(
+            scene.district_at(16_000, -29_600).id,
+            "district.qinghe.residential_ward"
+        );
+        assert_eq!(
+            scene.district_at(34_200, -29_600).id,
+            "district.qinghe.residential_ward"
+        );
+        assert_eq!(
+            scene.district_at(50_800, -29_600).id,
+            "district.qinghe.residential_ward"
+        );
+        assert_eq!(
+            scene.district_at(-20_600, -29_000).id,
+            "district.qinghe.residential_ward"
+        );
+        assert_eq!(
+            scene.district_at(43_900, 35_800).id,
+            "district.qinghe.wazi_theater"
+        );
+        assert_eq!(
+            scene.district_at(56_100, 37_800).id,
+            "district.qinghe.wazi_theater"
+        );
+        assert_eq!(
+            scene.district_at(-44_250, 29_900).id,
+            "district.qinghe.south_residential"
+        );
+        assert_eq!(
+            scene.district_at(45_100, 53_000).id,
+            "district.qinghe.wazi_theater"
+        );
+        let mill_dist = scene.district_at(-24_000, 27_300);
+        assert_eq!(mill_dist.id, "district.qinghe.watermill_granary");
+        assert!(mill_dist.policy.allow_heavy_carts);
+        assert_eq!(
+            scene.district_at(-38_400, -24_600).id,
+            "district.raid.blackwind_outpost"
+        );
+
+        // 4. B00 清河酒楼 1F->2F stair slope <= 38.5 deg
+        let inn_stair = scene
+            .stairs
+            .iter()
+            .find(|st| st.building_id == 0)
+            .expect("B00 stair");
+        let run = f64::from(inn_stair.max_x - inn_stair.min_x);
+        let rise = f64::from(inn_stair.top_y_mm - inn_stair.base_y_mm);
+        let slope_deg = rise.atan2(run).to_degrees();
+        assert!(
+            slope_deg <= 38.5,
+            "B00 stair slope must be <= 38.5 deg, got {slope_deg:.2}"
+        );
+
+        // 5. Real 20 cm flood-fill (r = 350 mm): ZERO sealed/unreachable interior props across ALL
+        //    Qinghe walkable buildings & storeys, and >= 94% interior floor reachability!
+        let step = 200i32;
+        for b in &qinghe_walkable {
+            let max_fl = scene
+                .upper_rooms
+                .iter()
+                .filter(|r| r.building_id == b.id)
+                .map(|r| r.floor_level)
+                .max()
+                .unwrap_or(0);
+            for fl in 0..=max_fl {
+                let (bx0, bx1, bz0, bz1) = if fl == 0 {
+                    (b.min_x, b.max_x, b.min_z, b.max_z)
+                } else {
+                    let mut x0 = i32::MAX;
+                    let mut x1 = i32::MIN;
+                    let mut z0 = i32::MAX;
+                    let mut z1 = i32::MIN;
+                    for f in scene
+                        .floors
+                        .iter()
+                        .filter(|f| f.building_id == Some(b.id) && f.floor_level == fl)
+                    {
+                        x0 = x0.min(f.min_x);
+                        x1 = x1.max(f.max_x);
+                        z0 = z0.min(f.min_z);
+                        z1 = z1.max(f.max_z);
+                    }
+                    if x0 < x1 {
+                        (x0, x1, z0, z1)
+                    } else {
+                        (b.min_x, b.max_x, b.min_z, b.max_z)
+                    }
+                };
+                let gx0 = bx0 - 1_200;
+                let gz0 = bz0 - 1_200;
+                let nx = ((bx1 + 1_200 - gx0) / step + 1) as usize;
+                let nz = ((bz1 + 1_200 - gz0) / step + 1) as usize;
+                let mut walkable = vec![false; nx * nz];
+                for iz in 0..nz {
+                    let pz = gz0 + iz as i32 * step;
+                    for ix in 0..nx {
+                        let px = gx0 + ix as i32 * step;
+                        let (mut rx, mut rz) = (px, pz);
+                        scene.resolve_circle_collision_at_floor(
+                            &mut rx,
+                            &mut rz,
+                            350,
+                            false,
+                            fl,
+                            Some(b.id),
+                        );
+                        walkable[iz * nx + ix] = (rx - px).abs() <= 40 && (rz - pz).abs() <= 40;
+                    }
+                }
+                let mut visited = vec![false; nx * nz];
+                let mut q = VecDeque::new();
+                if fl == 0 {
+                    for iz in 0..nz {
+                        for ix in 0..nx {
+                            if (ix == 0 || ix + 1 == nx || iz == 0 || iz + 1 == nz)
+                                && walkable[iz * nx + ix]
+                            {
+                                visited[iz * nx + ix] = true;
+                                q.push_back((ix, iz));
+                            }
+                        }
+                    }
+                } else {
+                    for st in scene
+                        .stairs
+                        .iter()
+                        .filter(|st| st.building_id == b.id && st.to_floor == fl)
+                    {
+                        let (tx, tz) = match st.ascend_axis {
+                            0 => (st.max_x, (st.min_z + st.max_z) / 2),
+                            1 => (st.min_x, (st.min_z + st.max_z) / 2),
+                            2 => ((st.min_x + st.max_x) / 2, st.max_z),
+                            _ => ((st.min_x + st.max_x) / 2, st.min_z),
+                        };
+                        for &(sx, sz) in &[
+                            ((st.min_x + st.max_x) / 2, (st.min_z + st.max_z) / 2),
+                            (tx, tz),
+                        ] {
+                            for dz in -8..=8_i32 {
+                                for dx in -8..=8_i32 {
+                                    let ix =
+                                        ((sx - gx0) / step + dx).clamp(0, nx as i32 - 1) as usize;
+                                    let iz =
+                                        ((sz - gz0) / step + dz).clamp(0, nz as i32 - 1) as usize;
+                                    if walkable[iz * nx + ix] && !visited[iz * nx + ix] {
+                                        visited[iz * nx + ix] = true;
+                                        q.push_back((ix, iz));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                while let Some((ix, iz)) = q.pop_front() {
+                    for (dx, dz) in [(-1i32, 0), (1, 0), (0, -1), (0, 1)] {
+                        let nix = ix as i32 + dx;
+                        let niz = iz as i32 + dz;
+                        if nix >= 0 && nix < nx as i32 && niz >= 0 && niz < nz as i32 {
+                            let idx = niz as usize * nx + nix as usize;
+                            if walkable[idx] && !visited[idx] {
+                                visited[idx] = true;
+                                q.push_back((nix as usize, niz as usize));
+                            }
+                        }
+                    }
+                }
+                let (mut int_walk, mut int_reach) = (0usize, 0usize);
+                for iz in 0..nz {
+                    let pz = gz0 + iz as i32 * step;
+                    if pz < bz0 + 350 || pz > bz1 - 350 {
+                        continue;
+                    }
+                    for ix in 0..nx {
+                        let px = gx0 + ix as i32 * step;
+                        if px < bx0 + 350 || px > bx1 - 350 {
+                            continue;
+                        }
+                        let idx = iz * nx + ix;
+                        if walkable[idx] {
+                            int_walk += 1;
+                            if visited[idx] {
+                                int_reach += 1;
+                            }
+                        }
+                    }
+                }
+                let pct = if int_walk > 0 {
+                    (int_reach as f64 * 100.0) / int_walk as f64
+                } else {
+                    100.0
+                };
+                assert!(
+                    pct >= 94.0,
+                    "B{}({}) fl={} reachability {pct:.1}% < 94.0%",
+                    b.id,
+                    b.name_zh,
+                    fl
+                );
+                for p in scene.props.iter().filter(|p| {
+                    p.building_id == Some(b.id)
+                        && p.floor_level == fl
+                        && !matches!(p.kind, PropKind::HangingLantern | PropKind::DoorLeaf)
+                }) {
+                    let pr = (p.width_mm.max(p.depth_mm) / 2).max(p.kind.radius_mm()) + 750;
+                    let sr = (pr / step + 1).min(12);
+                    let pix = (p.x_mm - gx0) / step;
+                    let piz = (p.z_mm - gz0) / step;
+                    let mut adj_ok = false;
+                    'probe: for dz in -sr..=sr {
+                        for dx in -sr..=sr {
+                            let ix = pix + dx;
+                            let iz = piz + dz;
+                            if ix >= 0
+                                && ix < nx as i32
+                                && iz >= 0
+                                && iz < nz as i32
+                                && visited[iz as usize * nx + ix as usize]
+                            {
+                                let wx = gx0 + ix * step;
+                                let wz = gz0 + iz * step;
+                                let d = jianghu_core::isqrt_u64(
+                                    (i64::from(wx - p.x_mm).pow(2) + i64::from(wz - p.z_mm).pow(2))
+                                        as u64,
+                                ) as i32;
+                                if d <= pr {
+                                    adj_ok = true;
+                                    break 'probe;
+                                }
+                            }
+                        }
+                    }
+                    assert!(
+                        adj_ok,
+                        "Unreachable sealed prop {:?} #{} at ({},{}) inside B{}({}) fl={}",
+                        p.kind, p.id, p.x_mm, p.z_mm, b.id, b.name_zh, fl
+                    );
+                }
+            }
+        }
+
+        // 6. ArchViz interior critic maintains 100.0 (0 defects, 0 wall clips, 0 prop overlaps)
+        let archviz = crate::audit::audit_interior_archviz(&scene);
+        assert_eq!(
+            archviz.total_defects, 0,
+            "Expected 0 archviz defects after W20-3 urban/floorplan overhaul, got {}",
+            archviz.total_defects
+        );
+        assert_eq!(archviz.overall_score, 100.0);
     }
 }

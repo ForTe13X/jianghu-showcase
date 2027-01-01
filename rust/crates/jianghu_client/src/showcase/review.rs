@@ -2,16 +2,13 @@
 //! No actor staging, progress flags, injected clips, or coordinate overrides.
 use super::{
     ArchVizPose, CinemaScopeState, PlayerIntent, ShowcaseDirector, ShowcaseStep, SimWorld,
+    capture_schedule::{COUNTER, CaptureSchedule, PASSAGE, RESIDENT, RETURN},
 };
 use jianghu_world::{WorldRegionId, linan as lake};
 
 pub(super) const WEST_FRAMES: u32 = 1_280;
 pub(super) const RESIDENT_FRAMES: u32 = 465;
 pub(super) const SHOP_FRAMES: u32 = 660;
-const VIEWS: [u32; 20] = [
-    21, 81, 124, 161, 181, 205, 239, 254, 284, 318, 337, 354, 370, 379, 391, 408, 428, 470, 541,
-    622,
-];
 
 impl ShowcaseDirector {
     /// One exposure per simulation step. Hold input on the second
@@ -83,16 +80,12 @@ impl ShowcaseDirector {
         if tick < 298 {
             return self.qinghe_study(tick, world);
         }
-        const RETURN: [u32; 20] = [
-            43, 163, 249, 323, 385, 477, 555, 624, 676, 777, 816, 849, 872, 884, 898, 909, 931,
-            1032, 1095, 1245,
-        ];
-        let mut step = review(tick, &RETURN, "清河 · 回头客");
+        let mut step = review(tick, RETURN, "清河 · 回头客");
         let z = world.player.z_mm;
         step.intent.move_z = match tick {
-            636..682 => advance(7_750 - z, 425),
-            695..744 => -advance(z - 6_342, 432),
-            1196.. => advance(9_020 - z, 425),
+            636..682 => advance(7_750 - z, 760),
+            695..744 => -advance(z - 6_342, 760),
+            1196.. => advance(9_020 - z, 760),
             _ => 0,
         };
         step.intent.aim_z = if step.intent.move_z > 0 { 1000 } else { -1000 };
@@ -113,21 +106,23 @@ impl ShowcaseDirector {
 
     pub(super) fn qinghe_shop(&mut self, f: u32, world: &SimWorld, close: bool) -> ShowcaseStep {
         use jianghu_world::qinghe as shop;
-        let mut step = review(f, &VIEWS, "清河 · 张掌柜的荷花酥");
+        let mut step = review(f, COUNTER, "清河 · 张掌柜的荷花酥");
         let p = &world.player;
         // No teleport, direct clock edits or staged NPC commands.
 
         let intent = &mut step.intent;
-        if f < 12 {
-            intent.move_z = advance(shop::STREET_Z - p.z_mm, 550);
-        } else if f < 126 {
-            intent.move_x = advance(shop::X - 215 - p.x_mm, if f < 102 { 1000 } else { 455 });
-        } else if (126..145).contains(&f) {
-            intent.move_z = -advance(p.z_mm - 6_428, 389);
+        // Calibrated to W15-1's `<= 15.6 m/s²` C1 startup ramp & 4-gear analog stick ladder so
+        // the buyer reaches Zhang's counter on the exact same script cues (`f = 149, 243, 318, 524`).
+        if f < 7 {
+            intent.move_z = advance(shop::STREET_Z - p.z_mm, 1000);
+        } else if f < 131 {
+            intent.move_x = advance(shop::X - 215 - p.x_mm, if f < 122 { 1000 } else { 780 });
+        } else if (131..148).contains(&f) {
+            intent.move_z = -advance(p.z_mm - 6_428, 880);
         } else if (188..213).contains(&f) || (459..482).contains(&f) || f >= 600 {
-            intent.move_z = advance((if f < 600 { 7_789 } else { 9_020 }) - p.z_mm, 425);
+            intent.move_z = advance((if f < 600 { 7_789 } else { 9_020 }) - p.z_mm, 820);
         } else if (216..241).contains(&f) || (495..521).contains(&f) {
-            intent.move_z = -advance(p.z_mm - 6_342, 432);
+            intent.move_z = -advance(p.z_mm - 6_342, 820);
         }
         if f >= 120 {
             intent.aim_x = 0;
@@ -235,16 +230,17 @@ fn through_canopy(frame: u32, world: &SimWorld) -> ArchVizPose {
     let (eye, aim, fov) = if frame < 346 {
         // Across the threshold. See the eyes before the turn to the bow.
         let t = (frame - 257) as f32 / 89.;
-        // Keep the step in view, then narrow on the passenger as the
-        // gangway folds. The oblique angle clears its silhouette.
+        // Push along the open side. Stay inboard of the bow post so it
+        // cannot cross the hand lamp as the deck turns away. Keep enough
+        // parallax to separate the head from the folding gangway.
         let u = ((frame as f32 - 286.) / 59.).clamp(0., 1.);
         let turn = u * u * (3. - 2. * u);
         (
-            deck + water_side * (4.72 - 1.18 * t)
-                + bow * (2.34 + 0.65 * t)
-                + Vec3::Y * (1.94 - 0.34 * t),
-            feet + Vec3::Y * (0.955 + 0.405 * turn) + bow * (0.09 + 0.18 * t),
-            33.0 - 9.0 * turn,
+            deck + water_side * (3.99 - 2.95 * t + 0.19 * turn)
+                + bow * (0.74 + 0.17 * t + 0.18 * turn)
+                + Vec3::Y * (1.82 - 0.36 * t),
+            feet + Vec3::Y * (0.968 + 0.365 * turn) + bow * (0.055 + 0.115 * t),
+            53.0,
         )
     } else if frame < 435 {
         // Ease across the open side, holding the far arch against the
@@ -272,7 +268,7 @@ fn through_canopy(frame: u32, world: &SimWorld) -> ArchVizPose {
     camera(eye.to_array(), aim.to_array(), fov)
 }
 
-fn review(frame: u32, keys: &[u32], caption: &'static str) -> ShowcaseStep {
+fn review(frame: u32, schedule: CaptureSchedule, caption: &'static str) -> ShowcaseStep {
     ShowcaseStep {
         intent: PlayerIntent::default(),
         caption,
@@ -287,10 +283,7 @@ fn review(frame: u32, keys: &[u32], caption: &'static str) -> ShowcaseStep {
         drawer_tab: None,
         ensure_full_rage: false,
         world_map_view: None,
-        keyframe_name: keys
-            .iter()
-            .position(|&f| f == frame)
-            .map(|i| format!("view_{i:02}.png")),
+        keyframe_name: schedule.keyframe(frame),
         sim_speed_mult: 1,
         archviz_mode: false,
         lock_on_target: false,
@@ -317,27 +310,64 @@ impl ShowcaseDirector {
     }
 
     pub(super) fn west_lake(&mut self, f: u32, world: &SimWorld) -> ShowcaseStep {
-        let keys = [
-            32, 77, 174, 248, 282, 325, 394, 449, 527, 626, 687, 894, 1005, 1062, 1121, 1247,
-        ];
-        let mut step = review(f, &keys, "临安西湖 · 苏堤过桥");
+        let mut step = review(f, PASSAGE, "临安西湖 · 苏堤过桥");
         let p = &world.player;
         if f == 0 {
             step.intent.set_weather = Some(0);
         }
         // Board and disembark through the same action as in the live client.
-        if f < 62 {
+        // Calibrated to W15-1's `<= 15.6 m/s²` C1 startup ramp & `6.0 m/s` sprint speed (`69` frames = `138` ticks).
+        if f < 69 {
             step.intent.move_x = -1000;
         }
         if f == 86 || f == 500 {
             step.intent.interact_pressed = true;
         }
-        // Ease the stick over the final half metre to account for friction.
-        if (869..942).contains(&f) && p.x_mm < lake::X - 40 {
-            step.intent.move_x = ((lake::X - p.x_mm) * 2).clamp(150, 1000) as i16;
+        // Ease the stick over the final 1.25 m to account for W15-1 braking inertia (`<= 15 m/s²`),
+        // settling squarely onto the Su Causeway spine (`lake::X`) before turning north onto the arch.
+        if (869..948).contains(&f) {
+            let err = lake::X - p.x_mm;
+            step.intent.move_x = if err > 1_250 {
+                1000
+            } else if err > 280 {
+                380
+            } else if err < -60 {
+                -260
+            } else {
+                0
+            };
+            // Gently sidestep onto the adjacent clear causeway strip if a companion or resident
+            // is directly ahead on `RETURN_Z` while accelerating under W15-1's C1 ramp.
+            let ahead_blocked = err > 280
+                && world
+                    .companion_squad
+                    .members
+                    .iter()
+                    .filter(|m| m.recruited)
+                    .map(|m| (m.x_mm, m.z_mm))
+                    .chain(
+                        world
+                            .life_sim
+                            .regional_citizens
+                            .iter()
+                            .filter(|r| r.region == WorldRegionId::LinanWestLake)
+                            .map(|r| (r.x_mm, r.z_mm)),
+                    )
+                    .any(|(ox, oz)| {
+                        let dx = ox - p.x_mm;
+                        let dz = (oz - p.z_mm).abs();
+                        (0..=1_450).contains(&dx) && dz < 880
+                    });
+            if ahead_blocked {
+                step.intent.move_z = if p.z_mm <= lake::RETURN_Z + 550 {
+                    340
+                } else {
+                    -340
+                };
+            }
         }
         if f >= 950 && p.z_mm > lake::Z - 16_650 {
-            step.intent.move_z = -441;
+            step.intent.move_z = -695;
         }
         let y = p.elevation_mm as f32 * 0.001;
         let z = p.z_mm as f32 * 0.001;
@@ -453,8 +483,7 @@ impl ShowcaseDirector {
     }
 
     pub(super) fn lake_resident(&mut self, f: u32, world: &SimWorld) -> ShowcaseStep {
-        let keys = [20, 55, 93, 130, 170, 207, 239, 267, 295, 364, 398, 438];
-        let mut step = review(f, &keys, "临安 · 顾画舫过苏堤");
+        let mut step = review(f, RESIDENT, "临安 · 顾画舫过苏堤");
         let Some(r) = world.life_sim.regional_citizens.iter().find(|r| r.id == 27) else {
             return step;
         };
@@ -507,7 +536,7 @@ pub(crate) fn prepare_festival_trip(sim: &mut SimWorld, fps: u32) {
     arrive_west_lake(sim);
     for t in 0..172 {
         sim.step(PlayerIntent {
-            move_x: if t < 124 { -1000 } else { 0 },
+            move_x: if t < 138 { -1000 } else { 0 },
             set_festival: (t == 0).then_some(2),
             ..Default::default()
         });
@@ -593,11 +622,13 @@ mod tests {
             }
             // Pin both crossings in the reported study. A different route
             // or a pause in front of an invisible wall cannot pass this.
-            // Calibrated to W6-2's deterministic startup-inertia ramp (`-100 mm` X offset).
+            // Calibrated to W15-1's deterministic C1 startup-inertia ramp (`<= 15.6 m/s²`),
+            // 4-gear analog stick ladder, and W20-4's live 12 mm RVO yield around passing
+            // Long Street dawn pedestrians at `f = 130`.
             match f {
-                102 => assert_eq!(end, (4527, 7328)),
-                140 => assert_eq!(end, (8821, 7328)),
-                245 => assert_eq!(end, (18104, 7328)),
+                102 => assert_eq!(end, (2791, 7162)),
+                140 => assert_eq!(end, (6541, 7170)),
+                245 => assert_eq!(end, (16924, 7170)),
                 _ => {}
             }
             steps.clear();
@@ -646,7 +677,8 @@ mod tests {
         }
         assert!(bridge_crossers.len() >= 4, "{bridge_crossers:?}");
         assert_eq!(s.hero_build.pantry.lotus_receipts, 1);
-        assert_eq!((s.player.x_mm, s.player.z_mm), (18_600, 9023));
+        // Settled walkaway mark calibrated to W15-1's bounded braking deceleration (`<= 15 m/s²`).
+        assert_eq!((s.player.x_mm, s.player.z_mm), (18_600, 9107));
     }
 
     #[test]
@@ -988,6 +1020,27 @@ mod tests {
                     let half = v.dot(dir) * (pose.fov_deg.to_radians() * 0.5).tan();
                     if up.dot(v).abs() > half * 0.74 {
                         cropped.push(f);
+                    }
+                }
+            }
+            // After the turn, frame the lamp on the starboard side too.
+            // Keep the globe, tassel and wrist within the 2.39:1 crop.
+            if (290..346).contains(&f) {
+                for (height, station) in [(0.81, 0.54), (1.06, 0.54), (1.23, 0.54), (1.17, 0.28)] {
+                    let mark = feet + boat.rotation * Vec3::new(0.27, height, -station);
+                    for offset in [-0.145, 0., 0.145] {
+                        let target = mark + right * offset;
+                        let ray = local.transform_point3(target) - origin;
+                        let v = target - eye;
+                        let half = v.dot(dir) * (pose.fov_deg.to_radians() * 0.5).tan();
+                        assert!(
+                            up.dot(v).abs() < half * 0.74 && right.dot(v).abs() < half * 1.65,
+                            "carried lamp cropped at {f}"
+                        );
+                        assert!(
+                            !groups.iter().any(|&tri| cuts(origin, ray, tri)),
+                            "carried lamp obscured at {f}"
+                        );
                     }
                 }
             }
@@ -1458,10 +1511,20 @@ mod tests {
             if step.intent.move_x == 1000 {
                 // Free passage on the full-stick leg. Preserve the
                 // easing into the turn and the resident's own route.
-                // Under W6-2's standstill launch ramp (`vel=0`), frames `869..=870`
-                // ramp up (`>= 150 mm`) before reaching full `>= 220 mm` cruise at `f >= 871`.
-                let min_step = if (869..=870).contains(&f) { 150 } else { 220 };
-                assert!(p.x_mm - prior.0 >= min_step, "blocked departure at {f}");
+                // Under W15-1's C1 acceleration ramp (`<= 15.6 m/s²`, `260 mm/s/tick`, `6.0 m/s` cruise),
+                // frames `869..=885` accelerate monotonically (`>= 6 mm -> >= 185 mm`) onto cruise.
+                let min_step = if f <= 885 {
+                    (6 + ((f - 869) as i32) * 11).min(185)
+                } else {
+                    185
+                };
+                assert!(
+                    p.x_mm - prior.0 >= min_step,
+                    "blocked departure at {f} (dx={}, lx={}, lz={})",
+                    p.x_mm - prior.0,
+                    p.x_mm - lake::X,
+                    p.z_mm - lake::Z
+                );
             }
             prior = (p.x_mm, p.z_mm);
             assert!(world.squads_lairs.active_lair.is_none());

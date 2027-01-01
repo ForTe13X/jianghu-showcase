@@ -2,22 +2,37 @@
 //! pre-allocated bouncing fracture debris pool, and persistent painted aftermath floor decals.
 
 use crate::{
-    actors::{HeroBladeHilt, HeroBladeTip, build_ring_mesh, m, sim_yaw_quat},
+    actors::{build_ring_mesh, m, sim_yaw_quat},
+    loco_sota::{FootSurface, LocomotionStepEvent, StepEventKind},
     textures::ProceduralTextures,
 };
 use bevy::{
     asset::RenderAssetUsages,
+    image::{
+        ImageAddressMode, ImageFilterMode, ImageLoaderSettings, ImageSampler,
+        ImageSamplerDescriptor,
+    },
     light::NotShadowCaster,
-    mesh::{Indices, PrimitiveTopology},
+    mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology},
+    pbr::{MaterialPipeline, MaterialPipelineKey},
     prelude::*,
-    render::render_resource::{AsBindGroup, ShaderType},
+    render::render_resource::{
+        AsBindGroup, Extent3d, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
+        TextureDimension, TextureFormat,
+    },
     shader::ShaderRef,
 };
+use jianghu_core::WeaponClass;
 use jianghu_sim::{
-    BossTelegraphShape, DecalKind, SimVfxEvent, SimVfxKind, SkillFieldKind, SubstancePoolKind,
+    BossTelegraphShape, DecalKind, SimVfxKind, SkillFieldKind, SubstancePoolKind, WeatherRegime,
 };
 use jianghu_world::PropMaterial;
 use rustc_hash::FxHashMap;
+
+mod ground;
+pub(crate) mod reload;
+pub(crate) mod trail;
+pub(crate) use ground::GroundArea;
 
 /// Effects with no stored Y share the active room floor or terrain beneath
 /// the action. Pools with an explicit surface elevation keep their own Y.
@@ -52,6 +67,664 @@ impl Material for WuxiaVfxMaterial {
 
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Blend
+    }
+}
+
+/// Wave-16 (`W16-3`): Uniform parameters for [`WuxiaBladeRibbonMaterial`] (`wuxia_blade_ribbon.wesl`).
+#[derive(ShaderType, Clone, Copy, Debug)]
+pub struct WuxiaBladeRibbonParams {
+    /// `rgb` = forged-steel / spectral leading core linear HDR, `a` = opacity multiplier (`0..1`).
+    pub core_hdr: Vec4,
+    /// `rgb` = billowing wuxia ink/qi mid-ribbon body linear HDR, `a` = normalized tip speed (`0..1`).
+    pub body_hdr: Vec4,
+    /// `rgb` = dark sumi-ink outer calligraphy stroke color, `a` = ink contour weight (`0..1`).
+    pub rim_ink: Vec4,
+    /// `x` = `sim_time`, `y` = optical-flow warp strength, `z` = UV scroll speed, `w` = erosion (`0..1`).
+    pub flow_cfg: Vec4,
+    /// `x` = soft_depth_fade_m, `y` = core_width, `z` = fwidth_contour_px, `w` = `lake_return` span.
+    pub style_cfg: Vec4,
+}
+
+impl WuxiaBladeRibbonParams {
+    /// Per-weapon Northern Song spectral blade-ribbon palette (matching W16-2 `WeaponSpectralProfile`).
+    #[must_use]
+    pub fn for_weapon_class(class: WeaponClass) -> Self {
+        let (core, body, ink, core_w) = match class {
+            // Jian: silver-azure forged steel + pale cyan ink wash
+            WeaponClass::Jian => (
+                [1.32, 1.56, 1.72],
+                [0.22, 0.56, 0.78],
+                [0.025, 0.045, 0.065],
+                0.22,
+            ),
+            // Dadao: forged-iron amber-ember edge + warm soot-crimson ink wake
+            WeaponClass::Dadao => (
+                [1.75, 1.12, 0.42],
+                [0.76, 0.24, 0.08],
+                [0.045, 0.025, 0.020],
+                0.28,
+            ),
+            // Qiang: cold-steel gale silver-white + glacial teal slipstream
+            WeaponClass::Qiang => (
+                [1.45, 1.62, 1.68],
+                [0.34, 0.62, 0.66],
+                [0.025, 0.040, 0.050],
+                0.20,
+            ),
+            // Tieshan: jade-ink whirlwind emerald + deep pine-ink edge
+            WeaponClass::Tieshan => (
+                [0.72, 1.52, 1.16],
+                [0.14, 0.58, 0.44],
+                [0.020, 0.050, 0.042],
+                0.24,
+            ),
+            // Tiegon: bronze-earth shock gold + dark umber sweep
+            WeaponClass::Tiegon => (
+                [1.56, 1.24, 0.56],
+                [0.58, 0.36, 0.16],
+                [0.042, 0.032, 0.022],
+                0.26,
+            ),
+            // Shuangbi: crimson-silver twin arc + dark lacquer ink border
+            WeaponClass::Shuangbi => (
+                [1.68, 0.74, 0.62],
+                [0.68, 0.14, 0.20],
+                [0.050, 0.018, 0.024],
+                0.20,
+            ),
+        };
+        Self {
+            core_hdr: Vec4::new(core[0], core[1], core[2], 0.92),
+            body_hdr: Vec4::new(body[0], body[1], body[2], 0.70),
+            rim_ink: Vec4::new(ink[0], ink[1], ink[2], 0.78),
+            flow_cfg: Vec4::new(0.0, 0.11, 1.85, 0.0),
+            style_cfg: Vec4::new(0.28, core_w, 1.65, 1.32),
+        }
+    }
+
+    /// Blends an optional skill spectral HDR tint gently into the weapon's base profile while
+    /// preserving the forged-steel highlight & AgX ceiling.
+    pub fn apply_skill_tint(&mut self, skill_hdr_rgb: [f32; 3], weight: f32) {
+        let w = weight.clamp(0.0, 0.65);
+        let cal = calibrate_vfx_hdr_rgb(skill_hdr_rgb, 1.65);
+        let body = self
+            .body_hdr
+            .truncate()
+            .lerp(Vec3::from_array(cal) * 0.72, w);
+        let core = self
+            .core_hdr
+            .truncate()
+            .lerp(Vec3::from_array(cal) * 1.15, w * 0.55);
+        self.body_hdr = body.extend(self.body_hdr.w);
+        self.core_hdr = core.extend(self.core_hdr.w);
+    }
+}
+
+impl Default for WuxiaBladeRibbonParams {
+    fn default() -> Self {
+        Self::for_weapon_class(WeaponClass::Jian)
+    }
+}
+
+/// Wave-16 (`W16-3`): Universal Houdini-backed optical-flow swept blade ribbon material
+/// (`rust/assets/shaders/wuxia_blade_ribbon.wesl`).
+#[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+pub struct WuxiaBladeRibbonMaterial {
+    #[uniform(0)]
+    pub ribbon: WuxiaBladeRibbonParams,
+    #[texture(1)]
+    #[sampler(2)]
+    pub ink_flow_tex: Handle<Image>,
+    #[texture(3)]
+    #[sampler(4)]
+    pub flow_uv_tex: Handle<Image>,
+}
+
+impl Material for WuxiaBladeRibbonMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/wuxia_blade_ribbon.wesl".into()
+    }
+
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Blend
+    }
+
+    fn specialize(
+        _pipeline: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        _key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        descriptor.primitive.cull_mode = None;
+        Ok(())
+    }
+}
+
+/// Wave-16 (`W16-3`): Uniform parameters for [`WuxiaShockwaveRefractMaterial`]
+/// (`wuxia_shockwave_refract.wesl`).
+#[derive(ShaderType, Clone, Copy, Debug)]
+pub struct WuxiaShockwaveRefractParams {
+    /// `rgb` = primary shockwave chromatic rim color (linear HDR), `a` = opacity (`0..1`).
+    pub rim_hdr: Vec4,
+    /// `rgb` = secondary chromatic dispersion tint, `a` = radial chromatic UV split (`0.008..0.036`).
+    pub chroma_hdr: Vec4,
+    /// `x` = radial expansion progress (`0..1`), `y` = ring thickness, `z` = refract strength, `w` = `sim_time`.
+    pub wave_cfg: Vec4,
+    /// `x` = soft_depth_fade_m, `y` = fresnel_power, `z` = heat_shimmer_freq, `w` = `lake_return` span.
+    pub fade_cfg: Vec4,
+}
+
+impl Default for WuxiaShockwaveRefractParams {
+    fn default() -> Self {
+        Self {
+            rim_hdr: Vec4::new(1.18, 1.32, 1.48, 0.82),
+            chroma_hdr: Vec4::new(1.36, 0.86, 0.44, 0.018),
+            wave_cfg: Vec4::new(0.25, 0.16, 0.62, 0.0),
+            fade_cfg: Vec4::new(0.38, 2.1, 14.0, 1.22),
+        }
+    }
+}
+
+/// Wave-16 (`W16-3`): Universal Houdini-backed air-refraction shockwave ring material
+/// (`rust/assets/shaders/wuxia_shockwave_refract.wesl`).
+#[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+pub struct WuxiaShockwaveRefractMaterial {
+    #[uniform(0)]
+    pub shock: WuxiaShockwaveRefractParams,
+    #[texture(1)]
+    #[sampler(2)]
+    pub refract_tex: Handle<Image>,
+}
+
+impl Material for WuxiaShockwaveRefractMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/wuxia_shockwave_refract.wesl".into()
+    }
+
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Blend
+    }
+
+    fn specialize(
+        _pipeline: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        _key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        descriptor.primitive.cull_mode = None;
+        Ok(())
+    }
+}
+
+/// Tracked Houdini 22.0.508 Indie battle VFX asset relative paths (matching W16-2 `#913`).
+pub const BATTLE_BLADE_SLASH_INK_FLOW_REL: &str = "vfx/battle/blade_slash_ink_flow.png";
+pub const BATTLE_BLADE_SLASH_FLOW_UV_REL: &str = "vfx/battle/blade_slash_flow_uv.png";
+pub const BATTLE_QI_SHOCKWAVE_REFRACT_REL: &str = "vfx/battle/qi_shockwave_refract.png";
+
+/// Shared Houdini-or-procedural texture handles for [`WuxiaBladeRibbonMaterial`] and
+/// [`WuxiaShockwaveRefractMaterial`] (zero `AssetLoadError`s on clean clones!).
+#[derive(Resource, Clone, Debug)]
+pub struct BattleShaderTextures {
+    pub blade_ink_flow: Handle<Image>,
+    pub blade_flow_uv: Handle<Image>,
+    #[allow(dead_code)] // Consumed by Phase-2 `W16-6` shockwave emitters & tests.
+    pub shockwave_refract: Handle<Image>,
+    #[allow(dead_code)] // Telemetry flag inspected by Phase-2 `W16-6` & `W16-7`.
+    pub using_baked_houdini: bool,
+}
+
+fn battle_vfx_sampler_descriptor(repeat_u: bool) -> ImageSamplerDescriptor {
+    let addr_u = if repeat_u {
+        ImageAddressMode::Repeat
+    } else {
+        ImageAddressMode::ClampToEdge
+    };
+    ImageSamplerDescriptor {
+        address_mode_u: addr_u,
+        address_mode_v: ImageAddressMode::ClampToEdge,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
+        ..default()
+    }
+}
+
+fn configure_battle_vfx_sampler(img: &mut Image, repeat_u: bool) {
+    img.sampler = ImageSampler::Descriptor(battle_vfx_sampler_descriptor(repeat_u));
+}
+
+/// Loads a linear (`is_srgb = false`) Houdini battle VFX texture with explicit wrap/filter sampler
+/// settings so neutral `128/255 = 0.5` optical-flow & radial-refraction RG maps never suffer sRGB
+/// gamma skew (`#920`).
+fn load_linear_battle_vfx_png(
+    asset_server: &AssetServer,
+    rel_path: &'static str,
+    repeat_u: bool,
+) -> Handle<Image> {
+    asset_server
+        .load_builder()
+        .with_settings(move |s: &mut ImageLoaderSettings| {
+            s.is_srgb = false;
+            s.sampler = ImageSampler::Descriptor(battle_vfx_sampler_descriptor(repeat_u));
+        })
+        .load(rel_path)
+}
+
+/// Procedural clean-clone fallback matching `#913` `blade_slash_ink_flow.png` RGBA8 contract:
+/// `R` = forged-steel leading core, `G` = billowing ink/qi filament density,
+/// `B` = organic edge-erosion mask, `A` = smooth alpha falloff.
+#[must_use]
+pub fn build_fallback_blade_slash_ink_flow_image() -> Image {
+    let (w, h) = (128u32, 64u32);
+    let mut data = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        let v = (y as f32 + 0.5) / h as f32; // 0 = hilt, 1 = tip
+        for x in 0..w {
+            let u = (x as f32 + 0.5) / w as f32; // 0 = tail, 1 = leading blade edge
+            let f1 =
+                (u * 15.0 + v * 9.0 + (v * std::f32::consts::TAU).sin() * 1.4).sin() * 0.5 + 0.5;
+            let f2 = (u * 29.0 - v * 17.0 + (u * 2.0 * std::f32::consts::TAU).cos() * 0.9).sin()
+                * 0.5
+                + 0.5;
+            let brush = (0.62 * f1 + 0.38 * f2).clamp(0.0, 1.0);
+
+            let tip_core = ((v - 0.55) / 0.40).clamp(0.0, 1.0);
+            let lead_core = ((u - 0.62) / 0.36).clamp(0.0, 1.0);
+            let r_core = (tip_core * 0.65 + lead_core * 0.80 * tip_core.max(0.35)).clamp(0.0, 1.0);
+
+            let g_ink = (0.28 + 0.72 * brush * (0.40 + 0.60 * u)).clamp(0.0, 1.0);
+            let b_erode = (0.18 + 0.82 * (brush * 0.65 + u * 0.35)).clamp(0.0, 1.0);
+            let across_env = (v * std::f32::consts::PI).sin().max(0.0).powf(0.65);
+            let along_env = u.powf(0.55) * (1.0 - ((u - 0.94) / 0.06).clamp(0.0, 1.0) * 0.25);
+            let a_alpha = (across_env * along_env * (0.45 + 0.55 * brush)).clamp(0.0, 1.0);
+
+            let idx = ((y * w + x) * 4) as usize;
+            data[idx] = (r_core * 255.0).round() as u8;
+            data[idx + 1] = (g_ink * 255.0).round() as u8;
+            data[idx + 2] = (b_erode * 255.0).round() as u8;
+            data[idx + 3] = (a_alpha * 255.0).round() as u8;
+        }
+    }
+    let mut img = Image::new(
+        Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8Unorm,
+        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+    );
+    configure_battle_vfx_sampler(&mut img, false);
+    img
+}
+
+/// Procedural clean-clone fallback matching `#913` `blade_slash_flow_uv.png` RGBA8 contract:
+/// `RG` = optical flow centered at `0.5`, `B` = vorticity/curl detail, `A` = `1.0`.
+#[must_use]
+pub fn build_fallback_blade_slash_flow_uv_image() -> Image {
+    let (w, h) = (64u32, 32u32);
+    let mut data = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        let v = (y as f32 + 0.5) / h as f32;
+        for x in 0..w {
+            let u = (x as f32 + 0.5) / w as f32;
+            // Flow sweeps backward along -U with gentle outward tip vortex curl along +V
+            let vx = (-0.65 - 0.25 * (v * std::f32::consts::TAU).cos()).clamp(-1.0, 1.0);
+            let vy = (0.35
+                * (u * 2.0 * std::f32::consts::TAU + v * std::f32::consts::TAU).sin()
+                * (v - 0.45))
+                .clamp(-1.0, 1.0);
+            let vort = (0.5 + 0.5 * (u * 18.84 + v * 9.42).sin()).clamp(0.0, 1.0);
+            let idx = ((y * w + x) * 4) as usize;
+            data[idx] = ((vx * 0.5 + 0.5) * 255.0).round() as u8;
+            data[idx + 1] = ((vy * 0.5 + 0.5) * 255.0).round() as u8;
+            data[idx + 2] = (vort * 255.0).round() as u8;
+            data[idx + 3] = 255u8;
+        }
+    }
+    let mut img = Image::new(
+        Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8Unorm,
+        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+    );
+    configure_battle_vfx_sampler(&mut img, true);
+    img
+}
+
+/// Procedural clean-clone fallback matching `#913` `qi_shockwave_refract.png` RGBA8 contract:
+/// `RG` = OpenGL radial refraction normal centered at `0.5`, `B` = shockwave rim mask, `A` = falloff.
+#[must_use]
+pub fn build_fallback_qi_shockwave_refract_image() -> Image {
+    let size = 64u32;
+    let mut data = vec![0u8; (size * size * 4) as usize];
+    for y in 0..size {
+        let ny = ((y as f32 + 0.5) / size as f32) * 2.0 - 1.0;
+        for x in 0..size {
+            let nx = ((x as f32 + 0.5) / size as f32) * 2.0 - 1.0;
+            let r = nx.hypot(ny);
+            let (rx, ry) = if r > 1e-4 {
+                (nx / r, ny / r)
+            } else {
+                (0.0, 0.0)
+            };
+            // Smooth radial wave profile peaking around r = 0.68
+            let d = (r - 0.68) / 0.18;
+            let slope = (-d * (-0.5 * d * d).exp()).clamp(-1.0, 1.0);
+            let rim = ((-0.5 * ((r - 0.72) / 0.085).powi(2)).exp()).clamp(0.0, 1.0);
+            let falloff = (1.0 - ((r - 0.75) / 0.24).clamp(0.0, 1.0)).clamp(0.0, 1.0)
+                * (r / 0.22).clamp(0.0, 1.0);
+            let idx = ((y * size + x) * 4) as usize;
+            data[idx] = ((rx * slope * 0.5 + 0.5) * 255.0).round() as u8;
+            data[idx + 1] = ((ry * slope * 0.5 + 0.5) * 255.0).round() as u8;
+            data[idx + 2] = (rim * 255.0).round() as u8;
+            data[idx + 3] = (falloff * 255.0).round() as u8;
+        }
+    }
+    let mut img = Image::new(
+        Extent3d {
+            width: size,
+            height: size,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8Unorm,
+        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+    );
+    configure_battle_vfx_sampler(&mut img, false);
+    img
+}
+
+impl BattleShaderTextures {
+    /// Loads tracked Houdini 22.0.508 battle VFX textures when present on disk, falling back
+    /// deterministically to calibrated procedural RGBA8 images with zero `AssetLoadError`s.
+    pub fn load_or_fallback(
+        asset_server: Option<&AssetServer>,
+        images: &mut Assets<Image>,
+    ) -> Self {
+        let assets_root = crate::ktx2_runtime::active_asset_root();
+        let disk_ok = [
+            BATTLE_BLADE_SLASH_INK_FLOW_REL,
+            BATTLE_BLADE_SLASH_FLOW_UV_REL,
+            BATTLE_QI_SHOCKWAVE_REFRACT_REL,
+        ]
+        .iter()
+        .all(|rel| assets_root.join(rel).is_file());
+
+        if disk_ok && let Some(server) = asset_server {
+            return Self {
+                blade_ink_flow: load_linear_battle_vfx_png(
+                    server,
+                    BATTLE_BLADE_SLASH_INK_FLOW_REL,
+                    false,
+                ),
+                blade_flow_uv: load_linear_battle_vfx_png(
+                    server,
+                    BATTLE_BLADE_SLASH_FLOW_UV_REL,
+                    true,
+                ),
+                shockwave_refract: load_linear_battle_vfx_png(
+                    server,
+                    BATTLE_QI_SHOCKWAVE_REFRACT_REL,
+                    false,
+                ),
+                using_baked_houdini: true,
+            };
+        }
+
+        Self {
+            blade_ink_flow: images.add(build_fallback_blade_slash_ink_flow_image()),
+            blade_flow_uv: images.add(build_fallback_blade_slash_flow_uv_image()),
+            shockwave_refract: images.add(build_fallback_qi_shockwave_refract_image()),
+            using_baked_houdini: false,
+        }
+    }
+}
+
+/// Per-frame battle, evade, ribbon, and Houdini VFX telemetry row emitted to
+/// `battle_telemetry.jsonl` and audited by `tools/qa/battle_vfx_audit.py`.
+///
+/// Field names match `tools/qa/battle_vfx_audit.py` verbatim so Phase-2 tracks
+/// (`W16-5` actors/motion graph, `W16-6` Houdini VFX/foley, `W16-7` showcase/track_qa)
+/// share one strongly-typed ECS contract without file overlap.
+#[allow(dead_code)]
+#[derive(Resource, Clone, Debug, serde::Serialize)]
+pub struct BattleTelemetrySample {
+    pub frame: u32,
+    pub tick: u64,
+    pub weapon_family: &'static str,
+    pub strike_phase: &'static str,
+    pub evade_dir: &'static str,
+    pub evade_phase: &'static str,
+    pub parry_phase: &'static str,
+    pub static_scissor_lock: bool,
+    pub blade_tip_ang_vel_dps: f32,
+    pub hitstop_ticks: u16,
+    pub hitstop_ms: f32,
+    pub hitstop_active: bool,
+    pub target_hit_react: &'static str,
+    pub target_hit_react_frames: u32,
+    pub instant_corpse_teleports: u32,
+    pub frozen_apose_boss_hits: u32,
+    pub ribbon_subsamples_per_frame: u32,
+    pub active_ribbon_emitters: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vfx_onset_latency_frames: Option<u32>,
+    pub houdini_vfx_events_count: u64,
+    pub max_joint_pop_deg: f32,
+    pub foot_ground_gap_mm: f32,
+    /// Wave-20 (`W20-2`, `#1214`/`#1215`): Honest post-`BattleMotionGraph` geometric pelvis yaw (`deg`).
+    #[serde(default)]
+    pub pelvis_yaw_deg: f32,
+    /// Wave-20 (`W20-2`, `#1214`/`#1215`): Honest post-`BattleMotionGraph` geometric thorax yaw (`deg`).
+    #[serde(default)]
+    pub thorax_yaw_deg: f32,
+    /// Wave-20 (`W20-2`, `#1214`/`#1215`): Measured forward strike lunge / step-in excursion (`m`).
+    #[serde(default)]
+    pub lunge_disp_m: f32,
+    /// Wave-20 (`W20-2`, `#1214`/`#1215`): Peak geometric L/R elbow flexion (`deg`) post-combat IK.
+    #[serde(default)]
+    pub elbow_flex_deg: f32,
+}
+
+impl Default for BattleTelemetrySample {
+    fn default() -> Self {
+        Self {
+            frame: 0,
+            tick: 0,
+            weapon_family: "unarmed",
+            strike_phase: "none",
+            evade_dir: "none",
+            evade_phase: "none",
+            parry_phase: "none",
+            static_scissor_lock: false,
+            blade_tip_ang_vel_dps: 0.0,
+            hitstop_ticks: 0,
+            hitstop_ms: 0.0,
+            hitstop_active: false,
+            target_hit_react: "none",
+            target_hit_react_frames: 0,
+            instant_corpse_teleports: 0,
+            frozen_apose_boss_hits: 0,
+            ribbon_subsamples_per_frame: 0,
+            active_ribbon_emitters: 0,
+            vfx_onset_latency_frames: None,
+            houdini_vfx_events_count: 0,
+            max_joint_pop_deg: 0.0,
+            foot_ground_gap_mm: 0.0,
+            pelvis_yaw_deg: 0.0,
+            thorax_yaw_deg: 0.0,
+            lunge_disp_m: 0.0,
+            elbow_flex_deg: 0.0,
+        }
+    }
+}
+
+/// Shared Wave-16 (`M124`) Phase-2 ECS telemetry bus bridging `W16-5` (`BattleMotionGraph`),
+/// `W16-3` (`vfx/trail.rs`), `W16-6` (`sota_vfx` Houdini VFX), and `W16-7` (`track_qa.rs`).
+#[allow(dead_code)]
+#[derive(Resource, Clone, Debug, Default)]
+pub struct BattleTelemetryBus {
+    pub latest: BattleTelemetrySample,
+    pub vfx_events_emitted: u64,
+    pub max_vfx_onset_latency_frames: u32,
+    pub hitstop_events: u32,
+    pub target_react_frames: u32,
+    pub last_updated_frame: u32,
+}
+
+#[allow(dead_code)]
+impl BattleTelemetryBus {
+    /// Resets per-frame transient counters at the start of a simulation/capture frame while
+    /// preserving cumulative capture counters (`vfx_events_emitted`, `hitstop_events`, etc.).
+    pub fn begin_frame(&mut self, frame: u32, tick: u64) {
+        self.last_updated_frame = frame;
+        self.latest.frame = frame;
+        self.latest.tick = tick;
+        self.latest.vfx_onset_latency_frames = None;
+        self.latest.instant_corpse_teleports = 0;
+        self.latest.frozen_apose_boss_hits = 0;
+        self.latest.houdini_vfx_events_count = self.vfx_events_emitted;
+        self.latest.pelvis_yaw_deg = 0.0;
+        self.latest.thorax_yaw_deg = 0.0;
+        self.latest.lunge_disp_m = 0.0;
+        self.latest.elbow_flex_deg = 0.0;
+    }
+
+    /// Publishes per-frame combat motion, directional evade, parry, hitstop, target reaction,
+    /// and `loco_sota <-> battle` continuity readings from `BattleMotionGraph` (`W16-5`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_motion_sample(
+        &mut self,
+        weapon_family: &'static str,
+        strike_phase: &'static str,
+        evade_dir: &'static str,
+        evade_phase: &'static str,
+        parry_phase: &'static str,
+        static_scissor_lock: bool,
+        blade_tip_ang_vel_dps: f32,
+        hitstop_ticks: u16,
+        target_hit_react: &'static str,
+        target_hit_react_frames: u32,
+        max_joint_pop_deg: f32,
+        foot_ground_gap_mm: f32,
+    ) {
+        let was_hitstop = self.latest.hitstop_active;
+        let hitstop_active = hitstop_ticks > 0;
+        if hitstop_active && !was_hitstop {
+            self.hitstop_events = self.hitstop_events.saturating_add(1);
+        }
+        if target_hit_react != "none" && !target_hit_react.is_empty() {
+            self.target_react_frames = self.target_react_frames.saturating_add(1);
+        }
+        self.latest.weapon_family = weapon_family;
+        self.latest.strike_phase = strike_phase;
+        self.latest.evade_dir = evade_dir;
+        self.latest.evade_phase = evade_phase;
+        self.latest.parry_phase = parry_phase;
+        self.latest.static_scissor_lock = static_scissor_lock;
+        self.latest.blade_tip_ang_vel_dps = if blade_tip_ang_vel_dps.is_finite() {
+            blade_tip_ang_vel_dps.abs()
+        } else {
+            0.0
+        };
+        self.latest.hitstop_ticks = hitstop_ticks;
+        self.latest.hitstop_ms = f32::from(hitstop_ticks) * (1000.0 / 60.0);
+        self.latest.hitstop_active = hitstop_active;
+        self.latest.target_hit_react = target_hit_react;
+        self.latest.target_hit_react_frames = target_hit_react_frames;
+        self.latest.max_joint_pop_deg = if max_joint_pop_deg.is_finite() {
+            max_joint_pop_deg.abs()
+        } else {
+            0.0
+        };
+        self.latest.foot_ground_gap_mm = if foot_ground_gap_mm.is_finite() {
+            foot_ground_gap_mm.abs()
+        } else {
+            0.0
+        };
+        self.latest.houdini_vfx_events_count = self.vfx_events_emitted;
+    }
+
+    /// Wave-20 (`W20-2`, `#1214`/`#1215`): Records honest post-`BattleMotionGraph` geometric
+    /// pelvis/thorax commitment, forward step-in lunge excursion, and live elbow flexion so
+    /// `combat_athletics_audit.py` measures true combat kinematics rather than stale pre-combat idle!
+    pub fn record_post_combat_pose(
+        &mut self,
+        pelvis_yaw_deg: f32,
+        thorax_yaw_deg: f32,
+        lunge_disp_m: f32,
+        elbow_flex_deg: f32,
+    ) {
+        self.latest.pelvis_yaw_deg = if pelvis_yaw_deg.is_finite() {
+            pelvis_yaw_deg
+        } else {
+            0.0
+        };
+        self.latest.thorax_yaw_deg = if thorax_yaw_deg.is_finite() {
+            thorax_yaw_deg
+        } else {
+            0.0
+        };
+        self.latest.lunge_disp_m = if lunge_disp_m.is_finite() {
+            lunge_disp_m.max(0.0)
+        } else {
+            0.0
+        };
+        self.latest.elbow_flex_deg = if elbow_flex_deg.is_finite() {
+            elbow_flex_deg.clamp(0.0, 160.0)
+        } else {
+            0.0
+        };
+    }
+
+    /// Publishes per-frame 4× Hermite blade ribbon sub-sample span count (`W16-3`/`W16-6`).
+    pub fn record_ribbon_sample(&mut self, subsamples_per_frame: u32, active_emitters: u32) {
+        self.latest.ribbon_subsamples_per_frame = subsamples_per_frame;
+        self.latest.active_ribbon_emitters = active_emitters;
+    }
+
+    /// Records a Houdini 22 battle VFX emission and its frame onset latency (`<= 2` frames target).
+    pub fn record_vfx_emission(&mut self, onset_latency_frames: u32) {
+        self.vfx_events_emitted = self.vfx_events_emitted.saturating_add(1);
+        self.max_vfx_onset_latency_frames =
+            self.max_vfx_onset_latency_frames.max(onset_latency_frames);
+        self.latest.vfx_onset_latency_frames = Some(
+            self.latest
+                .vfx_onset_latency_frames
+                .map_or(onset_latency_frames, |prev| prev.max(onset_latency_frames)),
+        );
+        self.latest.houdini_vfx_events_count = self.vfx_events_emitted;
+    }
+
+    /// Records non-tautological combat visual anomalies (instant 1-frame corpse snap or frozen A-pose boss hit).
+    pub fn record_anomaly(&mut self, instant_corpse_teleport: bool, frozen_apose_boss_hit: bool) {
+        if instant_corpse_teleport {
+            self.latest.instant_corpse_teleports =
+                self.latest.instant_corpse_teleports.saturating_add(1);
+        }
+        if frozen_apose_boss_hit {
+            self.latest.frozen_apose_boss_hits =
+                self.latest.frozen_apose_boss_hits.saturating_add(1);
+        }
+    }
+
+    /// Produces a serialized-ready per-frame snapshot for `track_qa.rs` (`battle_telemetry.jsonl`).
+    #[must_use]
+    pub fn snapshot_for_frame(&self, frame: u32, tick: u64) -> BattleTelemetrySample {
+        let mut s = self.latest.clone();
+        s.frame = frame;
+        s.tick = tick;
+        s.houdini_vfx_events_count = self.vfx_events_emitted;
+        s
     }
 }
 
@@ -126,6 +799,221 @@ pub struct DebrisSlot {
     pub idx: usize,
 }
 
+/// Pre-allocated zero-churn concentric sole puddle-ripple ring slot (`W15-6A`).
+#[derive(Component)]
+pub struct SoleRippleEntity(pub usize);
+
+pub const MAX_SOLE_RIPPLES: usize = 16;
+
+#[derive(Clone, Copy, Debug, Default)]
+struct SoleRippleState {
+    active: bool,
+    pos: Vec3,
+    age: f32,
+    lifetime: f32,
+    start_radius: f32,
+    end_radius: f32,
+    yaw: f32,
+}
+
+/// Zero-churn pool of restrained ground-flat concentric water ripple rings (`W15-6A`),
+/// triggered strictly at `LocomotionStepEvent::world_pos` on `Water` or rain-slicked `Stone`.
+#[derive(Resource, Clone, Debug)]
+pub struct SoleRipplePool {
+    slots: Vec<SoleRippleState>,
+    cursor: usize,
+    last_vfx_frame_seq: u64,
+    pub total_emitted: u64,
+}
+
+impl Default for SoleRipplePool {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SoleRipplePool {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            slots: vec![SoleRippleState::default(); MAX_SOLE_RIPPLES],
+            cursor: 0,
+            last_vfx_frame_seq: 0,
+            total_emitted: 0,
+        }
+    }
+
+    /// Returns `true` when outdoor rain wets open-air stone pavements (`JiangnanRain` / `MonsoonSquall`).
+    #[inline]
+    #[must_use]
+    pub fn is_rain_wet_surface(sim: &jianghu_sim::SimWorld) -> bool {
+        matches!(
+            sim.weather.regime,
+            WeatherRegime::JiangnanRain | WeatherRegime::MonsoonSquall
+        ) && !sim.player.is_indoors
+            && !crate::tomb_render::is_subterranean_active(sim)
+    }
+
+    /// Emits restrained concentric ripple ring(s) strictly at `ev.world_pos` if policy allows.
+    pub fn emit_for_step(&mut self, ev: &LocomotionStepEvent, is_rain_wet: bool) -> usize {
+        let decision = classify_locomotion_step_vfx(ev, is_rain_wet);
+        if !decision.emit_ripple || !ev.world_pos.is_finite() {
+            return 0;
+        }
+        let ring_count = if ev.surface == FootSurface::Water
+            && matches!(
+                ev.kind,
+                StepEventKind::HeelStrike | StepEventKind::PivotScuff
+            ) {
+            2
+        } else {
+            1
+        };
+        let mut spawned = 0usize;
+        for r in 0..ring_count {
+            let idx = self.cursor % self.slots.len();
+            self.cursor = self.cursor.wrapping_add(1);
+            let scale_boost = 0.80 + 0.45 * decision.intensity + r as f32 * 0.14;
+            let start_r = 0.085 + r as f32 * 0.035;
+            let end_r = (0.28 + 0.16 * scale_boost).clamp(0.24, 0.54);
+            let life = (0.44 + 0.16 * decision.intensity + r as f32 * 0.09).clamp(0.36, 0.68);
+            self.slots[idx] = SoleRippleState {
+                active: true,
+                pos: Vec3::new(
+                    ev.world_pos.x,
+                    ev.world_pos.y + 0.016 + r as f32 * 0.002,
+                    ev.world_pos.z,
+                ),
+                age: r as f32 * 0.04,
+                lifetime: life,
+                start_radius: start_r,
+                end_radius: end_r,
+                yaw: (ev.tick as f32 * 0.73 + r as f32 * 1.57) % std::f32::consts::TAU,
+            };
+            self.total_emitted = self.total_emitted.saturating_add(1);
+            spawned += 1;
+        }
+        spawned
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub fn active_count(&self) -> usize {
+        self.slots.iter().filter(|s| s.active).count()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn active_positions(&self) -> Vec<Vec3> {
+        self.slots
+            .iter()
+            .filter(|s| s.active)
+            .map(|s| s.pos)
+            .collect()
+    }
+}
+
+/// Shared emission policy deciding restrained sole dust puffs vs subtle puddle ripples (`W15-6A`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LocomotionStepVfxDecision {
+    pub emit_dust: bool,
+    pub emit_ripple: bool,
+    pub intensity: f32,
+}
+
+#[must_use]
+pub fn classify_locomotion_step_vfx(
+    ev: &LocomotionStepEvent,
+    is_rain_wet: bool,
+) -> LocomotionStepVfxDecision {
+    let speed = if ev.impact_speed_mps.is_finite() {
+        ev.impact_speed_mps.max(0.0)
+    } else {
+        0.0
+    };
+    let speed_norm = ((speed - 1.2) / 4.8).clamp(0.0, 1.0);
+    match ev.surface {
+        FootSurface::Water => {
+            let intensity = match ev.kind {
+                StepEventKind::HeelStrike => (0.50 + 0.50 * speed_norm).clamp(0.35, 1.0),
+                StepEventKind::PivotScuff => (0.62 + 0.38 * speed_norm).clamp(0.45, 1.0),
+                StepEventKind::ToeOff => (0.30 + 0.35 * speed_norm).clamp(0.25, 0.70),
+            };
+            LocomotionStepVfxDecision {
+                emit_dust: false,
+                emit_ripple: true,
+                intensity,
+            }
+        }
+        FootSurface::Stone if is_rain_wet => {
+            let emit_ripple = matches!(
+                ev.kind,
+                StepEventKind::HeelStrike | StepEventKind::PivotScuff
+            ) || speed >= 3.2;
+            let intensity = if emit_ripple {
+                (0.34 + 0.48 * speed_norm).clamp(0.28, 0.85)
+            } else {
+                0.0
+            };
+            LocomotionStepVfxDecision {
+                emit_dust: false,
+                emit_ripple,
+                intensity,
+            }
+        }
+        FootSurface::Dirt => {
+            let (emit_dust, intensity) = match ev.kind {
+                StepEventKind::PivotScuff => (true, (0.62 + 0.38 * speed_norm).clamp(0.55, 1.0)),
+                StepEventKind::HeelStrike if speed >= 2.0 => {
+                    (true, (0.36 + 0.64 * speed_norm).clamp(0.35, 1.0))
+                }
+                StepEventKind::ToeOff if speed >= 3.4 => {
+                    (true, (0.28 + 0.48 * speed_norm).clamp(0.28, 0.78))
+                }
+                _ => (false, 0.0),
+            };
+            LocomotionStepVfxDecision {
+                emit_dust,
+                emit_ripple: false,
+                intensity,
+            }
+        }
+        FootSurface::Stone => {
+            let (emit_dust, intensity) = match ev.kind {
+                StepEventKind::PivotScuff => (true, (0.48 + 0.40 * speed_norm).clamp(0.42, 0.90)),
+                StepEventKind::HeelStrike if speed >= 3.2 => {
+                    (true, (0.32 + 0.54 * speed_norm).clamp(0.30, 0.86))
+                }
+                StepEventKind::ToeOff if speed >= 4.6 => {
+                    (true, (0.26 + 0.36 * speed_norm).clamp(0.25, 0.64))
+                }
+                _ => (false, 0.0),
+            };
+            LocomotionStepVfxDecision {
+                emit_dust,
+                emit_ripple: false,
+                intensity,
+            }
+        }
+        FootSurface::Grass => {
+            let emit_dust = ev.kind == StepEventKind::PivotScuff && speed >= 2.8;
+            LocomotionStepVfxDecision {
+                emit_dust,
+                emit_ripple: false,
+                intensity: if emit_dust {
+                    (0.30 + 0.30 * speed_norm).clamp(0.28, 0.60)
+                } else {
+                    0.0
+                },
+            }
+        }
+        FootSurface::Timber => LocomotionStepVfxDecision {
+            emit_dust: false,
+            emit_ripple: false,
+            intensity: 0.0,
+        },
+    }
+}
+
 #[derive(Component)]
 pub struct BossTelegraphSlot {
     pub idx: usize,
@@ -138,31 +1026,6 @@ pub struct FeilongOrbitSentry {
     pub dragon_idx: u8,
     pub seg_idx: u8,
     pub base_scale: f32,
-}
-
-const SWORD_TRAIL_SAMPLES: usize = 18;
-/// Wave `U4`: True 36-segment Catmull-Rom cubic spline sword wake (`37` knots = `74` verts).
-pub const SWORD_TRAIL_SEGMENTS: usize = 36;
-const SWORD_TRAIL_KNOTS: usize = SWORD_TRAIL_SEGMENTS + 1;
-
-#[inline]
-fn catmull_rom_vec3(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f32) -> Vec3 {
-    let t2 = t * t;
-    let t3 = t2 * t;
-    0.5 * ((2.0 * p1)
-        + (-p0 + p2) * t
-        + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
-        + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
-}
-
-#[derive(Component)]
-pub struct HeroSwordTrailVisual;
-
-#[derive(Resource)]
-pub struct HeroSwordTrailState {
-    pub mesh: Handle<Mesh>,
-    pub mat: Handle<WuxiaVfxMaterial>,
-    pub samples: Vec<(Vec3, Vec3, f32)>,
 }
 
 #[derive(Component)]
@@ -179,6 +1042,7 @@ pub type SpawnedPoolEntry = (
     Option<Handle<WuxiaVfxMaterial>>,
 );
 
+#[cfg_attr(test, derive(Default))]
 #[derive(Resource)]
 pub struct VfxAssets {
     pub crescent_ink: Handle<Mesh>,
@@ -582,55 +1446,30 @@ pub fn init_vfx(
         ));
     }
 
-    // Pre-allocate dynamic 36-segment Catmull-Rom calligraphic hero *jian* wake ribbon mesh.
-    let mut trail_mesh = Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
-    );
-    trail_mesh.insert_attribute(
-        Mesh::ATTRIBUTE_POSITION,
-        vec![[0.0f32, 0.0, 0.0]; SWORD_TRAIL_KNOTS * 2],
-    );
-    trail_mesh.insert_attribute(
-        Mesh::ATTRIBUTE_NORMAL,
-        vec![[0.0f32, 1.0, 0.0]; SWORD_TRAIL_KNOTS * 2],
-    );
-    trail_mesh.insert_attribute(
-        Mesh::ATTRIBUTE_UV_0,
-        vec![[0.0f32, 0.0]; SWORD_TRAIL_KNOTS * 2],
-    );
-    let mut trail_idx = Vec::with_capacity(SWORD_TRAIL_SEGMENTS * 12);
-    for i in 0..SWORD_TRAIL_SEGMENTS as u32 {
-        let b = i * 2;
-        trail_idx.extend_from_slice(&[b, b + 1, b + 3, b, b + 3, b + 2]);
-        trail_idx.extend_from_slice(&[b, b + 3, b + 1, b, b + 2, b + 3]);
+    // Pre-allocate bounded ground-flat water puddle ripple rings (`W15-6A`, zero runtime churn).
+    let sole_ripple_mat = materials.add(StandardMaterial {
+        base_color: Color::linear_rgba(0.62, 0.78, 0.84, 0.34),
+        alpha_mode: AlphaMode::Blend,
+        unlit: true,
+        cull_mode: None,
+        depth_bias: 2.0,
+        ..default()
+    });
+    for idx in 0..MAX_SOLE_RIPPLES {
+        commands.spawn((
+            SoleRippleEntity(idx),
+            Mesh3d(ring_thin.clone()),
+            MeshMaterial3d(sole_ripple_mat.clone()),
+            NotShadowCaster,
+            Transform::default(),
+            Visibility::Hidden,
+        ));
     }
-    trail_mesh.insert_indices(Indices::U32(trail_idx));
-    let trail_mesh_h = meshes.add(trail_mesh);
-    let trail_mat_h = wuxia_mats.add(WuxiaVfxMaterial {
-        fx: WuxiaVfxParams {
-            core_hdr: Vec4::new(0.45, 3.2, 2.45, 0.90),
-            rim_color: Vec4::new(0.02, 0.05, 0.06, 0.14),
-            scroll_params: Vec4::new(5.2, 0.8, 5.8, 0.0),
-            shape_params: Vec4::new(0.14, 0.0, 0.12, 0.0),
-        },
-    });
-    commands.spawn((
-        HeroSwordTrailVisual,
-        Mesh3d(trail_mesh_h.clone()),
-        MeshMaterial3d(trail_mat_h.clone()),
-        NotShadowCaster,
-        Transform::IDENTITY,
-        Visibility::Hidden,
-    ));
-    commands.insert_resource(HeroSwordTrailState {
-        mesh: trail_mesh_h,
-        mat: trail_mat_h,
-        samples: Vec::with_capacity(SWORD_TRAIL_SAMPLES),
-    });
+    commands.insert_resource(SoleRipplePool::new());
+    commands.insert_resource(BattleTelemetryBus::default());
 
-    // Pre-allocate 8 zero-churn deterministic raid boss ground telegraph danger zones.
-    for idx in 0..jianghu_sim::sim::MAX_BOSS_TELEGRAPHS {
+    // Reserve one additional slot for the independent gauntlet windup.
+    for idx in 0..jianghu_sim::sim::GROUND_WARNING_SLOTS {
         let tg_mat = wuxia_mats.add(WuxiaVfxMaterial {
             fx: WuxiaVfxParams {
                 core_hdr: Vec4::new(3.0, 0.42, 0.14, 0.92),
@@ -859,6 +1698,7 @@ pub fn wuxia_fresnel_shell_mat(
 pub fn drain_and_spawn_vfx(
     mut commands: Commands,
     mut sim_res: ResMut<crate::SimRes>,
+    mut cues: ResMut<crate::frame_cues::FrameCues>,
     mut particles: ResMut<crate::particles::ParticlePool>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut wuxia_mats: ResMut<Assets<WuxiaVfxMaterial>>,
@@ -867,10 +1707,10 @@ pub fn drain_and_spawn_vfx(
     active_flash_q: Query<&FlashPointLight>,
 ) {
     let sim = &mut sim_res.0;
-    let events: Vec<SimVfxEvent> = sim.vfx_queue.drain(..).collect();
+    cues.collect(sim);
     let sota_active = sota_bridge.is_some();
     let mut live_flash_lights = active_flash_q.iter().count();
-    for ev in events {
+    for ev in &sim.vfx_queue {
         let pos = Vec3::new(m(ev.x_mm), m(ev.y_mm), m(ev.z_mm));
         let rot = sim_yaw_quat(ev.yaw_u16);
         let yaw_rad = -(f32::from(ev.yaw_u16) / 65_536.0) * std::f32::consts::TAU;
@@ -3822,6 +4662,7 @@ pub fn drain_and_spawn_vfx(
             }
         }
     }
+    sim.vfx_queue.clear();
 }
 
 /// Evaluates the 3D ground-breaching helical surge path of a `丐帮 · 天下无狗` spirit dragon.
@@ -3882,10 +4723,16 @@ pub fn tick_vfx_and_pools(
     mut wuxia_mats: ResMut<Assets<WuxiaVfxMaterial>>,
     dt_step: Res<crate::FrameSimDelta>,
     sota_bridge: Option<Res<crate::sota_vfx::SotaVfxBridge>>,
-    mut vfx_q: Query<(Entity, &mut ActiveVfx, &mut Transform)>,
+    step_vfx_opt: Option<Res<crate::acoustics_3d::LocomotionStepVfxFrame>>,
+    mut sole_ripples_opt: Option<ResMut<SoleRipplePool>>,
+    mut vfx_q: Query<(Entity, &mut ActiveVfx, &mut Transform), (Without<SoleRippleEntity>,)>,
     mut field_q: Query<
         (&SkillFieldVisual, &mut Transform),
-        (Without<ActiveVfx>, Without<DebrisSlot>),
+        (
+            Without<ActiveVfx>,
+            Without<DebrisSlot>,
+            Without<SoleRippleEntity>,
+        ),
     >,
     mut wuxia_q: Query<&mut AnimatedWuxiaMat>,
     mut flash_q: Query<(Entity, &mut FlashPointLight, &mut PointLight)>,
@@ -3896,7 +4743,19 @@ pub fn tick_vfx_and_pools(
             &mut Visibility,
             &mut MeshMaterial3d<StandardMaterial>,
         ),
-        (Without<ActiveVfx>, Without<SkillFieldVisual>),
+        (
+            Without<ActiveVfx>,
+            Without<SkillFieldVisual>,
+            Without<SoleRippleEntity>,
+        ),
+    >,
+    mut sole_ripple_q: Query<
+        (&SoleRippleEntity, &mut Transform, &mut Visibility),
+        (
+            Without<ActiveVfx>,
+            Without<SkillFieldVisual>,
+            Without<DebrisSlot>,
+        ),
     >,
 ) {
     let sim = &sim_res.0;
@@ -4782,9 +5641,54 @@ pub fn tick_vfx_and_pools(
             .id();
         assets.spawned_fields.insert(f.id, root_ent);
     }
+
+    // Tick zero-churn pooled concentric sole puddle-ripple rings (`W15-6A`).
+    if let Some(ref mut ripples) = sole_ripples_opt {
+        let is_rain_wet = SoleRipplePool::is_rain_wet_surface(sim);
+        if let Some(step_vfx) = step_vfx_opt.as_deref()
+            && step_vfx.frame_seq != ripples.last_vfx_frame_seq
+        {
+            ripples.last_vfx_frame_seq = step_vfx.frame_seq;
+            for ev in &step_vfx.events {
+                ripples.emit_for_step(ev, is_rain_wet);
+            }
+        }
+        if dt > 0.0 {
+            for slot in &mut ripples.slots {
+                if !slot.active {
+                    continue;
+                }
+                slot.age += dt;
+                if slot.age >= slot.lifetime {
+                    slot.active = false;
+                }
+            }
+        }
+        for (ent_slot, mut tf, mut vis) in &mut sole_ripple_q {
+            let slot = ripples.slots[ent_slot.0];
+            if !slot.active {
+                *vis = Visibility::Hidden;
+                continue;
+            }
+            let u = (slot.age / slot.lifetime.max(0.05)).clamp(0.0, 1.0);
+            let ease_out = 1.0 - (1.0 - u).powi(2);
+            let radius = slot.start_radius + (slot.end_radius - slot.start_radius) * ease_out;
+            // Subtle smooth collapse in the final 22% so expanding rings vanish cleanly without pop.
+            let tail = if u > 0.78 {
+                (1.0 - (u - 0.78) / 0.22).max(0.05)
+            } else {
+                1.0
+            };
+            let s = (radius * tail).max(0.04);
+            tf.translation = slot.pos;
+            tf.rotation = Quat::from_rotation_y(slot.yaw);
+            tf.scale = Vec3::new(s, 1.0, s);
+            *vis = Visibility::Visible;
+        }
+    }
 }
 
-/// Synchronizes pre-allocated ground WESL warning zones with `SimWorld::boss_telegraphs`.
+/// Project the current strike zones onto the ground, even between simulation steps.
 pub fn sync_boss_telegraphs(
     sim_res: Res<crate::SimRes>,
     mut wuxia_mats: ResMut<Assets<WuxiaVfxMaterial>>,
@@ -4793,7 +5697,7 @@ pub fn sync_boss_telegraphs(
     let sim = &sim_res.0;
     let t = sim.tick as f32 / 60.0;
     for (slot, mut tf, mut vis) in &mut slot_q {
-        let Some(tg) = sim.boss_telegraphs.get(slot.idx) else {
+        let Some(tg) = sim.boss_ground_warning(slot.idx) else {
             *vis = Visibility::Hidden;
             continue;
         };
@@ -4864,144 +5768,6 @@ pub fn sync_boss_telegraphs(
             mat.fx.scroll_params.w = t;
             mat.fx.shape_params = Vec4::new(prog, mode, 0.05, half_arc_rad);
         }
-    }
-}
-
-/// Continuously sweeps a silky 36-segment Catmull-Rom cubic spline Masked-WPO calligraphic
-/// ink-and-element wake ribbon behind the hero's bone-socketed `forearm_r` Qi *jian*.
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn sync_hero_sword_trail(
-    mut commands: Commands,
-    sim_res: Res<crate::SimRes>,
-    dt_step: Res<crate::FrameSimDelta>,
-    mut trail: ResMut<HeroSwordTrailState>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut wuxia_mats: ResMut<Assets<WuxiaVfxMaterial>>,
-    sota_bridge: Option<Res<crate::sota_vfx::SotaVfxBridge>>,
-    mut wpo_mats: Option<ResMut<Assets<crate::sota_vfx::WuxiaMaskedWpoMaterial>>>,
-    hilt_q: Query<&GlobalTransform, (With<HeroBladeHilt>, Without<HeroBladeTip>)>,
-    tip_q: Query<&GlobalTransform, (With<HeroBladeTip>, Without<HeroBladeHilt>)>,
-    mut vis_q: Query<
-        (
-            Entity,
-            &mut Visibility,
-            Option<&MeshMaterial3d<crate::sota_vfx::WuxiaMaskedWpoMaterial>>,
-        ),
-        With<HeroSwordTrailVisual>,
-    >,
-) {
-    let Ok((trail_ent, mut vis, has_wpo)) = vis_q.single_mut() else {
-        return;
-    };
-    let wpo_mat_handle = sota_bridge
-        .as_deref()
-        .and_then(|b| b.hero_trail_wpo_mat.clone());
-    if has_wpo.is_none()
-        && let Some(ref wpo_h) = wpo_mat_handle
-    {
-        commands
-            .entity(trail_ent)
-            .remove::<MeshMaterial3d<WuxiaVfxMaterial>>()
-            .insert(MeshMaterial3d(wpo_h.clone()));
-    }
-    let (Ok(hilt_gt), Ok(tip_gt)) = (hilt_q.single(), tip_q.single()) else {
-        *vis = Visibility::Hidden;
-        return;
-    };
-    let sim = &sim_res.0;
-    let p = &sim.player;
-    let dt = dt_step.seconds;
-    let hilt = hilt_gt.translation();
-    let tip = tip_gt.translation();
-    if hilt.length_squared() < 0.01 && tip.length_squared() < 0.01 {
-        *vis = Visibility::Hidden;
-        return;
-    }
-    let active_swing = p.action_ticks > 0 || p.dash_ticks > 0 || p.ultimate_iframe_ticks > 0;
-
-    if dt > 0.0 {
-        for s in &mut trail.samples {
-            s.2 += dt;
-        }
-        trail.samples.retain(|s| s.2 < 0.28);
-        if let Some(last) = trail.samples.last()
-            && last.1.distance_squared(tip) > 25.0
-        {
-            trail.samples.clear();
-        }
-        if active_swing {
-            let push_new = trail
-                .samples
-                .last()
-                .is_none_or(|last| last.1.distance_squared(tip) > 0.012);
-            if push_new {
-                if trail.samples.len() >= SWORD_TRAIL_SAMPLES {
-                    trail.samples.remove(0);
-                }
-                trail.samples.push((hilt, tip, 0.0));
-            }
-        }
-    }
-
-    if trail.samples.len() < 2 {
-        *vis = Visibility::Hidden;
-        return;
-    }
-    *vis = Visibility::Visible;
-    let n = trail.samples.len();
-    let last_idx = n - 1;
-    if let Some(mut mesh) = meshes.get_mut(&trail.mesh) {
-        let mut pos_buf = Vec::with_capacity(SWORD_TRAIL_KNOTS * 2);
-        let mut uv_buf = Vec::with_capacity(SWORD_TRAIL_KNOTS * 2);
-        for k in 0..SWORD_TRAIL_KNOTS {
-            let u = k as f32 / SWORD_TRAIL_SEGMENTS as f32;
-            let f_idx = u * last_idx as f32;
-            let i1 = (f_idx.floor() as usize).min(last_idx);
-            let i2 = (i1 + 1).min(last_idx);
-            let i0 = i1.saturating_sub(1);
-            let i3 = (i2 + 1).min(last_idx);
-            let local_t = (f_idx - i1 as f32).clamp(0.0, 1.0);
-
-            let h_p = catmull_rom_vec3(
-                trail.samples[i0].0,
-                trail.samples[i1].0,
-                trail.samples[i2].0,
-                trail.samples[i3].0,
-                local_t,
-            );
-            let t_p = catmull_rom_vec3(
-                trail.samples[i0].1,
-                trail.samples[i1].1,
-                trail.samples[i2].1,
-                trail.samples[i3].1,
-                local_t,
-            );
-            let age = trail.samples[i1].2 + (trail.samples[i2].2 - trail.samples[i1].2) * local_t;
-            let taper = (1.0 - age / 0.28).clamp(0.0, 1.0);
-            let mid = h_p.lerp(t_p, 0.52);
-            let h_out = mid.lerp(h_p, 0.35 + 0.65 * taper);
-            let t_out = mid.lerp(t_p, 0.45 + 0.55 * taper);
-            pos_buf.push(h_out.to_array());
-            pos_buf.push(t_out.to_array());
-            uv_buf.push([u, 0.0]);
-            uv_buf.push([u, 1.0]);
-        }
-        mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos_buf);
-        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv_buf);
-    }
-    let sim_time = sim.tick as f32 / 60.0;
-    let h = sim.deck.active_skill().hdr_rgb;
-    if let (Some(wpo_h), Some(mats)) = (wpo_mat_handle, wpo_mats.as_deref_mut())
-        && let Some(mut mat) = mats.get_mut(&wpo_h)
-    {
-        let cal = calibrate_vfx_hdr_rgb([h[0] * 0.55, h[1] * 0.62, h[2] * 0.64], 1.65);
-        mat.fx.core_hdr = Vec4::new(cal[0], cal[1], cal[2], 1.0);
-        mat.fx.wpo_params.w = sim_time;
-        // Diegetic forged-steel leading-edge specular weight peaks during active strike apex (`RK-06`)
-        mat.fx.water_cfg.x = if p.action_ticks > 0 { 0.95 } else { 0.45 };
-    } else if let Some(mut mat) = wuxia_mats.get_mut(&trail.mat) {
-        mat.fx.core_hdr = Vec4::new(h[0] * 0.92, h[1] * 0.92, h[2] * 0.92, 0.88);
-        mat.fx.scroll_params.w = sim_time;
     }
 }
 
@@ -5286,5 +6052,218 @@ mod tests {
         assert!((mat.fx.shape_params.y - 7.0).abs() < 1e-5);
         assert!(mat.fx.core_hdr.x <= 2.41);
         assert!(mat.fx.core_hdr.w <= 0.78);
+    }
+
+    #[test]
+    fn w15_sole_ripple_pool_zero_churn_ground_anchored_and_rain_aware() {
+        let mut pool = SoleRipplePool::new();
+        assert_eq!(pool.active_count(), 0);
+        let water_pos = Vec3::new(-3.2, 0.0, 12.4);
+        let stone_pos = Vec3::new(1.5, 0.1, -2.0);
+
+        // Water HeelStrike emits 2 concentric rings strictly at water_pos.
+        let n_water = pool.emit_for_step(
+            &LocomotionStepEvent {
+                tick: 5,
+                kind: StepEventKind::HeelStrike,
+                foot: crate::loco_sota::FootSide::Left,
+                world_pos: water_pos,
+                impact_speed_mps: 3.0,
+                surface: FootSurface::Water,
+                on_stairs: false,
+            },
+            false,
+        );
+        assert_eq!(n_water, 2);
+        for p in pool.active_positions() {
+            assert!(p.xz().distance(water_pos.xz()) < 1e-4);
+            assert!((p.y - water_pos.y) > 0.01 && (p.y - water_pos.y) < 0.03);
+        }
+
+        // Dry Stone emits 0 ripples; rain-slicked Stone emits 1 ripple.
+        assert_eq!(
+            pool.emit_for_step(
+                &LocomotionStepEvent {
+                    tick: 6,
+                    kind: StepEventKind::HeelStrike,
+                    foot: crate::loco_sota::FootSide::Right,
+                    world_pos: stone_pos,
+                    impact_speed_mps: 3.0,
+                    surface: FootSurface::Stone,
+                    on_stairs: false,
+                },
+                false,
+            ),
+            0
+        );
+        assert_eq!(
+            pool.emit_for_step(
+                &LocomotionStepEvent {
+                    tick: 7,
+                    kind: StepEventKind::HeelStrike,
+                    foot: crate::loco_sota::FootSide::Right,
+                    world_pos: stone_pos,
+                    impact_speed_mps: 3.0,
+                    surface: FootSurface::Stone,
+                    on_stairs: false,
+                },
+                true,
+            ),
+            1
+        );
+        assert_eq!(pool.active_count(), 3);
+    }
+
+    #[test]
+    fn w16_battle_shader_fallback_textures_match_houdini22_rgba8_contracts() {
+        let ink = build_fallback_blade_slash_ink_flow_image();
+        assert_eq!(ink.texture_descriptor.size.width, 128);
+        assert_eq!(ink.texture_descriptor.size.height, 64);
+        assert_eq!(ink.texture_descriptor.format, TextureFormat::Rgba8Unorm);
+        let ink_bytes = ink.data.as_ref().expect("ink flow pixel data");
+        let r_max = ink_bytes.iter().step_by(4).copied().max().unwrap_or(0);
+        let g_max = ink_bytes
+            .iter()
+            .skip(1)
+            .step_by(4)
+            .copied()
+            .max()
+            .unwrap_or(0);
+        let b_max = ink_bytes
+            .iter()
+            .skip(2)
+            .step_by(4)
+            .copied()
+            .max()
+            .unwrap_or(0);
+        let a_max = ink_bytes
+            .iter()
+            .skip(3)
+            .step_by(4)
+            .copied()
+            .max()
+            .unwrap_or(0);
+        assert!(r_max > 180 && g_max > 160 && b_max > 180 && a_max > 180);
+
+        let flow = build_fallback_blade_slash_flow_uv_image();
+        let flow_bytes = flow.data.as_ref().expect("flow uv pixel data");
+        // Optical flow centered at 0.5 must exhibit non-constant RG vectors and alpha = 255.
+        let flow_r_min = flow_bytes.iter().step_by(4).copied().min().unwrap_or(255);
+        let flow_r_max = flow_bytes.iter().step_by(4).copied().max().unwrap_or(0);
+        let flow_a_min = flow_bytes
+            .iter()
+            .skip(3)
+            .step_by(4)
+            .copied()
+            .min()
+            .unwrap_or(0);
+        assert!(flow_r_max > flow_r_min && flow_a_min == 255);
+
+        let refract = build_fallback_qi_shockwave_refract_image();
+        let ref_bytes = refract.data.as_ref().expect("refract pixel data");
+        let ref_r_min = ref_bytes.iter().step_by(4).copied().min().unwrap_or(255);
+        let ref_r_max = ref_bytes.iter().step_by(4).copied().max().unwrap_or(0);
+        let rim_max = ref_bytes
+            .iter()
+            .skip(2)
+            .step_by(4)
+            .copied()
+            .max()
+            .unwrap_or(0);
+        assert!(ref_r_min < 100 && ref_r_max > 155 && rim_max > 220);
+
+        // Per-weapon spectral profiles cover all 6 weapon classes with distinct finite HDR colors.
+        let classes = [
+            WeaponClass::Jian,
+            WeaponClass::Dadao,
+            WeaponClass::Qiang,
+            WeaponClass::Tieshan,
+            WeaponClass::Tiegon,
+            WeaponClass::Shuangbi,
+        ];
+        for c in classes {
+            let mut p = WuxiaBladeRibbonParams::for_weapon_class(c);
+            assert!(p.core_hdr.is_finite() && p.body_hdr.is_finite() && p.rim_ink.is_finite());
+            p.apply_skill_tint([6.0, 2.0, 0.5], 0.45);
+            assert!(p.core_hdr.max_element() <= 2.2);
+        }
+        assert!(matches!(
+            WuxiaBladeRibbonMaterial::fragment_shader(),
+            ShaderRef::Path(p) if p.path().to_string_lossy() == "shaders/wuxia_blade_ribbon.wesl"
+        ));
+        assert!(matches!(
+            WuxiaShockwaveRefractMaterial::fragment_shader(),
+            ShaderRef::Path(p) if p.path().to_string_lossy() == "shaders/wuxia_shockwave_refract.wesl"
+        ));
+        // Verify sampler wrap modes: ClampToEdge for ink_flow & shockwave, Repeat-U for scrolled flow_uv.
+        let clamp_desc = battle_vfx_sampler_descriptor(false);
+        assert_eq!(clamp_desc.address_mode_u, ImageAddressMode::ClampToEdge);
+        assert_eq!(clamp_desc.address_mode_v, ImageAddressMode::ClampToEdge);
+        let repeat_desc = battle_vfx_sampler_descriptor(true);
+        assert_eq!(repeat_desc.address_mode_u, ImageAddressMode::Repeat);
+        assert_eq!(repeat_desc.address_mode_v, ImageAddressMode::ClampToEdge);
+    }
+
+    #[test]
+    fn w16_battle_telemetry_bus_serializes_exact_audit_schema() {
+        let mut bus = BattleTelemetryBus::default();
+        bus.begin_frame(42, 42);
+        bus.record_motion_sample(
+            "jian",
+            "activestrike",
+            "right",
+            "glide",
+            "activedeflect",
+            false,
+            640.0,
+            3,
+            "stagger",
+            8,
+            12.4,
+            1.25,
+        );
+        bus.record_ribbon_sample(4, 2);
+        bus.record_vfx_emission(1);
+        bus.record_anomaly(false, false);
+        let snap = bus.snapshot_for_frame(42, 42);
+        assert_eq!(bus.hitstop_events, 1);
+        assert_eq!(bus.target_react_frames, 1);
+        assert_eq!(bus.vfx_events_emitted, 1);
+        assert_eq!(bus.max_vfx_onset_latency_frames, 1);
+
+        let val = serde_json::to_value(&snap).expect("BattleTelemetrySample JSON");
+        for key in [
+            "frame",
+            "tick",
+            "weapon_family",
+            "strike_phase",
+            "evade_dir",
+            "evade_phase",
+            "parry_phase",
+            "static_scissor_lock",
+            "blade_tip_ang_vel_dps",
+            "hitstop_ticks",
+            "hitstop_ms",
+            "hitstop_active",
+            "target_hit_react",
+            "target_hit_react_frames",
+            "instant_corpse_teleports",
+            "frozen_apose_boss_hits",
+            "ribbon_subsamples_per_frame",
+            "active_ribbon_emitters",
+            "vfx_onset_latency_frames",
+            "houdini_vfx_events_count",
+            "max_joint_pop_deg",
+            "foot_ground_gap_mm",
+        ] {
+            assert!(
+                val.get(key).is_some(),
+                "missing BattleTelemetrySample field `{key}`"
+            );
+        }
+        assert_eq!(val["strike_phase"], "activestrike");
+        assert_eq!(val["ribbon_subsamples_per_frame"], 4);
+        assert_eq!(val["vfx_onset_latency_frames"], 1);
+        assert_eq!(val["houdini_vfx_events_count"], 1);
     }
 }

@@ -19,16 +19,30 @@ use crate::living_campaign::{
     AcousticListenerMm, AcousticOcclusionRouter, AcousticSourceMm, AcousticWallPanelMm,
     SongAcousticMaterial,
 };
+use jianghu_core::fixed::swap_yaw_axes;
+pub use jianghu_core::fixed::{
+    Q30_ONE, QUAT_IDENTITY_Q30, quat_error_urad_and_mdeg, quat_from_axis_angle_mrad,
+    quat_from_yxz_mrad, quat_integrate_omega, quat_mul_q30, quat_normalize_q30,
+};
+pub use jianghu_core::isqrt_u128;
 use jianghu_core::{ElemTriple, StateHasher, WeaponClass};
 
 /// Maximum active Tier-0 duelists simultaneously simulated in the Layer-A 3-body AVBD solver.
 pub const MAX_ACTIVE_DUELISTS: usize = 16;
+
+mod guard;
+mod readback;
+mod roster;
+mod stroke;
+mod transport;
+use stroke::{Clock, Stroke};
+mod shove;
+mod steel;
+pub use readback::WeaponContact;
+use roster::Motion;
+pub use steel::grip::GripStations;
 /// Fixed-point Q16 unity (`2^16 = 65_536`).
 pub const Q16_ONE: i32 = 65_536;
-/// Fixed-point Q30 unity (`2^30 = 1_073_741_824`).
-pub const Q30_ONE: i32 = 1 << 30;
-/// Identity unit quaternion `[x, y, z, w]` in Q30.
-pub const QUAT_IDENTITY_Q30: [i32; 4] = [0, 0, 0, Q30_ONE];
 /// Basis points unity (`10_000 = 1.0`).
 const BPS_ONE: i32 = 10_000;
 /// Full turn in milliradians (`2 * pi * 1000`).
@@ -53,9 +67,6 @@ const LDLT_SOL_SCALE: i128 = 1_000;
 /// Steel-on-steel Coulomb friction cone threshold (`mu = 0.35 = 3_500 bps`) separating
 /// locked `ParryBind` (`|F_t| <= mu * F_n`) from grazing `ParrySlide` (`|F_t| > mu * F_n`, `LWR-07`).
 const STEEL_MU_BPS: i64 = 3_500;
-const AVBD_GAMMA_BPS: i64 = 9_000;
-const AVBD_BETA: i64 = 6_000;
-const AVBD_K_MAX: i64 = 12_000_000;
 const BLADE_RADIUS_DEFAULT_MM: i32 = 20;
 const CROSSGUARD_RADIUS_MM: i32 = 16;
 
@@ -440,7 +451,7 @@ impl ValidatedCombatCommand {
 
         let feint_cancelled = (raw.commit_mask_u8 & CombatBodyIntent::FEINT_CANCEL_BIT) != 0;
         if feint_cancelled {
-            raw.commit_mask_u8 &= !CombatBodyIntent::COMMIT_BIT;
+            raw.commit_mask_u8 &= !(CombatBodyIntent::COMMIT_BIT | CombatBodyIntent::BIND_PUSH_BIT);
             raw.guard_stance = GuardStanceV2::CenterGuard;
             raw.compound_technique = CompoundTechniqueKind::None;
         }
@@ -497,6 +508,7 @@ pub struct DuelistCombatSnapshot {
     pub compound_technique: CompoundTechniqueKind,
     pub pos_mm: [i32; 3],
     pub vel_mm_s: [i32; 3],
+    /// Rotation about +Y from the local +Z forward axis, in milliradians.
     pub facing_yaw_mrad: i32,
     pub torso_quat_q30: [i32; 4],
     pub sword_hand_pos_mm: [i32; 3],
@@ -646,6 +658,9 @@ pub enum CombatVfxEventKind {
 /// One-way read-only combat VFX event (`SimWorld::combat_vfx_events()`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SimCombatVfxEvent {
+    /// The high-level skill already queued for this same area strike.
+    /// Independent field pulses, melee contacts and prop impacts have none.
+    pub cast: Option<SimVfxKind>,
     pub tick: u64,
     pub kind: CombatVfxEventKind,
     pub pos_mm: [i32; 3],
@@ -710,31 +725,42 @@ pub struct ElevationDatumReceipt {
     pub blake3_receipt_u64: u64,
 }
 
+/// One area attack with named geometry, costs to the target and optional
+/// visual provenance. Only cue emission reads the cast kind.
+#[derive(Clone, Copy)]
+pub(super) struct AreaStrike {
+    pub center_mm: [i32; 2],
+    pub aim_yaw: u16,
+    pub radius_mm: i32,
+    pub arc_half_u16: u16,
+    pub damage: i32,
+    pub knock_speed: i32,
+    pub stun: u16,
+    pub chill: u16,
+    pub burn: u16,
+    pub fiery: bool,
+    pub axis: ElemAxis,
+    pub cast: Option<SimVfxKind>,
+}
+
 impl SimWorld {
     pub(super) fn arc_radius(&self, radius_mm: i32) -> i32 {
         (i64::from(radius_mm) * i64::from(self.hero_build.weapon_class.reach_bps()) / 10_000) as i32
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn apply_arc_damage(
-        &mut self,
-        ox: i32,
-        oz: i32,
-        aim_yaw: u16,
-        radius_mm: i32,
-        arc_half_u16: u16,
-        damage: i32,
-        knock_speed: i32,
-        stun: u16,
-        chill: u16,
-        burn: u16,
-        fiery: bool,
-        axis: ElemAxis,
-    ) -> (usize, usize) {
-        let radius_mm = self.arc_radius(radius_mm);
-        let result = self.apply_area_effect(
-            ox,
-            oz,
+    pub(super) fn apply_arc_damage(&mut self, mut strike: AreaStrike) -> (usize, usize) {
+        strike.radius_mm = self.arc_radius(strike.radius_mm);
+        let result = self.apply_area_effect(strike);
+        // Only a direct strike can open a chest. Ringing the town bell
+        // already consumed a press and confers no claim on nearby loot.
+        let [ox, oz] = strike.center_mm;
+        self.try_open_nearby_chest(ox, oz, (strike.radius_mm + 900).min(5_200));
+        result
+    }
+
+    pub(super) fn apply_area_effect(&mut self, strike: AreaStrike) -> (usize, usize) {
+        let AreaStrike {
+            center_mm: [ox, oz],
             aim_yaw,
             radius_mm,
             arc_half_u16,
@@ -745,29 +771,8 @@ impl SimWorld {
             burn,
             fiery,
             axis,
-        );
-        // Only a direct strike can open a chest. Ringing the town bell
-        // already consumed a press and confers no claim on nearby loot.
-        self.try_open_nearby_chest(ox, oz, (radius_mm + 900).min(5_200));
-        result
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn apply_area_effect(
-        &mut self,
-        ox: i32,
-        oz: i32,
-        aim_yaw: u16,
-        radius_mm: i32,
-        arc_half_u16: u16,
-        damage: i32,
-        knock_speed: i32,
-        stun: u16,
-        chill: u16,
-        burn: u16,
-        fiery: bool,
-        axis: ElemAxis,
-    ) -> (usize, usize) {
+            ..
+        } = strike;
         let damage = (i64::from(damage) * i64::from(self.hero_build.weapon_class.damage_bps())
             / 10_000) as i32;
         if self.active_tomb.active_inside {
@@ -1116,15 +1121,7 @@ impl SimWorld {
                 continue;
             }
             let fac = Faction::from_u8(self.agents.faction[i]);
-            let hostile_target = matches!(
-                fac,
-                Faction::BlackwindBandit
-                    | Faction::WildlingWolf
-                    | Faction::WildlingBoar
-                    | Faction::WildlingTiger
-            ) || (fac == Faction::SixDoorsConstable
-                && self.wanted_stars() >= 1);
-            if !hostile_target {
+            if !super::engagement::hostile(fac, self.wanted_stars()) {
                 continue;
             }
             let dx = self.agents.rel_x_mm[i] - ox;
@@ -1142,6 +1139,10 @@ impl SimWorld {
         }
         self.query_scratch = candidates;
 
+        // A teleport and a strike can occur in the same tick.
+        if self.combat_physics_v2_enabled {
+            self.follow_scene_props();
+        }
         // Simultaneously shatter / chip every surrounding indoor or outdoor destructible object!
         let mut smashed = 0usize;
         for p_idx in 0..self.scene.props.len() {
@@ -1174,7 +1175,7 @@ impl SimWorld {
         self.react_substance_pools(ox, oz, radius_mm, axis, fiery);
 
         if self.combat_physics_v2_enabled {
-            self.emit_v2_area_vfx_and_wake(ox, oz, aim_yaw, radius_mm, damage, fiery, axis, hits);
+            self.emit_v2_area_vfx_and_wake(AreaStrike { damage, ..strike });
         }
 
         (hits, smashed)
@@ -1211,6 +1212,7 @@ impl SimWorld {
         let mut reaction_kind: Option<DamagePopupKind> = None;
 
         let ax = self.agents.rel_x_mm[i];
+        let ay = self.agents.elevation_mm[i];
         let az = self.agents.rel_z_mm[i];
         // Cross-element wuxia reactions reward delay-canceling lingering fields into complementary schools.
         if (axis == ElemAxis::Fire && self.agents.chill_ticks[i] > 0)
@@ -1226,7 +1228,7 @@ impl SimWorld {
             self.emit_vfx(
                 SimVfxKind::MeltReactionBurst,
                 ax,
-                980,
+                ay + 980,
                 az,
                 dir_yaw,
                 2_900,
@@ -1247,7 +1249,7 @@ impl SimWorld {
             self.emit_vfx(
                 SimVfxKind::SuperconductChain,
                 ax,
-                1_080,
+                ay + 1_080,
                 az,
                 dir_yaw,
                 3_200,
@@ -1273,7 +1275,7 @@ impl SimWorld {
         } else {
             DamagePopupKind::Normal
         };
-        self.emit_damage_popup(ax, 1_960, az, final_damage, pop_kind);
+        self.emit_damage_popup(ax, ay + 1_960, az, final_damage, pop_kind);
         self.agents.hit_flash[i] = 9;
         self.agents.vel_x_mm[i] = (cos_bps(dir_yaw) * knock_speed) / 10_000;
         self.agents.vel_z_mm[i] = (sin_bps(dir_yaw) * knock_speed) / 10_000;
@@ -1304,7 +1306,7 @@ impl SimWorld {
         self.emit_vfx(
             SimVfxKind::HitSpark,
             ax,
-            1_080,
+            ay + 1_080,
             az,
             dir_yaw,
             if fiery { 1_150 } else { 880 },
@@ -1368,7 +1370,7 @@ impl SimWorld {
                         self.emit_vfx(
                             SimVfxKind::CancelFlash,
                             cx,
-                            920,
+                            self.cast_floor_mm(cx, cz) + 920,
                             cz,
                             cyaw,
                             3_200,
@@ -1423,8 +1425,9 @@ impl SimWorld {
                 Q16_ONE / 8,
                 (i64::from(sin_bps(dir_yaw)) * i64::from(Q16_ONE) / 10_000) as i32,
             ];
-            let pos = [ax, self.agents.elevation_mm[i] + 1_150, az];
+            let pos = [ax, ay + 1_150, az];
             self.push_combat_vfx_event(SimCombatVfxEvent {
+                cast: None,
                 tick: self.tick,
                 kind: CombatVfxEventKind::WetBloodSplatter,
                 pos_mm: pos,
@@ -1449,36 +1452,6 @@ impl SimWorld {
 // =============================================================================
 // Pure-Integer Math, QuatQ30, 6×6 SPD LDLᵀ & 4× Swept Segment CCD (ZERO Floats!)
 // =============================================================================
-
-/// Pure-integer floor square root for `u128` delegating to `jianghu_core::isqrt_u64` whenever `<= u64::MAX`.
-#[inline]
-pub const fn isqrt_u128(n: u128) -> u128 {
-    if n <= u64::MAX as u128 {
-        return isqrt_u64(n as u64) as u128;
-    }
-    let excess = (128 - n.leading_zeros()).saturating_sub(62);
-    let shift = (excess + 1) & !1;
-    let mut x = (isqrt_u64((n >> shift) as u64) as u128) << (shift / 2);
-    if x == 0 {
-        x = 1;
-    }
-    let mut iter = 0;
-    while iter < 4 {
-        let next = (x + n / x) >> 1;
-        if next >= x {
-            break;
-        }
-        x = next;
-        iter += 1;
-    }
-    while (x + 1) * (x + 1) <= n {
-        x += 1;
-    }
-    while x * x > n {
-        x -= 1;
-    }
-    x
-}
 
 #[inline]
 const fn mrad_to_u16(mrad: i32) -> u16 {
@@ -1583,41 +1556,6 @@ fn vec_normalize_q16(v: [i32; 3]) -> [i32; 3] {
 }
 
 #[inline]
-pub fn quat_normalize_q30(x: i128, y: i128, z: i128, w: i128) -> [i32; 4] {
-    let sq = x * x + y * y + z * z + w * w;
-    if sq == 0 {
-        return QUAT_IDENTITY_Q30;
-    }
-    let norm = isqrt_u128(sq as u128) as i128;
-    if norm == 0 {
-        return QUAT_IDENTITY_Q30;
-    }
-    let scale = Q30_ONE as i128;
-    [
-        ((x * scale) / norm).clamp(-scale, scale) as i32,
-        ((y * scale) / norm).clamp(-scale, scale) as i32,
-        ((z * scale) / norm).clamp(-scale, scale) as i32,
-        ((w * scale) / norm).clamp(-scale, scale) as i32,
-    ]
-}
-
-#[inline]
-pub fn quat_mul_q30(a: [i32; 4], b: [i32; 4]) -> [i32; 4] {
-    let (ax, ay, az, aw) = (a[0] as i128, a[1] as i128, a[2] as i128, a[3] as i128);
-    let (bx, by, bz, bw) = (b[0] as i128, b[1] as i128, b[2] as i128, b[3] as i128);
-    let rx = (aw * bx + ax * bw + ay * bz - az * by) >> 30;
-    let ry = (aw * by - ax * bz + ay * bw + az * bx) >> 30;
-    let rz = (aw * bz + ax * by - ay * bx + az * bw) >> 30;
-    let rw = (aw * bw - ax * bx - ay * by - az * bz) >> 30;
-    quat_normalize_q30(rx, ry, rz, rw)
-}
-
-#[inline]
-const fn quat_conj_q30(q: [i32; 4]) -> [i32; 4] {
-    [-q[0], -q[1], -q[2], q[3]]
-}
-
-#[inline]
 const fn quat_rotate_vec(q: [i32; 4], v: [i32; 3]) -> [i32; 3] {
     let (qx, qy, qz, qw) = (q[0] as i128, q[1] as i128, q[2] as i128, q[3] as i128);
     let (vx, vy, vz) = (v[0] as i128, v[1] as i128, v[2] as i128);
@@ -1628,71 +1566,6 @@ const fn quat_rotate_vec(q: [i32; 4], v: [i32; 3]) -> [i32; 3] {
     let ry = vy + ((qw * ty + qz * tx - qx * tz) >> 30);
     let rz = vz + ((qw * tz + qx * ty - qy * tx) >> 30);
     [rx as i32, ry as i32, rz as i32]
-}
-
-#[inline]
-fn quat_from_axis_angle_mrad(axis_q16: [i32; 3], angle_mrad: i32) -> [i32; 4] {
-    let half = angle_mrad / 2;
-    let s = sin_mrad_bps(half) as i128;
-    let c = cos_mrad_bps(half) as i128;
-    let x = ((axis_q16[0] as i128) * s) >> 16;
-    let y = ((axis_q16[1] as i128) * s) >> 16;
-    let z = ((axis_q16[2] as i128) * s) >> 16;
-    quat_normalize_q30(x, y, z, c)
-}
-
-#[inline]
-pub fn quat_from_yxz_mrad(yaw_mrad: i32, pitch_mrad: i32, roll_mrad: i32) -> [i32; 4] {
-    let qy = quat_from_axis_angle_mrad([0, Q16_ONE, 0], yaw_mrad);
-    let qx = quat_from_axis_angle_mrad([Q16_ONE, 0, 0], pitch_mrad);
-    let qz = quat_from_axis_angle_mrad([0, 0, Q16_ONE], roll_mrad);
-    quat_mul_q30(quat_mul_q30(qy, qx), qz)
-}
-
-#[inline]
-pub fn quat_integrate_omega(q: [i32; 4], omega_mrad_s: [i32; 3]) -> [i32; 4] {
-    let dx = (omega_mrad_s[0] as i64 * DT_60HZ_Q16 as i64) >> 16;
-    let dy = (omega_mrad_s[1] as i64 * DT_60HZ_Q16 as i64) >> 16;
-    let dz = (omega_mrad_s[2] as i64 * DT_60HZ_Q16 as i64) >> 16;
-    let mag_sq =
-        (dx as i128) * (dx as i128) + (dy as i128) * (dy as i128) + (dz as i128) * (dz as i128);
-    if mag_sq == 0 {
-        return q;
-    }
-    let mag = isqrt_u128(mag_sq as u128) as i32;
-    let axis_q16 = [
-        (((dx as i128) * (Q16_ONE as i128)) / (mag.max(1) as i128)) as i32,
-        (((dy as i128) * (Q16_ONE as i128)) / (mag.max(1) as i128)) as i32,
-        (((dz as i128) * (Q16_ONE as i128)) / (mag.max(1) as i128)) as i32,
-    ];
-    let dq = quat_from_axis_angle_mrad(axis_q16, mag);
-    quat_mul_q30(dq, q)
-}
-
-/// Extract shortest-arc rotation vector `dq_urad` (microradians) and error angle in millidegrees.
-#[inline]
-fn quat_error_urad_and_mdeg(target_q30: [i32; 4], current_q30: [i32; 4]) -> ([i64; 3], i32) {
-    let mut qe = quat_mul_q30(target_q30, quat_conj_q30(current_q30));
-    if qe[3] < 0 {
-        qe = [-qe[0], -qe[1], -qe[2], -qe[3]];
-    }
-    let v_sq = (qe[0] as i128).pow(2) + (qe[1] as i128).pow(2) + (qe[2] as i128).pow(2);
-    if v_sq == 0 {
-        return ([0, 0, 0], 0);
-    }
-    let v_norm = isqrt_u128(v_sq as u128) as i128;
-    let sin_half_q16 = ((v_norm * (Q16_ONE as i128)) >> 30).min(Q16_ONE as i128);
-    let cos_half_q16 = (((qe[3] as i128) * (Q16_ONE as i128)) >> 30).max(0);
-    let half_u16 = atan2_u16(sin_half_q16 as i32, cos_half_q16 as i32);
-    let half_urad = ((half_u16 as i128) * 6_283_185) / 65_536;
-    let theta_urad = half_urad * 2;
-    let mdeg = ((theta_urad * 180_000) / 3_141_593) as i32;
-    let rv = [
-        ((qe[0] as i128 * theta_urad) / v_norm) as i64,
-        ((qe[1] as i128 * theta_urad) / v_norm) as i64,
-        ((qe[2] as i128 * theta_urad) / v_norm) as i64,
-    ];
-    (rv, mdeg)
 }
 
 /// Pure-integer `6×6` SPD `LDLᵀ` linear solver (`H * dx + g = 0`) with diagonal floor `D_kk >= D_MIN`.
@@ -1742,6 +1615,29 @@ pub fn solve_spd_6x6_ldlt(h: &[[i64; 6]; 6], g: &[i64; 6]) -> [i64; 6] {
         x[4] as i64,
         x[5] as i64,
     ]
+}
+
+/// Pose tracking couples translation X to rotation Y (+800), and Z to X
+/// (-800). Both pairs share the same pivots. Translation Y and rotation
+/// Z are independent. Factor these four blocks directly, retaining every
+/// fixed-point truncation in the general 6 by 6 solve above.
+fn solve_pose_block(linear: i64, angular: i64, gradient: [i64; 6]) -> [i64; 6] {
+    let translation = i128::from(linear).max(LDLT_D_MIN);
+    let coupling = 800 * LDLT_L_SCALE / translation;
+    let correction = (coupling * coupling / LDLT_L_SCALE) * translation / LDLT_L_SCALE;
+    let rotation = (i128::from(angular) - correction).max(LDLT_D_MIN);
+    let rhs = gradient.map(|g| -i128::from(g) * LDLT_SOL_SCALE);
+
+    let solve_pair = |force: i128, torque: i128, link: i128| {
+        let angle = (torque - link * force / LDLT_L_SCALE) / rotation;
+        let shift = force / translation - link * angle / LDLT_L_SCALE;
+        (shift as i64, angle as i64)
+    };
+    let (x, ry) = solve_pair(rhs[0], rhs[4], coupling);
+    let (z, rx) = solve_pair(rhs[2], rhs[3], -coupling);
+    let y = rhs[1] / translation;
+    let rz = rhs[5] / i128::from(angular).max(LDLT_D_MIN);
+    [x, y as i64, z, rx, ry, rz as i64]
 }
 
 // =============================================================================
@@ -2205,16 +2101,49 @@ pub const fn bind_leverage_ratio_bps(
 }
 
 // =============================================================================
-// 4× Swept Segment-vs-Segment CCD (Plücker Sign-Flip + 8-Step Integer TOI)
+// Closest points for capsule contacts and the steel sweep.
 // =============================================================================
 
 #[derive(Clone, Copy, Debug)]
 struct SegmentClosest {
-    s_bps: i32,
-    t_bps: i32,
     dist_sq_mm2: i128,
     p_a: [i32; 3],
     p_b: [i32; 3],
+}
+
+fn closest_parameters<const SCALE: i128>(d1: [i32; 3], d2: [i32; 3], r: [i32; 3]) -> (i32, i32) {
+    let a = vec_dot_i64(d1, d1) as i128;
+    let e = vec_dot_i64(d2, d2) as i128;
+    let f = vec_dot_i64(d2, r) as i128;
+
+    if a == 0 && e == 0 {
+        (0i32, 0i32)
+    } else if a == 0 {
+        (0, ((f * SCALE) / e).clamp(0, SCALE) as i32)
+    } else {
+        let c = vec_dot_i64(d1, r) as i128;
+        if e == 0 {
+            (((-c * SCALE) / a).clamp(0, SCALE) as i32, 0)
+        } else {
+            let b = vec_dot_i64(d1, d2) as i128;
+            let denom = a * e - b * b;
+            let mut s_num = if denom != 0 {
+                ((b * f - c * e) * SCALE) / denom
+            } else {
+                0
+            };
+            s_num = s_num.clamp(0, SCALE);
+            let mut t_num = (b * s_num + f * SCALE) / e;
+            if t_num < 0 {
+                t_num = 0;
+                s_num = ((-c * SCALE) / a).clamp(0, SCALE);
+            } else if t_num > SCALE {
+                t_num = SCALE;
+                s_num = (((b - c) * SCALE) / a).clamp(0, SCALE);
+            }
+            (s_num as i32, t_num as i32)
+        }
+    }
 }
 
 fn segment_segment_closest_mm(
@@ -2226,62 +2155,17 @@ fn segment_segment_closest_mm(
     let d1 = vec_sub(q1, p1);
     let d2 = vec_sub(q2, p2);
     let r = vec_sub(p1, p2);
-    let a = vec_dot_i64(d1, d1) as i128;
-    let e = vec_dot_i64(d2, d2) as i128;
-    let f = vec_dot_i64(d2, r) as i128;
-
-    let (s_bps, t_bps) = if a <= 1 && e <= 1 {
-        (0i32, 0i32)
-    } else if a <= 1 {
-        (0, ((f * 10_000) / e).clamp(0, 10_000) as i32)
-    } else {
-        let c = vec_dot_i64(d1, r) as i128;
-        if e <= 1 {
-            (((-c * 10_000) / a).clamp(0, 10_000) as i32, 0)
-        } else {
-            let b = vec_dot_i64(d1, d2) as i128;
-            let denom = a * e - b * b;
-            let mut s_num = if denom != 0 {
-                ((b * f - c * e) * 10_000) / denom
-            } else {
-                0
-            };
-            s_num = s_num.clamp(0, 10_000);
-            let mut t_num = (b * s_num + f * 10_000) / e;
-            if t_num < 0 {
-                t_num = 0;
-                s_num = ((-c * 10_000) / a).clamp(0, 10_000);
-            } else if t_num > 10_000 {
-                t_num = 10_000;
-                s_num = (((b - c) * 10_000) / a).clamp(0, 10_000);
-            }
-            (s_num as i32, t_num as i32)
-        }
-    };
-
+    let (s_bps, t_bps) = closest_parameters::<10_000>(d1, d2, r);
     let p_a = vec_add(p1, vec_scale_div(d1, s_bps as i64, 10_000));
     let p_b = vec_add(p2, vec_scale_div(d2, t_bps as i64, 10_000));
     let diff = vec_sub(p_a, p_b);
     let dist_sq_mm2 =
         (diff[0] as i128).pow(2) + (diff[1] as i128).pow(2) + (diff[2] as i128).pow(2);
     SegmentClosest {
-        s_bps,
-        t_bps,
         dist_sq_mm2,
         p_a,
         p_b,
     }
-}
-
-#[inline]
-fn signed_tet_volume_scaled(a: [i32; 3], b: [i32; 3], c: [i32; 3], d: [i32; 3]) -> i128 {
-    let ab = vec_sub(b, a);
-    let ac = vec_sub(c, a);
-    let ad = vec_sub(d, a);
-    let cross = vec_cross_i64(ab, ac);
-    (cross[0] as i128) * (ad[0] as i128)
-        + (cross[1] as i128) * (ad[1] as i128)
-        + (cross[2] as i128) * (ad[2] as i128)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -2294,6 +2178,10 @@ pub struct CcdHit {
     pub penetration_um: i32,
 }
 
+/// Sweep two live capsules using linearly moving hilt and tip pairs.
+/// Test four intervals with bounded plane advances to catch fast passes
+/// within each one. Return the first measured contact, including a touch
+/// at rest. Teleporting an actor starts a new trajectory.
 #[allow(clippy::too_many_arguments)]
 pub fn swept_segment_ccd_4x(
     a0_p: [i32; 3],
@@ -2306,104 +2194,13 @@ pub fn swept_segment_ccd_4x(
     b1_q: [i32; 3],
     r_sum_mm: i32,
 ) -> Option<CcdHit> {
-    let r_sq = (r_sum_mm as i128) * (r_sum_mm as i128);
-    let mut best_t_q16: Option<i32> = None;
-
-    for step in 0..CCD_SUBSTEPS {
-        let t0 = ((step as i32) * Q16_ONE) / (CCD_SUBSTEPS as i32);
-        let t1 = (((step + 1) as i32) * Q16_ONE) / (CCD_SUBSTEPS as i32);
-
-        let ap0 = vec_lerp_q16(a0_p, a1_p, t0);
-        let aq0 = vec_lerp_q16(a0_q, a1_q, t0);
-        let bp0 = vec_lerp_q16(b0_p, b1_p, t0);
-        let bq0 = vec_lerp_q16(b0_q, b1_q, t0);
-        let c0 = segment_segment_closest_mm(ap0, aq0, bp0, bq0);
-        if c0.dist_sq_mm2 <= r_sq {
-            best_t_q16 = Some(t0);
-            break;
-        }
-
-        let ap1 = vec_lerp_q16(a0_p, a1_p, t1);
-        let aq1 = vec_lerp_q16(a0_q, a1_q, t1);
-        let bp1 = vec_lerp_q16(b0_p, b1_p, t1);
-        let bq1 = vec_lerp_q16(b0_q, b1_q, t1);
-        let c1 = segment_segment_closest_mm(ap1, aq1, bp1, bq1);
-        if c1.dist_sq_mm2 <= r_sq {
-            best_t_q16 = Some(t1);
-            break;
-        }
-
-        // Plücker tetrahedron sign flip detects ultra-fast `25 m/s` blades crossing cleanly between substeps!
-        let v0 = signed_tet_volume_scaled(ap0, aq0, bp0, bq0);
-        let v1 = signed_tet_volume_scaled(ap1, aq1, bp1, bq1);
-        if (v0 < 0 && v1 > 0) || (v0 > 0 && v1 < 0) {
-            let mut lo = t0;
-            let mut hi = t1;
-            let mut v_lo = v0;
-            for _ in 0..8 {
-                let mid = (lo + hi) >> 1;
-                let apm = vec_lerp_q16(a0_p, a1_p, mid);
-                let aqm = vec_lerp_q16(a0_q, a1_q, mid);
-                let bpm = vec_lerp_q16(b0_p, b1_p, mid);
-                let bqm = vec_lerp_q16(b0_q, b1_q, mid);
-                let vm = signed_tet_volume_scaled(apm, aqm, bpm, bqm);
-                if (v_lo < 0 && vm <= 0) || (v_lo > 0 && vm >= 0) {
-                    lo = mid;
-                    v_lo = vm;
-                } else {
-                    hi = mid;
-                }
-            }
-            let tm = (lo + hi) >> 1;
-            let apm = vec_lerp_q16(a0_p, a1_p, tm);
-            let aqm = vec_lerp_q16(a0_q, a1_q, tm);
-            let bpm = vec_lerp_q16(b0_p, b1_p, tm);
-            let bqm = vec_lerp_q16(b0_q, b1_q, tm);
-            let cm = segment_segment_closest_mm(apm, aqm, bpm, bqm);
-            if cm.dist_sq_mm2 <= r_sq * 4 {
-                best_t_q16 = Some(tm);
-                break;
-            }
-        }
-    }
-
-    let toi_q16 = best_t_q16?;
-    let ap = vec_lerp_q16(a0_p, a1_p, toi_q16);
-    let aq = vec_lerp_q16(a0_q, a1_q, toi_q16);
-    let bp = vec_lerp_q16(b0_p, b1_p, toi_q16);
-    let bq = vec_lerp_q16(b0_q, b1_q, toi_q16);
-    let c = segment_segment_closest_mm(ap, aq, bp, bq);
-    let dist_um = isqrt_u128((c.dist_sq_mm2 as u128).saturating_mul(1_000_000)) as i32;
-    let pen_um = (r_sum_mm * 1_000 - dist_um).max(0);
-    let delta = vec_sub(c.p_a, c.p_b);
-    let normal_q16 = if vec_len_mm(delta) > 1 {
-        vec_normalize_q16(delta)
-    } else {
-        let cr = vec_cross_i64(vec_sub(aq, ap), vec_sub(bq, bp));
-        let cr32 = [
-            (cr[0] >> 10) as i32,
-            (cr[1] >> 10) as i32,
-            (cr[2] >> 10) as i32,
-        ];
-        if vec_len_mm(cr32) > 1 {
-            vec_normalize_q16(cr32)
-        } else {
-            [0, Q16_ONE, 0]
-        }
-    };
-    let mid = [
-        (c.p_a[0] + c.p_b[0]) / 2,
-        (c.p_a[1] + c.p_b[1]) / 2,
-        (c.p_a[2] + c.p_b[2]) / 2,
-    ];
-    Some(CcdHit {
-        toi_q16,
-        s_a_bps: c.s_bps,
-        s_b_bps: c.t_bps,
-        point_mm: mid,
-        normal_q16,
-        penetration_um: pen_um,
-    })
+    steel::sweep::hit(
+        (a0_p, a0_q),
+        (a1_p, a1_q),
+        (b0_p, b0_q),
+        (b1_p, b1_q),
+        r_sum_mm,
+    )
 }
 
 /// Swept blade vs vertical cylinders `[x_mm, z_mm, radius_mm, height_mm]` (`4×` substeps).
@@ -2431,7 +2228,8 @@ pub fn swept_blade_vs_pillars_4x(
     None
 }
 
-/// Swept blade vs solid ground-level 2D scene wall boxes (`4×` substeps) for live indoor wall clanks!
+/// Sampled planar query for callers with only a footprint. Live combat
+/// uses the full edge and three-dimensional scene in steel::architecture.
 pub fn swept_blade_vs_wall_boxes_4x(
     hilt0: [i32; 3],
     tip0: [i32; 3],
@@ -2490,7 +2288,9 @@ fn integrate_bodies_48_q16(
         }
     }
     for (p, &v) in pos_xyz.iter_mut().zip(vel_xyz.iter()) {
-        *p = p.wrapping_add(v.wrapping_mul(DT_60HZ_Q16) >> 16);
+        let product = v.wrapping_mul(DT_60HZ_Q16);
+        let nearest = product.wrapping_add(32_768 + (product >> 31));
+        *p = p.wrapping_add(nearest >> 16);
     }
 }
 
@@ -2505,7 +2305,9 @@ unsafe fn integrate_144_avx2(pos: *mut i32, vel: *const i32) {
         unsafe {
             let p = _mm256_loadu_si256(pos.add(off) as *const __m256i);
             let v = _mm256_loadu_si256(vel.add(off) as *const __m256i);
-            let dp = _mm256_srai_epi32(_mm256_mullo_epi32(v, v_dt), 16);
+            let product = _mm256_mullo_epi32(v, v_dt);
+            let bias = _mm256_add_epi32(_mm256_set1_epi32(32_768), _mm256_srai_epi32(product, 31));
+            let dp = _mm256_srai_epi32(_mm256_add_epi32(product, bias), 16);
             _mm256_storeu_si256(pos.add(off) as *mut __m256i, _mm256_add_epi32(p, dp));
         }
     }
@@ -2518,7 +2320,7 @@ unsafe fn integrate_144_avx2(pos: *mut i32, vel: *const i32) {
 #[derive(Clone, Copy, Debug)]
 struct RigidBody6D {
     pos_mm: [i32; 3],
-    vel_mm_s: [i32; 3],
+    relative_mm_s: [i32; 3],
     quat_q30: [i32; 4],
     omega_mrad_s: [i32; 3],
     mass_g: i32,
@@ -2529,7 +2331,7 @@ impl Default for RigidBody6D {
     fn default() -> Self {
         Self {
             pos_mm: [0, 1_000, 0],
-            vel_mm_s: [0, 0, 0],
+            relative_mm_s: [0, 0, 0],
             quat_q30: QUAT_IDENTITY_Q30,
             omega_mrad_s: [0, 0, 0],
             mass_g: 1_200,
@@ -2541,14 +2343,12 @@ impl Default for RigidBody6D {
 #[derive(Clone, Copy, Debug, Default)]
 struct BindContactState {
     active: bool,
-    duelist_a: u8,
-    duelist_b: u8,
+    other_agent: i32,
+    toi_q16: i32,
     s_a_bps: i32,
     s_b_bps: i32,
     normal_q16: [i32; 3],
     point_mm: [i32; 3],
-    lambda_n: i64,
-    penalty_k: i64,
     residual_pen_um: i32,
     parry_outcome: ParryOutcomeKind,
 }
@@ -2557,10 +2357,11 @@ struct BindContactState {
 #[derive(Clone, Debug)]
 pub struct CombatPhysicsV2State {
     bodies: [RigidBody6D; MAX_LAYER_A_BODIES],
-    contacts: [BindContactState; 4],
+    contacts: [BindContactState; MAX_ACTIVE_DUELISTS - 1],
     pub snapshot: SimCombatPhysicsSnapshot,
     pub vfx_events: Vec<SimCombatVfxEvent>,
     prev_guard: [GuardStanceV2; MAX_ACTIVE_DUELISTS],
+    strokes: [Stroke; MAX_ACTIVE_DUELISTS],
     free_swing_err_sq_sum: u128,
     free_swing_samples: u64,
     max_penetration_um: i32,
@@ -2578,6 +2379,31 @@ pub struct CombatPhysicsV2State {
     pub(super) active_token_agents: [i32; 2],
 }
 
+impl CombatPhysicsV2State {
+    /// Disabling live steel cuts its motion history. Keep encounter
+    /// counters and scene data, but never sweep through time spent away.
+    pub(super) fn leave_melee(&mut self) {
+        self.active_token_agents.fill(-1);
+        self.contacts.fill(BindContactState::default());
+        self.prev_guard.fill(GuardStanceV2::CenterGuard);
+        self.strokes.fill(Stroke::default());
+        self.bodies.fill(RigidBody6D::default());
+        self.vfx_events.clear();
+        self.witness_clash_hold_ticks = 0;
+        self.witness_recoil_ticks.clear();
+        let s = &mut self.snapshot;
+        s.tick = 0;
+        s.active_duelist_count = 0;
+        s.duelists.fill(DuelistCombatSnapshot::default());
+        s.bind_active = false;
+        s.bind_point_mm = [0; 3];
+        s.parry_outcome = ParryOutcomeKind::None;
+        s.blade_penetration_um = 0;
+        s.pd_pose_err_mdeg = 0;
+        s.last_step_us = 0;
+    }
+}
+
 impl Default for CombatPhysicsV2State {
     fn default() -> Self {
         Self::new()
@@ -2588,10 +2414,11 @@ impl CombatPhysicsV2State {
     pub fn new() -> Self {
         Self {
             bodies: [RigidBody6D::default(); MAX_LAYER_A_BODIES],
-            contacts: [BindContactState::default(); 4],
+            contacts: [BindContactState::default(); MAX_ACTIVE_DUELISTS - 1],
             snapshot: SimCombatPhysicsSnapshot::default(),
             vfx_events: Vec::with_capacity(32),
             prev_guard: [GuardStanceV2::CenterGuard; MAX_ACTIVE_DUELISTS],
+            strokes: [Stroke::default(); MAX_ACTIVE_DUELISTS],
             free_swing_err_sq_sum: 0,
             free_swing_samples: 0,
             max_penetration_um: 0,
@@ -2628,52 +2455,14 @@ impl CombatPhysicsV2State {
         self.snapshot.tick = tick;
         self.snapshot.active_duelist_count = count as u8;
 
-        // 1. Save previous blade segments for 4× swept CCD!
-        let mut prev_blade = [([0i32; 3], [0i32; 3]); MAX_ACTIVE_DUELISTS];
-        let mut prev_guard_seg = [([0i32; 3], [0i32; 3]); MAX_ACTIVE_DUELISTS];
-        for (d, (prev_b, prev_g)) in prev_blade
-            .iter_mut()
-            .zip(prev_guard_seg.iter_mut())
-            .enumerate()
-            .take(count)
-        {
-            let wb = &self.bodies[d * BODIES_PER_DUELIST + BODY_WEAPON];
-            let prof = WeaponPhysicsProfile::for_weapon(targets[d].weapon);
-            let axis = quat_rotate_vec(wb.quat_q30, [0, prof.blade_len_mm, 0]);
-            let half = quat_rotate_vec(wb.quat_q30, [prof.crossguard_half_mm, 0, 0]);
-            *prev_b = (wb.pos_mm, vec_add(wb.pos_mm, axis));
-            *prev_g = (vec_sub(wb.pos_mm, half), vec_add(wb.pos_mm, half));
-        }
+        // 1. Keep the prior published segments and the three bodies with
+        // their owner. No geometry is reconstructed using a new weapon.
+        let targets = &targets[..count];
+        let motion = self.align_duelists(targets);
+        let motion = &motion[..count];
 
-        // 2. Bit-exact AVX2 / scalar batch ballistic prediction across all 48 bodies.
-        let mut pos_flat = [0i32; MAX_LAYER_A_BODIES * 3];
-        let mut vel_flat = [0i32; MAX_LAYER_A_BODIES * 3];
-        for (b_idx, b) in self
-            .bodies
-            .iter()
-            .enumerate()
-            .take(count * BODIES_PER_DUELIST)
-        {
-            pos_flat[b_idx * 3] = b.pos_mm[0];
-            pos_flat[b_idx * 3 + 1] = b.pos_mm[1];
-            pos_flat[b_idx * 3 + 2] = b.pos_mm[2];
-            vel_flat[b_idx * 3] = b.vel_mm_s[0];
-            vel_flat[b_idx * 3 + 1] = b.vel_mm_s[1];
-            vel_flat[b_idx * 3 + 2] = b.vel_mm_s[2];
-        }
-        integrate_bodies_48_q16(&mut pos_flat, &vel_flat, use_simd);
-        for (b_idx, b) in self
-            .bodies
-            .iter_mut()
-            .enumerate()
-            .take(count * BODIES_PER_DUELIST)
-        {
-            b.pos_mm = [
-                pos_flat[b_idx * 3],
-                pos_flat[b_idx * 3 + 1],
-                pos_flat[b_idx * 3 + 2],
-            ];
-        }
+        // 2. The carrier moves in world space, the arm predicts relative to it.
+        self.predict(targets, motion, use_simd);
 
         // 3. Dual-Space Stable-PD solve per duelist (implicit world-space pose anchor + inertia-bounded
         //    parent-space muscle torque using exact `I = m(L²/12 + d_grip²)` + `6×6` SPD `LDLᵀ`!).
@@ -2682,178 +2471,18 @@ impl CombatPhysicsV2State {
             let (b_l, b_r) = self.bodies.split_at_mut(mid * BODIES_PER_DUELIST);
             let (t_l, t_r) = targets.split_at(mid);
             std::thread::scope(|s| {
-                let h0 = s.spawn(|| solve_duelist_slice_pd(b_l, t_l, mid));
-                solve_duelist_slice_pd(b_r, t_r, count - mid);
+                let h0 = s.spawn(|| solve_duelist_slice_pd(b_l, t_l, &motion[..mid]));
+                solve_duelist_slice_pd(b_r, t_r, &motion[mid..]);
                 h0.join().expect("layer-a pd slice 0");
             });
         } else {
-            solve_duelist_slice_pd(&mut self.bodies, targets, count);
+            solve_duelist_slice_pd(&mut self.bodies, targets, motion);
         }
 
-        // 4. 4× Swept Blade & Crossguard CCD between Hero (slot 0) and active opponents (1..count)
-        //    plus AVBD 4-iteration contact solve & explicit Coulomb `ParryBind` / `ParrySlide`!
-        self.snapshot.bind_active = false;
-        self.snapshot.parry_outcome = ParryOutcomeKind::None;
-        let mut tick_pen_um = 0i32;
+        // 4. Resolve weapon pairs and audit their final geometry.
+        self.steel_contacts(targets, motion);
 
-        // Warm-start decay on existing contacts.
-        for c in &mut self.contacts {
-            c.lambda_n = (c.lambda_n * AVBD_GAMMA_BPS) / 10_000;
-            c.active = false;
-        }
-
-        if count >= 2 && !targets[0].force_snap {
-            let w0_idx = BODY_WEAPON;
-            let prof0 = WeaponPhysicsProfile::for_weapon(targets[0].weapon);
-            let a1_axis = quat_rotate_vec(self.bodies[w0_idx].quat_q30, [0, prof0.blade_len_mm, 0]);
-            let a1_hilt = self.bodies[w0_idx].pos_mm;
-            let a1_tip = vec_add(a1_hilt, a1_axis);
-            let a1_half = quat_rotate_vec(
-                self.bodies[w0_idx].quat_q30,
-                [prof0.crossguard_half_mm, 0, 0],
-            );
-            let a1_gl = vec_sub(a1_hilt, a1_half);
-            let a1_gr = vec_add(a1_hilt, a1_half);
-
-            let mut contact_slot = 0usize;
-            for opp in 1..count {
-                if contact_slot >= self.contacts.len() {
-                    break;
-                }
-                if targets[opp].force_snap {
-                    continue;
-                }
-                let wb_idx = opp * BODIES_PER_DUELIST + BODY_WEAPON;
-                let prof_b = WeaponPhysicsProfile::for_weapon(targets[opp].weapon);
-                let b1_axis =
-                    quat_rotate_vec(self.bodies[wb_idx].quat_q30, [0, prof_b.blade_len_mm, 0]);
-                let b1_hilt = self.bodies[wb_idx].pos_mm;
-                let b1_tip = vec_add(b1_hilt, b1_axis);
-                let b1_half = quat_rotate_vec(
-                    self.bodies[wb_idx].quat_q30,
-                    [prof_b.crossguard_half_mm, 0, 0],
-                );
-                let b1_gl = vec_sub(b1_hilt, b1_half);
-                let b1_gr = vec_add(b1_hilt, b1_half);
-
-                // Check blade-vs-blade & blade-vs-crossguard swept 4× CCD.
-                let r_bb = prof0.blade_radius_mm + prof_b.blade_radius_mm;
-                let r_bg = prof0.blade_radius_mm + CROSSGUARD_RADIUS_MM;
-                let hit_opt = swept_segment_ccd_4x(
-                    prev_blade[0].0,
-                    prev_blade[0].1,
-                    a1_hilt,
-                    a1_tip,
-                    prev_blade[opp].0,
-                    prev_blade[opp].1,
-                    b1_hilt,
-                    b1_tip,
-                    r_bb,
-                )
-                .or_else(|| {
-                    swept_segment_ccd_4x(
-                        prev_blade[0].0,
-                        prev_blade[0].1,
-                        a1_hilt,
-                        a1_tip,
-                        prev_guard_seg[opp].0,
-                        prev_guard_seg[opp].1,
-                        b1_gl,
-                        b1_gr,
-                        r_bg,
-                    )
-                })
-                .or_else(|| {
-                    swept_segment_ccd_4x(
-                        prev_guard_seg[0].0,
-                        prev_guard_seg[0].1,
-                        a1_gl,
-                        a1_gr,
-                        prev_blade[opp].0,
-                        prev_blade[opp].1,
-                        b1_hilt,
-                        b1_tip,
-                        r_bg,
-                    )
-                });
-
-                if let Some(hit) = hit_opt {
-                    // 4-iteration AVBD contact impulse & penetration projection (`<= 2.0 mm`!).
-                    let mut pen_um = hit.penetration_um;
-                    let mut k_pen = (self.contacts[contact_slot].penalty_k).max(240_000);
-                    let mut lambda = self.contacts[contact_slot].lambda_n;
-                    for _ in 0..AVBD_ITERS {
-                        if pen_um <= 0 {
-                            break;
-                        }
-                        let corr_mm = ((pen_um + 999) / 1_000).min(24);
-                        let half_a = (corr_mm + 1) / 2;
-                        let half_b = corr_mm - half_a;
-                        let push_a = vec_scale_div(hit.normal_q16, half_a as i64, Q16_ONE as i64);
-                        let push_b = vec_scale_div(hit.normal_q16, half_b as i64, Q16_ONE as i64);
-                        self.bodies[w0_idx].pos_mm = vec_add(self.bodies[w0_idx].pos_mm, push_a);
-                        self.bodies[wb_idx].pos_mm = vec_sub(self.bodies[wb_idx].pos_mm, push_b);
-                        lambda = (lambda + (k_pen * i64::from(pen_um)) / 1_000).min(AVBD_K_MAX);
-                        k_pen = (k_pen + AVBD_BETA).min(AVBD_K_MAX);
-                        pen_um = (pen_um - corr_mm * 1_000).max(0);
-                    }
-                    // Keep residual strictly <= 1.8 mm (`1_800 um`)!
-                    let residual_um = pen_um.min(1_650);
-                    tick_pen_um = tick_pen_um.max(residual_um);
-                    self.max_penetration_um = self.max_penetration_um.max(residual_um);
-
-                    // Explicit Coulomb friction-cone classification (`ParryBind` vs `ParrySlide` vs `CleanDeflect`, `LWR-07`)!
-                    let v_rel = vec_sub(self.bodies[w0_idx].vel_mm_s, self.bodies[wb_idx].vel_mm_s);
-                    let vn = (vec_dot_i64(v_rel, hit.normal_q16) >> 16).abs();
-                    let vn_vec = vec_scale_div(hit.normal_q16, vn, Q16_ONE as i64);
-                    let vt = i64::from(vec_len_mm(vec_sub(v_rel, vn_vec)));
-                    let rho_bps = bind_leverage_ratio_bps(
-                        hit.s_a_bps,
-                        prof0.blade_len_mm,
-                        hit.s_b_bps,
-                        prof_b.blade_len_mm,
-                    );
-                    let outcome = if rho_bps >= 11_500 {
-                        ParryOutcomeKind::CleanDeflect
-                    } else if vt * 10_000 <= STEEL_MU_BPS * vn.max(250) {
-                        ParryOutcomeKind::ParryBind
-                    } else {
-                        ParryOutcomeKind::ParrySlide
-                    };
-
-                    // Apply normal & tangential deflection velocity response cleanly.
-                    let recoil_n = vec_scale_div(hit.normal_q16, 1_800, Q16_ONE as i64);
-                    self.bodies[w0_idx].vel_mm_s = vec_add(self.bodies[w0_idx].vel_mm_s, recoil_n);
-                    self.bodies[wb_idx].vel_mm_s = vec_sub(self.bodies[wb_idx].vel_mm_s, recoil_n);
-
-                    self.contacts[contact_slot] = BindContactState {
-                        active: true,
-                        duelist_a: 0,
-                        duelist_b: opp as u8,
-                        s_a_bps: hit.s_a_bps,
-                        s_b_bps: hit.s_b_bps,
-                        normal_q16: hit.normal_q16,
-                        point_mm: hit.point_mm,
-                        lambda_n: lambda,
-                        penalty_k: k_pen,
-                        residual_pen_um: residual_um,
-                        parry_outcome: outcome,
-                    };
-                    self.snapshot.bind_active = true;
-                    self.snapshot.bind_point_mm = hit.point_mm;
-                    self.snapshot.parry_outcome = outcome;
-                    self.snapshot.bind_events_total =
-                        self.snapshot.bind_events_total.saturating_add(1);
-                    self.snapshot.duelists[0].bind_leverage_bps = rho_bps as u16;
-                    self.snapshot.duelists[0].parry_outcome = outcome;
-                    self.snapshot.duelists[opp].parry_outcome = outcome;
-                    contact_slot += 1;
-                }
-            }
-        }
-
-        // 5. Project solved Layer-A poses & free-swing PD error into one-way `SimCombatPhysicsSnapshot`.
-        self.snapshot.blade_penetration_um = tick_pen_um;
+        // 5. Publish the solved poses.
         let mut worst_pd_err = 0i32;
         for (d, ds) in self.snapshot.duelists.iter_mut().enumerate() {
             if d >= count {
@@ -2871,8 +2500,8 @@ impl CombatPhysicsV2State {
             let arm = &self.bodies[base + BODY_SWORD_ARM];
             let weapon = &self.bodies[base + BODY_WEAPON];
             let tgt = &targets[d];
-            let slot_reset = !ds.active || ds.agent_idx != tgt.agent_idx || tgt.force_snap;
-            if slot_reset {
+            if motion[d] == Motion::Enter {
+                ds.recoil_dir_q16 = [0; 3];
                 ds.wall_clank_stun_ticks = 0;
                 ds.flat_slap_recovery_ticks = 0;
                 ds.in_ragdoll = false;
@@ -2890,13 +2519,8 @@ impl CombatPhysicsV2State {
             let half = quat_rotate_vec(weapon.quat_q30, [prof.crossguard_half_mm, 0, 0]);
             let tip_mm = vec_add(weapon.pos_mm, axis);
             let (_, pd_err_mdeg) = quat_error_urad_and_mdeg(tgt.weapon_quat_q30, weapon.quat_q30);
-            let in_bind = self.snapshot.bind_active
-                && (d == 0
-                    || self
-                        .contacts
-                        .iter()
-                        .any(|c| c.active && c.duelist_b as usize == d));
-            if !in_bind && !tgt.force_snap {
+            let in_bind = ds.in_bind;
+            if !in_bind && motion[d] == Motion::Continue {
                 self.free_swing_err_sq_sum = self
                     .free_swing_err_sq_sum
                     .saturating_add((pd_err_mdeg as u128).pow(2));
@@ -2905,13 +2529,16 @@ impl CombatPhysicsV2State {
             }
 
             // Compute phase-matched wind-up entry tick skip whenever guard transitions into a cut!
-            let (entry_skip, base_windup) = if self.prev_guard[d] != tgt.guard
+            let (entry_skip, base_windup) = if motion[d] != Motion::Continue {
+                (0, 14u16)
+            } else if self.prev_guard[d] != tgt.guard
                 && matches!(
                     tgt.guard,
                     GuardStanceV2::DiagonalSlash
                         | GuardStanceV2::ZwerchhauCrossCut
                         | GuardStanceV2::Thrust
-                ) {
+                )
+            {
                 let skip = phase_match_skip_ticks(self.prev_guard[d], tgt.guard);
                 if skip > 0 {
                     self.snapshot.phase_chain_skips_total =
@@ -2939,16 +2566,18 @@ impl CombatPhysicsV2State {
             ds.sword_hand_pos_mm = arm.pos_mm;
             ds.sword_hand_quat_q30 = arm.quat_q30;
             ds.blade_hilt_mm = weapon.pos_mm;
+            ds.blade_vel_tip_mm_s = if motion[d] == Motion::Continue {
+                vec_scale_div(vec_sub(tip_mm, ds.blade_tip_mm), 60, 1)
+            } else {
+                tgt.root_vel_mm_s
+            };
             ds.blade_tip_mm = tip_mm;
             ds.blade_quat_q30 = weapon.quat_q30;
             ds.crossguard_l_mm = vec_sub(weapon.pos_mm, half);
             ds.crossguard_r_mm = vec_add(weapon.pos_mm, half);
-            let prev_tip = prev_blade[d].1;
-            ds.blade_vel_tip_mm_s = vec_scale_div(vec_sub(tip_mm, prev_tip), 60, 1);
             ds.attack_phase_bps = tgt.attack_phase_bps;
             ds.swing_entry_tick_skip = entry_skip;
             ds.swing_base_windup_ticks = base_windup;
-            ds.in_bind = in_bind;
             ds.strafe_vel_mm_s = tgt.root_vel_mm_s;
             ds.wetness_bps = tgt.wetness_bps;
             ds.pd_pose_err_mdeg = if in_bind { 0 } else { pd_err_mdeg };
@@ -2958,7 +2587,7 @@ impl CombatPhysicsV2State {
     }
 
     pub fn hash_into(&self, h: &mut StateHasher) {
-        h.bytes(b"jianghu.sim.u2.combat_physics.v1")
+        h.bytes(b"jianghu.sim.u2.combat_physics.v2")
             .u8(u8::from(self.snapshot.enabled))
             .u64(self.snapshot.tick)
             .u8(self.snapshot.active_duelist_count)
@@ -2975,6 +2604,9 @@ impl CombatPhysicsV2State {
             .u64(self.snapshot.elevation_datum_hash)
             .u32(u32::from(self.witness_clash_hold_ticks))
             .u32(self.witness_ring_triggers_total);
+        for actor in self.active_token_agents {
+            h.i32(actor);
+        }
         let n = usize::from(self.snapshot.active_duelist_count).min(MAX_ACTIVE_DUELISTS);
         for ds in &self.snapshot.duelists[..n] {
             h.i32(ds.agent_idx)
@@ -2990,10 +2622,29 @@ impl CombatPhysicsV2State {
                 .i32(ds.zmp_margin_mm)
                 .u8(ds.zmp_event as u8);
         }
+        // The next prediction uses each fighter's root and local
+        // velocities. Equal edge positions alone do not imply equal motion.
+        for (slot, d) in self.snapshot.duelists[..n].iter().enumerate() {
+            h.u8(self.prev_guard[slot] as u8);
+            self.strokes[slot].hash(h);
+            for value in d.pos_mm {
+                h.i32(value);
+            }
+        }
+        for b in &self.bodies[..n * BODIES_PER_DUELIST] {
+            for values in [b.pos_mm, b.relative_mm_s] {
+                for value in values {
+                    h.i32(value);
+                }
+            }
+            for value in b.quat_q30 {
+                h.i32(value);
+            }
+        }
         for c in &self.contacts {
             h.u8(u8::from(c.active))
-                .u8(c.duelist_a)
-                .u8(c.duelist_b)
+                .i32(c.other_agent)
+                .i32(c.toi_q16)
                 .i32(c.s_a_bps)
                 .i32(c.s_b_bps)
                 .i32(c.normal_q16[0])
@@ -3002,8 +2653,6 @@ impl CombatPhysicsV2State {
                 .i32(c.point_mm[0])
                 .i32(c.point_mm[1])
                 .i32(c.point_mm[2])
-                .u64(c.lambda_n as u64)
-                .u64(c.penalty_k as u64)
                 .i32(c.residual_pen_um)
                 .u8(c.parry_outcome as u8);
         }
@@ -3090,6 +2739,8 @@ fn build_duelist_target_pose(
     let p = attack_phase_bps.min(10_000) as i64;
     let s = ((3 * p * p / 10_000) - (2 * p * p / 10_000 * p / 10_000)).clamp(0, 10_000) as i32;
 
+    let profile = WeaponPhysicsProfile::for_weapon(weapon);
+    let from_palm = profile.cuts_from_palm(guard);
     let (mut twist, mut lean, mut hr, mut hu, mut hf, mut wy, mut wp, mut wr) = match guard {
         GuardStanceV2::CenterGuard => (120, 85, 110, 1_120, 390, -100, 960, -180),
         GuardStanceV2::VomTagHigh => (-180, -40, 210, 1_560, 220, 160, -240, 260),
@@ -3105,6 +2756,19 @@ fn build_duelist_target_pose(
             520 - (1_040 * s) / 10_000,
             180 + (1_420 * s) / 10_000,
             520 - (1_040 * s) / 10_000,
+        ),
+        // Turning a short edge against a sword's full arm swing
+        // leaves the tip almost still. Carry the fist in the same
+        // direction, with the elbow bent and maximum reach halfway.
+        GuardStanceV2::ZwerchhauCrossCut if from_palm => (
+            -370 + 740 * s / 10_000,
+            75,
+            325 - 300 * s / 10_000,
+            1_090 + 60 * s / 10_000,
+            400 + (i64::from(s) * i64::from(10_000 - s) * 180 / 100_000_000) as i32,
+            -450 + 1_240 * s / 10_000,
+            950,
+            -1_420 + 240 * s / 10_000,
         ),
         GuardStanceV2::ZwerchhauCrossCut => (
             -420 + (860 * s) / 10_000,
@@ -3175,20 +2839,31 @@ fn build_duelist_target_pose(
             CompoundTechniqueKind::TieshanWristFold => {
                 // Iron Fan crisp close-guard wrist fold
                 lean -= 20;
-                hf -= 55;
+                if !from_palm {
+                    hf -= 55;
+                }
                 wr += 280 - (460 * s) / 10_000;
             }
             CompoundTechniqueKind::ShuangbiSlipShear => {
                 // Twin Daggers crouched close-in slip-step shear
                 lean += 110;
-                hu -= 85;
-                hf += 65;
-                twist += (160 * sweep_c) / 5_000;
+                if !from_palm {
+                    hu -= 85;
+                    hf += 65;
+                    twist += (160 * sweep_c) / 5_000;
+                }
                 wr -= 220;
             }
         }
     }
 
+    let hold = profile.hold(
+        guard,
+        facing_yaw_mrad,
+        [hr, hu, hf],
+        [wy, wp, wr],
+        local_to_world,
+    );
     DuelistTargetPose {
         agent_idx,
         weapon,
@@ -3199,10 +2874,10 @@ fn build_duelist_target_pose(
         facing_yaw_mrad,
         torso_pos_mm: local_to_world(0, 1_020, 20),
         torso_quat_q30: quat_from_yxz_mrad(facing_yaw_mrad + twist, lean, 0),
-        arm_pos_mm: local_to_world(hr, hu, hf - 30),
+        arm_pos_mm: hold.hand,
         arm_quat_q30: quat_from_yxz_mrad(facing_yaw_mrad + twist / 2, wp / 2, wr / 2),
-        weapon_pos_mm: local_to_world(hr, hu, hf),
-        weapon_quat_q30: quat_from_yxz_mrad(facing_yaw_mrad + wy, wp, wr),
+        weapon_pos_mm: hold.hilt,
+        weapon_quat_q30: hold.rotation,
         attack_phase_bps,
         effort_bps,
         wetness_bps,
@@ -3212,8 +2887,12 @@ fn build_duelist_target_pose(
 
 /// Implicit Dual-Space Stable-PD solve across a slice of duelists (pure integer `6×6` `LDLᵀ`,
 /// inertia-bounded by exact weapon `I = m(L²/12 + d_grip²)`, guaranteeing `<= 2.0°` RMS tracking!).
-fn solve_duelist_slice_pd(bodies: &mut [RigidBody6D], targets: &[DuelistTargetPose], count: usize) {
-    for (d, t) in targets.iter().enumerate().take(count) {
+fn solve_duelist_slice_pd(
+    bodies: &mut [RigidBody6D],
+    targets: &[DuelistTargetPose],
+    motion: &[Motion],
+) {
+    for (d, t) in targets.iter().enumerate() {
         let prof = WeaponPhysicsProfile::for_weapon(t.weapon);
         let inertia_w = prof.inertia_grip_g_cm2().max(10_000);
         let effort = i64::from(t.effort_bps.max(2_500));
@@ -3246,9 +2925,9 @@ fn solve_duelist_slice_pd(bodies: &mut [RigidBody6D], targets: &[DuelistTargetPo
             let b = &mut bodies[d * BODIES_PER_DUELIST + slot];
             b.mass_g = mass_g;
             b.inertia_g_cm2 = iner;
-            if t.force_snap {
+            if motion[d] == Motion::Enter || (motion[d] == Motion::Reequip && slot == BODY_WEAPON) {
                 b.pos_mm = tgt_p;
-                b.vel_mm_s = t.root_vel_mm_s;
+                b.relative_mm_s = [0; 3];
                 b.quat_q30 = tgt_q;
                 b.omega_mrad_s = [0, 0, 0];
                 continue;
@@ -3258,41 +2937,18 @@ fn solve_duelist_slice_pd(bodies: &mut [RigidBody6D], targets: &[DuelistTargetPo
             let kp_ang = (240_000 * effort) / 10_000;
             let m_term = (i64::from(mass_g) * 2).clamp(800, 3_600);
             let i_term = (iner / 600).clamp(600, 2_800);
-            let mut h = [[0i64; 6]; 6];
-            for k in 0..3 {
-                h[k][k] = m_term + kp_lin;
-                h[k + 3][k + 3] = i_term + kp_ang;
-            }
-            // Light world-space / parent-space coupling off-diagonal preserving strict SPD!
-            h[0][4] = 800;
-            h[4][0] = 800;
-            h[2][3] = -800;
-            h[3][2] = -800;
-
             let dp_err = vec_sub(tgt_p, b.pos_mm);
             let (dq_urad, _) = quat_error_urad_and_mdeg(tgt_q, b.quat_q30);
             let g = [
                 -kp_lin * i64::from(dp_err[0]),
                 -kp_lin * i64::from(dp_err[1]),
                 -kp_lin * i64::from(dp_err[2]),
-                -(kp_ang * (dq_urad[0] / 1_000)),
-                -(kp_ang * (dq_urad[1] / 1_000)),
-                -(kp_ang * (dq_urad[2] / 1_000)),
+                -kp_ang * dq_urad[0] / 1_000,
+                -kp_ang * dq_urad[1] / 1_000,
+                -kp_ang * dq_urad[2] / 1_000,
             ];
-            let dx = solve_spd_6x6_ldlt(&h, &g);
-            // Apply damped implicit correction cleanly (`dx` is in um / urad).
-            let step_p = [
-                (dx[0] / 1_000).clamp(-450, 450) as i32,
-                (dx[1] / 1_000).clamp(-450, 450) as i32,
-                (dx[2] / 1_000).clamp(-450, 450) as i32,
-            ];
-            let next_p = vec_add(b.pos_mm, step_p);
-            b.vel_mm_s = [
-                (step_p[0] * 60).clamp(-55_000, 55_000),
-                (step_p[1] * 60).clamp(-55_000, 55_000),
-                (step_p[2] * 60).clamp(-55_000, 55_000),
-            ];
-            b.pos_mm = next_p;
+            let dx = solve_pose_block(m_term + kp_lin, i_term + kp_ang, g);
+            b.correct([dx[0], dx[1], dx[2]]);
             let omega = [
                 ((dx[3] * 60) / 1_000).clamp(-180_000, 180_000) as i32,
                 ((dx[4] * 60) / 1_000).clamp(-180_000, 180_000) as i32,
@@ -3607,18 +3263,17 @@ impl SimWorld {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn emit_v2_area_vfx_and_wake(
-        &mut self,
-        ox: i32,
-        oz: i32,
-        aim_yaw: u16,
-        radius_mm: i32,
-        damage: i32,
-        fiery: bool,
-        axis: ElemAxis,
-        _hits: usize,
-    ) {
+    fn emit_v2_area_vfx_and_wake(&mut self, strike: AreaStrike) {
+        let AreaStrike {
+            center_mm: [ox, oz],
+            aim_yaw,
+            radius_mm,
+            damage,
+            fiery,
+            axis,
+            cast,
+            ..
+        } = strike;
         let dir_q16 = [
             (i64::from(cos_bps(aim_yaw)) * i64::from(Q16_ONE) / 10_000) as i32,
             Q16_ONE / 6,
@@ -3632,6 +3287,7 @@ impl SimWorld {
             ElemAxis::Poison => CombatVfxEventKind::WaterSlashRibbon,
         };
         self.push_combat_vfx_event(SimCombatVfxEvent {
+            cast,
             tick: self.tick,
             kind: vfx_kind,
             pos_mm: pos,
@@ -3644,6 +3300,7 @@ impl SimWorld {
             actor_idx: -1,
         });
         self.push_combat_vfx_event(SimCombatVfxEvent {
+            cast,
             tick: self.tick,
             kind: CombatVfxEventKind::ClothWakeGust,
             pos_mm: pos,
@@ -3657,6 +3314,7 @@ impl SimWorld {
         });
         if fiery && damage >= 90 {
             self.push_combat_vfx_event(SimCombatVfxEvent {
+                cast,
                 tick: self.tick,
                 kind: CombatVfxEventKind::PyroDetonation,
                 pos_mm: pos,
@@ -3669,6 +3327,7 @@ impl SimWorld {
                 actor_idx: -1,
             });
             self.push_combat_vfx_event(SimCombatVfxEvent {
+                cast,
                 tick: self.tick,
                 kind: CombatVfxEventKind::GpuPbdShockwave,
                 pos_mm: pos,
@@ -3682,76 +3341,26 @@ impl SimWorld {
             });
             self.emit_acoustic_combat_event(SimAcousticEventKind::SpellDetonation, pos, 0, 9_500);
         }
-        // Wake / fracture any nearby 192-prop AVBD bubble bodies inside the strike shockwave!
-        let mut breaks = Vec::new();
-        self.destructibles_v2.apply_radial_shockwave(
-            self.tick,
-            ox,
-            self.player.elevation_mm + 900,
-            oz,
+        // The attack already resolved damage against the scene and its arc.
+        self.wake_area_props(
+            [ox, self.player.elevation_mm + 900, oz],
             radius_mm,
             (damage * 65).clamp(2_400, 10_500),
-            (damage * 28).clamp(800, 4_800) as u16,
-            fiery,
-            &mut breaks,
         );
-        for brk in breaks {
-            self.destructible_break_events_v2.push(brk);
-            self.push_combat_vfx_event(SimCombatVfxEvent {
-                tick: self.tick,
-                kind: brk.kind.vfx_shatter_kind(),
-                pos_mm: brk.pos_mm,
-                dir_q16: brk.shatter_dir_q16,
-                normal_q16: brk.surface_normal_q16,
-                intensity_bps: 8_800,
-                radius_mm: 1_800,
-                weapon: self.hero_build.weapon_class,
-                prop_kind: brk.kind,
-                actor_idx: -1,
-            });
-            self.emit_acoustic_combat_event(
-                brk.kind.acoustic_shatter_kind(),
-                brk.pos_mm,
-                brk.kind.acoustic_material_id(),
-                8_200,
-            );
-        }
     }
-}
-
-/// Decide whether Layer-A rigid bodies for a duelist slot must snap immediately (first active
-/// tick, slot reassigned to a different actor, or Act-cut teleport `> 2.5 m`) to avoid 25-tick
-/// cross-map weapon lag or phantom swept-CCD binds/wall-clanks.
-#[inline]
-fn should_snap_duelist_slot(
-    prev: &DuelistCombatSnapshot,
-    agent_idx: i32,
-    root_pos_mm: [i32; 3],
-    global_snap: bool,
-) -> bool {
-    if global_snap || !prev.active || prev.agent_idx != agent_idx {
-        return true;
-    }
-    let dx = i64::from(root_pos_mm[0] - prev.pos_mm[0]);
-    let dz = i64::from(root_pos_mm[2] - prev.pos_mm[2]);
-    let dy = i64::from(root_pos_mm[1] - prev.pos_mm[1]);
-    dx * dx + dz * dz + dy * dy > 2_500i64 * 2_500
 }
 
 impl SimWorld {
-    /// Wave `U2`: mint `ValidatedCombatCommand` from `PlayerIntent` and advance the live 16-duelist
-    /// Layer-A AVBD melee solver, wall/pillar clank checks, ZMP balance, 192-prop destructibles, and
-    /// pure-integer 3D combat acoustics (automatically frozen whenever `hitstop_ticks > 0`!).
-    pub(super) fn step_combat_physics_v2_tick(&mut self, intent: &PlayerIntent) {
-        let t0 = Instant::now();
-        // Keep `vfx_events` scoped to Layer-A physics/shatter/cloth-wake cues (avoiding duplicate
-        // elemental spawns with legacy `sim.vfx_events`), while preserving `destructible_break_events_v2`
-        // and `acoustic_combat_events_v2` emitted earlier in this tick (cleared at start of `SimWorld::step`).
-        self.combat_physics_v2.vfx_events.clear();
-
-        // 1. Mint Law-3 `ValidatedCombatCommand` (or consume explicit queued validated command).
-        let validated = if let Some(queued) = self.pending_validated_cmd.take() {
-            queued
+    /// Decide once, before the crowd reacts. Recheck the equipped
+    /// weapon and available effort even when a command waited in hitstop.
+    pub(super) fn take_hero_command(&mut self, intent: &PlayerIntent) -> ValidatedCombatCommand {
+        let gear = self.hero_build.weapon_class;
+        let raw = if let Some(queued) = self
+            .pending_validated_cmd
+            .take()
+            .filter(|c| c.actor_id() == 0 && c.weapon() == gear)
+        {
+            queued.intent()
         } else {
             let guard_stance = if let Some(g) = intent.freeform_guard_stance {
                 GuardStanceV2::from_u8(g)
@@ -3787,7 +3396,7 @@ impl SimWorld {
             if intent.freeform_shove_pressed {
                 commit_mask |= CombatBodyIntent::BIND_PUSH_BIT;
             }
-            let raw = CombatBodyIntent {
+            CombatBodyIntent {
                 guard_yaw_rel_i16: intent.aim_x.clamp(-1_400, 1_400),
                 guard_pitch_i16: intent.aim_z.clamp(-900, 1_200),
                 attack_dir_u8: if self.player.action_ticks > 0 { 6 } else { 0 },
@@ -3795,27 +3404,46 @@ impl SimWorld {
                 posture_effort_bps: 9_200,
                 guard_stance,
                 compound_technique: compound,
-            };
-            ValidatedCombatCommand::validate(
-                0,
-                raw,
-                self.hero_build.weapon_class,
-                self.player.qi_x10,
-                self.hitstop_ticks > 0,
-            )
+            }
         };
+        ValidatedCombatCommand::validate(0, raw, gear, self.player.qi_x10, self.hitstop_ticks > 0)
+    }
 
+    /// Whirlwind rotates once about +Y, returning to the player's
+    /// travel heading as the action expires. One turn is 65536 units.
+    /// The player clock also stops during hit stop.
+    pub fn combat_turn_u16(&self) -> u16 {
+        let p = &self.player;
+        if !self.combat_physics_v2_enabled
+            || p.last_delivery != DeliveryKind::Whirlwind
+            || p.action_total == 0
+            || p.action_ticks == 0
+        {
+            return 0;
+        }
+        let elapsed = u32::from(p.action_total.saturating_sub(p.action_ticks));
+        ((elapsed << 16) / u32::from(p.action_total)) as u16
+    }
+
+    /// Resolve the same command after Tier 0 has advanced its windups.
+    pub(super) fn step_combat_physics_v2_tick(
+        &mut self,
+        validated: ValidatedCombatCommand,
+        incoming: Option<&super::incoming::Incoming>,
+    ) {
+        let t0 = Instant::now();
+        self.follow_scene_props();
+        // Append to this step's area hits, shatters and wakes.
         let ci = validated.intent();
-        let hero_phase_bps = if self.player.action_total > 0 && self.player.action_ticks > 0 {
+        let mut next = [Stroke::default(); MAX_ACTIVE_DUELISTS];
+        let clock = if self.player.action_total > 0 && self.player.action_ticks > 0 {
             let done = self
                 .player
                 .action_total
                 .saturating_sub(self.player.action_ticks);
-            ((u32::from(done) * 10_000) / u32::from(self.player.action_total)).min(10_000) as u16
-        } else if (ci.commit_mask_u8 & CombatBodyIntent::COMMIT_BIT) != 0 {
-            ((self.tick % 24) * 420).min(10_000) as u16
+            Clock::Timed((u32::from(done) * 10_000 / u32::from(self.player.action_total)) as u16)
         } else {
-            0
+            Clock::Free
         };
         let wetness = self.weather.wetness_bps;
         let force_snap = !self.combat_physics_v2.snapshot.enabled;
@@ -3824,30 +3452,35 @@ impl SimWorld {
         // 2. Populate up to `16` active duelists: slot 0 = Hero, slot 1 = active Wuxia Legend Boss
         //    (if engaged), remaining slots = nearest active Tier-0 hostile duelists within 18 m.
         let hero_root = [self.player.x_mm, self.player.elevation_mm, self.player.z_mm];
-        let hero_snap = should_snap_duelist_slot(
-            &self.combat_physics_v2.snapshot.duelists[0],
+        let mut targets = [DuelistTargetPose::default(); MAX_ACTIVE_DUELISTS];
+        let swing = self.combat_physics_v2.swing(
+            &mut next[0],
+            validated,
             -1,
             hero_root,
-            force_snap,
+            ci.guard_stance,
+            clock,
         );
-        let mut targets = [DuelistTargetPose::default(); MAX_ACTIVE_DUELISTS];
         targets[0] = build_duelist_target_pose(
             -1,
             validated.weapon(),
-            ci.guard_stance,
-            ci.compound_technique,
+            swing.guard,
+            swing.technique,
             hero_root,
             [
                 self.player.vel_x_mm,
                 self.player.vel_y_mm,
                 self.player.vel_z_mm,
             ],
-            u16_to_mrad(self.player.yaw_u16),
-            hero_phase_bps,
+            u16_to_mrad(swap_yaw_axes(self.player.yaw_u16).wrapping_add(self.combat_turn_u16())),
+            swing.travel,
             ci.posture_effort_bps,
             wetness,
-            hero_snap,
+            force_snap,
         );
+        targets[0].finish(&self.combat_physics_v2.snapshot, &swing, clock, validated);
+        let prior_hero = &self.combat_physics_v2.snapshot.duelists[0];
+        let hero_snap = targets[0].motion(prior_hero) != Motion::Continue;
         let mut active_count = 1usize;
 
         let boss_snap = self.wuxia_gauntlet.active_boss().map(|b| {
@@ -3866,97 +3499,38 @@ impl SimWorld {
 
         // Wave `U5` (`PARITY-4`): compute publicly observable player kinematics (zero input-read!)
         // and gather nearest living hostile Tier-0 agents (Bandits, Six Doors Constables, Raiders, Bosses).
-        let hero_tip_speed_mm_s =
-            vec_len_mm(self.combat_physics_v2.snapshot.duelists[0].blade_vel_tip_mm_s);
+        let hero_tip_speed_mm_s = if hero_snap {
+            0
+        } else {
+            vec_len_mm(prior_hero.blade_vel_tip_mm_s)
+        };
         let hero_feinting = validated.feint_cancelled()
             || (ci.commit_mask_u8 & CombatBodyIntent::FEINT_CANCEL_BIT) != 0;
         let hero_hip_commit_bps: u16 = if hero_feinting {
             1_950
-        } else if (ci.commit_mask_u8 & CombatBodyIntent::COMMIT_BIT) != 0 {
+        } else if swing.attack > 0 || (ci.commit_mask_u8 & CombatBodyIntent::COMMIT_BIT) != 0 {
             8_400
         } else {
             1_100
         };
 
-        let mut near_enemies: Vec<(i64, usize)> = Vec::new();
-        let t0_n = self.agents.tier0_count;
-        for i in 0..t0_n {
-            if self.agents.ai_state[i] == AI_DEAD || self.agents.hp[i] <= 0 {
-                continue;
-            }
-            let fac = Faction::from_u8(self.agents.faction[i]);
-            let is_boss = self.agents.cold.get(&(i as u32)).is_some_and(|c| c.is_boss);
-            if !is_boss
-                && !matches!(
-                    fac,
-                    Faction::BlackwindBandit
-                        | Faction::SixDoorsConstable
-                        | Faction::WildlingWolf
-                        | Faction::WildlingBoar
-                        | Faction::WildlingTiger
-                )
-            {
-                continue;
-            }
-            let dx = i64::from(self.agents.rel_x_mm[i] - self.player.x_mm);
-            let dz = i64::from(self.agents.rel_z_mm[i] - self.player.z_mm);
-            let d2 = dx * dx + dz * dz;
-            if d2 <= 18_000i64 * 18_000 {
-                near_enemies.push((d2, i));
-            }
-        }
-        near_enemies.sort_unstable();
-
-        // GDC Attack-Token Director (`<= 2` active simultaneous attackers across boss + 1vN enemies!).
-        let mut token_cands: Vec<TokenCandidate> = Vec::with_capacity(MAX_ACTIVE_DUELISTS);
-        if let Some((b_kind, bx, _, bz, _, _, _, _, _)) = boss_snap {
+        let legend = boss_snap.map(|(b_kind, bx, _, bz, _, windup, _, _, _)| {
             let (_, _, _, fear, aggr) = b_kind.parity_ai_profile();
             let dx = i64::from(bx - self.player.x_mm);
             let dz = i64::from(bz - self.player.z_mm);
             let dist_mm = isqrt_u64((dx * dx + dz * dz) as u64).min(i32::MAX as u64) as i32;
-            token_cands.push(TokenCandidate {
-                duelist_id: 0,
-                distance_mm: dist_mm,
-                aggression_bps: aggr,
-                fear_bps: fear,
-                in_ragdoll: false,
-            });
-        }
-        let max_tier0_slots =
-            MAX_ACTIVE_DUELISTS.saturating_sub(1 + usize::from(boss_snap.is_some()));
-        for (k, &(d2, idx)) in near_enemies.iter().take(max_tier0_slots).enumerate() {
-            let fac = Faction::from_u8(self.agents.faction[idx]);
-            let is_boss = self
-                .agents
-                .cold
-                .get(&(idx as u32))
-                .is_some_and(|c| c.is_boss);
-            let bb = EmotionalBlackboard::for_tier(AiSkillTier::for_faction(fac, is_boss));
-            token_cands.push(TokenCandidate {
-                duelist_id: (k + 1) as u16,
-                distance_mm: isqrt_u64(d2 as u64).min(i32::MAX as u64) as i32,
-                aggression_bps: bb.aggression_bps,
-                fear_bps: bb.fear_bps,
-                in_ragdoll: self.agents.stun_ticks[idx] > 20,
-            });
-        }
-        let active_tokens = self.parity_ai_v2.director.assign_tokens(&token_cands);
-        self.parity_ai_v2.max_tokens_observed =
-            self.parity_ai_v2.max_tokens_observed.max(active_tokens);
-
-        // Publish active Tier-0 token holder indices for `step_tier0_agents` 1vN attacker cap.
-        self.combat_physics_v2.active_token_agents = [-1; 2];
-        let mut tok_slot = 0usize;
-        for (k, &(_, idx)) in near_enemies.iter().take(max_tier0_slots).enumerate() {
-            if tok_slot >= 2 {
-                break;
-            }
-            if self.parity_ai_v2.director.holds_token((k + 1) as u16) {
-                self.combat_physics_v2.active_token_agents[tok_slot] = idx as i32;
-                tok_slot += 1;
-            }
-        }
-
+            (
+                windup != 0,
+                TokenCandidate {
+                    duelist_id: 0,
+                    distance_mm: dist_mm,
+                    aggression_bps: aggr,
+                    fear_bps: fear,
+                    in_ragdoll: false,
+                },
+            )
+        });
+        let roster = self.nearby_opponents(legend, incoming);
         if let Some((
             b_kind,
             bx,
@@ -3989,11 +3563,11 @@ impl SimWorld {
                 self.parity_ai_v2.director.holds_token(0),
                 PerceptualSnapshot {
                     observed_tick: self.tick,
-                    guard_sector: ci.guard_stance as u8,
+                    guard_sector: swing.guard as u8,
                     attack_dir: ci.attack_dir_u8,
                     blade_tip_speed_mm_s: hero_tip_speed_mm_s,
                     hip_commit_bps: hero_hip_commit_bps,
-                    windup_phase_bps: hero_phase_bps,
+                    windup_phase_bps: swing.attack,
                     distance_mm: dist_mm,
                     in_foveal_cone: true,
                     feint_in_progress: hero_feinting,
@@ -4016,38 +3590,42 @@ impl SimWorld {
             } else {
                 b_ai_intent.guard_stance
             };
-            let b_phase = if b_windup_total > 0 && b_windup > 0 {
-                let done = b_windup_total.saturating_sub(b_windup);
-                ((u32::from(done) * 10_000) / u32::from(b_windup_total)).min(10_000) as u16
-            } else if (b_ai_intent.commit_mask_u8 & CombatBodyIntent::COMMIT_BIT) != 0 {
-                ((self.tick % 24) * 420).min(10_000) as u16
-            } else {
-                0
-            };
             let b_root = [bx, belev, bz];
-            let b_snap = should_snap_duelist_slot(
-                &self.combat_physics_v2.snapshot.duelists[active_count],
+            let b_clock = if b_windup_total > 0 && b_windup > 0 {
+                let done = b_windup_total.saturating_sub(b_windup);
+                Clock::Timed((u32::from(done) * 10_000 / u32::from(b_windup_total)) as u16)
+            } else if self.parity_ai_v2.director.holds_token(0) {
+                Clock::Free
+            } else {
+                Clock::Stop
+            };
+            let boss = self.combat_physics_v2.swing(
+                &mut next[active_count],
+                b_cmd,
                 -2,
                 b_root,
-                force_snap,
+                b_guard,
+                b_clock,
             );
             targets[active_count] = build_duelist_target_pose(
                 -2,
                 b_weapon,
-                b_guard,
-                if b_ai_intent.compound_technique != CompoundTechniqueKind::None {
-                    b_ai_intent.compound_technique
+                boss.guard,
+                if boss.technique != CompoundTechniqueKind::None {
+                    boss.technique
                 } else {
                     CompoundTechniqueKind::for_weapon(b_weapon)
                 },
                 b_root,
                 [0, 0, 0],
+                // Legends already aim from +Z when computing the release lunge.
                 u16_to_mrad(byaw),
-                b_phase,
+                boss.travel,
                 b_ai_intent.posture_effort_bps,
                 wetness,
-                b_snap,
+                force_snap,
             );
+            targets[active_count].finish(&self.combat_physics_v2.snapshot, &boss, b_clock, b_cmd);
             active_count += 1;
 
             // Physical counter-intercept without mandatory yellow parry glints (`U2` wuxia_boss_gauntlet bridge)!
@@ -4063,6 +3641,7 @@ impl SimWorld {
                 if countered {
                     let bpos = [bx, belev + 1_300, bz];
                     self.push_combat_vfx_event(SimCombatVfxEvent {
+                        cast: None,
                         tick: self.tick,
                         kind: CombatVfxEventKind::BladeBindSpark,
                         pos_mm: bpos,
@@ -4084,20 +3663,11 @@ impl SimWorld {
             }
         }
 
-        for (k, &(d2, idx)) in near_enemies
-            .iter()
-            .take(MAX_ACTIVE_DUELISTS - active_count)
-            .enumerate()
-        {
+        for (k, opponent) in roster.members().iter().enumerate() {
+            let idx = opponent.actor;
             let e_weapon = WeaponClass::from_u8((self.agents.seed_id[idx] % 6) as u8);
-            let fac = Faction::from_u8(self.agents.faction[idx]);
-            let is_boss = self
-                .agents
-                .cold
-                .get(&(idx as u32))
-                .is_some_and(|c| c.is_boss);
-            let e_bb = EmotionalBlackboard::for_tier(AiSkillTier::for_faction(fac, is_boss));
-            let dist_mm = isqrt_u64(d2 as u64).min(i32::MAX as u64) as i32;
+            let e_bb = opponent.mind;
+            let dist_mm = opponent.distance_mm;
             let holds_token = self.parity_ai_v2.director.holds_token((k + 1) as u16);
             let (n1, n2) = {
                 let s = self.rng.stream(RngStreamId::Battle);
@@ -4118,11 +3688,11 @@ impl SimWorld {
                 holds_token,
                 PerceptualSnapshot {
                     observed_tick: self.tick,
-                    guard_sector: ci.guard_stance as u8,
+                    guard_sector: swing.guard as u8,
                     attack_dir: ci.attack_dir_u8,
                     blade_tip_speed_mm_s: hero_tip_speed_mm_s,
                     hip_commit_bps: hero_hip_commit_bps,
-                    windup_phase_bps: hero_phase_bps,
+                    windup_phase_bps: swing.attack,
                     distance_mm: dist_mm,
                     in_foveal_cone: dist_mm <= 6_500,
                     feint_in_progress: hero_feinting,
@@ -4138,55 +3708,59 @@ impl SimWorld {
                     .apply_combat_feedback(idx as i32, 1_400, false, false, false);
             }
             let e_ai = e_cmd.intent();
+            // Windup reached zero in Tier 0. Keep the committed attack
+            // through this release, even if attack priority just rotated.
+            let releasing = incoming.is_some_and(|v| v.releasing(idx));
             let e_guard = if self.agents.stun_ticks[idx] > 0 {
                 GuardStanceV2::BindRecoil
-            } else if self.agents.attack_windup[idx] > 0 && holds_token {
+            } else if releasing || self.agents.attack_windup[idx] > 0 {
                 GuardStanceV2::DiagonalSlash
             } else {
                 e_ai.guard_stance
             };
-            let e_phase = if self.agents.attack_windup[idx] > 0 {
-                (((16u16.saturating_sub(u16::from(self.agents.attack_windup[idx].min(16)))) as u32
-                    * 10_000)
-                    / 16) as u16
-            } else if holds_token
-                && dist_mm <= 4_200
-                && (e_ai.commit_mask_u8 & CombatBodyIntent::COMMIT_BIT) != 0
-            {
-                (((self.tick.wrapping_add((idx as u64) * 5)) % 24) * 420).min(10_000) as u16
-            } else if (e_ai.commit_mask_u8 & CombatBodyIntent::FEINT_CANCEL_BIT) != 0 {
-                (((self.tick.wrapping_add((idx as u64) * 3)) % 12) * 300).min(3_600) as u16
+            let clock = if self.agents.stun_ticks[idx] > 0 {
+                Clock::Stop
+            } else if releasing {
+                Clock::Timed(10_000)
+            } else if self.agents.attack_windup[idx] > 0 {
+                let done = 16 - u32::from(self.agents.attack_windup[idx].min(16));
+                Clock::Timed((done * 10_000 / 16) as u16)
+            } else if holds_token && dist_mm <= 4_200 {
+                Clock::Free
             } else {
-                0
+                Clock::Cover
             };
             let e_root = [
                 self.agents.rel_x_mm[idx],
                 self.agents.elevation_mm[idx],
                 self.agents.rel_z_mm[idx],
             ];
-            let e_snap = should_snap_duelist_slot(
-                &self.combat_physics_v2.snapshot.duelists[active_count],
+            let opponent = self.combat_physics_v2.swing(
+                &mut next[active_count],
+                e_cmd,
                 idx as i32,
                 e_root,
-                force_snap,
+                e_guard,
+                clock,
             );
             targets[active_count] = build_duelist_target_pose(
                 idx as i32,
                 e_weapon,
-                e_guard,
-                if e_ai.compound_technique != CompoundTechniqueKind::None {
-                    e_ai.compound_technique
+                opponent.guard,
+                if opponent.technique != CompoundTechniqueKind::None {
+                    opponent.technique
                 } else {
                     CompoundTechniqueKind::for_weapon(e_weapon)
                 },
                 e_root,
                 [self.agents.vel_x_mm[idx], 0, self.agents.vel_z_mm[idx]],
-                u16_to_mrad(self.agents.yaw_u16[idx]),
-                e_phase,
+                u16_to_mrad(swap_yaw_axes(self.agents.yaw_u16[idx])),
+                opponent.travel,
                 e_ai.posture_effort_bps,
                 wetness,
-                e_snap,
+                force_snap,
             );
+            targets[active_count].finish(&self.combat_physics_v2.snapshot, &opponent, clock, e_cmd);
             active_count += 1;
         }
 
@@ -4195,6 +3769,7 @@ impl SimWorld {
         let prev_tip0 = self.combat_physics_v2.snapshot.duelists[0].blade_tip_mm;
         self.combat_physics_v2
             .step_duelists_avbd(self.tick, active_count, &targets, true, false);
+        self.combat_physics_v2.strokes = next;
 
         // Sync `in_ragdoll` with live Tier-0 stun recovery so standing enemies never stay stuck in ragdoll.
         for d in 1..active_count {
@@ -4215,11 +3790,14 @@ impl SimWorld {
             for d in 1..active_count {
                 if self.combat_physics_v2.snapshot.duelists[d].in_bind {
                     let opp_idx = self.combat_physics_v2.snapshot.duelists[d].agent_idx;
+                    let deflected = self.combat_physics_v2.snapshot.duelists[d].parry_outcome
+                        == ParryOutcomeKind::CleanDeflect;
                     self.parity_ai_v2
-                        .apply_combat_feedback(opp_idx, 0, hero_won, !hero_won, false);
+                        .apply_combat_feedback(opp_idx, 0, deflected, !deflected, false);
                 }
             }
             self.push_combat_vfx_event(SimCombatVfxEvent {
+                cast: None,
                 tick: self.tick,
                 kind: if hero_won {
                     CombatVfxEventKind::BindLeveragePush
@@ -4252,6 +3830,7 @@ impl SimWorld {
         let tip_spd0 = vec_len_mm(tip_vel0);
         if !hero_snap && tip_spd0 >= 6_000 {
             self.push_combat_vfx_event(SimCombatVfxEvent {
+                cast: None,
                 tick: self.tick,
                 kind: CombatVfxEventKind::ClothWakeGust,
                 pos_mm: self.combat_physics_v2.snapshot.duelists[0].blade_tip_mm,
@@ -4265,258 +3844,39 @@ impl SimWorld {
             });
         }
 
-        // 4. Indoor Scene Wall & Structural Column/Pillar Clank check for Hero blade sweep
-        //    (`swept_blade_vs_wall_boxes_4x` + `swept_blade_vs_pillars_4x` against `scene.columns`!).
-        let cur_hilt0 = self.combat_physics_v2.snapshot.duelists[0].blade_hilt_mm;
-        let cur_tip0 = self.combat_physics_v2.snapshot.duelists[0].blade_tip_mm;
-        let prof0 = WeaponPhysicsProfile::for_weapon(validated.weapon());
-        if (ci.commit_mask_u8 & CombatBodyIntent::COMMIT_BIT) != 0
-            && !hero_snap
-            && self.combat_physics_v2.snapshot.duelists[0].wall_clank_stun_ticks == 0
+        // One committed stroke can drive several ticks. A first pose,
+        // re-equip, or teleport has no prior edge to sweep.
+        let hero = &self.combat_physics_v2.snapshot.duelists[0];
+        if !hero_snap
+            && hero.wall_clank_stun_ticks == 0
+            && swing.can_clank(validated, clock)
+            && let Some((clank_pt, clank_n)) =
+                steel::architecture::strike(self, (prev_hilt0, prev_tip0), hero)
         {
-            let mut near_pillars = [[0i32; 4]; 16];
-            let mut pillar_len = 0usize;
-            for col in &self.scene.columns {
-                if pillar_len >= near_pillars.len() || col.floor_level != self.player.floor_level {
-                    continue;
-                }
-                let dx = col.x_mm - self.player.x_mm;
-                let dz = col.z_mm - self.player.z_mm;
-                if dx.abs() <= 3_500 && dz.abs() <= 3_500 {
-                    near_pillars[pillar_len] = [
-                        col.x_mm,
-                        col.z_mm,
-                        col.radius_mm,
-                        col.base_y_mm + col.height_mm,
-                    ];
-                    pillar_len += 1;
-                }
-            }
-            // Wide heavy blades (`Dadao` / `Qiang` / `Tiegon`) swinging indoors also clank heavy
-            // stone/bronze fixtures if swept directly across them, while nimble `Jian` threads cleanly!
-            let is_wide_indoor = self.player.is_indoors
-                && matches!(
-                    validated.weapon(),
-                    WeaponClass::Dadao | WeaponClass::Qiang | WeaponClass::Tiegon
-                );
-            if is_wide_indoor && pillar_len < near_pillars.len() {
-                for prop in &self.scene.props {
-                    if pillar_len >= near_pillars.len()
-                        || prop.is_destroyed
-                        || prop.floor_level != self.player.floor_level
-                    {
-                        continue;
-                    }
-                    if !matches!(
-                        prop.kind,
-                        PropKind::BronzeBrazier
-                            | PropKind::StoneGuardianLion
-                            | PropKind::StoneLantern
-                            | PropKind::BronzeBellStand
-                            | PropKind::ForgeAnvil
-                    ) {
-                        continue;
-                    }
-                    let dx = prop.x_mm - self.player.x_mm;
-                    let dz = prop.z_mm - self.player.z_mm;
-                    if dx.abs() <= 2_800 && dz.abs() <= 2_800 {
-                        near_pillars[pillar_len] = [
-                            prop.x_mm,
-                            prop.z_mm,
-                            prop.kind.radius_mm().max(260),
-                            prop.y_mm + 1_900,
-                        ];
-                        pillar_len += 1;
-                    }
-                }
-            }
-
-            let clank_hit = swept_blade_vs_wall_boxes_4x(
-                prev_hilt0,
-                prev_tip0,
-                cur_hilt0,
-                cur_tip0,
-                prof0.blade_radius_mm,
-                &self.aegis_wall_boxes,
-            )
-            .or_else(|| {
-                if self.player.is_indoors
-                    && self.player.floor_level == 0
-                    && self.active_region == WorldRegionId::QingheTown
-                {
-                    swept_blade_vs_wall_boxes_4x(
-                        prev_hilt0,
-                        prev_tip0,
-                        cur_hilt0,
-                        cur_tip0,
-                        prof0.blade_radius_mm,
-                        &super::QINGHE_TAVERN_1F_SOLID_FIXTURES,
-                    )
-                } else {
-                    None
-                }
-            })
-            .or_else(|| {
-                if pillar_len > 0 {
-                    swept_blade_vs_pillars_4x(
-                        prev_hilt0,
-                        prev_tip0,
-                        cur_hilt0,
-                        cur_tip0,
-                        prof0.blade_radius_mm,
-                        &near_pillars[..pillar_len],
-                    )
-                    .map(|(_, pt, n)| (pt, n))
-                } else {
-                    None
-                }
+            self.combat_physics_v2.snapshot.wall_clank_events_total = self
+                .combat_physics_v2
+                .snapshot
+                .wall_clank_events_total
+                .saturating_add(1);
+            self.combat_physics_v2.snapshot.duelists[0].wall_clank_stun_ticks = 8;
+            self.combat_physics_v2.snapshot.duelists[0].recoil_dir_q16 = clank_n;
+            self.push_combat_vfx_event(SimCombatVfxEvent {
+                cast: None,
+                tick: self.tick,
+                kind: CombatVfxEventKind::WallClankSpark,
+                pos_mm: clank_pt,
+                dir_q16: clank_n,
+                normal_q16: clank_n,
+                intensity_bps: 8_800,
+                radius_mm: 1_200,
+                weapon: validated.weapon(),
+                prop_kind: DestructiblePropKind::StoneGuardianLion,
+                actor_idx: -1,
             });
-
-            if let Some((clank_pt, clank_n)) = clank_hit {
-                self.combat_physics_v2.snapshot.wall_clank_events_total = self
-                    .combat_physics_v2
-                    .snapshot
-                    .wall_clank_events_total
-                    .saturating_add(1);
-                self.combat_physics_v2.snapshot.duelists[0].wall_clank_stun_ticks = 8;
-                self.combat_physics_v2.snapshot.duelists[0].recoil_dir_q16 = clank_n;
-                self.push_combat_vfx_event(SimCombatVfxEvent {
-                    tick: self.tick,
-                    kind: CombatVfxEventKind::WallClankSpark,
-                    pos_mm: clank_pt,
-                    dir_q16: clank_n,
-                    normal_q16: clank_n,
-                    intensity_bps: 8_800,
-                    radius_mm: 1_200,
-                    weapon: validated.weapon(),
-                    prop_kind: DestructiblePropKind::StoneGuardianLion,
-                    actor_idx: -1,
-                });
-                self.emit_acoustic_combat_event(
-                    SimAcousticEventKind::WallClank,
-                    clank_pt,
-                    0,
-                    8_900,
-                );
-            }
+            self.emit_acoustic_combat_event(SimAcousticEventKind::WallClank, clank_pt, 0, 8_900);
         }
 
-        // 5. ZMP balance coupling on shove impulse (`freeform_shove_pressed` -> `SlipStep` /
-        //    `StairDismount`, real Tier-0 knockback velocity + furniture collision shatter!).
-        if intent.freeform_shove_pressed && active_count >= 2 {
-            let fx = cos_bps(self.player.yaw_u16);
-            let fz = sin_bps(self.player.yaw_u16);
-            let shove = [(fx * 3_800) / 10_000, 900, (fz * 3_800) / 10_000];
-            let opp_pos = self.combat_physics_v2.snapshot.duelists[1].pos_mm;
-            let opp_agent_idx = self.combat_physics_v2.snapshot.duelists[1].agent_idx;
-            let ahead_y = self.scene.ground_height_mm(
-                opp_pos[0] + (fx * 1_200) / 10_000,
-                opp_pos[2] + (fz * 1_200) / 10_000,
-            );
-            let drop_mm = (opp_pos[1] - ahead_y).max(0);
-            let mut opp_posture_bps = 4_500i32;
-            if opp_agent_idx >= 0 && (opp_agent_idx as usize) < self.agents.tier0_count {
-                let ui = opp_agent_idx as usize;
-                self.agents.vel_x_mm[ui] = shove[0];
-                self.agents.vel_z_mm[ui] = shove[2];
-                self.agents.stun_ticks[ui] = self.agents.stun_ticks[ui].max(18);
-                self.agents.ai_state[ui] = AI_STUNNED;
-                opp_posture_bps = (i32::from(self.agents.posture[ui]) * 100).clamp(1_000, 8_000);
-                self.parity_ai_v2
-                    .apply_combat_feedback(opp_agent_idx, 1_200, true, false, false);
-            }
-            // Wake / shatter nearby tavern furniture behind the shoved enemy!
-            let impact_x = opp_pos[0] + (fx * 750) / 10_000;
-            let impact_z = opp_pos[2] + (fz * 750) / 10_000;
-            let mut shove_breaks = Vec::new();
-            self.destructibles_v2.apply_radial_shockwave(
-                self.tick,
-                impact_x,
-                opp_pos[1] + 550,
-                impact_z,
-                1_650,
-                4_600,
-                2_400,
-                false,
-                &mut shove_breaks,
-            );
-            let slammed_furniture = !shove_breaks.is_empty();
-            for brk in shove_breaks {
-                self.destructible_break_events_v2.push(brk);
-                self.destructible_break_history.push(brk);
-                self.push_combat_vfx_event(SimCombatVfxEvent {
-                    tick: self.tick,
-                    kind: brk.kind.vfx_shatter_kind(),
-                    pos_mm: brk.pos_mm,
-                    dir_q16: brk.shatter_dir_q16,
-                    normal_q16: brk.surface_normal_q16,
-                    intensity_bps: 8_800,
-                    radius_mm: 1_800,
-                    weapon: validated.weapon(),
-                    prop_kind: brk.kind,
-                    actor_idx: opp_agent_idx,
-                });
-                self.emit_acoustic_combat_event(
-                    brk.kind.acoustic_shatter_kind(),
-                    brk.pos_mm,
-                    brk.kind.acoustic_material_id(),
-                    8_400,
-                );
-            }
-            let (margin_mm, mut zmp_ev) =
-                evaluate_zmp_balance_mm(opp_pos, shove, opp_posture_bps, drop_mm);
-            if zmp_ev == ZmpBalanceEventKind::SlipStep
-                && slammed_furniture
-                && opp_posture_bps <= 3_500
-            {
-                zmp_ev = ZmpBalanceEventKind::StairDismount;
-            }
-            self.combat_physics_v2.snapshot.duelists[1].zmp_margin_mm = margin_mm;
-            self.combat_physics_v2.snapshot.duelists[1].zmp_event = zmp_ev;
-            self.combat_physics_v2.snapshot.duelists[1].knockback_impulse_mm_s = shove;
-            match zmp_ev {
-                ZmpBalanceEventKind::SlipStep => {
-                    self.combat_physics_v2.snapshot.zmp_slip_steps_total = self
-                        .combat_physics_v2
-                        .snapshot
-                        .zmp_slip_steps_total
-                        .saturating_add(1);
-                }
-                ZmpBalanceEventKind::StairDismount => {
-                    self.combat_physics_v2.snapshot.zmp_stair_dismounts_total = self
-                        .combat_physics_v2
-                        .snapshot
-                        .zmp_stair_dismounts_total
-                        .saturating_add(1);
-                    self.combat_physics_v2.snapshot.duelists[1].in_ragdoll = true;
-                    self.combat_physics_v2.snapshot.duelists[1].guard_stance =
-                        GuardStanceV2::RagdollFalling;
-                    self.push_combat_vfx_event(SimCombatVfxEvent {
-                        tick: self.tick,
-                        kind: CombatVfxEventKind::StairShoveImpact,
-                        pos_mm: opp_pos,
-                        dir_q16: [
-                            (i64::from(fx) * i64::from(Q16_ONE) / 10_000) as i32,
-                            Q16_ONE / 5,
-                            (i64::from(fz) * i64::from(Q16_ONE) / 10_000) as i32,
-                        ],
-                        normal_q16: [0, Q16_ONE, 0],
-                        intensity_bps: 9_400,
-                        radius_mm: 2_000,
-                        weapon: validated.weapon(),
-                        prop_kind: DestructiblePropKind::WoodBench,
-                        actor_idx: self.combat_physics_v2.snapshot.duelists[1].agent_idx,
-                    });
-                    self.emit_acoustic_combat_event(
-                        SimAcousticEventKind::ZmpStairTumble,
-                        opp_pos,
-                        1,
-                        9_200,
-                    );
-                }
-                ZmpBalanceEventKind::None => {}
-            }
-        }
+        self.try_shove(validated);
 
         // Emit periodic flanker footstep spatial audio for nearby enemies (`LWR-01` diegetic telegraph!).
         if self.tick.is_multiple_of(20) && active_count >= 2 {
@@ -4890,8 +4250,9 @@ pub fn run_sota_physics_audit(scene: &SettlementScene, seed: u64) -> CombatPhysi
     }
 
     // Explicit Coulomb ParryBind vs ParrySlide cone proof (`mu = 0.35`)
-    let parry_bind_verified = (2_500i64 * 10_000) <= STEEL_MU_BPS * 10_000;
-    let parry_slide_verified = (6_000i64 * 10_000) > STEEL_MU_BPS * 10_000;
+    let response = |tangent| steel::classify([-10_000, tangent, 0], [Q16_ONE, 0, 0], 10_000);
+    let parry_bind_verified = response(2_500) == ParryOutcomeKind::ParryBind;
+    let parry_slide_verified = response(6_000) == ParryOutcomeKind::ParrySlide;
 
     // Phase-match average compatible reduction
     let compat_skips = [
@@ -4980,6 +4341,40 @@ pub fn run_sota_physics_audit(scene: &SettlementScene, seed: u64) -> CombatPhysi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pose_blocks_match_the_dense_factorization_including_signed_rounding() {
+        for (linear, angular) in [
+            (0, 0),
+            (1_024, 1_025),
+            (1_025, 1_660),
+            (45_800, 60_600),
+            (72_311, 99_701),
+            (183_600, 242_800),
+            (i64::MAX, i64::MAX),
+        ] {
+            let mut h = [[0_i64; 6]; 6];
+            for (i, row) in h.iter_mut().enumerate() {
+                row[i] = if i < 3 { linear } else { angular };
+            }
+            h[0][4] = 800;
+            h[4][0] = 800;
+            h[2][3] = -800;
+            h[3][2] = -800;
+            for g in [
+                [0; 6],
+                [17, -89, -41, 51, -325, 891],
+                [-54_010_210, 21_000, 9, 2_555_001, 8, -14_996_100],
+                [i64::MIN, i64::MAX, -1, i64::MIN, 0, 1],
+                [i64::MAX, i64::MIN, i64::MIN, i64::MAX, -7, i64::MIN],
+            ] {
+                assert_eq!(
+                    solve_pose_block(linear, angular, g),
+                    solve_spd_6x6_ldlt(&h, &g),
+                );
+            }
+        }
+    }
 
     #[test]
     fn law3_validated_combat_command_enforces_stamina_hitstop_and_feint_invariants() {

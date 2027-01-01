@@ -25,6 +25,7 @@ use crate::{
         PocStepControl, PocWeaponKind, courtyard_floor_height_m, mm_to_vec3, q16_to_vec3,
         quat_q30_to_bevy,
     },
+    dugu_gen7::DuguGen7Config,
     telemetry::PocAnimTelemetry,
 };
 use bevy::{
@@ -37,6 +38,10 @@ use std::f32::consts::{LN_2, PI, TAU};
 
 /// Relative glTF asset path for the mirrored off-hand `Shuangbi` paired short dagger.
 pub const SHUANGBI_OFFHAND_GLB_PATH: &str = "models/rbd_vat/weapons/shuangbi_offhand.glb";
+/// Sculpted Northern Song 27J Sword Saint rival (`--dugu-gen7` only — full face, brows, eyes, topknot).
+pub const DUGU_RIVAL_27J_GLB_PATH: &str = "models/m38_chars/song_constable_zhan_27j_fit.glb";
+/// Sculpted Northern Song 27J martial scholar flanker (`--dugu-gen7` only — full face, hair, scholar robes).
+pub const DUGU_FLANKER_27J_GLB_PATH: &str = "models/m38_chars/song_scholar_su_27j_fit.glb";
 
 /// Bevy `0.20.1` `AnimationGraph` mask group index for lower-body locomotion (`Hips` + legs).
 pub const LOWER_MASK_GROUP: u32 = 0;
@@ -1362,13 +1367,19 @@ fn spawn_duelists_and_swords(
     asset_server: Res<AssetServer>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
     sim: Res<PocSimState>,
+    dugu_cfg: Option<Res<DuguGen7Config>>,
 ) {
+    let dugu_gen7 = dugu_cfg.is_some_and(|c| c.enabled);
     let hero_scene: Handle<WorldAsset> =
         asset_server.load(GltfAssetLabel::Scene(0).from_asset(HERO_27J_GLB_PATH));
     let opp_27j_scene: Handle<WorldAsset> =
         asset_server.load(GltfAssetLabel::Scene(0).from_asset(OPPONENT_27J_GLB_PATH));
     let opp_72j_scene: Handle<WorldAsset> =
         asset_server.load(GltfAssetLabel::Scene(0).from_asset(OPPONENT_72J_GLB_PATH));
+    let dugu_rival_scene: Handle<WorldAsset> =
+        asset_server.load(GltfAssetLabel::Scene(0).from_asset(DUGU_RIVAL_27J_GLB_PATH));
+    let dugu_flanker_scene: Handle<WorldAsset> =
+        asset_server.load(GltfAssetLabel::Scene(0).from_asset(DUGU_FLANKER_27J_GLB_PATH));
 
     // Load all 6 sculpted Northern Song weapon GLBs + mirrored off-hand `Shuangbi` dagger!
     let weapon_scenes: [(PocWeaponKind, Handle<WorldAsset>); 6] = PocWeaponKind::ALL.map(|w| {
@@ -1446,9 +1457,15 @@ fn spawn_duelists_and_swords(
     for idx in 0..2usize {
         let d = &sim.duelists[idx];
         let is_hero = d.is_hero;
-        let rig = d.rig;
+        let rig = if dugu_gen7 && !is_hero {
+            PocRigArchetype::Hm08_27j
+        } else {
+            d.rig
+        };
         let scene_h = if is_hero {
             hero_scene.clone()
+        } else if dugu_gen7 {
+            dugu_rival_scene.clone()
         } else if rig == PocRigArchetype::Citizen72j {
             opp_72j_scene.clone()
         } else {
@@ -1484,18 +1501,28 @@ fn spawn_duelists_and_swords(
         spawn_weapon_rig(&mut commands, d.id, d, true);
     }
 
-    // Spawn secondary 0-clip 72J flanker (`id = 2`) for R4's 1v2 Attack-Token encounter.
+    // Spawn secondary flanker (`id = 2`): sculpted Song scholar 27J in `--dugu-gen7`, 72J in R4.
     if let Some(flanker) = sim.flanker.as_ref() {
         let f_vis = if sim.flanker_active {
             Visibility::Visible
         } else {
             Visibility::Hidden
         };
+        let f_rig = if dugu_gen7 {
+            PocRigArchetype::Hm08_27j
+        } else {
+            PocRigArchetype::Citizen72j
+        };
+        let f_scene = if dugu_gen7 {
+            dugu_flanker_scene.clone()
+        } else {
+            opp_72j_scene.clone()
+        };
         commands
             .spawn((
                 FlankerActor,
                 DuelistRigBindings {
-                    rig: PocRigArchetype::Citizen72j,
+                    rig: f_rig,
                     apose: APoseCalibration45::canonical(),
                     ..default()
                 },
@@ -1506,7 +1533,7 @@ fn spawn_duelists_and_swords(
             ))
             .with_children(|parent| {
                 parent.spawn((
-                    WorldAssetRoot(opp_72j_scene.clone()),
+                    WorldAssetRoot(f_scene),
                     Transform::IDENTITY,
                     Visibility::Inherited,
                 ));
@@ -1543,9 +1570,7 @@ fn bind_duelist_rigs_and_materials(
     for (root_ent, duelist_opt, flanker_opt, mut bindings) in &mut actors_q {
         let is_hero = duelist_opt.is_some_and(|a| a.is_hero);
         let is_flanker = flanker_opt.is_some();
-        let rig = duelist_opt
-            .map(|a| a.rig)
-            .unwrap_or(PocRigArchetype::Citizen72j);
+        let rig = duelist_opt.map(|a| a.rig).unwrap_or(bindings.rig);
 
         let mut stack: Vec<(Entity, String)> = vec![(root_ent, String::new())];
         let mut found_entities: [Option<Entity>; BONE_COUNT] = [None; BONE_COUNT];
@@ -1656,11 +1681,43 @@ fn bind_duelist_rigs_and_materials(
                         tuned.base_color = Color::linear_rgb(0.06, 0.042, 0.034);
                         tuned.perceptual_roughness = 0.60;
                     }
-                } else if node_name.contains("OuterGarment")
-                    || node_name.contains("WarlordBattleSash")
+                } else if is_flanker && rig == PocRigArchetype::Hm08_27j {
+                    // `--dugu-gen7` sculpted 27J scholar flanker (`song_scholar_su_27j_fit`):
+                    // deep Song plum-indigo robe & oxidized antique bronze trim (preserves sculpted
+                    // Skin, Eye, Hair, Beard, DongpoJin cap & Boot materials untouched!).
+                    if node_name.contains("OuterGarment")
+                        || node_name.contains("JiaolingLapel")
+                        || node_name.contains("SongRiverMantle")
+                    {
+                        tuned.base_color = Color::srgb(0.24, 0.16, 0.32);
+                        tuned.perceptual_roughness = 0.60;
+                    } else if node_name.contains("ScholarDadaiSash")
+                        || node_name.contains("ScholarHenglanHem")
+                        || node_name.contains("SongDiexieBelt")
+                        || node_name.contains("Cuff_")
+                    {
+                        tuned.base_color = Color::srgb(0.64, 0.50, 0.28);
+                        tuned.metallic = 0.20;
+                        tuned.perceptual_roughness = 0.46;
+                    }
+                } else if !is_hero
+                    && rig == PocRigArchetype::Hm08_27j
+                    && (node_name.contains("OuterGarment")
+                        || node_name.contains("WarlordBattleSash"))
                 {
-                    tuned.base_color = Color::linear_rgb(2.15, 0.80, 0.72);
-                    tuned.perceptual_roughness = 0.54;
+                    // Sculpted 27J Sword Saint rival (`song_constable_zhan_27j_fit` / `song_warlord_hu_27j`):
+                    // rich imperial Song crimson-lacquer robe (preserving sculpted face/eyes/hair/cap untouched!).
+                    tuned.base_color = Color::srgb(0.56, 0.14, 0.12);
+                    tuned.perceptual_roughness = 0.56;
+                } else if !is_hero
+                    && rig == PocRigArchetype::Hm08_27j
+                    && (node_name.contains("JiaolingLapel")
+                        || node_name.contains("SongBeltPlaques")
+                        || node_name.contains("Cuff_"))
+                {
+                    tuned.base_color = Color::srgb(0.76, 0.56, 0.24);
+                    tuned.metallic = 0.24;
+                    tuned.perceptual_roughness = 0.42;
                 } else if node_name.contains("ShanwenjiaCuirass")
                     || node_name.contains("Pauldron")
                     || node_name.contains("DoumouDome")
@@ -2693,6 +2750,7 @@ fn set_bone_from_char_delta(
 fn solve_martial_poses(
     sim: Res<PocSimState>,
     step: Res<PocStepControl>,
+    loco_cfg: Option<Res<crate::loco_v5::LocoV5Config>>,
     mut query: Query<
         (&DuelistActor, &DuelistRigBindings, &mut DuelistPoseBuffer),
         Without<FlankerActor>,
@@ -2702,6 +2760,9 @@ fn solve_martial_poses(
         Without<DuelistActor>,
     >,
 ) {
+    if loco_cfg.is_some_and(|c| c.enabled) {
+        return;
+    }
     let dt = if step.advance_sim {
         step.step_seconds.clamp(1.0 / 120.0, 1.0 / 20.0)
     } else {
@@ -2989,6 +3050,8 @@ fn write_pose_to_skeleton_bones(
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn apply_final_poses_to_rigs_and_swords(
     sim: Res<PocSimState>,
+    dugu_cfg: Option<Res<DuguGen7Config>>,
+    loco_cfg: Option<Res<crate::loco_v5::LocoV5Config>>,
     mut anim_telemetry: ResMut<PocAnimTelemetry>,
     mut actor_q: Query<
         (
@@ -3096,8 +3159,16 @@ fn apply_final_poses_to_rigs_and_swords(
     let mut max_ragdoll_pen_mm = 0.0_f32;
     let mut total_furn_pens = 0_u32;
 
+    let loco_v5 = loco_cfg.is_some_and(|c| c.enabled);
     for (actor, bindings, buf, mut root_tf) in &mut actor_q {
         let idx = (actor.id as usize).min(1);
+        if loco_v5 && !actor.is_hero {
+            // `--loco-v5` solo showcase: park the unused rival rig far below the courtyard (its
+            // glTF scene children carry explicit `Visibility::Visible`, overriding a Hidden root).
+            root_tf.translation = Vec3::new(0.0, -250.0, 0.0);
+            weapon_targets[idx].5 = false;
+            continue;
+        }
         let fp = &buf.final_pose;
 
         root_tf.translation = fp.root_pos;
@@ -3138,19 +3209,35 @@ fn apply_final_poses_to_rigs_and_swords(
         );
     }
 
+    let dugu_gen7 = dugu_cfg.is_some_and(|c| c.enabled);
     for (_, bindings, buf, mut root_tf, mut vis) in &mut flanker_q {
         if sim.flanker_active && sim.flanker.is_some() {
             let fp = &buf.final_pose;
-            root_tf.translation = fp.root_pos;
-            root_tf.rotation = fp.root_rot;
+            // In `--dugu-gen7` Phase 3 (`tick >= 470`), place the scholar flanker on a genuine
+            // triangular martial encirclement vertex solidly ON the flat Bagua altar (`r = 2.37 m < 3.0 m`,
+            // north of the Hero-Rival axis facing Hero at `yaw = -0.38 rad`), so his 2.1m `Qiang`
+            // spear clears Rival #1 by `> 1.1 m` and Hero's torso cleanly with zero body clipping!
+            let (target_pos, target_rot) = if dugu_gen7 && sim.tick >= 470 {
+                (
+                    Vec3::new(5.30, fp.root_pos.y, 4.15),
+                    Quat::from_rotation_y(-0.38_f32),
+                )
+            } else {
+                (fp.root_pos, fp.root_rot)
+            };
+            let q_delta = (target_rot * fp.root_rot.inverse()).normalize();
+            root_tf.translation = target_pos;
+            root_tf.rotation = target_rot;
             root_tf.scale = Vec3::ONE;
             *vis = Visibility::Visible;
 
+            let rel_hilt = fp.sword_hilt_world - fp.root_pos;
+            let rel_off = fp.offhand_hilt_world - fp.root_pos;
             weapon_targets[2] = (
-                fp.sword_hilt_world,
-                fp.sword_rot_world,
-                fp.offhand_hilt_world,
-                fp.offhand_rot_world,
+                target_pos + q_delta * rel_hilt,
+                (q_delta * fp.sword_rot_world).normalize(),
+                target_pos + q_delta * rel_off,
+                (q_delta * fp.offhand_rot_world).normalize(),
                 buf.weapon,
                 true,
             );
@@ -3158,7 +3245,7 @@ fn apply_final_poses_to_rigs_and_swords(
             max_dead_blend_ms = max_dead_blend_ms.max(buf.dead_blend.max_duration_ms_observed);
 
             write_pose_to_skeleton_bones(
-                PocRigArchetype::Citizen72j,
+                bindings.rig,
                 bindings,
                 fp,
                 0.0,

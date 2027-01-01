@@ -153,15 +153,50 @@ impl Body {
     }
 }
 
+// Most market queries move only a few centimetres. Index the street
+// along its long axis once, retaining the authored order in every strip.
+// The padding covers a foot radius and the complete short step.
+const STRIP_WIDTH: i32 = 2_000;
+const PAD: i32 = 1_000;
+const WEST: i32 = -17_500;
+const EAST: i32 = 28_500;
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct StreetGeometry {
     bodies: Vec<Body>,
+    strips: Vec<Vec<usize>>,
+}
+
+impl StreetGeometry {
+    fn from_bodies(bodies: Vec<Body>) -> Self {
+        let mut strips = vec![Vec::new(); ((EAST - WEST) / STRIP_WIDTH + 1) as usize];
+        for (idx, body) in bodies.iter().enumerate() {
+            let x = body.feet.centre.0 - WEST;
+            let span = body.feet.half.0 + body.round + PAD;
+            let lo = (x - span).div_euclid(STRIP_WIDTH).max(0);
+            let hi = (x + span)
+                .div_euclid(STRIP_WIDTH)
+                .min(strips.len() as i32 - 1);
+            for k in lo..=hi {
+                strips[k as usize].push(idx);
+            }
+        }
+        Self { bodies, strips }
+    }
+
+    fn short_step(&self, a: Point, b: Point, radius: i32) -> Option<&[usize]> {
+        if !(0..=PAD).contains(&radius) || a.0.abs_diff(b.0) > (PAD - radius) as u32 {
+            return None;
+        }
+        let cell = a.0.checked_sub(WEST)?.div_euclid(STRIP_WIDTH);
+        self.strips.get(cell as usize).map(Vec::as_slice)
+    }
 }
 
 // Bounds of the authored shopping street. Include the full span of the east
 // freight cart and the quay. Avoid testing other towns against this collection.
 pub fn on_market(x: i32, z: i32) -> bool {
-    (-17_500..=28_500).contains(&x) && (400..=12_800).contains(&z)
+    (WEST..=EAST).contains(&x) && (400..=12_800).contains(&z)
 }
 
 impl StreetGeometry {
@@ -311,7 +346,7 @@ impl StreetGeometry {
             b.top += p.y_mm;
             bodies.push(b);
         }
-        Self { bodies }
+        Self::from_bodies(bodies)
     }
 }
 
@@ -355,19 +390,24 @@ impl SettlementScene {
     fn market_hit(&self, a: Point, b: Point, r: i32, feet: i32) -> Option<&Body> {
         let ceiling = 5160.max(ClothMast::FINIAL_Y + ClothMast::FINIAL_RADIUS);
         if !(-1_900..=ceiling).contains(&feet)
-            || a.0.max(b.0) < -17_500 - r
-            || a.0.min(b.0) > 28_500 + r
+            || a.0.max(b.0) < WEST - r
+            || a.0.min(b.0) > EAST + r
             || a.1.max(b.1) < 400 - r
             || a.1.min(b.1) > 12_800 + r
         {
             return None;
         }
-        self.market.bodies.iter().find(|o| {
+        let blocks = |o: &&Body| {
             feet < o.top
                 && feet + 1_840 > o.bottom
                 && o.blocks(a, b, r)
                 && !o.prop.is_some_and(|i| self.props[i].is_destroyed)
-        })
+        };
+        if let Some(ids) = self.market.short_step(a, b, r) {
+            ids.iter().map(|&i| &self.market.bodies[i]).find(blocks)
+        } else {
+            self.market.bodies.iter().find(blocks)
+        }
     }
 
     /// True for a whole walkable segment, including its endpoints.
@@ -650,7 +690,7 @@ mod tests {
         let r = 360;
         let test = Body::box_at(at, 600, 670, 1200);
         let rail = Body::box_at((at.0 + 1690, at.1), 22, 720, 1210);
-        scene.market.bodies = vec![test, rail];
+        scene.market = StreetGeometry::from_bodies(vec![test, rail]);
         let left = (at.0 - 960, at.1);
         let beyond = (at.0 + 2600, at.1);
         assert!(scene.market_exit_clear(at, left, r));
@@ -866,14 +906,12 @@ mod tests {
         assert!(s.market_clear((-34_000, 8200), (34_000, 8200), 1700, 0));
         // A footprint can foul the lane with both its centre and every
         // PropDef clear. A tangent to the kerb remains legal.
-        let sample = StreetGeometry {
-            bodies: vec![
-                Body::box_at((0, 10_210), 340, 340, 4008),
-                Body::box_at((0, 10_240), 340, 340, 4008),
-                Body::post((0, 6351), 150, 2000),
-                Body::post((0, 6350), 150, 2000),
-            ],
-        };
+        let sample = StreetGeometry::from_bodies(vec![
+            Body::box_at((0, 10_210), 340, 340, 4008),
+            Body::box_at((0, 10_240), 340, 340, 4008),
+            Body::post((0, 6351), 150, 2000),
+            Body::post((0, 6350), 150, 2000),
+        ]);
         assert_eq!(sample.crossing_strip(6500, 9900).count(), 2);
     }
 
@@ -1013,6 +1051,58 @@ mod tests {
         assert_eq!(stopped, (limit, z));
         assert!(!s.market_clear((x, z), (x, z), 400, 3433));
         assert!(s.market_clear((x, z), (x, z), 400, 3434));
+    }
+
+    #[test]
+    fn indexed_market_steps_keep_the_first_solid_and_long_chords_use_the_full_street() {
+        let mut scene = town();
+        let mut indexed = 0;
+        let mut hits = 0;
+        for damaged in [false, true] {
+            if damaged {
+                for prop in scene.props.iter_mut().step_by(3) {
+                    prop.is_destroyed = true;
+                }
+            }
+            for i in 0..8192 {
+                let x = WEST + (i * 2389) % (EAST - WEST + 1);
+                let z = 400 + (i * 829) % 12401;
+                let a = (x, z);
+                let dx = [0, 26, -89, 300, -600, 601, 1900, -21000][i as usize % 8];
+                let b = (x + dx, z + ((i * 37) % 384) - 192);
+                let r = [0, 360, 400, 500, 1100][i as usize % 5];
+                let feet = [0, 840, 1800, 2800][i as usize / 5 % 4];
+                let direct = scene.market.bodies.iter().find(|o| {
+                    feet < o.top
+                        && feet + 1840 > o.bottom
+                        && o.blocks(a, b, r)
+                        && !o.prop.is_some_and(|j| scene.props[j].is_destroyed)
+                });
+                let hit = scene.market_hit(a, b, r, feet);
+                assert_eq!(
+                    hit.map(std::ptr::from_ref),
+                    direct.map(std::ptr::from_ref),
+                    "{a:?} {b:?} {r}"
+                );
+                if scene.market.short_step(a, b, r).is_some() {
+                    indexed += 1;
+                    hits += usize::from(hit.is_some());
+                }
+            }
+        }
+        assert!(indexed > 7000 && hits > 100);
+        assert!(
+            scene
+                .market
+                .short_step((0, 7000), (14000, 7100), 400)
+                .is_none()
+        );
+        assert!(
+            scene
+                .market
+                .short_step((0, 7000), (0, 7000), 1200)
+                .is_none()
+        );
     }
 
     #[test]

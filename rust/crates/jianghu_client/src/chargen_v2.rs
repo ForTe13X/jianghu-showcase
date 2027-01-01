@@ -19,7 +19,7 @@
 
 use crate::{
     SimRes,
-    actors::{Hm08NpcRig, NpcMotionSmoother, NpcRoot},
+    actors::{Hm08NpcRig, NpcMotionSmoother, NpcRoot, presence::resident_face},
     biomech_v11::{SongBiomechV11State, SongFootwearClass},
     wave1_render::{LakeResident, Wave1RegionalCitizenVis},
 };
@@ -223,6 +223,41 @@ pub struct PreservedActorPropChild;
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Live72JBonePart;
 
+/// Canonical 30 articulated 3-phalanx finger bone names in `song_citizen_72j_base.glb`
+/// (`Thumb/Index/Middle/Ring/Pinky 01..03` × L/R, indices `0..15` Left, `15..30` Right).
+pub const SONG_72J_FINGER_BONE_NAMES: [&str; 30] = [
+    "Thumb01L",
+    "Thumb02L",
+    "Thumb03L",
+    "Index01L",
+    "Index02L",
+    "Index03L",
+    "Middle01L",
+    "Middle02L",
+    "Middle03L",
+    "Ring01L",
+    "Ring02L",
+    "Ring03L",
+    "Pinky01L",
+    "Pinky02L",
+    "Pinky03L",
+    "Thumb01R",
+    "Thumb02R",
+    "Thumb03R",
+    "Index01R",
+    "Index02R",
+    "Index03R",
+    "Middle01R",
+    "Middle02R",
+    "Middle03R",
+    "Ring01R",
+    "Ring02R",
+    "Ring03R",
+    "Pinky01R",
+    "Pinky02R",
+    "Pinky03R",
+];
+
 /// Cached 72-joint skeleton bone handles on a `LiveSong72JRigSpawned` entity (`N1` full-body rig).
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Live72JBoneRig {
@@ -241,6 +276,8 @@ pub struct Live72JBoneRig {
     pub fore_r: Option<Entity>,
     pub hand_l: Option<Entity>,
     pub hand_r: Option<Entity>,
+    /// Wave-17 (`W17-3`): All 30 articulated 3-phalanx finger bones matching `SONG_72J_FINGER_BONE_NAMES`.
+    pub fingers: [Option<Entity>; 30],
     pub thigh_l: Option<Entity>,
     pub thigh_r: Option<Entity>,
     pub shin_l: Option<Entity>,
@@ -276,6 +313,7 @@ impl Default for Live72JBoneRig {
             fore_r: None,
             hand_l: None,
             hand_r: None,
+            fingers: [None; 30],
             thigh_l: None,
             thigh_r: None,
             shin_l: None,
@@ -303,6 +341,13 @@ impl Live72JBoneRig {
             || self.arm_r.is_some()
             || self.thigh_l.is_some()
             || self.shin_l.is_some()
+    }
+
+    /// Number of bound articulated 72J finger bones (`0..=30`).
+    #[inline]
+    #[must_use]
+    pub fn bound_finger_count(&self) -> usize {
+        self.fingers.iter().filter(|e| e.is_some()).count()
     }
 
     /// Returns all 6 Song garment & coiffure bones from `SONG_RIG_72_SCHEMA`
@@ -706,7 +751,8 @@ pub fn eval_full_72j_biomech_pose(
     let clav_base_z = (f32::from(a_pose.clavicle_lift_mrad) * 0.001) * (0.28 + 0.16 * deltoid_k);
     let arm_adduct_z = (f32::from(delta_mrad).max(0.0) * 0.001) * 0.30;
     let fore_rest_x = -(f32::from(a_pose.elbow_bend_mrad) * 0.001);
-    let hip_abduct_z = (f32::from(a_pose.hip_abduction_mrad) * 0.001) * 0.22;
+    // W15-3: Zero outward bow-legged hip abduction (`0.0 rad`) — straight anatomical vertical legs!
+    let hip_abduct_z = 0.0_f32;
 
     let env = gait.stride_envelope.clamp(0.0, 1.0);
     let load = gait.carry_load.clamp(0.0, 1.0);
@@ -1286,7 +1332,8 @@ pub fn eval_apose45_72j_pose(
     // Gentle inward arm adduction from bind A-pose to natural relaxed Song stance
     let arm_adduct_z = (f32::from(delta_mrad).max(0.0) * 0.001) * 0.30;
     let forearm_bend_x = -(f32::from(a_pose.elbow_bend_mrad) * 0.001);
-    let hip_abduct_z = (f32::from(a_pose.hip_abduction_mrad) * 0.001) * 0.22;
+    // W15-3: Zero outward bow-legged hip abduction (`0.0 rad`) — straight anatomical vertical legs!
+    let hip_abduct_z = 0.0_f32;
 
     let gait_ang = t * 5.2 + phase;
     let stride = if walking { gait_ang.sin() } else { 0.0 };
@@ -2253,6 +2300,105 @@ pub fn audit_dna_biomech_clearance(
     (min_sole, max_pen)
 }
 
+/// Wave-17 (`W17-3`, `#993 H3`): Pure zero-allocation evaluator for all 30 articulated
+/// 3-phalanx finger bones on `song_citizen_72j_base.glb` (`SONG_72J_FINGER_BONE_NAMES`).
+///
+/// In `HandL`/`HandR` local rest frames (all 30 bones have identity bind rotation, fingers extend
+/// down-outward `(±0.45, -0.89, 0)` with thumb at `+Z` and palm facing inward `∓X`):
+/// - Negative `Z` rotation on Left (`0..15`) and positive `Z` rotation on Right (`15..30`) flex
+///   Index/Middle/Ring/Pinky cleanly inward toward the palm with progressive anatomical cascade
+///   (`Index 0.84 -> Middle 1.00 -> Ring 1.14 -> Pinky 1.26`).
+/// - `Thumb01..03` oppose naturally inward toward the palm & slightly back toward the index tip.
+/// - Grip tightens smoothly from relaxed idle/walk (`0.46`) -> jog/sprint (`0.60..0.72`) ->
+///   carried loads / crafts / combat (`0.82..0.92`).
+#[must_use]
+pub fn eval_72j_finger_rotations(
+    speed_mps: f32,
+    carry_load: f32,
+    gesture: Song72JGestureClass,
+    fighting: bool,
+    has_sku: bool,
+    stride_phase: f32,
+) -> [Quat; 30] {
+    let speed_t = ((speed_mps - 1.4) / 3.6).clamp(0.0, 1.0);
+    let breathe = stride_phase.sin() * 0.03;
+    let base_curl = (0.46 + 0.24 * speed_t + breathe).clamp(0.38, 0.76);
+    let load_curl = if carry_load > 0.35 { 0.84 } else { 0.0 };
+    let (gest_l, gest_r) = match gesture {
+        Song72JGestureClass::StevedoreLoadCarry
+        | Song72JGestureClass::CartPushHaul
+        | Song72JGestureClass::PeddlerRattleCall => (0.86, 0.86),
+        Song72JGestureClass::TeaWhiskSip | Song72JGestureClass::CalligraphyBrush => (0.70, 0.84),
+        Song72JGestureClass::ArtisanStallCraft | Song72JGestureClass::LaundryScrubWell => {
+            (0.76, 0.86)
+        }
+        Song72JGestureClass::InstrumentStrum => (0.64, 0.58),
+        Song72JGestureClass::MonasticPrayerClasp => (0.34, 0.34),
+        Song72JGestureClass::SleepRestRecline => (0.28, 0.28),
+        _ => (0.0, 0.0),
+    };
+    let sku_curl = if has_sku { 0.74 } else { 0.0 };
+    let fight_curl = if fighting { 0.92 } else { 0.0 };
+    let curl_l = if matches!(
+        gesture,
+        Song72JGestureClass::MonasticPrayerClasp | Song72JGestureClass::SleepRestRecline
+    ) && speed_mps < 0.2
+        && !fighting
+    {
+        gest_l
+    } else {
+        base_curl
+            .max(load_curl)
+            .max(gest_l)
+            .max(sku_curl)
+            .max(fight_curl)
+    };
+    let curl_r = if matches!(
+        gesture,
+        Song72JGestureClass::MonasticPrayerClasp | Song72JGestureClass::SleepRestRecline
+    ) && speed_mps < 0.2
+        && !fighting
+    {
+        gest_r
+    } else {
+        base_curl
+            .max(load_curl)
+            .max(gest_r)
+            .max(sku_curl)
+            .max(fight_curl)
+    };
+
+    // Progressive anatomical cascade across Index -> Middle -> Ring -> Pinky.
+    const CASCADE: [f32; 4] = [0.84, 1.00, 1.14, 1.26];
+    let mut out = [Quat::IDENTITY; 30];
+
+    for (hand_idx, (curl, side)) in [(curl_l, 1.0_f32), (curl_r, -1.0_f32)]
+        .into_iter()
+        .enumerate()
+    {
+        let base = hand_idx * 15;
+        // Thumb01..03: natural inward opposition toward index/middle tips.
+        out[base] = Quat::from_euler(
+            EulerRot::YXZ,
+            side * -0.46 * curl,
+            0.26 * curl,
+            side * -0.42 * curl,
+        );
+        out[base + 1] = Quat::from_euler(EulerRot::YXZ, 0.0, 0.14 * curl, side * -0.38 * curl);
+        out[base + 2] = Quat::from_euler(EulerRot::YXZ, 0.0, 0.08 * curl, side * -0.28 * curl);
+
+        // Index (3..6), Middle (6..9), Ring (9..12), Pinky (12..15): 3-phalanx flexion toward palm.
+        for (f_idx, &scale) in CASCADE.iter().enumerate() {
+            let slot = base + 3 + f_idx * 3;
+            let s = curl * scale;
+            out[slot] = Quat::from_rotation_z(-side * (0.52 * s).clamp(0.0, 1.12));
+            out[slot + 1] = Quat::from_rotation_z(-side * (0.72 * s).clamp(0.0, 1.32));
+            out[slot + 2] = Quat::from_rotation_z(-side * (0.48 * s).clamp(0.0, 0.96));
+        }
+    }
+    out
+}
+
 /// Modulates a cloned garment `StandardMaterial` with a citizen's modular Song pigment and
 /// micro-PBR weave roughness/metallic while preserving baked seam/normal textures (Report 70 §2.4).
 pub fn blend_garment_material(
@@ -2277,11 +2423,31 @@ pub fn blend_garment_material(
     let b = (src.blue * (1.0 - blend) + pb * blend).clamp(0.04, 0.98);
     mat.base_color = Color::srgba(r, g, b, src.alpha);
 
-    let target_rough = f32::from(wardrobe.fabric_weave.roughness_bps()) / 10_000.0;
+    // Wave-17 (`W17-3`): Refined Northern Song silk vs matte hemp/cotton vs leather/iron PBR contrast.
+    let (target_rough, target_refl): (f32, f32) = match wardrobe.fabric_weave {
+        jianghu_core::resident_dna::SongFabricWeave::SongJinBrocade => (0.48, 0.34),
+        jianghu_core::resident_dna::SongFabricWeave::RawSilkLing => (0.44, 0.38),
+        jianghu_core::resident_dna::SongFabricWeave::RamieLinen => (0.84, 0.18),
+        jianghu_core::resident_dna::SongFabricWeave::HempHomespun => (0.88, 0.16),
+        jianghu_core::resident_dna::SongFabricWeave::OiledCotton => (0.78, 0.20),
+        jianghu_core::resident_dna::SongFabricWeave::LacquerLeather => (0.44, 0.40),
+        jianghu_core::resident_dna::SongFabricWeave::LamellarIron => (0.34, 0.56),
+        jianghu_core::resident_dna::SongFabricWeave::MonasticWool => (0.88, 0.16),
+    };
     let target_metal = f32::from(wardrobe.fabric_weave.metallic_bps()) / 10_000.0;
+    let rough_eff = if is_trim_slot {
+        (target_rough * 0.88).clamp(0.28, 0.92)
+    } else {
+        target_rough
+    };
     mat.perceptual_roughness =
-        (base.perceptual_roughness * 0.45 + target_rough * 0.55).clamp(0.08, 0.98);
+        (base.perceptual_roughness * 0.35 + rough_eff * 0.65).clamp(0.08, 0.98);
     mat.metallic = (base.metallic * 0.50 + target_metal * 0.50).clamp(0.0, 0.92);
+    mat.reflectance = if is_trim_slot {
+        (target_refl + 0.06).clamp(0.16, 0.64)
+    } else {
+        target_refl
+    };
     mat
 }
 
@@ -2581,6 +2747,204 @@ pub struct CharGenSyncCache {
     /// citizens sharing identical `(base_material, sRGB, roughness, metallic, reflectance)` values,
     /// slashing duplicate material assets & HM08 weave refreshes by ~15×!
     pub styled_materials: StyledMaterialCache,
+    /// Wave-15 (`W15-3`): Shared Holden 27-D Motion Matching database + per-citizen `loco_sota`
+    /// biomechanical controllers giving 72J Citizens 1:1 Hero parity (3-rocker zero-skate stance
+    /// pinning, 2-bone Foot-IK, zero bow-legged splay, thoracic counter-rotation & relaxed arms).
+    pub loco_db: Option<crate::loco_sota::MotionDatabase>,
+    pub citizen_loco: std::collections::HashMap<Entity, Citizen72JLocoTrack>,
+}
+
+/// Wave-18 (`W18-3`, `#1045 §6`): Gates 72J citizen `carry_load` strictly to citizens visibly
+/// holding a real prop (`carried_prop != None` or an attached visible role prop child), preventing
+/// empty-handed background NPCs from jogging with "invisible shopping-cart" raised arms!
+#[inline]
+#[must_use]
+pub(crate) fn compute_72j_visible_carry_load(
+    carried_prop: jianghu_sim::CarriedPropKind,
+    has_visible_role_prop: bool,
+) -> f32 {
+    if carried_prop != jianghu_sim::CarriedPropKind::None || has_visible_role_prop {
+        0.65
+    } else {
+        0.0
+    }
+}
+
+/// Persistent per-72J-citizen `loco_sota` controller + motion history (`W15-3` + `W18-3` hysteresis).
+pub struct Citizen72JLocoTrack {
+    pub controller: crate::loco_sota::LocoSotaController,
+    pub prev_pos: Vec3,
+    pub prev_yaw: f32,
+    pub prev_tick: u64,
+    pub smoothed_vel: Vec3,
+    pub initialized: bool,
+    /// `W18-3`: Hysteretic intent state preventing 1-to-2 frame Walk <-> Jog / Idle flickers.
+    pub last_intent: crate::loco_sota::LocoIntent,
+    pub intent_dwell_ticks: u8,
+    pub smoothed_carry_load: f32,
+}
+
+impl Citizen72JLocoTrack {
+    pub fn new(stature_scale: f32, pos: Vec3, yaw: f32, tick: u64) -> Self {
+        Self {
+            controller: crate::loco_sota::LocoSotaController::for_citizen_72j(stature_scale),
+            prev_pos: pos,
+            prev_yaw: yaw,
+            prev_tick: tick,
+            smoothed_vel: Vec3::ZERO,
+            initialized: false,
+            last_intent: crate::loco_sota::LocoIntent::Idle,
+            intent_dwell_ticks: 0,
+            smoothed_carry_load: 0.0,
+        }
+    }
+
+    /// Resolves `Walk <-> Jog <-> Idle` with deadbands (`Walk/Jog 2.25/2.85 m/s`, `Idle/Walk
+    /// 0.10/0.22 m/s`) and `>= 4`-tick minimum dwell so crowd NPCs never flicker gaits!
+    #[inline]
+    fn resolve_hysteretic_intent(
+        &mut self,
+        speed: f32,
+        omega: f32,
+    ) -> crate::loco_sota::LocoIntent {
+        use crate::loco_sota::LocoIntent;
+        self.intent_dwell_ticks = self.intent_dwell_ticks.saturating_add(1);
+        let prev = self.last_intent;
+        let next = match prev {
+            LocoIntent::Jog => {
+                if speed < 0.10 {
+                    if self.controller.gait.gait_blend > 0.15 {
+                        LocoIntent::StopSettle
+                    } else {
+                        LocoIntent::Idle
+                    }
+                } else if speed < 2.25 && self.intent_dwell_ticks >= 4 {
+                    LocoIntent::Walk
+                } else {
+                    LocoIntent::Jog
+                }
+            }
+            LocoIntent::Walk => {
+                if speed > 2.85 && self.intent_dwell_ticks >= 4 {
+                    LocoIntent::Jog
+                } else if speed < 0.10 {
+                    if self.controller.gait.gait_blend > 0.15 {
+                        LocoIntent::StopSettle
+                    } else {
+                        LocoIntent::Idle
+                    }
+                } else {
+                    LocoIntent::Walk
+                }
+            }
+            _ => {
+                if speed > 2.85 {
+                    LocoIntent::Jog
+                } else if speed > 0.22 {
+                    LocoIntent::Walk
+                } else if omega.abs() > 0.35 {
+                    if omega >= 0.0 {
+                        LocoIntent::TurnInPlaceLeft
+                    } else {
+                        LocoIntent::TurnInPlaceRight
+                    }
+                } else if self.controller.gait.gait_blend > 0.15 {
+                    LocoIntent::StopSettle
+                } else {
+                    LocoIntent::Idle
+                }
+            }
+        };
+        if next != prev {
+            self.last_intent = next;
+            self.intent_dwell_ticks = 0;
+        }
+        next
+    }
+
+    /// Steps this 72J citizen's `loco_sota` biomechanical controller from live world transform
+    /// displacement and returns the exact zero-bow-leg [`crate::loco_sota::Citizen72JLocalPose`].
+    pub fn step_live(
+        &mut self,
+        pos: Vec3,
+        yaw: f32,
+        sim_tick: u64,
+        carry_load: f32,
+        db: &crate::loco_sota::MotionDatabase,
+        ground: &dyn crate::loco_sota::GroundSampler,
+    ) -> crate::loco_sota::Citizen72JLocalPose {
+        let first_init = !self.initialized;
+        if first_init || pos.distance_squared(self.prev_pos) > 3.5 * 3.5 {
+            self.prev_pos = pos;
+            self.prev_yaw = yaw;
+            self.prev_tick = sim_tick;
+            self.smoothed_vel = Vec3::ZERO;
+            self.initialized = true;
+            self.last_intent = crate::loco_sota::LocoIntent::Idle;
+            self.intent_dwell_ticks = 0;
+            self.smoothed_carry_load = carry_load.clamp(0.0, 1.0);
+            for ft in &mut self.controller.gait.feet {
+                ft.initialized = false;
+            }
+        }
+        let tick_delta = sim_tick.saturating_sub(self.prev_tick);
+        if !first_init && tick_delta == 0 && pos.distance_squared(self.prev_pos) <= 1e-8 {
+            return self.controller.current_72j_pose();
+        }
+        let dt_s = if tick_delta > 0 {
+            ((tick_delta.min(4) as f32) / 60.0).clamp(1.0 / 120.0, 1.0 / 15.0)
+        } else {
+            1.0 / 60.0
+        };
+        let raw_vel = (pos - self.prev_pos) / dt_s;
+        let planar_spd = Vec2::new(raw_vel.x, raw_vel.z).length();
+        let clean_vel = if planar_spd > 10.0 {
+            Vec3::ZERO
+        } else {
+            raw_vel
+        };
+        let vel_alpha = 1.0 - (-14.0 * dt_s).exp();
+        let prev_v = self.smoothed_vel;
+        self.smoothed_vel = self.smoothed_vel.lerp(clean_vel, vel_alpha);
+        let speed = Vec2::new(self.smoothed_vel.x, self.smoothed_vel.z).length();
+
+        let mut dyaw = yaw - self.prev_yaw;
+        while dyaw > std::f32::consts::PI {
+            dyaw -= std::f32::consts::TAU;
+        }
+        while dyaw < -std::f32::consts::PI {
+            dyaw += std::f32::consts::TAU;
+        }
+        let omega = (dyaw / dt_s).clamp(-4.5, 4.5);
+
+        self.prev_pos = pos;
+        self.prev_yaw = yaw;
+        self.prev_tick = sim_tick;
+
+        let intent = self.resolve_hysteretic_intent(speed, omega);
+        let load_alpha = 1.0 - (-dt_s / 0.08).exp();
+        self.smoothed_carry_load +=
+            (carry_load.clamp(0.0, 1.0) - self.smoothed_carry_load) * load_alpha;
+
+        let input = crate::loco_sota::LocoInput {
+            tick: sim_tick,
+            dt_s,
+            root_pos: pos,
+            vel_world: self.smoothed_vel,
+            accel_world: ((self.smoothed_vel - prev_v) / dt_s).clamp_length_max(16.0),
+            facing_yaw: yaw,
+            desired_facing_yaw: yaw + omega * 0.125,
+            facing_omega: omega,
+            path_omega: omega,
+            intent,
+            on_stairs: false,
+            look_target_world: None,
+            carry_load: self.smoothed_carry_load,
+            martial_carry_weight: 0.0,
+        };
+        let _ = self.controller.step(&input, db, ground);
+        self.controller.current_72j_pose()
+    }
 }
 
 /// Wave-13 (W13-4): Quantized garment material cache key using 4-level sRGB bins (`>> 2`,
@@ -2638,6 +3002,9 @@ pub fn sync_chargen_v2_residents(
         Option<Res<Song72JRigSceneHandle>>,
         Query<(&GlobalTransform, &Projection), With<Camera3d>>,
         Option<Res<crate::sku_anim_sfx::SkuAnimStateCache>>,
+        Option<Res<crate::actors::fabric::WeaveQueue>>,
+        Option<Res<crate::zeroclip_runtime::ZeroClipSceneCache>>,
+        Option<ResMut<crate::loco_sota::LocoStepEventBus>>,
     ),
     mut regional_unbound_q: Query<
         (
@@ -2699,6 +3066,7 @@ pub fn sync_chargen_v2_residents(
         Query<&Name>,
         Query<&ChildOf>,
         Query<(), With<WorldAssetRoot>>,
+        Query<(), With<ResidentDnaComponent>>,
     ),
     tinted_q: (
         Query<(Has<CharGenWardrobeTinted>, Option<&CharGenGarmentSlot>)>,
@@ -2715,7 +3083,7 @@ pub fn sync_chargen_v2_residents(
         >,
     ),
     mut mat_q: Query<&mut MeshMaterial3d<StandardMaterial>>,
-    mut morph_q: Query<(Entity, &mut MorphWeights)>,
+    mut morph_q: Query<(Entity, &mut MorphWeights, Option<&Name>)>,
     mut bone_tf_q: Query<
         &mut Transform,
         (
@@ -2731,8 +3099,9 @@ pub fn sync_chargen_v2_residents(
     >,
 ) {
     let (mut meshes, mut materials, mut images) = assets;
-    let (asset_server, override_72j_handle, cam_q, sku_anim) = runtime_env;
-    let (children_q, name_q, parents, world_asset_q) = hierarchy;
+    let (asset_server, override_72j_handle, cam_q, sku_anim, weave, bvh_cache, mut step_bus) =
+        runtime_env;
+    let (children_q, name_q, parents, world_asset_q, residents) = hierarchy;
     let (tinted_q, preserved_prop_q, mut headgear_vis_q) = tinted_q;
     let sim = &sim_res.0;
     let seed = sim.rng.root_seed();
@@ -2773,6 +3142,20 @@ pub fn sync_chargen_v2_residents(
             headband_ring: meshes.add(build_headband_ring_mesh()),
         });
     let styled_materials = &mut sync_cache.styled_materials;
+    let loco_db = sync_cache
+        .loco_db
+        .get_or_insert_with(crate::loco_sota::MotionDatabase::build);
+    let citizen_loco = &mut sync_cache.citizen_loco;
+    let scene_bvh = bvh_cache
+        .as_deref()
+        .filter(|c| c.scene.bvh.tri_count() > 0)
+        .map(|c| &c.scene.bvh);
+    let citizen_ground = crate::actors::dead_blend::SceneGroundSampler::new(
+        sim,
+        scene_bvh,
+        crate::loco_sota::FootSurface::Stone,
+        false,
+    );
 
     let player_xz = Vec2::new(
         sim.player.x_mm as f32 * 0.001,
@@ -2782,13 +3165,15 @@ pub fn sync_chargen_v2_residents(
     // 1. Bind all newly spawned regional citizens (`Wave1RegionalCitizenVis`, up to 132 across 31 regions)
     //    and live-swap non-principal regional citizens onto `song_citizen_72j_base.glb` (safe HM08 fallback!).
     for (ent, vis, mut tf, maybe_bio, is_lake_resident) in &mut regional_unbound_q {
-        let (region_id, goal) = sim
-            .life_sim
-            .regional_citizens
-            .get(vis.citizen_idx)
-            .map_or((0u8, LiveActivityGoal::WorkingCraft), |rc| {
-                (rc.region as u8, rc.goal)
-            });
+        let (region_id, goal, carried_prop) =
+            sim.life_sim.regional_citizens.get(vis.citizen_idx).map_or(
+                (
+                    0u8,
+                    LiveActivityGoal::WorkingCraft,
+                    jianghu_sim::CarriedPropKind::None,
+                ),
+                |rc| (rc.region as u8, rc.goal, rc.carried_prop),
+            );
         let dna =
             derive_dna_for_regional_citizen(seed, vis.citizen_idx, region_id, vis.archetype, goal);
         let comp = ResidentDnaComponent::from_dna(dna, tf.scale);
@@ -2828,18 +3213,7 @@ pub fn sync_chargen_v2_residents(
                 LiveSong72JRigSpawned,
                 Live72JGaitState::with_seed_and_load(
                     dna.dna_hash,
-                    if matches!(
-                        goal,
-                        LiveActivityGoal::DocksideStevedore
-                            | LiveActivityGoal::HaulingLogistics
-                            | LiveActivityGoal::FetchingWater
-                            | LiveActivityGoal::NightsoilSanitation
-                            | LiveActivityGoal::PeddlingWares
-                    ) {
-                        0.65
-                    } else {
-                        0.0
-                    },
+                    compute_72j_visible_carry_load(carried_prop, false),
                 ),
             ));
         }
@@ -2934,12 +3308,14 @@ pub fn sync_chargen_v2_residents(
     // the current interval. Only revisit actors with a new target. Use
     // ancestry instead of rescanning every bound skeleton during a load.
     let mut arriving = std::collections::BTreeSet::new();
-    for (entity, weights) in &mut morph_q {
+    for (entity, weights, name) in &mut morph_q {
         if !weights.is_added() {
             continue;
         }
         let count = weights.weights().len();
-        if (count == CHARGEN_MORPH_TARGET_COUNT || count >= FACS_24_CHANNEL_COUNT)
+        if (count == CHARGEN_MORPH_TARGET_COUNT
+            || count >= FACS_24_CHANNEL_COUNT
+            || resident_face(count, name.map(Name::as_str)))
             && let Some(root) = std::iter::once(entity)
                 .chain(parents.iter_ancestors(entity))
                 .find(|&e| bound_q.contains(e))
@@ -3075,7 +3451,19 @@ pub fn sync_chargen_v2_residents(
         } else {
             dist_to_player_m > ACTOR_SHADOW_HIDE_DIST_M
         };
-        if !comp.applied_visuals {
+        // Wait on this outfit as a unit. Tinting just the ready pieces
+        // changes the alternating trim order and can leave a bare sleeve.
+        // Keep the shopkeeper's named materials on their own binding path.
+        let preparing = !comp.applied_visuals
+            && !seller
+            && weave.as_deref().is_some_and(|queue| {
+                queue.preparing(
+                    std::iter::once(root_ent)
+                        .chain(children_q.iter_descendants(root_ent))
+                        .filter_map(|entity| mat_q.get(entity).ok().map(|mat| mat.id())),
+                )
+            });
+        if !comp.applied_visuals && !preparing {
             let mut tinted_any = false;
             let mut saw_any_tinted = false;
             let mut has_builtin_hat = false;
@@ -3116,7 +3504,35 @@ pub fn sync_chargen_v2_residents(
                     if already_tinted {
                         saw_any_tinted = true;
                     }
-                    if !is_organic
+                    if is_organic && let Some(mut mat) = materials.get_mut(&mesh_mat.0) {
+                        // Wave-17 (`W17-3`): Refine organic skin/hair/cornea PBR in-place on the
+                        // loaded textured GLB material handle (zero new StandardMaterial allocations).
+                        let nm = desc_name.unwrap_or("");
+                        if nm.contains("Hair") || nm.contains("Topknot") || nm.contains("Beard") {
+                            mat.perceptual_roughness = mat.perceptual_roughness.min(0.48);
+                            mat.reflectance = 0.44;
+                            mat.metallic = 0.0;
+                        } else if (nm.contains("Eye") || nm.contains("Cornea"))
+                            && !nm.contains("BootEyelet")
+                        {
+                            mat.perceptual_roughness = 0.09;
+                            mat.reflectance = 0.72;
+                            mat.metallic = 0.0;
+                        } else if nm.contains("Body") || nm.contains("Skin") || nm.contains("Head")
+                        {
+                            mat.reflectance = 0.42;
+                            mat.metallic = 0.0;
+                            if mat.metallic_roughness_texture.is_none() {
+                                mat.perceptual_roughness =
+                                    mat.perceptual_roughness.clamp(0.50, 0.56);
+                            } else if mat.perceptual_roughness > 0.62
+                                && mat.perceptual_roughness < 0.95
+                            {
+                                // 72J `SongSkinPBR` ships at `0.68`; gently refine to `0.54` warmth.
+                                mat.perceptual_roughness = 0.54;
+                            }
+                        }
+                    } else if !is_organic
                         && !already_tinted
                         && let Some(base_mat) = materials.get(&mesh_mat.0).cloned()
                     {
@@ -3235,7 +3651,7 @@ pub fn sync_chargen_v2_residents(
                 comp.applied_visuals = true;
                 comp.shadow_culled = want_shadow_cull;
             }
-        } else {
+        } else if comp.applied_visuals {
             if want_shadow_cull != comp.shadow_culled {
                 for desc in children_q.iter_descendants(root_ent) {
                     if preserved_prop_q.get(desc).unwrap_or(false) {
@@ -3336,7 +3752,13 @@ pub fn sync_chargen_v2_residents(
                         "RobeHemBack" => found.robe_hem_back = Some(desc),
                         "SashTail" => found.sash = Some(desc),
                         "TopknotHair" => found.topknot_hair = Some(desc),
-                        _ => {}
+                        other => {
+                            if let Some(fi) =
+                                SONG_72J_FINGER_BONE_NAMES.iter().position(|&s| s == other)
+                            {
+                                found.fingers[fi] = Some(desc);
+                            }
+                        }
                     }
                 }
                 if found.has_any_bound() {
@@ -3344,6 +3766,7 @@ pub fn sync_chargen_v2_residents(
                         .all_bone_entities()
                         .into_iter()
                         .chain(found.garment_bone_entities())
+                        .chain(found.fingers)
                         .flatten()
                     {
                         commands.entity(b).insert(Live72JBonePart);
@@ -3361,19 +3784,7 @@ pub fn sync_chargen_v2_residents(
                     sim.life_sim.regional_citizens.get(reg.citizen_idx).map_or(
                         (LiveActivityGoal::WorkingCraft, 0.0f32),
                         |rc| {
-                            let load = if rc.carried_prop != jianghu_sim::CarriedPropKind::None
-                                || matches!(
-                                    rc.goal,
-                                    LiveActivityGoal::DocksideStevedore
-                                        | LiveActivityGoal::HaulingLogistics
-                                        | LiveActivityGoal::FetchingWater
-                                        | LiveActivityGoal::NightsoilSanitation
-                                        | LiveActivityGoal::PeddlingWares
-                                ) {
-                                0.65
-                            } else {
-                                0.0
-                            };
+                            let load = compute_72j_visible_carry_load(rc.carried_prop, false);
                             let is_indoors_rc =
                                 sim.scene.building_containing(rc.x_mm, rc.z_mm).is_some()
                                     || sim.scene.macro_interiors.iter().any(|mi| {
@@ -3393,30 +3804,22 @@ pub fn sync_chargen_v2_residents(
                         activity_goal_for_road_role(tr_vis.role),
                         false,
                     );
-                    let load = if matches!(tr_vis.role, RoadRole::Peddler) {
-                        0.65
-                    } else {
-                        0.0
-                    };
+                    let has_visible_pole = matches!(tr_vis.role, RoadRole::Peddler)
+                        && children_q.get(root_ent).is_ok_and(|kids| {
+                            kids.iter()
+                                .any(|k| preserved_prop_q.get(k).unwrap_or(false))
+                        });
+                    let load = compute_72j_visible_carry_load(
+                        jianghu_sim::CarriedPropKind::None,
+                        has_visible_pole,
+                    );
                     (g, load)
                 } else if let Some(npc) = maybe_npc_root {
                     let raw_g = sim.agents.agent_activity_goal(npc.idx);
                     let on_bed = sim.life_sim.resident_is_sleeping_on_bed(npc.idx);
                     let g = resolve_effective_72j_activity_goal(raw_g, on_bed);
                     let p = sim.agents.agent_carried_prop(npc.idx);
-                    let load = if p != jianghu_sim::CarriedPropKind::None
-                        || matches!(
-                            g,
-                            LiveActivityGoal::DocksideStevedore
-                                | LiveActivityGoal::HaulingLogistics
-                                | LiveActivityGoal::FetchingWater
-                                | LiveActivityGoal::NightsoilSanitation
-                                | LiveActivityGoal::PeddlingWares
-                        ) {
-                        0.65
-                    } else {
-                        0.0
-                    };
+                    let load = compute_72j_visible_carry_load(p, false);
                     (g, load)
                 } else {
                     (LiveActivityGoal::WorkingCraft, 0.0)
@@ -3479,6 +3882,68 @@ pub fn sync_chargen_v2_residents(
 
                 let mut pose =
                     eval_full_72j_biomech_pose(&comp.a_pose_45, &comp.dna, &gait_snapshot, goal, t);
+
+                // Wave-15 (`W15-3`): Drive every live upright 72J Citizen directly with `loco_sota`'s
+                // `Citizen72JLocalPose` (3-rocker zero-skate stance pinning, 2-bone Foot-IK,
+                // pelvic Lissajous, thoracic counter-rotation, relaxed arms, zero bow-legged splay!).
+                let gesture_class = Song72JGestureClass::from_activity_goal(goal);
+                let mut sota_72j_pose: Option<crate::loco_sota::Citizen72JLocalPose> = None;
+                if gesture_class != Song72JGestureClass::SleepRestRecline
+                    && let Some(tf) = maybe_tf
+                {
+                    let stature_scale =
+                        (f32::from(comp.dna.height_mm) * 0.001 / 1.72).clamp(0.82, 1.18);
+                    // `NpcRoot` faces `+X` and mounts `song_citizen_72j_base.glb` on a `+FRAC_PI_2`
+                    // child (`!has_world_asset_root`), whereas `Wave1RegionalCitizenVis` /
+                    // `RoadTravelerVis` attach `WorldAssetRoot` directly on root (`+Z` forward).
+                    let yaw = resolve_72j_rig_world_yaw(
+                        tf.rotation,
+                        maybe_npc_root.is_some() && !has_world_asset_root,
+                    );
+                    let track = citizen_loco.entry(root_ent).or_insert_with(|| {
+                        Citizen72JLocoTrack::new(stature_scale, tf.translation, yaw, sim.tick)
+                    });
+                    let sota = track.step_live(
+                        tf.translation,
+                        yaw,
+                        sim.tick,
+                        live_load,
+                        loco_db,
+                        &citizen_ground,
+                    );
+                    if dist_to_player_m <= 18.0
+                        && let Some(ref mut bus) = step_bus
+                    {
+                        bus.push_steps(track.controller.drain_step_events());
+                    } else {
+                        let _ = track.controller.drain_step_events().count();
+                    }
+                    let loco_w = track.controller.gait.gait_blend.clamp(0.0, 1.0);
+                    let upper_w = (0.35 + 0.65 * loco_w).clamp(0.0, 1.0);
+                    let mut sota_pelvis_off = sota.pelvis_offset;
+                    // On flat ground, preserve bind pelvis height (`>= 0.90 m`) so soles never sink;
+                    // on slopes/stairs (`>= 3 deg`), allow full `-0.45 m` smooth pelvis drop!
+                    if track.controller.last_sample.real_slope_deg < 3.0 {
+                        sota_pelvis_off.y = sota_pelvis_off.y.max(0.0);
+                    }
+                    pose.pelvis_offset = pose.pelvis_offset.lerp(sota_pelvis_off, upper_w);
+                    pose.pelvis_rot = pose.pelvis_rot.slerp(sota.pelvis_rot, upper_w);
+                    pose.spine01_rot = pose.spine01_rot.slerp(sota.spine01_rot, upper_w);
+                    pose.spine02_rot = pose.spine02_rot.slerp(sota.spine02_rot, upper_w);
+                    pose.spine03_rot = pose.spine03_rot.slerp(sota.spine03_rot, upper_w);
+                    pose.neck01_rot = pose.neck01_rot.slerp(sota.neck01_rot, upper_w);
+                    pose.head_rot = pose.head_rot.slerp(sota.head_rot, upper_w);
+                    pose.arm_l_rot = pose.arm_l_rot.slerp(sota.arm_l_rot, loco_w);
+                    pose.arm_r_rot = pose.arm_r_rot.slerp(sota.arm_r_rot, loco_w);
+                    pose.fore_l_rot = pose.fore_l_rot.slerp(sota.fore_l_rot, loco_w);
+                    pose.fore_r_rot = pose.fore_r_rot.slerp(sota.fore_r_rot, loco_w);
+                    pose.hand_l_rot = pose.hand_l_rot.slerp(sota.hand_l_rot, loco_w);
+                    pose.hand_r_rot = pose.hand_r_rot.slerp(sota.hand_r_rot, loco_w);
+                    pose.robe_hem_front_x = sota.robe_hem_front_x;
+                    pose.robe_hem_back_x = sota.robe_hem_back_x;
+                    pose.sash_x = sota.sash_x;
+                    sota_72j_pose = Some(sota);
+                }
 
                 // Wave `U3`: Shared 8-Pose 6-Weapon `CombatPoseLib` on live 0-clip 72J combatants!
                 let combat_snap = sim.combat_physics_snapshot();
@@ -3715,47 +4180,126 @@ pub fn sync_chargen_v2_residents(
                 {
                     btf.rotation = pose.hand_r_rot;
                 }
-                if let Some(e) = b.thigh_l
-                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
-                {
-                    btf.rotation = Quat::from_rotation_z(pose.hip_abduct_z)
-                        * Quat::from_rotation_x(pose.thigh_l_pitch_x);
+                // Wave-17 (`W17-3`): Drive all 30 articulated 3-phalanx finger bones on 72J
+                // citizens (`Thumb/Index/Middle/Ring/Pinky 01..03` × L/R) with progressive
+                // anatomical cascade curl & thumb opposition (zero heap allocs!).
+                if b.bound_finger_count() > 0 {
+                    let finger_rots = eval_72j_finger_rotations(
+                        gait_snapshot.smoothed_speed_mps,
+                        live_load,
+                        gesture_class,
+                        live_combat_duelist.is_some() || fallback_npc_fighting,
+                        active_sku.is_some(),
+                        gait_snapshot.gait_phase_rad,
+                    );
+                    for (slot, rot) in b.fingers.iter().zip(finger_rots) {
+                        if let Some(fe) = *slot
+                            && let Ok(mut btf) = bone_tf_q.get_mut(fe)
+                        {
+                            btf.rotation = rot;
+                        }
+                    }
                 }
-                if let Some(e) = b.thigh_r
-                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
-                {
-                    btf.rotation = Quat::from_rotation_z(-pose.hip_abduct_z)
-                        * Quat::from_rotation_x(pose.thigh_r_pitch_x);
-                }
-                if let Some(e) = b.shin_l
-                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
-                {
-                    btf.rotation = Quat::from_rotation_x(pose.shin_l_bend_x);
-                }
-                if let Some(e) = b.shin_r
-                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
-                {
-                    btf.rotation = Quat::from_rotation_x(pose.shin_r_bend_x);
-                }
-                if let Some(e) = b.ankle_l
-                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
-                {
-                    btf.rotation = Quat::from_rotation_x(pose.ankle_l_pitch_x);
-                }
-                if let Some(e) = b.ankle_r
-                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
-                {
-                    btf.rotation = Quat::from_rotation_x(pose.ankle_r_pitch_x);
-                }
-                if let Some(e) = b.foot_ball_l
-                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
-                {
-                    btf.rotation = Quat::from_rotation_x(pose.foot_ball_l_pitch_x);
-                }
-                if let Some(e) = b.foot_ball_r
-                    && let Ok(mut btf) = bone_tf_q.get_mut(e)
-                {
-                    btf.rotation = Quat::from_rotation_x(pose.foot_ball_r_pitch_x);
+                let keep_seated_legs = gesture_class == Song72JGestureClass::SleepRestRecline
+                    || (sota_72j_pose.is_none()
+                        || (gait_snapshot.stride_envelope < 0.08
+                            && pose.thigh_l_pitch_x.abs() > 0.45));
+                if let Some(sota) = sota_72j_pose.filter(|_| !keep_seated_legs) {
+                    if let Some(e) = b.clav_l
+                        && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                    {
+                        btf.rotation = btf
+                            .rotation
+                            .slerp(sota.clavicle_l_rot, gait_snapshot.stride_envelope);
+                    }
+                    if let Some(e) = b.clav_r
+                        && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                    {
+                        btf.rotation = btf
+                            .rotation
+                            .slerp(sota.clavicle_r_rot, gait_snapshot.stride_envelope);
+                    }
+                    if let Some(e) = b.thigh_l
+                        && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                    {
+                        btf.rotation = sota.thigh_l_rot;
+                    }
+                    if let Some(e) = b.thigh_r
+                        && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                    {
+                        btf.rotation = sota.thigh_r_rot;
+                    }
+                    if let Some(e) = b.shin_l
+                        && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                    {
+                        btf.rotation = sota.shin_l_rot;
+                    }
+                    if let Some(e) = b.shin_r
+                        && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                    {
+                        btf.rotation = sota.shin_r_rot;
+                    }
+                    if let Some(e) = b.ankle_l
+                        && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                    {
+                        btf.rotation = sota.ankle_l_rot;
+                    }
+                    if let Some(e) = b.ankle_r
+                        && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                    {
+                        btf.rotation = sota.ankle_r_rot;
+                    }
+                    if let Some(e) = b.foot_ball_l
+                        && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                    {
+                        btf.rotation = sota.foot_ball_l_rot;
+                    }
+                    if let Some(e) = b.foot_ball_r
+                        && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                    {
+                        btf.rotation = sota.foot_ball_r_rot;
+                    }
+                } else {
+                    if let Some(e) = b.thigh_l
+                        && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                    {
+                        btf.rotation = Quat::from_rotation_x(pose.thigh_l_pitch_x);
+                    }
+                    if let Some(e) = b.thigh_r
+                        && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                    {
+                        btf.rotation = Quat::from_rotation_x(pose.thigh_r_pitch_x);
+                    }
+                    if let Some(e) = b.shin_l
+                        && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                    {
+                        btf.rotation = Quat::from_rotation_x(pose.shin_l_bend_x);
+                    }
+                    if let Some(e) = b.shin_r
+                        && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                    {
+                        btf.rotation = Quat::from_rotation_x(pose.shin_r_bend_x);
+                    }
+                    if let Some(e) = b.ankle_l
+                        && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                    {
+                        btf.rotation = Quat::from_rotation_x(pose.ankle_l_pitch_x);
+                    }
+                    if let Some(e) = b.ankle_r
+                        && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                    {
+                        btf.rotation = Quat::from_rotation_x(pose.ankle_r_pitch_x);
+                    }
+                    if let Some(e) = b.foot_ball_l
+                        && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                    {
+                        btf.rotation = Quat::from_rotation_x(pose.foot_ball_l_pitch_x);
+                    }
+                    if let Some(e) = b.foot_ball_r
+                        && let Ok(mut btf) = bone_tf_q.get_mut(e)
+                    {
+                        btf.rotation = Quat::from_rotation_x(pose.foot_ball_r_pitch_x);
+                    }
                 }
                 if let Some(e) = b.sleeve_l
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
@@ -3832,8 +4376,9 @@ pub fn sync_chargen_v2_residents(
             }
         }
 
-        // A new 8- or 24-channel face needs a first sample, even while
-        // simulation time is stopped. HM08 has its own animator.
+        // A late face needs an initial sample even while time is stopped.
+        // On HM08 only the resident profile belongs to this system.
+        // Stop both passes at a nested rig, as we did on arrival.
         let new_component = maybe_morph.is_none();
         let cmw = match maybe_morph.as_deref_mut() {
             Some(mw_comp) => {
@@ -3857,6 +4402,9 @@ pub fn sync_chargen_v2_residents(
             let mut has_non_morphing_wardrobe = false;
             let mut scan = vec![root_ent];
             while let Some(desc) = scan.pop() {
+                if desc != root_ent && residents.contains(desc) {
+                    continue;
+                }
                 if tinted_q.get(desc).is_ok_and(|(t, _)| t) && morph_q.get(desc).is_err() {
                     has_non_morphing_wardrobe = true;
                     break;
@@ -3870,12 +4418,22 @@ pub fn sync_chargen_v2_residents(
 
             let mut stack = vec![root_ent];
             while let Some(desc) = stack.pop() {
-                if let Ok((_, mut mw)) = morph_q.get_mut(desc) {
-                    let slice = mw.weights_mut();
-                    if slice.len() >= FACS_24_CHANNEL_COUNT {
-                        apply_facs_24_to_morph_weights(&comp.facs_24, slice);
-                    } else if slice.len() == CHARGEN_MORPH_TARGET_COUNT {
-                        let _ = apply_chargen_morph_weights(&guarded_cmw, slice);
+                if desc != root_ent && residents.contains(desc) {
+                    continue;
+                }
+                if let Ok((_, mut mw, name)) = morph_q.get_mut(desc) {
+                    let count = mw.weights().len();
+                    if count >= FACS_24_CHANNEL_COUNT {
+                        apply_facs_24_to_morph_weights(&comp.facs_24, mw.weights_mut());
+                    } else if count == CHARGEN_MORPH_TARGET_COUNT {
+                        let _ = apply_chargen_morph_weights(&guarded_cmw, mw.weights_mut());
+                    } else if resident_face(count, name.map(Name::as_str)) {
+                        // Expressions own the first ten. The eight signed
+                        // coordinates come from the same DNA as the resident's costume.
+                        let face = comp.dna.face_pca.map(|v| f32::from(v.max(-127)) / 127.);
+                        if mw.weights()[10..] != face {
+                            mw.weights_mut()[10..].copy_from_slice(&face);
+                        }
                     }
                 }
                 if let Ok(kids) = children_q.get(desc) {
@@ -3936,6 +4494,24 @@ pub const fn chargen_v2_spec_summary() -> (usize, usize, usize) {
         SONG_RIG_72_JOINT_COUNT,
         FACS_24_CHANNEL_COUNT,
     )
+}
+
+/// Resolves the live 72J rig's world `+Z` heading (`rad`) for `loco_sota`:
+/// - `NpcRoot` faces `+X` and spawns `song_citizen_72j_base.glb` under a child rotated
+///   `+FRAC_PI_2` around Y (`has_npc_root_child_quarter_turn == true`), so the rig's `+Z`
+///   points along `(tf_rotation * Quat::from_rotation_y(FRAC_PI_2)) * Vec3::Z == tf_rotation * Vec3::X`.
+/// - `Wave1RegionalCitizenVis` and `RoadTravelerVis` attach `WorldAssetRoot` directly on root
+///   (`has_npc_root_child_quarter_turn == false`), so the rig's `+Z` points along `tf_rotation * Vec3::Z`.
+#[inline]
+#[must_use]
+fn resolve_72j_rig_world_yaw(tf_rotation: Quat, has_npc_root_child_quarter_turn: bool) -> f32 {
+    let rig_rot = if has_npc_root_child_quarter_turn {
+        tf_rotation * Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)
+    } else {
+        tf_rotation
+    };
+    let fwd = rig_rot * Vec3::Z;
+    fwd.x.atan2(fwd.z)
 }
 
 #[cfg(test)]
@@ -4119,6 +4695,19 @@ mod tests {
                 MorphWeights::new(vec![f32::NAN; 8], None).unwrap(),
             ))
             .id();
+        let mut add = |label: &'static str| {
+            world
+                .spawn((
+                    ChildOf(group),
+                    Name::new(label),
+                    MorphWeights::new(vec![0.25; 18], None).unwrap(),
+                ))
+                .id()
+        };
+        let stranger = add("costume");
+        let skin = add("song_scholar_su_27j_BodyMesh");
+        let lashes = add("song_scholar_su_27j_LashesAndBrowsMesh");
+        let whiskers = add("song_scholar_su_27j_SongFacialHair");
         let hm = world
             .spawn((
                 ChildOf(group),
@@ -4134,9 +4723,46 @@ mod tests {
                 .weights(),
             &live
         );
+        let read = |id| world.get::<MorphWeights>(id).unwrap().weights();
+        assert_eq!(read(stranger), &[0.25; 18]);
+        assert_eq!(read(skin), read(lashes));
+        assert_eq!(read(skin), read(whiskers));
+        assert_eq!(&read(skin)[..10], &[0.25; 10]);
+        assert_eq!(
+            &read(skin)[10..],
+            &dna.face_pca.map(|x| f32::from(x) / 127.)
+        );
         assert_eq!(
             world.entity(hm).get::<MorphWeights>().unwrap().weights(),
             &[0.25; 10]
+        );
+
+        // Promotion can nest a rig under an earlier resident. Once the
+        // inner root has sampled, a late sibling must not retarget it.
+        let next = derive_dna_for_regional_citizen(42, 17, 0, 0, LiveActivityGoal::WorkingCraft);
+        assert_ne!(next.face_pca, dna.face_pca);
+        let inner = world
+            .spawn((
+                ChildOf(group),
+                ResidentDnaComponent::from_dna(next, Vec3::ONE),
+            ))
+            .id();
+        let guard = world
+            .spawn((
+                ChildOf(inner),
+                Name::new("song_constable_zhan_27j_BodyMesh"),
+                MorphWeights::new(vec![0.; 18], None).unwrap(),
+            ))
+            .id();
+        schedule.run(&mut world);
+        world.spawn((
+            ChildOf(group),
+            MorphWeights::new(vec![0.; 8], None).unwrap(),
+        ));
+        schedule.run(&mut world);
+        assert_eq!(
+            &world.get::<MorphWeights>(guard).unwrap().weights()[10..],
+            &next.face_pca.map(|x| f32::from(x) / 127.)
         );
     }
 
@@ -5877,5 +6503,296 @@ mod tests {
             "distinct Song mineral pigment hues must remain separate handles"
         );
         assert_eq!(cache.len(), 2);
+    }
+
+    #[test]
+    fn w15_72j_citizen_loco_sota_zero_bow_leg_splay_zero_skate_and_step_events() {
+        let dna = derive_dna_for_regional_citizen(77, 5, 0, 1, LiveActivityGoal::Commuting);
+        let a_pose = APoseCalibration45::for_dna(&dna);
+        let gait = Live72JGaitState {
+            gait_phase_rad: 0.7,
+            stride_envelope: 1.0,
+            ..Default::default()
+        };
+        let legacy_pose =
+            eval_full_72j_biomech_pose(&a_pose, &dna, &gait, LiveActivityGoal::Commuting, 1.0);
+        assert_eq!(
+            legacy_pose.hip_abduct_z, 0.0,
+            "72J citizen hip_abduct_z must be 0.0 (zero outward bow-legged splay!)"
+        );
+
+        let db = crate::loco_sota::MotionDatabase::build();
+        let flat = crate::loco_sota::FlatGroundSampler::default();
+        let mut track = Citizen72JLocoTrack::new(1.0, Vec3::ZERO, 0.0, 0);
+        let mut pos = Vec3::ZERO;
+        let mut events = Vec::new();
+        for tick in 1..=180u64 {
+            let ramp = (tick as f32 / 14.0).clamp(0.0, 1.0);
+            pos.z += 1.38 * ramp / 60.0;
+            let p72 = track.step_live(pos, 0.0, tick, 0.0, &db, &flat);
+            assert!(p72.thigh_l_rot.is_normalized() && p72.thigh_r_rot.is_normalized());
+            assert!(p72.shin_l_rot.is_normalized() && p72.shin_r_rot.is_normalized());
+            assert!(p72.ankle_l_rot.is_normalized() && p72.ankle_r_rot.is_normalized());
+            events.extend(track.controller.drain_step_events());
+        }
+        let rep = track.controller.build_clinical_report();
+        assert!(
+            rep.flat_foot_skate_mean_mm < 0.80,
+            "72J citizen flat walk foot skate {:.3} mm/fr must stay < 0.80 mm/fr",
+            rep.flat_foot_skate_mean_mm
+        );
+        assert!(
+            rep.thorax_pelvis_yaw_corr < -0.75,
+            "72J citizen thoracic counter-rotation {:.3} must be < -0.75",
+            rep.thorax_pelvis_yaw_corr
+        );
+        assert_eq!(rep.joint_pops_gt45deg, 0);
+        assert!(
+            events.len() >= 6,
+            "72J citizen walk must emit authoritative step events"
+        );
+    }
+
+    #[test]
+    fn w15_72j_npc_root_child_quarter_turn_aligns_forward_heading_without_crab_walk() {
+        // 1. `NpcRoot` facing `+X` (`tf.rotation = IDENTITY`, child rotated `+FRAC_PI_2`) -> rig `+Z` = `+X` (`yaw = +PI/2`)
+        let yaw_npc_x = resolve_72j_rig_world_yaw(Quat::IDENTITY, true);
+        let fwd_npc_x = Quat::from_rotation_y(yaw_npc_x) * Vec3::Z;
+        assert!(
+            (fwd_npc_x - Vec3::X).length() < 1e-4,
+            "NpcRoot at identity must align 72J rig +Z with world +X, got {fwd_npc_x:?}"
+        );
+
+        // 2. `NpcRoot` facing `+Z` (`sim_yaw_rad(49152) = -FRAC_PI_2`, child rotated `+FRAC_PI_2`) -> rig `+Z` = `+Z` (`yaw = 0`)
+        let yaw_npc_z =
+            resolve_72j_rig_world_yaw(Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2), true);
+        let fwd_npc_z = Quat::from_rotation_y(yaw_npc_z) * Vec3::Z;
+        assert!(
+            (fwd_npc_z - Vec3::Z).length() < 1e-4,
+            "NpcRoot facing +Z must align 72J rig +Z with world +Z, got {fwd_npc_z:?}"
+        );
+
+        // 3. `Wave1RegionalCitizenVis` directly on root (`has_npc_root_child_quarter_turn = false`) -> rig `+Z` = `+Z`
+        let yaw_reg_z = resolve_72j_rig_world_yaw(Quat::IDENTITY, false);
+        let fwd_reg_z = Quat::from_rotation_y(yaw_reg_z) * Vec3::Z;
+        assert!(
+            (fwd_reg_z - Vec3::Z).length() < 1e-4,
+            "Wave1RegionalCitizenVis at identity must keep +Z forward, got {fwd_reg_z:?}"
+        );
+
+        // 4. Drive `Citizen72JLocoTrack` walking along `+X` with `yaw_npc_x` and confirm zero sideways crab-walk!
+        let db = crate::loco_sota::MotionDatabase::build();
+        let flat = crate::loco_sota::FlatGroundSampler::default();
+        let mut track = Citizen72JLocoTrack::new(1.0, Vec3::ZERO, yaw_npc_x, 0);
+        let mut pos = Vec3::ZERO;
+        for tick in 1..=140u64 {
+            let ramp = (tick as f32 / 12.0).clamp(0.0, 1.0);
+            pos.x += 1.38 * ramp / 60.0;
+            let _ = track.step_live(pos, yaw_npc_x, tick, 0.0, &db, &flat);
+        }
+        let rep = track.controller.build_clinical_report();
+        assert!(
+            rep.flat_foot_skate_mean_mm < 0.80,
+            "NpcRoot +X walk must have zero crab-walk skate (<0.80 mm/fr), got {:.3}",
+            rep.flat_foot_skate_mean_mm
+        );
+        assert!(
+            rep.thorax_pelvis_yaw_corr < -0.70,
+            "NpcRoot +X walk must maintain forward thoracic counter-rotation (<-0.70), got {:.3}",
+            rep.thorax_pelvis_yaw_corr
+        );
+    }
+
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn w17_72j_all_30_finger_bones_bind_and_curl_progressively_and_fabric_pbr_contrasts() {
+        // 1. All 30 finger bone names must exist verbatim in `song_citizen_72j_base.glb`.
+        let glb_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/models/chargen_v2/song_citizen_72j_base.glb");
+        let bytes = std::fs::read(&glb_path).expect("read song_citizen_72j_base.glb");
+        let json_len = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
+        let doc: serde_json::Value =
+            serde_json::from_slice(&bytes[20..20 + json_len]).expect("parse 72J glTF JSON");
+        let node_names: std::collections::HashSet<&str> = doc["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|n| n["name"].as_str())
+            .collect();
+        for &bone_name in &SONG_72J_FINGER_BONE_NAMES {
+            assert!(
+                node_names.contains(bone_name),
+                "song_citizen_72j_base.glb missing expected finger bone {bone_name}"
+            );
+        }
+
+        // 2. Verify progressive anatomical cascade curl (`Index < Middle < Ring < Pinky`) across
+        //    all 30 bones, tightening cleanly from idle -> sprint -> combat, with thumb opposition!
+        let idle = eval_72j_finger_rotations(
+            0.0,
+            0.0,
+            Song72JGestureClass::NeutralIdle,
+            false,
+            false,
+            0.0,
+        );
+        let sprint = eval_72j_finger_rotations(
+            5.2,
+            0.0,
+            Song72JGestureClass::NeutralIdle,
+            false,
+            false,
+            0.0,
+        );
+        let combat =
+            eval_72j_finger_rotations(1.5, 0.0, Song72JGestureClass::NeutralIdle, true, false, 0.0);
+        for (i, rot) in idle.iter().enumerate() {
+            assert!(rot.is_finite(), "finger {i} non-finite");
+            assert!(
+                rot.angle_between(Quat::IDENTITY).to_degrees() >= 4.0,
+                "finger {i} ({}) must visibly curl (never flat splayed 0°)",
+                SONG_72J_FINGER_BONE_NAMES[i]
+            );
+        }
+        // Left MCP cascade: Index(3) < Middle(6) < Ring(9) < Pinky(12).
+        let ang = |q: Quat| q.angle_between(Quat::IDENTITY);
+        assert!(
+            ang(idle[3]) < ang(idle[6])
+                && ang(idle[6]) < ang(idle[9])
+                && ang(idle[9]) < ang(idle[12])
+        );
+        // Right MCP mirrors Left cleanly.
+        assert!((ang(idle[3]) - ang(idle[18])).abs() < 1e-4);
+        assert!((ang(idle[12]) - ang(idle[27])).abs() < 1e-4);
+        // Sprint & combat tighten curl smoothly over idle.
+        assert!(ang(sprint[6]) > ang(idle[6]) && ang(combat[6]) > ang(sprint[6]));
+
+        // 3. Verify ECS `sync_chargen_v2_residents` binds ALL 30 finger bones onto `Live72JBoneRig`
+        //    and writes non-identity curled rotations to every single finger entity!
+        let mut world = character_world();
+        let citizen = world
+            .spawn((
+                Transform::from_xyz(0.0, 0.0, 7.0),
+                crate::wave1_render::Wave1RegionalCitizenVis {
+                    citizen_idx: 0,
+                    archetype: 0,
+                    base_y: 0.0,
+                    last_x: 0.0,
+                    last_z: 7.0,
+                    anim_bound: false,
+                    last_walking: false,
+                },
+                LiveSong72JRigSpawned,
+            ))
+            .id();
+        let mut finger_ents = Vec::with_capacity(30);
+        for &nm in &["Pelvis", "HandL", "HandR"] {
+            world.spawn((Name::new(nm), Transform::IDENTITY, ChildOf(citizen)));
+        }
+        for &fnm in &SONG_72J_FINGER_BONE_NAMES {
+            let fe = world
+                .spawn((Name::new(fnm), Transform::IDENTITY, ChildOf(citizen)))
+                .id();
+            finger_ents.push(fe);
+        }
+        let mut schedule = Schedule::default();
+        schedule.add_systems(sync_chargen_v2_residents);
+        // Run 1 attaches CharGenResidentV2; Run 2 binds Live72JBoneRig + Live72JBonePart; Run 3 poses all 30 fingers.
+        schedule.run(&mut world);
+        schedule.run(&mut world);
+        schedule.run(&mut world);
+
+        let rig = world
+            .get::<Live72JBoneRig>(citizen)
+            .expect("Live72JBoneRig bound");
+        assert_eq!(
+            rig.bound_finger_count(),
+            30,
+            "all 30 articulated 72J finger bones must bind on Live72JBoneRig"
+        );
+        for (i, &fe) in finger_ents.iter().enumerate() {
+            let rot = world.get::<Transform>(fe).unwrap().rotation;
+            assert!(
+                rot.angle_between(Quat::IDENTITY).to_degrees() >= 4.0,
+                "live 72J finger {} must be posed by sync_chargen_v2_residents",
+                SONG_72J_FINGER_BONE_NAMES[i]
+            );
+        }
+
+        // 4. Verify silk vs hemp/cotton fabric PBR contrast (`W17-3` character quality).
+        let mut base = StandardMaterial::default();
+        base.perceptual_roughness = 0.72;
+        let mut silk_w = ResidentDNA::derive(
+            7,
+            0,
+            1,
+            jianghu_core::resident_dna::SongSocialClass::Scholar,
+            jianghu_core::resident_dna::GenderPresentation::Masculine,
+            28,
+        )
+        .wardrobe_descriptor();
+        silk_w.fabric_weave = jianghu_core::resident_dna::SongFabricWeave::RawSilkLing;
+        let mut hemp_w = silk_w;
+        hemp_w.fabric_weave = jianghu_core::resident_dna::SongFabricWeave::HempHomespun;
+        let silk_m = blend_garment_material(&base, &silk_w, false);
+        let hemp_m = blend_garment_material(&base, &hemp_w, false);
+        assert!(
+            silk_m.perceptual_roughness + 0.20 < hemp_m.perceptual_roughness
+                && silk_m.reflectance > hemp_m.reflectance + 0.12,
+            "Song silk must contrast cleanly against matte hemp (silk r={:.2}/rf={:.2}, hemp r={:.2}/rf={:.2})",
+            silk_m.perceptual_roughness,
+            silk_m.reflectance,
+            hemp_m.perceptual_roughness,
+            hemp_m.reflectance,
+        );
+    }
+
+    #[test]
+    fn w18_72j_citizen_hysteresis_and_visible_prop_carry_load_gating() {
+        // 1. Visible-prop `carry_load` gating: empty-handed NPCs MUST stay at `0.0` (zero
+        //    invisible-shopping-cart arms!); visibly carried props return `0.65`.
+        assert_eq!(
+            compute_72j_visible_carry_load(jianghu_sim::CarriedPropKind::None, false),
+            0.0
+        );
+        assert!(
+            (compute_72j_visible_carry_load(jianghu_sim::CarriedPropKind::MarketBasket, false)
+                - 0.65)
+                .abs()
+                < 1e-5
+        );
+        assert!(
+            (compute_72j_visible_carry_load(jianghu_sim::CarriedPropKind::None, true) - 0.65).abs()
+                < 1e-5
+        );
+
+        // 2. Walk <-> Jog boundary jitter (`2.45 <-> 2.75 m/s`) MUST produce 0 intent flickers!
+        let db = crate::loco_sota::MotionDatabase::build();
+        let flat = crate::loco_sota::FlatGroundSampler::default();
+        let mut track = Citizen72JLocoTrack::new(1.0, Vec3::ZERO, 0.0, 0);
+        let mut pos = Vec3::ZERO;
+        // Ramp cleanly into Walk (`1.8 m/s`)
+        for tick in 1..=20u64 {
+            pos.z += 1.8 / 60.0;
+            let _ = track.step_live(pos, 0.0, tick, 0.0, &db, &flat);
+        }
+        assert_eq!(track.last_intent, crate::loco_sota::LocoIntent::Walk);
+        // Oscillate speed across old `2.65` boundary (`2.45 <-> 2.75 m/s`): deadband `[2.25, 2.85]`
+        // keeps `Walk` rock-steady with 0 Walk <-> Jog flickers!
+        let mut transitions = 0u32;
+        let mut prev = track.last_intent;
+        for tick in 21..=80u64 {
+            let spd = if (tick % 4) < 2 { 2.75 } else { 2.45 };
+            pos.z += spd / 60.0;
+            let _ = track.step_live(pos, 0.0, tick, 0.0, &db, &flat);
+            if track.last_intent != prev {
+                transitions += 1;
+                prev = track.last_intent;
+            }
+        }
+        assert_eq!(
+            transitions, 0,
+            "Walk <-> Jog boundary jitter (2.45..2.75 m/s) must produce 0 gait flickers!"
+        );
     }
 }

@@ -10,7 +10,7 @@
 //!   `ShaderBuffer` batches (`512` instances/batch, `64 B/instance`) with full PBR shading,
 //!   depth/normal prepass, and directional shadow casting!
 
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 use std::sync::OnceLock;
 
 use bevy::{
@@ -98,6 +98,28 @@ pub const VAT_MAX_WILDERNESS_ROAD_DIST_M: f32 = 32.0;
 /// Extra safety expansion (`mm`) on streamed chunk structure AABBs covering full `WaysideTeaShed`
 /// (`6.8 × 5.4 m`) and `RuralFarmhouse` stone foundation plinths (`ODY-V3`).
 const VAT_CHUNK_STRUCT_MARGIN_MM: i32 = 1_350;
+
+/// Wave-15 (`W15-4`): Bit 31 in `CrowdInstance.flags_lod[0]` enabling GPU TAA motion vectors in
+/// `crowd_vat.wesl::decode_vat_motion_deltas` (`100%` of live Tier-1 VAT instances).
+pub const VAT_FLAG_MOTION_VECTORS_BIT: u32 = 0x8000_0000;
+/// Speed hysteresis band (`m/s`) for entering `Walk` from `Idle`/`Talk` (`W15-4`).
+pub const VAT_WALK_ENTER_MPS: f32 = 0.30;
+/// Speed hysteresis band (`m/s`) for exiting `Walk` back to `Idle`/`Talk` (`W15-4`).
+pub const VAT_WALK_EXIT_MPS: f32 = 0.16;
+/// Speed hysteresis band (`m/s`) for entering `Run` from `Walk`/`Idle` (`W15-4`).
+pub const VAT_RUN_ENTER_MPS: f32 = 2.95;
+/// Speed hysteresis band (`m/s`) for exiting `Run` back to `Walk` (`W15-4`).
+pub const VAT_RUN_EXIT_MPS: f32 = 2.35;
+/// Smooth dual-clip crossfade duration (`s`) eliminating 1-frame clip switches (`W15-4`).
+pub const VAT_CROSSFADE_DURATION_S: f32 = 0.24;
+/// Exponential yaw smoothing time constant (`s`) for organic citizen turns (`W15-4`).
+pub const VAT_YAW_SMOOTH_TAU_S: f32 = 0.12;
+/// Exponential terrain slope pitch smoothing time constant (`s`) (`W15-4`).
+pub const VAT_SLOPE_SMOOTH_TAU_S: f32 = 0.14;
+/// Natural full-cycle walk stride (`m`) at `height_scale = 1.0` matching repaired HM08 `Walk_Natural`.
+pub const VAT_WALK_STRIDE_M: f32 = 1.40;
+/// Natural full-cycle run stride (`m`) at `height_scale = 1.0` matching repaired HM08 `Run_Strut_Fluid`.
+pub const VAT_RUN_STRIDE_M: f32 = 2.45;
 
 fn cached_macro_civic_annex_boxes_mm() -> &'static [[i32; 4]] {
     static CACHE: OnceLock<Vec<[i32; 4]>> = OnceLock::new();
@@ -1040,6 +1062,39 @@ struct VatBatchSlot {
     buffer: Handle<ShaderBuffer>,
 }
 
+/// Wave-15 (`W15-4`): Per-citizen Tier-1 VAT animation state supporting hysteresis clip selection,
+/// smooth dual-clip crossfading, exponential yaw/slope smoothing, and exact TAA motion deltas.
+#[derive(Clone, Copy, Debug)]
+pub struct VatAgentAnimState {
+    pub clip: u8,
+    pub prev_clip: u8,
+    pub cycle01: f32,
+    pub prev_cycle01: f32,
+    pub crossfade_weight: f32,
+    pub last_sim_phase_u16: u16,
+    pub smooth_yaw: f32,
+    pub smooth_slope_pitch: f32,
+    pub prev_world_xz: [f32; 2],
+    pub initialized: bool,
+}
+
+impl Default for VatAgentAnimState {
+    fn default() -> Self {
+        Self {
+            clip: 0,
+            prev_clip: 0,
+            cycle01: 0.0,
+            prev_cycle01: 0.0,
+            crossfade_weight: 0.0,
+            last_sim_phase_u16: 0,
+            smooth_yaw: 0.0,
+            smooth_slope_pitch: 0.0,
+            prev_world_xz: [0.0, 0.0],
+            initialized: false,
+        }
+    }
+}
+
 #[derive(Resource, Default)]
 pub struct SongCrowdVatState {
     mesh: Option<Handle<Mesh>>,
@@ -1047,15 +1102,344 @@ pub struct SongCrowdVatState {
     vat_nrm_tex: Option<Handle<Image>>,
     vat_params: VatParams,
     batches: Vec<VatBatchSlot>,
-    instance_phase_cycles: Vec<f32>,
-    last_sim_anim_phase: Vec<u16>,
+    agent_states: Vec<VatAgentAnimState>,
     last_integrated_tick: Option<u64>,
     pub active_arena_center_xz_m: [f32; 2],
     pub visible_vat_citizens: usize,
+    pub mv_bit31_enabled_count: usize,
     pub active_gpu_batches: usize,
     pub culled_near_camera: usize,
     pub culled_water_foliage: usize,
     pub culled_tier2_horizon: usize,
+}
+
+/// Shortest-arc signed angular difference wrapped strictly into `[-PI, PI]`.
+#[inline]
+#[must_use]
+pub fn shortest_arc_rad(delta: f32) -> f32 {
+    if !delta.is_finite() {
+        return 0.0;
+    }
+    let wrapped = delta - TAU * ((delta + PI) / TAU).floor();
+    wrapped.clamp(-PI, PI)
+}
+
+/// Wave-15 (`W15-4`): Hysteresis-guarded Tier-1 VAT clip selection (`0=Idle, 1=Walk, 2=Run, 3=Talk`).
+/// Eliminates single-frame clip chatter when speed hovers near `Walk` (`0.16..0.30 m/s`) or `Run`
+/// (`2.35..2.95 m/s`) boundaries.
+#[inline]
+#[must_use]
+pub fn select_vat_clip_with_hysteresis(
+    prev_clip: u8,
+    speed_mps: f32,
+    anim_state: u8,
+    agent_idx: usize,
+) -> u8 {
+    let idle_clip = if (agent_idx & 3) == 0 { 3u8 } else { 0u8 };
+    let spd = if speed_mps.is_finite() {
+        speed_mps.max(0.0)
+    } else {
+        0.0
+    };
+    match prev_clip {
+        2 => {
+            if spd > VAT_RUN_EXIT_MPS || (anim_state == ANIM_RUN && spd > 1.80) {
+                2
+            } else if spd <= VAT_WALK_EXIT_MPS && anim_state == ANIM_IDLE {
+                idle_clip
+            } else {
+                1
+            }
+        }
+        1 => {
+            if spd >= VAT_RUN_ENTER_MPS || (anim_state == ANIM_RUN && spd >= VAT_RUN_EXIT_MPS) {
+                2
+            } else if spd <= VAT_WALK_EXIT_MPS {
+                idle_clip
+            } else {
+                1
+            }
+        }
+        _ => {
+            if spd >= VAT_RUN_ENTER_MPS || (anim_state == ANIM_RUN && spd >= VAT_RUN_EXIT_MPS) {
+                2
+            } else if spd >= VAT_WALK_ENTER_MPS
+                || (anim_state != ANIM_IDLE && spd > VAT_WALK_EXIT_MPS)
+            {
+                1
+            } else {
+                idle_clip
+            }
+        }
+    }
+}
+
+/// Wave-15 (`W15-4`): `height_scale`-normalized stride cadence (`cycles_per_sec = speed_mps / (stride_m * height_scale)`),
+/// keeping tall and petite Tier-1 VAT citizens velocity-locked to ground travel without foot skating.
+#[inline]
+#[must_use]
+pub fn vat_stride_cycles_per_sec(clip_idx: u8, speed_mps: f32, height_scale: f32) -> f32 {
+    let h = if height_scale.is_finite() {
+        height_scale.clamp(0.75, 1.35)
+    } else {
+        1.0
+    };
+    let spd = if speed_mps.is_finite() {
+        speed_mps.max(0.0)
+    } else {
+        0.0
+    };
+    match clip_idx {
+        0 => 0.26,
+        1 => (spd / (VAT_WALK_STRIDE_M * h)).clamp(0.40, 1.65),
+        2 => (spd / (VAT_RUN_STRIDE_M * h)).clamp(0.70, 2.05),
+        _ => 0.36,
+    }
+}
+
+/// Wave-15 (`W15-4`): Exponentially smooths citizen facing yaw along shortest arc, returning
+/// `(new_yaw, delta_yaw_rad)` for smooth turns and accurate TAA rotational motion vectors.
+#[inline]
+#[must_use]
+pub fn smooth_vat_yaw(prev_yaw: f32, target_yaw: f32, dt_sec: f32) -> (f32, f32) {
+    let dt = if dt_sec.is_finite() {
+        dt_sec.clamp(0.0, 0.25)
+    } else {
+        0.0
+    };
+    if dt <= 0.0 {
+        return (prev_yaw, 0.0);
+    }
+    let diff = shortest_arc_rad(target_yaw - prev_yaw);
+    let alpha = 1.0 - (-dt / VAT_YAW_SMOOTH_TAU_S).exp();
+    let step = diff * alpha;
+    let next = shortest_arc_rad(prev_yaw + step);
+    (next, step)
+}
+
+/// Wave-15 (`W15-4`): Samples terrain height (`m`) at `(x_mm, z_mm)` inside core hub or overland continent.
+#[inline]
+fn sample_vat_ground_height_m(
+    scene: &SettlementScene,
+    hub_half_mm: i32,
+    x_mm: i32,
+    z_mm: i32,
+) -> f32 {
+    if x_mm.abs() <= hub_half_mm && z_mm.abs() <= hub_half_mm {
+        scene.terrain_height_at(x_mm, z_mm, 30_000).0 as f32 * 0.001
+    } else {
+        scene.ground_height_mm(x_mm, z_mm) as f32 * 0.001
+    }
+}
+
+/// Wave-15 (`W15-4`): Computes forward terrain slope pitch (`rad`, positive uphill) along the citizen's
+/// facing direction `(sin(yaw), cos(yaw))` over a `0.90 m` stride footprint.
+#[inline]
+#[must_use]
+pub fn sample_vat_terrain_slope_pitch_rad(
+    scene: &SettlementScene,
+    hub_half_mm: i32,
+    x_mm: i32,
+    z_mm: i32,
+    yaw_rad: f32,
+) -> f32 {
+    let probe_mm = 450.0_f32;
+    let dx_mm = (yaw_rad.sin() * probe_mm).round() as i32;
+    let dz_mm = (yaw_rad.cos() * probe_mm).round() as i32;
+    let h_ahead = sample_vat_ground_height_m(scene, hub_half_mm, x_mm + dx_mm, z_mm + dz_mm);
+    let h_behind = sample_vat_ground_height_m(scene, hub_half_mm, x_mm - dx_mm, z_mm - dz_mm);
+    ((h_ahead - h_behind) / 0.90).atan().clamp(-0.45, 0.45)
+}
+
+/// Wave-15 (`W15-4`): Packs `CrowdInstance.flags_lod` (`[u32; 4]`) matching `crowd_vat.wesl`:
+/// - `flags_lod[0]`: bit-31 `VAT_FLAG_MOTION_VECTORS_BIT` (`0x8000_0000`) + faction/LOD/fade
+/// - `flags_lod[1]`: outgoing dual-clip 8.8 frame (`0..15`), crossfade weight u8 (`16..23`), slope pitch i8 (`24..31`)
+/// - `flags_lod[2]`: world-space root translation delta `(dx_u16, dz_u16)` (`32768` = exact `0.0 m`)
+/// - `flags_lod[3]`: `(phase_delta_u16, delta_yaw_u16)` (`32768` = exact `0.0 rad`)
+#[allow(clippy::too_many_arguments)]
+#[inline]
+#[must_use]
+pub fn pack_vat_flags_lod(
+    faction: u8,
+    lod_tier: u32,
+    fade_u8: u32,
+    prev_clip_frame: f32,
+    crossfade_weight: f32,
+    slope_pitch_rad: f32,
+    delta_world_xz_m: [f32; 2],
+    phase_delta_frames: f32,
+    delta_yaw_rad: f32,
+) -> [u32; 4] {
+    let f0 = VAT_FLAG_MOTION_VECTORS_BIT
+        | u32::from(faction)
+        | ((lod_tier & 0xff) << 8)
+        | ((fade_u8 & 0xff) << 16);
+
+    let prev_f_q16 = if prev_clip_frame.is_finite() {
+        (prev_clip_frame.max(0.0) * 256.0)
+            .round()
+            .clamp(0.0, 65_535.0) as u32
+    } else {
+        0
+    };
+    let xfade_u8 = if crossfade_weight.is_finite() {
+        (crossfade_weight.clamp(0.0, 1.0) * 255.0).round() as u32
+    } else {
+        0
+    };
+    let slope_i8 = if slope_pitch_rad.is_finite() {
+        ((slope_pitch_rad.clamp(-0.50, 0.50) / 0.50) * 127.0)
+            .round()
+            .clamp(-127.0, 127.0) as i8
+    } else {
+        0
+    };
+    let f1 = prev_f_q16 | ((xfade_u8 & 0xff) << 16) | (u32::from(slope_i8 as u8) << 24);
+
+    let quant_half_m = |d: f32| -> u32 {
+        let v = if d.is_finite() {
+            d.clamp(-0.50, 0.50)
+        } else {
+            0.0
+        };
+        (((v / 0.50) * 32_767.0).round() as i32 + 32_768).clamp(0, 65_535) as u32
+    };
+    let f2 = quant_half_m(delta_world_xz_m[0]) | (quant_half_m(delta_world_xz_m[1]) << 16);
+
+    let phase_u16 = if phase_delta_frames.is_finite() {
+        ((phase_delta_frames.clamp(0.0, 2.0) / 2.0) * 65_535.0).round() as u32
+    } else {
+        0
+    };
+    let dyaw = shortest_arc_rad(delta_yaw_rad);
+    let yaw_u16 = (((dyaw / PI) * 32_767.0).round() as i32 + 32_768).clamp(0, 65_535) as u32;
+    let f3 = (phase_u16 & 0xffff) | ((yaw_u16 & 0xffff) << 16);
+
+    [f0, f1, f2, f3]
+}
+
+/// Steps a single Tier-1 VAT citizen's animation state (hysteresis clip switch, smooth dual-clip
+/// crossfade, `height_scale`-normalized cadence, smoothed yaw, slope pitch, and TAA motion deltas)
+/// and returns `(clip_frame_a, clip_frame_b, clip_blend, smooth_yaw, flags_lod)`.
+#[allow(clippy::too_many_arguments)]
+pub fn step_vat_agent_anim_state(
+    st: &mut VatAgentAnimState,
+    agent_idx: usize,
+    faction: u8,
+    lod_tier: u32,
+    fade_u8: u32,
+    world_xz: [f32; 2],
+    target_yaw: f32,
+    target_slope_pitch: f32,
+    speed_mps: f32,
+    anim_state: u8,
+    cur_sim_phase: u16,
+    base_height_scale: f32,
+    frames_per_clip: usize,
+    dt_sec: f32,
+) -> (f32, f32, f32, f32, [u32; 4]) {
+    let fpc_f = frames_per_clip.max(1) as f32;
+    let dt = if dt_sec.is_finite() {
+        dt_sec.clamp(0.0, 0.25)
+    } else {
+        0.0
+    };
+
+    let (delta_yaw, delta_xz) = if !st.initialized {
+        st.clip = select_vat_clip_with_hysteresis(st.clip, speed_mps, anim_state, agent_idx);
+        st.prev_clip = st.clip;
+        st.crossfade_weight = 0.0;
+        st.smooth_yaw = shortest_arc_rad(target_yaw);
+        st.smooth_slope_pitch = target_slope_pitch.clamp(-0.45, 0.45);
+        st.prev_world_xz = world_xz;
+        st.last_sim_phase_u16 = cur_sim_phase;
+        st.initialized = true;
+        (0.0_f32, [0.0_f32, 0.0_f32])
+    } else {
+        let (next_yaw, d_yaw) = smooth_vat_yaw(st.smooth_yaw, target_yaw, dt);
+        st.smooth_yaw = next_yaw;
+        if dt > 0.0 {
+            let slope_alpha = 1.0 - (-dt / VAT_SLOPE_SMOOTH_TAU_S).exp();
+            st.smooth_slope_pitch +=
+                (target_slope_pitch.clamp(-0.45, 0.45) - st.smooth_slope_pitch) * slope_alpha;
+        }
+        let raw_dx = world_xz[0] - st.prev_world_xz[0];
+        let raw_dz = world_xz[1] - st.prev_world_xz[1];
+        // Ignore large toroidal lattice wrap jumps (> 2 m) so wrapped citizens don't streak TAA.
+        let d_xz = if dt > 0.0 && raw_dx.hypot(raw_dz) <= 2.0 {
+            [raw_dx, raw_dz]
+        } else {
+            [0.0, 0.0]
+        };
+        st.prev_world_xz = world_xz;
+        (d_yaw, d_xz)
+    };
+
+    let target_clip = select_vat_clip_with_hysteresis(st.clip, speed_mps, anim_state, agent_idx);
+    if target_clip != st.clip {
+        st.prev_clip = st.clip;
+        st.prev_cycle01 = st.cycle01;
+        st.clip = target_clip;
+        st.crossfade_weight = 1.0;
+    } else if dt > 0.0 && st.crossfade_weight > 0.0 {
+        st.crossfade_weight = (st.crossfade_weight - dt / VAT_CROSSFADE_DURATION_S).max(0.0);
+    }
+
+    let cur_rate = vat_stride_cycles_per_sec(st.clip, speed_mps, base_height_scale);
+    let prev_cycle = st.cycle01;
+    // Drive locomotion cadence directly from `height_scale`-normalized `cur_rate` so tall/petite
+    // citizens step without skating while keeping monotonic forward phase advance (`N5` + `W15-4`).
+    let next_cycle01 = step_monotonic_vat_phase_cycle(
+        prev_cycle,
+        cur_sim_phase,
+        cur_sim_phase,
+        dt,
+        cur_rate,
+        false,
+    );
+    st.cycle01 = next_cycle01;
+    st.last_sim_phase_u16 = cur_sim_phase;
+
+    if dt > 0.0 && st.crossfade_weight > 0.0 {
+        let out_rate = vat_stride_cycles_per_sec(st.prev_clip, speed_mps, base_height_scale);
+        st.prev_cycle01 = (st.prev_cycle01 + dt * out_rate).rem_euclid(1.0);
+    }
+
+    let cycle_delta = if dt > 0.0 {
+        (next_cycle01 - prev_cycle).rem_euclid(1.0)
+    } else {
+        0.0
+    };
+    let phase_delta_frames = (cycle_delta * fpc_f).clamp(0.0, 2.0);
+
+    let f_in_clip = (next_cycle01 * fpc_f).rem_euclid(fpc_f);
+    let f0 = f_in_clip.floor();
+    let f1 = (f0 + 1.0) % fpc_f;
+    let base_row = (usize::from(st.clip) * frames_per_clip.max(1)) as f32;
+
+    let prev_f_in_clip = (st.prev_cycle01 * fpc_f).rem_euclid(fpc_f);
+    let prev_clip_frame =
+        (usize::from(st.prev_clip) * frames_per_clip.max(1)) as f32 + prev_f_in_clip;
+
+    let flags_lod = pack_vat_flags_lod(
+        faction,
+        lod_tier,
+        fade_u8,
+        prev_clip_frame,
+        st.crossfade_weight,
+        st.smooth_slope_pitch,
+        delta_xz,
+        phase_delta_frames,
+        delta_yaw,
+    );
+
+    (
+        base_row + f0,
+        base_row + f1,
+        f_in_clip - f0,
+        st.smooth_yaw,
+        flags_lod,
+    )
 }
 
 /// Evaluates arena-edge clearance (`m`) inside the moving `(focus_x_m, focus_z_m) ± 246 m` VAT
@@ -1790,6 +2174,7 @@ pub fn sync_song_crowd_vat(
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     mut vat_materials: ResMut<Assets<CrowdVatMaterial>>,
     mut state: ResMut<SongCrowdVatState>,
+    mut loco_telemetry: Option<ResMut<crate::loco_sota::LocoTelemetryBus>>,
     mut batch_q: Query<(&mut CrowdBatch, &mut Aabb, &mut Visibility)>,
 ) {
     if state.mesh.is_none() {
@@ -1838,15 +2223,16 @@ pub fn sync_song_crowd_vat(
         let start = agents.tier0_count;
         let end = agents.tier1_end.min(agents.rel_x_mm.len());
 
-        if state.instance_phase_cycles.len() < end {
-            let old_len = state.instance_phase_cycles.len();
-            state.instance_phase_cycles.resize(end, 0.0);
-            state.last_sim_anim_phase.resize(end, 0);
+        if state.agent_states.len() < end {
+            let old_len = state.agent_states.len();
+            state.agent_states.resize(end, VatAgentAnimState::default());
             for idx in old_len..end {
                 let init_u16 = agents.anim_phase.get(idx).copied().unwrap_or(0);
-                state.instance_phase_cycles[idx] =
+                let st = &mut state.agent_states[idx];
+                st.cycle01 =
                     (f32::from(init_u16) / 65_536.0 + (idx as f32) * 0.045625).rem_euclid(1.0);
-                state.last_sim_anim_phase[idx] = init_u16;
+                st.prev_cycle01 = st.cycle01;
+                st.last_sim_phase_u16 = init_u16;
             }
         }
         let dt_sec = match state.last_integrated_tick {
@@ -1857,6 +2243,7 @@ pub fn sync_song_crowd_vat(
 
         instances.reserve((end.saturating_sub(start)).min(MAX_GPU_VAT_CITIZENS));
         let mut chunk_struct_cache: FxHashMap<(i32, i32), Vec<[i32; 4]>> = FxHashMap::default();
+        let frames_per_clip = (state.vat_params.tex_info.y as usize / VAT_CLIP_COUNT).max(1);
         for i in start..end {
             if instances.len() >= MAX_GPU_VAT_CITIZENS {
                 break;
@@ -1894,11 +2281,7 @@ pub fn sync_song_crowd_vat(
                 culled_water_foliage += 1;
                 continue;
             }
-            let y = if x_mm.abs() <= hub_half_mm && z_mm.abs() <= hub_half_mm {
-                sim.scene.terrain_height_at(x_mm, z_mm, 30_000).0 as f32 * 0.001
-            } else {
-                sim.scene.ground_height_mm(x_mm, z_mm) as f32 * 0.001
-            };
+            let y = sample_vat_ground_height_m(&sim.scene, hub_half_mm, x_mm, z_mm);
             let world_pos = Vec3::new(x, y, z);
             let Some(near_cam_scale) =
                 vat_near_camera_scale_factor(world_pos, cam_pos, is_perspective)
@@ -1906,60 +2289,65 @@ pub fn sync_song_crowd_vat(
                 culled_near_camera += 1;
                 continue;
             };
-            let yaw = -(f32::from(agents.yaw_u16[i]) / 65_536.0) * TAU;
+            let target_yaw = -(f32::from(agents.yaw_u16[i]) / 65_536.0) * TAU;
             let speed_sq =
                 i64::from(agents.vel_x_mm[i]).pow(2) + i64::from(agents.vel_z_mm[i]).pow(2);
-            let frames_per_clip = (state.vat_params.tex_info.y as usize / VAT_CLIP_COUNT).max(1);
-            let fpc_f = frames_per_clip as f32;
             let speed_mps = (speed_sq as f32).sqrt() * 0.001;
-            let clip_idx = if agents.anim_state[i] == ANIM_RUN || speed_mps > 2.85 {
-                2usize
-            } else if agents.anim_state[i] == ANIM_IDLE && speed_mps < 0.25 {
-                if (i & 3) == 0 { 3usize } else { 0usize }
-            } else {
-                1usize
-            };
-            // M39/N5 Monotonic velocity-locked VAT playback (zero `t_sec * cycles_per_sec` phase jump)!
-            let cycles_per_sec = match clip_idx {
-                0 => 0.26,
-                1 => (speed_mps / 1.38).clamp(0.45, 1.55),
-                2 => (speed_mps / 2.60).clamp(0.75, 1.85),
-                _ => 0.36,
-            };
             let cur_sim_phase = agents.anim_phase.get(i).copied().unwrap_or(0);
-            let next_cycle01 = step_monotonic_vat_phase_cycle(
-                state.instance_phase_cycles[i],
-                state.last_sim_anim_phase[i],
-                cur_sim_phase,
-                dt_sec,
-                cycles_per_sec,
-                matches!(clip_idx, 1 | 2),
-            );
-            state.instance_phase_cycles[i] = next_cycle01;
-            state.last_sim_anim_phase[i] = cur_sim_phase;
-            let f_in_clip = (next_cycle01 * fpc_f).rem_euclid(fpc_f);
-            let f0 = f_in_clip.floor();
-            let f1 = (f0 + 1.0) % fpc_f;
-            let base_row = (clip_idx * frames_per_clip) as f32;
-            let pal = SONG_VAT_PALETTES
-                [(agents.palette_idx[i] as usize + (i % 8)) % SONG_VAT_PALETTES.len()];
             let base_h_scale = 0.92 + ((i * 37) % 17) as f32 * 0.01;
             let h_scale = (base_h_scale * tier_scale * near_cam_scale).max(0.18);
+            let pal = SONG_VAT_PALETTES
+                [(agents.palette_idx[i] as usize + (i % 8)) % SONG_VAT_PALETTES.len()];
+            let slope_yaw = if state.agent_states[i].initialized {
+                state.agent_states[i].smooth_yaw
+            } else {
+                target_yaw
+            };
+            let target_slope_pitch =
+                sample_vat_terrain_slope_pitch_rad(&sim.scene, hub_half_mm, x_mm, z_mm, slope_yaw);
+            let (clip_frame_a, clip_frame_b, clip_blend, smooth_yaw, flags_lod) =
+                step_vat_agent_anim_state(
+                    &mut state.agent_states[i],
+                    i,
+                    agents.faction[i],
+                    lod_tier,
+                    fade_u8,
+                    [x, z],
+                    target_yaw,
+                    target_slope_pitch,
+                    speed_mps,
+                    agents.anim_state[i],
+                    cur_sim_phase,
+                    base_h_scale,
+                    frames_per_clip,
+                    dt_sec,
+                );
             instances.push(CrowdInstance {
                 world_pos: [x, y, z],
-                yaw,
-                clip_frame_a: base_row + f0,
-                clip_frame_b: base_row + f1,
-                clip_blend: f_in_clip - f0,
+                yaw: smooth_yaw,
+                clip_frame_a,
+                clip_frame_b,
+                clip_blend,
                 height_scale: h_scale,
                 palette_packed: pal,
-                flags_lod: [agents.faction[i] as u32, lod_tier, i as u32, fade_u8],
+                flags_lod,
             });
         }
     }
 
     let chunks: Vec<&[CrowdInstance]> = instances.chunks(CROWD_VAT_BATCH_CAPACITY).collect();
     state.visible_vat_citizens = instances.len();
+    state.mv_bit31_enabled_count = instances
+        .iter()
+        .filter(|inst| (inst.flags_lod[0] & VAT_FLAG_MOTION_VECTORS_BIT) != 0)
+        .count();
+    if let Some(bus) = loco_telemetry.as_deref_mut() {
+        bus.vat_mv_bit31_pct = if state.visible_vat_citizens == 0 {
+            100.0
+        } else {
+            100.0 * (state.mv_bit31_enabled_count as f32) / (state.visible_vat_citizens as f32)
+        };
+    }
     state.active_gpu_batches = chunks.len();
     state.culled_near_camera = culled_near_camera;
     state.culled_water_foliage = culled_water_foliage;
@@ -2508,5 +2896,278 @@ mod tests {
             assert_eq!(desc.mag_filter, ImageFilterMode::Nearest);
             assert_eq!(desc.min_filter, ImageFilterMode::Nearest);
         }
+    }
+
+    #[test]
+    fn w15_vat_bit31_taa_motion_vectors_100_percent_and_paused_zero_deltas() {
+        let mut st = VatAgentAnimState::default();
+        let dt = 1.0 / 60.0;
+        let mut total_emitted = 0usize;
+        let mut bit31_set = 0usize;
+
+        // First frame initializes cleanly with bit-31 enabled and zero motion delta
+        let (_, _, _, yaw0, fl0) = step_vat_agent_anim_state(
+            &mut st,
+            5,
+            2,
+            1,
+            255,
+            [10.0, 20.0],
+            0.25,
+            0.0,
+            1.45,
+            1,
+            0,
+            1.0,
+            32,
+            dt,
+        );
+        total_emitted += 1;
+        if (fl0[0] & VAT_FLAG_MOTION_VECTORS_BIT) != 0 {
+            bit31_set += 1;
+        }
+        assert!((yaw0 - 0.25).abs() < 1e-5);
+        assert_eq!(
+            fl0[2],
+            32_768 | (32_768 << 16),
+            "init frame root delta must be exact 0"
+        );
+
+        // Stepping forward while turning produces non-zero phase_delta, delta_yaw, and root delta_xz
+        for step in 1..=60u32 {
+            let x = 10.0 + (step as f32) * 1.45 * dt;
+            let z = 20.0 + (step as f32) * 0.40 * dt;
+            let (_, _, _, _, fl) = step_vat_agent_anim_state(
+                &mut st,
+                5,
+                2,
+                1,
+                255,
+                [x, z],
+                1.10,
+                0.15,
+                1.50,
+                1,
+                0,
+                1.0,
+                32,
+                dt,
+            );
+            total_emitted += 1;
+            if (fl[0] & VAT_FLAG_MOTION_VECTORS_BIT) != 0 {
+                bit31_set += 1;
+            }
+            let phase_u16 = fl[3] & 0xffff;
+            let phase_delta = (phase_u16 as f32 / 65_535.0) * 2.0;
+            assert!(
+                phase_delta > 0.20 && phase_delta < 1.50,
+                "moving VAT citizen must emit positive frame phase_delta (got {phase_delta})"
+            );
+            if step <= 10 {
+                let yaw_u16 = (fl[3] >> 16) & 0xffff;
+                assert!(
+                    yaw_u16 > 32_768,
+                    "positive turn must emit positive quantized delta_yaw (got {yaw_u16})"
+                );
+            }
+            let dx_u16 = fl[2] & 0xffff;
+            assert!(
+                dx_u16 > 32_768,
+                "forward +X translation must encode positive dx_u16 (got {dx_u16})"
+            );
+        }
+
+        // Paused frame (`dt == 0.0`) keeps bit-31 set AND encodes exact zero phase/yaw/root deltas
+        let paused_xz = st.prev_world_xz;
+        let (_, _, _, _, fl_paused) = step_vat_agent_anim_state(
+            &mut st, 5, 2, 1, 255, paused_xz, 1.10, 0.15, 1.50, 1, 0, 1.0, 32, 0.0,
+        );
+        total_emitted += 1;
+        if (fl_paused[0] & VAT_FLAG_MOTION_VECTORS_BIT) != 0 {
+            bit31_set += 1;
+        }
+        assert_eq!(
+            fl_paused[3] & 0xffff,
+            0,
+            "paused phase_delta must be exact 0"
+        );
+        assert_eq!(
+            (fl_paused[3] >> 16) & 0xffff,
+            32_768,
+            "paused delta_yaw must decode to exact 0.0 rad"
+        );
+        assert_eq!(
+            fl_paused[2],
+            32_768 | (32_768 << 16),
+            "paused root delta_xz must decode to exact 0.0 m"
+        );
+        assert_eq!(
+            bit31_set, total_emitted,
+            "100% of Tier-1 VAT instances must pack bit-31 TAA motion-vector flag"
+        );
+    }
+
+    #[test]
+    fn w15_vat_speed_hysteresis_eliminates_clip_chatter_and_crossfade_decays_smoothly() {
+        // Walk enter >= 0.30, exit <= 0.16: speed oscillating in (0.17..0.29) never chatters!
+        let mut clip = 0u8; // Idle
+        for &spd in &[0.05, 0.20, 0.28, 0.18, 0.29] {
+            clip = select_vat_clip_with_hysteresis(clip, spd, ANIM_IDLE, 1);
+            assert_eq!(
+                clip, 0,
+                "must stay Idle below 0.30 m/s enter threshold (spd={spd})"
+            );
+        }
+        clip = select_vat_clip_with_hysteresis(clip, 0.32, ANIM_IDLE, 1);
+        assert_eq!(clip, 1, "must enter Walk at >= 0.30 m/s");
+        for &spd in &[0.28, 0.20, 0.17, 0.25, 0.18] {
+            clip = select_vat_clip_with_hysteresis(clip, spd, ANIM_IDLE, 1);
+            assert_eq!(
+                clip, 1,
+                "must stay Walk above 0.16 m/s exit threshold (spd={spd})"
+            );
+        }
+        clip = select_vat_clip_with_hysteresis(clip, 0.15, ANIM_IDLE, 1);
+        assert_eq!(clip, 0, "must exit Walk back to Idle at <= 0.16 m/s");
+
+        // Run enter >= 2.95, exit <= 2.35: speed oscillating in (2.40..2.90) never chatters!
+        clip = 1;
+        for &spd in &[2.45, 2.75, 2.90, 2.60] {
+            clip = select_vat_clip_with_hysteresis(clip, spd, 1, 1);
+            assert_eq!(
+                clip, 1,
+                "must stay Walk below 2.95 m/s Run enter (spd={spd})"
+            );
+        }
+        clip = select_vat_clip_with_hysteresis(clip, 3.00, 1, 1);
+        assert_eq!(clip, 2, "must enter Run at >= 2.95 m/s");
+        for &spd in &[2.85, 2.50, 2.38, 2.70] {
+            clip = select_vat_clip_with_hysteresis(clip, spd, 1, 1);
+            assert_eq!(clip, 2, "must stay Run above 2.35 m/s Run exit (spd={spd})");
+        }
+        clip = select_vat_clip_with_hysteresis(clip, 2.30, 1, 1);
+        assert_eq!(clip, 1, "must drop back to Walk at <= 2.35 m/s");
+
+        // Dual-clip crossfade smoothly decays from 1.0 -> 0.0 over ~0.24 s (zero 1-frame pop!)
+        let mut st = VatAgentAnimState::default();
+        let dt = 1.0 / 60.0;
+        // Start idle
+        let _ = step_vat_agent_anim_state(
+            &mut st,
+            1,
+            0,
+            1,
+            255,
+            [0.0, 0.0],
+            0.0,
+            0.0,
+            0.0,
+            ANIM_IDLE,
+            0,
+            1.0,
+            32,
+            dt,
+        );
+        assert_eq!(st.clip, 0);
+        // Accelerate into Walk -> crossfade starts at 1.0 (outgoing Idle blended smoothly into Walk)
+        let (_, _, _, _, fl_switch) = step_vat_agent_anim_state(
+            &mut st,
+            1,
+            0,
+            1,
+            255,
+            [0.02, 0.0],
+            0.0,
+            0.0,
+            1.40,
+            1,
+            0,
+            1.0,
+            32,
+            dt,
+        );
+        assert_eq!(st.clip, 1);
+        assert_eq!(st.prev_clip, 0);
+        let mut prev_w = (fl_switch[1] >> 16) & 0xff;
+        assert_eq!(
+            prev_w, 255,
+            "clip switch must start smooth crossfade at weight 1.0"
+        );
+        for step in 0..20 {
+            let (_, _, _, _, fl) = step_vat_agent_anim_state(
+                &mut st,
+                1,
+                0,
+                1,
+                255,
+                [0.02 + (step as f32) * 0.02, 0.0],
+                0.0,
+                0.0,
+                1.40,
+                1,
+                0,
+                1.0,
+                32,
+                dt,
+            );
+            let w = (fl[1] >> 16) & 0xff;
+            assert!(w <= prev_w, "crossfade weight must decay monotonically");
+            prev_w = w;
+        }
+        assert_eq!(prev_w, 0, "crossfade must finish cleanly after 0.24 s");
+    }
+
+    #[test]
+    fn w15_vat_height_scale_cadence_smoothed_yaw_and_slope_pitch_packing() {
+        // 1. `height_scale`-normalized cadence: tall citizen steps slower than petite citizen at same speed
+        let speed = 1.45_f32;
+        let short_rate = vat_stride_cycles_per_sec(1, speed, 0.92);
+        let tall_rate = vat_stride_cycles_per_sec(1, speed, 1.08);
+        assert!(
+            short_rate > tall_rate * 1.15,
+            "petite (0.92) citizen must step faster than tall (1.08) citizen at equal speed: {short_rate} vs {tall_rate}"
+        );
+        assert!((short_rate - speed / (VAT_WALK_STRIDE_M * 0.92)).abs() < 1e-4);
+        assert!((tall_rate - speed / (VAT_WALK_STRIDE_M * 1.08)).abs() < 1e-4);
+
+        // 2. Exponential yaw smoothing takes shortest arc across +/- PI wrap without 1-frame snap
+        let (yaw_step1, dyaw1) = smooth_vat_yaw(PI - 0.05, -PI + 0.05, 1.0 / 60.0);
+        assert!(
+            dyaw1 > 0.0 && dyaw1 < 0.03,
+            "shortest-arc smoothing across PI must move smoothly by small positive step, got {dyaw1}"
+        );
+        assert!(yaw_step1.abs() > PI - 0.06);
+
+        // 3. Slope pitch encoding round-trips cleanly across uphill (+0.25 rad) & downhill (-0.25 rad)
+        for &slope in &[-0.35_f32, -0.18, 0.0, 0.18, 0.35] {
+            let fl = pack_vat_flags_lod(1, 1, 255, 12.5, 0.5, slope, [0.0, 0.0], 0.5, 0.0);
+            let raw_u8 = ((fl[1] >> 24) & 0xff) as u8;
+            let decoded = (f32::from(raw_u8 as i8) / 127.0) * 0.50;
+            assert!(
+                (decoded - slope).abs() < 0.006,
+                "slope pitch round-trip drift too large: expected {slope}, got {decoded}"
+            );
+        }
+    }
+
+    #[test]
+    fn w15_hm08_vat_binary_loads_128_grounded_seamless_frames() {
+        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(|p| p.parent())
+            .and_then(|p| p.parent())
+            .expect("workspace root");
+        let (mesh, pos_img, nrm_img, params) = try_load_hm08_vat_binary(repo_root)
+            .expect("re-baked song_citizen_hm08_vat.bin must load");
+        assert_eq!(params.tex_info.y as usize, 128);
+        assert!(params.tex_info.x as usize >= 1_000);
+        assert_eq!(pos_img.texture_descriptor.size.height, 128);
+        assert_eq!(nrm_img.texture_descriptor.size.height, 128);
+        assert!(mesh.count_vertices() >= 1_000);
+        assert!(
+            params.bbox_min.y >= -0.025 && params.bbox_min.y <= 0.005,
+            "VAT mesh must stay grounded near y=0, got bbox_min.y={}",
+            params.bbox_min.y
+        );
     }
 }

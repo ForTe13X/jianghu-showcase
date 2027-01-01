@@ -1,5 +1,5 @@
 ﻿param(
-    [ValidateSet('GuardCheck','MediaCheck','CaptureCheck','QaProbeFast','PocLab','PocBench','SotaPhysicsAudit','ShowcaseSotaCombatVfx','ContinuityM97','WestLakeReview','WestLakeResident','QinghePlay','QingheReview','QingheStudy','QingheReturn','Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','AnthroCriticM67','CityArchCriticM68','CombatCriticM80','GapAuditM97','ZeroClipAuditM99','AssetPbrAuditM100','ProgressUnifyM101','BlindPlaytestM101','MacroInteriorsM102','CharGenRigM103','SpecPlaneM104','UnifiedDashboardM104','LivingCampaignM105','OuterBossesCryptsM106','AssetPbrM107','PlaytestHuman','GuomanAssetsM110','GuomanShots','CriticM53','Play','PlayArchViz','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','ShowcaseM58','ShowcaseM61','ShowcaseM64','ShowcaseM66','ShowcaseM68','ShowcaseM69','ShowcaseM70','ShowcaseM71','ShowcaseM72','ShowcaseM73','ShowcaseM74','ShowcaseM75','ShowcaseM76','ShowcaseM77','ShowcaseM78','ShowcaseM79','ShowcaseM80','ShowcaseM81','ShowcaseM82','ShowcaseM83','ShowcaseM84','ShowcaseM85','ShowcaseM86','ShowcaseM87','ShowcaseM88','ShowcaseM89','ShowcaseM90','ShowcaseM91','ShowcaseM92','ShowcaseM93','ShowcaseM94','ShowcaseM95','ShowcaseM96','ShowcaseM97','WorldMapShot','CleanStale','DiskAudit')][string]$Action = 'Build',
+    [ValidateSet('GuardCheck','MediaCheck','CaptureCheck','HoudiniCheck','HoudiniScenes','QaProbeFast','PocLab','PocBench','SotaPhysicsAudit','ShowcaseSotaCombatVfx','ContinuityM97','WestLakeReview','WestLakeResident','QinghePlay','QingheReview','QingheStudy','QingheReturn','Format','Verify','Build','Bench','BenchM38','BenchM46','ExamM49','PlaytestM50','DomainAuditM53','AnthroCriticM67','CityArchCriticM68','CombatCriticM80','GapAuditM97','ZeroClipAuditM99','AssetPbrAuditM100','ProgressUnifyM101','BlindPlaytestM101','MacroInteriorsM102','CharGenRigM103','SpecPlaneM104','UnifiedDashboardM104','LivingCampaignM105','OuterBossesCryptsM106','AssetPbrM107','PlaytestHuman','GuomanAssetsM110','GuomanShots','CriticM53','Play','PlayArchViz','Showcase','ShowcaseCrowd','ShowcaseLife','ShowcaseQinggong','ShowcaseCitadel','ShowcaseRealism','ShowcaseUltra','ShowcaseLiving','ShowcaseFidelity','ShowcaseDungeon','ShowcaseM35','ShowcaseM36','ShowcaseM37','ShowcaseM38','ShowcaseM39','ShowcaseM40','ShowcaseM41','ShowcaseM42','ShowcaseM43','ShowcaseM44','ShowcaseM45','ShowcaseM47','ShowcaseM48','ShowcaseM49','ShowcaseM51','ShowcaseM52','ShowcaseM55','ShowcaseM58','ShowcaseM61','ShowcaseM64','ShowcaseM66','ShowcaseM68','ShowcaseM69','ShowcaseM70','ShowcaseM71','ShowcaseM72','ShowcaseM73','ShowcaseM74','ShowcaseM75','ShowcaseM76','ShowcaseM77','ShowcaseM78','ShowcaseM79','ShowcaseM80','ShowcaseM81','ShowcaseM82','ShowcaseM83','ShowcaseM84','ShowcaseM85','ShowcaseM86','ShowcaseM87','ShowcaseM88','ShowcaseM89','ShowcaseM90','ShowcaseM91','ShowcaseM92','ShowcaseM93','ShowcaseM94','ShowcaseM95','ShowcaseM96','ShowcaseM97','WorldMapShot','CleanStale','DiskAudit')][string]$Action = 'Build',
     [ValidateSet('r0','r1','r2','r3','r4')][string]$PocScenario = 'r0',
     [ValidateSet('living-day','sota-combat-vfx')][string]$ProbeShowcase = 'living-day',
     [UInt64]$Seed = 42,
@@ -17,6 +17,8 @@
     [ValidateNotNullOrEmpty()][string]$Adapter = 'NVIDIA GeForce RTX 4090',
     [ValidateSet('default','rtx4090','8060s-dx12')][string]$GpuAdapter = 'default',
     [switch]$Release,
+    [switch]$Preview,
+    [switch]$WithMedia,
     [switch]$Online,
     [ValidateRange(1, 86400)][int]$TimeoutSeconds = 1800,
     [ValidateRange(256, 32768)][int]$JobMemoryMiB = 12288,
@@ -25,7 +27,13 @@
     [switch]$IncludeIncremental,
     [switch]$IncludeStray,
     [switch]$DryRun,
-    [ValidateSet('guoman_huijuan','song_photoreal')][string]$ReviewArtStyle
+    [ValidateSet('guoman_huijuan','song_photoreal')][string]$ReviewArtStyle,
+    [ValidateSet('Copernicus','Pyro','RBD')][string]$HoudiniPack,
+    [string[]]$Prop = @(),
+    [string]$MantleTrack = '',
+    [string]$ReferenceTrack = '',
+    [string]$ReferenceWeapons = '',
+    [string]$BladeTrack = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -164,6 +172,29 @@ function Initialize-CaptureDirectories([string]$Video, [string]$Frames, [string]
     }
 }
 
+function Get-JianghuReviewInputs([string]$Frames, [switch]$Probe, [switch]$BurstsOnly) {
+    # Match jianghu_capture::resolve_suite_root for custom frame locations.
+    $dir = [IO.DirectoryInfo]::new((Resolve-JianghuPath $Frames))
+    $suite = if ($dir.Name -like 'frames*') { $dir.Parent } else { $dir }
+    if (-not $BurstsOnly) {
+        $report = Resolve-JianghuPath (Join-Path $suite.FullName 'playtest_telemetry.json')
+        if (-not (Test-Path -LiteralPath $report -PathType Leaf)) { throw "Missing capture telemetry $report" }
+        '--perf-telemetry'
+        $report
+    }
+    $roots = @($dir.FullName)
+    if ($Probe -and $suite.FullName -ne $dir.FullName) { $roots = @($suite.FullName) + $roots }
+    foreach ($root in $roots) {
+        $qaRoot = Resolve-JianghuPath (Join-Path $root 'qa')
+        if (Test-Path -LiteralPath $qaRoot -PathType Container) {
+            foreach ($burst in (Get-ChildItem -LiteralPath $qaRoot -Directory -Filter 'burst_*' | Sort-Object Name)) {
+                '--burst-dir'
+                Resolve-JianghuPath $burst.FullName
+            }
+        }
+    }
+}
+
 function Write-ContactSheet([string]$Frames, [string]$Pattern, [string]$Filter, [string]$Sheet) {
     $inputPattern = Join-Path $Frames $Pattern
     $first = $inputPattern.Replace('%02d', '00')
@@ -194,6 +225,13 @@ $sceneReview = $scenes.ContainsKey($Action)
 $isPocAction = $Action -in @('PocLab', 'PocBench')
 $isSotaCombatAction = $Action -eq 'ShowcaseSotaCombatVfx'
 $isFastProbeAction = $Action -eq 'QaProbeFast'
+# Edit-time inspections share the optimized dependencies from client tests.
+# They write a trace and images to a fresh directory, never a release movie.
+if ($Preview -and (-not ($sceneReview -or $isFastProbeAction) -or -not $ReviewDir -or $Release)) {
+    throw 'Use -Preview with a scene review or QaProbeFast and a new -ReviewDir. Omit -Release.'
+}
+$reviewProfile = if ($Preview) { '--profile=test' } else { '--release' }
+
 if ($ReviewArtStyle -and -not $sceneReview -and -not $isPocAction -and -not $isSotaCombatAction -and -not $isFastProbeAction) {
     throw 'ReviewArtStyle applies only to West Lake, Qinghe scene reviews, PocLab, PocBench, ShowcaseSotaCombatVfx, and QaProbeFast.'
 }
@@ -207,7 +245,53 @@ if ($sceneReview) {
         throw "$Action requires a new -ReviewDir and $reviewRate fps to preserve the 60 Hz simulation clock."
     }
 }
-if ($ReviewDir) {
+if ($WithMedia -and $Action -ne 'Verify') {
+    throw 'Use -WithMedia with -Action Verify to run the recording tests during verification.'
+}
+$propArgs = @()
+if ($PSBoundParameters.ContainsKey('HoudiniPack')) {
+    if ($Action -ne 'HoudiniCheck' -or $PSBoundParameters.ContainsKey('Prop')) {
+        throw 'Use -HoudiniPack with HoudiniCheck. Choose either a pack or a list of props.'
+    }
+    if ($ReviewDir -and $HoudiniPack -eq 'Copernicus') {
+        throw 'Choose Pyro or RBD to export scenes.'
+    }
+}
+if ($PSBoundParameters.ContainsKey('Prop')) {
+    if (-not $Prop -or $Action -notin @('HoudiniScenes','HoudiniCheck') -or $MantleTrack -or $BladeTrack -or $ReferenceTrack) {
+        throw 'Use -Prop with HoudiniCheck or an RBD scene review.'
+    }
+    foreach ($name in $Prop) {
+        if ($name -cnotmatch '^[a-z0-9_]+$' -or $propArgs -contains $name) { throw 'Choose unique fracture prop names.' }
+        $propArgs += @('--prop', $name)
+    }
+}
+if ($ReferenceWeapons -and -not $BladeTrack) {
+    throw 'Supply -BladeTrack to select -ReferenceWeapons.'
+}
+if (($MantleTrack -or $BladeTrack -or $ReferenceTrack) -and $Action -ne 'HoudiniScenes') {
+    throw 'Use -Action HoudiniScenes to inspect a recorded pose.'
+}
+if ($Action -eq 'HoudiniScenes' -or ($Action -eq 'HoudiniCheck' -and $ReviewDir)) {
+    if ($BladeTrack -and $MantleTrack) {
+        throw 'Choose either -BladeTrack or -MantleTrack.'
+    }
+    if ($BladeTrack -and -not $ReferenceTrack) {
+        throw 'A -BladeTrack needs a matching -ReferenceTrack.'
+    }
+    if ($ReferenceTrack -and -not ($BladeTrack -or $MantleTrack)) {
+        throw 'Supply a candidate -BladeTrack or -MantleTrack for -ReferenceTrack.'
+    }
+    if ($BladeTrack) { $BladeTrack = Resolve-JianghuPath $BladeTrack }
+    if ($MantleTrack) { $MantleTrack = Resolve-JianghuPath $MantleTrack }
+    if ($ReferenceTrack) { $ReferenceTrack = Resolve-JianghuPath $ReferenceTrack }
+    if ($ReferenceWeapons) { $ReferenceWeapons = Resolve-JianghuPath $ReferenceWeapons }
+    if (-not $ReviewDir -or $RecordVideo -or $FramesDir -or $ContactSheet) {
+        throw 'Choose a new -ReviewDir without video output options for Houdini scenes.'
+    }
+    $ReviewDir = Resolve-JianghuPath $ReviewDir
+    if (Test-Path -LiteralPath $ReviewDir) { throw 'ReviewDir must be a new folder to preserve previous evidence.' }
+} elseif ($ReviewDir) {
     if (($Action -ne 'ShowcaseM97' -and -not $sceneReview -and -not $isPocAction -and -not $isSotaCombatAction -and -not $isFastProbeAction) -or $RecordVideo -or $FramesDir -or $ContactSheet) {
         throw 'ReviewDir replaces all output paths for a scene review, ShowcaseM97, ShowcaseSotaCombatVfx, QaProbeFast, PocLab, or PocBench.'
     }
@@ -222,14 +306,21 @@ if (-not (Test-Path -LiteralPath $runner -PathType Leaf)) { throw "Missing stand
 
 function Invoke-JianghuStorageAudit {
     $storage = Resolve-JianghuPath (Join-Path $PSScriptRoot 'bevy_storage.py')
-    & $runner @guardOptions python $storage $Action "$MaxAgeDays" "$DryRun" "$IncludeIncremental" "$IncludeStray"
+    # The supervised PATH is intentionally minimal. Pass the resolved Git
+    # executable for a read-only list of paths in HEAD and the index.
+    $gitExe = Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $gitArgs = @()
+    if ($gitExe) { $gitArgs += $gitExe.Source }
+    & $runner @guardOptions python $storage $Action "$MaxAgeDays" "$DryRun" "$IncludeIncremental" "$IncludeStray" @gitArgs
     if ($LASTEXITCODE -ne 0) { throw "Storage action failed with exit code $LASTEXITCODE" }
 }
 
 function Invoke-JianghuGuardTests {
     Push-Location $repoRoot
     try {
-        & $runner @guardOptions python -m unittest tools.tests.test_bevy_guard
+        $modules = @('tools.tests.test_bevy_guard', 'tools.tests.test_qa_capture')
+        if ($WithMedia) { $modules += 'tools.tests.test_bevy_shot_review' }
+        & $runner @guardOptions python -m unittest @modules
         if ($LASTEXITCODE -ne 0) { throw "Guard regression tests failed with exit code $LASTEXITCODE" }
     } finally {
         Pop-Location
@@ -277,6 +368,9 @@ function Invoke-Cargo([string[]]$CargoArgs) {
 
 $optRel = if ($Release) { '--release' } else { '' }
 $optOff = if ($Online) { '' } else { '--offline' }
+if ($Preview) {
+    Write-Host '[bevy_dev] Preview uses the test profile and renders only selected frames. Do not use for release timing.'
+}
 
 # Cover the entire action, including gaps between build, capture, mux, QA and cleanup.
 $lease = [Threading.Mutex]::new($false, 'Local\Jianghu.BevyDev')
@@ -303,7 +397,45 @@ try {
         'GuardCheck' {
             Invoke-JianghuGuardTests
         }
+        'HoudiniScenes' {
+            Push-Location $repoRoot
+            try {
+                if ($BladeTrack) {
+                    $sceneArgs = @($BladeTrack, '--reference', $ReferenceTrack, '--out-dir', $ReviewDir)
+                    if ($ReferenceWeapons) { $sceneArgs += @('--reference-weapons', $ReferenceWeapons) }
+                    & $runner @guardOptions python (Join-Path $PSScriptRoot 'art\review_blades_houdini.py') @sceneArgs
+                } elseif ($MantleTrack) {
+                    $sceneArgs = @($MantleTrack, '--out-dir', $ReviewDir)
+                    if ($ReferenceTrack) { $sceneArgs += @('--reference', $ReferenceTrack) }
+                    & $runner @guardOptions python (Join-Path $PSScriptRoot 'art\review_mantle_houdini.py') @sceneArgs
+                } else {
+                    & $runner @guardOptions python (Join-Path $PSScriptRoot 'art\review_rbd_houdini.py') --out-dir $ReviewDir @propArgs
+                }
+                if ($LASTEXITCODE -ne 0) { throw "Houdini scene export failed with exit code $LASTEXITCODE" }
+            } finally {
+                Pop-Location
+            }
+        }
+        'HoudiniCheck' {
+            Push-Location $repoRoot
+            try {
+                $reviewArgs = $propArgs
+                if ($HoudiniPack) { $reviewArgs += @('--pack', $HoudiniPack.ToLowerInvariant()) }
+                if ($ReviewDir) { $reviewArgs += @('--review-dir', $ReviewDir) }
+                & $runner @guardOptions python (Join-Path $PSScriptRoot 'art\verify_houdini_bakes.py') @reviewArgs
+                if ($LASTEXITCODE -ne 0) { throw "Houdini verification failed with exit code $LASTEXITCODE" }
+            } finally {
+                Pop-Location
+            }
+        }
         'CaptureCheck' {
+            Push-Location $repoRoot
+            try {
+                & $runner @guardOptions python -m unittest tools.tests.test_bevy_shot_review
+                if ($LASTEXITCODE -ne 0) { throw "Decoded shot review tests failed with exit code $LASTEXITCODE" }
+            } finally {
+                Pop-Location
+            }
             Invoke-Cargo @('test', '-p', 'jianghu_capture', $optOff, '--', '--include-ignored', '--test-threads=1')
             Invoke-Cargo @('test', '-p', 'jianghu_client', $optOff, 'capture::', '--', '--include-ignored', '--test-threads=1')
         }
@@ -311,7 +443,7 @@ try {
             $outRoot = if ($ReviewDir) { $ReviewDir } else { Resolve-JianghuPath (Join-Path $repoRoot "reports\raw\qa_probe_fast_$ProbeShowcase") }
             $fdir = if ($FramesDir) { $FramesDir } else { Join-Path $outRoot 'frames' }
             $null = Resolve-JianghuPath $outRoot
-            $null = Resolve-JianghuPath $fdir
+            $fdir = Resolve-JianghuPath $fdir
             $null = [IO.Directory]::CreateDirectory($fdir)
             $trackLog = Join-Path $fdir 'track_log.jsonl'
             $criticMd = Join-Path $outRoot 'critic.md'
@@ -320,7 +452,7 @@ try {
             $tourFlag = if ($ProbeShowcase -eq 'sota-combat-vfx') { '--showcase-sota-combat-vfx' } else { '--living-day-tour' }
             $pattern = if ($ProbeShowcase -eq 'sota-combat-vfx') { 'sota_vfx_*.png' } else { 'living_*.png' }
             $clientArgs = @(
-                'run', '--release', $optOff, '-p', 'jianghu_client', '--',
+                'run', $reviewProfile, $optOff, '-p', 'jianghu_client', '--',
                 '--repo-root', $repoRoot,
                 '--seed', "$Seed",
                 '--population', "$Population",
@@ -348,17 +480,7 @@ try {
                 '--out-md', $criticMd,
                 '--out-json', $criticJson
             )
-            $telJson = Join-Path $outRoot 'playtest_telemetry.json'
-            if (Test-Path -LiteralPath $telJson -PathType Leaf) {
-                $criticArgs += @('--perf-telemetry', $telJson)
-            }
-            foreach ($qaRoot in @((Join-Path $outRoot 'qa'), (Join-Path $fdir 'qa'))) {
-                if (Test-Path -LiteralPath $qaRoot -PathType Container) {
-                    foreach ($bdir in (Get-ChildItem -LiteralPath $qaRoot -Directory -Filter 'burst_*' | Sort-Object Name)) {
-                        $criticArgs += @('--burst-dir', $bdir.FullName)
-                    }
-                }
-            }
+            $criticArgs += @(Get-JianghuReviewInputs -Frames $fdir -Probe)
             & $runner @guardOptions python @criticArgs
             if ($LASTEXITCODE -ne 0) { throw "sota_visual_critic.py failed with exit code $LASTEXITCODE" }
             Write-Host "[bevy_dev] QaProbeFast critic written: $criticMd"
@@ -407,12 +529,7 @@ try {
                 '--out-md', $criticMd,
                 '--out-json', $criticJson
             )
-            $qaRoot = Join-Path $FramesDir 'qa'
-            if (Test-Path -LiteralPath $qaRoot -PathType Container) {
-                foreach ($bdir in (Get-ChildItem -LiteralPath $qaRoot -Directory -Filter 'burst_*' | Sort-Object Name)) {
-                    $criticArgs += @('--burst-dir', $bdir.FullName)
-                }
-            }
+            $criticArgs += @(Get-JianghuReviewInputs -Frames $FramesDir -BurstsOnly)
             & $runner @guardOptions python @criticArgs
             if ($LASTEXITCODE -ne 0) { throw "sota_visual_critic.py failed with exit code $LASTEXITCODE" }
             Write-Host "[bevy_dev] POC critic written: $criticMd"
@@ -466,16 +583,7 @@ try {
                 '--out-md', $criticMd,
                 '--out-json', $criticJson
             )
-            $telJson = Join-Path $outRoot 'playtest_telemetry.json'
-            if (Test-Path -LiteralPath $telJson -PathType Leaf) {
-                $criticArgs += @('--perf-telemetry', $telJson)
-            }
-            $qaRoot = Join-Path $fdir 'qa'
-            if (Test-Path -LiteralPath $qaRoot -PathType Container) {
-                foreach ($bdir in (Get-ChildItem -LiteralPath $qaRoot -Directory -Filter 'burst_*' | Sort-Object Name)) {
-                    $criticArgs += @('--burst-dir', $bdir.FullName)
-                }
-            }
+            $criticArgs += @(Get-JianghuReviewInputs -Frames $fdir)
             & $runner @guardOptions python @criticArgs
             if ($LASTEXITCODE -ne 0) { throw "sota_visual_critic.py failed with exit code $LASTEXITCODE" }
             Write-Host "[bevy_dev] ShowcaseSotaCombatVfx critic written: $criticMd"
@@ -493,7 +601,9 @@ try {
         'Verify' {
             Invoke-JianghuGuardTests
             Invoke-Cargo @('fmt', '--all', '--check')
-            Invoke-Cargo @('test', '--workspace', $optRel, $optOff, '--', '--test-threads=1')
+            $tests = @('test', '--workspace', $optRel, $optOff, '--', '--test-threads=1')
+            if ($WithMedia) { $tests += '--include-ignored' }
+            Invoke-Cargo $tests
             Invoke-Cargo @('clippy', '--workspace', '--all-targets', $optOff, '--', '-D', 'warnings')
         }
         'Bench' {
@@ -2108,7 +2218,12 @@ try {
             $reviewFlag = $scenes[$Action].Flag
             $keyCount = $scenes[$Action].Views
             $grid = $scenes[$Action].Grid
-            $sceneArgs = @('run', '--release', $optOff, '-p', 'jianghu_client', '--', '--repo-root', $repoRoot, '--seed', "$Seed", '--population', "$Population", $reviewFlag, '--width', "$Width", '--height', "$Height", '--record', $RecordVideo, '--record-fps', "$RecordFps", '--frames-dir', $FramesDir, '--track-log', $track)
+            $sceneArgs = @('run', $reviewProfile, $optOff, '-p', 'jianghu_client', '--', '--repo-root', $repoRoot, '--seed', "$Seed", '--population', "$Population", $reviewFlag, '--width', "$Width", '--height', "$Height", '--record-fps', "$RecordFps", '--frames-dir', $FramesDir, '--track-log', $track)
+            if ($Preview) {
+                $sceneArgs += '--qa-probe-fast'
+            } else {
+                $sceneArgs += @('--record', $RecordVideo)
+            }
             if ($ShowHud) { $sceneArgs += '--show-hud' }
             if ($ReviewControls) { $sceneArgs += '--review-controls' }
             if ($ReviewArtStyle) { $sceneArgs += @('--art-style', $ReviewArtStyle.ToLowerInvariant()) }

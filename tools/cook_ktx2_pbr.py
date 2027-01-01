@@ -2,6 +2,9 @@
 """
 M100 Track 3 — KTX2 (BC7/BC5) Mipmap Cooker, Micro-PBR Texture Auditor & Audit Report Generator.
 
+The optional Python package blake3 accelerates full inventory scans. The standard
+library implementation in tools.art.bake_physical_materials remains the fallback.
+
 Implements Report-70 Priority #6 (KTX2 BC7/BC5 Mipmap & Micro-PBR Audit, Zero Greenwashing):
   1. Scans `rust/assets/textures/`, existing `rust/assets/pbr/*.ktx2`, and all embedded PBR
      textures inside the 7 Wave 5A/5B hero GLBs (`m94_wave5a_cities/`, `m96_wave5b_empire/`).
@@ -30,6 +33,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -40,10 +44,16 @@ from PIL import Image
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.art.bake_physical_materials import blake3_hex
+from tools.art.pbr_material_compiler import (
+    DEFAULT_SIZE as RUBBER_PBR_DEFAULT_SIZE,
+    audit_pbr_directory_anti_rubber,
+    compile_rubber_world_pack,
+)
 from tools.art.tool_paths import find_ktx_tool, resolve_temp_dir
 
 SLSYNTH1_CACHE_VERSION = "SLSYNTH1"
+BLAKE3_STAT_CACHE_MAGIC = "B3STAT1"
+BLAKE3_STAT_CACHE_FILENAME = "blake3_stat_cache.json"
 from tools.settle_slope_props import run_slope_sweep_and_negative_controls
 from tools.upgrade_wave1_4_hero_glbs import (
     WAVE1_4_BEFORE_BASELINE,
@@ -55,6 +65,230 @@ from tools.upgrade_wave5_hero_glbs import (
     audit_all_wave5_glbs,
     read_glb_chunks,
 )
+
+try:
+    from blake3 import blake3 as _blake3
+except ModuleNotFoundError as missing:
+    if missing.name != "blake3":
+        raise
+    from tools.art.bake_physical_materials import blake3_hex
+else:
+    def blake3_hex(data: bytes) -> str:
+        return _blake3(data).hexdigest()
+
+
+class Blake3StatCache:
+    """
+    Deterministic stat+SHA-256 keyed persistent BLAKE3 digest cache stored strictly off-C:
+    (under `cook_dir/blake3_stat_cache.json`).
+
+    Avoids multi-minute pure-Python BLAKE3 recomputation across 235+ KTX2 files and GLB
+    textures on `--audit`, while invalidating IMMEDIATELY on any file size, mtime_ns, or
+    content (hardware-accelerated SHA-256) change, or when `--no-hash-cache` is passed.
+    """
+
+    def __init__(
+        self,
+        cache_path: Path,
+        *,
+        enabled: bool = True,
+        scope: str = "",
+        files: dict[str, dict[str, Any]] | None = None,
+        blobs: dict[str, dict[str, Any]] | None = None,
+        by_sha256: dict[str, str] | None = None,
+    ) -> None:
+        self.cache_path = cache_path
+        self.enabled = enabled
+        self.scope = scope
+        self.files: dict[str, dict[str, Any]] = files or {}
+        self.blobs: dict[str, dict[str, Any]] = blobs or {}
+        self.by_sha256: dict[str, str] = by_sha256 or {}
+        self.hits = 0
+        self.misses = 0
+        self.dirty = False
+        self._dirty_files: set[str] = set()
+        self._dirty_blobs: set[str] = set()
+        self._dirty_sha: set[str] = set()
+
+    def _scoped(self, key: str) -> str:
+        return f"{self.scope}::{key}" if self.scope else key
+
+    @classmethod
+    def load(
+        cls,
+        cache_path: Path,
+        *,
+        enabled: bool = True,
+        scope: str = "",
+        seed_path: Path | None = None,
+    ) -> Blake3StatCache:
+        if not enabled:
+            return cls(cache_path, enabled=False, scope=scope)
+        source_path = cache_path
+        seeded = False
+        if not source_path.is_file():
+            if seed_path is not None and seed_path != cache_path and seed_path.is_file():
+                source_path = seed_path
+                seeded = True
+            else:
+                return cls(cache_path, enabled=enabled, scope=scope)
+        try:
+            doc = json.loads(source_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, ValueError):
+            return cls(cache_path, enabled=enabled, scope=scope)
+        if not isinstance(doc, dict) or doc.get("magic") != BLAKE3_STAT_CACHE_MAGIC:
+            return cls(cache_path, enabled=enabled, scope=scope)
+        files = doc.get("files") if isinstance(doc.get("files"), dict) else {}
+        blobs = doc.get("blobs") if isinstance(doc.get("blobs"), dict) else {}
+        by_sha = doc.get("by_sha256") if isinstance(doc.get("by_sha256"), dict) else {}
+        cache = cls(cache_path, enabled=enabled, scope=scope, files=files, blobs=blobs, by_sha256=by_sha)
+        if seeded:
+            cache.dirty = True
+        return cache
+
+    def file_blake3(self, path: Path, rel_path: str, raw: bytes | None = None) -> str:
+        """Hash an on-disk file, invalidating immediately if size, mtime_ns, or content changes."""
+        st = path.stat()
+        size = int(st.st_size)
+        mtime_ns = int(st.st_mtime_ns)
+        data = path.read_bytes() if raw is None else raw
+        sha = hashlib.sha256(data).hexdigest()
+        key = self._scoped(rel_path)
+
+        if self.enabled:
+            ent = self.files.get(key)
+            if (
+                isinstance(ent, dict)
+                and ent.get("size") == size
+                and ent.get("mtime_ns") == mtime_ns
+                and ent.get("sha256") == sha
+                and isinstance(ent.get("blake3"), str)
+                and len(ent["blake3"]) == 64
+            ):
+                self.hits += 1
+                return str(ent["blake3"])
+
+        self.misses += 1
+        digest = blake3_hex(data)
+        if self.enabled:
+            self.files[key] = {
+                "size": size,
+                "mtime_ns": mtime_ns,
+                "sha256": sha,
+                "blake3": digest,
+            }
+            self.by_sha256[sha] = digest
+            self._dirty_files.add(key)
+            self._dirty_sha.add(sha)
+            self.dirty = True
+        return digest
+
+    def blob_blake3(self, blob_key: str, size: int, mtime_ns: int, data: bytes) -> str:
+        """Hash an embedded blob (e.g., GLB bufferView) keyed by parent file stat + content SHA-256."""
+        sha = hashlib.sha256(data).hexdigest()
+        key = self._scoped(blob_key)
+        if self.enabled:
+            ent = self.blobs.get(key)
+            if (
+                isinstance(ent, dict)
+                and ent.get("size") == size
+                and ent.get("mtime_ns") == mtime_ns
+                and ent.get("sha256") == sha
+                and isinstance(ent.get("blake3"), str)
+                and len(ent["blake3"]) == 64
+            ):
+                self.hits += 1
+                return str(ent["blake3"])
+
+        self.misses += 1
+        digest = blake3_hex(data)
+        if self.enabled:
+            self.blobs[key] = {
+                "size": size,
+                "mtime_ns": mtime_ns,
+                "sha256": sha,
+                "blake3": digest,
+            }
+            self.by_sha256[sha] = digest
+            self._dirty_blobs.add(key)
+            self._dirty_sha.add(sha)
+            self.dirty = True
+        return digest
+
+    def bytes_blake3(self, data: bytes) -> str:
+        """Hash an in-memory payload (e.g. decoded RGB pixel signature) keyed by hardware SHA-256."""
+        if not self.enabled:
+            self.misses += 1
+            return blake3_hex(data)
+        sha = hashlib.sha256(data).hexdigest()
+        cached = self.by_sha256.get(sha)
+        if isinstance(cached, str) and len(cached) == 64:
+            self.hits += 1
+            return cached
+        self.misses += 1
+        digest = blake3_hex(data)
+        self.by_sha256[sha] = digest
+        self._dirty_sha.add(sha)
+        self.dirty = True
+        return digest
+
+    def save(self) -> None:
+        if not self.enabled or not self.dirty:
+            return
+        self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+        merged_files: dict[str, dict[str, Any]] = {}
+        merged_blobs: dict[str, dict[str, Any]] = {}
+        merged_sha: dict[str, str] = {}
+        had_existing = False
+        if self.cache_path.is_file():
+            try:
+                existing = json.loads(self.cache_path.read_text(encoding="utf-8"))
+                if isinstance(existing, dict) and existing.get("magic") == BLAKE3_STAT_CACHE_MAGIC:
+                    if isinstance(existing.get("files"), dict):
+                        merged_files.update(existing["files"])
+                    if isinstance(existing.get("blobs"), dict):
+                        merged_blobs.update(existing["blobs"])
+                    if isinstance(existing.get("by_sha256"), dict):
+                        merged_sha.update(existing["by_sha256"])
+                    had_existing = True
+            except (OSError, json.JSONDecodeError, ValueError):
+                pass
+        if had_existing:
+            for k in self._dirty_files:
+                merged_files[k] = self.files[k]
+            for k in self._dirty_blobs:
+                merged_blobs[k] = self.blobs[k]
+            for k in self._dirty_sha:
+                merged_sha[k] = self.by_sha256[k]
+        else:
+            merged_files.update(self.files)
+            merged_blobs.update(self.blobs)
+            merged_sha.update(self.by_sha256)
+        payload = {
+            "magic": BLAKE3_STAT_CACHE_MAGIC,
+            "schema_version": 1,
+            "files": dict(sorted(merged_files.items())),
+            "blobs": dict(sorted(merged_blobs.items())),
+            "by_sha256": dict(sorted(merged_sha.items())),
+        }
+        tmp_path = self.cache_path.with_suffix(f".tmp.{os.getpid()}")
+        tmp_path.write_text(json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf-8")
+        os.replace(tmp_path, self.cache_path)
+        self._dirty_files.clear()
+        self._dirty_blobs.clear()
+        self._dirty_sha.clear()
+        self.dirty = False
+
+    def stats(self) -> dict[str, Any]:
+        return {
+            "enabled": self.enabled,
+            "cache_path": str(self.cache_path),
+            "hits": self.hits,
+            "misses": self.misses,
+            "file_entries": len(self.files),
+            "blob_entries": len(self.blobs),
+        }
+
 
 TEXTURES_DIR = REPO_ROOT / "rust" / "assets" / "textures"
 PBR_KTX2_DIR = REPO_ROOT / "rust" / "assets" / "pbr"
@@ -106,7 +340,10 @@ SUPERCOMPRESSION_NAMES: dict[int, str] = {
 
 def parse_ktx2_header(path: Path) -> dict[str, Any]:
     """Parse and validate a KTX2 binary file header directly from disk bytes."""
-    raw = path.read_bytes()
+    return _ktx2_header(path, path.read_bytes())
+
+
+def _ktx2_header(path: Path, raw: bytes) -> dict[str, Any]:
     if len(raw) < 80:
         raise ValueError(f"{path.name}: too small ({len(raw)} bytes) to be valid KTX2")
     if raw[:12] != KTX2_MAGIC:
@@ -122,6 +359,16 @@ def parse_ktx2_header(path: Path) -> dict[str, Any]:
         level_count,
         supercompression,
     ) = struct.unpack_from("<9I", raw, 12)
+    # KTX 2.0 level index. Each stored level must fit in the bytes being audited.
+    # https://registry.khronos.org/KTX/specs/2.0/ktxspec.v2.html#_level_index
+    level = struct.Struct("<3Q")
+    table_end = 80 + level.size * max(1, level_count)
+    if table_end > len(raw):
+        raise ValueError(f"{path.name}: truncated KTX2 level index")
+    for i in range(max(1, level_count)):
+        offset, size, _ = level.unpack_from(raw, 80 + i * level.size)
+        if offset < table_end or not size or offset + size > len(raw):
+            raise ValueError(f"{path.name}: missing or out-of-range KTX2 level {i}")
     return {
         "file": path.name,
         "bytes": len(raw),
@@ -334,6 +581,7 @@ def cook_single_image_to_ktx2(
     cook_dir: Path,
     encoders: dict[str, Any],
     force_cook: bool = False,
+    hash_cache: Blake3StatCache | None = None,
 ) -> dict[str, Any]:
     """
     Validate a PIL image and cook to BC7 (albedo/orm/signage) or BC5 (normal) KTX2 if encoders exist.
@@ -378,8 +626,11 @@ def cook_single_image_to_ktx2(
         "status": "PLAN_ONLY_NO_ENCODER",
     }
 
-    img_sig_payload = arr.tobytes() + f"|{cook_w}x{cook_h}|{target_vk}".encode("ascii")
-    source_blake3 = blake3_hex(img_sig_payload)
+    # Two aspect ratios can have identical pixel bytes and the same resized dimensions.
+    # Keep the existing SLSYNTH1 keys for all unresized inputs.
+    source_size = b"" if pot else f"|src={w}x{h}".encode("ascii")
+    img_sig_payload = arr.tobytes() + source_size + f"|{cook_w}x{cook_h}|{target_vk}".encode("ascii")
+    source_blake3 = hash_cache.bytes_blake3(img_sig_payload) if hash_cache is not None else blake3_hex(img_sig_payload)
     entry["source_blake3"] = source_blake3
     entry["cache_hit"] = False
 
@@ -393,42 +644,84 @@ def cook_single_image_to_ktx2(
         )
         return entry
 
+    if not stem or Path(stem).name != stem or any(c in stem for c in (":", "/", "\\")):
+        raise ValueError(f"Expected a texture name without a directory: {stem!r}")
     cook_dir.mkdir(parents=True, exist_ok=True)
-    tmp_dir = cook_dir / "_staging"
-    tmp_dir.mkdir(parents=True, exist_ok=True)
-    src_png = tmp_dir / f"{stem}.png"
-    tmp_uastc = tmp_dir / f"{stem}.uastc.ktx2"
     out_ktx2 = cook_dir / f"{stem}.{target_bc}.ktx2"
     sig_file = cook_dir / f"{stem}.{target_bc}.slsynth1.blake3"
     legacy_sig_file = cook_dir / f"{stem}.{target_bc}.sha256"
 
-    img_sig = hashlib.sha256(img_sig_payload).hexdigest()
-    cached_ok = False
-    if not force_cook and out_ktx2.is_file():
-        if sig_file.is_file():
-            parts = sig_file.read_text(encoding="ascii").strip().split()
-            if len(parts) >= 3 and parts[0] == SLSYNTH1_CACHE_VERSION and parts[1] == source_blake3:
-                out_b3 = blake3_hex(out_ktx2.read_bytes())
-                if out_b3 == parts[2]:
-                    cached_ok = True
-        elif legacy_sig_file.is_file() and legacy_sig_file.read_text(encoding="ascii").strip() == img_sig:
-            cached_ok = True
+    def matches(hdr: dict[str, Any]) -> bool:
+        return (
+            (hdr["width"], hdr["height"]) == (cook_w, cook_h)
+            and hdr["vk_format"] == target_vk
+            and hdr["has_full_mipchain"]
+            and hdr["supercompression"] == "ZSTANDARD"
+        )
 
-    if cached_ok:
-        hdr = parse_ktx2_header(out_ktx2)
-        if hdr["vk_format"] == target_vk and hdr["has_full_mipchain"]:
-            out_b3 = blake3_hex(out_ktx2.read_bytes())
-            sig_file.write_text(f"{SLSYNTH1_CACHE_VERSION} {source_blake3} {out_b3}\n", encoding="ascii")
-            entry["cooked"] = True
-            entry["cache_hit"] = True
-            entry["output_blake3"] = out_b3
-            entry["ktx2_path"] = str(out_ktx2)
-            entry["ktx2_bytes"] = hdr["bytes"]
-            entry["ktx2_header"] = hdr
-            entry["status"] = "CACHE_HIT_BLAKE3_SKIP"
-            return entry
+    # The older SHA file binds only the input. Rebuild once to bind the output as well.
+    cached = None
+    if not force_cook and out_ktx2.is_file() and sig_file.is_file():
+        parts = sig_file.read_bytes().split()
+        if len(parts) == 3 and parts[:2] == [SLSYNTH1_CACHE_VERSION.encode(), source_blake3.encode()]:
+            raw = out_ktx2.read_bytes()
+            digest = (
+                hash_cache.file_blake3(out_ktx2, out_ktx2.as_posix(), raw=raw)
+                if hash_cache is not None
+                else blake3_hex(raw)
+            )
+            if digest.encode() == parts[2]:
+                try:
+                    hdr = _ktx2_header(out_ktx2, raw)
+                except ValueError:
+                    pass  # This is a rebuildable cache, separate from the published inventory.
+                else:
+                    if matches(hdr):
+                        cached = (hdr, digest)
 
-    work_img = rgb_img if pot else rgb_img.resize((cook_w, cook_h), Image.Resampling.LANCZOS)
+    if cached is not None:
+        hdr, out_b3 = cached
+        entry["cache_hit"] = True
+        entry["status"] = "CACHE_HIT_BLAKE3_SKIP"
+    else:
+        work_img = rgb_img if pot else rgb_img.resize((cook_w, cook_h), Image.Resampling.LANCZOS)
+        with tempfile.TemporaryDirectory(dir=cook_dir, prefix=".ktx-") as tmp:
+            staged = Path(tmp) / out_ktx2.name
+            _encode_ktx2(work_img, staged, encoders, target_bc, is_srgb, is_normal)
+            raw = staged.read_bytes()
+            hdr = _ktx2_header(staged, raw)
+            if not matches(hdr):
+                raise ValueError(f"{staged.name}: encoded dimensions, format, compression or mip chain mismatch")
+            out_b3 = blake3_hex(raw)
+            receipt = Path(tmp) / sig_file.name
+            receipt.write_text(f"{SLSYNTH1_CACHE_VERSION} {source_blake3} {out_b3}\n", encoding="ascii")
+            legacy = Path(tmp) / legacy_sig_file.name
+            legacy.write_text(hashlib.sha256(img_sig_payload).hexdigest() + "\n", encoding="ascii")
+            # Replace the receipt last. Interrupted publication becomes a miss on the next run.
+            staged.replace(out_ktx2)
+            legacy.replace(legacy_sig_file)
+            receipt.replace(sig_file)
+        entry["status"] = "COOKED_BC5_ZSTD" if is_normal else ("COOKED_BC7_ZSTD_RESAMPLED_POT" if not pot else "COOKED_BC7_ZSTD")
+    entry["cooked"] = True
+    entry["output_blake3"] = out_b3
+    entry["ktx2_path"] = str(out_ktx2)
+    entry["ktx2_bytes"] = hdr["bytes"]
+    entry["ktx2_header"] = hdr
+    return entry
+
+
+def _encode_ktx2(
+    work_img: Image.Image,
+    out_ktx2: Path,
+    encoders: dict[str, Any],
+    target_bc: str,
+    is_srgb: bool,
+    is_normal: bool,
+) -> None:
+    tmp_dir = out_ktx2.parent
+    stem = out_ktx2.stem
+    src_png = tmp_dir / "source.png"
+    tmp_uastc = tmp_dir / "intermediate.uastc.ktx2"
     work_img.save(src_png, format="PNG")
 
     env = os.environ.copy()
@@ -468,21 +761,6 @@ def cook_single_image_to_ktx2(
     res2 = subprocess.run(cmd_tc, capture_output=True, text=True, env=env)
     if res2.returncode != 0 or not out_ktx2.is_file():
         raise RuntimeError(f"ktx transcode ({target_bc}) failed for {stem}: {res2.stderr or res2.stdout}")
-
-    tmp_uastc.unlink(missing_ok=True)
-    src_png.unlink(missing_ok=True)
-    out_b3 = blake3_hex(out_ktx2.read_bytes())
-    sig_file.write_text(f"{SLSYNTH1_CACHE_VERSION} {source_blake3} {out_b3}\n", encoding="ascii")
-    legacy_sig_file.write_text(img_sig + "\n", encoding="ascii")
-
-    hdr = parse_ktx2_header(out_ktx2)
-    entry["cooked"] = True
-    entry["output_blake3"] = out_b3
-    entry["ktx2_path"] = str(out_ktx2)
-    entry["ktx2_bytes"] = hdr["bytes"]
-    entry["ktx2_header"] = hdr
-    entry["status"] = "COOKED_BC5_ZSTD" if is_normal else ("COOKED_BC7_ZSTD_RESAMPLED_POT" if not pot else "COOKED_BC7_ZSTD")
-    return entry
 
 
 # ---------------------------------------------------------------------------
@@ -641,11 +919,12 @@ def validate_wave5_ktx2_pack(
                 errors.append(f"{eid}: missing KTX2 file on disk: {disk_p}")
                 continue
             try:
-                hdr = parse_ktx2_header(disk_p)
-            except Exception as exc:
+                raw_ktx2 = disk_p.read_bytes()
+                hdr = _ktx2_header(disk_p, raw_ktx2)
+            except (OSError, ValueError) as exc:
                 errors.append(f"{eid}: corrupted KTX2 header ({rel_p}): {exc}")
                 continue
-            disk_sha = hashlib.sha256(disk_p.read_bytes()).hexdigest()
+            disk_sha = hashlib.sha256(raw_ktx2).hexdigest()
             verified_files[rel_p] = (hdr, disk_sha)
             fmt_s = VK_FORMAT_FULL_TO_SHORT.get(hdr["vk_format"], hdr["vk_format"])
             format_counts[fmt_s] = format_counts.get(fmt_s, 0) + 1
@@ -691,13 +970,57 @@ def validate_wave5_ktx2_pack(
     }
 
 
+def _pbr_inventory(hash_cache: Blake3StatCache | None = None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Use a single read per file for the digest, header and portable summary."""
+    records = []
+    portable = PBR_KTX2_DIR / "portable"
+    materials: dict[str, dict[str, Any]] = {}
+    for path in sorted(PBR_KTX2_DIR.rglob("*.ktx2")):
+        raw = path.read_bytes()
+        hdr = _ktx2_header(path, raw)
+        if not hdr["is_pot"] or not hdr["has_full_mipchain"]:
+            raise ValueError(f"{path.name}: expected power-of-two dimensions and a full mip chain")
+        rel_path = path.relative_to(REPO_ROOT).as_posix()
+        digest = hash_cache.file_blake3(path, rel_path, raw=raw) if hash_cache is not None else blake3_hex(raw)
+        records.append({
+            "rel_path": rel_path,
+            "blake3": digest,
+            "bytes": hdr["bytes"],
+            "vk_format": hdr["vk_format"],
+            "width": hdr["width"],
+            "height": hdr["height"],
+            "level_count": hdr["level_count"],
+            "valid": hdr["is_pot"] and hdr["has_full_mipchain"],
+        })
+        # Keep every copy in the digest list, but count each material name only once.
+        if path.parent == PBR_KTX2_DIR:
+            materials[path.name] = hdr
+        elif path.parent == portable:
+            materials.setdefault(path.name, hdr)
+
+    counts: dict[str, int] = {}
+    for hdr in materials.values():
+        fmt = hdr["vk_format"]
+        counts[fmt] = counts.get(fmt, 0) + 1
+    return records, {
+        "total_files": len(materials),
+        "valid_ktx2": len(materials),
+        "pot_files": sum(h["is_pot"] for h in materials.values()),
+        "full_mipchain": sum(h["has_full_mipchain"] for h in materials.values()),
+        "format_counts": counts,
+        "total_bytes": sum(h["bytes"] for h in materials.values()),
+    }
+
+
 def cook_wave1_4_bulk_ktx2(
     *,
     cook_dir: Path,
     encoders: dict[str, Any],
     force_cook: bool = False,
+    hash_cache: Blake3StatCache | None = None,
 ) -> dict[str, Any]:
     """Wave U4 / LWR-08 Wave 1-4 bulk KTX2 cooker with BLAKE3 SLSYNTH1 skip-if-cached hashing."""
+    committed_ktx2, existing_pbr = _pbr_inventory(hash_cache=hash_cache)
     slsynth_path = cook_dir / "slsynth1_cache_manifest.json"
     prior_cache: dict[str, dict[str, Any]] = {}
     if slsynth_path.is_file() and not force_cook:
@@ -717,6 +1040,9 @@ def cook_wave1_4_bulk_ktx2(
 
     for fn, base in sorted(WAVE1_4_BEFORE_BASELINE.items()):
         glb_path = REPO_ROOT / base["rel_path"]
+        glb_st = glb_path.stat()
+        glb_size = int(glb_st.st_size)
+        glb_mtime_ns = int(glb_st.st_mtime_ns)
         doc, bin_blob, _ = read_glb_chunks(glb_path)
         roles = _classify_glb_images(doc)
         bvs = doc.get("bufferViews", [])
@@ -726,7 +1052,11 @@ def cook_wave1_4_bulk_ktx2(
             off = int(bv.get("byteOffset", 0))
             ln = int(bv["byteLength"])
             raw_img = bin_blob[off : off + ln]
-            b3_raw = blake3_hex(raw_img)
+            b3_raw = (
+                hash_cache.blob_blake3(f"{base['rel_path']}#img{img_idx}", glb_size, glb_mtime_ns, raw_img)
+                if hash_cache is not None
+                else blake3_hex(raw_img)
+            )
             if b3_raw in seen:
                 seen[b3_raw]["used_by_glbs"].append(fn)
                 continue
@@ -741,6 +1071,7 @@ def cook_wave1_4_bulk_ktx2(
                     cook_dir=cook_dir / "wave1_4_glb_pbr",
                     encoders=encoders,
                     force_cook=force_cook,
+                    hash_cache=hash_cache,
                 )
             rec["raw_image_blake3"] = b3_raw
             rec["source_bytes"] = ln
@@ -758,28 +1089,6 @@ def cook_wave1_4_bulk_ktx2(
                 plan_only += 1
             seen[b3_raw] = rec
             entries.append(rec)
-
-    # Also record BLAKE3 digests of all committed on-disk rust/assets/pbr/**/*.ktx2 files (O(1) verify!)
-    committed_ktx2: list[dict[str, Any]] = []
-    if PBR_KTX2_DIR.is_dir():
-        for kp in sorted(PBR_KTX2_DIR.rglob("*.ktx2")):
-            try:
-                hdr = parse_ktx2_header(kp)
-                raw_k = kp.read_bytes()
-                committed_ktx2.append(
-                    {
-                        "rel_path": kp.relative_to(REPO_ROOT).as_posix(),
-                        "blake3": blake3_hex(raw_k),
-                        "bytes": hdr["bytes"],
-                        "vk_format": hdr["vk_format"],
-                        "width": hdr["width"],
-                        "height": hdr["height"],
-                        "level_count": hdr["level_count"],
-                        "valid": bool(hdr["is_pot"] and hdr["has_full_mipchain"]),
-                    }
-                )
-            except Exception:
-                continue
 
     cook_dir.mkdir(parents=True, exist_ok=True)
     slsynth_doc = {
@@ -812,6 +1121,7 @@ def cook_wave1_4_bulk_ktx2(
     }
     slsynth_path.write_text(json.dumps(slsynth_doc, indent=2) + "\n", encoding="utf-8")
     return {
+        "existing_pbr": existing_pbr,
         "slsynth1_manifest_path": str(slsynth_path),
         "magic": SLSYNTH1_CACHE_VERSION,
         "unique_textures": len(entries),
@@ -892,12 +1202,19 @@ def run_full_ktx2_and_pbr_audit(
     cook_dir: Path = DEFAULT_COOK_DIR,
     allow_encoders: bool = True,
     force_cook: bool = False,
+    use_hash_cache: bool = True,
     write_report_md: Path | None = None,
     write_m107_md: Path | None = None,
 ) -> dict[str, Any]:
     """Run full Wave 5A/5B + Wave 1-4 GLB + KTX2/Micro-PBR + 6-DoF Slope audit and emit reports."""
     t0 = time.perf_counter()
     encoders = detect_ktx_encoders(allow_encoders=allow_encoders)
+    hash_cache = Blake3StatCache.load(
+        cook_dir / BLAKE3_STAT_CACHE_FILENAME,
+        enabled=use_hash_cache and not force_cook,
+        scope=str(REPO_ROOT).lower(),
+        seed_path=DEFAULT_COOK_DIR / BLAKE3_STAT_CACHE_FILENAME,
+    )
 
     # 1. Audit upgraded Wave 5A/5B GLBs
     glb_results = audit_all_wave5_glbs()
@@ -919,6 +1236,7 @@ def run_full_ktx2_and_pbr_audit(
                     cook_dir=cook_dir / "standalone",
                     encoders=encoders,
                     force_cook=force_cook,
+                    hash_cache=hash_cache,
                 )
             rec["source_file"] = rel
             rec["source_bytes"] = p.stat().st_size
@@ -954,6 +1272,7 @@ def run_full_ktx2_and_pbr_audit(
                     cook_dir=cook_dir / "wave5_glb_pbr",
                     encoders=encoders,
                     force_cook=force_cook,
+                    hash_cache=hash_cache,
                 )
             rec["sha256_16"] = digest
             rec["source_bytes"] = ln
@@ -962,48 +1281,21 @@ def run_full_ktx2_and_pbr_audit(
             seen_hashes[digest] = rec
             glb_tex_entries.append(rec)
 
-    # 4. Audit existing rust/assets/pbr/*.ktx2 and optional pbr/portable/*.ktx2 headers (read-only)
-    existing_pbr_summary: dict[str, Any] = {
-        "total_files": 0,
-        "valid_ktx2": 0,
-        "pot_files": 0,
-        "full_mipchain": 0,
-        "format_counts": {},
-        "total_bytes": 0,
-    }
-    pbr_scan_dirs = [PBR_KTX2_DIR]
-    portable_pbr_dir = PBR_KTX2_DIR / "portable"
-    if portable_pbr_dir.is_dir():
-        pbr_scan_dirs.append(portable_pbr_dir)
-    seen_pbr_names: set[str] = set()
-    for scan_dir in pbr_scan_dirs:
-        if not scan_dir.is_dir():
-            continue
-        for kp in sorted(scan_dir.glob("*.ktx2")):
-            if kp.name in seen_pbr_names:
-                continue
-            seen_pbr_names.add(kp.name)
-            existing_pbr_summary["total_files"] += 1
-            try:
-                hdr = parse_ktx2_header(kp)
-                existing_pbr_summary["valid_ktx2"] += 1
-                existing_pbr_summary["total_bytes"] += hdr["bytes"]
-                if hdr["is_pot"]:
-                    existing_pbr_summary["pot_files"] += 1
-                if hdr["has_full_mipchain"]:
-                    existing_pbr_summary["full_mipchain"] += 1
-                fmt = hdr["vk_format"]
-                existing_pbr_summary["format_counts"][fmt] = existing_pbr_summary["format_counts"].get(fmt, 0) + 1
-            except Exception:
-                pass
-
-    # 5. Audit committed M107 Wave-5 BC7/BC5 KTX2 pack (`rust/assets/pbr/wave5/`) & Wave 1-4 Hero GLBs + BLAKE3 SLSYNTH1 cook
+    # 4. Audit the published Wave 5 pack and the shared PBR inventory.
     wave5_ktx2_pack = validate_wave5_ktx2_pack(WAVE5_KTX2_DIR, WAVE5_KTX2_MANIFEST)
     wave1_4_glbs = audit_all_wave1_4_glbs()
-    wave1_4_tex_summary = cook_wave1_4_bulk_ktx2(cook_dir=cook_dir, encoders=encoders, force_cook=force_cook)
+    wave1_4_tex_summary = cook_wave1_4_bulk_ktx2(
+        cook_dir=cook_dir,
+        encoders=encoders,
+        force_cook=force_cook,
+        hash_cache=hash_cache,
+    )
+    existing_pbr_summary = wave1_4_tex_summary.pop("existing_pbr")
+    hash_cache.save()
 
-    # 6. Run offline 6-DoF alpine slope prop-settling audit
+    # 5. Run offline 6-DoF alpine slope prop-settling audit & read-only anti-rubber PBR check
     slope_report = run_slope_sweep_and_negative_controls()
+    anti_rubber_report = audit_pbr_directory_anti_rubber(PBR_KTX2_DIR)
 
     # Aggregate checks
     all_glbs_valid = all(r["valid"] for r in glb_results)
@@ -1030,6 +1322,7 @@ def run_full_ktx2_and_pbr_audit(
         "milestone": "M107",
         "elapsed_s": round(time.perf_counter() - t0, 2),
         "encoders": encoders,
+        "hash_cache": hash_cache.stats(),
         "summary": {
             "wave5_glbs_total": len(glb_results),
             "wave5_glbs_valid": sum(1 for r in glb_results if r["valid"]),
@@ -1056,6 +1349,8 @@ def run_full_ktx2_and_pbr_audit(
             "wave5_ktx2_pack_entries": wave5_ktx2_pack["entries_count"],
             "wave5_ktx2_pack_bytes": wave5_ktx2_pack["total_ktx2_bytes"],
             "existing_pbr_ktx2_valid": existing_pbr_summary["valid_ktx2"],
+            "anti_rubber_decoded_families": anti_rubber_report["decoded_rgba8_families"],
+            "anti_rubber_pbr_pass": anti_rubber_report["all_decoded_pass"],
             "cooked_ktx2_count": sum(1 for t in (standalone_entries + glb_tex_entries) if t["cooked"]),
             "all_cooked_headers_ok": all_cooked_headers_ok,
             "slope_6dof_all_pass": slope_report["all_pass"],
@@ -1070,6 +1365,7 @@ def run_full_ktx2_and_pbr_audit(
                 and all_normals_valid
                 and all_cooked_headers_ok
                 and slope_report["all_pass"]
+                and anti_rubber_report["all_decoded_pass"]
             ),
         },
         "wave5_glbs": glb_results,
@@ -1079,6 +1375,7 @@ def run_full_ktx2_and_pbr_audit(
         "wave1_4_textures": wave1_4_tex_summary,
         "standalone_textures": standalone_entries,
         "existing_pbr_ktx2": existing_pbr_summary,
+        "anti_rubber_pbr": anti_rubber_report,
         "slope_settling": slope_report,
     }
 
@@ -1405,10 +1702,61 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--no-encode", action="store_true", help="Skip toktx/ktx execution and emit deterministic cook plan only")
     parser.add_argument("--force-cook", action="store_true", help="Force re-encoding all KTX2 files ignoring SHA-256 cache")
+    parser.add_argument(
+        "--no-hash-cache",
+        action="store_true",
+        help="Bypass stat-keyed BLAKE3 hash cache and recompute full BLAKE3 digests on disk",
+    )
+    parser.add_argument(
+        "--recook-rubber-pack",
+        action="store_true",
+        help="Deterministically re-cook all 20 rubber world KTX2 material families via pbr_material_compiler",
+    )
+    parser.add_argument(
+        "--backend",
+        choices=("auto", "houdini", "python"),
+        default="python",
+        help="Backend for --recook-rubber-pack (default: python for <15s deterministic sync; use auto/houdini for Copernicus)",
+    )
+    parser.add_argument(
+        "--rubber-size",
+        type=int,
+        default=RUBBER_PBR_DEFAULT_SIZE,
+        help="PoT texture resolution for --recook-rubber-pack (default 512)",
+    )
+    parser.add_argument(
+        "--pbr-dir",
+        type=str,
+        default=str(PBR_KTX2_DIR),
+        help="Target PBR KTX2 output directory for --recook-rubber-pack",
+    )
+    parser.add_argument(
+        "--stems",
+        nargs="*",
+        default=None,
+        help="Optional subset of material stems for --recook-rubber-pack",
+    )
     parser.add_argument("--cook-dir", type=str, default=str(DEFAULT_COOK_DIR), help="Staging directory for cooked KTX2 files (off-C:)")
     parser.add_argument("--report-md", type=str, default=str(DEFAULT_AUDIT_MD), help="Path to output M100 Markdown audit report (requires --write-reports)")
     parser.add_argument("--m107-md", type=str, default=str(M107_AUDIT_MD), help="Path to output M107 Markdown audit report (requires --write-reports)")
     args = parser.parse_args(argv)
+
+    if args.recook_rubber_pack:
+        recook = compile_rubber_world_pack(
+            pbr_dir=Path(args.pbr_dir),
+            stems=args.stems,
+            size=args.rubber_size,
+            backend=args.backend,
+            update_m63_manifest=True,
+        )
+        print(
+            f"[m127_recook_rubber_pack] PASS | families={recook['families_compiled']} "
+            f"({recook['ktx2_files_written']} KTX2s @ {recook['size']}x{recook['size']}) | "
+            f"backend={args.backend} | copernicus={recook['copernicus']['used']} "
+            f"({len(recook['copernicus']['stems'])} stems) | elapsed={recook['elapsed_s']:.2f}s"
+        )
+        if not args.audit:
+            return 0
 
     write_m100 = Path(args.report_md) if (args.write_reports and args.report_md) else None
     write_m107 = Path(args.m107_md) if (args.write_reports and args.m107_md) else None
@@ -1417,6 +1765,7 @@ def main(argv: list[str] | None = None) -> int:
         cook_dir=Path(args.cook_dir),
         allow_encoders=not args.no_encode,
         force_cook=args.force_cook,
+        use_hash_cache=not args.no_hash_cache,
         write_report_md=write_m100,
         write_m107_md=write_m107,
     )
@@ -1432,6 +1781,7 @@ def main(argv: list[str] | None = None) -> int:
         f"standalone_pot={s['standalone_pot_ready']}/{s['standalone_textures_total']} | "
         f"wave5_ktx2_pack={s['wave5_ktx2_pack_files']} files/{s['wave5_ktx2_pack_entries']} entries "
         f"({s['wave5_ktx2_pack_bytes'] / (1024 * 1024):.2f} MiB, valid={s['wave5_ktx2_pack_valid']}) | "
+        f"anti_rubber_pbr={s['anti_rubber_decoded_families']} decoded (pass={s['anti_rubber_pbr_pass']}) | "
         f"slope_6dof={s['slope_6dof_all_pass']}"
     )
     print(f"[m107_ktx2_pbr] Manifest -> {manifest['manifest_path']}")

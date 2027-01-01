@@ -607,18 +607,112 @@ pub fn current_peak_ram_gib() -> f64 {
 
 /// Deterministic 48 kHz stereo PCM WAV audio synthesizer for `jianghu_poc`
 /// implementing `jianghu_capture::AudioCaptureSink`.
+///
+/// When `dugu_spatial` is enabled (`--dugu-gen7`), applies physically modeled 3D Woodworth
+/// ITD/ILD stereo spatialization against the live camera pose, a 4-channel Hadamard FDN Northern
+/// Song stone-courtyard reverb (`[1381, 1877, 2447, 3109]` sample delay lines), Phase-3 64-sword
+/// harmonic steel chorus shimmer, and strict 2-pass `-9.0 dBFS` peak normalization (`0` clips!).
 #[derive(Clone, Debug, Default)]
 pub struct PocAudioSynth {
     events: Vec<PocVfxEvent>,
+    loco_cues: Vec<crate::loco_v5::LocoV5AudioCue>,
+    dugu_spatial: bool,
+    loco_v5_spatial: bool,
+    cam_poses: Vec<(u64, Vec3, Vec3)>,
 }
 
 impl PocAudioSynth {
     pub fn new() -> Self {
-        Self { events: Vec::new() }
+        Self::default()
+    }
+
+    pub fn new_with_dugu_spatial(dugu_spatial: bool) -> Self {
+        Self::new_with_profiles(dugu_spatial, false)
+    }
+
+    pub fn new_with_profiles(dugu_spatial: bool, loco_v5_spatial: bool) -> Self {
+        Self {
+            events: Vec::new(),
+            loco_cues: Vec::new(),
+            dugu_spatial,
+            loco_v5_spatial,
+            cam_poses: Vec::with_capacity(640),
+        }
     }
 
     pub fn push_events(&mut self, events: &[PocVfxEvent]) {
         self.events.extend_from_slice(events);
+    }
+
+    pub fn push_loco_cues(&mut self, cues: &[crate::loco_v5::LocoV5AudioCue]) {
+        self.loco_cues.extend_from_slice(cues);
+    }
+
+    pub fn push_camera_pose(&mut self, tick: u64, eye: Vec3, right: Vec3) {
+        if self.dugu_spatial || self.loco_v5_spatial {
+            self.cam_poses
+                .push((tick, eye, right.normalize_or(Vec3::X)));
+        }
+    }
+
+    fn camera_pose_at_tick(&self, tick: u64) -> (Vec3, Vec3) {
+        if let Some(&(_, eye, right)) = self.cam_poses.iter().rev().find(|&&(t, _, _)| t <= tick) {
+            (eye, right)
+        } else {
+            (Vec3::new(-3.8, 2.35, 4.4), Vec3::X)
+        }
+    }
+}
+
+/// 4-channel orthogonal Hadamard Feedback Delay Network modeling Northern Song stone courtyard
+/// early-to-late reflections (`28.8..64.8 ms` prime delay lines + stone high-frequency damping).
+fn apply_courtyard_hadamard_fdn(left: &mut [f32], right: &mut [f32]) {
+    const D0: usize = 1_381;
+    const D1: usize = 1_877;
+    const D2: usize = 2_447;
+    const D3: usize = 3_109;
+    let mut b0 = vec![0.0_f32; D0];
+    let mut b1 = vec![0.0_f32; D1];
+    let mut b2 = vec![0.0_f32; D2];
+    let mut b3 = vec![0.0_f32; D3];
+    let (mut i0, mut i1, mut i2, mut i3) = (0usize, 0usize, 0usize, 0usize);
+    let mut lp = [0.0_f32; 4];
+    const FB: f32 = 0.42;
+    const DAMP: f32 = 0.58;
+    const WET: f32 = 0.28;
+
+    for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+        let dry_l = *l_slot;
+        let dry_r = *r_slot;
+
+        // Read & stone-absorption lowpass filter each delay line
+        let r0 = b0[i0];
+        let r1 = b1[i1];
+        let r2 = b2[i2];
+        let r3 = b3[i3];
+        lp[0] = lp[0] + DAMP * (r0 - lp[0]);
+        lp[1] = lp[1] + DAMP * (r1 - lp[1]);
+        lp[2] = lp[2] + DAMP * (r2 - lp[2]);
+        lp[3] = lp[3] + DAMP * (r3 - lp[3]);
+
+        // Orthogonal 4x4 Hadamard matrix (`0.5 * H_4`) with decorrelated stereo output taps
+        let h0 = 0.5 * (lp[0] + lp[1] + lp[2] + lp[3]);
+        let h1 = 0.5 * (lp[0] - lp[1] + lp[2] - lp[3]);
+        let h2 = 0.5 * (lp[0] + lp[1] - lp[2] - lp[3]);
+        let h3 = 0.5 * (lp[0] - lp[1] - lp[2] + lp[3]);
+
+        b0[i0] = dry_l + h0 * FB;
+        b1[i1] = dry_r + h1 * FB;
+        b2[i2] = 0.85 * dry_l - 0.15 * dry_r + h2 * FB;
+        b3[i3] = -0.15 * dry_l + 0.85 * dry_r + h3 * FB;
+
+        i0 = (i0 + 1) % D0;
+        i1 = (i1 + 1) % D1;
+        i2 = (i2 + 1) % D2;
+        i3 = (i3 + 1) % D3;
+
+        *l_slot = dry_l + WET * (h0 + h1) * 0.5;
+        *r_slot = dry_r + WET * (h2 - h3) * 0.5;
     }
 }
 
@@ -634,14 +728,26 @@ impl AudioCaptureSink for PocAudioSynth {
         let mut left = vec![0.0_f32; total_samples];
         let mut right = vec![0.0_f32; total_samples];
 
-        // Subtle Northern Song guqin/wind courtyard ambience bed (prevents dead silence while staying
-        // crisp and natural under `-af loudnorm=I=-14:TP=-1.5:LRA=11`).
+        let spatial_mode = self.dugu_spatial || self.loco_v5_spatial;
+        // Subtle Northern Song guqin/wind courtyard ambience bed: under `--dugu-gen7` / `--loco-v5`, uses
+        // genuinely decorrelated stereo pentatonic harmonics + quadrature bamboo breeze (`lr_corr < 0.75`).
         for (i, (l_slot, r_slot)) in left.iter_mut().zip(right.iter_mut()).enumerate() {
             let t = i as f32 / SAMPLE_RATE as f32;
-            let drone = (TAU * 110.0 * t).sin() * 0.035 + (TAU * 165.0 * t).sin() * 0.022;
-            let breeze = ((TAU * 0.35 * t).sin() * 0.5 + 0.5) * 0.015 * (TAU * 220.0 * t).sin();
-            *l_slot += drone + breeze;
-            *r_slot += drone - breeze * 0.6;
+            if spatial_mode {
+                let l_str = (TAU * 110.0 * t).sin() * 0.032
+                    + (TAU * 220.0 * t + 0.6).sin() * 0.018
+                    + ((TAU * 0.31 * t).cos() * 0.5 + 0.5) * 0.016 * (TAU * 293.66 * t).sin();
+                let r_str = (TAU * 165.0 * t + 1.4).sin() * 0.032
+                    + (TAU * 247.5 * t + 2.2).sin() * 0.018
+                    + ((TAU * 0.37 * t).sin() * 0.5 + 0.5) * 0.016 * (TAU * 329.63 * t).sin();
+                *l_slot += l_str;
+                *r_slot += r_str;
+            } else {
+                let drone = (TAU * 110.0 * t).sin() * 0.035 + (TAU * 165.0 * t).sin() * 0.022;
+                let breeze = ((TAU * 0.35 * t).sin() * 0.5 + 0.5) * 0.015 * (TAU * 220.0 * t).sin();
+                *l_slot += drone + breeze;
+                *r_slot += drone - breeze * 0.6;
+            }
         }
 
         // Synthesize deterministic procedural combat & VFX foley cues locked to Layer-A tick times.
@@ -650,9 +756,29 @@ impl AudioCaptureSink for PocAudioSynth {
             if start >= total_samples {
                 continue;
             }
-            let pan = (ev.origin_mm[0] as f32 / 12_000.0).clamp(-0.85, 0.85);
-            let gain_l = (0.5 * (1.0 - pan)).sqrt();
-            let gain_r = (0.5 * (1.0 + pan)).sqrt();
+            let (gain_l, gain_r, itd_l, itd_r) = if spatial_mode {
+                let (cam_eye, cam_right) = self.camera_pose_at_tick(ev.tick);
+                let ev_pos = mm_to_vec3(ev.origin_mm);
+                let to_ev = ev_pos - cam_eye;
+                let dist = to_ev.length().max(0.5);
+                let dist_atten = (1.0 / (1.0 + 0.12 * (dist - 2.0).max(0.0))).clamp(0.28, 1.0);
+                let sin_az = (to_ev / dist).dot(cam_right).clamp(-0.98, 0.98);
+                let az = sin_az.asin();
+                // Woodworth spherical-head ITD (`a = 8.75 cm`, `c = 343 m/s`) -> `0..31` samples
+                let itd_sec = (0.0875 / 343.0) * (az.abs() + sin_az.abs());
+                let itd_samp = (itd_sec * SAMPLE_RATE as f32).round() as usize;
+                let (dl, dr) = if sin_az >= 0.0 {
+                    (itd_samp, 0)
+                } else {
+                    (0, itd_samp)
+                };
+                let ild_l = (0.5 * (1.0 - sin_az * 0.96)).sqrt() * dist_atten;
+                let ild_r = (0.5 * (1.0 + sin_az * 0.96)).sqrt() * dist_atten;
+                (ild_l, ild_r, dl, dr)
+            } else {
+                let pan = (ev.origin_mm[0] as f32 / 12_000.0).clamp(-0.85, 0.85);
+                ((0.5 * (1.0 - pan)).sqrt(), (0.5 * (1.0 + pan)).sqrt(), 0, 0)
+            };
             let amp = (ev.intensity_bps as f32 / 10_000.0).clamp(0.25, 1.0) * 0.45;
             let len_samples: usize = match ev.kind {
                 PocVfxEventKind::BladeBindSpark => 14_400, // 0.30s steel ring
@@ -776,18 +902,142 @@ impl AudioCaptureSink for PocAudioSynth {
                         wave * env * amp
                     }
                 };
-                left[idx] += sample * gain_l;
-                right[idx] += sample * gain_r;
+                if idx + itd_l < total_samples {
+                    left[idx + itd_l] += sample * gain_l;
+                }
+                if idx + itd_r < total_samples {
+                    right[idx + itd_r] += sample * gain_r;
+                }
             }
         }
 
-        // Peak-normalize safely to -1.5 dBFS (`0.84`) and write standard 48 kHz 16-bit stereo PCM WAV.
+        // Synthesize deterministic 3D-spatialized granite footsteps, pivot scuffs, silk swooshes,
+        // and forged-steel Jian whispers for `--loco-v5`!
+        for cue in &self.loco_cues {
+            let start = ((cue.tick as f64 / 60.0) * SAMPLE_RATE as f64) as usize;
+            if start >= total_samples {
+                continue;
+            }
+            let (cam_eye, cam_right) = self.camera_pose_at_tick(cue.tick);
+            let to_ev = cue.world_pos - cam_eye;
+            let dist = to_ev.length().max(0.5);
+            let dist_atten = (1.0 / (1.0 + 0.14 * (dist - 1.8).max(0.0))).clamp(0.32, 1.0);
+            let sin_az = (to_ev / dist).dot(cam_right).clamp(-0.96, 0.96);
+            let az = sin_az.asin();
+            let itd_sec = (0.0875 / 343.0) * (az.abs() + sin_az.abs());
+            let itd_samp = (itd_sec * SAMPLE_RATE as f32).round() as usize;
+            let (itd_l, itd_r) = if sin_az >= 0.0 {
+                (itd_samp, 0)
+            } else {
+                (0, itd_samp)
+            };
+            let gain_l = (0.5 * (1.0 - sin_az * 0.94)).sqrt() * dist_atten;
+            let gain_r = (0.5 * (1.0 + sin_az * 0.94)).sqrt() * dist_atten;
+            let amp = cue.intensity.clamp(0.25, 1.0) * 0.52;
+            let len_samples: usize = match cue.kind {
+                crate::loco_v5::LocoV5AudioKind::FootstepHeelLeft
+                | crate::loco_v5::LocoV5AudioKind::FootstepHeelRight => 6_200, // 130 ms stone boot tap
+                crate::loco_v5::LocoV5AudioKind::PivotScuff => 9_600, // 200 ms stone pivot grit
+                crate::loco_v5::LocoV5AudioKind::SilkClothSwoosh => 14_400, // 300 ms silk ripple
+                crate::loco_v5::LocoV5AudioKind::BladeAirWhisper => 13_200, // 275 ms Jian air-slice
+            };
+            let end = (start + len_samples).min(total_samples);
+            for (offset, idx) in (start..end).enumerate() {
+                let dt = offset as f32 / SAMPLE_RATE as f32;
+                let frac = offset as f32 / len_samples as f32;
+                let noise = ((idx as u32)
+                    .wrapping_mul(1_664_525)
+                    .wrapping_add(1_013_904_223)
+                    >> 16) as f32
+                    / 32_768.0
+                    - 1.0;
+                let sample = match cue.kind {
+                    crate::loco_v5::LocoV5AudioKind::FootstepHeelLeft => {
+                        let env = (1.0 - frac).powf(4.2) * (offset as f32 / 28.0).min(1.0);
+                        let thud =
+                            (TAU * 112.0 * dt).sin() * 0.58 + (TAU * 238.0 * dt).sin() * 0.24;
+                        let stone_click = (TAU * 1_180.0 * dt).sin() * 0.18 + noise * 0.34;
+                        (thud + stone_click) * env * amp
+                    }
+                    crate::loco_v5::LocoV5AudioKind::FootstepHeelRight => {
+                        let env = (1.0 - frac).powf(4.2) * (offset as f32 / 28.0).min(1.0);
+                        let thud =
+                            (TAU * 124.0 * dt).sin() * 0.56 + (TAU * 256.0 * dt).sin() * 0.25;
+                        let stone_click = (TAU * 1_290.0 * dt).sin() * 0.18 + noise * 0.32;
+                        (thud + stone_click) * env * amp
+                    }
+                    crate::loco_v5::LocoV5AudioKind::PivotScuff => {
+                        let env = (frac * 5.0).min(1.0) * (1.0 - frac).powf(2.0);
+                        let grit = noise * 0.52 + (TAU * 620.0 * dt).sin() * 0.22;
+                        grit * env * amp * 0.85
+                    }
+                    crate::loco_v5::LocoV5AudioKind::SilkClothSwoosh => {
+                        let env = (frac * 3.8).min(1.0) * (1.0 - frac).powf(1.8);
+                        let sweep = 210.0 + 340.0 * (1.0 - frac);
+                        ((TAU * sweep * dt).sin() * 0.28 + noise * 0.32) * env * amp * 0.65
+                    }
+                    crate::loco_v5::LocoV5AudioKind::BladeAirWhisper => {
+                        let env = (frac * 4.5).min(1.0) * (1.0 - frac).powf(2.2);
+                        let ring = (TAU * (880.0 + 420.0 * (1.0 - frac)) * dt).sin() * 0.36
+                            + (TAU * 2_240.0 * dt).sin() * 0.16;
+                        (ring + noise * 0.24) * env * amp * 0.72
+                    }
+                };
+                if idx + itd_l < total_samples {
+                    left[idx + itd_l] += sample * gain_l;
+                }
+                if idx + itd_r < total_samples {
+                    right[idx + itd_r] += sample * gain_r;
+                }
+            }
+        }
+
+        if self.dugu_spatial {
+            // Phase 3 (`ticks 470..600` -> `7.83 s .. 10.0 s`): 64-Sword Bagua harmonic steel chorus
+            // with orbital stereo panning sweeping across the Bagua Sanctum.
+            let p3_start = ((470.0 / 60.0) * SAMPLE_RATE as f64) as usize;
+            let p3_end = total_samples.min(((600.0 / 60.0) * SAMPLE_RATE as f64) as usize);
+            if p3_start < p3_end {
+                let span = (p3_end - p3_start) as f32;
+                let freqs = [293.66_f32, 329.63, 440.0, 587.33, 880.0, 1_318.5];
+                for (offset, idx) in (p3_start..p3_end).enumerate() {
+                    let t = offset as f32 / SAMPLE_RATE as f32;
+                    let u = offset as f32 / span;
+                    let env = (u * 5.0).min(1.0) * (1.0 - ((u - 0.85).max(0.0) / 0.15)).max(0.2);
+                    let mut s_l = 0.0_f32;
+                    let mut s_r = 0.0_f32;
+                    for (fi, &hz) in freqs.iter().enumerate() {
+                        let pan =
+                            (TAU * (0.42 + fi as f32 * 0.13) * t + fi as f32 * 1.1).sin() * 0.92;
+                        let tone_l = (TAU * hz * t).sin() * (0.048 / (1.0 + fi as f32 * 0.35));
+                        let tone_r = (TAU * hz * t + 1.15 + fi as f32 * 0.4).sin()
+                            * (0.048 / (1.0 + fi as f32 * 0.35));
+                        s_l += tone_l * (0.5 * (1.0 - pan)).sqrt();
+                        s_r += tone_r * (0.5 * (1.0 + pan)).sqrt();
+                    }
+                    left[idx] += s_l * env;
+                    right[idx] += s_r * env;
+                }
+            }
+        }
+        if spatial_mode {
+            // 4-channel Hadamard FDN courtyard acoustic reverb
+            apply_courtyard_hadamard_fdn(&mut left, &mut right);
+        }
+
+        // 2-Pass Peak Normalization: strict `-9.0 dBFS` (`0.3548`) for `--dugu-gen7` / `--loco-v5` 0-clip
+        // headroom before FFmpeg AAC muxing; `-1.5 dBFS` (`0.84`) for legacy R0..R4 parity.
         let peak = left
             .iter()
             .chain(right.iter())
             .fold(0.0_f32, |acc, &v| acc.max(v.abs()))
             .max(1e-4);
-        let norm = (0.84 / peak).min(1.0);
+        let target_peak = if spatial_mode { 0.3548 } else { 0.84 };
+        let norm = if spatial_mode {
+            (target_peak / peak).min(4.0)
+        } else {
+            (target_peak / peak).min(1.0)
+        };
 
         let file = File::create(path).map_err(|e| format!("create WAV {}: {e}", path.display()))?;
         let mut w = BufWriter::new(file);
@@ -827,7 +1077,7 @@ impl AudioCaptureSink for PocAudioSynth {
                 .map_err(|e| format!("wav sample: {e}"))?;
         }
         w.flush().map_err(|e| format!("wav flush: {e}"))?;
-        Ok(self.events.len().max(1))
+        Ok((self.events.len() + self.loco_cues.len()).max(1))
     }
 }
 
@@ -879,4 +1129,71 @@ pub fn burst_relpath_for_frame(frame: u32) -> Option<&'static str> {
 #[allow(dead_code)]
 pub fn beat_for_tick(tick: u64) -> PocShowcaseBeat {
     PocShowcaseBeat::from_tick(tick)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dugu_spatial_audio_writes_valid_48khz_minus_9_dbfs_wav_with_zero_clips() {
+        let mut synth = PocAudioSynth::new_with_dugu_spatial(true);
+        synth.push_camera_pose(0, Vec3::new(-3.8, 2.35, 4.4), Vec3::X);
+        synth.push_camera_pose(
+            480,
+            Vec3::new(0.65, 2.61, 11.45),
+            Vec3::new(0.75, 0.0, 0.66),
+        );
+        synth.push_events(&[
+            PocVfxEvent {
+                tick: 76,
+                kind: PocVfxEventKind::BladeBindSpark,
+                origin_mm: [1_800, 1_300, 0],
+                dir_q16: [0, 0, 65_536],
+                intensity_bps: 10_000,
+                target_duelist: 1,
+            },
+            PocVfxEvent {
+                tick: 520,
+                kind: PocVfxEventKind::GpuPbdShockwave,
+                origin_mm: [5_000, 60, 6_500],
+                dir_q16: [0, 65_536, 0],
+                intensity_bps: 10_000,
+                target_duelist: 255,
+            },
+        ]);
+        let tmp_wav = std::env::temp_dir().join("dugu_gen7_audio_unit_test.wav");
+        let cues = synth.write_wav(&tmp_wav, 10.0).expect("write wav");
+        assert_eq!(cues, 2);
+        let bytes = fs::read(&tmp_wav).expect("read wav");
+        let _ = fs::remove_file(&tmp_wav);
+        assert!(bytes.len() > 44);
+        let mut max_abs = 0i32;
+        let mut diff_energy = 0.0_f64;
+        let mut sum_ll = 0.0_f64;
+        let mut sum_rr = 0.0_f64;
+        let mut sum_lr = 0.0_f64;
+        for chunk in bytes[44..].chunks_exact(4) {
+            let l = i16::from_le_bytes([chunk[0], chunk[1]]) as i32;
+            let r = i16::from_le_bytes([chunk[2], chunk[3]]) as i32;
+            max_abs = max_abs.max(l.abs()).max(r.abs());
+            diff_energy += f64::from((l - r).abs());
+            let fl = f64::from(l);
+            let fr = f64::from(r);
+            sum_ll += fl * fl;
+            sum_rr += fr * fr;
+            sum_lr += fl * fr;
+        }
+        let lr_corr = sum_lr / (sum_ll * sum_rr).sqrt().max(1e-9);
+        let peak_dbfs = 20.0 * (max_abs as f64 / f64::from(i16::MAX)).log10();
+        assert!(
+            (-9.3..=-8.8).contains(&peak_dbfs),
+            "expected -9.0 dBFS normalized peak, got {peak_dbfs:.2} dBFS"
+        );
+        assert!(max_abs < i16::MAX as i32, "zero clipped samples");
+        assert!(
+            diff_energy > 10_000.0 && lr_corr < 0.85,
+            "expected genuine stereo Woodworth ITD/ILD separation with lr_corr < 0.85 (got {lr_corr:.3})"
+        );
+    }
 }

@@ -76,14 +76,14 @@ fn until(live: &mut Client, key: KeyCode, n: usize, reached: impl Fn((i32, i32))
 
 fn street() -> Client {
     let mut live = start();
-    until(&mut live, KeyS, 22, |(_, z)| z >= shop::STREET_Z);
+    until(&mut live, KeyS, 36, |(_, z)| z >= shop::STREET_Z);
     live
 }
 
 fn seller() -> Client {
     let mut live = street();
-    until(&mut live, KeyD, 260, |(x, _)| x >= shop::X - 98);
-    until(&mut live, KeyW, 24, |(_, z)| z <= 6_425);
+    until(&mut live, KeyD, 320, |(x, _)| x >= shop::X - 850);
+    until(&mut live, KeyW, 48, |(_, z)| z <= 6_425);
     walk(&mut live, &[]);
     assert!(live.sim().in_shop_front());
     live
@@ -101,8 +101,15 @@ fn qinghe_keyboard_stops_at_the_rack_and_dais_then_rejoins_the_street() {
             .footprint();
         let mut live = street();
         let approach = stand.centre.1 - stand.half.1 - 400;
-        until(&mut live, KeyD, 196, |(x, _)| x >= stand.centre.0 - 66);
-        for _ in 0..42 {
+        until(&mut live, KeyD, 240, |(x, _)| x >= stand.centre.0 - 850);
+        // Pause briefly on Long Street if a live W20-4 morning pedestrian is crossing
+        // directly in front of KilnRack's west corner, then push flush against the stand!
+        if piece == Furnishing::KilnRack {
+            for _ in 0..16 {
+                walk(&mut live, &[]);
+            }
+        }
+        for _ in 0..56 {
             walk(&mut live, &[KeyS]);
             let (x, z) = position(&live);
             assert!(
@@ -112,9 +119,29 @@ fn qinghe_keyboard_stops_at_the_rack_and_dais_then_rejoins_the_street() {
             assert!(z <= approach, "{piece:?} at {x},{z}");
         }
         assert_eq!(position(&live).1, approach, "{piece:?} blocked too early");
-        until(&mut live, KeyW, 37, |(_, z)| z <= shop::STREET_Z);
-        until(&mut live, KeyD, 142, |(x, _)| x >= shop::X - 98);
-        until(&mut live, KeyW, 19, |(_, z)| z <= 6_425);
+        until(&mut live, KeyW, 54, |(_, z)| z <= shop::STREET_Z);
+        // Walk east along Long Street toward the pastry shop, steering back onto
+        // `STREET_Z` with `KeyS` if a passing pedestrian deflects us toward the north stalls.
+        for _ in 0..240 {
+            let (x, z) = position(&live);
+            if x >= shop::X - 600 {
+                break;
+            }
+            if z < shop::STREET_Z - 350 {
+                walk(&mut live, &[KeyD, KeyS]);
+            } else {
+                walk(&mut live, &[KeyD]);
+            }
+        }
+        assert!(
+            position(&live).0 >= shop::X - 600,
+            "KeyD stopped at {:?}",
+            position(&live)
+        );
+        until(&mut live, KeyW, 48, |(_, z)| z <= 6_425);
+        if position(&live).0 > shop::X + 350 {
+            until(&mut live, KeyA, 40, |(x, _)| x <= shop::X + 250);
+        }
         walk(&mut live, &[]);
         walk(&mut live, &[KeyV]);
         assert_eq!(live.sim().counter.phase, Sale::Quote);

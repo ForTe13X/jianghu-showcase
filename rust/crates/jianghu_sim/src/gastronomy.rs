@@ -2325,6 +2325,14 @@ impl GastronomyState {
         self.raw_stock.iter().map(|&n| u32::from(n)).sum()
     }
 
+    /// Wave-20 (`W20-4`): Releases guild kitchen profit above working-capital `floor_wen` so
+    /// wholesale payments recycle back into `SectorTreasuries` with bit-exact `Δcopper == 0`.
+    pub fn drain_surplus_copper(&mut self, floor_wen: u32) -> u32 {
+        let surplus = self.guild_kitchen_copper.saturating_sub(floor_wen);
+        self.guild_kitchen_copper -= surplus;
+        surplus
+    }
+
     pub fn write_hash(&self, h: &mut StateHasher) {
         h.u32(self.guild_kitchen_copper);
         h.u64(self.dishes_cooked_total);

@@ -4,11 +4,15 @@
 //! recording (exact `800` stereo samples per 60 Hz sim tick) and renders a normalized 16-bit PCM
 //! WAV file that FFmpeg muxes into the final H.264 showcase MP4 as AAC stereo audio.
 
+use crate::loco_sota::{FootSurface, LocomotionStepEvent, StepEventKind};
 use bevy::{
     audio::{AudioSink, AudioSinkPlayback, AudioSource, PlaybackSettings, SpatialScale, Volume},
     prelude::*,
 };
-use jianghu_sim::{SimAudioEvent, SimAudioKind, SimWorld, SongSeason, WeatherRegime};
+use jianghu_sim::{
+    BattleCueEvent, BattleCueKind, CombatBeatKind, EvadeDirection, SimAudioEvent, SimAudioKind,
+    SimWorld, SongSeason, WeaponFamily, WeatherRegime,
+};
 use jianghu_world::{PropMaterial, WorldRegionId};
 use std::{
     collections::HashMap,
@@ -295,6 +299,7 @@ pub fn is_perilous_cue_active(sim: &SimWorld) -> bool {
     sim.wuxia_gauntlet
         .active_boss()
         .is_some_and(|b| b.active_perilous.is_perilous())
+        || sim.legend_ground_warning().is_some()
         || sim
             .squads_lairs
             .guards
@@ -591,6 +596,228 @@ impl LiveWildlifeCueQueue {
 type DeferredAudioPacket = (Handle<AudioSource>, Vec<u8>);
 type DeferredAudioReceiver = Mutex<mpsc::Receiver<DeferredAudioPacket>>;
 
+/// Number of pre-synthesized live footwear foley variants:
+/// `5` [`FootSurface`]s × `3` [`StepEventKind`]s (`0..15`), plus `3` rain-slicked `Stone`
+/// wet-flagstone overlays (`15..18`).
+pub const LOCOMOTION_STEP_CLIP_COUNT: usize = 18;
+const LOCOMOTION_WET_STONE_BASE_IDX: usize = 15;
+
+/// Deterministic clip-bank index for `(surface, kind, is_rain_wet)` inside [`LiveAudioBank`].
+#[inline]
+#[must_use]
+pub const fn locomotion_step_clip_index(
+    surface: FootSurface,
+    kind: StepEventKind,
+    is_rain_wet: bool,
+) -> usize {
+    let k = match kind {
+        StepEventKind::HeelStrike => 0,
+        StepEventKind::ToeOff => 1,
+        StepEventKind::PivotScuff => 2,
+    };
+    if is_rain_wet && matches!(surface, FootSurface::Stone) {
+        return LOCOMOTION_WET_STONE_BASE_IDX + k;
+    }
+    let s = match surface {
+        FootSurface::Stone => 0,
+        FootSurface::Timber => 1,
+        FootSurface::Dirt => 2,
+        FootSurface::Water => 3,
+        FootSurface::Grass => 4,
+    };
+    s * 3 + k
+}
+
+/// Duration (seconds) of a synthesized Northern Song footwear foley event.
+#[inline]
+#[must_use]
+pub const fn locomotion_step_duration_secs(surface: FootSurface, kind: StepEventKind) -> f32 {
+    match (surface, kind) {
+        (FootSurface::Stone, StepEventKind::HeelStrike) => 0.140,
+        (FootSurface::Stone, StepEventKind::ToeOff) => 0.105,
+        (FootSurface::Stone, StepEventKind::PivotScuff) => 0.170,
+        (FootSurface::Timber, StepEventKind::HeelStrike) => 0.185,
+        (FootSurface::Timber, StepEventKind::ToeOff) => 0.125,
+        (FootSurface::Timber, StepEventKind::PivotScuff) => 0.185,
+        (FootSurface::Dirt, StepEventKind::HeelStrike) => 0.160,
+        (FootSurface::Dirt, StepEventKind::ToeOff) => 0.120,
+        (FootSurface::Dirt, StepEventKind::PivotScuff) => 0.195,
+        (FootSurface::Water, StepEventKind::HeelStrike) => 0.225,
+        (FootSurface::Water, StepEventKind::ToeOff) => 0.170,
+        (FootSurface::Water, StepEventKind::PivotScuff) => 0.235,
+        (FootSurface::Grass, StepEventKind::HeelStrike) => 0.155,
+        (FootSurface::Grass, StepEventKind::ToeOff) => 0.125,
+        (FootSurface::Grass, StepEventKind::PivotScuff) => 0.180,
+    }
+}
+
+/// Target ceiling for the Wave-16 (`W16-6`) + Wave-18 (`W18-P2B`, `#1080 P1-5`) soft-knee
+/// mastering limiter (`-2.2 dBFS`, trimmed `-0.4 dB` from `-1.8 dBFS` so every battle cue, dense
+/// combat mix, and post-`loudnorm` + AAC showcase track stays cleanly `<= -1.4 dBFS`).
+#[allow(dead_code)]
+pub const MASTER_LIMITER_CEILING_DBFS: f32 = -2.2;
+/// Linear amplitude corresponding to `-2.2 dBFS` (`10^(-2.2 / 20)`).
+pub const MASTER_LIMITER_CEILING_LINEAR: f32 = 0.776_247_1;
+/// Soft-knee compression onset threshold (`-6.0 dBFS`).
+pub const MASTER_LIMITER_KNEE_START_LINEAR: f32 = 0.501_187_2;
+/// Wave-18 (`W18-P2B`, `#1080 P1-5`): Maximum active-program peak-to-RMS crest ratio (`3.8x` ≈
+/// `+11.6 dB`) enforced smoothly before 2-pass `-9 dBFS` broadcast normalization so downstream
+/// single-pass `loudnorm=I=-14:TP=-1.5:LRA=11` + `AAC 320k` encoding never slams true-peak
+/// limiting or overshoots `-1.2 dBFS` during dense multi-voice battle spikes.
+pub const MASTER_PROGRAM_MAX_CREST_LINEAR: f32 = 3.8;
+/// Maximum simultaneous cached live battle foley voices dispatched per simulation tick (`#935`).
+pub const MAX_SIMULTANEOUS_BATTLE_FOLEY_VOICES: usize = 8;
+/// Number of pre-baked, cached Wave-16 battle foley clips (`7` weapon swings + evade wind/cloth
+/// + forged-steel parry clang + hit cut + hitstop sub-bass vacuum punch).
+pub const BATTLE_FOLEY_CLIP_COUNT: usize = 11;
+
+/// Pre-baked, cached Northern Song martial battle foley clip archetypes (`W16-6`, zero per-frame FFT).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum BattleFoleyClipKind {
+    /// Straight sword (`剑`) — high-Q ringing steel whoosh (`1.8..3.3 kHz`).
+    JianWhoosh = 0,
+    /// Broadsword (`大刀`) — heavy wide low-mid cleave air-tear (`150..520 Hz`).
+    DadaoCleave = 1,
+    /// Spear (`枪`) — sharp elastic shaft whip & thrust snap (`650 -> 2_350 Hz`).
+    QiangThrust = 2,
+    /// Iron fan (`铁扇`) — crisp silk-rib snap & jade whirlwind (`1.3..4.1 kHz`).
+    TieshanSnap = 3,
+    /// Iron staff (`铁棍`) — resonant hardwood/iron rush (`240..720 Hz`).
+    TiegonRush = 4,
+    /// Twin blades (`双匕`) — rapid dual-phase crossed steel scissor zip.
+    ShuangbiZip = 5,
+    /// Unarmed (`空手`) — dense compressed-air palm snap & warm low-mid qi whoosh.
+    UnarmedPalm = 6,
+    /// Directional Qinggong evade air-rush & silk/linen cloth whip.
+    EvadeWindCloth = 7,
+    /// Forged-steel inharmonic modal parry/deflect clang (`1.89 / 2.87 / 4.21 / 5.98 kHz`).
+    ParrySteelClang = 8,
+    /// Martial blade/impact cut & flesh/armor body thud.
+    HitImpactCut = 9,
+    /// Hitstop sub-bass vacuum compression punch (`92 -> 38 Hz`).
+    HitstopVacuumPunch = 10,
+}
+
+impl BattleFoleyClipKind {
+    pub const ALL: [Self; BATTLE_FOLEY_CLIP_COUNT] = [
+        Self::JianWhoosh,
+        Self::DadaoCleave,
+        Self::QiangThrust,
+        Self::TieshanSnap,
+        Self::TiegonRush,
+        Self::ShuangbiZip,
+        Self::UnarmedPalm,
+        Self::EvadeWindCloth,
+        Self::ParrySteelClang,
+        Self::HitImpactCut,
+        Self::HitstopVacuumPunch,
+    ];
+
+    #[allow(dead_code)]
+    pub const WEAPON_SWINGS: [Self; 7] = [
+        Self::JianWhoosh,
+        Self::DadaoCleave,
+        Self::QiangThrust,
+        Self::TieshanSnap,
+        Self::TiegonRush,
+        Self::ShuangbiZip,
+        Self::UnarmedPalm,
+    ];
+
+    #[inline]
+    #[must_use]
+    pub const fn for_weapon_swing(weapon: WeaponFamily) -> Self {
+        match weapon {
+            WeaponFamily::Jian => Self::JianWhoosh,
+            WeaponFamily::Dadao => Self::DadaoCleave,
+            WeaponFamily::Qiang => Self::QiangThrust,
+            WeaponFamily::Tieshan => Self::TieshanSnap,
+            WeaponFamily::Tiegon => Self::TiegonRush,
+            WeaponFamily::Shuangbi => Self::ShuangbiZip,
+            WeaponFamily::Unarmed => Self::UnarmedPalm,
+        }
+    }
+
+    /// Maps an authoritative [`BattleCueEvent`] to `(primary_clip, optional_secondary_clip)`.
+    #[inline]
+    #[must_use]
+    pub const fn for_battle_cue(ev: BattleCueEvent) -> (Option<Self>, Option<Self>) {
+        match ev.kind {
+            BattleCueKind::StrikeStart => {
+                if matches!(ev.beat, CombatBeatKind::Heavy | CombatBeatKind::Ultimate) {
+                    (Some(Self::EvadeWindCloth), None)
+                } else {
+                    (None, None)
+                }
+            }
+            BattleCueKind::ActiveSwingPeak => (Some(Self::for_weapon_swing(ev.weapon)), None),
+            BattleCueKind::BladeHitImpact => {
+                let secondary = if ev.hitstop_ticks > 0 {
+                    Some(Self::HitstopVacuumPunch)
+                } else {
+                    None
+                };
+                (Some(Self::HitImpactCut), secondary)
+            }
+            BattleCueKind::ParryDeflect => (
+                Some(Self::ParrySteelClang),
+                if ev.hitstop_ticks > 0 {
+                    Some(Self::HitstopVacuumPunch)
+                } else {
+                    None
+                },
+            ),
+            BattleCueKind::EvadeLaunch | BattleCueKind::EvadeBrake => {
+                (Some(Self::EvadeWindCloth), None)
+            }
+            BattleCueKind::HitStagger => (Some(Self::HitImpactCut), None),
+            BattleCueKind::CollapseFall => (Some(Self::HitstopVacuumPunch), None),
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn duration_secs(self) -> f32 {
+        match self {
+            Self::JianWhoosh => 0.24,
+            Self::DadaoCleave => 0.34,
+            Self::QiangThrust => 0.22,
+            Self::TieshanSnap => 0.26,
+            Self::TiegonRush => 0.30,
+            Self::ShuangbiZip => 0.25,
+            Self::UnarmedPalm => 0.24,
+            Self::EvadeWindCloth => 0.32,
+            Self::ParrySteelClang => 0.44,
+            Self::HitImpactCut => 0.22,
+            Self::HitstopVacuumPunch => 0.28,
+        }
+    }
+}
+
+/// Offscreen-recorded spatial battle foley event mixed at native `48 kHz` stereo into MP4 WAVs.
+#[derive(Clone, Copy, Debug)]
+pub struct RecordedBattleFoley {
+    pub rel_tick: u64,
+    pub clip: BattleFoleyClipKind,
+    pub pan: f32,
+    pub gain: f32,
+    pub intensity_01: f32,
+    pub evade_dir: EvadeDirection,
+    pub indoors: bool,
+}
+
+/// Offscreen-recorded spatial locomotion step event mixed at native `48 kHz` stereo into MP4 WAVs.
+#[derive(Clone, Copy, Debug)]
+pub struct RecordedLocomotionStep {
+    pub rel_tick: u64,
+    pub event: LocomotionStepEvent,
+    pub pan: f32,
+    pub gain: f32,
+    pub is_rain_wet: bool,
+    pub indoors: bool,
+}
+
 #[derive(Resource)]
 pub struct LiveAudioBank {
     pub theme_loops: [Handle<AudioSource>; 4],
@@ -599,6 +826,8 @@ pub struct LiveAudioBank {
     pub bgm_ducking: BgmDuckingState,
     clips: HashMap<u8, Handle<AudioSource>>,
     sku_clips: [Handle<AudioSource>; jianghu_core::sku_fx::SkuSfxClass::COUNT],
+    locomotion_clips: [Handle<AudioSource>; LOCOMOTION_STEP_CLIP_COUNT],
+    battle_foley_clips: [Handle<AudioSource>; BATTLE_FOLEY_CLIP_COUNT],
     biome_loops: HashMap<M78BiomeSoundscape, Handle<AudioSource>>,
     boat_water_lap_clip: Handle<AudioSource>,
     active_indoor_mul: f32,
@@ -609,6 +838,8 @@ pub struct LiveAudioBank {
     pending_deferred: usize,
     sfx_trigger_seq: AtomicU64,
     sku_trigger_seq: AtomicU64,
+    locomotion_trigger_seq: AtomicU64,
+    battle_foley_trigger_seq: AtomicU64,
     wildlife_trigger_seq: AtomicU64,
     pending_perilous_cue: AtomicBool,
 }
@@ -999,6 +1230,23 @@ impl LiveAudioBank {
                 .iter()
                 .map(|&sfx| (sku_clips[sfx as usize].clone(), sfx))
                 .collect();
+        let locomotion_clips: [Handle<AudioSource>; LOCOMOTION_STEP_CLIP_COUNT] =
+            std::array::from_fn(|_| sources.reserve_handle());
+        let locomotion_jobs: Vec<(Handle<AudioSource>, FootSurface, StepEventKind, bool)> =
+            all_locomotion_clip_specs()
+                .into_iter()
+                .enumerate()
+                .map(|(idx, (surface, kind, wet))| {
+                    (locomotion_clips[idx].clone(), surface, kind, wet)
+                })
+                .collect();
+        let battle_foley_clips: [Handle<AudioSource>; BATTLE_FOLEY_CLIP_COUNT] =
+            std::array::from_fn(|_| sources.reserve_handle());
+        let battle_foley_jobs: Vec<(Handle<AudioSource>, BattleFoleyClipKind)> =
+            BattleFoleyClipKind::ALL
+                .iter()
+                .map(|&clip| (battle_foley_clips[clip as usize].clone(), clip))
+                .collect();
 
         let crane_call_clip = sources.reserve_handle();
         let koi_splash_clip = sources.reserve_handle();
@@ -1027,8 +1275,13 @@ impl LiveAudioBank {
                 0.42f32,
             ),
         ];
-        let pending_deferred =
-            deferred_themes.len() + 2 + wildlife_jobs.len() + sfx_jobs.len() + sku_jobs.len();
+        let pending_deferred = deferred_themes.len()
+            + 2
+            + wildlife_jobs.len()
+            + battle_foley_jobs.len()
+            + locomotion_jobs.len()
+            + sfx_jobs.len()
+            + sku_jobs.len();
 
         let boat_lap_job = boat_water_lap_clip.clone();
         let (tx, rx) = mpsc::channel::<(Handle<AudioSource>, Vec<u8>)>();
@@ -1062,8 +1315,29 @@ impl LiveAudioBank {
                         return;
                     }
                 }
-                // Priority 3: All 60 combat / world SFX clips
+                // Priority 2.2: All 11 Wave-16 cached weapon-family/evade/parry/hitstop battle foley clips
                 let mut seed = 0x517c_c1b7_2722_0a95u64;
+                for (handle, clip) in battle_foley_jobs {
+                    if tx
+                        .send((handle, synthesize_live_battle_foley_wav(clip, &mut seed)))
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+                // Priority 2.5: All 18 Northern Song material-aware footwear foley clips (Wave-15 W15-6A)
+                for (handle, surface, kind, wet) in locomotion_jobs {
+                    if tx
+                        .send((
+                            handle,
+                            synthesize_live_locomotion_step_wav(surface, kind, wet, &mut seed),
+                        ))
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+                // Priority 3: All 60 combat / world SFX clips
                 for (handle, kind, dur) in sfx_jobs {
                     if tx
                         .send((handle, synthesize_live_sfx_wav(kind, dur, &mut seed)))
@@ -1097,6 +1371,8 @@ impl LiveAudioBank {
                     bgm_ducking: BgmDuckingState::default(),
                     clips,
                     sku_clips,
+                    locomotion_clips,
+                    battle_foley_clips,
                     biome_loops,
                     boat_water_lap_clip,
                     active_indoor_mul: 1.0,
@@ -1107,6 +1383,8 @@ impl LiveAudioBank {
                     pending_deferred: 0,
                     sfx_trigger_seq: AtomicU64::new(0),
                     sku_trigger_seq: AtomicU64::new(0),
+                    locomotion_trigger_seq: AtomicU64::new(0),
+                    battle_foley_trigger_seq: AtomicU64::new(0),
                     wildlife_trigger_seq: AtomicU64::new(0),
                     pending_perilous_cue: AtomicBool::new(false),
                 };
@@ -1151,6 +1429,29 @@ impl LiveAudioBank {
                     },
                 );
                 let mut seed = 0x517c_c1b7_2722_0a95u64;
+                for &clip in &BattleFoleyClipKind::ALL {
+                    let h = &bank.battle_foley_clips[clip as usize];
+                    let _ = sources.insert(
+                        h.id(),
+                        AudioSource {
+                            bytes: synthesize_live_battle_foley_wav(clip, &mut seed).into(),
+                        },
+                    );
+                }
+                for (idx, (surface, kind, wet)) in
+                    all_locomotion_clip_specs().into_iter().enumerate()
+                {
+                    let h = &bank.locomotion_clips[idx];
+                    let _ = sources.insert(
+                        h.id(),
+                        AudioSource {
+                            bytes: synthesize_live_locomotion_step_wav(
+                                surface, kind, wet, &mut seed,
+                            )
+                            .into(),
+                        },
+                    );
+                }
                 for &(kind, dur) in LIVE_SFX_VARIANTS {
                     if let Some(h) = bank.clips.get(&audio_kind_key(kind)) {
                         let _ = sources.insert(
@@ -1182,6 +1483,8 @@ impl LiveAudioBank {
             bgm_ducking: BgmDuckingState::default(),
             clips,
             sku_clips,
+            locomotion_clips,
+            battle_foley_clips,
             biome_loops,
             boat_water_lap_clip,
             active_indoor_mul: 1.0,
@@ -1192,6 +1495,8 @@ impl LiveAudioBank {
             pending_deferred,
             sfx_trigger_seq: AtomicU64::new(0),
             sku_trigger_seq: AtomicU64::new(0),
+            locomotion_trigger_seq: AtomicU64::new(0),
+            battle_foley_trigger_seq: AtomicU64::new(0),
             wildlife_trigger_seq: AtomicU64::new(0),
             pending_perilous_cue: AtomicBool::new(false),
         }
@@ -1387,6 +1692,96 @@ impl LiveAudioBank {
         }
         count
     }
+
+    /// Returns deterministic anti-machine-gun pitch/speed multiplier for a cached battle foley clip.
+    #[inline]
+    #[must_use]
+    pub fn next_battle_foley_pitch_speed(
+        &self,
+        clip: BattleFoleyClipKind,
+        tick: u64,
+        intensity_01: f32,
+    ) -> f32 {
+        let seq = self
+            .battle_foley_trigger_seq
+            .fetch_add(1, Ordering::Relaxed);
+        let base = deterministic_pitch_speed_for_tag(0x400 + clip as u64, tick, seq);
+        let int_nudge = ((intensity_01.clamp(0.0, 1.4) - 0.85) * 0.04).clamp(-0.03, 0.04);
+        (base + int_nudge).clamp(0.88, 1.15)
+    }
+
+    /// Spawns a cached spatialized Wave-16 (`W16-6`) weapon-family / evade / parry / hitstop
+    /// battle foley one-shot (`0` per-frame FFT or heap synthesis).
+    pub fn spawn_battle_foley(
+        &self,
+        commands: &mut Commands,
+        clip: BattleFoleyClipKind,
+        tick: u64,
+        pan: f32,
+        gain: f32,
+        intensity_01: f32,
+    ) {
+        let safe_gain = if gain.is_finite() { gain } else { 0.0 };
+        if safe_gain < 0.015 {
+            return;
+        }
+        let handle = self.battle_foley_clips[clip as usize].clone();
+        let pos = pan_to_spatial_emitter(pan);
+        let speed = self.next_battle_foley_pitch_speed(clip, tick, intensity_01);
+        let mut settings = PlaybackSettings::DESPAWN
+            .with_volume(Volume::Linear(safe_gain.clamp(0.015, 0.85)))
+            .with_spatial(true)
+            .with_spatial_scale(LIVE_SPATIAL_SCALE);
+        settings.speed = speed;
+        commands.spawn((
+            AudioPlayer::new(handle),
+            settings,
+            Transform::from_translation(pos),
+            GlobalTransform::from_translation(pos),
+        ));
+    }
+
+    /// Returns deterministic anti-machine-gun pitch/speed multiplier modulated by impact speed & stairs.
+    #[inline]
+    #[must_use]
+    pub fn next_locomotion_step_pitch_speed(&self, ev: LocomotionStepEvent) -> f32 {
+        let seq = self.locomotion_trigger_seq.fetch_add(1, Ordering::Relaxed);
+        let idx = locomotion_step_clip_index(ev.surface, ev.kind, false) as u64;
+        let base = deterministic_pitch_speed_for_tag(0x300 + idx, ev.tick, seq);
+        let speed_nudge = ((ev.impact_speed_mps - 2.2) * 0.012).clamp(-0.035, 0.045);
+        let stair_nudge = if ev.on_stairs { 0.025 } else { 0.0 };
+        (base + speed_nudge + stair_nudge).clamp(0.88, 1.15)
+    }
+
+    /// Spawns a live spatialized material-aware Northern Song footwear foley one-shot (`W15-6A`).
+    pub fn spawn_locomotion_step(
+        &self,
+        commands: &mut Commands,
+        ev: LocomotionStepEvent,
+        pan: f32,
+        gain: f32,
+        is_rain_wet: bool,
+    ) {
+        let safe_gain = if gain.is_finite() { gain } else { 0.0 };
+        if safe_gain < 0.012 {
+            return;
+        }
+        let idx = locomotion_step_clip_index(ev.surface, ev.kind, is_rain_wet);
+        let clip = self.locomotion_clips[idx].clone();
+        let pos = pan_to_spatial_emitter(pan);
+        let speed = self.next_locomotion_step_pitch_speed(ev);
+        let mut settings = PlaybackSettings::DESPAWN
+            .with_volume(Volume::Linear(safe_gain.clamp(0.012, 0.85)))
+            .with_spatial(true)
+            .with_spatial_scale(LIVE_SPATIAL_SCALE);
+        settings.speed = speed;
+        commands.spawn((
+            AudioPlayer::new(clip),
+            settings,
+            Transform::from_translation(pos),
+            GlobalTransform::from_translation(pos),
+        ));
+    }
 }
 
 /// Polls deferred startup WAVs and synchronizes the live looping [`M78BiomeSoundscape`] ambient
@@ -1549,6 +1944,8 @@ pub struct ShowcaseAudioRecorder {
     sku_events: Vec<(u64, jianghu_core::sku_fx::SkuSfxClass, f32, f32)>,
     last_sku_seq: u64,
     combat_acoustic_events: Vec<(u64, jianghu_sim::sim::SimAcousticCombatEvent)>,
+    locomotion_steps: Vec<RecordedLocomotionStep>,
+    battle_foley: Vec<RecordedBattleFoley>,
     themes: Vec<(u64, ZoneTheme)>,
     soundscapes: Vec<(u64, M78BiomeSoundscape)>,
     wildlife_cues: Vec<(u64, M78WildlifeCue)>,
@@ -1568,6 +1965,8 @@ impl ShowcaseAudioRecorder {
             sku_events: Vec::with_capacity(256),
             last_sku_seq: 0,
             combat_acoustic_events: Vec::with_capacity(256),
+            locomotion_steps: Vec::with_capacity(512),
+            battle_foley: Vec::with_capacity(512),
             themes: Vec::with_capacity(64),
             soundscapes: Vec::with_capacity(64),
             wildlife_cues: Vec::with_capacity(128),
@@ -1577,6 +1976,100 @@ impl ShowcaseAudioRecorder {
             base_tick: None,
             max_rel_tick: 0,
         }
+    }
+
+    /// Records a material-aware spatial footstep event (`W15-6A`) for native `48 kHz` stereo
+    /// synthesis inside offscreen MP4 capture WAV exports.
+    pub fn record_locomotion_step(
+        &mut self,
+        current_tick: u64,
+        event: LocomotionStepEvent,
+        pan: f32,
+        gain: f32,
+        is_rain_wet: bool,
+        indoors: bool,
+    ) {
+        if !gain.is_finite() || gain < 0.012 {
+            return;
+        }
+        let base = *self.base_tick.get_or_insert(current_tick.saturating_sub(2));
+        let step_tick = if event.tick > 0 {
+            event.tick
+        } else {
+            current_tick
+        };
+        let rel = step_tick.saturating_sub(base);
+        self.max_rel_tick = self.max_rel_tick.max(rel);
+        self.locomotion_steps.push(RecordedLocomotionStep {
+            rel_tick: rel,
+            event,
+            pan: if pan.is_finite() {
+                pan.clamp(-0.95, 0.95)
+            } else {
+                0.0
+            },
+            gain: gain.clamp(0.012, 0.85),
+            is_rain_wet,
+            indoors,
+        });
+    }
+
+    #[cfg(test)]
+    #[inline]
+    #[must_use]
+    pub fn locomotion_step_count(&self) -> usize {
+        self.locomotion_steps.len()
+    }
+
+    /// Records a spatialized Wave-16 (`W16-6`) weapon-family / evade / parry / hitstop battle
+    /// foley event for native `48 kHz` stereo synthesis inside offscreen MP4 capture WAV exports.
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_battle_foley(
+        &mut self,
+        current_tick: u64,
+        event_tick: u64,
+        clip: BattleFoleyClipKind,
+        pan: f32,
+        gain: f32,
+        intensity_01: f32,
+        evade_dir: EvadeDirection,
+        indoors: bool,
+    ) {
+        if !gain.is_finite() || gain < 0.015 {
+            return;
+        }
+        let base = *self.base_tick.get_or_insert(current_tick.saturating_sub(2));
+        let eff_tick = if event_tick > 0 {
+            event_tick
+        } else {
+            current_tick
+        };
+        let rel = eff_tick.saturating_sub(base);
+        self.max_rel_tick = self.max_rel_tick.max(rel);
+        self.battle_foley.push(RecordedBattleFoley {
+            rel_tick: rel,
+            clip,
+            pan: if pan.is_finite() {
+                pan.clamp(-0.95, 0.95)
+            } else {
+                0.0
+            },
+            gain: gain.clamp(0.015, 0.85),
+            intensity_01: if intensity_01.is_finite() {
+                intensity_01.clamp(0.35, 1.35)
+            } else {
+                0.85
+            },
+            evade_dir,
+            indoors,
+        });
+    }
+
+    #[cfg(test)]
+    #[inline]
+    #[must_use]
+    pub fn battle_foley_count(&self) -> usize {
+        self.battle_foley.len()
     }
 
     /// Records newly emitted per-SKU interaction foley from `SimWorld::sku_fx_ring` strictly
@@ -1889,8 +2382,31 @@ impl ShowcaseAudioRecorder {
             );
         }
 
-        // 3. M18/M62 Studio Stereo Velvet-Noise Reverb + Analog tanh Limiter + LWR-09 2-Pass -9.0 dBFS 0-Clip Gate
+        // 2e. Wave-15 (`W15-6A`) Material-Aware Spatial Footwear Foley (`5 surfaces × 3 kinds`)
+        if !self.locomotion_steps.is_empty() {
+            mix_recorded_locomotion_steps_48khz(
+                &self.locomotion_steps,
+                &mut buf_l,
+                &mut buf_r,
+                &mut sfx_seed,
+            );
+        }
+
+        // 2f. Wave-16 (`W16-6`) Universal Weapon-Family, Evade Wind/Cloth, Parry Clang & Hitstop Foley
+        if !self.battle_foley.is_empty() {
+            mix_recorded_battle_foley_48khz(
+                &self.battle_foley,
+                &mut buf_l,
+                &mut buf_r,
+                &mut sfx_seed,
+            );
+        }
+
+        // 3. M18/M62 Studio Stereo Velvet-Noise Reverb + Wave-18 `-2.2 dBFS` Soft-Knee Master
+        //    Limiter + Program Crest Headroom Guard + LWR-09 2-Pass `-9.0 dBFS` 0-Clip Gate
         apply_stereo_shimmer(&mut buf_l, &mut buf_r);
+        let _limiter_peak = apply_soft_knee_master_limiter(&mut buf_l, &mut buf_r);
+        let _crest_peak = apply_program_crest_headroom_guard(&mut buf_l, &mut buf_r);
         let _broadcast_stats =
             jianghu_capture::normalize_broadcast_2pass_neg9_dbfs(&mut buf_l, &mut buf_r);
         let wav = encode_wav_bytes(&buf_l, &buf_r);
@@ -1901,7 +2417,9 @@ impl ShowcaseAudioRecorder {
         Ok(self.events.len()
             + self.wildlife_cues.len()
             + self.sku_events.len()
-            + self.combat_acoustic_events.len())
+            + self.combat_acoustic_events.len()
+            + self.locomotion_steps.len()
+            + self.battle_foley.len())
     }
 }
 
@@ -1969,9 +2487,130 @@ fn apply_stereo_shimmer(l: &mut [f32], r: &mut [f32]) {
         lp_r += (wr - lp_r) * alpha;
         let out_l = (l[i] + lp_l * 0.34).clamp(-6.0, 6.0);
         let out_r = (r[i] + lp_r * 0.34).clamp(-6.0, 6.0);
-        l[i] = (out_l * 1.06).tanh() * 0.94;
-        r[i] = (out_r * 1.06).tanh() * 0.94;
+        l[i] = out_l;
+        r[i] = out_r;
     }
+    let _ = apply_soft_knee_master_limiter(&mut l[..n], &mut r[..n]);
+}
+
+/// Wave-16 (`W16-6`, `#905 L5`) + Wave-18 (`W18-P2B`, `#1080 P1-5`): Stereo-linked soft-knee
+/// mastering limiter targeting strictly `<= -2.2 dBFS` (`MASTER_LIMITER_CEILING_LINEAR = 0.77625`).
+///
+/// Combines a gentle `2.2:1` envelope bus leveler above `-10 dBFS` with a `C^∞` smooth hyperbolic
+/// soft-knee brickwall ceiling above `-6.0 dBFS` (`0` clipping, `0` NaNs, preserved stereo image).
+pub fn apply_soft_knee_master_limiter(l: &mut [f32], r: &mut [f32]) -> f32 {
+    let n = l.len().min(r.len());
+    if n == 0 {
+        return 0.0;
+    }
+    const BUS_THRESH: f32 = 0.316_227_76; // -10.0 dBFS gentle crest-factor leveling onset
+    const BUS_SLOPE: f32 = 0.45; // ~2.2:1 smooth bus leveling ratio
+    const ATK_ALPHA: f32 = 0.0257; // ~0.8 ms attack @ 48 kHz
+    const REL_ALPHA: f32 = 0.000_434; // ~48 ms musical release @ 48 kHz
+    let knee_start = MASTER_LIMITER_KNEE_START_LINEAR;
+    let ceiling = MASTER_LIMITER_CEILING_LINEAR;
+    let knee_span = ceiling - knee_start;
+
+    let mut env = 0.0_f32;
+    let mut out_peak = 0.0_f32;
+    for i in 0..n {
+        let xl = if l[i].is_finite() { l[i] } else { 0.0 };
+        let xr = if r[i].is_finite() { r[i] } else { 0.0 };
+        let inst = xl.abs().max(xr.abs());
+        let alpha = if inst > env { ATK_ALPHA } else { REL_ALPHA };
+        env += (inst - env) * alpha;
+
+        let bus_gain = if env > BUS_THRESH {
+            (BUS_THRESH + (env - BUS_THRESH) * BUS_SLOPE) / env
+        } else {
+            1.0
+        };
+        let mut ol = xl * bus_gain;
+        let mut or = xr * bus_gain;
+
+        let peak = ol.abs().max(or.abs());
+        if peak > knee_start {
+            let excess = peak - knee_start;
+            let limited = knee_start + knee_span * (excess / knee_span).tanh();
+            let scale = limited / peak;
+            ol *= scale;
+            or *= scale;
+        }
+        ol = ol.clamp(-ceiling, ceiling);
+        or = or.clamp(-ceiling, ceiling);
+        l[i] = ol;
+        r[i] = or;
+        out_peak = out_peak.max(ol.abs()).max(or.abs());
+    }
+    out_peak
+}
+
+/// Wave-18 (`W18-P2B`, `#1080 P1-5`): Full-program stereo crest-factor headroom guard executed
+/// before `normalize_broadcast_2pass_neg9_dbfs` so sparse multi-voice combat spikes never stick
+/// `18–22 dB` above integrated BGM/ambience RMS and force downstream `loudnorm=I=-14:TP=-1.5` +
+/// `AAC 320k` encoding into `-1.0 dBFS` true-peak overshoot.
+///
+/// Transparent on quiet/normal sections; smoothly rounds extreme spikes above
+/// `MASTER_PROGRAM_MAX_CREST_LINEAR * active_rms` with a `C^∞` hyperbolic soft-knee and subtle
+/// high-frequency inter-sample peak slew damping strictly on peak excursions.
+pub fn apply_program_crest_headroom_guard(l: &mut [f32], r: &mut [f32]) -> f32 {
+    let n = l.len().min(r.len());
+    if n == 0 {
+        return 0.0;
+    }
+    let mut sq_sum = 0.0_f64;
+    let mut active_cnt = 0usize;
+    let mut raw_peak = 0.0_f32;
+    for i in 0..n {
+        let xl = if l[i].is_finite() { l[i] } else { 0.0 };
+        let xr = if r[i].is_finite() { r[i] } else { 0.0 };
+        raw_peak = raw_peak.max(xl.abs()).max(xr.abs());
+        let e = 0.5 * (f64::from(xl) * f64::from(xl) + f64::from(xr) * f64::from(xr));
+        if e > 1e-6 {
+            sq_sum += e;
+            active_cnt += 1;
+        }
+    }
+    if active_cnt == 0 || raw_peak <= 1e-5 {
+        return raw_peak;
+    }
+    let active_rms = (sq_sum / active_cnt as f64).sqrt() as f32;
+    let ceiling =
+        (active_rms * MASTER_PROGRAM_MAX_CREST_LINEAR).clamp(0.05, MASTER_LIMITER_CEILING_LINEAR);
+    if raw_peak <= ceiling {
+        return raw_peak;
+    }
+    let knee = ceiling * 0.68;
+    let span = (ceiling - knee).max(1e-5);
+    let mut lp_l = 0.0_f32;
+    let mut lp_r = 0.0_f32;
+    let mut env = 0.0_f32;
+    let mut out_peak = 0.0_f32;
+    for i in 0..n {
+        let xl = if l[i].is_finite() { l[i] } else { 0.0 };
+        let xr = if r[i].is_finite() { r[i] } else { 0.0 };
+        lp_l += (xl - lp_l) * 0.65;
+        lp_r += (xr - lp_r) * 0.65;
+        let inst = xl.abs().max(xr.abs());
+        let alpha = if inst > env { 0.04 } else { 0.000_3 };
+        env += (inst - env) * alpha;
+        let blend = ((env - knee * 0.60) / (knee * 0.40).max(1e-5)).clamp(0.0, 1.0);
+        let mut ol = xl * (1.0 - 0.50 * blend) + lp_l * (0.50 * blend);
+        let mut or = xr * (1.0 - 0.50 * blend) + lp_r * (0.50 * blend);
+        let pk = ol.abs().max(or.abs());
+        if pk > knee {
+            let limited = knee + span * ((pk - knee) / span).tanh();
+            let scale = limited / pk;
+            ol *= scale;
+            or *= scale;
+        }
+        ol = ol.clamp(-ceiling, ceiling);
+        or = or.clamp(-ceiling, ceiling);
+        l[i] = ol;
+        r[i] = or;
+        out_peak = out_peak.max(ol.abs()).max(or.abs());
+    }
+    out_peak
 }
 
 fn theme_at_sample(timeline: &[(usize, ZoneTheme)], sample: usize) -> ZoneTheme {
@@ -3023,6 +3662,774 @@ pub fn mix_m82_festival_drum_flute_bed(l: &mut [f32], r: &mut [f32], gain: f32) 
     }
 }
 
+/// Canonical `(surface, kind, is_rain_wet)` spec table matching [`LOCOMOTION_STEP_CLIP_COUNT`].
+fn all_locomotion_clip_specs() -> [(FootSurface, StepEventKind, bool); LOCOMOTION_STEP_CLIP_COUNT] {
+    [
+        (FootSurface::Stone, StepEventKind::HeelStrike, false),
+        (FootSurface::Stone, StepEventKind::ToeOff, false),
+        (FootSurface::Stone, StepEventKind::PivotScuff, false),
+        (FootSurface::Timber, StepEventKind::HeelStrike, false),
+        (FootSurface::Timber, StepEventKind::ToeOff, false),
+        (FootSurface::Timber, StepEventKind::PivotScuff, false),
+        (FootSurface::Dirt, StepEventKind::HeelStrike, false),
+        (FootSurface::Dirt, StepEventKind::ToeOff, false),
+        (FootSurface::Dirt, StepEventKind::PivotScuff, false),
+        (FootSurface::Water, StepEventKind::HeelStrike, false),
+        (FootSurface::Water, StepEventKind::ToeOff, false),
+        (FootSurface::Water, StepEventKind::PivotScuff, false),
+        (FootSurface::Grass, StepEventKind::HeelStrike, false),
+        (FootSurface::Grass, StepEventKind::ToeOff, false),
+        (FootSurface::Grass, StepEventKind::PivotScuff, false),
+        (FootSurface::Stone, StepEventKind::HeelStrike, true),
+        (FootSurface::Stone, StepEventKind::ToeOff, true),
+        (FootSurface::Stone, StepEventKind::PivotScuff, true),
+    ]
+}
+
+/// Compact Chamberlin state-variable band-pass filter (`48 kHz`-stable for `freq_hz <= 9_000 Hz`).
+#[derive(Clone, Copy, Default)]
+struct SvfBandpass {
+    lp: f32,
+    bp: f32,
+}
+
+impl SvfBandpass {
+    #[inline]
+    fn tick(&mut self, input: f32, freq_hz: f32, damp: f32) -> f32 {
+        let f = (2.0
+            * (std::f32::consts::PI * freq_hz.clamp(60.0, 9_500.0) / SAMPLE_RATE as f32).sin())
+        .clamp(0.008, 0.85);
+        let q = damp.clamp(0.28, 1.65);
+        let hp = input - self.lp - q * self.bp;
+        self.bp = (self.bp + f * hp).clamp(-4.0, 4.0);
+        self.lp = (self.lp + f * self.bp).clamp(-4.0, 4.0);
+        self.bp
+    }
+}
+
+#[inline]
+fn soft_limit_foley(x: f32) -> f32 {
+    if !x.is_finite() {
+        return 0.0;
+    }
+    (x * 1.15).tanh() * 0.72
+}
+
+/// Pure-Rust `48 kHz` Northern Song material-aware footwear foley synthesizer (`W15-6A`).
+///
+/// Renders distinct physical acoustic signatures across all `5` [`FootSurface`] materials
+/// (`Stone`, `Timber`, `Dirt`, `Water`, `Grass`) modulated by [`StepEventKind`] (`HeelStrike`,
+/// `ToeOff`, `PivotScuff`), `impact_speed_mps`, `on_stairs`, optional rain-slicked `Stone` wet
+/// sheen, and a subtle silk/cotton robe stride swoosh, with clean soft limiting (`max < -1.5 dBFS`,
+/// zero NaN/clipping).
+#[allow(clippy::too_many_arguments)]
+pub fn mix_locomotion_step_48khz(
+    l: &mut [f32],
+    r: &mut [f32],
+    start: usize,
+    event: LocomotionStepEvent,
+    gl: f32,
+    gr: f32,
+    is_rain_wet: bool,
+    indoors: bool,
+    seed: &mut u64,
+) {
+    let n = l.len().min(r.len());
+    if start >= n {
+        return;
+    }
+    let dur_s = locomotion_step_duration_secs(event.surface, event.kind);
+    let len = ((dur_s * SAMPLE_RATE as f32).round() as usize).max(256);
+    let end = (start + len).min(n);
+
+    let speed = if event.impact_speed_mps.is_finite() {
+        event.impact_speed_mps.clamp(0.4, 8.0)
+    } else {
+        2.25
+    };
+    let speed_norm = ((speed - 0.6) / 5.4).clamp(0.0, 1.0);
+    let speed_mul = 0.55 + 0.55 * speed_norm;
+    let kind_weight = match event.kind {
+        StepEventKind::HeelStrike => 1.00_f32,
+        StepEventKind::ToeOff => 0.56_f32,
+        StepEventKind::PivotScuff => 0.84_f32,
+    };
+    let stair_boost = if event.on_stairs { 1.12_f32 } else { 1.0_f32 };
+    let wet_stone = is_rain_wet && event.surface == FootSurface::Stone;
+
+    // Deterministic per-step local RNG so caller's shared seed advances predictably without drift.
+    let mut rng = splitmix64_mix(
+        *seed
+            ^ event.tick.wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            ^ ((event.surface as u64) << 8)
+            ^ ((event.kind as u64) << 4)
+            ^ (event.foot.idx() as u64),
+    );
+    *seed = splitmix64_mix(*seed ^ 0xd6e8_feb8_6659_fd93);
+
+    // Subtle pitch-center randomization (`±4.5%`) per step so consecutive strides sound alive.
+    let pitch_jitter = 0.955 + (((rng >> 40) as f32) / ((1u32 << 24) as f32)) * 0.090;
+    let mut svf_main = SvfBandpass::default();
+    let mut svf_hi = SvfBandpass::default();
+    let mut svf_cloth = SvfBandpass::default();
+    let mut indoor_lp = 0.0_f32;
+    let indoor_alpha = if indoors { 0.42_f32 } else { 1.0_f32 };
+
+    // Minnaert bubble/droplet schedule for Water & rain-slicked Stone.
+    const WATER_DROPS: [(f32, f32, f32, f32); 5] = [
+        (0.014, 0.024, 780.0, 1_120.0),
+        (0.036, 0.022, 1_040.0, 1_460.0),
+        (0.064, 0.026, 1_320.0, 1_780.0),
+        (0.098, 0.024, 920.0, 1_340.0),
+        (0.132, 0.026, 1_510.0, 1_960.0),
+    ];
+    // Granular pebble/loam micro-impulse cluster times for packed Dirt.
+    const DIRT_GRAINS: [(f32, f32, f32); 6] = [
+        (0.004, 0.011, 1.00),
+        (0.016, 0.013, 0.86),
+        (0.031, 0.015, 0.74),
+        (0.052, 0.016, 0.62),
+        (0.078, 0.018, 0.50),
+        (0.108, 0.020, 0.42),
+    ];
+
+    for i in start..end {
+        let off = i - start;
+        let t = off as f32 / SAMPLE_RATE as f32;
+        let u = off as f32 / len as f32;
+        let noise = fast_noise(&mut rng);
+
+        // Smooth click-free tail fade on the final 10% of the sample window.
+        let tail_fade = if u > 0.88 {
+            ((1.0 - u) / 0.12).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+
+        let surface_sample = match event.surface {
+            FootSurface::Stone => match event.kind {
+                StepEventKind::HeelStrike => {
+                    let atk = (t / 0.0018).min(1.0);
+                    let click_env = atk * (-t * 78.0).exp();
+                    let body_env = atk * (-t * 42.0).exp();
+                    let grit_env = (t / 0.004).min(1.0) * (-t * 34.0).exp();
+                    let click =
+                        svf_main.tick(noise, 2_720.0 * pitch_jitter, 0.58) * click_env * 0.78;
+                    let slab = ((TAU * 335.0 * pitch_jitter * t).sin() * 0.48
+                        + (TAU * 760.0 * pitch_jitter * t).sin() * 0.30
+                        + (TAU * 1_410.0 * pitch_jitter * t).sin() * 0.16)
+                        * body_env
+                        * 0.42;
+                    let grit = svf_hi.tick(noise, 4_100.0 * pitch_jitter, 0.82) * grit_env * 0.24;
+                    click + slab + grit
+                }
+                StepEventKind::ToeOff => {
+                    let atk = (t / 0.003).min(1.0);
+                    let tap_env = atk * (-t * 62.0).exp();
+                    let tap = svf_main.tick(noise, 2_050.0 * pitch_jitter, 0.72) * tap_env * 0.56
+                        + (TAU * 255.0 * pitch_jitter * t).sin() * tap_env * 0.20;
+                    let grit = svf_hi.tick(noise, 3_600.0 * pitch_jitter, 0.90)
+                        * (t / 0.008).min(1.0)
+                        * (-t * 40.0).exp()
+                        * 0.22;
+                    tap + grit
+                }
+                StepEventKind::PivotScuff => {
+                    let env = (t / 0.012).min(1.0) * (1.0 - u).powf(1.45);
+                    let sweep_hz = (1_450.0 + 2_750.0 * u) * pitch_jitter;
+                    let shear = svf_main.tick(noise, sweep_hz, 0.52) * env * 0.72;
+                    let grit_pulse = 0.72 + 0.28 * (TAU * 48.0 * t).sin();
+                    let friction =
+                        (TAU * (460.0 + 180.0 * u) * pitch_jitter * t).sin() * env * 0.14
+                            + svf_hi.tick(noise, 4_650.0 * pitch_jitter, 0.85) * env * 0.22;
+                    (shear + friction) * grit_pulse
+                }
+            },
+            FootSurface::Timber => {
+                // Warm hollow cedar/oak Rainbow Bridge deck / wooden stair resonance + subtle creak.
+                let res_mul = if event.on_stairs { 1.16 } else { 1.0 };
+                match event.kind {
+                    StepEventKind::HeelStrike => {
+                        let atk = (t / 0.0028).min(1.0);
+                        let cavity_env = atk * (-t * 17.5).exp();
+                        let knock_env = atk * (-t * 54.0).exp();
+                        let cavity = ((TAU * 116.0 * pitch_jitter * t).sin() * 0.64
+                            + (TAU * 244.0 * pitch_jitter * t).sin() * 0.36
+                            + (TAU * 490.0 * pitch_jitter * t).sin() * 0.18)
+                            * cavity_env
+                            * 0.58
+                            * res_mul;
+                        let knock =
+                            svf_main.tick(noise, 980.0 * pitch_jitter, 0.62) * knock_env * 0.50;
+                        // Subtle wooden bridge plank creak harmonic (`0.040..0.135 s`).
+                        let creak = if (0.036..=0.142).contains(&t) {
+                            let cu = (t - 0.036) / 0.106;
+                            let cenv = (cu * std::f32::consts::PI).sin().powf(1.4);
+                            let chz = (355.0 + 78.0 * cu) * pitch_jitter;
+                            ((TAU * chz * t).sin() * 0.65 + (TAU * chz * 2.02 * t).sin() * 0.35)
+                                * cenv
+                                * (0.065 + 0.045 * speed_norm)
+                                * res_mul
+                        } else {
+                            0.0
+                        };
+                        cavity + knock + creak
+                    }
+                    StepEventKind::ToeOff => {
+                        let atk = (t / 0.004).min(1.0);
+                        let env = atk * (-t * 28.0).exp();
+                        let body = ((TAU * 142.0 * pitch_jitter * t).sin() * 0.56
+                            + (TAU * 290.0 * pitch_jitter * t).sin() * 0.28)
+                            * env
+                            * 0.42;
+                        let brush = svf_main.tick(noise, 1_180.0 * pitch_jitter, 0.85) * env * 0.30;
+                        body + brush
+                    }
+                    StepEventKind::PivotScuff => {
+                        let env = (t / 0.014).min(1.0) * (1.0 - u).powf(1.35);
+                        let scrape =
+                            svf_main.tick(noise, (860.0 + 1_150.0 * u) * pitch_jitter, 0.65)
+                                * env
+                                * 0.56;
+                        let creak_hz = (318.0 + 104.0 * u) * pitch_jitter;
+                        let creak = ((TAU * creak_hz * t).sin() * 0.6
+                            + (TAU * creak_hz * 1.98 * t).sin() * 0.4)
+                            * env
+                            * 0.20;
+                        let plank_thump = (TAU * 124.0 * pitch_jitter * t).sin()
+                            * (t / 0.006).min(1.0)
+                            * (-t * 22.0).exp()
+                            * 0.28;
+                        scrape + creak + plank_thump
+                    }
+                }
+            }
+            FootSurface::Dirt => {
+                // Soft earth compression thud + multi-grain stochastic packed-dirt/gravel crunch.
+                let grain_count = match event.kind {
+                    StepEventKind::HeelStrike => 4,
+                    StepEventKind::ToeOff => 2,
+                    StepEventKind::PivotScuff => 6,
+                };
+                let mut grain_env = 0.0_f32;
+                for &(gt, gdur, gamp) in DIRT_GRAINS.iter().take(grain_count) {
+                    if t >= gt && t < gt + gdur {
+                        let gu = (t - gt) / gdur;
+                        grain_env += (gu * std::f32::consts::PI).sin() * gamp;
+                    }
+                }
+                let atk = (t / 0.005).min(1.0);
+                let thud_env = atk * (-t * 32.0).exp();
+                let thud_weight = match event.kind {
+                    StepEventKind::HeelStrike => 0.46,
+                    StepEventKind::ToeOff => 0.22,
+                    StepEventKind::PivotScuff => 0.24,
+                };
+                let thud = (TAU * 86.0 * pitch_jitter * t).sin() * thud_env * thud_weight;
+                let base_env = (t / 0.010).min(1.0) * (1.0 - u).powf(1.6);
+                let crunch_mid = svf_main.tick(noise, (1_280.0 + 720.0 * u) * pitch_jitter, 0.56)
+                    * (0.28 * base_env + 0.72 * grain_env)
+                    * 0.62;
+                let crunch_hi = svf_hi.tick(noise, 3_150.0 * pitch_jitter, 0.74)
+                    * (0.22 * base_env + 0.85 * grain_env)
+                    * 0.42;
+                thud + crunch_mid + crunch_hi
+            }
+            FootSurface::Water => {
+                // Liquid cavity plash + sparkling high-band spray + Minnaert water-droplet bubbles.
+                let atk = (t / 0.004).min(1.0);
+                let plash_env = atk * (-t * 24.0).exp();
+                let plash_hz = (165.0 + 185.0 * (t / 0.045).min(1.0)) * pitch_jitter;
+                let plash_weight = match event.kind {
+                    StepEventKind::HeelStrike => 0.34,
+                    StepEventKind::ToeOff => 0.16,
+                    StepEventKind::PivotScuff => 0.22,
+                };
+                let plash = (TAU * plash_hz * t).sin() * plash_env * plash_weight;
+
+                let spray_env = match event.kind {
+                    StepEventKind::PivotScuff => (t / 0.018).min(1.0) * (1.0 - u).powf(1.25),
+                    _ => (t / 0.008).min(1.0) * (-t * 11.5).exp(),
+                };
+                let spray_lo =
+                    svf_main.tick(noise, (2_150.0 + 1_200.0 * (1.0 - u)) * pitch_jitter, 0.72)
+                        * spray_env
+                        * 0.48;
+                let spray_hi = svf_hi.tick(noise, 5_100.0 * pitch_jitter, 0.85) * spray_env * 0.46;
+
+                let drop_count = match event.kind {
+                    StepEventKind::HeelStrike => 4,
+                    StepEventKind::ToeOff => 2,
+                    StepEventKind::PivotScuff => 5,
+                };
+                let mut droplets = 0.0_f32;
+                for &(dt0, ddur, f0, f1) in WATER_DROPS.iter().take(drop_count) {
+                    if t >= dt0 && t < dt0 + ddur {
+                        let du = (t - dt0) / ddur;
+                        let denv = (du / 0.18).min(1.0) * (1.0 - du).powf(1.5);
+                        let dhz = (f0 + (f1 - f0) * du * du) * pitch_jitter;
+                        droplets += (TAU * dhz * (t - dt0)).sin() * denv * 0.16;
+                    }
+                }
+                plash + spray_lo + spray_hi + droplets
+            }
+            FootSurface::Grass => {
+                // Soft meadow turf cushion + smooth airy grass-blade swish (zero harsh click).
+                let atk = (t / 0.020).min(1.0);
+                let swish_env = match event.kind {
+                    StepEventKind::PivotScuff => atk * (1.0 - u).powf(1.25),
+                    _ => atk * (-t * 18.0).exp(),
+                };
+                let turf = (TAU * 72.0 * pitch_jitter * t).sin()
+                    * (t / 0.010).min(1.0)
+                    * (-t * 26.0).exp()
+                    * 0.18;
+                let blade_mid = svf_main.tick(noise, (1_850.0 + 950.0 * u) * pitch_jitter, 0.92)
+                    * swish_env
+                    * 0.46;
+                let blade_air = svf_hi.tick(noise, 3_650.0 * pitch_jitter, 1.05) * swish_env * 0.34;
+                turf + blade_mid + blade_air
+            }
+        };
+
+        // Optional wet puddle slap sheen on rain-slicked bluestone flagstones.
+        let wet_sheen = if wet_stone {
+            let w_env = (t / 0.005).min(1.0) * (-t * 26.0).exp();
+            let sheen_noise = svf_hi.tick(noise, 4_950.0 * pitch_jitter, 0.78) * w_env * 0.34;
+            let drop = if (0.014..=0.042).contains(&t) {
+                let du = (t - 0.014) / 0.028;
+                (TAU * (1_180.0 + 460.0 * du) * (t - 0.014)).sin()
+                    * (du * std::f32::consts::PI).sin()
+                    * 0.11
+            } else {
+                0.0
+            };
+            sheen_noise + drop
+        } else {
+            0.0
+        };
+
+        // Subtle Northern Song silk/cotton robe stride swoosh (`-16 dB` under sole transient).
+        let cloth_u = ((t - 0.008) / (dur_s * 0.78)).clamp(0.0, 1.0);
+        let cloth_env = if t >= 0.008 && cloth_u < 1.0 {
+            (cloth_u * std::f32::consts::PI).sin().powf(1.3)
+        } else {
+            0.0
+        };
+        let cloth_swoosh = svf_cloth.tick(noise, 1_320.0 * pitch_jitter, 1.15)
+            * cloth_env
+            * (0.055 + 0.055 * speed_norm);
+
+        let raw = (surface_sample + wet_sheen + cloth_swoosh)
+            * speed_mul
+            * kind_weight
+            * stair_boost
+            * tail_fade;
+        indoor_lp += (raw - indoor_lp) * indoor_alpha;
+        let out = soft_limit_foley(indoor_lp);
+        l[i] += out * gl;
+        r[i] += out * gr;
+    }
+}
+
+/// Synthesizes a standalone `48 kHz` stereo buffer for one [`LocomotionStepEvent`] (used by tests
+/// and live clip baking; guarantees soft-limited zero-clip output strictly `< -1.5 dBFS`).
+#[must_use]
+pub fn synthesize_locomotion_step_48khz_stereo(
+    event: LocomotionStepEvent,
+    pan: f32,
+    gain: f32,
+    is_rain_wet: bool,
+    indoors: bool,
+    seed: &mut u64,
+) -> (Vec<f32>, Vec<f32>) {
+    let dur_s = locomotion_step_duration_secs(event.surface, event.kind);
+    let len = ((dur_s * SAMPLE_RATE as f32).round() as usize).max(256);
+    let mut l = vec![0.0_f32; len];
+    let mut r = vec![0.0_f32; len];
+    let (gl, gr) = pan_gains(pan, gain.clamp(0.0, 0.90));
+    mix_locomotion_step_48khz(&mut l, &mut r, 0, event, gl, gr, is_rain_wet, indoors, seed);
+    (l, r)
+}
+
+fn synthesize_live_locomotion_step_wav(
+    surface: FootSurface,
+    kind: StepEventKind,
+    is_rain_wet: bool,
+    seed: &mut u64,
+) -> Vec<u8> {
+    let ev = LocomotionStepEvent {
+        tick: 1,
+        kind,
+        foot: crate::loco_sota::FootSide::Left,
+        world_pos: Vec3::ZERO,
+        impact_speed_mps: 3.1,
+        surface,
+        on_stairs: false,
+    };
+    let (l, r) = synthesize_locomotion_step_48khz_stereo(ev, 0.0, 0.82, is_rain_wet, false, seed);
+    let (dl, dr) = decimate_2x_stereo(&l, &r);
+    encode_wav_bytes_at_rate(&dl, &dr, LIVE_SAMPLE_RATE)
+}
+
+/// Mixes offscreen-recorded [`RecordedLocomotionStep`] cues into a `48 kHz` stereo capture buffer
+/// with Woodworth ITD/ILD spatial placement and soft peak safety.
+pub fn mix_recorded_locomotion_steps_48khz(
+    steps: &[RecordedLocomotionStep],
+    buf_l: &mut [f32],
+    buf_r: &mut [f32],
+    seed: &mut u64,
+) {
+    let n = buf_l.len().min(buf_r.len());
+    if n == 0 || steps.is_empty() {
+        return;
+    }
+    // Mix dense multi-actor footsteps onto a transient-limited sub-bus so simultaneous hero + NPC
+    // heel strikes stay crisp without spiking track crest factor above `-1.5 dBFS` headroom (`#888`).
+    let mut foley_l = vec![0.0_f32; n];
+    let mut foley_r = vec![0.0_f32; n];
+    for &step in steps {
+        let base_start = (step.rel_tick as usize).saturating_mul(SAMPLES_PER_SIM_TICK);
+        if base_start >= n {
+            continue;
+        }
+        let azimuth = step.pan.clamp(-0.95, 0.95) * std::f32::consts::FRAC_PI_2;
+        let itd = crate::acoustics_3d::woodworth_itd_ild(azimuth, 0.0);
+        let gain = (step.gain * 0.56).clamp(0.0, 0.48);
+        let (sl, sr) = synthesize_locomotion_step_48khz_stereo(
+            step.event,
+            0.0,
+            gain,
+            step.is_rain_wet,
+            step.indoors,
+            seed,
+        );
+        for (off, (&ml, &mr)) in sl.iter().zip(sr.iter()).enumerate() {
+            let mono = (ml + mr) * 0.5;
+            let il = base_start
+                .saturating_add(off)
+                .saturating_add(itd.delay_l_samples);
+            let ir = base_start
+                .saturating_add(off)
+                .saturating_add(itd.delay_r_samples);
+            if il < n {
+                foley_l[il] += mono * itd.gain_l;
+            }
+            if ir < n {
+                foley_r[ir] += mono * itd.gain_r;
+            }
+        }
+    }
+    for i in 0..n {
+        if foley_l[i] != 0.0 {
+            buf_l[i] += (foley_l[i] * 1.15).tanh() * 0.42;
+        }
+        if foley_r[i] != 0.0 {
+            buf_r[i] += (foley_r[i] * 1.15).tanh() * 0.42;
+        }
+    }
+}
+
+/// Synthesizes a standalone `48 kHz` stereo Wave-16 (`W16-6`) martial battle foley clip covering
+/// all 7 Northern Song weapon families, directional evade wind/cloth, forged-steel parry clang,
+/// impact cut, and hitstop sub-bass vacuum punch — soft-limited strictly `<= -1.8 dBFS`.
+#[must_use]
+#[allow(clippy::too_many_lines)]
+pub fn synthesize_battle_foley_48khz_stereo(
+    clip: BattleFoleyClipKind,
+    pan: f32,
+    gain: f32,
+    intensity_01: f32,
+    evade_dir: EvadeDirection,
+    indoors: bool,
+    seed: &mut u64,
+) -> (Vec<f32>, Vec<f32>) {
+    let dur_s = clip.duration_secs();
+    let len = ((dur_s * SAMPLE_RATE as f32).round() as usize).max(256);
+    let mut l = vec![0.0_f32; len];
+    let mut r = vec![0.0_f32; len];
+    let safe_gain = if gain.is_finite() {
+        gain.clamp(0.0, 0.90)
+    } else {
+        0.72
+    };
+    let intensity = if intensity_01.is_finite() {
+        intensity_01.clamp(0.35, 1.35)
+    } else {
+        0.90
+    };
+    let mut rng = splitmix64_mix(*seed ^ ((clip as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)));
+    *seed = splitmix64_mix(*seed ^ 0xa076_1d64_78bd_642f);
+
+    let mut svf_a = SvfBandpass::default();
+    let mut svf_b = SvfBandpass::default();
+    let mut svf_c = SvfBandpass::default();
+    let mut lp_l = 0.0_f32;
+    let mut lp_r = 0.0_f32;
+    let indoor_alpha = if indoors { 0.44_f32 } else { 1.0_f32 };
+    let (base_gl, base_gr) = pan_gains(pan, safe_gain);
+
+    for i in 0..len {
+        let t = i as f32 / SAMPLE_RATE as f32;
+        let u = i as f32 / len as f32;
+        let n1 = fast_noise(&mut rng);
+        let n2 = fast_noise(&mut rng);
+        let tail_fade = if u > 0.86 {
+            ((1.0 - u) / 0.14).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+
+        let (raw_l, raw_r) = match clip {
+            BattleFoleyClipKind::JianWhoosh => {
+                // High-Q ringing spring-steel whistle + razor air-slice (`1.85..3.35 kHz`).
+                let env = (u / 0.18).min(1.0) * (1.0 - u).powf(1.35);
+                let sweep = 1_850.0 + 1_450.0 * (u * std::f32::consts::PI).sin();
+                let air = svf_a.tick(n1, sweep, 0.28) * 0.72 + svf_b.tick(n2, 3_650.0, 0.55) * 0.34;
+                let steel_sing = ((TAU * (2_420.0 + 380.0 * u) * t).sin() * 0.24
+                    + (TAU * 3_880.0 * t).sin() * 0.12)
+                    * (-t * 14.0).exp();
+                let s = (air + steel_sing) * env * 0.78;
+                (s * 0.94, s * 1.06)
+            }
+            BattleFoleyClipKind::DadaoCleave => {
+                // Heavy broadsword chesty low-mid air tear (`150..520 Hz`) + iron spine shudder.
+                let env = (u / 0.24).min(1.0) * (1.0 - u).powf(1.15);
+                let low_tear =
+                    svf_a.tick(n1, 165.0 + 340.0 * (u * std::f32::consts::PI).sin(), 0.48) * 0.95;
+                let mid_edge = svf_b.tick(n2, 680.0 + 420.0 * u, 0.65) * 0.44;
+                let spine = (TAU * (108.0 + 42.0 * (1.0 - u)) * t).sin() * 0.36;
+                let s = (low_tear + mid_edge + spine) * env * 0.88;
+                (s * 1.04, s * 0.96)
+            }
+            BattleFoleyClipKind::QiangThrust => {
+                // Elastic white-waxwood spear shaft whip crack + sharp forward air snap.
+                let snap_env = (t / 0.004).min(1.0) * (-t * 28.0).exp();
+                let chirp_hz = 650.0 + 1_720.0 * u.powf(0.65);
+                let whip = svf_a.tick(n1, chirp_hz, 0.34)
+                    * (u / 0.12).min(1.0)
+                    * (1.0 - u).powf(1.6)
+                    * 0.82;
+                let crack = svf_b.tick(n2, 3_200.0, 0.45) * snap_env * 0.56
+                    + (TAU * (420.0 + 520.0 * u) * t).sin() * snap_env * 0.28;
+                let s = (whip + crack) * 0.82;
+                (s, s)
+            }
+            BattleFoleyClipKind::TieshanSnap => {
+                // Crisp folding iron-rib snap + fluttering bamboo-silk whirlwind (`1.3..4.1 kHz`).
+                let rib_env = (t / 0.0025).min(1.0) * (-t * 68.0).exp();
+                let rib_click = svf_c.tick(n1, 2_850.0, 0.32) * rib_env * 0.72
+                    + (TAU * 1_640.0 * t).sin() * rib_env * 0.30;
+                let flutter = 0.62 + 0.38 * (TAU * 26.0 * t).sin();
+                let fan_env = (u / 0.15).min(1.0) * (1.0 - u).powf(1.25);
+                let silk = (svf_a.tick(n2, 1_420.0 + 1_650.0 * u, 0.52) * 0.64
+                    + svf_b.tick(n1, 3_850.0, 0.72) * 0.36)
+                    * fan_env
+                    * flutter;
+                let s = (rib_click + silk) * 0.78;
+                (
+                    s * (0.90 + 0.14 * (TAU * 9.0 * t).sin()),
+                    s * (0.90 - 0.14 * (TAU * 9.0 * t).sin()),
+                )
+            }
+            BattleFoleyClipKind::TiegonRush => {
+                // Resonant hardwood/iron-ferrule staff tube resonance (`240..720 Hz`).
+                let env = (u / 0.20).min(1.0) * (1.0 - u).powf(1.20);
+                let tube =
+                    svf_a.tick(n1, 260.0 + 440.0 * (u * std::f32::consts::PI).sin(), 0.34) * 0.88;
+                let wood_hum = ((TAU * (215.0 + 68.0 * u) * t).sin() * 0.42
+                    + (TAU * (438.0 + 112.0 * u) * t).sin() * 0.24)
+                    * env;
+                let s = (tube + wood_hum) * env * 0.84;
+                (s * 0.98, s * 1.02)
+            }
+            BattleFoleyClipKind::ShuangbiZip => {
+                // Dual-phase crossed twin-dagger stereo scissor zip (L first, R 55 ms later).
+                let e1 = if u < 0.62 {
+                    let u1 = u / 0.62;
+                    (u1 / 0.16).min(1.0) * (1.0 - u1).powf(1.5)
+                } else {
+                    0.0
+                };
+                let e2 = if u >= 0.28 {
+                    let u2 = (u - 0.28) / 0.72;
+                    (u2 / 0.16).min(1.0) * (1.0 - u2).powf(1.5)
+                } else {
+                    0.0
+                };
+                let z1 = (svf_a.tick(n1, 2_250.0 + 1_350.0 * u, 0.36) * 0.72
+                    + (TAU * 3_150.0 * t).sin() * 0.16)
+                    * e1;
+                let z2 = (svf_b.tick(n2, 2_650.0 + 1_450.0 * u, 0.36) * 0.72
+                    + (TAU * 3_520.0 * t).sin() * 0.16)
+                    * e2;
+                (
+                    (z1 * 0.95 + z2 * 0.32) * 0.82,
+                    (z1 * 0.32 + z2 * 0.95) * 0.82,
+                )
+            }
+            BattleFoleyClipKind::UnarmedPalm => {
+                // Dense compressed-air palm snap + low-mid qi pressure wave (`115..420 Hz`).
+                let snap_env = (t / 0.005).min(1.0) * (-t * 24.0).exp();
+                let body_env = (u / 0.18).min(1.0) * (1.0 - u).powf(1.35);
+                let pressure = (TAU * (128.0 - 44.0 * u) * t).sin() * snap_env * 0.62;
+                let palm_rush = svf_a.tick(n1, 290.0 + 360.0 * (1.0 - u), 0.56) * body_env * 0.74;
+                let air_snap = svf_b.tick(n2, 1_120.0, 0.68) * snap_env * 0.42;
+                let s = (pressure + palm_rush + air_snap) * 0.84;
+                (s, s)
+            }
+            BattleFoleyClipKind::EvadeWindCloth => {
+                // Directional Qinggong air-rush + layered silk/linen robe whip (`320..1_850 Hz`).
+                let wind_env = (u / 0.16).min(1.0) * (1.0 - u).powf(1.30);
+                let cloth_env = if (0.04..=0.22).contains(&t) {
+                    let cu = (t - 0.04) / 0.18;
+                    (cu * std::f32::consts::PI).sin().powf(1.2)
+                } else {
+                    0.0
+                };
+                let wind = svf_a.tick(n1, 360.0 + 820.0 * (u * std::f32::consts::PI).sin(), 0.58)
+                    * wind_env
+                    * 0.72;
+                let cloth = (svf_b.tick(n2, 1_480.0 + 620.0 * u, 0.54) * 0.58
+                    + svf_c.tick(n1, 2_850.0, 0.72) * 0.24)
+                    * cloth_env;
+                let dir_bias = match evade_dir {
+                    EvadeDirection::Left => -0.34,
+                    EvadeDirection::Right => 0.34,
+                    EvadeDirection::Forward => 0.10 * (1.0 - 2.0 * u),
+                    EvadeDirection::Backward => -0.10 * (1.0 - 2.0 * u),
+                };
+                let sl = (wind + cloth) * (1.0 - dir_bias).clamp(0.55, 1.35) * 0.76;
+                let sr = (wind + cloth) * (1.0 + dir_bias).clamp(0.55, 1.35) * 0.76;
+                (sl, sr)
+            }
+            BattleFoleyClipKind::ParrySteelClang => {
+                // Forged-steel inharmonic modal parry clang (`1.89 / 2.87 / 4.21 / 5.98 kHz`).
+                let atk = (t / 0.0012).min(1.0);
+                let ring_env = atk * (-t * 8.2).exp();
+                let hi_env = atk * (-t * 19.5).exp();
+                let bite_env = atk * (-t * 95.0).exp();
+                let modes = (TAU * 1_890.0 * t).sin() * 0.44 * ring_env
+                    + (TAU * 2_870.0 * t).sin() * 0.32 * ring_env
+                    + (TAU * 4_210.0 * t).sin() * 0.22 * hi_env
+                    + (TAU * 5_980.0 * t).sin() * 0.14 * hi_env;
+                let bite = svf_a.tick(n1, 3_600.0, 0.42) * bite_env * 0.65;
+                let s = (modes + bite) * 0.80;
+                (s * 0.96, s * 1.04)
+            }
+            BattleFoleyClipKind::HitImpactCut => {
+                // Dense martial body thud + crisp blade/armor bite.
+                let atk = (t / 0.0018).min(1.0);
+                let thud_env = atk * (-t * 24.0).exp();
+                let cut_env = atk * (-t * 48.0).exp();
+                let thud = (TAU * (118.0 - 46.0 * u) * t).sin() * thud_env * 0.66;
+                let cut = svf_a.tick(n1, 1_950.0, 0.48) * cut_env * 0.56
+                    + svf_b.tick(n2, 4_100.0, 0.65) * cut_env * 0.26;
+                let s = (thud + cut) * 0.84;
+                (s, s)
+            }
+            BattleFoleyClipKind::HitstopVacuumPunch => {
+                // Visceral hitstop sub-bass vacuum compression thump (`92 -> 38 Hz`) + brief air-suck.
+                let atk = (t / 0.004).min(1.0);
+                let sub_env = atk * (-t * 11.5).exp();
+                let hz = 38.0 + 54.0 * (-t * 22.0).exp();
+                let sub =
+                    ((TAU * hz * t).sin() * 0.78 + (TAU * hz * 2.0 * t).sin() * 0.18) * sub_env;
+                let suck_env = if t < 0.045 {
+                    (t / 0.022).min(1.0) * (1.0 - t / 0.045)
+                } else {
+                    0.0
+                };
+                let suck =
+                    svf_a.tick(n1, 620.0 + 980.0 * (t / 0.045).min(1.0), 0.55) * suck_env * 0.34;
+                let s = (sub + suck) * 0.84;
+                (s, s)
+            }
+        };
+
+        let scaled_l = raw_l * intensity * tail_fade;
+        let scaled_r = raw_r * intensity * tail_fade;
+        lp_l += (scaled_l - lp_l) * indoor_alpha;
+        lp_r += (scaled_r - lp_r) * indoor_alpha;
+        l[i] = lp_l * base_gl;
+        r[i] = lp_r * base_gr;
+    }
+
+    let _ = apply_soft_knee_master_limiter(&mut l, &mut r);
+    (l, r)
+}
+
+fn synthesize_live_battle_foley_wav(clip: BattleFoleyClipKind, seed: &mut u64) -> Vec<u8> {
+    let (l, r) = synthesize_battle_foley_48khz_stereo(
+        clip,
+        0.0,
+        0.82,
+        1.0,
+        EvadeDirection::Forward,
+        false,
+        seed,
+    );
+    let (dl, dr) = decimate_2x_stereo(&l, &r);
+    encode_wav_bytes_at_rate(&dl, &dr, LIVE_SAMPLE_RATE)
+}
+
+/// Mixes offscreen-recorded [`RecordedBattleFoley`] cues into a `48 kHz` stereo capture buffer
+/// with Woodworth ITD/ILD spatialization and a soft-limited sub-bus (`<= -1.8 dBFS`).
+pub fn mix_recorded_battle_foley_48khz(
+    cues: &[RecordedBattleFoley],
+    buf_l: &mut [f32],
+    buf_r: &mut [f32],
+    seed: &mut u64,
+) {
+    let n = buf_l.len().min(buf_r.len());
+    if n == 0 || cues.is_empty() {
+        return;
+    }
+    let mut sub_l = vec![0.0_f32; n];
+    let mut sub_r = vec![0.0_f32; n];
+    for &cue in cues {
+        let base_start = (cue.rel_tick as usize).saturating_mul(SAMPLES_PER_SIM_TICK);
+        if base_start >= n {
+            continue;
+        }
+        let azimuth = cue.pan.clamp(-0.95, 0.95) * std::f32::consts::FRAC_PI_2;
+        let itd = crate::acoustics_3d::woodworth_itd_ild(azimuth, 0.0);
+        let gain = (cue.gain * 0.60).clamp(0.0, 0.56);
+        let (sl, sr) = synthesize_battle_foley_48khz_stereo(
+            cue.clip,
+            0.0,
+            gain,
+            cue.intensity_01,
+            cue.evade_dir,
+            cue.indoors,
+            seed,
+        );
+        for (off, (&fl, &fr)) in sl.iter().zip(sr.iter()).enumerate() {
+            let il = base_start
+                .saturating_add(off)
+                .saturating_add(itd.delay_l_samples);
+            let ir = base_start
+                .saturating_add(off)
+                .saturating_add(itd.delay_r_samples);
+            if il < n {
+                sub_l[il] += fl * itd.gain_l;
+            }
+            if ir < n {
+                sub_r[ir] += fr * itd.gain_r;
+            }
+        }
+    }
+    let _ = apply_soft_knee_master_limiter(&mut sub_l, &mut sub_r);
+    for i in 0..n {
+        if sub_l[i] != 0.0 {
+            buf_l[i] += sub_l[i] * 0.62;
+        }
+        if sub_r[i] != 0.0 {
+            buf_r[i] += sub_r[i] * 0.62;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3953,5 +5360,458 @@ mod tests {
         let stats = jianghu_capture::normalize_broadcast_2pass_neg9_dbfs(&mut l, &mut r);
         assert_eq!(stats.clipped_samples, 0);
         assert!(stats.normalized_peak_dbfs <= jianghu_capture::BROADCAST_TARGET_PEAK_DBFS + 0.05);
+    }
+
+    #[test]
+    fn w15_locomotion_foley_all_5_surfaces_x_3_kinds_bounded_distinct_and_zero_clip() {
+        use crate::loco_sota::FootSide;
+
+        const SURFACES: [FootSurface; 5] = [
+            FootSurface::Stone,
+            FootSurface::Timber,
+            FootSurface::Dirt,
+            FootSurface::Water,
+            FootSurface::Grass,
+        ];
+        const KINDS: [StepEventKind; 3] = [
+            StepEventKind::HeelStrike,
+            StepEventKind::ToeOff,
+            StepEventKind::PivotScuff,
+        ];
+
+        let mut features: Vec<(FootSurface, f32, f32, f32, Vec<f32>)> = Vec::new();
+        for &surface in &SURFACES {
+            let mut heel_peak = 0.0_f32;
+            let mut toe_peak = 0.0_f32;
+            for &kind in &KINDS {
+                let ev = LocomotionStepEvent {
+                    tick: 42,
+                    kind,
+                    foot: FootSide::Left,
+                    world_pos: Vec3::ZERO,
+                    impact_speed_mps: 3.2,
+                    surface,
+                    on_stairs: surface == FootSurface::Timber,
+                };
+                let mut seed = 0x156A_0042_CAFE_BEEFu64;
+                let (l, r) =
+                    synthesize_locomotion_step_48khz_stereo(ev, 0.0, 0.78, false, false, &mut seed);
+                assert_eq!(l.len(), r.len());
+                assert!(!l.is_empty());
+
+                let mut peak = 0.0_f32;
+                let mut energy = 0.0_f32;
+                let mut diff_energy = 0.0_f32;
+                let mut prev = 0.0_f32;
+                for (&sl, &sr) in l.iter().zip(r.iter()) {
+                    assert!(
+                        sl.is_finite() && sr.is_finite(),
+                        "{surface:?}/{kind:?} produced non-finite sample"
+                    );
+                    peak = peak.max(sl.abs()).max(sr.abs());
+                    let m = 0.5 * (sl + sr);
+                    energy += m * m;
+                    let d = m - prev;
+                    diff_energy += d * d;
+                    prev = m;
+                }
+                let peak_dbfs = 20.0 * peak.max(1e-7).log10();
+                assert!(
+                    (-35.0..=-1.5).contains(&peak_dbfs),
+                    "{surface:?}/{kind:?} peak {peak_dbfs:.2} dBFS out of bounded [-35.0, -1.5] dBFS"
+                );
+                if kind == StepEventKind::HeelStrike {
+                    heel_peak = peak;
+                    let rms = (energy / l.len() as f32).sqrt();
+                    let hf_ratio = (diff_energy / energy.max(1e-9)).sqrt();
+                    let crest = peak / rms.max(1e-6);
+                    features.push((surface, rms, hf_ratio, crest, l));
+                } else if kind == StepEventKind::ToeOff {
+                    toe_peak = peak;
+                }
+            }
+            assert!(
+                heel_peak > toe_peak * 1.15,
+                "{surface:?}: HeelStrike peak ({heel_peak:.4}) must exceed ToeOff ({toe_peak:.4})"
+            );
+        }
+
+        // Verify every pair of the 5 surfaces has a genuinely distinct acoustic waveform & timbre!
+        for i in 0..features.len() {
+            for j in (i + 1)..features.len() {
+                let (sa, _, hf_a, crest_a, ref wa) = features[i];
+                let (sb, _, hf_b, crest_b, ref wb) = features[j];
+                let m = wa.len().min(wb.len());
+                let mut dot = 0.0_f64;
+                let mut na = 0.0_f64;
+                let mut nb = 0.0_f64;
+                for k in 0..m {
+                    let a = f64::from(wa[k]);
+                    let b = f64::from(wb[k]);
+                    dot += a * b;
+                    na += a * a;
+                    nb += b * b;
+                }
+                let corr = (dot / (na * nb).sqrt().max(1e-12)).abs();
+                assert!(
+                    corr < 0.72,
+                    "Surfaces {sa:?} vs {sb:?} must be acoustically distinct (|corr|={corr:.3}, hf={hf_a:.3}/{hf_b:.3}, crest={crest_a:.2}/{crest_b:.2})"
+                );
+            }
+        }
+
+        // Timber hollow plank resonance has lower HF ratio (warmer low-mid body) than crisp Stone & Water.
+        let stone_hf = features[0].2;
+        let timber_hf = features[1].2;
+        let water_hf = features[3].2;
+        assert!(
+            timber_hf < stone_hf && timber_hf < water_hf,
+            "Timber ({timber_hf:.3}) should be warmer/lower-band than Stone ({stone_hf:.3}) and Water ({water_hf:.3})"
+        );
+
+        // Speed modulation & rain-slicked Stone wet sheen both audibly modulate output.
+        let slow_ev = LocomotionStepEvent {
+            tick: 10,
+            kind: StepEventKind::HeelStrike,
+            foot: FootSide::Right,
+            world_pos: Vec3::ZERO,
+            impact_speed_mps: 1.45,
+            surface: FootSurface::Stone,
+            on_stairs: false,
+        };
+        let fast_ev = LocomotionStepEvent {
+            impact_speed_mps: 5.8,
+            ..slow_ev
+        };
+        let mut s1 = 777;
+        let mut s2 = 777;
+        let mut s3 = 777;
+        let (l_slow, _) =
+            synthesize_locomotion_step_48khz_stereo(slow_ev, 0.0, 0.75, false, false, &mut s1);
+        let (l_fast, _) =
+            synthesize_locomotion_step_48khz_stereo(fast_ev, 0.0, 0.75, false, false, &mut s2);
+        let (l_wet, _) =
+            synthesize_locomotion_step_48khz_stereo(fast_ev, 0.0, 0.75, true, false, &mut s3);
+        let rms = |xs: &[f32]| (xs.iter().map(|&x| x * x).sum::<f32>() / xs.len() as f32).sqrt();
+        assert!(rms(&l_fast) > rms(&l_slow) * 1.25);
+        let wet_diff = l_fast
+            .iter()
+            .zip(&l_wet)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            wet_diff > 0.03,
+            "Rain-slicked Stone must add wet splash sheen"
+        );
+
+        // Offscreen ShowcaseAudioRecorder WAV export includes locomotion steps with 0 clipping.
+        let mut rec = ShowcaseAudioRecorder::new();
+        for (idx, &surface) in SURFACES.iter().enumerate() {
+            rec.record_locomotion_step(
+                (idx as u64 + 1) * 10,
+                LocomotionStepEvent {
+                    tick: (idx as u64 + 1) * 10,
+                    kind: StepEventKind::HeelStrike,
+                    foot: if idx % 2 == 0 {
+                        FootSide::Left
+                    } else {
+                        FootSide::Right
+                    },
+                    world_pos: Vec3::new(idx as f32, 0.0, 0.0),
+                    impact_speed_mps: 3.5,
+                    surface,
+                    on_stairs: false,
+                },
+                if idx % 2 == 0 { -0.25 } else { 0.25 },
+                0.72,
+                surface == FootSurface::Stone,
+                false,
+            );
+        }
+        assert_eq!(rec.locomotion_step_count(), 5);
+        let tmp_wav =
+            std::env::temp_dir().join(format!("jianghu_w15_loco_foley_{}.wav", std::process::id()));
+        let cues = rec
+            .write_wav(&tmp_wav, 1.2)
+            .expect("locomotion step WAV export must succeed");
+        assert_eq!(cues, 5);
+        let bytes = std::fs::read(&tmp_wav).expect("read WAV");
+        let _ = std::fs::remove_file(&tmp_wav);
+        assert!(bytes.starts_with(b"RIFF") && bytes.len() > 44);
+        let mut clips = 0usize;
+        let mut peak_i16 = 0i32;
+        for chunk in bytes[44..].chunks_exact(2) {
+            let s = i16::from_le_bytes([chunk[0], chunk[1]]);
+            let a = i32::from(s).abs();
+            if a >= i32::from(i16::MAX) {
+                clips += 1;
+            }
+            peak_i16 = peak_i16.max(a);
+        }
+        assert_eq!(clips, 0);
+        assert!(
+            peak_i16 > 500,
+            "exported WAV must contain audible footsteps"
+        );
+
+        // LiveAudioBank builds & loads all 18 locomotion step WAV clips cleanly.
+        let mut sources = Assets::<AudioSource>::default();
+        let mut bank = LiveAudioBank::build(&mut sources);
+        bank.ensure_all_loaded(&mut sources);
+        for (idx, h) in bank.locomotion_clips.iter().enumerate() {
+            let src = sources.get(h).unwrap_or_else(|| {
+                panic!("locomotion clip {idx} missing from Assets<AudioSource>")
+            });
+            assert!(src.bytes.starts_with(b"RIFF") && src.bytes.len() > 44);
+        }
+    }
+
+    #[test]
+    fn w15_hotfix_dense_locomotion_mix_and_shimmer_stay_under_neg1_5_dbfs() {
+        use crate::loco_sota::FootSide;
+        let mut l = vec![0.0_f32; SAMPLE_RATE as usize];
+        let mut r = vec![0.0_f32; SAMPLE_RATE as usize];
+        let mut steps = Vec::new();
+        // Stress-test 6 simultaneous hero+NPC high-speed Stone/Timber heel strikes on the same tick!
+        for k in 0..6u64 {
+            steps.push(RecordedLocomotionStep {
+                rel_tick: 12,
+                event: LocomotionStepEvent {
+                    tick: 12,
+                    kind: StepEventKind::HeelStrike,
+                    foot: if k % 2 == 0 {
+                        FootSide::Left
+                    } else {
+                        FootSide::Right
+                    },
+                    world_pos: Vec3::ZERO,
+                    impact_speed_mps: 6.0,
+                    surface: if k % 2 == 0 {
+                        FootSurface::Stone
+                    } else {
+                        FootSurface::Timber
+                    },
+                    on_stairs: true,
+                },
+                pan: (k as f32 - 2.5) * 0.3,
+                gain: 0.90,
+                is_rain_wet: true,
+                indoors: false,
+            });
+        }
+        let mut seed = 0x515A_1234u64;
+        mix_recorded_locomotion_steps_48khz(&steps, &mut l, &mut r, &mut seed);
+        apply_stereo_shimmer(&mut l, &mut r);
+        let peak = l
+            .iter()
+            .chain(r.iter())
+            .fold(0.0_f32, |m, &s| m.max(s.abs()));
+        let peak_dbfs = 20.0 * peak.max(1e-7).log10();
+        assert!(
+            peak.is_finite() && peak > 0.05 && peak_dbfs <= -1.5,
+            "Dense 6-step locomotion mix + shimmer peak {peak_dbfs:.2} dBFS must stay <= -1.5 dBFS (got linear {peak:.4})"
+        );
+    }
+
+    #[test]
+    fn w16_soft_knee_master_limiter_clamps_hot_transients_strictly_under_neg1_8_dbfs() {
+        let n = SAMPLE_RATE as usize;
+        let mut l = vec![0.0_f32; n];
+        let mut r = vec![0.0_f32; n];
+        for i in 0..n {
+            let t = i as f32 / SAMPLE_RATE as f32;
+            // Drive extreme +12 dBFS hot peaks + NaN/Inf edge samples.
+            l[i] = (TAU * 440.0 * t).sin() * 4.0;
+            r[i] = (TAU * 660.0 * t).sin() * 3.5;
+        }
+        l[100] = f32::NAN;
+        r[101] = f32::INFINITY;
+        let peak = apply_soft_knee_master_limiter(&mut l, &mut r);
+        assert!(peak.is_finite() && peak <= MASTER_LIMITER_CEILING_LINEAR + 1e-5);
+        let peak_dbfs = 20.0 * peak.max(1e-7).log10();
+        assert!(
+            peak_dbfs <= MASTER_LIMITER_CEILING_DBFS + 0.02,
+            "soft-knee limiter peak {peak_dbfs:.2} dBFS exceeded {MASTER_LIMITER_CEILING_DBFS} dBFS"
+        );
+        for (&sl, &sr) in l.iter().zip(r.iter()) {
+            assert!(
+                sl.is_finite()
+                    && sr.is_finite()
+                    && sl.abs() <= MASTER_LIMITER_CEILING_LINEAR + 1e-5
+                    && sr.abs() <= MASTER_LIMITER_CEILING_LINEAR + 1e-5
+            );
+        }
+    }
+
+    #[test]
+    fn w16_battle_foley_all_7_weapons_evade_parry_hitstop_distinct_and_under_neg1_8_dbfs() {
+        // 1. All 11 cached clips synthesize cleanly in LiveAudioBank with valid RIFF headers.
+        let mut sources = Assets::<AudioSource>::default();
+        let mut bank = LiveAudioBank::build(&mut sources);
+        bank.ensure_all_loaded(&mut sources);
+        for &clip in &BattleFoleyClipKind::ALL {
+            let src = sources
+                .get(&bank.battle_foley_clips[clip as usize])
+                .unwrap_or_else(|| panic!("missing cached LiveAudioBank battle clip {clip:?}"));
+            assert!(src.bytes.starts_with(b"RIFF") && src.bytes.len() > 44);
+        }
+
+        // 2. All 7 weapon swings + evade + parry + hit + hitstop stay strictly <= -1.8 dBFS,
+        //    zero NaN/clipping, and every pair of the 7 weapon families is acoustically distinct!
+        let mut weapon_waves: Vec<(BattleFoleyClipKind, Vec<f32>, f32)> = Vec::new();
+        for &clip in &BattleFoleyClipKind::ALL {
+            let mut seed = 0x1606_517C_BEEF_CAFEu64;
+            let (l, r) = synthesize_battle_foley_48khz_stereo(
+                clip,
+                0.0,
+                0.85,
+                1.15,
+                EvadeDirection::Right,
+                false,
+                &mut seed,
+            );
+            assert_eq!(l.len(), r.len());
+            let mut peak = 0.0_f32;
+            let mut energy = 0.0_f32;
+            let mut diff_e = 0.0_f32;
+            let mut prev = 0.0_f32;
+            for (&sl, &sr) in l.iter().zip(r.iter()) {
+                assert!(sl.is_finite() && sr.is_finite());
+                peak = peak.max(sl.abs()).max(sr.abs());
+                let m = 0.5 * (sl + sr);
+                energy += m * m;
+                let d = m - prev;
+                diff_e += d * d;
+                prev = m;
+            }
+            let peak_dbfs = 20.0 * peak.max(1e-7).log10();
+            assert!(
+                (-30.0..=MASTER_LIMITER_CEILING_DBFS + 0.02).contains(&peak_dbfs),
+                "{clip:?} peak {peak_dbfs:.2} dBFS out of [-30.0, -1.8] dBFS"
+            );
+            if BattleFoleyClipKind::WEAPON_SWINGS.contains(&clip) {
+                let hf = (diff_e / energy.max(1e-9)).sqrt();
+                weapon_waves.push((clip, l, hf));
+            }
+        }
+
+        // Pairwise acoustic distinction across all 7 weapon families (`|corr| < 0.72`).
+        for i in 0..weapon_waves.len() {
+            for j in (i + 1)..weapon_waves.len() {
+                let (ca, ref wa, hfa) = weapon_waves[i];
+                let (cb, ref wb, hfb) = weapon_waves[j];
+                let m = wa.len().min(wb.len());
+                let mut dot = 0.0_f64;
+                let mut na = 0.0_f64;
+                let mut nb = 0.0_f64;
+                for k in 0..m {
+                    let a = f64::from(wa[k]);
+                    let b = f64::from(wb[k]);
+                    dot += a * b;
+                    na += a * a;
+                    nb += b * b;
+                }
+                let corr = (dot / (na * nb).sqrt().max(1e-12)).abs();
+                assert!(
+                    corr < 0.72,
+                    "Weapon swings {ca:?} vs {cb:?} must be distinct (|corr|={corr:.3}, hf={hfa:.3}/{hfb:.3})"
+                );
+            }
+        }
+        // Jian ringing steel must be brighter (higher HF ratio) than heavy Dadao cleave!
+        let jian_hf = weapon_waves[0].2;
+        let dadao_hf = weapon_waves[1].2;
+        assert!(
+            jian_hf > dadao_hf * 1.4,
+            "Jian ({jian_hf:.3}) must be crisper/higher-band than Dadao ({dadao_hf:.3})"
+        );
+
+        // 3. Dense 8-voice simultaneous combat foley mix + shimmer stays strictly <= -1.8 dBFS!
+        let mut l = vec![0.0_f32; SAMPLE_RATE as usize];
+        let mut r = vec![0.0_f32; SAMPLE_RATE as usize];
+        let mut batch = Vec::new();
+        for (idx, &clip) in BattleFoleyClipKind::ALL.iter().take(8).enumerate() {
+            batch.push(RecordedBattleFoley {
+                rel_tick: 6,
+                clip,
+                pan: (idx as f32 - 3.5) * 0.24,
+                gain: 0.85,
+                intensity_01: 1.25,
+                evade_dir: EvadeDirection::Left,
+                indoors: false,
+            });
+        }
+        let mut seed = 0x1606_9999u64;
+        mix_recorded_battle_foley_48khz(&batch, &mut l, &mut r, &mut seed);
+        apply_stereo_shimmer(&mut l, &mut r);
+        let peak = l
+            .iter()
+            .chain(r.iter())
+            .fold(0.0_f32, |acc, &x| acc.max(x.abs()));
+        let peak_dbfs = 20.0 * peak.max(1e-7).log10();
+        assert!(
+            peak_dbfs <= MASTER_LIMITER_CEILING_DBFS + 0.02,
+            "Dense 8-voice battle foley mix peak {peak_dbfs:.2} dBFS exceeded {MASTER_LIMITER_CEILING_DBFS} dBFS"
+        );
+    }
+
+    #[test]
+    fn w18_battle_master_limiter_and_crest_guard_keep_peaks_under_neg2_2_dbfs() {
+        // 1. Master ceiling is trimmed strictly <= -2.15 dBFS (-0.4 dB below W16's -1.8 dBFS).
+        const {
+            assert!(MASTER_LIMITER_CEILING_DBFS <= -2.15);
+        }
+        // 2. Full 3-second simulated battle mix (steady -22 dBFS BGM bed + dense +6 dBFS multi-voice
+        //    parry/hitstop bursts): limiter + crest headroom guard keep peak <= -2.2 dBFS AND
+        //    program crest ratio <= 3.85x (+11.7 dB) so downstream loudnorm+AAC cannot overshoot!
+        let n = (SAMPLE_RATE as usize) * 3;
+        let mut l = vec![0.0_f32; n];
+        let mut r = vec![0.0_f32; n];
+        for i in 0..n {
+            let t = i as f32 / SAMPLE_RATE as f32;
+            l[i] = (TAU * 220.0 * t).sin() * 0.08 + (TAU * 330.0 * t).sin() * 0.04;
+            r[i] = (TAU * 220.0 * t + 0.4).sin() * 0.08 + (TAU * 440.0 * t).sin() * 0.04;
+        }
+        let mut batch = Vec::new();
+        for burst in 0..4u64 {
+            for (idx, &clip) in BattleFoleyClipKind::ALL.iter().take(8).enumerate() {
+                batch.push(RecordedBattleFoley {
+                    rel_tick: 30 + burst * 36,
+                    clip,
+                    pan: (idx as f32 - 3.5) * 0.24,
+                    gain: 0.85,
+                    intensity_01: 1.35,
+                    evade_dir: EvadeDirection::Forward,
+                    indoors: false,
+                });
+            }
+        }
+        let mut seed = 0x18B2_517C_1234_5678u64;
+        mix_recorded_battle_foley_48khz(&batch, &mut l, &mut r, &mut seed);
+        apply_stereo_shimmer(&mut l, &mut r);
+        let lim_peak = apply_soft_knee_master_limiter(&mut l, &mut r);
+        let lim_dbfs = 20.0 * lim_peak.max(1e-7).log10();
+        assert!(
+            lim_dbfs <= -2.18,
+            "W18-P2B limiter peak {lim_dbfs:.2} dBFS must stay strictly <= -2.18 dBFS"
+        );
+        let guarded_peak = apply_program_crest_headroom_guard(&mut l, &mut r);
+        let guarded_dbfs = 20.0 * guarded_peak.max(1e-7).log10();
+        assert!(
+            guarded_dbfs <= -2.18,
+            "W18-P2B crest-guarded peak {guarded_dbfs:.2} dBFS must stay strictly <= -2.18 dBFS"
+        );
+        let mut sq_sum = 0.0_f64;
+        for (&sl, &sr) in l.iter().zip(r.iter()) {
+            assert!(sl.is_finite() && sr.is_finite());
+            sq_sum += 0.5 * (f64::from(sl) * f64::from(sl) + f64::from(sr) * f64::from(sr));
+        }
+        let rms = (sq_sum / n as f64).sqrt() as f32;
+        let crest_ratio = guarded_peak / rms.max(1e-6);
+        assert!(
+            rms > 0.04 && crest_ratio <= MASTER_PROGRAM_MAX_CREST_LINEAR + 0.25,
+            "W18-P2B battle mix must retain lively RMS ({rms:.4}) with controlled crest ({crest_ratio:.2}x <= {:.2}x)",
+            MASTER_PROGRAM_MAX_CREST_LINEAR + 0.25
+        );
     }
 }

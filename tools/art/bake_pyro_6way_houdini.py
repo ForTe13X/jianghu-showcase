@@ -27,29 +27,31 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
+from contextlib import nullcontext
 import hashlib
 import json
-import math
-import os
 import subprocess
 import sys
 import time
 from pathlib import Path
 from typing import Any
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
 from PIL import Image, ImageDraw
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from tools.art.tool_paths import build_houdini_safe_env, find_houdini_executable, resolve_temp_dir
+from tools.art.tool_paths import (
+    build_houdini_safe_env, find_houdini_executable, houdini_batch_session,
+    houdini_review_dir, houdini_scene_extension, resolve_temp_dir,
+)
 
 DEFAULT_STAGE_ROOT = resolve_temp_dir("jianghu") / "houdini22_stage"
 DEFAULT_OUT_DIR = DEFAULT_STAGE_ROOT / "pbr" / "vfx"
 DEFAULT_PREVIEW_DIR = DEFAULT_STAGE_ROOT / "previews"
-LEGACY_VFX_DIR = REPO_ROOT / "rust" / "assets" / "pbr" / "vfx"
 
 VOL_RES = 52
 MAX_4ATLAS_VRAM_MIB = 10.8
@@ -252,7 +254,7 @@ def _raymarch_6way_frame(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Exact 6-axis multi-scatter Beer-Lambert raymarch + real 3D fluid velocity optical-flow projection.
 
-    Input volume layout from Houdini `hou.Volume.allVoxels().reshape((resZ, resY, resX))`:
+    The Houdini buffer is ordered (Z, Y, X) with X changing fastest.
       - axis 0: Z (`0` = back `-Z`, `N-1` = front `+Z` toward camera)
       - axis 1: Y (`0` = bottom `-Y`, `N-1` = top `+Y`) -> flipped below so row 0 = top `+Y`!
       - axis 2: X (`0` = left `-X`, `N-1` = right `+X`)
@@ -383,10 +385,19 @@ def _raymarch_6way_frame(
     return _to_u8(pos_cell), _to_u8(neg_cell), _to_u8(flow_cell)
 
 
-def _simulate_and_bake_archetype(spec: dict[str, Any]) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
-    import hou  # type: ignore
+def _read_fields(prims: dict[str, Any]) -> tuple[np.ndarray, ...]:
+    """Read the four scalar grids in native float32 order, without Python voxel tuples."""
+    shape = prims["density"].resolution()[::-1]
+    fields = []
+    for name in ("density", "temperature", "vx", "vy"):
+        volume = prims[name]
+        if volume.resolution()[::-1] != shape:
+            raise ValueError(f"Mismatched Pyro grid for {name}")
+        fields.append(np.frombuffer(volume.allVoxelsAsString(), dtype=np.float32).reshape(shape))
+    return tuple(fields)
 
-    t0 = time.perf_counter()
+
+def _build_solver(hou: Any, spec: dict[str, Any]) -> Any:
     hou.hipFile.clear(suppress_save_prompt=True)
     hou.setFps(24)
 
@@ -506,9 +517,55 @@ vector vel = volumesamplev(1, 'vel', @P);
 """
     )
 
+    return vw
+
+
+Fields = tuple[np.ndarray, ...]
+
+
+def _simulate_and_bake_archetype(
+    spec: dict[str, Any], study: Path | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
+    hou = houdini_batch_session()
+    started = time.perf_counter()
+    node = _build_solver(hou, spec)
+    prefix = spec["prefix"]
+    if study is not None:
+        start = spec["sim_start_frame"]
+        end = start + (spec["grid"] ** 2 - 1) * spec["frame_stride"]
+        hou.playbar.setFrameRange(1, end)
+        hou.playbar.setPlaybackRange(start, end)
+        node.parent().layoutChildren()
+        solver = node.inputs()[1]
+        solver.setDisplayFlag(True)
+        solver.setRenderFlag(True)
+        hou.setFrame(start)
+        scene = study / (prefix + houdini_scene_extension(hou))
+        hou.hipFile.save(file_name=str(scene), save_to_recent_files=False)
+
+    recording = (
+        ZipFile(study / (prefix + ".zip"), "x", ZIP_DEFLATED, compresslevel=1) if study else nullcontext()
+    )
+    with recording as archive:
+        def sample(frame: int) -> Fields:
+            hou.setFrame(frame)
+            fields = _read_fields({p.attribValue("name"): p for p in node.geometry().prims()})
+            if archive is not None:
+                archive.writestr(f"{frame}.f32", np.asarray(fields, dtype="<f4").tobytes())
+            return fields
+
+        pos, neg, flow, stats = project(spec, sample)
+    stats.update(elapsed_sec=round(time.perf_counter() - started, 2), sim_frames_cooked=spec["grid"] ** 2)
+    return pos, neg, flow, stats
+
+
+def project(
+    spec: dict[str, Any], sample: Callable[[int], Fields], frame: int | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
+    """Project the full timeline or one Houdini frame, preserving optical flow and tail timing."""
     grid = int(spec["grid"])
     csz = int(spec["cell_size"])
-    asz = grid * csz
+    asz = grid * csz if frame is None else csz
     n_cells = grid * grid
     stride = int(spec["frame_stride"])
     start_f = int(spec["sim_start_frame"])
@@ -528,17 +585,12 @@ vector vel = volumesamplev(1, 'vel', @P);
     peak_vel_overall = 0.0
     mean_alpha_mid = 0.0
 
-    for ci in range(n_cells):
-        sim_f = start_f + ci * stride
-        hou.setFrame(sim_f)
-        geo = vw.geometry()
-        prims = {p.attribValue("name"): p for p in geo.prims()}
-        res_zyx = prims["density"].resolution()[::-1]
-
-        d_vol = np.array(prims["density"].allVoxels(), dtype=np.float32).reshape(res_zyx)
-        t_vol = np.array(prims["temperature"].allVoxels(), dtype=np.float32).reshape(res_zyx)
-        vx_vol = np.array(prims["vx"].allVoxels(), dtype=np.float32).reshape(res_zyx)
-        vy_vol = np.array(prims["vy"].allVoxels(), dtype=np.float32).reshape(res_zyx)
+    frames = range(start_f, start_f + n_cells * stride, stride)
+    if frame is not None and frame not in frames:
+        raise ValueError(f"Frame {frame} is outside the sampled Houdini timeline {frames}")
+    for index, sim_f in enumerate(frames if frame is None else (frame,)):
+        ci = frames.index(sim_f)
+        d_vol, t_vol, vx_vol, vy_vol = sample(sim_f)
 
         peak_dens_overall = max(peak_dens_overall, float(d_vol.max()))
         peak_vel_overall = max(peak_vel_overall, float(np.hypot(vx_vol, vy_vol).max()))
@@ -558,7 +610,7 @@ vector vel = volumesamplev(1, 'vel', @P);
         if ci == n_cells // 3:
             mean_alpha_mid = float((c_pos[:, :, 3].astype(np.float32) / 255.0).mean())
 
-        rr, cc = ci // grid, ci % grid
+        rr, cc = divmod(index, grid)
         atlas_pos[rr * csz : (rr + 1) * csz, cc * csz : (cc + 1) * csz] = c_pos
         atlas_neg[rr * csz : (rr + 1) * csz, cc * csz : (cc + 1) * csz] = c_neg
         atlas_flow[rr * csz : (rr + 1) * csz, cc * csz : (cc + 1) * csz] = c_flow
@@ -566,9 +618,7 @@ vector vel = volumesamplev(1, 'vel', @P);
     assert max_border_alpha <= 2, f"{spec['prefix']}: cell border alpha {max_border_alpha} > 2/255!"
 
     stats = {
-        "elapsed_sec": round(time.perf_counter() - t0, 2),
         "vol_res": VOL_RES,
-        "sim_frames_cooked": n_cells,
         "peak_voxel_density": round(peak_dens_overall, 3),
         "peak_fluid_vel_mps": round(peak_vel_overall, 3),
         "mid_frame_alpha_mean": round(mean_alpha_mid, 4),
@@ -577,52 +627,54 @@ vector vel = volumesamplev(1, 'vel', @P);
     return atlas_pos, atlas_neg, atlas_flow, stats
 
 
-def render_comparison_and_contact_previews(out_dir: Path, preview_dir: Path) -> tuple[Path, Path]:
-    """Render (1) 4-element dynamically relit comparison sheet (Legacy vs Houdini 22 Sparse Pyro) & (2) 8x8 Pyro contact grid."""
-    palettes = {
-        "pyro": {"albedo": (0.28, 0.25, 0.22), "em_mode": "pyro", "label": "PYRO BURST (8x8 = 64f, 512x512)"},
-        "ink_dust": {"albedo": (0.14, 0.15, 0.17), "em_mode": "ink_dust", "label": "SUMI-INK / DUST (4x4 = 16f, 256x256)"},
-        "water_mist": {"albedo": (0.68, 0.80, 0.86), "em_mode": "water_mist", "label": "WATER MIST SPRAY (4x4 = 16f, 256x256)"},
-        "frost_vapor": {"albedo": (0.62, 0.82, 0.96), "em_mode": "frost_vapor", "label": "FROST VAPOR SINKING (4x4 = 16f, 256x256)"},
-    }
+PALETTES = {
+    "pyro": {"albedo": (0.28, 0.25, 0.22), "em_mode": "pyro", "label": "PYRO BURST (8x8 = 64f, 512x512)"},
+    "ink_dust": {"albedo": (0.14, 0.15, 0.17), "em_mode": "ink_dust", "label": "SUMI-INK / DUST (4x4 = 16f, 256x256)"},
+    "water_mist": {"albedo": (0.68, 0.80, 0.86), "em_mode": "water_mist", "label": "WATER MIST SPRAY (4x4 = 16f, 256x256)"},
+    "frost_vapor": {"albedo": (0.62, 0.82, 0.96), "em_mode": "frost_vapor", "label": "FROST VAPOR SINKING (4x4 = 16f, 256x256)"},
+}
+
+
+def relight_tile(p: np.ndarray, n: np.ndarray, pal: dict[str, Any], out_sz: int) -> Image.Image:
     l_dir = np.array([0.62, 0.64, 0.45], dtype=np.float32)
     l_dir /= np.linalg.norm(l_dir)
     pos_w = np.maximum(l_dir, 0.0)
     neg_w = np.maximum(-l_dir, 0.0)
 
-    def _relight_tile(p: np.ndarray, n: np.ndarray, pal: dict[str, Any], out_sz: int) -> Image.Image:
-        alpha = p[:, :, 3]
-        temp = n[:, :, 3]
-        sun_lit = (
-            p[:, :, 0] * pos_w[0] + p[:, :, 1] * pos_w[1] + p[:, :, 2] * pos_w[2]
-            + n[:, :, 0] * neg_w[0] + n[:, :, 1] * neg_w[1] + n[:, :, 2] * neg_w[2]
-        )
-        hemi_r = p[:, :, 1] * 0.24 + n[:, :, 1] * 0.14
-        hemi_g = p[:, :, 1] * 0.28 + n[:, :, 1] * 0.12
-        hemi_b = p[:, :, 1] * 0.36 + n[:, :, 1] * 0.10
-        ar, ag, ab = pal["albedo"]
-        lit_r = ar * (sun_lit * 1.75 + hemi_r)
-        lit_g = ag * (sun_lit * 1.55 + hemi_g)
-        lit_b = ab * (sun_lit * 1.38 + hemi_b)
+    alpha = p[:, :, 3]
+    temp = n[:, :, 3]
+    sun_lit = (
+        p[:, :, 0] * pos_w[0] + p[:, :, 1] * pos_w[1] + p[:, :, 2] * pos_w[2]
+        + n[:, :, 0] * neg_w[0] + n[:, :, 1] * neg_w[1] + n[:, :, 2] * neg_w[2]
+    )
+    hemi_r = p[:, :, 1] * 0.24 + n[:, :, 1] * 0.14
+    hemi_g = p[:, :, 1] * 0.28 + n[:, :, 1] * 0.12
+    hemi_b = p[:, :, 1] * 0.36 + n[:, :, 1] * 0.10
+    ar, ag, ab = pal["albedo"]
+    lit_r = ar * (sun_lit * 1.75 + hemi_r)
+    lit_g = ag * (sun_lit * 1.55 + hemi_g)
+    lit_b = ab * (sun_lit * 1.38 + hemi_b)
 
-        if pal["em_mode"] == "pyro":
-            em_r = _smoothstep(0.06, 0.38, temp) * 2.95
-            em_g = _smoothstep(0.24, 0.72, temp) * 1.70
-            em_b = _smoothstep(0.60, 0.96, temp) * 0.78
-        elif pal["em_mode"] == "ink_dust":
-            em_r, em_g, em_b = temp * 0.24, temp * 0.22, temp * 0.18
-        elif pal["em_mode"] == "water_mist":
-            em_r, em_g, em_b = temp * 0.36, temp * 0.56, temp * 0.66
-        else:
-            em_r, em_g, em_b = temp * 0.22, temp * 0.68, temp * 1.18
+    if pal["em_mode"] == "pyro":
+        em_r = _smoothstep(0.06, 0.38, temp) * 2.95
+        em_g = _smoothstep(0.24, 0.72, temp) * 1.70
+        em_b = _smoothstep(0.60, 0.96, temp) * 0.78
+    elif pal["em_mode"] == "ink_dust":
+        em_r, em_g, em_b = temp * 0.24, temp * 0.22, temp * 0.18
+    elif pal["em_mode"] == "water_mist":
+        em_r, em_g, em_b = temp * 0.36, temp * 0.56, temp * 0.66
+    else:
+        em_r, em_g, em_b = temp * 0.22, temp * 0.68, temp * 1.18
 
-        bg = np.array([0.08, 0.10, 0.13], dtype=np.float32)
-        col = np.stack([lit_r + em_r, lit_g + em_g, lit_b + em_b], axis=-1)
-        col = col / (1.0 + col * 0.50)
-        comp = bg[None, None, :] * (1.0 - alpha[:, :, None]) + col * alpha[:, :, None]
-        srgb = np.power(np.clip(comp, 0.0, 1.0), 1.0 / 2.2)
-        return Image.fromarray(_to_u8(srgb), mode="RGB").resize((out_sz, out_sz), Image.Resampling.BILINEAR)
+    bg = np.array([0.08, 0.10, 0.13], dtype=np.float32)
+    col = np.stack([lit_r + em_r, lit_g + em_g, lit_b + em_b], axis=-1)
+    col = col / (1.0 + col * 0.50)
+    comp = bg[None, None, :] * (1.0 - alpha[:, :, None]) + col * alpha[:, :, None]
+    srgb = np.power(np.clip(comp, 0.0, 1.0), 1.0 / 2.2)
+    return Image.fromarray(_to_u8(srgb), mode="RGB").resize((out_sz, out_sz), Image.Resampling.BILINEAR)
 
+def render_comparison_and_contact_previews(out_dir: Path, preview_dir: Path) -> tuple[Path, Path]:
+    """Render a relit strip and the full fire sequence."""
     # Preview 1: 4-Element Relit Strip (top half of each pair = Houdini 22 Sparse Pyro, plus flow visualization on right!)
     cols = 6  # 5 progression frames + 1 optical-flow velocity field visualization
     tile_sz = 128
@@ -638,7 +690,7 @@ def render_comparison_and_contact_previews(out_dir: Path, preview_dir: Path) -> 
         neg_f = np.asarray(Image.open(out_dir / f"{pref}_neg.png").convert("RGBA"), dtype=np.float32) / 255.0
         flw_u8 = np.asarray(Image.open(out_dir / f"{pref}_flow.png").convert("RGBA"))
 
-        pal = palettes[elem_key]
+        pal = PALETTES[elem_key]
         oy = row_i * (tile_sz + hdr_h)
         draw.rectangle([0, oy, cols * tile_sz, oy + hdr_h], fill=(32, 38, 48))
         draw.text((8, oy + 5), f"HOUDINI 22 SPARSE PYRO — {pal['label']}  |  Col 6 = Real 3D Vel Optical-Flow", fill=(155, 235, 198))
@@ -649,7 +701,7 @@ def render_comparison_and_contact_previews(out_dir: Path, preview_dir: Path) -> 
             r, c = f // grid, f % grid
             p = pos_f[r * csz : (r + 1) * csz, c * csz : (c + 1) * csz]
             n = neg_f[r * csz : (r + 1) * csz, c * csz : (c + 1) * csz]
-            canvas.paste(_relight_tile(p, n, pal, tile_sz), (ci * tile_sz, oy + hdr_h))
+            canvas.paste(relight_tile(p, n, pal, tile_sz), (ci * tile_sz, oy + hdr_h))
 
         # Col 6: optical flow visualization of mid-burst frame
         mf = sample_frames[2]
@@ -670,19 +722,21 @@ def render_comparison_and_contact_previews(out_dir: Path, preview_dir: Path) -> 
         r, c = f // 8, f % 8
         p = pos_f[r * 64 : (r + 1) * 64, c * 64 : (c + 1) * 64]
         n = neg_f[r * 64 : (r + 1) * 64, c * 64 : (c + 1) * 64]
-        contact.paste(_relight_tile(p, n, palettes["pyro"], c_sz), (c * c_sz, r * c_sz))
+        contact.paste(relight_tile(p, n, PALETTES["pyro"], c_sz), (c * c_sz, r * c_sz))
     p2 = preview_dir / "pyro_6way_8x8_contact.png"
     contact.save(p2, format="PNG")
     return p1, p2
 
 
-def run_inside_hython(out_dir: Path, preview_dir: Path) -> dict[str, Any]:
-    import hou  # type: ignore
+def run_inside_hython(out_dir: Path, preview_dir: Path, study: Path | None = None) -> dict[str, Any]:
+    hou = houdini_batch_session()
 
     t0 = time.perf_counter()
     out_dir.mkdir(parents=True, exist_ok=True)
     preview_dir.mkdir(parents=True, exist_ok=True)
 
+    if study is not None:
+        houdini_review_dir(study).mkdir(parents=True)
     archetype_summary: dict[str, Any] = {}
     total_base_bytes = 0
 
@@ -693,7 +747,7 @@ def run_inside_hython(out_dir: Path, preview_dir: Path) -> dict[str, Any]:
         asz = grid * csz
         flow_cell = float(spec["flow_scale_cell"])
 
-        a_pos, a_neg, a_flow, sim_stats = _simulate_and_bake_archetype(spec)
+        a_pos, a_neg, a_flow, sim_stats = _simulate_and_bake_archetype(spec, study)
         elem_vram_bytes = 0
         elem_disk_bytes = 0
         sha_map: dict[str, str] = {}
@@ -747,6 +801,14 @@ def run_inside_hython(out_dir: Path, preview_dir: Path) -> dict[str, Any]:
         "archetypes": archetype_summary,
     }
     (out_dir / "pyro_6way_houdini_manifest.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    if study is not None:
+        files = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in study.iterdir() if p.is_file()}
+        index = {
+            "format": "JH_PYRO_ZYX_F32LE_V1", "houdini": summary["houdini_version"],
+            "resolution": VOL_RES, "effects": PYRO_SPECS, "sha256": files,
+            "atlases": {k: v["sha256"] for k, v in archetype_summary.items()},
+        }
+        (study / "pyro.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
     return summary
 
 
@@ -755,6 +817,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     ap.add_argument("--preview-dir", type=Path, default=DEFAULT_PREVIEW_DIR)
     ap.add_argument("--hython", type=Path, default=None)
+    ap.add_argument("--study", type=Path, help="Also record editable scenes and compressed lighting inputs")
     args = ap.parse_args(argv)
 
     if "hou" not in sys.modules:
@@ -766,11 +829,12 @@ def main(argv: list[str] | None = None) -> int:
                 raise FileNotFoundError("Houdini hython executable not found (set HOUDINI_BIN_DIR or HFS)")
             env = build_houdini_safe_env(ocl_device="CPU", max_threads=8)
             return subprocess.run(
-                [str(hython_exe), str(Path(__file__).resolve()), "--out-dir", str(args.out_dir), "--preview-dir", str(args.preview_dir)],
+                [str(hython_exe), str(Path(__file__).resolve()), "--out-dir", str(args.out_dir), "--preview-dir", str(args.preview_dir),
+                 *(["--study", str(args.study)] if args.study else [])],
                 env=env, check=False,
             ).returncode
 
-    info = run_inside_hython(args.out_dir, args.preview_dir)
+    info = run_inside_hython(args.out_dir, args.preview_dir, args.study)
     print(
         f"[bake_pyro_6way_houdini] Houdini {info['houdini_version']} ({info['license_category']}, apprentice={info['is_apprentice']}) "
         f"baked 4 Sparse Pyro 6-way atlases in {info['elapsed_sec']}s -> {args.out_dir}\n"

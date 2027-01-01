@@ -3,6 +3,13 @@
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 
+mod rotation;
+pub use rotation::{
+    Q30_ONE, QUAT_IDENTITY_Q30, quat_conj_q30, quat_error_urad_and_mdeg, quat_from_axis_angle_mrad,
+    quat_from_rotvec_urad, quat_from_yxz_mrad, quat_integrate_omega, quat_mul_q30,
+    quat_normalize_q30,
+};
+
 /// Unity multiplier in ten-thousandths (万分比).
 pub const BPS_ONE: i32 = 10_000;
 /// Square streaming chunk width in metres (matches `survival-lab-audit` 24 m grain).
@@ -88,19 +95,20 @@ impl WorldPosMm {
     }
 }
 
-/// Exact integer floor square root.
+/// Exact floor of a nonnegative integer square root, including the largest input.
 #[inline]
 pub const fn isqrt_u64(n: u64) -> u64 {
-    if n < 2 {
-        return n;
-    }
-    let mut x = 1u64 << (n.ilog2() / 2 + 1);
-    loop {
-        let next = (x + n / x) / 2;
-        if next >= x {
-            return x;
-        }
-        x = next;
+    n.isqrt()
+}
+
+/// Fixed-point rotations have wide intermediates. Keep ordinary Q30 norms
+/// on the same path as distances, without truncating longer vectors.
+#[inline]
+pub const fn isqrt_u128(n: u128) -> u128 {
+    if n <= u64::MAX as u128 {
+        isqrt_u64(n as u64) as u128
+    } else {
+        n.isqrt()
     }
 }
 
@@ -157,6 +165,14 @@ pub fn cos_bps(angle_u16: u16) -> i32 {
     sin_bps(angle_u16.wrapping_add(16_384))
 }
 
+/// Exchange X and Z as the reference axis of a turn. A world heading
+/// (cos, sin) becomes a +Z-forward yaw (sin, cos), or vice versa.
+/// This reflection is its own inverse including at the wrap boundary.
+#[inline]
+pub const fn swap_yaw_axes(angle: u16) -> u16 {
+    16_384u16.wrapping_sub(angle)
+}
+
 /// Deterministic integer `atan2(dz, dx)` mapped to `0..=65535` via fixed-point CORDIC (14 iterations).
 pub fn atan2_u16(dz: i32, dx: i32) -> u16 {
     const ATAN_LUT: [i32; 14] = [
@@ -200,6 +216,62 @@ pub const fn angle_diff_u16(target: u16, current: u16) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn check_floor(n: u128) {
+        let root = isqrt_u128(n);
+        // Check root² <= n < (root + 1)² without overflowing at u128::MAX.
+        assert!(root <= u128::from(u64::MAX));
+        assert!(root == 0 || root <= n / root);
+        assert!(n / (root + 1) <= root);
+        if let Ok(small) = u64::try_from(n) {
+            assert_eq!(u128::from(isqrt_u64(small)), root);
+        }
+    }
+
+    #[test]
+    fn integer_lengths_cover_the_full_range_and_width_transition() {
+        const LARGEST: u128 = isqrt_u128(u128::MAX);
+        assert_eq!(LARGEST, u128::from(u64::MAX));
+        check_floor(u128::MAX);
+        for bit in 0..128 {
+            let power = 1u128 << bit;
+            check_floor(power - 1);
+            check_floor(power);
+            check_floor(power + 1);
+        }
+    }
+
+    #[test]
+    fn integer_lengths_round_down_on_both_sides_of_a_square() {
+        let lengths = (1u128..=4096).chain([
+            50_000,
+            1 << 30,
+            u128::from(u32::MAX),
+            1 << 32,
+            (1 << 32) + 1,
+            u128::from(u64::MAX),
+        ]);
+        for r in lengths {
+            let sq = r * r;
+            for n in [sq - 1, sq, sq + 1] {
+                check_floor(n);
+            }
+            assert_eq!(isqrt_u128(sq), r);
+            assert_eq!(isqrt_u128(sq - 1), r - 1);
+        }
+    }
+
+    #[test]
+    fn exchanging_yaw_axes_preserves_a_full_turn() {
+        for heading in 0..=u16::MAX {
+            let yaw = swap_yaw_axes(heading);
+            assert_eq!(swap_yaw_axes(yaw), heading);
+            // The 4096-entry lookup drops the low four bits before sampling.
+            let sample = swap_yaw_axes(heading & !15);
+            assert_eq!(cos_bps(heading), sin_bps(sample));
+            assert_eq!(sin_bps(heading), cos_bps(sample));
+        }
+    }
 
     #[test]
     fn trig_cardinals_and_atan2_match() {

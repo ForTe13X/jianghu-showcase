@@ -514,17 +514,28 @@ pub fn eval_sku_hm08_bone_euler(anim: SkuAnimClass, bone: &str, prog: f32) -> Op
         "neck" => Some(Vec3::new(p.head_pitch * 0.35, p.head_yaw * 0.35, 0.0)),
         "head" => Some(Vec3::new(p.head_pitch * 0.72, p.head_yaw * 0.72, 0.0)),
         // HM08 upper arms use positive X = forward elevation (inverse sign of 72J `-X = forward`).
-        "upper_arm_l" => Some(Vec3::new(-p.arm_l_yxz.y, p.arm_l_yxz.x, p.arm_l_yxz.z)),
-        "forearm_l" => Some(Vec3::new(
-            -p.fore_l_x * 0.78,
-            p.hand_l_yxz.x,
-            p.hand_l_yxz.z,
+        // Wave-17 (`W17-3`): Clamp HM08 upper-arm elevation (`<= 0.96 rad`) & lateral abduction
+        // (`<= ±0.45 rad`) so EVERY SKU interaction stays dignified at waist-to-brow height
+        // instead of flinging arms awkwardly overhead!
+        "upper_arm_l" => Some(Vec3::new(
+            (-p.arm_l_yxz.y).clamp(-0.25, 0.96),
+            p.arm_l_yxz.x.clamp(-0.55, 0.55),
+            p.arm_l_yxz.z.clamp(-0.45, 0.45),
         )),
-        "upper_arm_r" => Some(Vec3::new(-p.arm_r_yxz.y, p.arm_r_yxz.x, p.arm_r_yxz.z)),
+        "forearm_l" => Some(Vec3::new(
+            (-p.fore_l_x * 0.78).clamp(-0.20, 1.25),
+            p.hand_l_yxz.x.clamp(-0.45, 0.45),
+            p.hand_l_yxz.z.clamp(-0.45, 0.45),
+        )),
+        "upper_arm_r" => Some(Vec3::new(
+            (-p.arm_r_yxz.y).clamp(-0.25, 0.96),
+            p.arm_r_yxz.x.clamp(-0.55, 0.55),
+            p.arm_r_yxz.z.clamp(-0.45, 0.45),
+        )),
         "forearm_r" => Some(Vec3::new(
-            -p.fore_r_x * 0.78,
-            p.hand_r_yxz.x,
-            p.hand_r_yxz.z,
+            (-p.fore_r_x * 0.78).clamp(-0.20, 1.25),
+            p.hand_r_yxz.x.clamp(-0.45, 0.45),
+            p.hand_r_yxz.z.clamp(-0.45, 0.45),
         )),
         _ => None,
     }
@@ -1251,5 +1262,21 @@ mod tests {
         cache.update_from_sim(&sim);
         assert!(!cache.has_active_cgi_prop_for_protagonist(300));
         assert!(!cache.has_active_cgi_prop_for_agent(0, 300));
+    }
+
+    #[test]
+    fn w17_sku_hm08_upper_arms_stay_dignified_below_overhead_across_all_12_classes() {
+        for &anim in &SkuAnimClass::ALL {
+            for step in 0..=10 {
+                let u = step as f32 / 10.0;
+                for bone in ["upper_arm_l", "upper_arm_r"] {
+                    let e = eval_sku_hm08_bone_euler(anim, bone, u).expect("upper arm euler");
+                    assert!(
+                        e.x <= 0.961 && e.z.abs() <= 0.451,
+                        "{anim:?} {bone} at u={u:.1} exceeded dignified waist-to-brow reach: {e:?}"
+                    );
+                }
+            }
+        }
     }
 }

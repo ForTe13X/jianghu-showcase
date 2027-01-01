@@ -18,6 +18,10 @@ use std::{
 
 #[path = "live_input_tests/arcade.rs"]
 mod arcade;
+#[path = "live_input_tests/combat_app.rs"]
+mod combat_app;
+#[path = "live_input_tests/interactive_gameplay_e2e.rs"]
+mod interactive_gameplay_e2e;
 
 const TICK: u64 = 16_666_667;
 
@@ -32,7 +36,14 @@ fn linan_walk_to_pier_and_press_v_once_across_catch_up_ticks() {
     // Align the test camera with the causeway, then use real keyboard samples.
     let offset = crate::CAMERA_OFFSET;
     live.world.resource_mut::<CameraRig>().orbit_rad = -offset.x.atan2(offset.z);
-    for _ in 0..124 {
+    for _ in 0..160 {
+        if live
+            .sim()
+            .nearby_interact_prompt()
+            .is_some_and(|(_, label)| label.contains("登船"))
+        {
+            break;
+        }
         live.frame(TICK, &[KeyCode::KeyA]);
     }
     assert!(
@@ -135,19 +146,19 @@ fn qinghe_live_keyboard_focus_camera_and_character_slot_follow_one_sale() {
     }
     let initial = live.sim().hero_build.copper_wen;
     let alive = live.sim().player.hp;
-    for _ in 0..18 {
+    for _ in 0..32 {
         if live.sim().player.z_mm >= shop::STREET_Z {
             break;
         }
         live.frame(TICK, &[KeyS]);
     }
-    for _ in 0..260 {
-        if live.sim().player.x_mm >= shop::X - 172 {
+    for _ in 0..320 {
+        if live.sim().player.x_mm >= shop::X - 850 {
             break;
         }
         live.frame(TICK, &[KeyD]);
     }
-    for _ in 0..24 {
+    for _ in 0..48 {
         if live.sim().player.z_mm <= 6_425 {
             break;
         }
@@ -242,14 +253,9 @@ fn qinghe_live_keyboard_focus_camera_and_character_slot_follow_one_sale() {
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
-struct Client {
-    world: World,
-    root: PathBuf,
-    pad: Entity,
-    window: Entity,
-}
+struct SaveRoot(PathBuf);
 
-impl Client {
+impl SaveRoot {
     fn new() -> Self {
         let root = std::env::temp_dir().join(format!(
             "jianghu-input-{}-{}",
@@ -257,9 +263,52 @@ impl Client {
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         fs::create_dir(&root).expect("each test must own a new empty folder");
+        Self(root)
+    }
+
+    fn saves(&self) -> PathBuf {
+        self.0.join("rust/saves")
+    }
+
+    fn slot(&self) -> PathBuf {
+        self.saves().join("slot_1.json")
+    }
+}
+
+impl Drop for SaveRoot {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(self.slot());
+        let _ = fs::remove_file(self.slot().with_extension("json.pending"));
+        let _ = fs::remove_file(self.0.join("options.json"));
+        let _ = fs::remove_dir(self.saves());
+        let _ = fs::remove_dir(self.0.join("rust"));
+        let _ = fs::remove_dir(&self.0);
+    }
+}
+
+struct Client {
+    world: World,
+    root: SaveRoot,
+    pad: Entity,
+    window: Entity,
+}
+
+impl Client {
+    fn new() -> Self {
         let mut world = World::new();
+        let root = SaveRoot::new();
+        let (pad, window) = Self::install(&mut world, &root);
+        Self {
+            world,
+            root,
+            pad,
+            window,
+        }
+    }
+
+    fn install(world: &mut World, root: &SaveRoot) -> (Entity, Entity) {
         let mut cfg = LaunchConfig::parse();
-        cfg.repo_root = root.clone();
+        cfg.repo_root = root.0.clone();
         let sim = SimWorld::new(42, 512, 24, &ContentRegistry::default());
         world.insert_resource(M35OverlayState {
             active_plate: None,
@@ -284,6 +333,7 @@ impl Client {
         world.init_resource::<CameraMode>();
         world.init_resource::<CinemaScopeState>();
         world.init_resource::<FrameSimDelta>();
+        world.init_resource::<crate::frame_cues::FrameCues>();
         world.init_resource::<PerfCounter>();
         world.init_resource::<QuickBar>();
         world.init_resource::<ActiveUiLocale>();
@@ -298,12 +348,7 @@ impl Client {
             ))
             .id();
         let pad = world.spawn(Gamepad::default()).id();
-        Self {
-            world,
-            root,
-            pad,
-            window,
-        }
+        (pad, window)
     }
 
     fn frame(&mut self, ns: u64, keys: &[KeyCode]) {
@@ -322,6 +367,7 @@ impl Client {
             .advance_by(Duration::from_nanos(ns));
         w.run_system_cached(handle_world_map_input).unwrap();
         w.run_system_cached(handle_character_drawer_clicks).unwrap();
+        w.run_system_cached(crate::frame_cues::begin_frame).unwrap();
         w.run_system_cached(step_interactive_live).unwrap();
         w.resource_mut::<ButtonInput<MouseButton>>().clear();
         w.get_mut::<Gamepad>(self.pad)
@@ -335,7 +381,7 @@ impl Client {
     }
 
     fn slot(&self) -> PathBuf {
-        self.root.join("rust/saves/slot_1.json")
+        self.root.slot()
     }
 
     fn same_as(&self, other: &Self) {
@@ -350,16 +396,6 @@ impl Client {
         assert_eq!(a.deck.cooldowns, b.deck.cooldowns);
         assert_eq!(a.menpai_cd_ticks, b.menpai_cd_ticks);
         assert_eq!(a.active_tomb.run_counts, b.active_tomb.run_counts);
-    }
-}
-
-impl Drop for Client {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(self.slot());
-        let _ = fs::remove_file(self.slot().with_extension("json.pending"));
-        let _ = fs::remove_dir(self.root.join("rust/saves"));
-        let _ = fs::remove_dir(self.root.join("rust"));
-        let _ = fs::remove_dir(&self.root);
     }
 }
 
@@ -839,7 +875,7 @@ fn install_playback(live: &mut Client) {
     live.world
         .insert_resource(crate::options_menu::UserOptionsState::from_options(
             jianghu_core::UserOptions::default(),
-            live.root.join("options.json"),
+            live.root.0.join("options.json"),
         ));
     live.world.insert_resource(timeline);
 }
@@ -888,7 +924,14 @@ fn preview_yields_to_boarding_even_before_an_automatic_cut() {
         .travel_to_region(WorldRegionId::LinanWestLake);
     let offset = crate::CAMERA_OFFSET;
     live.world.resource_mut::<CameraRig>().orbit_rad = -offset.x.atan2(offset.z);
-    for _ in 0..124 {
+    for _ in 0..160 {
+        if live
+            .sim()
+            .nearby_interact_prompt()
+            .is_some_and(|(_, label)| label.contains("登船"))
+        {
+            break;
+        }
         live.frame(TICK, &[KeyA]);
     }
     queue_away_shot(&mut live, true);
@@ -983,7 +1026,14 @@ fn f6_slot_selection_cannot_start_a_tour_or_abort_a_crossing() {
         .travel_to_region(WorldRegionId::LinanWestLake);
     let offset = crate::CAMERA_OFFSET;
     live.world.resource_mut::<CameraRig>().orbit_rad = -offset.x.atan2(offset.z);
-    for _ in 0..124 {
+    for _ in 0..160 {
+        if live
+            .sim()
+            .nearby_interact_prompt()
+            .is_some_and(|(_, label)| label.contains("登船"))
+        {
+            break;
+        }
         live.frame(TICK, &[KeyA]);
     }
     live.frame(TICK, &[KeyV]);
@@ -1173,6 +1223,60 @@ fn hud_stick_drift_does_not_claim_keyboard_hints() {
     assert!(
         !live.world.resource::<QuickBar>().pad,
         "stale trigger must not steal the prompts"
+    );
+}
+
+#[test]
+fn drawer_buttons_route_to_the_same_world_slot_as_keyboard_commands() {
+    use crate::character_ui::DrawerActionBtn;
+    let mut live = Client::new();
+    live.frame(TICK, &[KeyCode::KeyC]);
+    live.world
+        .get_mut::<Window>(live.window)
+        .unwrap()
+        .set_cursor_position(Some(Vec2::splat(8.)));
+    let button = live
+        .world
+        .spawn((
+            ComputedNode {
+                size: Vec2::splat(80.),
+                ..default()
+            },
+            UiGlobalTransform::default(),
+        ))
+        .id();
+    let click = |live: &mut Client, action: DrawerActionBtn| {
+        live.world.entity_mut(button).insert(action);
+        live.world
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+        live.frame(TICK, &[]);
+        live.world
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .release(MouseButton::Left);
+        live.frame(TICK, &[]);
+        assert!(!live.sim().deck.charging);
+    };
+    let expected = live.sim().export_world_save_v2();
+    click(&mut live, DrawerActionBtn::Save);
+    assert_eq!(
+        SaveSnapshot::read_from_path(&live.slot()).unwrap(),
+        expected
+    );
+    for _ in 0..8 {
+        live.frame(TICK, &[]);
+    }
+    click(&mut live, DrawerActionBtn::Load);
+    assert_eq!(live.sim().tick, expected.tick + 2);
+    click(&mut live, DrawerActionBtn::Slot);
+    assert_eq!(live.world.resource::<CharacterDrawerState>().save_slot, 2);
+    live.frame(TICK, &[KeyCode::F6]);
+    assert_eq!(live.world.resource::<CharacterDrawerState>().save_slot, 3);
+    click(&mut live, DrawerActionBtn::Slot);
+    assert_eq!(live.world.resource::<CharacterDrawerState>().save_slot, 1);
+    assert_eq!(
+        SaveSnapshot::read_from_path(&live.slot()).unwrap(),
+        expected
     );
 }
 
@@ -1432,6 +1536,7 @@ fn m111_hotkey_ownership_separates_squad_story_scout_artstyle_recorder_and_modal
         w.run_system_cached(handle_character_drawer_clicks).unwrap();
         w.run_system_cached(handle_options_menu_input).unwrap();
         w.run_system_cached(handle_story_overlay_input).unwrap();
+        w.run_system_cached(crate::frame_cues::begin_frame).unwrap();
         w.run_system_cached(step_interactive_live).unwrap();
         w.run_system_cached(sync_playtest_recorder).unwrap();
     };

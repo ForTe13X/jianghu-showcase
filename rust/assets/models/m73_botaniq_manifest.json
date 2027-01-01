@@ -8,9 +8,9 @@
   "assets": [
     {
       "file": "m73_botaniq_weeping_willow.glb",
-      "size_kib": 424.3,
+      "size_kib": 1366.3,
       "triangles": 893,
-      "packed_images": 4,
+      "packed_images": 6,
       "mask_materials": 1,
       "bounds_y": [
         0.0,
@@ -22,9 +22,9 @@
     },
     {
       "file": "m73_botaniq_taishan_pine.glb",
-      "size_kib": 368.7,
+      "size_kib": 1335.1,
       "triangles": 713,
-      "packed_images": 4,
+      "packed_images": 6,
       "mask_materials": 1,
       "bounds_y": [
         0.0,
@@ -36,9 +36,9 @@
     },
     {
       "file": "m73_botaniq_lingnan_banyan.glb",
-      "size_kib": 364.3,
+      "size_kib": 1338.5,
       "triangles": 1058,
-      "packed_images": 4,
+      "packed_images": 6,
       "mask_materials": 1,
       "bounds_y": [
         0.0,
@@ -50,9 +50,9 @@
     },
     {
       "file": "m73_botaniq_bamboo_grove.glb",
-      "size_kib": 284.5,
+      "size_kib": 1334.3,
       "triangles": 880,
-      "packed_images": 4,
+      "packed_images": 6,
       "mask_materials": 1,
       "bounds_y": [
         0.0,
@@ -64,9 +64,9 @@
     },
     {
       "file": "m73_botaniq_peony_shrub.glb",
-      "size_kib": 1253.5,
+      "size_kib": 3804.5,
       "triangles": 6179,
-      "packed_images": 10,
+      "packed_images": 15,
       "mask_materials": 1,
       "bounds_y": [
         0.0,
@@ -78,9 +78,9 @@
     },
     {
       "file": "m73_botaniq_lotus_reed_cluster.glb",
-      "size_kib": 1158.8,
+      "size_kib": 4262.8,
       "triangles": 4054,
-      "packed_images": 12,
+      "packed_images": 18,
       "mask_materials": 1,
       "bounds_y": [
         0.0,

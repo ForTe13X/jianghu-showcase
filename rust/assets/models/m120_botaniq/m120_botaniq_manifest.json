@@ -15,8 +15,8 @@
       "file": "song_maple_tree.glb",
       "label_en": "Song Autumn Maple",
       "label_zh": "江南秋枫",
-      "bytes": 578176,
-      "size_kib": 564.6,
+      "bytes": 1290500,
+      "size_kib": 1260.3,
       "triangles": 538,
       "verts": 655,
       "materials": 2,
@@ -31,15 +31,15 @@
         6.789,
         5.906
       ],
-      "sha256_16": "b41c99da35f68294"
+      "sha256_16": "f74acbc27d5b53a5"
     },
     {
       "key": "golden_ginkgo_tree",
       "file": "golden_ginkgo_tree.glb",
       "label_en": "Song Golden Ginkgo",
       "label_zh": "大宋金杏",
-      "bytes": 543900,
-      "size_kib": 531.2,
+      "bytes": 1314360,
+      "size_kib": 1283.6,
       "triangles": 593,
       "verts": 726,
       "materials": 2,
@@ -54,15 +54,15 @@
         7.76,
         4.817
       ],
-      "sha256_16": "627d8a1a24d7b7e1"
+      "sha256_16": "00bcd5ecb20e82ba"
     },
     {
       "key": "peach_blossom_tree",
       "file": "peach_blossom_tree.glb",
       "label_en": "Song Peach Blossom",
       "label_zh": "姑苏桃花",
-      "bytes": 549460,
-      "size_kib": 536.6,
+      "bytes": 1303536,
+      "size_kib": 1273.0,
       "triangles": 538,
       "verts": 655,
       "materials": 2,
@@ -77,15 +77,15 @@
         5.549,
         5.148
       ],
-      "sha256_16": "84d7a744f1db2809"
+      "sha256_16": "300aae8f8847a515"
     },
     {
       "key": "camellia_tea_shrub",
       "file": "camellia_tea_shrub.glb",
       "label_en": "Camellia Tea Shrub",
       "label_zh": "山茶绿篱",
-      "bytes": 507860,
-      "size_kib": 496.0,
+      "bytes": 1213068,
+      "size_kib": 1184.6,
       "triangles": 290,
       "verts": 329,
       "materials": 2,
@@ -100,15 +100,15 @@
         1.17,
         2.271
       ],
-      "sha256_16": "d8dea47b27302da4"
+      "sha256_16": "cd2fa04d879e55dc"
     },
     {
       "key": "woodland_fern_azalea",
       "file": "woodland_fern_azalea.glb",
       "label_en": "Woodland Fern & Azalea",
       "label_zh": "林下蕨鹃",
-      "bytes": 167752,
-      "size_kib": 163.8,
+      "bytes": 1160108,
+      "size_kib": 1132.9,
       "triangles": 248,
       "verts": 264,
       "materials": 2,
@@ -123,15 +123,15 @@
         0.844,
         1.966
       ],
-      "sha256_16": "a6eefc69156427c6"
+      "sha256_16": "dcf8c886eaae85ca"
     },
     {
       "key": "wildflower_sedge_cluster",
       "file": "wildflower_sedge_cluster.glb",
       "label_en": "Wildflower Sedge Cluster",
       "label_zh": "野菊莎草",
-      "bytes": 213512,
-      "size_kib": 208.5,
+      "bytes": 1232416,
+      "size_kib": 1203.5,
       "triangles": 224,
       "verts": 252,
       "materials": 2,
@@ -146,7 +146,7 @@
         0.778,
         1.35
       ],
-      "sha256_16": "b91c5887946a667e"
+      "sha256_16": "2b6aaa1a7db1539c"
     }
   ]
 }

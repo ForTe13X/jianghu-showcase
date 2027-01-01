@@ -11,7 +11,7 @@
 //! - Coupled to `WeatherRegime` wind/rain speeds & authentic Northern Song 10% (`抽分一成`) customs tariff conservation.
 //! - Zero Bevy/SceneTree coupling; drives both 3D dynamic macro-region visuals AND live World Map pips.
 
-use jianghu_core::fixed::atan2_u16;
+use jianghu_core::fixed::{atan2_u16, isqrt_u64};
 use jianghu_core::hash::{StateHash, StateHasher};
 use jianghu_core::ontology::{
     SKU_DUNHUANG_LAPIS_PIGMENT, SKU_JINGDE_CELADON_CUP, SKU_LAMP_OIL, SKU_LUAN_BRICK_TEA,
@@ -1118,19 +1118,6 @@ impl EmpireTransitNetwork {
         self.hash_into(&mut h);
         h.finish()
     }
-}
-
-fn isqrt_u64(n: u64) -> u64 {
-    if n < 2 {
-        return n;
-    }
-    let mut x = n;
-    let mut y = x.div_ceil(2);
-    while y < x {
-        x = y;
-        y = (x + n / x) / 2;
-    }
-    x
 }
 
 #[cfg(test)]

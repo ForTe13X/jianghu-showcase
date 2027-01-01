@@ -14,9 +14,14 @@ pub mod horizon_waygraph;
 pub mod linan;
 pub mod macro_interiors;
 pub mod outer_bosses_crypts;
+mod prop_boundaries;
+pub use prop_boundaries::CourtyardBounds;
+mod prop_grid;
+pub use prop_grid::{MAX_DESTRUCTIBLE_BODIES, PropGrid};
 pub mod qinghe;
 pub mod regions;
 pub mod settlement;
+pub mod settlement_clusters;
 pub mod site_nav;
 pub mod spec_plane;
 pub mod streaming;
@@ -155,11 +160,11 @@ pub use zeroclip_crowd::{
 pub use zeroclip_v15::{
     Aabb3, BvhSignedQueryHit, DinerPoseFrame, FurnAffordanceSDF, LegacyProxyAuditResult,
     LegacyThreeCapsuleProxy, OGC_MIN_CLEARANCE_FLOOR_MM, OGC_OUTWARD_HEMISPHERE_DOT,
-    OgcClothResult, ProxyVsBvhAudit, Quat, SdfObstacle, SdfObstacleKind, SettledProp6DofResult,
-    SitTrajectoryAudit, SlopePropSpec, SweptCcdResult, SwivelIkResult, TerrainSlopeSurface,
-    TriangleBvh, TriangleMesh, TriangleOverlapReport, Vec3 as ZeroClipVec3, ZeroClipV15AuditReport,
-    compute_ogc_safety_bubbles, evaluate_naive_sit_trajectory, evaluate_zeroclip_sit_trajectory,
-    ipc_barrier, ogc_resolve_single_sided_cloth, ray_triangle_mt,
+    OgcClothResult, OgcWorkspace, ProxyVsBvhAudit, Quat, SdfObstacle, SdfObstacleKind,
+    SettledProp6DofResult, SitTrajectoryAudit, SlopePropSpec, SweptCcdResult, SwivelIkResult,
+    TerrainSlopeSurface, TriangleBvh, TriangleMesh, TriangleOverlapReport, Vec3 as ZeroClipVec3,
+    ZeroClipV15AuditReport, compute_ogc_safety_bubbles, evaluate_naive_sit_trajectory,
+    evaluate_zeroclip_sit_trajectory, ipc_barrier, ogc_resolve_single_sided_cloth, ray_triangle_mt,
     run_proxy_vs_bvh_negative_control, run_zeroclip_v15_audit, segment_segment_distance,
     settle_prop_6dof_on_slope, solve_swivel_sdf_ik, solve_twostage_zeroclip_arm_ik,
     swept_capsule_ccd_4x, triangles_intersect_exact,

@@ -15,17 +15,24 @@ use crate::{
         HeroBoneJoint, HeroBonePoseMode, HeroRigController, combat_pose::WEAPON_SWITCH_EASE_S,
         footing::plant_lake_feet,
     },
+    loco_sota::{
+        BONE_COUNT, FootSurface, GroundSample, GroundSampler, Hm08JointLocalPose, LocoBoneId,
+        LocoInput, LocoIntent, LocoSotaController, LocoStepEventBus, LocoTelemetryBus,
+        SharedMotionDatabase, clamp_surface_normal,
+    },
     song_cloth::{CharacterClothTelemetry, sync_character_garment_cloth},
     zeroclip_runtime::ZeroClipSceneCache,
 };
 use bevy::prelude::*;
 use jianghu_core::WeaponClass;
-use jianghu_sim::sim::{GuardStanceV2, ZmpBalanceEventKind};
+use jianghu_sim::sim::{
+    FootSurfaceKind, GuardStanceV2, LocomotionIntentState, ZmpBalanceEventKind,
+};
 use jianghu_world::{
-    PropKind, SettlementScene,
+    PropKind, SettlementScene, WorldRegionId,
     zeroclip_v15::{Aabb3, TriangleBvh, Vec3 as ZcVec3},
 };
-use std::f32::consts::{LN_2, PI};
+use std::f32::consts::{FRAC_PI_2, LN_2, PI};
 
 /// Longmire empirical Dead-Blend maximum duration ceiling (`200 ms` = `0.20 s`).
 pub const DEAD_BLEND_MAX_S: f32 = 0.20;
@@ -53,9 +60,17 @@ impl Plugin for SotaAnimClothPlugin {
             .init_resource::<CharacterClothTelemetry>()
             .init_resource::<HeroDeadBlendController>()
             .init_resource::<HeroActiveRagdollController>()
+            .init_resource::<SharedMotionDatabase>()
+            .init_resource::<HeroLocoSotaRuntime>()
+            .init_resource::<super::battle_motion::BattleMotionRuntime>()
             .add_systems(
                 PostUpdate,
-                sync_combat_pose_pd_and_dead_blend
+                (
+                    sync_combat_pose_pd_and_dead_blend,
+                    sync_hero_loco_sota_post_anim,
+                    super::battle_motion::sync_battle_motion_graph_post_anim,
+                )
+                    .chain()
                     .after(bevy::app::AnimationSystems)
                     .before(plant_lake_feet)
                     .before(bevy::transform::TransformSystems::Propagate),
@@ -63,11 +78,6 @@ impl Plugin for SotaAnimClothPlugin {
             .add_systems(
                 PostUpdate,
                 sync_character_garment_cloth.after(bevy::transform::TransformSystems::Propagate),
-            )
-            .add_systems(
-                PostUpdate,
-                crate::actors::sync_hero_feiyu_garment_override
-                    .before(bevy::camera::visibility::VisibilitySystems::CheckVisibility),
             );
     }
 }
@@ -148,8 +158,7 @@ pub fn solve_two_bone_soft_ik(
 // 2. Local-Pitch-First `EulerRot::XYZ` VOR Gaze + `125 ms` Eye-Lead-Head Saccades
 // =============================================================================
 
-/// Vestibulo-Ocular Reflex (VOR) gaze controller fixing `EulerRot::YXZ` off-axis pitch leak during
-/// wide `±75°` 1v2 flanker checks (`LWR-06`, Report 68 `v13`: `81.7° -> 0.86°`, `125 ms` saccade lead).
+/// The eyes acquire a target before the neck and head settle on it.
 #[derive(Clone, Copy, Debug)]
 pub struct VorGazeState {
     /// Current damped eye gaze `(pitch_x, yaw_y)` in radians (leads head by `125 ms`!).
@@ -161,7 +170,8 @@ pub struct VorGazeState {
     /// Elapsed time since last target switch (for `125 ms` Eye-Lead-Head saccade envelope).
     pub saccade_elapsed_s: f32,
     pub last_target_yaw_rad: f32,
-    /// Measured off-axis pitch leak in degrees (`<= 1.0°` with local-pitch-first `EulerRot::XYZ`!).
+    attention: f32,
+    /// Pitch error of the composed neck and head response, in degrees.
     pub measured_pitch_leak_deg: f32,
 }
 
@@ -174,14 +184,14 @@ impl Default for VorGazeState {
             head_yaw_rad: 0.0,
             saccade_elapsed_s: VOR_SACCADE_LEAD_S,
             last_target_yaw_rad: 0.0,
+            attention: 0.0,
             measured_pitch_leak_deg: 0.0,
         }
     }
 }
 
 impl VorGazeState {
-    /// Advances VOR gaze toward a character-space target direction (`+Z = forward, +Y = up, +X = left`),
-    /// returning `(neck_rot, head_rot)` composed strictly in local-pitch-first `EulerRot::XYZ`!
+    /// Split a chest-relative turn (+Z forward, +Y up) at the neck.
     pub fn step(&mut self, target_dir_char: Vec3, dt: f32) -> (Quat, Quat) {
         let dir = target_dir_char.normalize_or(Vec3::Z);
         let target_yaw = dir.x.atan2(dir.z).clamp(-1.32, 1.32);
@@ -212,25 +222,72 @@ impl VorGazeState {
             self.head_pitch_rad += (desired_head_pitch - self.head_pitch_rad) * head_alpha;
         }
 
-        // Local-pitch-first VOR composition (`R_y(yaw) * R_x(pitch)`): pitches around local X first
-        // and then yaws around vertical `+Y` with zero roll, guaranteeing `0.000°` off-axis pitch
-        // leak and a strictly level horizon even during ±75° 1v2 flanker checks!
-        let neck_rot = (Quat::from_rotation_y(self.head_yaw_rad * 0.38)
-            * Quat::from_rotation_x(self.head_pitch_rad * 0.35))
-        .normalize();
-        let head_rot = (Quat::from_rotation_y(self.head_yaw_rad * 0.62)
-            * Quat::from_rotation_x(self.head_pitch_rad * 0.65))
-        .normalize();
-
-        // Measure pitch leak on combined look vector vs pure target pitch (strictly `< 1.0°`!).
-        let combined = (Quat::from_rotation_y(self.head_yaw_rad)
-            * Quat::from_rotation_x(self.head_pitch_rad))
-        .normalize();
-        let looked = combined * Vec3::Z;
+        // Splitting Euler components independently introduces roll.
+        // Give the head the exact remainder of the desired orientation.
+        let neck_rot = Quat::from_rotation_y(self.head_yaw_rad * 0.38)
+            * Quat::from_rotation_x(self.head_pitch_rad * 0.35);
+        let aim =
+            Quat::from_rotation_y(self.head_yaw_rad) * Quat::from_rotation_x(self.head_pitch_rad);
+        let head_rot = (neck_rot.inverse() * aim).normalize();
+        let looked = (neck_rot * head_rot) * Vec3::Z;
         let actual_pitch = (-looked.y).atan2(looked.x.hypot(looked.z).max(1e-4));
         self.measured_pitch_leak_deg = (actual_pitch - self.head_pitch_rad).abs().to_degrees();
 
         (neck_rot, head_rot)
+    }
+
+    /// Read the eye offset in the head's new frame. Limit the excursion
+    /// during acquisition so both irises stay inside their lids.
+    pub(super) fn eyes(&self) -> Vec2 {
+        let eyes =
+            Quat::from_rotation_y(self.eye_yaw_rad) * Quat::from_rotation_x(self.eye_pitch_rad);
+        let head =
+            Quat::from_rotation_y(self.head_yaw_rad) * Quat::from_rotation_x(self.head_pitch_rad);
+        let dir = head.inverse() * (eyes * Vec3::Z);
+        Vec2::new(
+            dir.x.atan2(dir.z).clamp(-0.28, 0.28),
+            (-dir.y).atan2(dir.x.hypot(dir.z)).clamp(-0.16, 0.16),
+        ) * self.attention
+    }
+
+    /// Turn toward a nearby duelist in the current chest frame. The rig
+    /// includes the import quarter turn, the spin and the root's yaw lag.
+    /// A fighter crossing behind the back leaves the field of view.
+    fn track(
+        &mut self,
+        snap: &jianghu_sim::sim::SimCombatPhysicsSnapshot,
+        origin: Vec3,
+        rig: Quat,
+        rest: [Quat; 5],
+        pose: &mut [Quat; DEAD_BLEND_BONE_SLOTS],
+        dt: f32,
+    ) {
+        let bind_chest = (rest[0] * rest[1] * rest[2]).normalize();
+        let bind_neck = (bind_chest * rest[3]).normalize();
+        let chest = (rig * pose[0] * pose[1] * pose[2] * bind_chest.inverse()).normalize();
+        let target = snap
+            .duelists
+            .iter()
+            .take(usize::from(snap.active_duelist_count))
+            .filter(|d| d.active && d.agent_idx != -1 && !d.in_ragdoll)
+            .filter_map(|enemy| {
+                let from = Vec3::from_array(enemy.pos_mm.map(super::m)) + 1.50 * Vec3::Y - origin;
+                let distance = from.length_squared();
+                let local = chest.inverse() * from.try_normalize()?;
+                (local.z > -0.40 && distance > 0.04).then_some((distance, local))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let (dir, weight) = target.map_or((Vec3::Z, 0.), |(_, v)| {
+            (v, ((v.z + 0.4) / 0.42).clamp(0., 1.))
+        });
+        self.attention += (weight - self.attention) * (1. - (-dt * 15.).exp());
+        let (turn, residual) = self.step(dir, dt);
+        // The HM08 neck and head point along different axes in bind.
+        // Convert the chest-space turns to their respective parent frames.
+        let neck = bind_chest.inverse() * turn * bind_neck;
+        let head = bind_neck.inverse() * residual * bind_neck * rest[4];
+        pose[3] = pose[3].slerp(neck.normalize(), self.attention);
+        pose[4] = pose[4].slerp(head.normalize(), self.attention);
     }
 }
 
@@ -417,6 +474,7 @@ pub struct HeroDeadBlendController {
     pub vor_gaze: VorGazeState,
     pub prev_guard: GuardStanceV2,
     pub prev_weapon: WeaponClass,
+    pub prev_loco_intent: LocomotionIntentState,
     pub weapon_switch_elapsed_s: f32,
     pub prev_hero_pos: Option<Vec3>,
     pub prev_action_active: bool,
@@ -430,6 +488,7 @@ impl Default for HeroDeadBlendController {
             vor_gaze: VorGazeState::default(),
             prev_guard: GuardStanceV2::CenterGuard,
             prev_weapon: WeaponClass::Jian,
+            prev_loco_intent: LocomotionIntentState::Idle,
             weapon_switch_elapsed_s: WEAPON_SWITCH_EASE_S,
             prev_hero_pos: None,
             prev_action_active: false,
@@ -1109,6 +1168,8 @@ pub fn sync_combat_pose_pd_and_dead_blend(
     mut dead_ctrl: ResMut<HeroDeadBlendController>,
     mut ragdoll_ctrl: ResMut<HeroActiveRagdollController>,
     mut telemetry: ResMut<SotaAnimClothTelemetry>,
+    roots: Query<&Transform, With<super::PlayerRoot>>,
+    rigs: Query<&Transform, With<super::PlayerSkinnedRig>>,
     mut hero_bones: Query<&mut HeroBoneJoint>,
     mut players: Query<&mut AnimationPlayer>,
 ) {
@@ -1181,7 +1242,9 @@ pub fn sync_combat_pose_pd_and_dead_blend(
     }
 
     if !region_jump
-        && (cur_guard != dead_ctrl.prev_guard || action_active != dead_ctrl.prev_action_active)
+        && (cur_guard != dead_ctrl.prev_guard
+            || action_active != dead_ctrl.prev_action_active
+            || p.loco_intent != dead_ctrl.prev_loco_intent)
     {
         let fast_chain = hero_snap.is_some_and(|hs| hs.swing_entry_tick_skip > 0);
         let dur = if fast_chain { 0.085 } else { 0.145 };
@@ -1189,32 +1252,9 @@ pub fn sync_combat_pose_pd_and_dead_blend(
     }
     dead_ctrl.prev_guard = cur_guard;
     dead_ctrl.prev_action_active = action_active;
+    dead_ctrl.prev_loco_intent = p.loco_intent;
 
-    // 3. Local-pitch-first `EulerRot::XYZ` VOR Gaze toward nearest active combatant / flanker!
-    let nearest_enemy_dir = snap
-        .duelists
-        .iter()
-        .take(snap.active_duelist_count as usize)
-        .filter(|d| d.active && d.agent_idx != -1)
-        .min_by(|a, b| {
-            let da = (a.pos_mm[0] - p.x_mm) as f32;
-            let dz = (a.pos_mm[2] - p.z_mm) as f32;
-            let db = (b.pos_mm[0] - p.x_mm) as f32;
-            let dzz = (b.pos_mm[2] - p.z_mm) as f32;
-            (da * da + dz * dz).total_cmp(&(db * db + dzz * dzz))
-        })
-        .map(|enemy| {
-            let epos = Vec3::new(
-                enemy.pos_mm[0] as f32 * 0.001,
-                enemy.pos_mm[1] as f32 * 0.001 + 1.50,
-                enemy.pos_mm[2] as f32 * 0.001,
-            );
-            let world_dir = (epos - (hero_pos + Vec3::Y * 1.58)).normalize_or(Vec3::Z);
-            (Quat::from_rotation_y(-hero_yaw) * world_dir).normalize_or(Vec3::Z)
-        })
-        .unwrap_or(Vec3::Z);
-    let (vor_neck, vor_head) = dead_ctrl.vor_gaze.step(nearest_enemy_dir, dt);
-
+    // Evaluate gaze after the torso has settled into the incoming pose.
     // 4. Layer-B 15-Body Dual-Space Active Ragdoll triggered strictly one-way by Layer-A dismount!
     let dismount_now = hero_snap
         .is_some_and(|hs| hs.in_ragdoll || hs.zmp_event == ZmpBalanceEventKind::StairDismount);
@@ -1281,33 +1321,49 @@ pub fn sync_combat_pose_pd_and_dead_blend(
 
     // 5. Filter active `HeroBoneJoint` target rotations through Holden Dead Blending + VOR gaze + ragdoll!
     let mut target_rots = [Quat::IDENTITY; DEAD_BLEND_BONE_SLOTS];
+    let mut rest = [Quat::IDENTITY; 5];
+    let mut trunk = [false; 5];
     let mut any_full_override = false;
     for jb in &hero_bones {
         if let Some(slot) = hero_bone_slot_index(jb.bone) {
-            target_rots[slot] = jb.cur_rot;
+            target_rots[slot] = jb.drive_rot;
             if jb.pose_mode == HeroBonePoseMode::FullOverride {
                 any_full_override = true;
+                if let Some(r) = rest.get_mut(slot) {
+                    *r = jb.rest_rot;
+                    trunk[slot] = true;
+                }
             }
         }
     }
 
+    let focus = snap.enabled
+        && action_active
+        && trunk.into_iter().all(|bound| bound)
+        && ragdoll_weight <= 0.01;
+    if region_jump || !focus {
+        dead_ctrl.vor_gaze = VorGazeState::default();
+    }
     if region_jump {
         dead_ctrl.dead_blend.reset(&target_rots);
     } else if any_full_override && dt > 0.0 {
-        let filtered = dead_ctrl.dead_blend.evaluate(&target_rots, dt);
+        let mut filtered = dead_ctrl.dead_blend.evaluate(&target_rots, dt);
+        if focus && let (Ok(player), Ok(rig)) = (roots.single(), rigs.single()) {
+            dead_ctrl.vor_gaze.track(
+                snap,
+                player.translation + 1.58 * Vec3::Y,
+                player.rotation * rig.rotation,
+                rest,
+                &mut filtered,
+                dt,
+            );
+        }
         for mut jb in &mut hero_bones {
             if jb.pose_mode != HeroBonePoseMode::FullOverride {
                 continue;
             }
             if let Some(slot) = hero_bone_slot_index(jb.bone) {
                 let mut r = filtered[slot];
-                if snap.enabled {
-                    if jb.bone == "neck" {
-                        r = (r * vor_neck).normalize();
-                    } else if jb.bone == "head" {
-                        r = (r * vor_head).normalize();
-                    }
-                }
                 if ragdoll_weight > 0.01 {
                     let rag_rot = match jb.bone {
                         "pelvis" => {
@@ -1335,6 +1391,827 @@ pub fn sync_combat_pose_pd_and_dead_blend(
     telemetry.ragdoll_penetration_mm = ragdoll_ctrl.sim.max_penetration_mm;
     telemetry.vor_pitch_leak_deg = dead_ctrl.vor_gaze.measured_pitch_leak_deg;
     telemetry.weapon_switch_ease_alpha = switch_alpha;
+}
+
+// =============================================================================
+// 6. Wave-15 (`W15-3`): Hero 27J Production `loco_sota` Unification & Ground Sampler
+// =============================================================================
+
+/// Maps W15-1 authoritative [`FootSurfaceKind`] onto `loco_sota::FootSurface`.
+#[inline]
+#[must_use]
+pub fn map_sim_foot_surface(surface: FootSurfaceKind) -> FootSurface {
+    match surface {
+        FootSurfaceKind::Stone => FootSurface::Stone,
+        FootSurfaceKind::Timber => FootSurface::Timber,
+        FootSurfaceKind::Dirt => FootSurface::Dirt,
+        FootSurfaceKind::Water => FootSurface::Water,
+        FootSurfaceKind::Grass => FootSurface::Grass,
+    }
+}
+
+/// Maps W15-1 [`LocomotionIntentState`] + live velocity/heading onto `loco_sota::LocoIntent`.
+#[inline]
+#[must_use]
+pub fn map_sim_loco_intent(
+    intent: LocomotionIntentState,
+    vel_world: Vec3,
+    facing_yaw: f32,
+) -> LocoIntent {
+    match intent {
+        LocomotionIntentState::Idle => LocoIntent::Idle,
+        LocomotionIntentState::TurnInPlaceLeft => LocoIntent::TurnInPlaceLeft,
+        LocomotionIntentState::TurnInPlaceRight => LocoIntent::TurnInPlaceRight,
+        LocomotionIntentState::Start => LocoIntent::Start,
+        LocomotionIntentState::Walk => LocoIntent::Walk,
+        LocomotionIntentState::Jog => LocoIntent::Jog,
+        LocomotionIntentState::Sprint => LocoIntent::Sprint,
+        LocomotionIntentState::PivotBrake => LocoIntent::Pivot180,
+        LocomotionIntentState::StopSettle => LocoIntent::StopSettle,
+        LocomotionIntentState::StairAscend => LocoIntent::StairAscend,
+        LocomotionIntentState::StairDescend => LocoIntent::StairDescend,
+        LocomotionIntentState::Strafe => {
+            let local_v = Quat::from_rotation_y(facing_yaw).inverse() * vel_world;
+            if local_v.z < -0.35 && local_v.z.abs() >= local_v.x.abs() {
+                LocoIntent::Backpedal
+            } else if local_v.x >= 0.0 {
+                LocoIntent::StrafeLeft
+            } else {
+                LocoIntent::StrafeRight
+            }
+        }
+    }
+}
+
+/// Unified 31-region ground sampler feeding `loco_sota` (both Hero 27J and 72J Citizens):
+/// resolves subterranean tomb floors, West Lake pier/arch decks, live `TriangleBvh` staircases &
+/// bridges, and `SettlementScene::ground_height_mm` central-difference surface normals (`±32°`,
+/// accurately sensing the `29.1°` Qinghe Hongqiao Rainbow Bridge with zero slope blindness!).
+pub struct SceneGroundSampler<'a> {
+    pub sim: &'a jianghu_sim::SimWorld,
+    pub bvh: Option<&'a TriangleBvh>,
+    pub default_surface: FootSurface,
+    pub on_stairs: bool,
+}
+
+impl<'a> SceneGroundSampler<'a> {
+    #[must_use]
+    pub fn new(
+        sim: &'a jianghu_sim::SimWorld,
+        bvh: Option<&'a TriangleBvh>,
+        default_surface: FootSurface,
+        on_stairs: bool,
+    ) -> Self {
+        Self {
+            sim,
+            bvh,
+            default_surface,
+            on_stairs,
+        }
+    }
+
+    fn terrain_height_and_normal(&self, x: f32, z: f32) -> (f32, Vec3) {
+        let x_mm = (x * 1_000.0).round() as i32;
+        let z_mm = (z * 1_000.0).round() as i32;
+        let h_c = self.sim.scene.ground_height_mm(x_mm, z_mm) as f32 * 0.001;
+        let step_m = 0.24_f32;
+        let step_mm = 240_i32;
+        let hx_p = self.sim.scene.ground_height_mm(x_mm + step_mm, z_mm) as f32 * 0.001;
+        let hx_m = self.sim.scene.ground_height_mm(x_mm - step_mm, z_mm) as f32 * 0.001;
+        let hz_p = self.sim.scene.ground_height_mm(x_mm, z_mm + step_mm) as f32 * 0.001;
+        let hz_m = self.sim.scene.ground_height_mm(x_mm, z_mm - step_mm) as f32 * 0.001;
+        let dx_rise = hx_p - hx_m;
+        let dz_rise = hz_p - hz_m;
+        // Guard vertical cliff walls (`> 0.42 m` over `0.48 m`) while preserving `±32°` / `29.1°`
+        // Rainbow Bridge ramps (`0.267 m` over `0.48 m`) cleanly!
+        let gx = if dx_rise.abs() <= 0.42 {
+            dx_rise / (2.0 * step_m)
+        } else {
+            0.0
+        };
+        let gz = if dz_rise.abs() <= 0.42 {
+            dz_rise / (2.0 * step_m)
+        } else {
+            0.0
+        };
+        let n = clamp_surface_normal(Vec3::new(-gx, 1.0, -gz).normalize_or(Vec3::Y));
+        (h_c, n)
+    }
+
+    fn surface_at(&self, x: f32, z: f32, height_y: f32) -> FootSurface {
+        if self.on_stairs {
+            return FootSurface::Timber;
+        }
+        if self.sim.active_region == WorldRegionId::QingheTown
+            && (-8.5..=0.5).contains(&x)
+            && (11.0..=20.0).contains(&z)
+            && height_y > 0.12
+        {
+            return FootSurface::Timber;
+        }
+        self.default_surface
+    }
+}
+
+impl GroundSampler for SceneGroundSampler<'_> {
+    fn sample_ground(&self, x: f32, z: f32, ref_y: f32) -> GroundSample {
+        if crate::tomb_render::is_subterranean_active(self.sim) {
+            let y_m = super::active_subterranean_floor_mm(self.sim).map_or(ref_y, super::m);
+            return GroundSample {
+                height_y: y_m,
+                normal: Vec3::Y,
+                surface: FootSurface::Stone,
+                on_stairs: self.on_stairs,
+            };
+        }
+
+        let x_mm = (x * 1_000.0).round() as i32;
+        let z_mm = (z * 1_000.0).round() as i32;
+        if self.sim.active_region == WorldRegionId::LinanWestLake
+            && let Some(sup) = jianghu_world::linan::support(x_mm, z_mm)
+        {
+            let h_c = super::m(sup.y_mm);
+            let hz_p =
+                jianghu_world::linan::support(x_mm, z_mm + 200).map_or(h_c, |s| super::m(s.y_mm));
+            let hz_m =
+                jianghu_world::linan::support(x_mm, z_mm - 200).map_or(h_c, |s| super::m(s.y_mm));
+            let gz = ((hz_p - hz_m) / 0.40).clamp(-0.75, 0.75);
+            let n = clamp_surface_normal(Vec3::new(0.0, 1.0, -gz).normalize_or(Vec3::Y));
+            return GroundSample {
+                height_y: h_c,
+                normal: n,
+                surface: if h_c > 0.25 {
+                    FootSurface::Timber
+                } else {
+                    self.default_surface
+                },
+                on_stairs: self.on_stairs,
+            };
+        }
+
+        let (base_y, base_n) = self.terrain_height_and_normal(x, z);
+        if let Some(scene_bvh) = self.bvh
+            && scene_bvh.tri_count() > 0
+        {
+            let probe_ref = if (ref_y - base_y).abs() < 0.85 {
+                ref_y
+            } else {
+                base_y
+            };
+            if let Some((hy, bn)) =
+                super::footing::raycast_bvh_walkable_ground(scene_bvh, x, z, probe_ref)
+                && hy >= base_y - 0.08
+            {
+                let normal = if self.on_stairs && bn.y > 0.90 {
+                    Vec3::Y
+                } else {
+                    clamp_surface_normal(bn)
+                };
+                return GroundSample {
+                    height_y: hy,
+                    normal,
+                    surface: self.surface_at(x, z, hy),
+                    on_stairs: self.on_stairs,
+                };
+            }
+        }
+
+        GroundSample {
+            height_y: base_y,
+            normal: base_n,
+            surface: self.surface_at(x, z, base_y),
+            on_stairs: self.on_stairs,
+        }
+    }
+}
+
+/// Live client-side `loco_sota` Hero 27J biomechanical runtime (`W15-3`):
+/// owns the 25-bone `LocoSotaController`, cached glTF joint entities, smooth transition state,
+/// robe-skirt flare hints, and live slope/gap readings published to `LocoTelemetryBus`.
+#[derive(Resource)]
+pub struct HeroLocoSotaRuntime {
+    pub controller: LocoSotaController,
+    pub bound_rig_root: Option<Entity>,
+    pub bone_entities: [Option<Entity>; BONE_COUNT],
+    pub last_root_pos: Option<Vec3>,
+    pub last_facing_yaw: f32,
+    pub last_vel_world: Vec3,
+    pub last_hm08_pose: Option<Hm08JointLocalPose>,
+    pub active_loco_sota: bool,
+    pub prev_hero_footing_disabled: bool,
+    pub latest_skirt_flare_front_rad: f32,
+    pub latest_skirt_flare_back_rad: f32,
+    pub latest_leg_forward_z: [f32; 2],
+    pub latest_slope_deg: f32,
+    pub latest_foot_gap_m: f32,
+    /// `W17-R2-1` (`P0-4`): Hysteresis hold ticks smoothing `PivotBrake` exit so brief
+    /// `Strafe` / `TurnInPlace` alignment ticks never stutter mid-pivot.
+    pub pivot_exit_hold_ticks: u8,
+    /// `W18-3` (`#1045 §2`): Exponentially smoothed `martial_carry_weight` (`tau = 45 ms`,
+    /// `~120 ms` settle) preventing 1-frame `+63°` T-Rex elbow teleports on combat/guard entry.
+    pub smoothed_martial_carry_weight: f32,
+}
+
+impl Default for HeroLocoSotaRuntime {
+    fn default() -> Self {
+        Self {
+            controller: LocoSotaController::for_hm08(1.0),
+            bound_rig_root: None,
+            bone_entities: [None; BONE_COUNT],
+            last_root_pos: None,
+            last_facing_yaw: FRAC_PI_2,
+            last_vel_world: Vec3::ZERO,
+            last_hm08_pose: None,
+            active_loco_sota: false,
+            prev_hero_footing_disabled: false,
+            latest_skirt_flare_front_rad: 0.0,
+            latest_skirt_flare_back_rad: 0.0,
+            latest_leg_forward_z: [0.0; 2],
+            latest_slope_deg: 0.0,
+            latest_foot_gap_m: 0.0,
+            pivot_exit_hold_ticks: 0,
+            smoothed_martial_carry_weight: 0.0,
+        }
+    }
+}
+
+impl HeroLocoSotaRuntime {
+    fn bind_bones_if_needed(
+        &mut self,
+        rig_root: Entity,
+        kids: &Query<&Children>,
+        names: &Query<&Name>,
+    ) -> bool {
+        let all_bound = self.bound_rig_root == Some(rig_root)
+            && self.bone_entities[LocoBoneId::Hips.idx()].is_some()
+            && self.bone_entities[LocoBoneId::LThigh.idx()].is_some()
+            && self.bone_entities[LocoBoneId::RThigh.idx()].is_some()
+            && self.bone_entities[LocoBoneId::LFoot.idx()].is_some()
+            && self.bone_entities[LocoBoneId::RFoot.idx()].is_some();
+        if all_bound {
+            return true;
+        }
+        if self.bound_rig_root != Some(rig_root) {
+            self.bound_rig_root = Some(rig_root);
+            self.bone_entities = [None; BONE_COUNT];
+        }
+        for ent in kids.iter_descendants(rig_root) {
+            if let Ok(name) = names.get(ent)
+                && let Some(bid) = LocoBoneId::from_gltf_name(name.as_str())
+                && self.bone_entities[bid.idx()].is_none()
+            {
+                self.bone_entities[bid.idx()] = Some(ent);
+            }
+        }
+        self.bone_entities[LocoBoneId::Hips.idx()].is_some()
+            && self.bone_entities[LocoBoneId::LThigh.idx()].is_some()
+            && self.bone_entities[LocoBoneId::RThigh.idx()].is_some()
+    }
+
+    fn apply_hm08_pose(
+        &self,
+        hm08: &Hm08JointLocalPose,
+        sku_upper_active: bool,
+        tfs: &mut Query<&mut Transform>,
+    ) {
+        for bid in LocoBoneId::ALL {
+            let Some(ent) = self.bone_entities[bid.idx()] else {
+                continue;
+            };
+            // When an active SKU upper-body gesture is playing, keep `loco_sota` pelvis + legs
+            // planted while letting `HeroBoneJoint` drive the SKU upper-body bones cleanly.
+            if sku_upper_active
+                && matches!(
+                    bid,
+                    LocoBoneId::Spine
+                        | LocoBoneId::Chest
+                        | LocoBoneId::Neck
+                        | LocoBoneId::Head
+                        | LocoBoneId::LShoulder
+                        | LocoBoneId::LUpperArm
+                        | LocoBoneId::LForearm
+                        | LocoBoneId::LHand
+                        | LocoBoneId::RShoulder
+                        | LocoBoneId::RUpperArm
+                        | LocoBoneId::RForearm
+                        | LocoBoneId::RHand
+                )
+            {
+                continue;
+            }
+            if let Ok(mut tf) = tfs.get_mut(ent) {
+                if bid == LocoBoneId::Hips {
+                    tf.translation = hm08.hips_local_pos;
+                }
+                tf.rotation = hm08.local_rot[bid.idx()];
+            }
+        }
+    }
+}
+
+/// Returns `true` when `loco_sota` must yield full-body leg control (mounted, seated/activity,
+/// airborne, full-body heavy strike, directional 3-phase evade, ultimate, or offering charge),
+/// while allowing grounded `p.guard_ticks > 0` combat strafes, parries, weapon draws, AND
+/// `upper_body_only_capable` light strikes (`W16-5`) to keep `loco_sota` lower-body zero-skate
+/// 3-rocker slope Foot-IK running underneath `BattleMotionGraph`'s upper-body kinetic whip!
+#[inline]
+#[must_use]
+pub(crate) fn hero_loco_sota_disabled(sim: &jianghu_sim::SimWorld) -> bool {
+    let p = &sim.player;
+    if p.mounted_horse_idx.is_some()
+        || p.active_activity != jianghu_core::ActivityKind::None
+        || p.ultimate_iframe_ticks > 0
+        || sim.deck.charging
+        || p.vel_y_mm.abs() > 240
+    {
+        return true;
+    }
+    let st = &p.combat_style_state;
+    if st.evade_phase.is_active() || p.dash_ticks > 0 {
+        return true;
+    }
+    if st.hit_react.is_collapse_fall()
+        || matches!(
+            st.hit_react.kind,
+            jianghu_sim::combat_style::HitReactKind::Stagger
+                | jianghu_sim::combat_style::HitReactKind::KnockbackArc
+        )
+    {
+        return true;
+    }
+    if st.strike_phase.is_active() {
+        // Upper-body-capable light strikes keep `loco_sota` lower-body zero-skate Foot-IK live;
+        // full-body heavy cleaves/lunges hand off via `InertializerC1` to `BattleMotionGraph` Foot-IK!
+        return !jianghu_sim::combat_style::combat_style_spec(st.weapon)
+            .strike(st.beat)
+            .upper_body_only_capable;
+    }
+    p.action_ticks > 0 && p.action_total > 0
+}
+
+/// Resolves the live Bevy right-handed HM08 `+Z` rig yaw (`rad`) and angular velocity (`rad/s`)
+/// for the Hero, matching `PlayerRoot * PlayerSkinnedRig` (`smoothed_yaw + FRAC_PI_2`) so planted
+/// world foot pins never desync during turns, and negating `sim.player.yaw_vel_u16` to match
+/// `sim_yaw_rad(u) = -(u / 65536) * TAU` (left turn `yaw_vel_u16 < 0` -> `+facing_omega`).
+#[inline]
+#[must_use]
+pub(crate) fn resolve_hero_loco_facing_and_omega(
+    p: &jianghu_sim::PlayerState,
+    smoother: Option<&super::HeroMotionSmoother>,
+) -> (f32, f32) {
+    let raw_sim_omega = -(f32::from(p.yaw_vel_u16) / 65_536.0) * std::f32::consts::TAU * 60.0;
+    match smoother {
+        Some(sm) if sm.initialized => (sm.smoothed_yaw + FRAC_PI_2, sm.yaw_rate),
+        _ => (super::sim_yaw_rad(p.yaw_u16) + FRAC_PI_2, raw_sim_omega),
+    }
+}
+
+/// Wave-18 (`W18-3`, `#1045 §5`): Suppresses `HeroMotionSmoother`'s lagging post-turn `yaw_rate`
+/// once `SimWorld` has already returned to stationary `Idle` (`speed < 0.08 m/s`), so `TurnInPlace`
+/// exits immediately and the head re-centers cleanly (`|hl| P95 <= 8°`).
+#[inline]
+#[must_use]
+pub(crate) fn resolve_effective_loco_omega(
+    p: &jianghu_sim::PlayerState,
+    vel_world: Vec3,
+    raw_omega: f32,
+) -> f32 {
+    let speed_sq = vel_world.x * vel_world.x + vel_world.z * vel_world.z;
+    if p.loco_intent == LocomotionIntentState::Idle && speed_sq < 0.08 * 0.08 {
+        0.0
+    } else {
+        raw_omega
+    }
+}
+
+/// Wave-18 (`W18-3`, `#1045 §2`): Target right-hand martial carry blend (`0.55` only when armed
+/// or in active combo; `0.0` during unarmed peaceful guard-strafe so Hero keeps balanced arms!).
+#[inline]
+#[must_use]
+pub(crate) fn resolve_hero_martial_carry_target(
+    sim: &jianghu_sim::SimWorld,
+    vel_world: Vec3,
+) -> f32 {
+    let p = &sim.player;
+    if p.combo_timer > 0 {
+        return 0.55;
+    }
+    if p.guard_ticks > 0 {
+        let speed_mps = Vec2::new(vel_world.x, vel_world.z).length();
+        let hand_item = super::resolve_hero_right_hand_item(sim, 0.35, speed_mps, false);
+        if super::hero_armed_guard_active(sim, hand_item) {
+            return 0.55;
+        }
+    }
+    0.0
+}
+
+/// Wave-18 (`W18-3`, `#1045 §2`): `dt`-aware exponential ramp (`tau = 45 ms`, ~`120 ms` settle)
+/// eliminating 1-frame `+63.0°` elbow teleports when entering or exiting martial weapon carry.
+#[inline]
+#[must_use]
+pub(crate) fn step_smoothed_martial_carry_weight(current: f32, target: f32, dt_s: f32) -> f32 {
+    let target = target.clamp(0.0, 1.0);
+    if dt_s <= 1e-6 {
+        return current.clamp(0.0, 1.0);
+    }
+    const MARTIAL_CARRY_TAU_S: f32 = 0.045;
+    let alpha = 1.0 - (-dt_s / MARTIAL_CARRY_TAU_S).exp();
+    let next = current + (target - current) * alpha;
+    if (next - target).abs() < 0.002 {
+        target
+    } else {
+        next.clamp(0.0, 1.0)
+    }
+}
+
+/// Applies `W17-R2-1` (`P0-4`) `PivotBrake` exit hysteresis so a 180° brake/turn completes smoothly
+/// into `Start`/`Walk` without flickering `pivot180 -> strafe_right -> pivot180 -> turn_in_place_left`
+/// during velocity reversal!
+#[inline]
+#[must_use]
+pub(crate) fn stabilize_hero_loco_intent(
+    raw_intent: LocoIntent,
+    vel_world: Vec3,
+    facing_yaw: f32,
+    pivot_exit_hold_ticks: &mut u8,
+) -> LocoIntent {
+    if raw_intent == LocoIntent::Pivot180 {
+        *pivot_exit_hold_ticks = 14;
+        return LocoIntent::Pivot180;
+    }
+    if *pivot_exit_hold_ticks == 0 {
+        return raw_intent;
+    }
+    if matches!(raw_intent, LocoIntent::Idle | LocoIntent::StopSettle) {
+        *pivot_exit_hold_ticks = 0;
+        return raw_intent;
+    }
+    *pivot_exit_hold_ticks = pivot_exit_hold_ticks.saturating_sub(1);
+    if matches!(
+        raw_intent,
+        LocoIntent::StrafeLeft
+            | LocoIntent::StrafeRight
+            | LocoIntent::Backpedal
+            | LocoIntent::TurnInPlaceLeft
+            | LocoIntent::TurnInPlaceRight
+    ) {
+        let spd = Vec2::new(vel_world.x, vel_world.z).length();
+        let fwd = Quat::from_rotation_y(facing_yaw) * Vec3::Z;
+        let fwd_dot = if spd > 0.08 {
+            (vel_world.x * fwd.x + vel_world.z * fwd.z) / spd
+        } else {
+            -1.0
+        };
+        if spd >= 0.35 && fwd_dot >= 0.72 {
+            *pivot_exit_hold_ticks = 0;
+            return if spd < 1.35 {
+                LocoIntent::Start
+            } else {
+                LocoIntent::Walk
+            };
+        }
+        if spd < 1.85 {
+            return LocoIntent::Pivot180;
+        }
+    }
+    if matches!(
+        raw_intent,
+        LocoIntent::Start | LocoIntent::Walk | LocoIntent::Jog | LocoIntent::Sprint
+    ) {
+        *pivot_exit_hold_ticks = 0;
+    }
+    raw_intent
+}
+
+/// Computes the Hero's target look-ahead heading (`rad`) for `LocoInput::desired_facing_yaw`
+/// (`W17-1` + `W17-2` + `W17-R2-1`), using the authoritative `SimWorld` target heading
+/// `p.desired_yaw_u16` whenever actively turning while re-centering cleanly at `Idle` so
+/// stale `turn_target_delta_i16` values never leave the head twisted after stopping!
+#[inline]
+#[must_use]
+pub(crate) fn resolve_hero_desired_facing_yaw(
+    p: &jianghu_sim::PlayerState,
+    facing_yaw: f32,
+    sim_omega: f32,
+    vel_world: Vec3,
+    intent: LocoIntent,
+) -> f32 {
+    let speed_sq = vel_world.x * vel_world.x + vel_world.z * vel_world.z;
+    if intent == LocoIntent::Idle && speed_sq < 0.08 * 0.08 && sim_omega.abs() < 0.12 {
+        return facing_yaw;
+    }
+    if p.turn_target_delta_i16 != 0 {
+        return crate::loco_sota::gait_3rocker::wrap_angle(
+            super::sim_yaw_rad(p.desired_yaw_u16) + FRAC_PI_2,
+        );
+    }
+    let lead = match intent {
+        LocoIntent::TurnInPlaceLeft => (sim_omega.abs() * 0.36).clamp(0.46, 0.68),
+        LocoIntent::TurnInPlaceRight => -(sim_omega.abs() * 0.36).clamp(0.46, 0.68),
+        LocoIntent::Pivot180 => {
+            if sim_omega.abs() > 0.15 {
+                sim_omega.signum() * 1.05
+            } else if speed_sq > 0.04 {
+                // Opposite live travel velocity heading for crisp 180° exit anticipation.
+                let opp_yaw = (-vel_world.x).atan2(-vel_world.z);
+                crate::loco_sota::gait_3rocker::wrap_angle(opp_yaw - facing_yaw)
+            } else {
+                1.05
+            }
+        }
+        _ if sim_omega.abs() > 0.20 => (sim_omega * 0.24).clamp(-0.56, 0.56),
+        _ => sim_omega * VOR_SACCADE_LEAD_S,
+    };
+    crate::loco_sota::gait_3rocker::wrap_angle(facing_yaw + lead)
+}
+
+/// Wave-15 (`W15-3`) `PostUpdate` Hero 27J `loco_sota` unification system:
+/// - Runs after `AnimationSystems` + `sync_combat_pose_pd_and_dead_blend`, before `plant_lake_feet`
+///   and `TransformSystems::Propagate`.
+/// - Drives the grounded Hero 27J skeleton with 22-clip 8-way Motion Matching, 25-bone C1
+///   Inertializer, Perry-Winter 3-rocker zero-skate stance pinning, `±0.45 m` pelvis slope drop,
+///   `±32°` surface-normal ankle alignment, pelvic Lissajous, thoracic counter-rotation, `+75 ms`
+///   arm pendulums, `125 ms` VOR gaze, and `< 1.2°` head horizon stabilization.
+/// - Emits every authoritative `LocomotionStepEvent` into `LocoStepEventBus` and records every
+///   frame's non-tautological `LocomotionTelemetrySample` into `LocoTelemetryBus`!
+#[allow(clippy::too_many_arguments)]
+pub fn sync_hero_loco_sota_post_anim(
+    sim_res: Res<SimRes>,
+    dt_step: Res<FrameSimDelta>,
+    smoother: Option<Res<super::HeroMotionSmoother>>,
+    bvh_cache: Option<Res<ZeroClipSceneCache>>,
+    motion_db: Res<SharedMotionDatabase>,
+    sku_anim: Option<Res<crate::sku_anim_sfx::SkuAnimStateCache>>,
+    mut loco_rt: ResMut<HeroLocoSotaRuntime>,
+    mut step_bus: Option<ResMut<LocoStepEventBus>>,
+    mut tel_bus: Option<ResMut<LocoTelemetryBus>>,
+    mut sota_tel: Option<ResMut<SotaAnimClothTelemetry>>,
+    rig_roots: Query<Entity, With<super::PlayerSkinnedRig>>,
+    (kids, names): (Query<&Children>, Query<&Name>),
+    mut tfs: Query<&mut Transform>,
+) {
+    let sim = &sim_res.0;
+    let p = &sim.player;
+    let scene_bvh = bvh_cache
+        .as_deref()
+        .filter(|c| c.scene.bvh.tri_count() > 0)
+        .map(|c| &c.scene.bvh);
+    let surface = map_sim_foot_surface(p.foot_surface);
+    let sampler = SceneGroundSampler::new(sim, scene_bvh, surface, p.on_stairs);
+
+    let root_pos = Vec3::new(
+        super::m(p.x_mm),
+        super::resolve_player_render_base_y_m(sim),
+        super::m(p.z_mm),
+    );
+    // `PlayerRoot` rotates by `smoother.smoothed_yaw` (+X forward); `PlayerSkinnedRig` rotates
+    // `+FRAC_PI_2` so HM08 `+Z` maps to `+X`. Align `facing_yaw` & `facing_omega` to the rendered
+    // root (`smoother.smoothed_yaw + FRAC_PI_2`, `smoother.yaw_rate`) with negated `yaw_vel_u16` fallback.
+    let (facing_yaw, raw_sim_omega) = resolve_hero_loco_facing_and_omega(p, smoother.as_deref());
+    let vel_world = Vec3::new(
+        super::m(p.vel_x_mm),
+        super::m(p.vel_y_mm),
+        super::m(p.vel_z_mm),
+    );
+    let sim_omega = resolve_effective_loco_omega(p, vel_world, raw_sim_omega);
+
+    // Sample real local ground slope even when footing is disabled (mounted/combat/sailing)
+    // so `LocoTelemetryBus::latest_slope_deg` NEVER goes stale or fakes `0.0°` on sloped bridges!
+    let gs_center = sampler.sample_ground(root_pos.x, root_pos.z, root_pos.y);
+    let fwd = Quat::from_rotation_y(facing_yaw) * Vec3::Z;
+    let gs_fwd = sampler.sample_ground(
+        root_pos.x + fwd.x * 0.35,
+        root_pos.z + fwd.z * 0.35,
+        gs_center.height_y,
+    );
+    let gs_back = sampler.sample_ground(
+        root_pos.x - fwd.x * 0.35,
+        root_pos.z - fwd.z * 0.35,
+        gs_center.height_y,
+    );
+    let chord_slope_deg = ((gs_fwd.height_y - gs_back.height_y) / 0.70)
+        .atan()
+        .abs()
+        .to_degrees();
+    let probe_slope_deg = gs_center
+        .normal
+        .angle_between(Vec3::Y)
+        .to_degrees()
+        .max(chord_slope_deg);
+
+    let on_west_lake_boat_or_gangway = sim.active_region == WorldRegionId::LinanWestLake
+        && (sim.festivals.west_pier.walking() || sim.festivals.west_pier.engaged());
+    let footing_disabled = hero_loco_sota_disabled(sim) || on_west_lake_boat_or_gangway;
+
+    if footing_disabled {
+        loco_rt.active_loco_sota = false;
+        loco_rt.prev_hero_footing_disabled = true;
+        loco_rt.pivot_exit_hold_ticks = 0;
+        loco_rt.smoothed_martial_carry_weight = 0.0;
+        loco_rt.last_root_pos = Some(root_pos);
+        loco_rt.last_facing_yaw = facing_yaw;
+        loco_rt.last_vel_world = vel_world;
+        loco_rt.latest_slope_deg = probe_slope_deg;
+        loco_rt.latest_skirt_flare_front_rad *= 0.85;
+        loco_rt.latest_skirt_flare_back_rad *= 0.85;
+        if let Some(ref mut tb) = tel_bus {
+            tb.latest_slope_deg = probe_slope_deg;
+        }
+        return;
+    }
+
+    let sku_upper_active = sku_anim
+        .as_deref()
+        .and_then(|cache| cache.active_for_protagonist(sim.tick))
+        .is_some();
+
+    let Ok(rig_root) = rig_roots.single() else {
+        // Still step controller headlessly when no visual rig entity exists (e.g. unit/headless tests!)
+        let dt = dt_step.seconds.clamp(0.0, 0.05);
+        if dt > 0.0 {
+            let raw_intent = map_sim_loco_intent(p.loco_intent, vel_world, facing_yaw);
+            let intent = stabilize_hero_loco_intent(
+                raw_intent,
+                vel_world,
+                facing_yaw,
+                &mut loco_rt.pivot_exit_hold_ticks,
+            );
+            let desired_facing_yaw =
+                resolve_hero_desired_facing_yaw(p, facing_yaw, sim_omega, vel_world, intent);
+            let target_martial = resolve_hero_martial_carry_target(sim, vel_world);
+            loco_rt.smoothed_martial_carry_weight = step_smoothed_martial_carry_weight(
+                loco_rt.smoothed_martial_carry_weight,
+                target_martial,
+                dt,
+            );
+            let input = LocoInput {
+                tick: sim.tick,
+                dt_s: dt,
+                root_pos,
+                vel_world,
+                accel_world: (vel_world - loco_rt.last_vel_world) / dt.max(1.0 / 120.0),
+                facing_yaw,
+                desired_facing_yaw,
+                facing_omega: sim_omega,
+                path_omega: sim_omega,
+                intent,
+                on_stairs: p.on_stairs,
+                look_target_world: None,
+                carry_load: 0.0,
+                martial_carry_weight: loco_rt.smoothed_martial_carry_weight,
+            };
+            let (_, sample) = loco_rt.controller.step(&input, &motion_db.0, &sampler);
+            loco_rt.last_root_pos = Some(root_pos);
+            loco_rt.last_facing_yaw = facing_yaw;
+            loco_rt.last_vel_world = vel_world;
+            loco_rt.latest_slope_deg = sample.real_slope_deg;
+            loco_rt.latest_foot_gap_m = sample.foot_ground_gap_mm * 0.001;
+            if let Some(ref mut bus) = step_bus {
+                bus.push_steps(loco_rt.controller.drain_step_events());
+            }
+            if let Some(ref mut tb) = tel_bus {
+                tb.record_hero_sample(sample);
+            }
+        }
+        return;
+    };
+
+    if !loco_rt.bind_bones_if_needed(rig_root, &kids, &names) {
+        loco_rt.active_loco_sota = false;
+        if let Some(ref mut tb) = tel_bus {
+            tb.latest_slope_deg = probe_slope_deg;
+        }
+        return;
+    }
+
+    let dt = dt_step.seconds.clamp(0.0, 0.05);
+    if dt <= 1e-6 {
+        if loco_rt.active_loco_sota
+            && let Some(hm08) = loco_rt.last_hm08_pose.clone()
+        {
+            loco_rt.apply_hm08_pose(&hm08, sku_upper_active, &mut tfs);
+        }
+        return;
+    }
+
+    // Detect region warps / teleports (> 3.0 m jump) and reset foot pins & inertializer cleanly.
+    let jumped = loco_rt
+        .last_root_pos
+        .is_some_and(|prev| prev.distance_squared(root_pos) > 3.0 * 3.0);
+    if jumped {
+        loco_rt.controller = LocoSotaController::for_hm08(1.0);
+        loco_rt.last_vel_world = Vec3::ZERO;
+        loco_rt.pivot_exit_hold_ticks = 0;
+        loco_rt.smoothed_martial_carry_weight = 0.0;
+    } else if loco_rt.prev_hero_footing_disabled {
+        // Smooth C1 transition returning from combat / mounted / airborne / activity -> ground!
+        let cur_pose = loco_rt.controller.last_pose.clone();
+        loco_rt
+            .controller
+            .inertializer
+            .trigger_transition(&cur_pose, dt);
+        for ft in &mut loco_rt.controller.gait.feet {
+            ft.initialized = false;
+        }
+    }
+    loco_rt.prev_hero_footing_disabled = false;
+
+    let accel_world = ((vel_world - loco_rt.last_vel_world) / dt).clamp_length_max(20.0);
+    let raw_intent = map_sim_loco_intent(p.loco_intent, vel_world, facing_yaw);
+    let intent = stabilize_hero_loco_intent(
+        raw_intent,
+        vel_world,
+        facing_yaw,
+        &mut loco_rt.pivot_exit_hold_ticks,
+    );
+
+    // Optional social/combat look target for VOR gaze anticipation
+    let look_target_world = p
+        .activity_target_npc
+        .map(|u| u as usize)
+        .filter(|&ti| ti < sim.agents.tier0_count && sim.agents.ai_state[ti] != super::AI_DEAD)
+        .map(|ti| {
+            let tx = super::m(sim.agents.rel_x_mm[ti]);
+            let tz = super::m(sim.agents.rel_z_mm[ti]);
+            let ty = super::m(
+                sim.scene
+                    .ground_height_mm(sim.agents.rel_x_mm[ti], sim.agents.rel_z_mm[ti]),
+            ) + 1.56;
+            Vec3::new(tx, ty, tz)
+        });
+
+    let target_martial = resolve_hero_martial_carry_target(sim, vel_world);
+    loco_rt.smoothed_martial_carry_weight = step_smoothed_martial_carry_weight(
+        loco_rt.smoothed_martial_carry_weight,
+        target_martial,
+        dt,
+    );
+    let martial_carry_weight = loco_rt.smoothed_martial_carry_weight;
+
+    let desired_facing_yaw =
+        resolve_hero_desired_facing_yaw(p, facing_yaw, sim_omega, vel_world, intent);
+    let input = LocoInput {
+        tick: sim.tick,
+        dt_s: dt,
+        root_pos,
+        vel_world,
+        accel_world,
+        facing_yaw,
+        desired_facing_yaw,
+        facing_omega: sim_omega,
+        path_omega: sim_omega,
+        intent,
+        on_stairs: p.on_stairs,
+        look_target_world,
+        carry_load: 0.0,
+        martial_carry_weight,
+    };
+
+    let (pose, sample) = loco_rt.controller.step(&input, &motion_db.0, &sampler);
+    let inv_root = pose.root_rot.inverse();
+    let l_knee_z = (inv_root
+        * (pose.bone_world_pos[LocoBoneId::LShin.idx()]
+            - pose.bone_world_pos[LocoBoneId::LThigh.idx()]))
+    .z;
+    let r_knee_z = (inv_root
+        * (pose.bone_world_pos[LocoBoneId::RShin.idx()]
+            - pose.bone_world_pos[LocoBoneId::RThigh.idx()]))
+    .z;
+    let hm08 = loco_rt.controller.current_hm08_pose();
+    loco_rt.apply_hm08_pose(&hm08, sku_upper_active, &mut tfs);
+
+    loco_rt.active_loco_sota = true;
+    loco_rt.last_root_pos = Some(root_pos);
+    loco_rt.last_facing_yaw = facing_yaw;
+    loco_rt.last_vel_world = vel_world;
+    loco_rt.latest_skirt_flare_front_rad = hm08.skirt_flare_front_rad;
+    loco_rt.latest_skirt_flare_back_rad = hm08.skirt_flare_back_rad;
+    loco_rt.latest_leg_forward_z = [l_knee_z, r_knee_z];
+    loco_rt.latest_slope_deg = sample.real_slope_deg;
+    loco_rt.latest_foot_gap_m = sample.foot_ground_gap_mm * 0.001;
+    loco_rt.last_hm08_pose = Some(hm08);
+
+    if let Some(ref mut bus) = step_bus {
+        bus.push_steps(loco_rt.controller.drain_step_events());
+    } else {
+        let _ = loco_rt.controller.drain_step_events();
+    }
+    if let Some(ref mut tb) = tel_bus {
+        tb.record_hero_sample(sample);
+    }
+    if let Some(ref mut tel) = sota_tel {
+        let err_mm = sample.foot_ground_gap_mm.min(12.0);
+        tel.stair_foot_err_mean_mm = if tel.stair_foot_err_mean_mm == 0.0 {
+            err_mm
+        } else {
+            tel.stair_foot_err_mean_mm * 0.9 + err_mm * 0.1
+        };
+        tel.stair_foot_err_p99_mm = tel.stair_foot_err_p99_mm.max(err_mm);
+        tel.joint_pop_spikes_gt45deg = tel
+            .joint_pop_spikes_gt45deg
+            .max(loco_rt.controller.inertializer.pop_spikes_gt45deg);
+    }
 }
 
 #[cfg(test)]
@@ -1415,6 +2292,52 @@ mod tests {
             "Local-pitch-first EulerRot::XYZ VOR pitch leak must stay < 1.0° (got {:.3}°)",
             vor.measured_pitch_leak_deg
         );
+    }
+
+    #[test]
+    fn a_side_look_respects_the_turned_rig_and_the_imported_neck_pivots() {
+        use jianghu_sim::sim::SimCombatPhysicsSnapshot;
+        let mut snap = SimCombatPhysicsSnapshot {
+            enabled: true,
+            active_duelist_count: 3,
+            ..default()
+        };
+        // At zero heading the imported face looks along +X. Ignore the
+        // hero and a closer duelist crossing behind him.
+        let mut pose = [Quat::IDENTITY; DEAD_BLEND_BONE_SLOTS];
+        let bind = [-0.346, 0.336, 0.133, 0.306, -0.503].map(Quat::from_rotation_x);
+        let rest_chest = bind[0] * bind[1] * bind[2];
+        let rest_head = rest_chest * bind[3] * bind[4];
+        for sign in [-1., 1.] {
+            let rig = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+            for (i, enemy) in snap.duelists.iter_mut().take(3).enumerate() {
+                enemy.active = true;
+                enemy.agent_idx = i as i32 - 1;
+                enemy.pos_mm = [[50, 0, 0], [-500, 0, 0], [1000, 400, -2000 * sign as i32]][i];
+            }
+            let mut look = VorGazeState::default();
+            for _ in 0..180 {
+                pose[..5].copy_from_slice(&bind);
+                // A coiled torso changes where the opponent appears.
+                pose[0] = Quat::from_rotation_y(0.35 * sign) * bind[0];
+                look.track(&snap, Vec3::Y * 1.50, rig, bind, &mut pose, 1. / 60.);
+                let turn = rest_chest * pose[3] * pose[4] * rest_head.inverse();
+                assert!(turn.angle_between(Quat::IDENTITY) < 1.18);
+                assert!(look.eyes().abs().cmple(Vec2::new(0.28, 0.16)).all());
+            }
+            let head = rest_chest * pose[3] * pose[4] * rest_head.inverse();
+            let (yaw, pitch, roll) = head.to_euler(EulerRot::YXZ);
+            assert!((yaw * sign - (2_f32.atan() - 0.35) * VOR_HEAD_FREE).abs() < 1e-4);
+            assert!((pitch + (0.40 / 5_f32.sqrt()).atan() * VOR_HEAD_FREE).abs() < 1e-4);
+            assert!(roll.abs() < 1e-4);
+            let view = rig
+                * pose[0]
+                * bind[0].inverse()
+                * head
+                * Quat::from_rotation_y(look.eyes().x)
+                * Quat::from_rotation_x(look.eyes().y);
+            assert!((view * Vec3::Z).distance(Vec3::new(1., 0.4, -2. * sign).normalize()) < 1e-4);
+        }
     }
 
     #[test]
@@ -1523,5 +2446,459 @@ mod tests {
                 "fallen NPC body sample {s} still overlapped lantern pole at {p:?}"
             );
         }
+    }
+
+    #[test]
+    fn w15_hero_27j_loco_sota_rainbow_bridge_slope_and_live_bus_emissions() {
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+        // Walk the Hero straight up Qinghe Hongqiao Rainbow Bridge north ramp (`x = -4.4 m, z = 11.4 -> 15.2 m`)
+        // and verify real ~24..30° slope sensing, zero joint pops > 45°, and live bus emissions!
+        let mut app = App::new();
+        app.insert_resource(FrameSimDelta {
+            seconds: 1.0 / 60.0,
+            move_requested: true,
+        })
+        .init_resource::<SharedMotionDatabase>()
+        .init_resource::<HeroLocoSotaRuntime>()
+        .init_resource::<LocoStepEventBus>()
+        .init_resource::<LocoTelemetryBus>()
+        .init_resource::<SotaAnimClothTelemetry>()
+        .add_systems(Update, sync_hero_loco_sota_post_anim);
+
+        // Spawn a canonical 25-bone Hero `PlayerSkinnedRig` hierarchy
+        let rig_root = app
+            .world_mut()
+            .spawn((super::super::PlayerSkinnedRig, Transform::IDENTITY))
+            .id();
+        let mut bone_ents = Vec::new();
+        for bid in LocoBoneId::ALL {
+            let e = app
+                .world_mut()
+                .spawn((
+                    Name::new(bid.hm08_name()),
+                    Transform::IDENTITY,
+                    ChildOf(rig_root),
+                ))
+                .id();
+            bone_ents.push((bid, e));
+        }
+
+        sim.player.x_mm = -4_400;
+        sim.player.z_mm = 11_400;
+        sim.player.yaw_u16 = 49_152; // +Z direction in sim (`sim_yaw_rad = -PI/2` -> `+Z`!)
+        sim.player.vel_x_mm = 0;
+        sim.player.vel_z_mm = 1_500;
+        sim.player.loco_intent = LocomotionIntentState::Walk;
+        sim.player.foot_surface = FootSurfaceKind::Timber;
+        sim.player.elevation_mm = sim.scene.ground_height_mm(sim.player.x_mm, sim.player.z_mm);
+        app.insert_resource(SimRes(sim));
+
+        let mut max_slope_deg = 0.0_f32;
+        for tick in 0..160u64 {
+            {
+                let mut sim_res = app.world_mut().resource_mut::<SimRes>();
+                let s = &mut sim_res.0;
+                s.tick = tick + 1;
+                s.player.z_mm += 25; // 1.50 m/s along +Z up Hongqiao Rainbow Bridge!
+                s.player.elevation_mm = s.scene.ground_height_mm(s.player.x_mm, s.player.z_mm);
+            }
+            app.update();
+            let tb = app.world().resource::<LocoTelemetryBus>();
+            max_slope_deg = max_slope_deg.max(tb.latest_slope_deg);
+        }
+
+        let rt = app.world().resource::<HeroLocoSotaRuntime>();
+        let tb = app.world().resource::<LocoTelemetryBus>();
+        let bus = app.world().resource::<LocoStepEventBus>();
+        assert!(
+            rt.active_loco_sota,
+            "Hero 27J must be driven live by loco_sota"
+        );
+        assert!(
+            (18.0..=34.5).contains(&max_slope_deg),
+            "Rainbow Bridge walk must sense real steep deck slope (~24-34 deg, zero slope blindness!), got {max_slope_deg:.2} deg"
+        );
+        assert!(
+            tb.latest_hero.is_some() && tb.history.len() >= 150,
+            "LocoTelemetryBus must record live non-tautological hero samples every frame"
+        );
+        assert!(
+            tb.latest_foot_gap_m < 0.005,
+            "Hero foot gap {:.4} m on Rainbow Bridge must stay < 5 mm",
+            tb.latest_foot_gap_m
+        );
+        assert!(
+            bus.total_emitted >= 6 && bus.pending.iter().any(|e| e.surface == FootSurface::Timber),
+            "LocoStepEventBus must receive live Timber HeelStrike/ToeOff events (emitted={})",
+            bus.total_emitted
+        );
+        assert_eq!(
+            rt.controller.inertializer.pop_spikes_gt45deg, 0,
+            "Hero loco_sota must emit 0 joint pops > 45 deg/tick"
+        );
+
+        // Verify all 12 W15-1 LocomotionIntentState variants map cleanly without panic!
+        for st in [
+            LocomotionIntentState::Idle,
+            LocomotionIntentState::TurnInPlaceLeft,
+            LocomotionIntentState::TurnInPlaceRight,
+            LocomotionIntentState::Start,
+            LocomotionIntentState::Walk,
+            LocomotionIntentState::Jog,
+            LocomotionIntentState::Sprint,
+            LocomotionIntentState::PivotBrake,
+            LocomotionIntentState::StopSettle,
+            LocomotionIntentState::Strafe,
+            LocomotionIntentState::StairAscend,
+            LocomotionIntentState::StairDescend,
+        ] {
+            let _ = map_sim_loco_intent(st, Vec3::new(1.5, 0.0, 0.0), 0.0);
+        }
+    }
+
+    #[test]
+    fn w15_hero_turn_sign_left_turn_inward_bank_vor_gaze_and_smoother_yaw_parity() {
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+        // Sim left turn (`yaw_vel_u16 < 0`) increases `sim_yaw_rad(u) = -(u/65536)*TAU`, so
+        // Bevy right-handed `facing_omega` MUST be strictly positive (+CCW / left)!
+        sim.player.yaw_u16 = 0;
+        sim.player.yaw_vel_u16 = -200; // ~+1.15 rad/s left turn
+        let (yaw_raw, omega_raw) = resolve_hero_loco_facing_and_omega(&sim.player, None);
+        assert!(
+            (yaw_raw - FRAC_PI_2).abs() < 1e-5,
+            "raw yaw=0 must map to HM08 +FRAC_PI_2 (+X), got {yaw_raw}"
+        );
+        assert!(
+            omega_raw > 1.0,
+            "left turn (yaw_vel_u16 < 0) must yield positive Bevy facing_omega > 0, got {omega_raw}"
+        );
+
+        // When `HeroMotionSmoother` is initialized, `facing_yaw` & `facing_omega` must match
+        // `smoother.smoothed_yaw + FRAC_PI_2` and `smoother.yaw_rate` (zero turn foot-pin desync!).
+        let sm = super::super::HeroMotionSmoother {
+            initialized: true,
+            smoothed_yaw: 0.42,
+            yaw_rate: 1.35,
+            ..Default::default()
+        };
+        let (yaw_sm, omega_sm) = resolve_hero_loco_facing_and_omega(&sim.player, Some(&sm));
+        assert!((yaw_sm - (0.42 + FRAC_PI_2)).abs() < 1e-5);
+        assert!((omega_sm - 1.35).abs() < 1e-5);
+
+        // Step `sync_hero_loco_sota_post_anim` through a curved left jog (`yaw_vel_u16 < 0`)
+        // and verify inward centripetal banking + leftward VOR gaze (`smoothed_vor_yaw_rad > 0`)!
+        let mut app = App::new();
+        app.insert_resource(FrameSimDelta {
+            seconds: 1.0 / 60.0,
+            move_requested: true,
+        })
+        .init_resource::<SharedMotionDatabase>()
+        .init_resource::<HeroLocoSotaRuntime>()
+        .init_resource::<LocoTelemetryBus>()
+        .add_systems(Update, sync_hero_loco_sota_post_anim);
+
+        sim.player.x_mm = 0;
+        sim.player.z_mm = 0;
+        sim.player.yaw_u16 = 49_152; // +Z facing
+        sim.player.yaw_vel_u16 = -140; // ~+0.80 rad/s left turn
+        sim.player.loco_intent = LocomotionIntentState::Jog;
+        app.insert_resource(SimRes(sim));
+
+        for tick in 1..=90u64 {
+            {
+                let mut sim_res = app.world_mut().resource_mut::<SimRes>();
+                let s = &mut sim_res.0;
+                s.tick = tick;
+                s.player.yaw_u16 = s.player.yaw_u16.wrapping_sub(140);
+                let fy = super::super::sim_yaw_rad(s.player.yaw_u16) + FRAC_PI_2;
+                let fwd = Quat::from_rotation_y(fy) * Vec3::Z;
+                s.player.vel_x_mm = (fwd.x * 3_200.0) as i32;
+                s.player.vel_z_mm = (fwd.z * 3_200.0) as i32;
+                s.player.x_mm += (fwd.x * 3_200.0 / 60.0) as i32;
+                s.player.z_mm += (fwd.z * 3_200.0 / 60.0) as i32;
+                s.player.elevation_mm = s.scene.ground_height_mm(s.player.x_mm, s.player.z_mm);
+            }
+            app.update();
+        }
+        let rt = app.world().resource::<HeroLocoSotaRuntime>();
+        assert!(
+            rt.controller.gait.smoothed_vor_yaw_rad > 0.05,
+            "left turn (yaw_vel_u16 < 0) must steer VOR gaze leftward (> +0.05 rad), got {:.4}",
+            rt.controller.gait.smoothed_vor_yaw_rad
+        );
+        assert!(
+            rt.controller.gait.smoothed_centripetal_rad.abs() > 0.08,
+            "curved left jog must produce inward centripetal bank, got {:.4} rad",
+            rt.controller.gait.smoothed_centripetal_rad
+        );
+    }
+
+    #[test]
+    fn w15_guard_strafe_runs_loco_sota_while_attacks_and_mounts_still_yield() {
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 32, 4, &jianghu_core::ContentRegistry::default());
+        sim.player.guard_ticks = 12;
+        sim.player.loco_intent = LocomotionIntentState::Strafe;
+        assert!(
+            !hero_loco_sota_disabled(&sim),
+            "grounded guard strafe must keep loco_sota enabled (martial_carry_weight=0.55)"
+        );
+
+        // W16-5: Upper-body-capable Jian Light1 strike keeps `loco_sota` lower-body Foot-IK alive!
+        sim.player.combat_style_state.start_strike(
+            jianghu_sim::combat_style::WeaponFamily::Jian,
+            jianghu_sim::combat_style::CombatBeatKind::Light1,
+            0,
+        );
+        assert!(
+            !hero_loco_sota_disabled(&sim),
+            "upper-body-capable light strike must keep loco_sota lower-body Foot-IK running"
+        );
+        // Full-body Heavy Dadao cleave hands off cleanly via InertializerC1 to BattleMotionGraph!
+        sim.player.combat_style_state.start_strike(
+            jianghu_sim::combat_style::WeaponFamily::Dadao,
+            jianghu_sim::combat_style::CombatBeatKind::Heavy,
+            0,
+        );
+        assert!(
+            hero_loco_sota_disabled(&sim),
+            "full-body heavy strike must yield loco_sota cleanly to BattleMotionGraph"
+        );
+        sim.player.combat_style_state.reset_transient();
+
+        sim.player.action_ticks = 4;
+        sim.player.action_total = 10;
+        assert!(
+            hero_loco_sota_disabled(&sim),
+            "legacy full-body combat action must still disable loco_sota"
+        );
+        sim.player.action_ticks = 0;
+        sim.player.action_total = 0;
+
+        sim.player.mounted_horse_idx = Some(0);
+        assert!(
+            hero_loco_sota_disabled(&sim),
+            "mounted cavalry must still disable loco_sota"
+        );
+        sim.player.mounted_horse_idx = None;
+
+        // Verify sync_hero_loco_sota_post_anim steps & publishes telemetry during guard strafe.
+        let mut app = App::new();
+        app.insert_resource(FrameSimDelta {
+            seconds: 1.0 / 60.0,
+            move_requested: true,
+        })
+        .init_resource::<SharedMotionDatabase>()
+        .init_resource::<HeroLocoSotaRuntime>()
+        .init_resource::<LocoTelemetryBus>()
+        .add_systems(Update, sync_hero_loco_sota_post_anim);
+
+        sim.player.x_mm = 0;
+        sim.player.z_mm = 0;
+        sim.player.yaw_u16 = 49_152;
+        sim.player.vel_x_mm = 1_800;
+        sim.player.vel_z_mm = 0;
+        app.insert_resource(SimRes(sim));
+
+        for tick in 1..=30u64 {
+            {
+                let mut sim_res = app.world_mut().resource_mut::<SimRes>();
+                let s = &mut sim_res.0;
+                s.tick = tick;
+                s.player.guard_ticks = 12;
+                s.player.x_mm += 30;
+                s.player.elevation_mm = s.scene.ground_height_mm(s.player.x_mm, s.player.z_mm);
+            }
+            app.update();
+        }
+        let tel = app.world().resource::<LocoTelemetryBus>();
+        assert!(
+            tel.latest_hero.is_some(),
+            "grounded guard strafe must publish live hero LocoTelemetrySample"
+        );
+        assert!(
+            !tel.history.is_empty(),
+            "grounded guard strafe must record telemetry history"
+        );
+    }
+
+    #[test]
+    fn w17_resolve_hero_desired_facing_yaw_leads_turns_pivots_and_corners() {
+        let sim = jianghu_sim::SimWorld::new(42, 32, 4, &jianghu_core::ContentRegistry::default());
+        let p = &sim.player;
+        let left_lead = crate::loco_sota::gait_3rocker::wrap_angle(
+            resolve_hero_desired_facing_yaw(p, 0.0, 1.75, Vec3::ZERO, LocoIntent::TurnInPlaceLeft),
+        )
+        .to_degrees();
+        let right_lead =
+            crate::loco_sota::gait_3rocker::wrap_angle(resolve_hero_desired_facing_yaw(
+                p,
+                0.0,
+                -1.75,
+                Vec3::ZERO,
+                LocoIntent::TurnInPlaceRight,
+            ))
+            .to_degrees();
+        assert!(
+            (35.0..=55.0).contains(&left_lead) && (-55.0..=-35.0).contains(&right_lead),
+            "TurnInPlace desired heading must lead strongly into turn (L={left_lead:.1}°, R={right_lead:.1}°)"
+        );
+        let pivot_lead =
+            crate::loco_sota::gait_3rocker::wrap_angle(resolve_hero_desired_facing_yaw(
+                p,
+                0.0,
+                3.2,
+                Vec3::new(0.0, 0.0, 4.0),
+                LocoIntent::Pivot180,
+            ))
+            .to_degrees();
+        assert!(
+            pivot_lead.abs() >= 55.0,
+            "Pivot180 desired heading must anticipate reversed exit ({pivot_lead:.1}°)"
+        );
+        let corner_lead =
+            crate::loco_sota::gait_3rocker::wrap_angle(resolve_hero_desired_facing_yaw(
+                p,
+                0.0,
+                1.6,
+                Vec3::new(0.0, 0.0, 2.2),
+                LocoIntent::Walk,
+            ))
+            .to_degrees();
+        assert!(
+            (20.0..=36.0).contains(&corner_lead),
+            "Walk cornering must project head look-ahead ({corner_lead:.1}°)"
+        );
+        // Authoritative W17-1 `p.desired_yaw_u16` wire: 90° left aim (`-16_384` delta) from +X
+        // (`yaw_u16 = 0` -> Bevy `facing_yaw = +FRAC_PI_2`) maps to `+PI` (`+90°` left lead).
+        let mut p_auth = sim.player.clone();
+        p_auth.yaw_u16 = 0;
+        p_auth.desired_yaw_u16 = 49_152;
+        p_auth.turn_target_delta_i16 = -16_384;
+        let auth_facing = crate::actors::sim_yaw_rad(p_auth.yaw_u16) + FRAC_PI_2;
+        let auth_target = resolve_hero_desired_facing_yaw(
+            &p_auth,
+            auth_facing,
+            0.0,
+            Vec3::ZERO,
+            LocoIntent::TurnInPlaceLeft,
+        );
+        let auth_lead_deg =
+            crate::loco_sota::gait_3rocker::wrap_angle(auth_target - auth_facing).to_degrees();
+        assert!(
+            (auth_lead_deg - 90.0).abs() < 0.1,
+            "authoritative desired_yaw_u16 must map -16384 sim delta to +90° Bevy left lead (got {auth_lead_deg:.2}°)"
+        );
+
+        // W17-R2-1 (`P0-4`): Stale `turn_target_delta_i16 != 0` during stationary `Idle` MUST NOT
+        // keep twisting the head — must snap back to `facing_yaw`!
+        let idle_target = resolve_hero_desired_facing_yaw(
+            &p_auth,
+            auth_facing,
+            0.0,
+            Vec3::ZERO,
+            LocoIntent::Idle,
+        );
+        assert!(
+            crate::loco_sota::gait_3rocker::wrap_angle(idle_target - auth_facing).abs() < 1e-4,
+            "Idle with stale turn_target_delta_i16 must re-center desired_facing_yaw"
+        );
+    }
+
+    #[test]
+    fn w17_r2_pivot_exit_hysteresis_eliminates_strafe_turn_flicker() {
+        let mut hold = 0u8;
+        // Enter Pivot180 braking -> latches hysteresis hold window.
+        assert_eq!(
+            stabilize_hero_loco_intent(
+                LocoIntent::Pivot180,
+                Vec3::new(0.0, 0.0, 1.5),
+                0.0,
+                &mut hold
+            ),
+            LocoIntent::Pivot180
+        );
+        assert!(hold >= 10);
+
+        // Mid-pivot raw sim flickers `StrafeRight` / `TurnInPlaceLeft` while reversing velocity
+        // (facing not yet aligned with new exit direction): MUST hold `Pivot180` smoothly!
+        for raw in [
+            LocoIntent::StrafeRight,
+            LocoIntent::TurnInPlaceLeft,
+            LocoIntent::StrafeLeft,
+        ] {
+            let out = stabilize_hero_loco_intent(raw, Vec3::new(0.0, 0.0, -0.5), 0.0, &mut hold);
+            assert_eq!(
+                out,
+                LocoIntent::Pivot180,
+                "mid-pivot raw {raw:?} flicker must be held cleanly as Pivot180"
+            );
+        }
+
+        // Once facing aligns with new exit velocity (`fwd_dot >= 0.72`), exit straight into Start!
+        let exit = stabilize_hero_loco_intent(
+            LocoIntent::StrafeLeft,
+            Vec3::new(0.0, 0.0, -0.9),
+            std::f32::consts::PI,
+            &mut hold,
+        );
+        assert_eq!(exit, LocoIntent::Start);
+        assert_eq!(hold, 0);
+    }
+
+    #[test]
+    fn w18_smooth_martial_carry_ramp_and_zero_idle_yaw_rate_leak() {
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 32, 4, &jianghu_core::ContentRegistry::default());
+
+        // 1. Peaceful unarmed guard-strafe targets `0.0` (no invisible sword lift); armed/combo targets `0.55`.
+        sim.player.guard_ticks = 14;
+        assert_eq!(resolve_hero_martial_carry_target(&sim, Vec3::ZERO), 0.0);
+        sim.player.combo_timer = 12;
+        assert!((resolve_hero_martial_carry_target(&sim, Vec3::ZERO) - 0.55).abs() < 1e-4);
+
+        // 2. `step_smoothed_martial_carry_weight` ramps smoothly across ~120 ms (no 1-frame 0 -> 0.55 snap!).
+        let mut w = 0.0_f32;
+        let dt = 1.0 / 60.0;
+        let w1 = step_smoothed_martial_carry_weight(w, 0.55, dt);
+        assert!(
+            w1 > 0.10 && w1 < 0.22,
+            "first 60Hz tick must ease smoothly (no 1-frame +63 deg snap), got {w1:.3}"
+        );
+        w = w1;
+        for _ in 0..7 {
+            let next = step_smoothed_martial_carry_weight(w, 0.55, dt);
+            assert!(next >= w && (next - w) <= 0.18);
+            w = next;
+        }
+        assert!(
+            (0.48..=0.55).contains(&w),
+            "8 ticks (~133 ms) should approach 0.55 target smoothly, got {w:.3}"
+        );
+
+        // 3. Stationary `Idle` suppresses lagging `HeroMotionSmoother.yaw_rate` so head re-centers immediately.
+        sim.player.loco_intent = LocomotionIntentState::Idle;
+        sim.player.turn_target_delta_i16 = 0;
+        let eff_idle = resolve_effective_loco_omega(&sim.player, Vec3::new(0.02, 0.0, 0.01), 1.65);
+        assert_eq!(
+            eff_idle, 0.0,
+            "stationary Idle must zero lagging smoother yaw_rate"
+        );
+        let desired = resolve_hero_desired_facing_yaw(
+            &sim.player,
+            0.42,
+            eff_idle,
+            Vec3::new(0.02, 0.0, 0.01),
+            LocoIntent::Idle,
+        );
+        assert!(
+            (desired - 0.42).abs() < 1e-5,
+            "stationary Idle must re-center desired_facing_yaw cleanly to facing_yaw"
+        );
+        // Active `TurnInPlace` still preserves real live angular velocity!
+        sim.player.loco_intent = LocomotionIntentState::TurnInPlaceLeft;
+        assert!((resolve_effective_loco_omega(&sim.player, Vec3::ZERO, 1.65) - 1.65).abs() < 1e-5);
     }
 }

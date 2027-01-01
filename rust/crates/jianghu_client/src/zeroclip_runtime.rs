@@ -28,7 +28,9 @@ use jianghu_world::{
 use std::collections::BTreeMap;
 
 mod observation;
+mod order;
 pub(crate) use observation::Contacts;
+use order::PendingRoot;
 mod presented;
 pub(crate) use presented::Presented;
 
@@ -163,6 +165,7 @@ impl ZeroClipSolverState {
 #[derive(Resource, Debug)]
 pub struct ZeroClipSolverState {
     pub solver: CrowdZeroClipSolver,
+    pending: Vec<PendingRoot>,
     inputs_scratch: Vec<CrowdActorInput>,
     targets_scratch: Vec<ResolvedEntityTarget>,
     resolutions_scratch: Vec<CrowdActorResolution>,
@@ -173,6 +176,7 @@ impl Default for ZeroClipSolverState {
     fn default() -> Self {
         Self {
             solver: CrowdZeroClipSolver::new(CrowdZeroClipConfig::default()),
+            pending: Vec::with_capacity(96),
             inputs_scratch: Vec::with_capacity(96),
             targets_scratch: Vec::with_capacity(96),
             resolutions_scratch: Vec::with_capacity(96),
@@ -436,10 +440,8 @@ pub fn sync_live_crowd_zeroclip(
     if active_region_id != telemetry.active_region_id {
         state.prev_positions.clear();
     }
-    state.inputs_scratch.clear();
-    state.targets_scratch.clear();
+    state.pending.clear();
 
-    let mut next_actor_id = 1u32;
     // The client keeps Qinghe and earlier streamed cities resident.
     // A rig from a separate scene must not consume a solver slot or get
     // a new projected position here. Use the streamer's declared scope
@@ -519,27 +521,29 @@ pub fn sync_live_crowd_zeroclip(
         let carrying_tray = hint.map_or(inferred_tray, |h| h.carrying_tray);
         let phase = (sim_time_s * 3.2 + vis.citizen_idx as f32 * 0.73) % std::f32::consts::TAU;
 
-        state.inputs_scratch.push(CrowdActorInput {
-            actor_id: next_actor_id,
-            position: pos,
-            prev_position: prev_pos,
-            yaw_rad: extract_yaw_rad(tf.rotation),
-            rig_scale,
-            ground_y_m,
-            sole_clearance_hint_mm: sole_hint,
-            speed_mps,
-            gait_phase_rad: phase,
-            posture,
-            has_wide_robe,
-            carrying_tray,
+        state.pending.push(PendingRoot {
+            input: CrowdActorInput {
+                actor_id: 0,
+                position: pos,
+                prev_position: prev_pos,
+                yaw_rad: extract_yaw_rad(tf.rotation),
+                rig_scale,
+                ground_y_m,
+                sole_clearance_hint_mm: sole_hint,
+                speed_mps,
+                gait_phase_rad: phase,
+                posture,
+                has_wide_robe,
+                carrying_tray,
+            },
+            target: ResolvedEntityTarget {
+                entity: ent,
+                kind: ResolvedEntityKind::RegionalCitizen,
+                index: vis.citizen_idx,
+                base_y: ground_y_m,
+            },
+            rig_seed: 0,
         });
-        state.targets_scratch.push(ResolvedEntityTarget {
-            entity: ent,
-            kind: ResolvedEntityKind::RegionalCitizen,
-            index: vis.citizen_idx,
-            base_y: ground_y_m,
-        });
-        next_actor_id = next_actor_id.saturating_add(1);
     }
 
     // 3. Gather human NpcRoot entities (incorporating child Hm08NpcRig & SongBiomechV11State if present)
@@ -631,27 +635,29 @@ pub fn sync_live_crowd_zeroclip(
         let carrying_tray = hint.map_or(inferred_tray, |h| h.carrying_tray);
         let ground_y_m = hint.map_or(sim_ground_y, |h| h.ground_y_m);
 
-        state.inputs_scratch.push(CrowdActorInput {
-            actor_id: next_actor_id,
-            position: pos,
-            prev_position: prev_pos,
-            yaw_rad: extract_yaw_rad(tf.rotation),
-            rig_scale,
-            ground_y_m,
-            sole_clearance_hint_mm: sole_hint,
-            speed_mps,
-            gait_phase_rad: (sim_time_s * 3.0 + child_phase) % std::f32::consts::TAU,
-            posture,
-            has_wide_robe,
-            carrying_tray,
+        state.pending.push(PendingRoot {
+            input: CrowdActorInput {
+                actor_id: 0,
+                position: pos,
+                prev_position: prev_pos,
+                yaw_rad: extract_yaw_rad(tf.rotation),
+                rig_scale,
+                ground_y_m,
+                sole_clearance_hint_mm: sole_hint,
+                speed_mps,
+                gait_phase_rad: (sim_time_s * 3.0 + child_phase) % std::f32::consts::TAU,
+                posture,
+                has_wide_robe,
+                carrying_tray,
+            },
+            target: ResolvedEntityTarget {
+                entity: ent,
+                kind: ResolvedEntityKind::NpcRoot { child_hm08 },
+                index: root.idx,
+                base_y: ground_y_m,
+            },
+            rig_seed: 0,
         });
-        state.targets_scratch.push(ResolvedEntityTarget {
-            entity: ent,
-            kind: ResolvedEntityKind::NpcRoot { child_hm08 },
-            index: root.idx,
-            base_y: ground_y_m,
-        });
-        next_actor_id = next_actor_id.saturating_add(1);
     }
 
     // 4. Gather standalone world-space Hm08NpcRig entities (not already handled via parent NpcRoot)
@@ -707,30 +713,33 @@ pub fn sync_live_crowd_zeroclip(
         let carrying_tray = hint.map_or(inferred_tray, |h| h.carrying_tray);
         let speed_mps = hint.map_or(if is_walking { 1.25 } else { 0.0 }, |h| h.speed_mps);
 
-        state.inputs_scratch.push(CrowdActorInput {
-            actor_id: next_actor_id,
-            position: pos,
-            prev_position: prev_pos,
-            yaw_rad: extract_yaw_rad(tf.rotation),
-            rig_scale,
-            ground_y_m,
-            sole_clearance_hint_mm: sole_hint,
-            speed_mps,
-            gait_phase_rad: (rig.seed_phase + rig.clip_time * 3.0) % std::f32::consts::TAU,
-            posture,
-            has_wide_robe,
-            carrying_tray,
+        state.pending.push(PendingRoot {
+            input: CrowdActorInput {
+                actor_id: 0,
+                position: pos,
+                prev_position: prev_pos,
+                yaw_rad: extract_yaw_rad(tf.rotation),
+                rig_scale,
+                ground_y_m,
+                sole_clearance_hint_mm: sole_hint,
+                speed_mps,
+                gait_phase_rad: (rig.seed_phase + rig.clip_time * 3.0) % std::f32::consts::TAU,
+                posture,
+                has_wide_robe,
+                carrying_tray,
+            },
+            target: ResolvedEntityTarget {
+                entity: ent,
+                kind: ResolvedEntityKind::StandaloneHm08,
+                index: rig.sim_idx,
+                base_y: ground_y_m,
+            },
+            rig_seed: rig.seed_phase.to_bits(),
         });
-        state.targets_scratch.push(ResolvedEntityTarget {
-            entity: ent,
-            kind: ResolvedEntityKind::StandaloneHm08,
-            index: rig.sim_idx,
-            base_y: ground_y_m,
-        });
-        next_actor_id = next_actor_id.saturating_add(1);
     }
 
     // 5. Solve once for this set of actor positions.
+    state.prepare_roots();
     let metrics = state.solver.solve_frame(
         &scene_cache.scene,
         &state.inputs_scratch,

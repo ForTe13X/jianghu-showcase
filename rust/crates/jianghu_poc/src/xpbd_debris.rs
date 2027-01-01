@@ -19,6 +19,7 @@ use std::{f32::consts::TAU, fs, path::Path, time::Instant};
 use bevy::{
     asset::RenderAssetUsages,
     camera::{primitives::Aabb, visibility::NoAutoAabb},
+    image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     mesh::{Indices, PrimitiveTopology, VertexAttributeValues},
     prelude::*,
 };
@@ -1120,12 +1121,16 @@ fn build_batched_debris_mesh(
 
     let positions = vec![[0.0_f32, -20.0, 0.0]; total_verts];
     let normals = vec![[0.0_f32, 1.0, 0.0]; total_verts];
+    let mut uvs = Vec::with_capacity(total_verts);
     let mut colors = Vec::with_capacity(total_verts);
     let mut indices = Vec::with_capacity(total_indices);
 
     let mut base_v = 0u32;
     for i in 0..count {
         let tpl = &templates[i % DEBRIS_ARCHETYPE_COUNT];
+        for &v in &tpl.verts {
+            uvs.push([v.x * 6.5 + v.z * 3.8 + 0.5, v.y * 6.5 - v.x * 2.4 + 0.5]);
+        }
         colors.extend_from_slice(&tpl.colors);
         for &idx in &tpl.indices {
             indices.push(base_v + idx);
@@ -1139,6 +1144,7 @@ fn build_batched_debris_mesh(
     );
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
     mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
     mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
     mesh.insert_indices(Indices::U32(indices));
     mesh
@@ -1146,10 +1152,13 @@ fn build_batched_debris_mesh(
 
 fn setup_xpbd_debris(
     mut commands: Commands,
+    dugu_cfg: Option<Res<crate::dugu_gen7::DuguGen7Config>>,
+    asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut telemetry: ResMut<PocVfxTelemetry>,
 ) {
+    let dugu_gen7 = dugu_cfg.is_some_and(|c| c.enabled);
     let asset_root = resolve_assets_root();
     let templates = load_or_build_sculpted_shard_templates(&asset_root);
     let mesh_h = meshes.add(build_batched_debris_mesh(
@@ -1163,13 +1172,42 @@ fn setup_xpbd_debris(
         solver.write_mesh_in_place(&mut mesh, true);
     }
 
-    let mat_h = materials.add(StandardMaterial {
-        base_color: Color::WHITE,
-        perceptual_roughness: 0.78,
-        metallic: 0.04,
-        reflectance: 0.32,
-        ..default()
-    });
+    let mat_h = if dugu_gen7 {
+        let load_repeat = |rel: &'static str, is_srgb: bool| -> Handle<Image> {
+            asset_server
+                .load_builder()
+                .with_settings(move |s: &mut ImageLoaderSettings| {
+                    s.is_srgb = is_srgb;
+                    s.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+                        address_mode_u: ImageAddressMode::Repeat,
+                        address_mode_v: ImageAddressMode::Repeat,
+                        anisotropy_clamp: 8,
+                        ..ImageSamplerDescriptor::linear()
+                    });
+                })
+                .load(rel)
+        };
+        let stone_diff = load_repeat("pbr/tower-dressed-stone-Diffuse.ktx2", true);
+        let stone_arm = load_repeat("pbr/tower-dressed-stone-arm.ktx2", false);
+        materials.add(StandardMaterial {
+            base_color: Color::linear_rgb(2.35, 2.30, 2.22),
+            base_color_texture: Some(stone_diff),
+            occlusion_texture: Some(stone_arm.clone()),
+            metallic_roughness_texture: Some(stone_arm),
+            perceptual_roughness: 0.74,
+            metallic: 0.06,
+            reflectance: 0.36,
+            ..default()
+        })
+    } else {
+        materials.add(StandardMaterial {
+            base_color: Color::WHITE,
+            perceptual_roughness: 0.78,
+            metallic: 0.04,
+            reflectance: 0.32,
+            ..default()
+        })
+    };
 
     commands.spawn((
         Mesh3d(mesh_h),

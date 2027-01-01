@@ -1,9 +1,12 @@
 //! Sleeve room in a fitted coat. Work in the rest frame of the pelvis,
 //! after sampling and reaching. No queries against every other actor or
 //! their triangles. Restoring the input first matters for held poses.
-use bevy::{mesh::skinning::SkinnedMesh, prelude::*};
+use super::{HeroWeaponVisual, grip};
+use crate::biomech_v11::{SongHandPropKind, SongHandPropVisual};
+use bevy::{mesh::skinning::SkinnedMesh, prelude::*, transform::helper::TransformHelper};
 
 pub(crate) mod flow;
+pub(crate) mod lamp;
 pub(crate) mod pleats;
 use pleats::Pleats;
 
@@ -29,8 +32,11 @@ pub(crate) struct Sleeves {
     pelvis: Transform,
     apron: bool,
     gu: bool,
+    /// True for the playable Hero rig so `open()` yields cleanly to `loco_sota` / `BattleMotionGraph`.
+    hero: bool,
     hold: [f32; 2],
-    last: [Option<([Quat; 2], [Quat; 2])>; 2],
+    last: [Option<(grip::Rotations, grip::Rotations)>; 2],
+    reach: Option<Box<grip::Reach>>,
 }
 
 impl Sleeves {
@@ -40,12 +46,17 @@ impl Sleeves {
     }
 }
 
+// Body morphs live on the named parent of the skinned primitive.
+#[derive(Component)]
+pub(crate) struct Fingers(Entity);
+
 pub(crate) fn bind(
     mut commands: Commands,
     parts: Query<(&SkinnedMesh, &ChildOf), Added<SkinnedMesh>>,
     names: Query<&Name>,
     parents: Query<&ChildOf>,
     residents: Query<&crate::wave1_render::LakeResident>,
+    heroes: Query<(), With<super::PlayerSkinnedRig>>,
 ) {
     for (skin, parent) in &parts {
         if skin.joints.len() != 27 {
@@ -54,6 +65,12 @@ pub(crate) fn bind(
         let Ok(n) = names.get(parent.parent()) else {
             continue;
         };
+        if n.as_str() == super::presence::HERO_BODY {
+            commands
+                .entity(parent.parent())
+                .try_insert(Fingers(skin.joints[0]));
+            continue;
+        }
         if n.as_str() == flow::NODE {
             if let Some(&head) = skin
                 .joints
@@ -88,6 +105,10 @@ pub(crate) fn bind(
         {
             let pelvis =
                 Transform::from_xyz(0., height, depth).with_rotation(Quat::from_rotation_x(pitch));
+            let is_hero = n.as_str() == "song_hero_xingzhe_27j_Cuff_R"
+                || parents
+                    .iter_ancestors(skin.joints[0])
+                    .any(|e| heroes.contains(e));
             commands.entity(skin.joints[0]).try_insert(Sleeves {
                 chain,
                 pelvis,
@@ -98,7 +119,9 @@ pub(crate) fn bind(
                             .get(e)
                             .is_ok_and(|who| who.0 == crate::wave1_render::LakeResident::BOATMAN)
                     }),
+                hero: is_hero,
                 hold: [0.; 2],
+                reach: None,
                 last: [None; 2],
             });
         }
@@ -205,8 +228,9 @@ pub(crate) fn restore(mut rigs: Query<&mut Sleeves>, mut limbs: Query<&mut Trans
     for mut rig in &mut rigs {
         for (arm, start) in [3, 8].into_iter().enumerate() {
             if let Some((raw, solved)) = rig.last[arm].take() {
-                for k in 0..2 {
-                    if let Ok(mut t) = limbs.get_mut(rig.chain[start + k])
+                for k in 0..4 {
+                    if raw[k] != solved[k]
+                        && let Ok(mut t) = limbs.get_mut(rig.chain[start + k])
                         && t.rotation == solved[k]
                     {
                         t.rotation = raw[k];
@@ -217,61 +241,292 @@ pub(crate) fn restore(mut rigs: Query<&mut Sleeves>, mut limbs: Query<&mut Trans
     }
 }
 
+/// Wave-17 (`W17-3`, `#993 H2`) + Wave-18 (`W18-P2B`, `#1080 P0-2`): Computes smooth speed- and
+/// state-driven `L_Wrap`/`R_Wrap` morph target weights (`MorphWeights[11..13]`) for Hero's fitted
+/// HM08 body mesh so fingers curl naturally through PIP+DIP instead of zeroing to a rigid flat
+/// starfish rake or clenching into a stiff thumb-out sprint fist:
+/// - `0.52` at idle / stroll / walk / turn-in-place (natural relaxed anatomical curve)
+/// - `0.66` at jog ramping smoothly to `0.76` at sprint / evade (relaxed athletic half-cupped hand)
+/// - `0.60` during unarmed peaceful guard-strafe
+/// - `0.96` on armed weapon grip / strike / parry / armed guard.
+#[must_use]
+pub(crate) fn compute_hero_hand_wrap_weights(sim: &jianghu_sim::SimWorld) -> [f32; 2] {
+    let p = &sim.player;
+    if p.hp <= 0 {
+        return [0.30, 0.30];
+    }
+    let speed_mps = (p.vel_x_mm as f32 * 0.001).hypot(p.vel_z_mm as f32 * 0.001);
+    let st = &p.combat_style_state;
+    let unarmed_guard_suppressed =
+        super::battle_motion::hero_unarmed_peaceful_guard_suppressed(sim);
+    let active_combat = st.strike_phase.is_active()
+        || (!unarmed_guard_suppressed
+            && !matches!(st.parry_phase, jianghu_sim::combat_style::ParryPhase::None))
+        || p.action_ticks > 0
+        || sim.deck.charging;
+    let armed_guard = super::hero_armed_guard_active(
+        sim,
+        super::resolve_hero_right_hand_item(sim, 0.35, speed_mps, false),
+    );
+    if active_combat || armed_guard {
+        let two_hand_or_dual = matches!(
+            st.weapon,
+            jianghu_sim::combat_style::WeaponFamily::Dadao
+                | jianghu_sim::combat_style::WeaponFamily::Qiang
+                | jianghu_sim::combat_style::WeaponFamily::Tiegon
+                | jianghu_sim::combat_style::WeaponFamily::Shuangbi
+        );
+        return if two_hand_or_dual {
+            [0.96, 0.96]
+        } else {
+            [0.62, 0.96]
+        };
+    }
+    if p.guard_ticks > 0 || unarmed_guard_suppressed {
+        // Wave-18 (`W18-3` / `W18-P2B`, `#1080 P0-1`): Unarmed peaceful guard-strafe uses relaxed
+        // poised finger curl (`0.60`, inside `0.58..=0.65`) instead of `0.96` sword-hilt fist grip!
+        return [0.60, 0.60];
+    }
+    if st.evade_phase.is_active() || p.dash_ticks > 0 || speed_mps >= 4.6 {
+        // Wave-18 (`W18-P2B`, `#1080 P0-2`): Relaxed athletic half-cupped runner hand (`0.76`, down
+        // from `0.88`) matching `loco_sota`'s tucked thumb without stiff clenched sprint fists.
+        return [0.76, 0.76];
+    }
+    if speed_mps >= 2.8 || p.anim_state == jianghu_sim::agents::ANIM_RUN {
+        let t = ((speed_mps - 2.8) / 1.8).clamp(0.0, 1.0);
+        let w = 0.66 + t * 0.10;
+        return [w, w];
+    }
+    [0.52, 0.52]
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn fit(
     mut rigs: Query<&mut Sleeves>,
-    mut limbs: Query<&mut Transform>,
+    mut transforms: ParamSet<(TransformHelper, Query<&mut Transform>)>,
     mut cloth: Query<(&Pleats, &mut MorphWeights)>,
+    mut fingers: Query<(&Fingers, &mut MorphWeights), Without<Pleats>>,
+    hands: Query<(&grip::Hand, &Children)>,
+    weapons: Query<&HeroWeaponVisual>,
+    props: Query<(&SongHandPropVisual, &Visibility)>,
+    sota_ctx: (
+        Option<Res<crate::SimRes>>,
+        Option<Res<super::dead_blend::HeroLocoSotaRuntime>>,
+        Option<Res<super::battle_motion::BattleMotionRuntime>>,
+    ),
 ) {
-    for (panel, mut weights) in &mut cloth {
-        panel.fit(&mut weights, &limbs);
+    let (sim_res, loco_rt, battle_rt) = sota_ctx;
+    let hero_sota_owned = loco_rt.as_deref().is_some_and(|rt| rt.active_loco_sota)
+        || battle_rt
+            .as_deref()
+            .is_some_and(|rt| rt.hero_active_last_frame);
+    {
+        let limbs = transforms.p1();
+        for (panel, mut weights) in &mut cloth {
+            panel.fit(&mut weights, &limbs);
+        }
     }
     for mut rig in &mut rigs {
         let protected = std::mem::take(&mut rig.hold);
+        let issued = hands.get(rig.chain[10]).ok();
+        // Transform propagation has not run yet. Read this tick's animated
+        // parents, before borrowing either arm for sleeve clearance.
+        let target = issued
+            .and_then(|(hand, _)| hand.blade)
+            .filter(|_| protected == [0.; 2])
+            .and_then(|b| {
+                let chest = transforms
+                    .p0()
+                    .compute_global_transform(rig.chain[1])
+                    .ok()?;
+                b.in_chest(chest)
+            });
+        let mut limbs = transforms.p1();
         let Ok(mut joints) = limbs.get_many_mut(rig.chain) else {
+            rig.reach = None;
             continue;
         };
-        let chest = rig
-            .pelvis
-            .mul_transform(*joints[0])
-            .mul_transform(*joints[1]);
-        for (arm, start) in [3, 8].into_iter().enumerate() {
-            if protected[arm] >= 1. {
-                continue;
+        // Wave-17 (`W17-3`, `#993`): Yield `sleeves::open()`'s wide `±0.351 m` (`70 cm` wingspan!)
+        // arm-shove whenever `loco_sota` or `BattleMotionGraph` owns Hero (`loco_sota` already solves
+        // torso-SDF arm clearance cleanly — killing "invisible lat syndrome"!).
+        if !(rig.hero && hero_sota_owned) {
+            let chest = rig
+                .pelvis
+                .mul_transform(*joints[0])
+                .mul_transform(*joints[1]);
+            for (arm, start) in [3, 8].into_iter().enumerate() {
+                if protected[arm] >= 1. {
+                    continue;
+                }
+                let shoulder = chest.mul_transform(*joints[start - 1]);
+                let upper = shoulder.mul_transform(*joints[start]);
+                let elbow = upper.mul_transform(*joints[start + 1]);
+                let wrist = elbow.mul_transform(*joints[start + 2]);
+                let fingers = wrist.mul_transform(*joints[start + 3]);
+                let points = [
+                    upper.translation,
+                    elbow.translation,
+                    wrist.translation,
+                    fingers.translation,
+                    fingers.transform_point(Vec3::Y * 0.073),
+                ];
+                let side = if arm == 0 { 1. } else { -1. };
+                let opening = open(points, side, rig.apron, protected[arm]);
+                let [swing, bend] = if rig.gu && protected[arm] == 0. {
+                    walking(points, opening.unwrap_or([Quat::IDENTITY; 2]), side)
+                } else if let Some(rotations) = opening {
+                    rotations
+                } else {
+                    continue;
+                };
+                let raw: grip::Rotations = std::array::from_fn(|k| joints[start + k].rotation);
+                let q = swing * upper.rotation;
+                let solved = [
+                    (shoulder.rotation.inverse() * q).normalize(),
+                    (q.inverse() * bend * elbow.rotation).normalize(),
+                    raw[2],
+                    raw[3],
+                ];
+                if solved.iter().all(|v| v.is_finite()) {
+                    joints[start].rotation = solved[0];
+                    joints[start + 1].rotation = solved[1];
+                    rig.last[arm] = Some((raw, solved));
+                }
             }
-            let shoulder = chest.mul_transform(*joints[start - 1]);
-            let upper = shoulder.mul_transform(*joints[start]);
-            let elbow = upper.mul_transform(*joints[start + 1]);
-            let wrist = elbow.mul_transform(*joints[start + 2]);
-            let fingers = wrist.mul_transform(*joints[start + 3]);
-            let points = [
-                upper.translation,
-                elbow.translation,
-                wrist.translation,
-                fingers.translation,
-                fingers.transform_point(Vec3::Y * 0.073),
-            ];
-            let side = if arm == 0 { 1. } else { -1. };
-            let opening = open(points, side, rig.apron, protected[arm]);
-            let [swing, bend] = if rig.gu && protected[arm] == 0. {
-                walking(points, opening.unwrap_or([Quat::IDENTITY; 2]), side)
-            } else if let Some(rotations) = opening {
-                rotations
-            } else {
-                continue;
-            };
-            let raw = [joints[start].rotation, joints[start + 1].rotation];
-            let q = swing * upper.rotation;
-            let solved = [
-                (shoulder.rotation.inverse() * q).normalize(),
-                (q.inverse() * bend * elbow.rotation).normalize(),
-            ];
-            if solved.iter().all(|v| v.is_finite()) {
-                joints[start].rotation = solved[0];
-                joints[start + 1].rotation = solved[1];
-                rig.last[arm] = Some((raw, solved));
+        } else {
+            rig.last = [None; 2];
+        }
+        let Some((hand, children)) = issued else {
+            rig.reach = None;
+            continue;
+        };
+        let Some(draw) = hand.draw.filter(|_| protected == [0.; 2]) else {
+            // Another activity or an interaction owns these hands.
+            rig.reach = None;
+            continue;
+        };
+        let mut cover = None;
+        match draw.held {
+            Some(grip::Held::Weapon(class)) => {
+                if !children
+                    .iter()
+                    .any(|e| weapons.get(e).is_ok_and(|v| v.mounted_on_hand(class)))
+                {
+                    rig.reach = None;
+                    continue;
+                }
             }
+            Some(item @ (grip::Held::Umbrella | grip::Held::Lantern)) => {
+                let kind = if item == grip::Held::Lantern {
+                    SongHandPropKind::SilkLotusLantern
+                } else {
+                    SongHandPropKind::OiledPaperUmbrella
+                };
+                let held = children.iter().find(|&e| {
+                    props.get(e).is_ok_and(|(v, vis)| {
+                        v.is_hero && v.kind == kind && *vis != Visibility::Hidden
+                    })
+                });
+                if item == grip::Held::Umbrella {
+                    cover = held;
+                }
+                if held.is_none() {
+                    rig.reach = None;
+                    continue;
+                }
+            }
+            None if rig.reach.is_none() => continue,
+            None => {}
+        }
+        if grasp(&mut rig, &mut joints, draw, target)
+            && let Some(id) = cover
+            && let Ok(mut prop) = limbs.get_mut(id)
+        {
+            *prop = grip::shelter(prop.scale);
         }
     }
+    let base_wrap = sim_res
+        .as_deref()
+        .map_or([0.52, 0.52], |s| compute_hero_hand_wrap_weights(&s.0));
+    for (node, mut shapes) in &mut fingers {
+        // Counter service (`weights[10] > 0`) owns the hand while serving at the confectionery
+        // counter; outside counter service, drive `L_Wrap`/`R_Wrap` (`weights[11..13]`) smoothly
+        // across `[0.52..0.96]` (and take max with any active `grip::Reach` wrap) so HM08 fingers
+        // ALWAYS flex naturally through PIP+DIP instead of hard-zeroing to `[0.0, 0.0]`!
+        if shapes.weights().len() != 13 {
+            continue;
+        }
+        let target = if shapes.weights()[10] > 0.0 {
+            [0.0, 0.0]
+        } else {
+            let reach_wrap = rigs
+                .get(node.0)
+                .ok()
+                .and_then(|rig| rig.reach.as_deref())
+                .map_or([0.0, 0.0], |reach| reach.wrap.to_array());
+            [
+                base_wrap[0].max(reach_wrap[0]).clamp(0.0, 1.0),
+                base_wrap[1].max(reach_wrap[1]).clamp(0.0, 1.0),
+            ]
+        };
+        let cur = [shapes.weights()[11], shapes.weights()[12]];
+        let next = [0, 1].map(|i| {
+            // Seed immediately from uninitialized `0.0` so frame 0 renders relaxed curled hands.
+            if (cur[i] <= 1e-4 && target[i] > 0.0) || (target[i] - cur[i]).abs() <= 0.002 {
+                target[i]
+            } else {
+                cur[i] + (target[i] - cur[i]) * 0.35
+            }
+        });
+        if shapes.weights()[11..] != next {
+            shapes.weights_mut()[11..].copy_from_slice(&next);
+        }
+    }
+}
+
+// Both arms must read the same pair of target points. Compute in the
+// chest frame after the ordinary sleeve clearance, then convert the
+// rotations back to the animated parent chain.
+fn grasp(
+    rig: &mut Sleeves,
+    joints: &mut [Mut<Transform>; 12],
+    input: grip::Draw,
+    target: Option<grip::Line>,
+) -> bool {
+    let starts = [3, 8];
+    let arms = starts.map(|start| {
+        let mut parent = *joints[start - 1];
+        grip::Arm {
+            joints: std::array::from_fn(|k| {
+                parent = parent.mul_transform(*joints[start + k]);
+                parent
+            }),
+        }
+    });
+    let Some(pair) = rig
+        .reach
+        .get_or_insert_with(Default::default)
+        .sample(input, arms, target)
+    else {
+        return false;
+    };
+    for (arm, start) in starts.into_iter().enumerate() {
+        let mut parent = joints[start - 1].rotation;
+        let solved = pair[arm].map(|absolute| {
+            let q = (parent.inverse() * absolute).normalize();
+            parent = absolute;
+            q
+        });
+        let raw = rig.last[arm].map_or_else(
+            || std::array::from_fn(|k| joints[start + k].rotation),
+            |(before, _)| before,
+        );
+        for k in 0..4 {
+            joints[start + k].rotation = solved[k];
+        }
+        rig.last[arm] = Some((raw, solved));
+    }
+    true
 }
 
 #[cfg(test)]
@@ -375,7 +630,9 @@ mod tests {
             pelvis: Transform::IDENTITY,
             apron: true,
             gu: false,
+            hero: false,
             hold: [0.; 2],
+            reach: None,
             last: [None; 2],
         });
         app.add_systems(Update, (restore, fit).chain());
@@ -387,5 +644,135 @@ mod tests {
             app.update();
             assert_eq!(rot(&app), q);
         }
+    }
+
+    #[test]
+    fn w17_sleeves_yields_to_loco_sota_and_drives_hero_hand_wrap_morphs() {
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 32, 4, &jianghu_core::ContentRegistry::default());
+        // 1. Verify exact speed/state `L_Wrap`/`R_Wrap` ladder (`0.52 -> 0.66..0.76 -> 0.76 -> 0.96`).
+        let idle = compute_hero_hand_wrap_weights(&sim);
+        assert!((idle[0] - 0.52).abs() < 1e-4 && (idle[1] - 0.52).abs() < 1e-4);
+
+        sim.player.vel_x_mm = 3_200;
+        let jog = compute_hero_hand_wrap_weights(&sim);
+        assert!(jog[0] >= 0.66 && jog[0] < 0.76 && (jog[0] - jog[1]).abs() < 1e-4);
+
+        sim.player.vel_x_mm = 5_800;
+        let sprint = compute_hero_hand_wrap_weights(&sim);
+        assert!((sprint[0] - 0.76).abs() < 1e-4 && (sprint[1] - 0.76).abs() < 1e-4);
+
+        sim.player.vel_x_mm = 0;
+        sim.player.combat_style_state.start_strike(
+            jianghu_sim::combat_style::WeaponFamily::Dadao,
+            jianghu_sim::combat_style::CombatBeatKind::Heavy,
+            0,
+        );
+        let grip_two_hand = compute_hero_hand_wrap_weights(&sim);
+        assert!((grip_two_hand[0] - 0.96).abs() < 1e-4 && (grip_two_hand[1] - 0.96).abs() < 1e-4);
+
+        // 2. Verify Hero `Sleeves` yields `open()` arm-shove when `HeroLocoSotaRuntime.active_loco_sota`
+        //    is true AND drives `MorphWeights[11..13]` cleanly instead of zeroing to `[0.0, 0.0]`!
+        let mut app = App::new();
+        let mut sim_idle =
+            jianghu_sim::SimWorld::new(42, 32, 4, &jianghu_core::ContentRegistry::default());
+        sim_idle.player.vel_x_mm = 5_500; // Sprint -> 0.76 relaxed half-cupped wrap!
+        app.insert_resource(crate::SimRes(sim_idle));
+        let loco_rt = super::super::dead_blend::HeroLocoSotaRuntime {
+            active_loco_sota: true,
+            ..Default::default()
+        };
+        app.insert_resource(loco_rt);
+
+        let chain = std::array::from_fn(|i| {
+            let p = match i {
+                2 => Vec3::new(0.17, 1.36, -0.1),
+                4 => Vec3::new(0.04, -0.23, 0.04),
+                5 => Vec3::new(0.01, -0.16, 0.18),
+                6 => Vec3::new(-0.01, -0.06, 0.08),
+                _ => Vec3::ZERO,
+            };
+            app.world_mut().spawn(Transform::from_translation(p)).id()
+        });
+        let rig_ent = app
+            .world_mut()
+            .spawn(Sleeves {
+                chain,
+                pelvis: Transform::IDENTITY,
+                apron: false,
+                gu: false,
+                hero: true,
+                hold: [0.; 2],
+                reach: None,
+                last: [None; 2],
+            })
+            .id();
+        let body_morph_ent = app
+            .world_mut()
+            .spawn((
+                Fingers(rig_ent),
+                MorphWeights::new(vec![0.0; 13], None).unwrap(),
+            ))
+            .id();
+
+        app.add_systems(Update, (restore, fit).chain());
+        app.update();
+
+        // Hero arm MUST NOT be shoved outward by `sleeves::open()` when `loco_sota` owns Hero!
+        assert_eq!(
+            app.world().get::<Transform>(chain[3]).unwrap().rotation,
+            Quat::IDENTITY,
+            "sleeves::open() must yield completely when HeroLocoSotaRuntime owns Hero"
+        );
+        let w = app
+            .world()
+            .get::<MorphWeights>(body_morph_ent)
+            .unwrap()
+            .weights();
+        assert!(
+            (w[11] - 0.76).abs() < 1e-4 && (w[12] - 0.76).abs() < 1e-4,
+            "sleeves::fit must drive Hero L_Wrap/R_Wrap morphs to 0.76 at sprint (got {:?})",
+            &w[11..]
+        );
+    }
+
+    #[test]
+    fn w18_unarmed_peaceful_strafe_uses_relaxed_hand_wrap_morphs() {
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 32, 4, &jianghu_core::ContentRegistry::default());
+        // Peaceful unarmed guard-strafe (`guard_ticks > 0` + sim `GuardRaise`/`ActiveDeflect`,
+        // no weapon in hand): MUST use relaxed 0.58..=0.65 (never 0.96 fist!).
+        sim.player.guard_ticks = 14;
+        sim.player.vel_x_mm = 1_800;
+        sim.player.combat_style_state.update_guard(
+            jianghu_sim::combat_style::WeaponFamily::Jian,
+            true,
+            14,
+        );
+        let unarmed_guard = compute_hero_hand_wrap_weights(&sim);
+        assert!(
+            (0.58..=0.65).contains(&unarmed_guard[0]) && (0.58..=0.65).contains(&unarmed_guard[1]),
+            "unarmed peaceful GuardRaise strafe must use relaxed 0.58..=0.65 L/R_Wrap (not 0.96 fist!), got {unarmed_guard:?}"
+        );
+        // Also during initial passive guard-entry `ActiveDeflect` ticks while unarmed:
+        sim.player.guard_ticks = 4;
+        sim.player.combat_style_state.update_guard(
+            jianghu_sim::combat_style::WeaponFamily::Jian,
+            true,
+            4,
+        );
+        let unarmed_deflect = compute_hero_hand_wrap_weights(&sim);
+        assert!(
+            (0.58..=0.65).contains(&unarmed_deflect[0])
+                && (0.58..=0.65).contains(&unarmed_deflect[1]),
+            "unarmed guard-entry ActiveDeflect must use relaxed 0.58..=0.65 L/R_Wrap, got {unarmed_deflect:?}"
+        );
+        // Armed combat guard (`combo_timer > 0` -> visible weapon): firm 0.96 grip on weapon hand!
+        sim.player.combo_timer = 12;
+        let armed_guard = compute_hero_hand_wrap_weights(&sim);
+        assert!(
+            (armed_guard[1] - 0.96).abs() < 1e-4,
+            "armed combat guard must retain 0.96 sword-hand wrap, got {armed_guard:?}"
+        );
     }
 }

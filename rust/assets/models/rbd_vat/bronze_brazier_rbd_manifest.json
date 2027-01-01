@@ -3,7 +3,44 @@
   "asset_id": "bronze_brazier_rbd",
   "prop_id": "bronze_brazier",
   "baker_mode": "houdini_22.0.508_rbdmaterialfracture4_bullet",
-  "bullet_unpack_verify_err_mm": 0.0001,
+  "bullet_unpack_verify_err_mm": 0.000281,
+  "bullet_unpack_point_samples": 115062,
+  "motion": {
+    "format": "JH_RBD_RGBA32F_LE_V1",
+    "rel_path": "models/rbd_vat/bronze_brazier_rbd_motion.vat",
+    "crc32": 1546808477,
+    "glb_crc32": 90070522,
+    "piece_radii_m": [
+      0.32738,
+      0.43586,
+      0.13138,
+      0.38152,
+      0.09432,
+      0.25015,
+      0.10383,
+      0.20611,
+      0.31199,
+      0.44404,
+      0.13018,
+      0.08181,
+      0.08233,
+      0.10726,
+      0.08158,
+      0.05846,
+      0.22773,
+      0.09474,
+      0.44016,
+      0.0806,
+      0.17089,
+      0.11244,
+      0.07979,
+      0.37939,
+      0.38591,
+      0.31852,
+      0.2915,
+      0.3757
+    ]
+  },
   "glb_rel_path": "models/rbd_vat/bronze_brazier_rbd_base.glb",
   "pos_tex_rel_path": "models/rbd_vat/bronze_brazier_rbd_pos.png",
   "rot_tex_rel_path": "models/rbd_vat/bronze_brazier_rbd_rot.png",
@@ -12,12 +49,12 @@
   "sampler_filter": "nearest_for_textureLoad",
   "piece_count": 28,
   "tex_width": 64,
-  "tex_height": 64,
+  "tex_height": 128,
   "pivot_row": 0,
   "frame_row_start": 1,
-  "frame_count": 63,
+  "frame_count": 127,
   "fps": 60,
-  "duration_sec": 1.0333,
+  "duration_sec": 2.1,
   "pivot_min": [
     -0.241613,
     0.053476,
@@ -29,14 +66,14 @@
     0.200497
   ],
   "pos_min": [
-    -1.574149,
-    -0.811065,
-    -0.892335
+    -0.888699,
+    -0.791847,
+    -0.551811
   ],
   "pos_max": [
-    3.381506,
-    0.457779,
-    2.405425
+    1.874938,
+    0.375326,
+    1.164186
   ],
   "bounds_rest_min": [
     -0.32,
@@ -49,23 +86,23 @@
     0.31
   ],
   "bounds_sim_min": [
-    -1.79876,
-    0.00315,
-    -1.10013
+    -1.11331,
+    0.00239,
+    -0.7596
   ],
   "bounds_sim_max": [
-    3.54316,
-    1.15459,
-    2.57668
+    2.02577,
+    1.18812,
+    1.34473
   ],
   "vertex_count": 4938,
   "triangle_count": 1646,
-  "vram_rgba8_bytes": 32768,
-  "vram_rgba32f_bytes": 56896,
+  "vram_rgba8_bytes": 65536,
+  "vram_rgba32f_bytes": 114240,
   "uv_channel": "TEXCOORD_1",
   "uv_layout": {
     "u": "(piece_idx + 0.5) / 64.0  -> piece_idx = i32(floor(uv_b.x * 64.0))",
-    "v": "0.5 / 64.0  (row 0 pivot texel center)"
+    "v": "0.5 / 64.0  (mesh tag only, sample motion by integer row)"
   },
   "color_attribute": {
     "attribute": "COLOR_0",
@@ -75,7 +112,7 @@
   "decode_formula": {
     "piece_idx": "clamp(i32(floor(vertex.uv_b.x * f32(tex_width))), 0, 27)",
     "pivot": "mix(pivot_min, pivot_max, textureLoad(pos_tex, vec2<i32>(piece_idx, 0), 0).rgb)",
-    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 62.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 62); t = fract(f)",
+    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 126.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 126); t = fract(f)",
     "delta_pos": "mix(mix(pos_min, pos_max, p0.rgb), mix(pos_min, pos_max, p1.rgb), t) where pK = textureLoad(pos_tex, vec2<i32>(piece_idx, 1 + fK), 0)",
     "quat_nlerp": "q0 = normalize(r0 * 2.0 - 1.0); q1 = normalize(r1 * 2.0 - 1.0); q = normalize(mix(q0, select(q1, -q1, dot(q0, q1) < 0.0), t))",
     "world_local_pos": "quat_rotate(q, vertex.position - pivot) + pivot + delta_pos",
@@ -236,12 +273,14 @@
   ],
   "files_bytes": {
     "glb": 297996,
-    "pos_png": 3092,
-    "rot_png": 3884
+    "pos_png": 3643,
+    "rot_png": 5052,
+    "motion": 114240
   },
   "sha256": {
     "glb": "9da75851689755d1a9ac54c7cd3ae934965b4a8429a803ab1ffa26164cb3e7ea",
-    "pos_png": "f6a6290a51e89c638500d5ae5e3f7a5c89c3f54031cadf447e5df057f27d9eea",
-    "rot_png": "287e60f1bb8bad53cc6d478b6625c56b14b74939403e58a3d19ee1e9a5523bb0"
+    "pos_png": "81a08a98b96ad618722d013d2ce031a828f9b6c90e141196ce44b32a4057745c",
+    "rot_png": "012db3be14108ebba666f730d1af1bf202fccbb8d7b8fee0b05d75a5d0a1ea60",
+    "motion": "2ef11ca420f1888733dd318ce50455c23aa9ddaeb81305382a19946d22033b9c"
   }
 }

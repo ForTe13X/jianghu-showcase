@@ -10,10 +10,13 @@
 //!   (`Jian`, `Dadao`, `Qiang`, `Tiegon`, `Tieshan`, `Shuangbi`) and all 6 Wave `U2`
 //!   `CompoundTechniqueKind`s.
 //! - Uses `jianghu_world::zeroclip_v15::solve_twostage_zeroclip_arm_ik` against live torso/head
-//!   `SdfObstacle` capsules (`0` arm-vs-torso intersecting triangles!) and `APoseCalibration45`'s
+//!   `SdfObstacle` capsules and `APoseCalibration45`'s
 //!   C1 Hermite `compute_shoulder_corrective_mrad` for smooth high-*Vom Tag* deltoid drape.
 
 #![allow(dead_code)]
+
+mod hero;
+pub use hero::HeroPoseClock;
 
 use bevy::prelude::*;
 use jianghu_core::{WeaponClass, resident_dna::APoseCalibration45};
@@ -454,49 +457,14 @@ pub struct WeaponGripSpec {
 #[inline]
 #[must_use]
 pub const fn weapon_grip_spec(wc: WeaponClass) -> WeaponGripSpec {
-    match wc {
-        WeaponClass::Jian => WeaponGripSpec {
-            primary_grip_back_m: 0.055,
-            two_handed: false,
-            secondary_along_blade_m: -0.180,
-            dual_wield: false,
-            nominal_blade_len_m: 1.05,
-        },
-        WeaponClass::Dadao => WeaponGripSpec {
-            primary_grip_back_m: 0.060,
-            two_handed: true,
-            secondary_along_blade_m: -0.250,
-            dual_wield: false,
-            nominal_blade_len_m: 1.26,
-        },
-        WeaponClass::Qiang => WeaponGripSpec {
-            primary_grip_back_m: 0.0,
-            two_handed: true,
-            secondary_along_blade_m: 0.580,
-            dual_wield: false,
-            nominal_blade_len_m: 2.05,
-        },
-        WeaponClass::Tiegon => WeaponGripSpec {
-            primary_grip_back_m: 0.0,
-            two_handed: true,
-            secondary_along_blade_m: 0.560,
-            dual_wield: false,
-            nominal_blade_len_m: 1.85,
-        },
-        WeaponClass::Tieshan => WeaponGripSpec {
-            primary_grip_back_m: 0.0,
-            two_handed: false,
-            secondary_along_blade_m: 0.0,
-            dual_wield: false,
-            nominal_blade_len_m: 0.48,
-        },
-        WeaponClass::Shuangbi => WeaponGripSpec {
-            primary_grip_back_m: 0.055,
-            two_handed: false,
-            secondary_along_blade_m: 0.0,
-            dual_wield: true,
-            nominal_blade_len_m: 0.52,
-        },
+    let profile = jianghu_sim::sim::combat_physics::WeaponPhysicsProfile::for_weapon(wc);
+    let grips = profile.grip_stations();
+    WeaponGripSpec {
+        primary_grip_back_m: (-grips.primary_mm) as f32 / 1000.,
+        two_handed: grips.two_handed,
+        secondary_along_blade_m: grips.support_mm as f32 / 1000.,
+        dual_wield: wc.dual_wield(),
+        nominal_blade_len_m: profile.blade_len_mm as f32 / 1000.,
     }
 }
 
@@ -748,7 +716,9 @@ pub fn solve_martial_arms_zeroclip_with_telegraph(
             }
         }
         WeaponClass::Dadao => {
-            let pommel = hilt + blade_dir * spec.secondary_along_blade_m;
+            // W16-5 (`#905 B5`): Keep support hand cleanly anchored to Dadao two-handed pommel grip
+            // without over-rotating the torso or clipping through the ribcage.
+            let pommel = hilt + blade_dir * spec.secondary_along_blade_m.clamp(-0.34, -0.14);
             if (pommel - l_shoulder).length() <= max_reach {
                 pommel
             } else {
@@ -837,223 +807,6 @@ pub fn solve_martial_arms_zeroclip_with_telegraph(
         blade_dir_char: blade_dir,
         hilt_char: hilt,
         weapon_err_deg: 0.0,
-    }
-}
-
-/// Evaluates an HM08 27J bone delta `(pos_offset, euler_xyz)` from the shared 8-pose
-/// `CombatPoseLib` + `zeroclip_v15` IPC arm solver + Report-75 shoulder correctives!
-///
-/// Used by `actors.rs::sync_hero_bone_poses` for Hero strike, guard, and charge stances (both
-/// when `SimWorld::combat_physics_v2_enabled` provides a live `DuelistCombatSnapshot` AND on the
-/// legacy combat path, smoothly easing weapon transitions over `WEAPON_SWITCH_EASE_S = 0.22 s`).
-#[allow(clippy::too_many_arguments)]
-#[must_use]
-pub fn eval_hero_martial_bone_delta(
-    bone: &str,
-    weapon: WeaponClass,
-    pose_kind: CombatPoseKind,
-    technique: CompoundTechniqueKind,
-    phase_01: f32,
-    combo_alt: f32,
-    in_bind: bool,
-    parry_outcome: ParryOutcomeKind,
-    flat_slap_recoil: f32,
-    wall_clank_recoil: f32,
-    apose: &APoseCalibration45,
-    snapshot_opt: Option<&DuelistCombatSnapshot>,
-    prev_swivel: &mut [f32; 2],
-) -> (Vec3, Vec3) {
-    let telegraph = snapshot_opt
-        .map(|s| classify_telegraph_from_snapshot(s, phase_01))
-        .unwrap_or_else(|| {
-            classify_telegraph_from_pose(
-                pose_kind,
-                phase_01,
-                in_bind,
-                flat_slap_recoil,
-                wall_clank_recoil,
-            )
-        });
-    eval_hero_martial_bone_delta_with_intent(
-        bone,
-        weapon,
-        pose_kind,
-        technique,
-        telegraph,
-        phase_01,
-        combo_alt,
-        in_bind,
-        parry_outcome,
-        flat_slap_recoil,
-        wall_clank_recoil,
-        apose,
-        snapshot_opt,
-        prev_swivel,
-    )
-}
-
-/// Evaluates an HM08 27J bone delta `(pos_offset, euler_xyz)` with an explicit Wave `U5`
-/// [`MartialTelegraphIntent`] for clear Longmire feint/windup/guard silhouettes (zero yellow glints).
-#[allow(clippy::too_many_arguments)]
-#[must_use]
-pub fn eval_hero_martial_bone_delta_with_intent(
-    bone: &str,
-    weapon: WeaponClass,
-    pose_kind: CombatPoseKind,
-    technique: CompoundTechniqueKind,
-    telegraph: MartialTelegraphIntent,
-    phase_01: f32,
-    combo_alt: f32,
-    in_bind: bool,
-    parry_outcome: ParryOutcomeKind,
-    flat_slap_recoil: f32,
-    wall_clank_recoil: f32,
-    apose: &APoseCalibration45,
-    snapshot_opt: Option<&DuelistCombatSnapshot>,
-    prev_swivel: &mut [f32; 2],
-) -> (Vec3, Vec3) {
-    let sem = CombatPoseLib::get(pose_kind, apose);
-    let tm = eval_telegraph_silhouette_mod(telegraph, phase_01);
-    let (ov_hilt, ov_blade) = if let Some(snap) = snapshot_opt {
-        let root = Vec3::new(
-            snap.pos_mm[0] as f32 * 0.001,
-            snap.pos_mm[1] as f32 * 0.001,
-            snap.pos_mm[2] as f32 * 0.001,
-        );
-        let yaw = snap.facing_yaw_mrad as f32 * 0.001;
-        let inv_y = Quat::from_rotation_y(-yaw);
-        let hilt_w = Vec3::new(
-            snap.blade_hilt_mm[0] as f32 * 0.001,
-            snap.blade_hilt_mm[1] as f32 * 0.001,
-            snap.blade_hilt_mm[2] as f32 * 0.001,
-        );
-        let tip_w = Vec3::new(
-            snap.blade_tip_mm[0] as f32 * 0.001,
-            snap.blade_tip_mm[1] as f32 * 0.001,
-            snap.blade_tip_mm[2] as f32 * 0.001,
-        );
-        let bvec = tip_w - hilt_w;
-        if bvec.length_squared() > 0.04 {
-            (
-                Some(inv_y * (hilt_w - root)),
-                Some((inv_y * bvec).normalize()),
-            )
-        } else {
-            (None, None)
-        }
-    } else {
-        (None, None)
-    };
-
-    let crouch_eff = (sem.crouch_m + tm.crouch_delta_m).clamp(0.04, 0.20);
-    let arms = solve_martial_arms_zeroclip_with_telegraph(
-        pose_kind,
-        weapon,
-        technique,
-        phase_01,
-        in_bind,
-        apose,
-        0.265,
-        0.272,
-        0.92 - crouch_eff,
-        *prev_swivel,
-        ov_hilt,
-        ov_blade,
-        Some(telegraph),
-    );
-    *prev_swivel = arms.swivel_rad;
-
-    // Extract anatomical pitch/yaw/roll from IPC-solved arm vectors (zero torso clip!).
-    let r_u = (arms.r_elbow - arms.r_shoulder).normalize_or(Vec3::NEG_Y);
-    let r_f = (arms.r_wrist - arms.r_elbow).normalize_or(Vec3::Z);
-    let l_u = (arms.l_elbow - arms.l_shoulder).normalize_or(Vec3::NEG_Y);
-    let l_f = (arms.l_wrist - arms.l_elbow).normalize_or(Vec3::Z);
-
-    let r_flex = r_u.dot(r_f).clamp(-1.0, 1.0).acos().clamp(0.14, 2.05);
-    let l_flex = l_u.dot(l_f).clamp(-1.0, 1.0).acos().clamp(0.14, 2.05);
-
-    let r_arm_pitch = (r_u.z.atan2(-r_u.y) + 0.35).clamp(-0.65, 2.85);
-    let r_arm_abduct = ((-r_u.x).atan2((-r_u.y).hypot(r_u.z).max(1e-4))
-        + arms.r_clavicle_lift_rad
-        + tm.arm_abduct_bias)
-        .clamp(-0.55, 1.35);
-    let l_arm_pitch = (l_u.z.atan2(-l_u.y) + 0.35).clamp(-0.65, 2.55);
-    let l_arm_abduct = (l_u.x.atan2((-l_u.y).hypot(l_u.z).max(1e-4)) + arms.l_clavicle_lift_rad)
-        .clamp(-0.55, 1.30);
-
-    let recoil_pitch = -0.18 * flat_slap_recoil - 0.22 * wall_clank_recoil;
-    let bind_brace = match parry_outcome {
-        ParryOutcomeKind::ParryBind => 0.14,
-        ParryOutcomeKind::ParrySlide => -0.10,
-        ParryOutcomeKind::CleanDeflect => 0.18,
-        ParryOutcomeKind::None => 0.0,
-    };
-    let sweep_yaw = match pose_kind {
-        CombatPoseKind::CutApex => (-0.52 + 1.08 * phase_01) * combo_alt,
-        _ => sem.torso_yaw,
-    };
-    let dir_sign = if combo_alt < 0.0 { -1.0 } else { 1.0 };
-    let pelvis_yaw = sweep_yaw * 0.25 * tm.pelvis_yaw_scale + tm.pelvis_yaw_bias * dir_sign;
-    let torso_yaw = sweep_yaw + tm.torso_yaw_bias * dir_sign;
-    let torso_pitch = sem.torso_pitch + tm.torso_pitch_bias;
-    let torso_roll = sem.torso_roll + tm.torso_roll_bias * dir_sign;
-
-    match bone {
-        "pelvis" => (
-            Vec3::new(
-                sem.weight_lat_m,
-                -crouch_eff,
-                sem.weight_fwd_m + tm.weight_fwd_delta_m,
-            ),
-            Vec3::new(
-                (torso_pitch + recoil_pitch) * 0.22,
-                pelvis_yaw,
-                torso_roll * 0.25,
-            ),
-        ),
-        "spine" => (
-            Vec3::ZERO,
-            Vec3::new(
-                torso_pitch * 0.65 + recoil_pitch + bind_brace * 0.4,
-                torso_yaw * 0.68,
-                torso_roll * 0.65,
-            ),
-        ),
-        "chest" => (
-            Vec3::ZERO,
-            Vec3::new(
-                torso_pitch * 0.48 + bind_brace * 0.35,
-                torso_yaw * 0.56,
-                torso_roll * 0.45,
-            ),
-        ),
-        "neck" => (
-            Vec3::ZERO,
-            Vec3::new(-torso_pitch * 0.30, -torso_yaw * 0.35, 0.0),
-        ),
-        "head" => (
-            Vec3::ZERO,
-            Vec3::new(-torso_pitch * 0.45, -torso_yaw * 0.55, 0.0),
-        ),
-        "upper_arm_r" => (
-            Vec3::ZERO,
-            Vec3::new(
-                r_arm_pitch,
-                torso_yaw * 0.42 * dir_sign + bind_brace,
-                r_arm_abduct,
-            ),
-        ),
-        "forearm_r" => (Vec3::ZERO, Vec3::new(r_flex * 0.72, 0.0, 0.24)),
-        "upper_arm_l" => (
-            Vec3::ZERO,
-            Vec3::new(l_arm_pitch, -torso_yaw * 0.36 * dir_sign, -l_arm_abduct),
-        ),
-        "forearm_l" => (Vec3::ZERO, Vec3::new(l_flex * 0.68, 0.0, -0.24)),
-        "thigh_l" => (Vec3::ZERO, Vec3::new(sem.thigh_pitch[0], 0.08, -0.22)),
-        "shin_l" => (Vec3::ZERO, Vec3::new(sem.knee_bend[0], 0.0, 0.0)),
-        "thigh_r" => (Vec3::ZERO, Vec3::new(sem.thigh_pitch[1], -0.08, 0.22)),
-        "shin_r" => (Vec3::ZERO, Vec3::new(sem.knee_bend[1], 0.0, 0.0)),
-        _ => (Vec3::ZERO, Vec3::ZERO),
     }
 }
 
@@ -1297,6 +1050,19 @@ mod tests {
                             && ov.clavicle_l_z.is_finite()
                             && ov.clavicle_r_z.is_finite()
                     );
+                    let (sample, _) = hero::Request {
+                        weapon,
+                        pose_kind,
+                        technique: tech,
+                        phase_01,
+                        combo_alt: 1.,
+                        in_bind: pose_kind == CombatPoseKind::BindYield,
+                        parry_outcome: ParryOutcomeKind::ParryBind,
+                        flat_slap_recoil: 0.25,
+                        wall_clank_recoil: 0.15,
+                        snapshot: None,
+                    }
+                    .solve(&apose, swivel);
                     for bone in [
                         "pelvis",
                         "spine",
@@ -1312,22 +1078,7 @@ mod tests {
                         "thigh_r",
                         "shin_r",
                     ] {
-                        let mut sw = swivel;
-                        let (dp, de) = eval_hero_martial_bone_delta(
-                            bone,
-                            weapon,
-                            pose_kind,
-                            tech,
-                            phase_01,
-                            1.0,
-                            pose_kind == CombatPoseKind::BindYield,
-                            ParryOutcomeKind::ParryBind,
-                            0.25,
-                            0.15,
-                            &apose,
-                            None,
-                            &mut sw,
-                        );
+                        let (dp, de) = sample.delta(bone);
                         assert!(
                             dp.is_finite() && de.is_finite(),
                             "non-finite Hero delta on {weapon:?}/{pose_kind:?}/{bone}: dp={dp:?} de={de:?}"
@@ -1438,39 +1189,24 @@ mod tests {
         assert!(m_roof.clavicle_lift_bonus >= 0.08 && m_roof.torso_pitch_bias <= -0.06);
 
         // Verify 27J HM08 & 0-clip 72J pelvis separation (`|committed_yaw| >> |feint_yaw|`).
-        let mut sw = [0.0; 2];
-        let (p_feint_27, e_feint_27) = eval_hero_martial_bone_delta_with_intent(
-            "pelvis",
-            WeaponClass::Jian,
-            CombatPoseKind::CutApex,
-            CompoundTechniqueKind::None,
-            MartialTelegraphIntent::FeintWindup,
-            0.22,
-            1.0,
-            false,
-            ParryOutcomeKind::None,
-            0.0,
-            0.0,
-            &apose,
-            None,
-            &mut sw,
-        );
-        let (p_commit_27, e_commit_27) = eval_hero_martial_bone_delta_with_intent(
-            "pelvis",
-            WeaponClass::Jian,
-            CombatPoseKind::CutApex,
-            CompoundTechniqueKind::None,
-            MartialTelegraphIntent::CommittedWindup,
-            0.22,
-            1.0,
-            false,
-            ParryOutcomeKind::None,
-            0.0,
-            0.0,
-            &apose,
-            None,
-            &mut sw,
-        );
+        let cut = hero::Request {
+            weapon: WeaponClass::Jian,
+            pose_kind: CombatPoseKind::CutApex,
+            technique: CompoundTechniqueKind::None,
+            phase_01: 0.22,
+            combo_alt: 1.,
+            in_bind: false,
+            parry_outcome: ParryOutcomeKind::None,
+            flat_slap_recoil: 0.,
+            wall_clank_recoil: 0.,
+            snapshot: None,
+        };
+        let (feint, swivel) =
+            cut.solve_with_intent(&apose, [0.; 2], MartialTelegraphIntent::FeintWindup);
+        let (commit, _) =
+            cut.solve_with_intent(&apose, swivel, MartialTelegraphIntent::CommittedWindup);
+        let (p_feint_27, e_feint_27) = feint.delta("pelvis");
+        let (p_commit_27, e_commit_27) = commit.delta("pelvis");
         assert!(
             e_feint_27.y.abs() < 0.08 && e_commit_27.y.abs() > 0.30,
             "27J pelvis yaw must clearly separate feint ({:.3}) vs committed ({:.3})",

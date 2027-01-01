@@ -150,8 +150,18 @@ impl Swing {
     // toward that moving sample a second time defers the whole stride
     // to the last few frames. On a straight walk use the same forecast
     // heel print as touchdown, then ease back into the captured roll.
-    pub(super) fn first_print(self, phase: &mut Phase, forward: Vec3) {
+    pub(super) fn first_print(self, phase: &mut Phase, forward: Vec3, run: bool) {
         if self.time <= 0. || phase.on_ground {
+            return;
+        }
+        if run {
+            // At a running start the rear boot leaves before the lead
+            // foot lands. Its source clip is still behind the hip at
+            // mid-swing. Reach for the approaching heel print now so
+            // the last third of flight need not cover the whole stride.
+            let reach = ease((0.78 - self.time) / 0.31);
+            phase.approach += reach * (1. - phase.approach);
+            phase.reach += reach * (0.55 - phase.reach);
             return;
         }
         let aligned = self.start.axis.xz().normalize_or_zero().dot(forward.xz());
@@ -574,7 +584,7 @@ mod tests {
                 let raw = [heel, heel + Vec3::Z * 0.31];
                 let p = &mut plants[1];
                 if let Some(swing) = p.swing {
-                    swing.first_print(&mut phase, Vec3::Z);
+                    swing.first_print(&mut phase, Vec3::Z, false);
                 }
                 let shift = p.align(raw, Vec3::Z * (t * 1.68), Vec3::Z, 1, &phase);
                 let goal = Contact {
@@ -610,10 +620,67 @@ mod tests {
         let original = walking.for_side(1);
         for dir in [Vec3::NEG_Z, Vec3::X, Vec3::NEG_X] {
             let mut phase = walking.for_side(1);
-            swing.first_print(&mut phase, dir);
+            swing.first_print(&mut phase, dir, false);
             assert_eq!(original.approach, phase.approach);
             assert_eq!(original.reach, phase.reach);
         }
+    }
+
+    #[test]
+    fn linan_running_start_spreads_the_rear_step_without_moving_its_pivot() {
+        let start = Contact {
+            pivot: Vec2::new(-0.114, -0.171),
+            axis: Vec3::Z,
+            lift: 0.,
+            end: 1,
+        };
+        let mut push = Push::new([start; 2], 4.68);
+        let mut plants = [Plant::default(); 2];
+        let mut d = start.pivot;
+        let mut x = 0.;
+        // Sample the departure from the gangway, turning towards +X.
+        // Include the cut into the loop and the following heel strike.
+        for (frame, step, rear) in [
+            (5.3, 0.156, -0.34),
+            (8.1, 0.196, -0.36),
+            (11.4, 0.226, -0.224),
+            (14.7, 0.226, 0.002),
+            (18.0, 0.226, 0.19),
+        ] {
+            x += step;
+            push.advance(1. / 30., step * 30., &mut plants);
+            let foot = &mut plants[1];
+            let mut phase = Stride {
+                frame,
+                run: true,
+                sprint: 0.,
+            }
+            .for_side(1);
+            if let Some(swing) = foot.swing {
+                swing.first_print(&mut phase, Vec3::X, true);
+            }
+            let heel = Vec3::new(x + rear, 0., 0.17);
+            let raw = [heel, heel + Vec3::X * 0.31];
+            let shift = foot.align(raw, Vec3::X * x, Vec3::X, 1, &phase);
+            let target = Contact {
+                pivot: (raw[1] + shift).xz(),
+                axis: Vec3::X,
+                lift: phase.clearance,
+                end: 1,
+            };
+            let next = foot.swing.map_or(target, |s| s.sample(target, 0.31));
+            if push.elapsed < push.release {
+                assert_eq!(next.pivot, start.pivot);
+            }
+            assert!(
+                next.pivot.distance(d) < 0.64,
+                "{frame} {d:?} {:?}",
+                next.pivot
+            );
+            d = next.pivot;
+        }
+        assert!(plants[1].swing.is_none());
+        assert_eq!(plants[1].sample, Some(0));
     }
 
     #[test]
@@ -665,7 +732,7 @@ mod tests {
             ..default()
         };
         let travel = Travel {
-            speed: 0.45,
+            speed: 0.05,
             dt: 1. / 30.,
             ..default()
         };

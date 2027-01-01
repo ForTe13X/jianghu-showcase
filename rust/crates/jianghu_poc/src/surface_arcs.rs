@@ -549,7 +549,7 @@ fn build_batched_surface_arc_mesh() -> Mesh {
 }
 
 fn build_compact_arc_noise_image() -> Image {
-    let size = 64u32;
+    let size = crate::poc_vfx::ARC_NOISE_SIDE;
     let mut data = vec![0u8; (size * size * 4) as usize];
     for y in 0..size {
         for x in 0..size {

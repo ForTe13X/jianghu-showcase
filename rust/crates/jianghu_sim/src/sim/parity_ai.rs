@@ -323,18 +323,30 @@ pub struct AttackTokenDirector {
 }
 
 impl AttackTokenDirector {
-    #[allow(clippy::needless_range_loop)]
     pub fn assign_tokens(&mut self, candidates: &[TokenCandidate]) -> u8 {
+        self.assign_live(candidates.iter().map(|&c| (false, c)))
+    }
+
+    /// Finish committed swings before offering their places to closer
+    /// challengers. The public stateless query supplies no commitments.
+    #[allow(clippy::needless_range_loop)]
+    pub(super) fn assign_live(
+        &mut self,
+        candidates: impl IntoIterator<Item = (bool, TokenCandidate)>,
+    ) -> u8 {
         self.active_holders = [u16::MAX; MAX_ACTIVE_ATTACK_TOKENS as usize];
         self.active_count = 0;
 
-        let mut best_scores = [i64::MIN; MAX_ACTIVE_ATTACK_TOKENS as usize];
-        for cand in candidates {
+        let mut best_scores = [(false, i64::MIN); MAX_ACTIVE_ATTACK_TOKENS as usize];
+        for (committed, cand) in candidates {
             if cand.in_ragdoll {
                 continue;
             }
             let proximity = (12_000i64 - i64::from(cand.distance_mm).clamp(0, 12_000)) * 2;
-            let score = proximity + i64::from(cand.aggression_bps) - (i64::from(cand.fear_bps) / 2);
+            let score = (
+                committed,
+                proximity + i64::from(cand.aggression_bps) - (i64::from(cand.fear_bps) / 2),
+            );
 
             for slot in 0..(MAX_ACTIVE_ATTACK_TOKENS as usize) {
                 let beats = score > best_scores[slot]

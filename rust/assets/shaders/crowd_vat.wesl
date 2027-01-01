@@ -116,9 +116,9 @@ fn shortest_arc_delta_yaw(delta_rad: f32) -> f32 {
     return clamp(wrapped, -pi, pi);
 }
 
-// Wave U4 (`LWR-10`): Decodes optional `dt`/yaw-invariant VAT motion deltas (`[0, 2]` phase delta +
-// `[-pi, pi]` shortest-arc `delta_yaw`) when bit 31 of `flags_lod.x` is set, and returns exact zero
-// deltas when paused or using legacy `flags_lod` (eliminating paused/high-FPS ghosting completely!).
+// Wave U4 (`LWR-10`) + Wave-15 (`W15-4`): Decodes `dt`/yaw-invariant VAT motion deltas
+// (`[0, 2]` frame phase delta + `[-pi, pi]` shortest-arc `delta_yaw`) when bit 31 of `flags_lod.x`
+// is set, returning exact zero deltas when paused or legacy-unflagged.
 fn decode_vat_motion_deltas(inst: CrowdInstance) -> vec2<f32> {
     if (inst.flags_lod.x & 0x80000000u) == 0u {
         return vec2<f32>(0.0, 0.0);
@@ -127,12 +127,97 @@ fn decode_vat_motion_deltas(inst: CrowdInstance) -> vec2<f32> {
     let phase_u16 = packed & 0xffffu;
     let yaw_u16 = (packed >> 16u) & 0xffffu;
     let phase_delta = clamp((f32(phase_u16) / 65535.0) * 2.0, 0.0, 2.0);
-    let yaw_norm = (f32(yaw_u16) / 65535.0) * 2.0 - 1.0;
-    let delta_yaw = shortest_arc_delta_yaw(yaw_norm * 3.14159265359);
+    let yaw_signed = f32(i32(yaw_u16) - 32768) / 32767.0;
+    let delta_yaw = shortest_arc_delta_yaw(clamp(yaw_signed, -1.0, 1.0) * 3.14159265359);
     return vec2<f32>(phase_delta, delta_yaw);
 }
 
-fn sample_vat_prev_local_pos(vat_u: f32, inst: CrowdInstance, phase_delta: f32) -> vec3<f32> {
+// Wave-15 (`W15-4`): Decodes world-space root translation delta `(dx, dz)` packed in `flags_lod.z`
+// (`32768u` = exact `0.0 m`, range `[-0.50, +0.50] m`) for pixel-exact TAA motion vectors.
+fn decode_vat_world_delta_xz(inst: CrowdInstance) -> vec2<f32> {
+    if (inst.flags_lod.x & 0x80000000u) == 0u {
+        return vec2<f32>(0.0, 0.0);
+    }
+    let packed = inst.flags_lod.z;
+    let dx_u16 = packed & 0xffffu;
+    let dz_u16 = (packed >> 16u) & 0xffffu;
+    let dx = clamp(f32(i32(dx_u16) - 32768) / 32767.0, -1.0, 1.0) * 0.50;
+    let dz = clamp(f32(i32(dz_u16) - 32768) / 32767.0, -1.0, 1.0) * 0.50;
+    return vec2<f32>(dx, dz);
+}
+
+// Wave-15 (`W15-4`): Decodes outgoing dual-clip crossfade frame (8.8 fixed-point), crossfade weight
+// `[0, 1]`, and terrain slope pitch `[-0.50, +0.50]` rad packed into `flags_lod.y`.
+fn decode_vat_crossfade_and_slope(inst: CrowdInstance) -> vec3<f32> {
+    let packed = inst.flags_lod.y;
+    let prev_frame = f32(packed & 0xffffu) / 256.0;
+    let xfade_w = clamp(f32((packed >> 16u) & 0xffu) / 255.0, 0.0, 1.0);
+    let slope_u8 = (packed >> 24u) & 0xffu;
+    let slope_i8 = select(i32(slope_u8), i32(slope_u8) - 256, slope_u8 >= 128u);
+    let slope_rad = clamp((f32(slope_i8) / 127.0) * 0.50, -0.50, 0.50);
+    return vec3<f32>(prev_frame, xfade_w, slope_rad);
+}
+
+// Anatomical terrain slope alignment: smoothly conforms feet onto uphill/downhill ramps near y=0
+// while applying subtle natural forward lean above the waist (zero backward statue tipping).
+fn apply_vat_slope_pos(v: vec3<f32>, slope_pitch: f32) -> vec3<f32> {
+    if abs(slope_pitch) < 1e-4 {
+        return v;
+    }
+    let s_clamped = clamp(slope_pitch, -0.45, 0.45);
+    let slope_tan = tan(s_clamped);
+    let foot_t = clamp((0.65 - v.y) / 0.65, 0.0, 1.0);
+    let foot_s = foot_t * foot_t * (3.0 - 2.0 * foot_t);
+    var p = vec3<f32>(v.x, v.y + v.z * slope_tan * foot_s, v.z);
+    let lean = clamp(s_clamped * 0.42, -0.20, 0.24);
+    let upper_t = clamp((p.y - 0.78) / 0.30, 0.0, 1.0);
+    let upper_s = upper_t * upper_t * (3.0 - 2.0 * upper_t);
+    let a = lean * upper_s;
+    let ca = cos(a);
+    let sa = sin(a);
+    let dy = p.y - 0.78;
+    p = vec3<f32>(p.x, 0.78 + dy * ca - p.z * sa, dy * sa + p.z * ca);
+    return p;
+}
+
+fn apply_vat_slope_normal(n: vec3<f32>, local_y: f32, slope_pitch: f32) -> vec3<f32> {
+    if abs(slope_pitch) < 1e-4 {
+        return n;
+    }
+    let s_clamped = clamp(slope_pitch, -0.45, 0.45);
+    let lean = clamp(s_clamped * 0.42, -0.20, 0.24);
+    let upper_t = clamp((local_y - 0.78) / 0.30, 0.0, 1.0);
+    let upper_s = upper_t * upper_t * (3.0 - 2.0 * upper_t);
+    let a = lean * upper_s;
+    let ca = cos(a);
+    let sa = sin(a);
+    return normalize(vec3<f32>(n.x, n.y * ca - n.z * sa, n.y * sa + n.z * ca));
+}
+
+fn sample_clip_frac_pos(vat_u: f32, frac_frame: f32) -> vec3<f32> {
+    let frames_per_clip = max(floor(vat_params.tex_info.y * 0.25), 1.0);
+    let clip_base = floor(frac_frame / frames_per_clip) * frames_per_clip;
+    let in_clip = clamp(frac_frame - clip_base, 0.0, frames_per_clip - 1e-4);
+    let f0 = floor(in_clip);
+    let f1 = f0 + 1.0 - frames_per_clip * select(0.0, 1.0, f0 + 1.0 >= frames_per_clip);
+    let b = in_clip - f0;
+    return mix(sample_vat_pos(vat_u, clip_base + f0), sample_vat_pos(vat_u, clip_base + f1), b);
+}
+
+fn sample_clip_frac_normal(vat_u: f32, frac_frame: f32) -> vec3<f32> {
+    let frames_per_clip = max(floor(vat_params.tex_info.y * 0.25), 1.0);
+    let clip_base = floor(frac_frame / frames_per_clip) * frames_per_clip;
+    let in_clip = clamp(frac_frame - clip_base, 0.0, frames_per_clip - 1e-4);
+    let f0 = floor(in_clip);
+    let f1 = f0 + 1.0 - frames_per_clip * select(0.0, 1.0, f0 + 1.0 >= frames_per_clip);
+    let b = in_clip - f0;
+    let n0 = sample_vat_normal(vat_u, clip_base + f0);
+    let n1 = sample_vat_normal(vat_u, clip_base + f1);
+    let nm = mix(n0, n1, b);
+    return select(n0, normalize(nm), dot(nm, nm) > 1e-6);
+}
+
+fn sample_vat_prev_local_pos(vat_u: f32, inst: CrowdInstance, phase_delta: f32, xfade_prev_frame: f32, xfade_w: f32) -> vec3<f32> {
     let frames_per_clip = max(floor(vat_params.tex_info.y * 0.25), 1.0);
     let clip_base = floor(inst.clip_frame_a / frames_per_clip) * frames_per_clip;
     let cur_in_clip = (inst.clip_frame_a - clip_base) + clamp(inst.clip_blend, 0.0, 1.0);
@@ -142,11 +227,16 @@ fn sample_vat_prev_local_pos(vat_u: f32, inst: CrowdInstance, phase_delta: f32) 
     let pf0 = floor(prev_wrapped);
     let pf1 = pf0 + 1.0 - frames_per_clip * select(0.0, 1.0, pf0 + 1.0 >= frames_per_clip);
     let pblend = prev_wrapped - pf0;
-    return mix(
+    var p_local = mix(
         sample_vat_pos(vat_u, clip_base + pf0),
         sample_vat_pos(vat_u, clip_base + pf1),
         pblend,
     );
+    if xfade_w > 0.002 {
+        let out_pos = sample_clip_frac_pos(vat_u, xfade_prev_frame);
+        p_local = mix(p_local, out_pos, xfade_w);
+    }
+    return p_local;
 }
 
 @vertex
@@ -164,14 +254,24 @@ fn vertex(vertex_no_morph: Vertex) -> VertexOutput {
     let vat_u = 0.5 * vat_params.tex_info.z;
 
     let blend = clamp(inst.clip_blend, 0.0, 1.0);
+    let xfade_slope = decode_vat_crossfade_and_slope(inst);
+    let xfade_prev_frame = xfade_slope.x;
+    let xfade_w = xfade_slope.y;
+    let slope_pitch = xfade_slope.z;
+
     let pos_a = sample_vat_pos(vat_u, inst.clip_frame_a);
     let pos_b = sample_vat_pos(vat_u, inst.clip_frame_b);
-    let local_pos = mix(pos_a, pos_b, blend);
+    var local_pos = mix(pos_a, pos_b, blend);
+    if xfade_w > 0.002 {
+        let out_pos = sample_clip_frac_pos(vat_u, xfade_prev_frame);
+        local_pos = mix(local_pos, out_pos, xfade_w);
+    }
 
     let h_scale = select(1.0, inst.height_scale, inst.height_scale > 0.1);
     let xz_scale = mix(1.0, h_scale, 0.45);
     let scaled_pos = vec3<f32>(local_pos.x * xz_scale, local_pos.y * h_scale, local_pos.z * xz_scale);
-    let world_pos = rotate_y(scaled_pos, inst.yaw) + inst.world_pos;
+    let sloped_pos = apply_vat_slope_pos(scaled_pos, slope_pitch);
+    let world_pos = rotate_y(sloped_pos, inst.yaw) + inst.world_pos;
 
     out.world_position = vec4<f32>(world_pos, 1.0);
     out.position = position_world_to_clip(world_pos);
@@ -184,18 +284,26 @@ fn vertex(vertex_no_morph: Vertex) -> VertexOutput {
 @if(NORMAL_PREPASS_OR_DEFERRED_PREPASS) {
     let nrm_a = sample_vat_normal(vat_u, inst.clip_frame_a);
     let nrm_b = sample_vat_normal(vat_u, inst.clip_frame_b);
-    let blended_n = mix(nrm_a, nrm_b, blend);
+    var blended_n = mix(nrm_a, nrm_b, blend);
+    if xfade_w > 0.002 {
+        let out_n = sample_clip_frac_normal(vat_u, xfade_prev_frame);
+        blended_n = mix(blended_n, out_n, xfade_w);
+    }
     let safe_n = select(nrm_a, normalize(blended_n), dot(blended_n, blended_n) > 1e-6);
-    out.world_normal = normalize(rotate_y(safe_n, inst.yaw));
+    let sloped_n = apply_vat_slope_normal(safe_n, scaled_pos.y, slope_pitch);
+    out.world_normal = normalize(rotate_y(sloped_n, inst.yaw));
 }
 @if(MOTION_VECTOR_PREPASS) {
     let mv_deltas = decode_vat_motion_deltas(inst);
     let phase_delta = mv_deltas.x;
     let delta_yaw = mv_deltas.y;
-    if phase_delta > 1e-5 || abs(delta_yaw) > 1e-5 {
-        let prev_local = sample_vat_prev_local_pos(vat_u, inst, phase_delta);
+    let delta_xz = decode_vat_world_delta_xz(inst);
+    if phase_delta > 1e-4 || abs(delta_yaw) > 1e-4 || dot(delta_xz, delta_xz) > 1e-8 {
+        let prev_local = sample_vat_prev_local_pos(vat_u, inst, phase_delta, xfade_prev_frame, xfade_w);
         let prev_scaled = vec3<f32>(prev_local.x * xz_scale, prev_local.y * h_scale, prev_local.z * xz_scale);
-        let prev_world = rotate_y(prev_scaled, inst.yaw - delta_yaw) + inst.world_pos;
+        let prev_sloped = apply_vat_slope_pos(prev_scaled, slope_pitch);
+        let prev_root = inst.world_pos - vec3<f32>(delta_xz.x, 0.0, delta_xz.y);
+        let prev_world = rotate_y(prev_sloped, inst.yaw - delta_yaw) + prev_root;
         out.previous_world_position = vec4<f32>(prev_world, 1.0);
     } else {
         out.previous_world_position = out.world_position;
@@ -205,9 +313,14 @@ fn vertex(vertex_no_morph: Vertex) -> VertexOutput {
 @else {
     let nrm_a = sample_vat_normal(vat_u, inst.clip_frame_a);
     let nrm_b = sample_vat_normal(vat_u, inst.clip_frame_b);
-    let blended_n = mix(nrm_a, nrm_b, blend);
+    var blended_n = mix(nrm_a, nrm_b, blend);
+    if xfade_w > 0.002 {
+        let out_n = sample_clip_frac_normal(vat_u, xfade_prev_frame);
+        blended_n = mix(blended_n, out_n, xfade_w);
+    }
     let safe_n = select(nrm_a, normalize(blended_n), dot(blended_n, blended_n) > 1e-6);
-    out.world_normal = normalize(rotate_y(safe_n, inst.yaw));
+    let sloped_n = apply_vat_slope_normal(safe_n, scaled_pos.y, slope_pitch);
+    out.world_normal = normalize(rotate_y(sloped_n, inst.yaw));
 }
 
 @if(VERTEX_UVS_A)

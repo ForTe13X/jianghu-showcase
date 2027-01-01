@@ -1,5 +1,5 @@
 //! Observations for an opt-in recording. No queries run in ordinary play.
-use super::LifetimeTrackRecorder;
+use super::{LifetimeTrackRecorder, Optics, ShotView};
 use crate::{
     SimRes,
     actors::{Hm08NpcRig, PlayerSkinnedRig},
@@ -152,21 +152,6 @@ pub(super) struct CounterFrame {
     prompt: Option<String>,
 }
 
-#[derive(Serialize)]
-struct Optics {
-    // The track's general camera position is rounded to centimetres.
-    // Keep the optical centre beside the lens for eye-scale checks.
-    origin_m: [f32; 3],
-    forward: [f32; 3],
-    fov_rad: f32,
-    sensor_m: f32,
-    aperture: f32,
-    focus_m: f32,
-    max_blur_px: f32,
-}
-
-type MainView = (With<Camera3d>, With<IsDefaultUiCamera>);
-
 type StreetRig = Or<(
     With<PlayerSkinnedRig>,
     With<Hm08NpcRig>,
@@ -191,7 +176,7 @@ pub(crate) fn sample_counter(
     children: Query<&Children>,
     names: Query<(&Name, &MorphWeights)>,
     skins: Query<(&bevy::mesh::skinning::SkinnedMesh, &ViewVisibility)>,
-    camera: Query<(&Camera, &GlobalTransform, &Projection, &crate::DepthOfField), MainView>,
+    camera: ShotView,
 ) {
     let Some(mut rec) = track else {
         return;
@@ -214,20 +199,7 @@ pub(crate) fn sample_counter(
                 ),
                 _ => None,
             },
-            optics: camera.single().ok().and_then(|(_, tf, projection, dof)| {
-                let Projection::Perspective(lens) = projection else {
-                    return None;
-                };
-                Some(Optics {
-                    origin_m: tf.translation().to_array(),
-                    forward: tf.forward().to_array(),
-                    fov_rad: lens.fov,
-                    sensor_m: dof.sensor_height,
-                    aperture: dof.aperture_f_stops,
-                    focus_m: dof.focal_distance,
-                    max_blur_px: dof.max_circle_of_confusion_diameter,
-                })
-            }),
+            optics: Optics::record(&camera),
             walker_mm: [s.player.x_mm, s.player.z_mm],
             company_mm: s
                 .companion_squad

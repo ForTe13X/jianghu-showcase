@@ -13,10 +13,16 @@ use std::{
 };
 
 use bevy::prelude::*;
-use jianghu_sim::sim::{SimAcousticCombatEvent, SimAcousticEventKind};
+use jianghu_sim::{
+    BattleCueEvent, BattleCueKind, HERO_ACTOR_ID, WeatherRegime,
+    sim::{SimAcousticCombatEvent, SimAcousticEventKind},
+};
 use jianghu_world::WorldRegionId;
 
-use crate::{ClientUpdatePhase, SimRes};
+use crate::{
+    ClientUpdatePhase, SimRes,
+    loco_sota::{FootSide, LocoStepEventBus, LocomotionStepEvent, StepEventKind},
+};
 
 /// Canonical acoustic DSP sample rate (`48 kHz` matching `audio_synth.rs` & `jianghu_capture`).
 pub const ACOUSTIC_SAMPLE_RATE: u32 = 48_000;
@@ -32,6 +38,193 @@ pub const SPSC_ACOUSTIC_RING_CAP: usize = 64;
 pub const COUPLED_ROOM_COUNT: usize = 6;
 /// Click-free Hermite venue transition length (`40 ms` @ `48 kHz` = `1_920` samples).
 pub const VENUE_TRANSITION_SAMPLES: usize = 1_920;
+/// Maximum audible distance (`m`) for nearby NPC footsteps (`W15-6A`).
+pub const LOCOMOTION_STEP_MAX_AUDIBLE_DIST_M: f32 = 18.0;
+/// Maximum audible distance (`m`) for spatialized Wave-16 battle foley cues (`W16-6`).
+pub const BATTLE_CUE_MAX_AUDIBLE_DIST_M: f32 = 24.0;
+/// Maximum nearby NPC footstep voices dispatched per tick (hero footsteps are uncapped).
+pub const MAX_NPC_FOOTSTEP_VOICES_PER_TICK: usize = 6;
+/// Maximum footstep VFX events forwarded per frame into [`LocomotionStepVfxFrame`].
+pub const MAX_STEP_VFX_EVENTS_PER_FRAME: usize = 16;
+
+/// Spatialized acoustic parameters resolved for one [`LocomotionStepEvent`] (`W15-6A`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LocomotionStepSpatial {
+    pub distance_m: f32,
+    pub pan: f32,
+    pub azimuth_rad: f32,
+    pub gain: f32,
+    pub is_hero: bool,
+}
+
+/// Computes distance attenuation (`<= 18 m`), stereo pan, Woodworth azimuth, and impact/kind
+/// gain modulation for a single [`LocomotionStepEvent`] relative to the player listener.
+#[must_use]
+pub fn compute_locomotion_step_spatial(
+    ev: &LocomotionStepEvent,
+    listener_pos: Vec3,
+    listener_right: Vec3,
+    venue: AcousticVenueKind,
+) -> Option<LocomotionStepSpatial> {
+    if !ev.world_pos.is_finite() || !listener_pos.is_finite() {
+        return None;
+    }
+    let delta = ev.world_pos - listener_pos;
+    let dist_m = delta.length();
+    if !dist_m.is_finite() || dist_m > LOCOMOTION_STEP_MAX_AUDIBLE_DIST_M {
+        return None;
+    }
+    let is_hero = dist_m <= 1.25;
+    let dist_atten = if is_hero {
+        1.0_f32
+    } else {
+        let t = ((dist_m - 1.25) / (LOCOMOTION_STEP_MAX_AUDIBLE_DIST_M - 1.25)).clamp(0.0, 1.0);
+        (1.0 - t).powf(1.65) * 0.78
+    };
+    let pan = if is_hero {
+        match ev.foot {
+            FootSide::Left => -0.08,
+            FootSide::Right => 0.08,
+        }
+    } else {
+        let right_xz = Vec2::new(listener_right.x, listener_right.z).normalize_or_zero();
+        let right_dir = if right_xz.length_squared() > 0.01 {
+            right_xz
+        } else {
+            Vec2::X
+        };
+        let delta_xz = Vec2::new(delta.x, delta.z);
+        (delta_xz.dot(right_dir) / delta_xz.length().max(0.85)).clamp(-0.92, 0.92)
+    };
+    let speed = if ev.impact_speed_mps.is_finite() {
+        ev.impact_speed_mps.max(0.0)
+    } else {
+        2.25
+    };
+    let speed_norm = ((speed - 0.6) / 5.4).clamp(0.0, 1.0);
+    let speed_gain = 0.44 + 0.56 * speed_norm;
+    let kind_mul = match ev.kind {
+        StepEventKind::HeelStrike => 1.00,
+        StepEventKind::ToeOff => 0.56,
+        StepEventKind::PivotScuff => 0.86,
+    };
+    let stair_mul = if ev.on_stairs { 1.08 } else { 1.0 };
+    let venue_mul = venue.profile().0;
+    let gain = (dist_atten * speed_gain * kind_mul * stair_mul * venue_mul * 0.74).clamp(0.0, 0.85);
+    if gain < 0.015 {
+        return None;
+    }
+    Some(LocomotionStepSpatial {
+        distance_m: dist_m,
+        pan,
+        azimuth_rad: pan * (PI * 0.5),
+        gain,
+        is_hero,
+    })
+}
+
+/// Spatialized acoustic parameters resolved for one [`BattleCueEvent`] (`W16-6`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BattleCueSpatial {
+    pub distance_m: f32,
+    pub pan: f32,
+    pub azimuth_rad: f32,
+    pub gain: f32,
+    pub intensity_01: f32,
+    pub is_hero: bool,
+}
+
+/// Computes spatial attenuation (`<= 24 m`), stereo pan, Woodworth azimuth, and intensity gain
+/// for a single [`BattleCueEvent`] relative to the player listener.
+#[must_use]
+pub fn compute_battle_cue_spatial(
+    ev: &BattleCueEvent,
+    listener_pos: Vec3,
+    listener_right: Vec3,
+    venue: AcousticVenueKind,
+) -> Option<BattleCueSpatial> {
+    let world_pos = Vec3::new(
+        ev.x_mm as f32 * 0.001,
+        ev.y_mm as f32 * 0.001,
+        ev.z_mm as f32 * 0.001,
+    );
+    if !world_pos.is_finite() || !listener_pos.is_finite() {
+        return None;
+    }
+    let delta = world_pos - listener_pos;
+    let dist_m = delta.length();
+    if !dist_m.is_finite() || dist_m > BATTLE_CUE_MAX_AUDIBLE_DIST_M {
+        return None;
+    }
+    let is_hero = ev.actor_id == HERO_ACTOR_ID || dist_m <= 1.5;
+    let dist_atten = if is_hero {
+        1.0_f32
+    } else {
+        let t = ((dist_m - 1.5) / (BATTLE_CUE_MAX_AUDIBLE_DIST_M - 1.5)).clamp(0.0, 1.0);
+        (1.0 - t).powf(1.55) * 0.82
+    };
+    let right_xz = Vec2::new(listener_right.x, listener_right.z).normalize_or_zero();
+    let right_dir = if right_xz.length_squared() > 0.01 {
+        right_xz
+    } else {
+        Vec2::X
+    };
+    let delta_xz = Vec2::new(delta.x, delta.z);
+    let pan = if is_hero && delta_xz.length() < 0.35 {
+        match ev.evade_dir {
+            jianghu_sim::EvadeDirection::Left => -0.22,
+            jianghu_sim::EvadeDirection::Right => 0.22,
+            _ => 0.0,
+        }
+    } else {
+        (delta_xz.dot(right_dir) / delta_xz.length().max(0.85)).clamp(-0.92, 0.92)
+    };
+    let intensity_01 = (f32::from(ev.intensity_bps) / 10_000.0).clamp(0.35, 1.35);
+    let kind_mul = match ev.kind {
+        BattleCueKind::ParryDeflect => 1.00,
+        BattleCueKind::BladeHitImpact => 0.94,
+        BattleCueKind::ActiveSwingPeak => 0.82,
+        BattleCueKind::EvadeLaunch | BattleCueKind::EvadeBrake => 0.78,
+        BattleCueKind::CollapseFall => 0.76,
+        BattleCueKind::HitStagger => 0.70,
+        BattleCueKind::StrikeStart => 0.56,
+    };
+    let venue_mul = venue.profile().0;
+    let gain = (dist_atten * kind_mul * (0.65 + 0.35 * intensity_01.min(1.1)) * venue_mul * 0.78)
+        .clamp(0.0, 0.85);
+    if gain < 0.015 {
+        return None;
+    }
+    Some(BattleCueSpatial {
+        distance_m: dist_m,
+        pan,
+        azimuth_rad: pan * (PI * 0.5),
+        gain,
+        intensity_01,
+        is_hero,
+    })
+}
+
+/// Strictly read-only monotonic cursor draining `SimWorld::battle_cues` into live battle foley,
+/// 3D FDN acoustics, and offscreen `48 kHz` WAV recording (`W16-6`, `<= 8` simultaneous voices/tick).
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct BattleCueAudioCursor {
+    pub last_seq: u64,
+    pub world_loads: u64,
+    pub total_dispatched: u64,
+    pub last_tick_voices: usize,
+}
+
+/// 1-frame handoff buffer populated by [`sync_locomotion_step_foley`] immediately when draining
+/// [`LocoStepEventBus`] so BOTH audio (`audio_synth` / `acoustics_3d`) AND visual VFX
+/// (`vfx::tick_vfx_and_pools` + `particles::tick_particle_pool`) observe every authoritative
+/// [`LocomotionStepEvent`] deterministically on the exact same tick without stealing events.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct LocomotionStepVfxFrame {
+    pub events: Vec<LocomotionStepEvent>,
+    pub frame_seq: u64,
+    pub total_forwarded: u64,
+}
 
 /// Single fixed-size frame payload stored inside [`SpscAcousticFrameQueue`] (zero heap allocs).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -477,6 +670,17 @@ pub enum AcousticVenueKind {
 }
 
 impl AcousticVenueKind {
+    pub(crate) fn at_player(sim: &jianghu_sim::SimWorld) -> Self {
+        Self::detect(
+            sim.active_region,
+            sim.player.is_indoors,
+            crate::tomb_render::is_subterranean_active(sim),
+            sim.player.floor_level,
+            sim.player.x_mm,
+            sim.player.z_mm,
+        )
+    }
+
     pub const ALL: [Self; 8] = [
         Self::OpenStreet,
         Self::CourtyardRing,
@@ -860,7 +1064,10 @@ pub struct Acoustics3dState {
     pub transition_bus: InteriorTransitionDspBus,
     pub fdn: StereoFdnReverb4,
     pub last_sim_tick: u64,
+    world_loads: u64,
     pub events_ingested_total: u64,
+    pub locomotion_steps_ingested_total: u64,
+    pub battle_cues_ingested_total: u64,
     pub active_venue: AcousticVenueKind,
 }
 
@@ -872,7 +1079,10 @@ impl Default for Acoustics3dState {
             transition_bus: InteriorTransitionDspBus::default(),
             fdn: StereoFdnReverb4::new(),
             last_sim_tick: 0,
+            world_loads: 0,
             events_ingested_total: 0,
+            locomotion_steps_ingested_total: 0,
+            battle_cues_ingested_total: 0,
             active_venue: AcousticVenueKind::OpenStreet,
         }
     }
@@ -880,29 +1090,34 @@ impl Default for Acoustics3dState {
 
 /// Strictly ONE-WAY read-only Bevy system ingesting `@sim-physics` `SimAcousticCombatEvent`s
 /// into the lock-free `SpscAcousticFrameQueue` and stepping the `InteriorTransitionDspBus`.
-pub fn sync_acoustics_3d_readonly(sim_res: Res<SimRes>, mut state: ResMut<Acoustics3dState>) {
+pub(crate) fn sync_acoustics_3d_readonly(
+    sim_res: Res<SimRes>,
+    cues: Res<crate::frame_cues::FrameCues>,
+    mut state: ResMut<Acoustics3dState>,
+) {
     let sim = &sim_res.0;
-    let sub = crate::tomb_render::is_subterranean_active(sim);
-    let venue = AcousticVenueKind::detect(
-        sim.active_region,
-        sim.player.is_indoors,
-        sub,
-        sim.player.floor_level,
-        sim.player.x_mm,
-        sim.player.z_mm,
-    );
-    state.active_venue = venue;
-    state.transition_bus.set_target_venue(venue);
-
-    if sim.tick != state.last_sim_tick {
-        state.last_sim_tick = sim.tick;
-        let room_id = venue.profile().4;
-        for ev in sim.acoustic_combat_events() {
-            let frame = AcousticDspFrame::from_sim_event(ev, room_id);
-            let _ = state.queue.try_push(frame);
-            state.events_ingested_total = state.events_ingested_total.saturating_add(1);
+    if state.world_loads != sim.world_loads() || sim.tick < state.last_sim_tick {
+        // Neither a queued impact nor its reverb belongs to a different save.
+        *state = Acoustics3dState {
+            world_loads: sim.world_loads(),
+            ..Default::default()
+        };
+    }
+    for step in cues.steps() {
+        if step.tick <= state.last_sim_tick {
+            continue;
         }
-        // Drain bounded batch into live FDN tail so the SPSC ring stays fresh during live play.
+        state.last_sim_tick = step.tick;
+        state.active_venue = step.venue;
+        state.transition_bus.set_target_venue(step.venue);
+        let room_id = step.venue.profile().4;
+        for ev in step.sounds {
+            let frame = AcousticDspFrame::from_sim_event(ev, room_id);
+            if state.queue.try_push(frame) {
+                state.events_ingested_total = state.events_ingested_total.saturating_add(1);
+            }
+        }
+        // Eight entries per fixed step, independent of draw cadence.
         for _ in 0..8 {
             if let Some(frame) = state.queue.try_pop() {
                 let sp = woodworth_itd_ild(frame.azimuth_rad, frame.elevation_rad);
@@ -920,15 +1135,333 @@ pub fn sync_acoustics_3d_readonly(sim_res: Res<SimRes>, mut state: ResMut<Acoust
     }
 }
 
-/// Track 2 Bevy plugin mounting live 3D OBVHS acoustics cleanly in `ParallelVisualReaders`.
+/// Wave-15 (`W15-6A`) unified locomotion footstep foley & VFX handoff consumer.
+///
+/// Drains [`LocoStepEventBus`] once per frame strictly AFTER `ActorTransformSync` and BEFORE
+/// `vfx::tick_vfx_and_pools` & `particles::tick_particle_pool`, dispatching every nearby step
+/// (`<= 18 m`, hero uncapped, nearby NPCs `<= 6/tick`) to:
+/// 1. [`Acoustics3dState`] (Woodworth ITD/ILD + 4-ch Hadamard FDN + telemetry counter),
+/// 2. [`crate::audio_synth::LiveAudioBank`] (live interactive spatial 24 kHz playback),
+/// 3. [`crate::capture::OffscreenCapture`] (offscreen native 48 kHz stereo MP4 audio track), and
+/// 4. [`LocomotionStepVfxFrame`] (1-frame handoff read by both `vfx` ripples & `particles` dust).
+#[allow(clippy::too_many_arguments)]
+pub fn sync_locomotion_step_foley(
+    mut commands: Commands,
+    sim_res: Res<SimRes>,
+    view_opt: Option<Res<crate::framing::PlayView>>,
+    mut step_bus_opt: Option<ResMut<LocoStepEventBus>>,
+    mut acoustics_opt: Option<ResMut<Acoustics3dState>>,
+    live_audio_opt: Option<Res<crate::audio_synth::LiveAudioBank>>,
+    mut cap_opt: Option<ResMut<crate::capture::OffscreenCapture>>,
+    mut vfx_frame_opt: Option<ResMut<LocomotionStepVfxFrame>>,
+) {
+    if let Some(ref mut vfx_frame) = vfx_frame_opt {
+        vfx_frame.events.clear();
+    }
+    let Some(ref mut bus) = step_bus_opt else {
+        return;
+    };
+    let drained = bus.drain_steps();
+    if drained.is_empty() {
+        return;
+    }
+
+    let sim = &sim_res.0;
+    let listener_pos = Vec3::new(
+        sim.player.x_mm as f32 * 0.001,
+        sim.player.elevation_mm as f32 * 0.001,
+        sim.player.z_mm as f32 * 0.001,
+    );
+    let listener_right = view_opt.as_deref().map_or(Vec3::X, |v| {
+        let r = v.rotation * Vec3::X;
+        if r.length_squared() > 0.01 {
+            r
+        } else {
+            Vec3::X
+        }
+    });
+    let venue = acoustics_opt
+        .as_deref()
+        .map_or_else(|| AcousticVenueKind::at_player(sim), |st| st.active_venue);
+    let is_rain_wet = matches!(
+        sim.weather.regime,
+        WeatherRegime::JiangnanRain | WeatherRegime::MonsoonSquall
+    ) && !sim.player.is_indoors
+        && !crate::tomb_render::is_subterranean_active(sim);
+    let (_, _, _, venue_wet, venue_room) = venue.profile();
+
+    let mut ranked: Vec<(LocomotionStepEvent, LocomotionStepSpatial)> = drained
+        .into_iter()
+        .filter_map(|ev| {
+            compute_locomotion_step_spatial(&ev, listener_pos, listener_right, venue)
+                .map(|sp| (ev, sp))
+        })
+        .collect();
+    ranked.sort_by(|a, b| {
+        b.1.is_hero
+            .cmp(&a.1.is_hero)
+            .then_with(|| a.1.distance_m.total_cmp(&b.1.distance_m))
+            .then_with(|| a.0.tick.cmp(&b.0.tick))
+    });
+
+    let mut npc_audio_used = 0usize;
+    let mut forwarded = 0usize;
+    for (ev, sp) in ranked {
+        // Forward nearby steps into the 1-frame VFX handoff so both sole ripples and dust pools
+        // observe every step without racing against audio.
+        if forwarded < MAX_STEP_VFX_EVENTS_PER_FRAME
+            && let Some(ref mut vfx_frame) = vfx_frame_opt
+        {
+            vfx_frame.events.push(ev);
+            forwarded += 1;
+        }
+
+        if !sp.is_hero {
+            if npc_audio_used >= MAX_NPC_FOOTSTEP_VOICES_PER_TICK {
+                continue;
+            }
+            npc_audio_used += 1;
+        }
+
+        if let Some(ref mut st) = acoustics_opt {
+            let frame = AcousticDspFrame {
+                tick: ev.tick,
+                source_id: u16::from(ev.foot.idx() as u8),
+                kind: acoustic_kind_to_u8(SimAcousticEventKind::FlankerFootstep),
+                azimuth_rad: sp.azimuth_rad,
+                elevation_rad: 0.0,
+                distance_m: sp.distance_m.max(0.25),
+                wall_hits: 0,
+                linear_gain: sp.gain,
+                direct_lpf_hz: if sim.player.is_indoors {
+                    6_400.0
+                } else {
+                    15_500.0
+                },
+                reverb_wet: venue_wet,
+                room_id: venue_room,
+                material_id: ev.surface as u8,
+            };
+            let _ = st.queue.try_push(frame);
+            if let Some(popped) = st.queue.try_pop() {
+                let itd = woodworth_itd_ild(popped.azimuth_rad, popped.elevation_rad);
+                let rt60 = st.transition_bus.active_rt60_s();
+                let _ = st.fdn.tick(
+                    popped.linear_gain * itd.gain_l,
+                    popped.linear_gain * itd.gain_r,
+                    rt60,
+                    0.52,
+                );
+            }
+            st.locomotion_steps_ingested_total =
+                st.locomotion_steps_ingested_total.saturating_add(1);
+        }
+
+        if let Some(bank) = live_audio_opt.as_deref() {
+            bank.spawn_locomotion_step(&mut commands, ev, sp.pan, sp.gain, is_rain_wet);
+        }
+
+        if let Some(ref mut cap) = cap_opt {
+            cap.audio.record_locomotion_step(
+                sim.tick,
+                ev,
+                sp.pan,
+                sp.gain,
+                is_rain_wet,
+                sim.player.is_indoors,
+            );
+        }
+    }
+
+    if forwarded > 0
+        && let Some(ref mut vfx_frame) = vfx_frame_opt
+    {
+        vfx_frame.frame_seq = vfx_frame.frame_seq.saturating_add(1);
+        vfx_frame.total_forwarded = vfx_frame.total_forwarded.saturating_add(forwarded as u64);
+    }
+}
+
+/// Wave-16 (`W16-6`) strictly read-only `SimWorld::battle_cues` foley consumer.
+///
+/// Polls `SimWorld::battle_cues` via monotonic [`BattleCueAudioCursor`] (zero `SimWorld` mutation),
+/// caps simultaneous live combat voices strictly `<= 8` per tick (prioritizing the hero, parries,
+/// and hitstop impacts), and feeds:
+/// 1. [`Acoustics3dState`] (Woodworth ITD/ILD + 4-ch Hadamard FDN + telemetry counter),
+/// 2. [`crate::audio_synth::LiveAudioBank`] (cached weapon-family/evade/parry/hitstop clips), and
+/// 3. [`crate::capture::OffscreenCapture`] (native `48 kHz` stereo MP4 audio track).
+#[allow(clippy::too_many_arguments)]
+pub fn sync_battle_cue_foley(
+    mut commands: Commands,
+    sim_res: Res<SimRes>,
+    view_opt: Option<Res<crate::framing::PlayView>>,
+    mut cursor: ResMut<BattleCueAudioCursor>,
+    mut acoustics_opt: Option<ResMut<Acoustics3dState>>,
+    live_audio_opt: Option<Res<crate::audio_synth::LiveAudioBank>>,
+    mut cap_opt: Option<ResMut<crate::capture::OffscreenCapture>>,
+) {
+    use crate::audio_synth::{BattleFoleyClipKind, MAX_SIMULTANEOUS_BATTLE_FOLEY_VOICES};
+
+    let sim = &sim_res.0;
+    cursor.last_tick_voices = 0;
+    let latest = sim.battle_cues.latest_seq();
+    if cursor.world_loads != sim.world_loads() || latest < cursor.last_seq {
+        cursor.world_loads = sim.world_loads();
+        cursor.last_seq = 0;
+    }
+    if latest == cursor.last_seq {
+        return;
+    }
+
+    let listener_pos = Vec3::new(
+        sim.player.x_mm as f32 * 0.001,
+        sim.player.elevation_mm as f32 * 0.001,
+        sim.player.z_mm as f32 * 0.001,
+    );
+    let listener_right = view_opt.as_deref().map_or(Vec3::X, |v| {
+        let r = v.rotation * Vec3::X;
+        if r.length_squared() > 0.01 {
+            r
+        } else {
+            Vec3::X
+        }
+    });
+    let venue = acoustics_opt
+        .as_deref()
+        .map_or_else(|| AcousticVenueKind::at_player(sim), |st| st.active_venue);
+    let (_, _, _, venue_wet, venue_room) = venue.profile();
+
+    let mut ranked: Vec<(BattleCueEvent, BattleCueSpatial, BattleFoleyClipKind, u8)> = Vec::new();
+    for ev in sim.battle_cues.events_since(cursor.last_seq) {
+        cursor.last_seq = cursor.last_seq.max(ev.seq);
+        let Some(sp) = compute_battle_cue_spatial(&ev, listener_pos, listener_right, venue) else {
+            continue;
+        };
+        let (primary, secondary) = BattleFoleyClipKind::for_battle_cue(ev);
+        let prio_base: u8 = match ev.kind {
+            BattleCueKind::ParryDeflect => 4,
+            BattleCueKind::BladeHitImpact => 3,
+            BattleCueKind::EvadeLaunch | BattleCueKind::EvadeBrake => 2,
+            BattleCueKind::ActiveSwingPeak => 2,
+            _ => 1,
+        };
+        if let Some(clip) = primary {
+            ranked.push((ev, sp, clip, prio_base));
+        }
+        if let Some(sec_clip) = secondary {
+            ranked.push((ev, sp, sec_clip, prio_base.saturating_add(1)));
+        }
+    }
+    cursor.last_seq = cursor.last_seq.max(latest);
+    if ranked.is_empty() {
+        return;
+    }
+
+    ranked.sort_by(|a, b| {
+        b.1.is_hero
+            .cmp(&a.1.is_hero)
+            .then_with(|| b.3.cmp(&a.3))
+            .then_with(|| a.1.distance_m.total_cmp(&b.1.distance_m))
+            .then_with(|| a.0.seq.cmp(&b.0.seq))
+    });
+
+    let mut voices_used = 0usize;
+    for (ev, sp, clip, _) in ranked {
+        if voices_used >= MAX_SIMULTANEOUS_BATTLE_FOLEY_VOICES {
+            break;
+        }
+        voices_used += 1;
+
+        if let Some(ref mut st) = acoustics_opt {
+            let acoustic_kind = match ev.kind {
+                BattleCueKind::ParryDeflect => SimAcousticEventKind::BladeBindRing,
+                BattleCueKind::BladeHitImpact | BattleCueKind::HitStagger => {
+                    SimAcousticEventKind::FleshCutImpact
+                }
+                BattleCueKind::CollapseFall => SimAcousticEventKind::ZmpStairTumble,
+                _ => SimAcousticEventKind::BladeSlideScrape,
+            };
+            let frame = AcousticDspFrame {
+                tick: u64::from(ev.tick),
+                source_id: (ev.actor_id & 0xFFFF) as u16,
+                kind: acoustic_kind_to_u8(acoustic_kind),
+                azimuth_rad: sp.azimuth_rad,
+                elevation_rad: 0.0,
+                distance_m: sp.distance_m.max(0.25),
+                wall_hits: 0,
+                linear_gain: sp.gain,
+                direct_lpf_hz: if sim.player.is_indoors {
+                    6_800.0
+                } else {
+                    16_500.0
+                },
+                reverb_wet: venue_wet,
+                room_id: venue_room,
+                material_id: ev.weapon as u8,
+            };
+            let _ = st.queue.try_push(frame);
+            if let Some(popped) = st.queue.try_pop() {
+                let itd = woodworth_itd_ild(popped.azimuth_rad, popped.elevation_rad);
+                let rt60 = st.transition_bus.active_rt60_s();
+                let _ = st.fdn.tick(
+                    popped.linear_gain * itd.gain_l,
+                    popped.linear_gain * itd.gain_r,
+                    rt60,
+                    0.50,
+                );
+            }
+            st.battle_cues_ingested_total = st.battle_cues_ingested_total.saturating_add(1);
+        }
+
+        if let Some(bank) = live_audio_opt.as_deref() {
+            bank.spawn_battle_foley(
+                &mut commands,
+                clip,
+                u64::from(ev.tick),
+                sp.pan,
+                sp.gain,
+                sp.intensity_01,
+            );
+        }
+
+        if let Some(ref mut cap) = cap_opt {
+            cap.audio.record_battle_foley(
+                sim.tick,
+                u64::from(ev.tick),
+                clip,
+                sp.pan,
+                sp.gain,
+                sp.intensity_01,
+                ev.evade_dir,
+                sim.player.is_indoors,
+            );
+        }
+    }
+
+    cursor.last_tick_voices = voices_used;
+    cursor.total_dispatched = cursor.total_dispatched.saturating_add(voices_used as u64);
+}
+
+/// Track 2 Bevy plugin mounting live 3D OBVHS acoustics, Wave-15 (`W15-6A`) spatial footwear
+/// foley, and Wave-16 (`W16-6`) cached weapon-family battle foley cleanly in `ParallelVisualReaders`.
 pub struct Acoustics3dPlugin;
 
 impl Plugin for Acoustics3dPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Acoustics3dState>().add_systems(
-            Update,
-            sync_acoustics_3d_readonly.in_set(ClientUpdatePhase::ParallelVisualReaders),
-        );
+        app.init_resource::<Acoustics3dState>()
+            .init_resource::<LocomotionStepVfxFrame>()
+            .init_resource::<BattleCueAudioCursor>()
+            .add_systems(
+                Update,
+                (
+                    sync_acoustics_3d_readonly,
+                    sync_locomotion_step_foley
+                        .before(crate::vfx::tick_vfx_and_pools)
+                        .before(crate::particles::tick_particle_pool),
+                    sync_battle_cue_foley,
+                )
+                    .chain()
+                    .in_set(ClientUpdatePhase::ParallelVisualReaders),
+            );
     }
 }
 
@@ -1074,5 +1607,407 @@ mod tests {
         assert_eq!(stats.clipped_samples, 0);
         assert!(stats.raw_peak_linear > 0.02);
         assert!(stats.normalized_peak_dbfs <= jianghu_capture::BROADCAST_TARGET_PEAK_DBFS + 0.05);
+    }
+
+    #[test]
+    fn w15_locomotion_step_spatial_attenuation_pan_and_18m_cutoff() {
+        use crate::loco_sota::FootSurface;
+
+        let listener = Vec3::new(10.0, 0.0, 5.0);
+        let right = Vec3::X;
+        let mk = |pos: Vec3, foot: FootSide, kind: StepEventKind| LocomotionStepEvent {
+            tick: 15,
+            kind,
+            foot,
+            world_pos: pos,
+            impact_speed_mps: 3.4,
+            surface: FootSurface::Stone,
+            on_stairs: false,
+        };
+
+        // 1. Hero left/right footsteps carry full gain & subtle opposite stereo offset.
+        let hero_l = compute_locomotion_step_spatial(
+            &mk(
+                listener + Vec3::new(-0.12, 0.0, 0.10),
+                FootSide::Left,
+                StepEventKind::HeelStrike,
+            ),
+            listener,
+            right,
+            AcousticVenueKind::OpenStreet,
+        )
+        .expect("hero left step audible");
+        let hero_r = compute_locomotion_step_spatial(
+            &mk(
+                listener + Vec3::new(0.12, 0.0, 0.10),
+                FootSide::Right,
+                StepEventKind::HeelStrike,
+            ),
+            listener,
+            right,
+            AcousticVenueKind::OpenStreet,
+        )
+        .expect("hero right step audible");
+        assert!(hero_l.is_hero && hero_r.is_hero);
+        assert!(hero_l.pan < 0.0 && hero_r.pan > 0.0);
+
+        // 2. Nearby NPCs attenuate monotonically with distance and pan left/right accurately.
+        let near_r = compute_locomotion_step_spatial(
+            &mk(
+                listener + Vec3::new(4.0, 0.0, 0.0),
+                FootSide::Left,
+                StepEventKind::HeelStrike,
+            ),
+            listener,
+            right,
+            AcousticVenueKind::OpenStreet,
+        )
+        .expect("4m NPC audible");
+        let mid_l = compute_locomotion_step_spatial(
+            &mk(
+                listener + Vec3::new(-11.0, 0.0, 0.0),
+                FootSide::Left,
+                StepEventKind::HeelStrike,
+            ),
+            listener,
+            right,
+            AcousticVenueKind::OpenStreet,
+        )
+        .expect("11m NPC audible");
+        assert!(!near_r.is_hero && !mid_l.is_hero);
+        assert!(near_r.pan > 0.75 && mid_l.pan < -0.75);
+        assert!(hero_l.gain > near_r.gain && near_r.gain > mid_l.gain);
+
+        // 3. Beyond 18.0 m NPC cutoff -> silent (`None`).
+        assert!(
+            compute_locomotion_step_spatial(
+                &mk(
+                    listener + Vec3::new(19.5, 0.0, 0.0),
+                    FootSide::Left,
+                    StepEventKind::HeelStrike
+                ),
+                listener,
+                right,
+                AcousticVenueKind::OpenStreet,
+            )
+            .is_none(),
+            "NPC footstep > 18m must be culled"
+        );
+    }
+
+    #[test]
+    fn w15_unified_foley_and_vfx_pipeline_zero_b0001_and_zero_event_theft() {
+        use crate::loco_sota::FootSurface;
+
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 128, 16, &jianghu_core::ContentRegistry::default());
+        sim.weather.regime = WeatherRegime::JiangnanRain;
+        sim.player.is_indoors = false;
+        let sim_hash_before = sim.state_hash();
+        let hero_pos = Vec3::new(
+            sim.player.x_mm as f32 * 0.001,
+            sim.player.elevation_mm as f32 * 0.001,
+            sim.player.z_mm as f32 * 0.001,
+        );
+
+        let mut audio_sources = Assets::<AudioSource>::default();
+        let mut bank = crate::audio_synth::LiveAudioBank::build(&mut audio_sources);
+        bank.ensure_all_loaded(&mut audio_sources);
+
+        let scratch_dir =
+            std::env::temp_dir().join(format!("jianghu-w15-foley-vfx-e2e-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&scratch_dir);
+        let mut images = Assets::<Image>::default();
+        let cap = crate::capture::start_client_fast_probe(
+            &mut images,
+            scratch_dir.join("frames"),
+            640,
+            360,
+            60,
+            10,
+        )
+        .expect("start_client_fast_probe");
+
+        let mut bus = LocoStepEventBus::default();
+        // Push hero dirt sprint step, hero water step, hero rain-slicked stone step,
+        // 8 nearby NPC steps (must cap live audio NPC voices to <= 6 while keeping hero steps!),
+        // and 1 far >18m NPC step (must be culled).
+        bus.push_step(LocomotionStepEvent {
+            tick: 1,
+            kind: StepEventKind::HeelStrike,
+            foot: FootSide::Left,
+            world_pos: hero_pos + Vec3::new(-0.10, 0.0, 0.15),
+            impact_speed_mps: 5.4,
+            surface: FootSurface::Dirt,
+            on_stairs: false,
+        });
+        bus.push_step(LocomotionStepEvent {
+            tick: 2,
+            kind: StepEventKind::HeelStrike,
+            foot: FootSide::Right,
+            world_pos: hero_pos + Vec3::new(0.10, 0.0, 0.20),
+            impact_speed_mps: 2.9,
+            surface: FootSurface::Water,
+            on_stairs: false,
+        });
+        bus.push_step(LocomotionStepEvent {
+            tick: 3,
+            kind: StepEventKind::PivotScuff,
+            foot: FootSide::Left,
+            world_pos: hero_pos + Vec3::new(-0.08, 0.0, 0.25),
+            impact_speed_mps: 3.6,
+            surface: FootSurface::Stone,
+            on_stairs: false,
+        });
+        for i in 0..8u64 {
+            bus.push_step(LocomotionStepEvent {
+                tick: 4 + i,
+                kind: StepEventKind::HeelStrike,
+                foot: FootSide::Left,
+                world_pos: hero_pos + Vec3::new(2.5 + i as f32 * 0.9, 0.0, 0.5),
+                impact_speed_mps: 2.4,
+                surface: FootSurface::Timber,
+                on_stairs: false,
+            });
+        }
+        bus.push_step(LocomotionStepEvent {
+            tick: 20,
+            kind: StepEventKind::HeelStrike,
+            foot: FootSide::Right,
+            world_pos: hero_pos + Vec3::new(25.0, 0.0, 0.0),
+            impact_speed_mps: 4.0,
+            surface: FootSurface::Dirt,
+            on_stairs: false,
+        });
+
+        let mut world = World::new();
+        world.insert_resource(SimRes(sim));
+        world.insert_resource(crate::frame_cues::FrameCues::default());
+        world.insert_resource(crate::FrameSimDelta {
+            seconds: 1.0 / 60.0,
+            move_requested: true,
+        });
+        world.insert_resource(crate::framing::PlayView::default());
+        world.insert_resource(Acoustics3dState::default());
+        world.insert_resource(LocomotionStepVfxFrame::default());
+        world.insert_resource(bus);
+        world.insert_resource(bank);
+        world.insert_resource(cap);
+        world.insert_resource(crate::vfx::VfxAssets::default());
+        world.insert_resource(Assets::<StandardMaterial>::default());
+        world.insert_resource(Assets::<crate::vfx::WuxiaVfxMaterial>::default());
+        world.insert_resource(crate::vfx::SoleRipplePool::new());
+        world.insert_resource(crate::particles::ParticlePool::headless_default());
+
+        let mut sched = Schedule::default();
+        sched.add_systems(
+            (
+                sync_acoustics_3d_readonly,
+                sync_locomotion_step_foley,
+                crate::vfx::tick_vfx_and_pools,
+                crate::particles::tick_particle_pool,
+            )
+                .chain(),
+        );
+        sched.initialize(&mut world).expect(
+            "W15-6A acoustics + foley + vfx + particles schedule must have 0 B0001 conflicts",
+        );
+        sched.run(&mut world);
+
+        // 1. Bus drained cleanly without mutating canonical SimWorld state.
+        assert!(world.resource::<LocoStepEventBus>().pending.is_empty());
+        assert_eq!(world.resource::<LocoStepEventBus>().total_emitted, 12);
+        assert_eq!(world.resource::<SimRes>().0.state_hash(), sim_hash_before);
+
+        // 2. Audio consumers all received exact hero + capped NPC footsteps (`3 hero + 6 NPC = 9`).
+        assert_eq!(
+            world
+                .resource::<Acoustics3dState>()
+                .locomotion_steps_ingested_total,
+            9
+        );
+        assert_eq!(
+            world
+                .resource::<crate::capture::OffscreenCapture>()
+                .audio
+                .locomotion_step_count(),
+            9
+        );
+        let spawned_players = world.query::<&AudioPlayer>().iter(&world).count();
+        assert_eq!(
+            spawned_players, 9,
+            "LiveAudioBank must spawn 3 uncapped hero + 6 capped NPC spatial AudioPlayers"
+        );
+
+        // 3. BOTH visual VFX consumers observed the EXACT SAME frame without event theft!
+        let vfx_frame = world.resource::<LocomotionStepVfxFrame>();
+        assert_eq!(vfx_frame.frame_seq, 1);
+        assert_eq!(
+            vfx_frame.events.len(),
+            11,
+            "all 11 <=18m steps forwarded to VFX"
+        );
+        let ripples = world.resource::<crate::vfx::SoleRipplePool>();
+        assert!(
+            ripples.active_count() >= 3,
+            "Water HeelStrike (2 rings) + rain-slicked Stone PivotScuff (1 ring) must activate >= 3 pooled sole ripples (got {})",
+            ripples.active_count()
+        );
+        let particles = world.resource::<crate::particles::ParticlePool>();
+        assert!(
+            particles.active_count() >= 8,
+            "Dirt sprint + Water + rain-slicked Stone must emit sole dust & wet particles (got {})",
+            particles.active_count()
+        );
+
+        // 4. Running a second idle tick does NOT double-emit stale events.
+        let ripples_before = ripples.total_emitted;
+        sched.run(&mut world);
+        assert_eq!(
+            world.resource::<crate::vfx::SoleRipplePool>().total_emitted,
+            ripples_before,
+            "second tick with empty LocoStepEventBus must not re-emit prior frame ripples"
+        );
+        let _ = std::fs::remove_dir_all(&scratch_dir);
+    }
+
+    #[test]
+    fn w16_battle_cue_foley_enforces_8_voice_cap_readonly_sim_and_zero_b0001() {
+        use crate::audio_synth::MAX_SIMULTANEOUS_BATTLE_FOLEY_VOICES;
+        use jianghu_sim::{CombatBeatKind, EvadeDirection, WeaponFamily};
+
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 128, 16, &jianghu_core::ContentRegistry::default());
+        sim.tick = 48;
+        let px = sim.player.x_mm;
+        let py = sim.player.elevation_mm;
+        let pz = sim.player.z_mm;
+
+        // Push 14 rapid combat cues on the same tick across all 7 weapon families + parry + evade + hitstop
+        // plus 1 far cue (> 24 m) that must be culled.
+        for i in 0..14u32 {
+            let weapon = WeaponFamily::ALL[(i as usize) % WeaponFamily::COUNT];
+            let kind = match i % 5 {
+                0 => BattleCueKind::ActiveSwingPeak,
+                1 => BattleCueKind::BladeHitImpact,
+                2 => BattleCueKind::ParryDeflect,
+                3 => BattleCueKind::EvadeLaunch,
+                _ => BattleCueKind::EvadeBrake,
+            };
+            sim.battle_cues.push(BattleCueEvent {
+                seq: 0,
+                tick: 48,
+                kind,
+                weapon,
+                beat: CombatBeatKind::Heavy,
+                evade_dir: EvadeDirection::Right,
+                actor_id: if i < 3 { HERO_ACTOR_ID } else { i as i32 },
+                target_id: 1,
+                x_mm: px + (i as i32) * 800,
+                y_mm: py,
+                z_mm: pz,
+                yaw_u16: 0,
+                intensity_bps: 9_200,
+                hitstop_ticks: if kind == BattleCueKind::BladeHitImpact {
+                    3
+                } else {
+                    0
+                },
+            });
+        }
+        sim.battle_cues.push(BattleCueEvent {
+            seq: 0,
+            tick: 48,
+            kind: BattleCueKind::ActiveSwingPeak,
+            weapon: WeaponFamily::Dadao,
+            beat: CombatBeatKind::Heavy,
+            evade_dir: EvadeDirection::Forward,
+            actor_id: 99,
+            target_id: 1,
+            x_mm: px + 32_000,
+            y_mm: py,
+            z_mm: pz,
+            yaw_u16: 0,
+            intensity_bps: 9_000,
+            hitstop_ticks: 0,
+        });
+        let sim_hash_before = sim.state_hash();
+
+        let mut audio_sources = Assets::<AudioSource>::default();
+        let mut bank = crate::audio_synth::LiveAudioBank::build(&mut audio_sources);
+        bank.ensure_all_loaded(&mut audio_sources);
+
+        let scratch_dir = std::env::temp_dir().join(format!(
+            "jianghu-w16-battle-foley-e2e-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&scratch_dir);
+        let mut images = Assets::<Image>::default();
+        let cap = crate::capture::start_client_fast_probe(
+            &mut images,
+            scratch_dir.join("frames"),
+            640,
+            360,
+            60,
+            10,
+        )
+        .expect("start_client_fast_probe");
+
+        let mut world = World::new();
+        world.insert_resource(SimRes(sim));
+        world.insert_resource(crate::frame_cues::FrameCues::default());
+        world.insert_resource(crate::framing::PlayView::default());
+        world.insert_resource(Acoustics3dState::default());
+        world.insert_resource(LocomotionStepVfxFrame::default());
+        world.insert_resource(BattleCueAudioCursor::default());
+        world.insert_resource(bank);
+        world.insert_resource(cap);
+
+        let mut sched = Schedule::default();
+        sched.add_systems(
+            (
+                sync_acoustics_3d_readonly,
+                sync_locomotion_step_foley,
+                sync_battle_cue_foley,
+            )
+                .chain(),
+        );
+        sched
+            .initialize(&mut world)
+            .expect("W16-6 battle foley schedule must have 0 B0001 conflicts");
+        sched.run(&mut world);
+
+        assert_eq!(world.resource::<SimRes>().0.state_hash(), sim_hash_before);
+        let cursor = world.resource::<BattleCueAudioCursor>();
+        assert_eq!(
+            cursor.last_tick_voices,
+            MAX_SIMULTANEOUS_BATTLE_FOLEY_VOICES
+        );
+        assert_eq!(
+            cursor.total_dispatched,
+            MAX_SIMULTANEOUS_BATTLE_FOLEY_VOICES as u64
+        );
+        assert_eq!(
+            world
+                .resource::<Acoustics3dState>()
+                .battle_cues_ingested_total,
+            MAX_SIMULTANEOUS_BATTLE_FOLEY_VOICES as u64
+        );
+        assert_eq!(
+            world
+                .resource::<crate::capture::OffscreenCapture>()
+                .audio
+                .battle_foley_count(),
+            MAX_SIMULTANEOUS_BATTLE_FOLEY_VOICES
+        );
+        assert_eq!(
+            world.query::<&AudioPlayer>().iter(&world).count(),
+            MAX_SIMULTANEOUS_BATTLE_FOLEY_VOICES
+        );
+
+        // Second tick with no new cues dispatches 0 duplicate voices.
+        sched.run(&mut world);
+        assert_eq!(world.resource::<BattleCueAudioCursor>().last_tick_voices, 0);
+        let _ = std::fs::remove_dir_all(&scratch_dir);
     }
 }

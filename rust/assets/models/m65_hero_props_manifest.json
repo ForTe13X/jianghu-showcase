@@ -21,10 +21,10 @@
     },
     {
       "file": "stone_guardian_lion.glb",
-      "size_kib": 907.9,
+      "size_kib": 2680.1,
       "triangles": 7512,
       "vertices": 8842,
-      "packed_images": 4,
+      "packed_images": 9,
       "bounds_y": [
         0,
         1.952
@@ -60,10 +60,10 @@
     },
     {
       "file": "market_parasol.glb",
-      "size_kib": 869.8,
+      "size_kib": 2841.2,
       "triangles": 908,
       "vertices": 1263,
-      "packed_images": 8,
+      "packed_images": 12,
       "bounds_y": [
         0,
         3.04
@@ -99,10 +99,10 @@
     },
     {
       "file": "stone_paifang.glb",
-      "size_kib": 736.3,
+      "size_kib": 2959.4,
       "triangles": 2064,
       "vertices": 3406,
-      "packed_images": 6,
+      "packed_images": 12,
       "bounds_y": [
         0,
         5.14
@@ -138,10 +138,10 @@
     },
     {
       "file": "m39_gastronomy/song_night_market_stall.glb",
-      "size_kib": 1273.2,
+      "size_kib": 4185.2,
       "triangles": 1492,
       "vertices": 1893,
-      "packed_images": 12,
+      "packed_images": 18,
       "bounds_y": [
         0,
         2.536

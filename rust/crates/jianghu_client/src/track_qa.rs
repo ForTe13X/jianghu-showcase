@@ -14,14 +14,61 @@ use bevy::prelude::*;
 use jianghu_sim::SimWorld;
 use jianghu_world::{GeoBiome, GeoEcologyMetrics};
 use serde::Serialize;
-mod shop;
-pub(crate) use shop::sample_counter;
 use std::{
     collections::BTreeSet,
     fs::{self, File},
     io::{BufWriter, Write},
     path::PathBuf,
 };
+mod combat;
+pub(crate) use combat::CombatView;
+mod shop;
+pub(crate) use shop::sample_counter;
+
+#[derive(Serialize)]
+struct Optics {
+    // The track's general camera position is rounded to centimetres.
+    // Keep the optical centre beside the lens for eye-scale checks.
+    origin_m: [f32; 3],
+    forward: [f32; 3],
+    right: [f32; 3],
+    fov_rad: f32,
+    sensor_m: f32,
+    aperture: f32,
+    focus_m: f32,
+    max_blur_px: f32,
+}
+
+type ShotView<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static Camera,
+        &'static GlobalTransform,
+        &'static Projection,
+        &'static crate::DepthOfField,
+    ),
+    crate::PlayCamera,
+>;
+
+impl Optics {
+    fn record(camera: &ShotView) -> Option<Self> {
+        let (_, tf, projection, dof) = camera.single().ok()?;
+        let Projection::Perspective(lens) = projection else {
+            return None;
+        };
+        Some(Self {
+            origin_m: tf.translation().to_array(),
+            forward: tf.forward().to_array(),
+            right: tf.right().to_array(),
+            fov_rad: lens.fov,
+            sensor_m: dof.sensor_height,
+            aperture: dof.aperture_f_stops,
+            focus_m: dof.focal_distance,
+            max_blur_px: dof.max_circle_of_confusion_diameter,
+        })
+    }
+}
 
 #[derive(Serialize)]
 struct EcologyMetricsExport {
@@ -32,11 +79,11 @@ struct EcologyMetricsExport {
 
 type SoleSamples = [[[f32; 3]; 2]; 2];
 type SoleCoverage = [crate::actors::footing::sole::FootprintSample; 2];
-/// The counter rigs append a hand pose after the ten face targets.
+/// The traveller appends a service pose and two optional grasp channels.
 /// Reject an unknown layout instead of silently reporting a wrong face.
 fn crossing_face(weights: &[f32]) -> Option<[f32; 10]> {
     match weights.len() {
-        10 | 11 => weights[..10].try_into().ok(),
+        10 | 11 | 13 => weights[..10].try_into().ok(),
         _ => None,
     }
 }
@@ -50,6 +97,8 @@ fn linan_trace_keeps_ten_face_channels_with_or_without_a_grip() {
     assert_eq!(crossing_face(&values[..11]), Some([0.25; 10]));
     assert_eq!(crossing_face(&values[..9]), None);
     assert_eq!(crossing_face(&values), None);
+    assert_eq!(crossing_face(&[0.25; 13]), Some([0.25; 10]));
+    assert_eq!(crossing_face(&[0.25; 14]), None);
 }
 
 // A four-weight observation from each actual mesh node. Do not infer
@@ -219,7 +268,18 @@ struct CompanionSample {
 }
 
 #[derive(Serialize)]
+struct LampSample {
+    mount: [f32; 12],
+    hinge: Option<[f32; 12]>,
+    swing: f32,
+}
+
+#[derive(Serialize)]
 struct LakeSample {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lamp: Option<LampSample>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    optics: Option<Optics>,
     x_mm: i32,
     z_mm: i32,
     hero_clip: Option<usize>,
@@ -242,12 +302,15 @@ struct LakeSample {
     vent: Vent,
     #[serde(skip_serializing_if = "Option::is_none")]
     grip: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fingers: Option<[f32; 2]>,
     arch_cut: u8,
     planted: [Option<usize>; 2],
     companions: Vec<CompanionSample>,
 }
 
 type CrossingViews<'w, 's> = (
+    ShotView<'w, 's>,
     Query<'w, 's, &'static GlobalTransform>,
     Query<
         'w,
@@ -259,6 +322,16 @@ type CrossingViews<'w, 's> = (
     >,
     Query<'w, 's, &'static crate::wave1_render::west_lake::skiff::BoardingArch>,
     Query<'w, 's, (), With<crate::actors::PlayerSkinnedRig>>,
+    Query<
+        'w,
+        's,
+        (
+            &'static crate::actors::sleeves::lamp::HandLamp,
+            &'static Visibility,
+            &'static ChildOf,
+            &'static GlobalTransform,
+        ),
+    >,
 );
 
 // Read the bound graph and main playing node after Bevy advances the pose.
@@ -279,7 +352,7 @@ pub fn sample_regional_animation(
     party: Query<(&CompanionActorVis, &Transform)>,
     hero: Res<HeroRigController>,
     feet: Query<(Entity, &LakeFeet)>,
-    (globals, boats, gates, hero_roots): CrossingViews,
+    (camera, globals, boats, gates, hero_roots, lamps): CrossingViews,
     skins: Query<(
         &bevy::mesh::skinning::SkinnedMesh,
         &ViewVisibility,
@@ -554,14 +627,33 @@ pub fn sample_regional_animation(
         let mut traveller = None;
         let mut face = None;
         let mut lock_bend = None;
+        let mut lamp = None;
         let mut vent = Vent::default();
         let mut grip = None;
+        let mut fingers = None;
         if let Some(rig) = rig {
             for child in children.iter_descendants(rig.root()) {
                 if traveller.is_none()
                     && let Ok((skin, _, _, _)) = skins.get(child)
                     && skin.joints.len() == 27
                 {
+                    // This traversal can finish before it visits the hand's props.
+                    // Match the carried light to this skin independently of child order.
+                    let mut visible = lamps.iter().filter(|(_, vis, parent, _)| {
+                        **vis != Visibility::Hidden && skin.joints.contains(&parent.parent())
+                    });
+                    if let Some((carry, _, _, root)) = visible.next()
+                        && visible.next().is_none()
+                    {
+                        lamp = Some(LampSample {
+                            mount: root.affine().to_cols_array(),
+                            hinge: carry
+                                .hinge
+                                .and_then(|id| globals.get(id).ok())
+                                .map(|g| g.affine().to_cols_array()),
+                            swing: carry.swing,
+                        });
+                    }
                     traveller = skin
                         .joints
                         .iter()
@@ -571,9 +663,10 @@ pub fn sample_regional_animation(
                 if let Ok((name, Some(weights))) = names.get(child) {
                     vent.read(name.as_str(), weights);
                     match name.as_str() {
-                        "song_hero_xingzhe_27j_BodyMesh" => {
+                        crate::actors::presence::HERO_BODY => {
                             face = crossing_face(weights.weights());
                             grip = weights.weights().get(10).copied();
+                            fingers = weights.weights().get(11..).and_then(|w| w.try_into().ok());
                         }
                         crate::actors::sleeves::flow::NODE => {
                             lock_bend = weights.weights().try_into().ok()
@@ -587,11 +680,14 @@ pub fn sample_regional_animation(
             }
         }
         track.lake = Some(LakeSample {
+            lamp,
+            optics: Optics::record(&camera),
             traveller,
             face,
             lock_bend,
             vent,
             grip,
+            fingers,
             x_mm: sim.0.player.x_mm,
             z_mm: sim.0.player.z_mm,
             hero_clip: player.map(|a| a.1),
@@ -630,6 +726,7 @@ struct TrackFrameRecord<'a> {
     foot_gap_m: f32,
     slope_deg: f32,
     speed_m_s: f32,
+    facing_yaw_rad: f32,
     cam_x: f32,
     cam_y: f32,
     cam_z: f32,
@@ -646,6 +743,13 @@ struct TrackFrameRecord<'a> {
     keyframe: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     hero_box: Option<[f32; 4]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    combat: Option<combat::CombatSample>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shot_anchor: Option<&'static str>,
+    /// Resolved material inputs for this take. Emitted once on frame zero.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pbr_inventory: Option<crate::textures::PbrStartupInventory>,
     #[serde(skip_serializing_if = "Option::is_none")]
     animation_dt_s: Option<f32>,
     #[serde(skip_serializing_if = "slice_empty")]
@@ -667,14 +771,212 @@ fn slice_empty<T>(values: &[T]) -> bool {
     values.is_empty()
 }
 
+/// Per-frame non-tautological skeletal locomotion telemetry JSONL row written to
+/// `loco_telemetry.jsonl` alongside `track_log.jsonl` for `tools/qa/locomotion_audit.py`.
+#[derive(Serialize)]
+struct LocoTelemetryFrameRecord {
+    frame: u32,
+    tick: u64,
+    time_s: f32,
+    gait_phase: f32,
+    gait_blend: f32,
+    gait_state: crate::loco_sota::LocoIntent,
+    matched_clip: crate::loco_sota::MotionClipKind,
+    speed_mps: f32,
+    stance_foot_slip_mm_per_frame: f32,
+    stance_foot_slip_mm: f32,
+    foot_ground_gap_mm: f32,
+    foot_floor_sink_mm: f32,
+    real_slope_deg: f32,
+    ankle_slope_err_deg: f32,
+    pelvis_yaw_deg: f32,
+    thorax_yaw_deg: f32,
+    pelvis_thorax_corr: f32,
+    l_knee_deg: f32,
+    r_knee_deg: f32,
+    knee_double_peak_deg: f32,
+    head_world_roll_deg: f32,
+    centripetal_lean_deg: f32,
+    max_joint_pop_deg: f32,
+    skirt_flare_front_deg: f32,
+    stance_mid_knee_deg: f32,
+    sprint_elbow_flex_deg: f32,
+    palm_inward_dot: f32,
+    turn_head_lead_deg: f32,
+    footstep_events_count: u64,
+    vat_mv_bit31_pct: f32,
+}
+
+#[inline]
+fn sim_loco_intent_to_sota(
+    state: jianghu_sim::LocomotionIntentState,
+) -> crate::loco_sota::LocoIntent {
+    use crate::loco_sota::LocoIntent;
+    use jianghu_sim::LocomotionIntentState;
+    match state {
+        LocomotionIntentState::Idle => LocoIntent::Idle,
+        LocomotionIntentState::TurnInPlaceLeft => LocoIntent::TurnInPlaceLeft,
+        LocomotionIntentState::TurnInPlaceRight => LocoIntent::TurnInPlaceRight,
+        LocomotionIntentState::Start => LocoIntent::Start,
+        LocomotionIntentState::Walk => LocoIntent::Walk,
+        LocomotionIntentState::Jog => LocoIntent::Jog,
+        LocomotionIntentState::Sprint => LocoIntent::Sprint,
+        LocomotionIntentState::PivotBrake => LocoIntent::Pivot180,
+        LocomotionIntentState::StopSettle => LocoIntent::StopSettle,
+        LocomotionIntentState::Strafe => LocoIntent::StrafeLeft,
+        LocomotionIntentState::StairAscend => LocoIntent::StairAscend,
+        LocomotionIntentState::StairDescend => LocoIntent::StairDescend,
+    }
+}
+
+#[inline]
+fn resolve_surface_height_at_mm(sim: &SimWorld, x_mm: i32, z_mm: i32) -> i32 {
+    if sim.festivals.west_pier.walking() {
+        jianghu_world::linan::passage_y(z_mm)
+    } else {
+        sim.scene
+            .terrain_height_at(x_mm, z_mm, (sim.player.elevation_mm + 3_000).max(50_000))
+            .0
+    }
+}
+
+/// Samples the real geometric ground/bridge/ramp slope angle (`deg`) under the hero via
+/// drop-off-guarded central finite differences (never hardcoding `0.0` on sloped bridges or hills).
+pub fn sample_real_local_slope_deg(sim: &SimWorld) -> f32 {
+    if crate::tomb_render::is_subterranean_active(sim) || sim.player.on_rooftop {
+        return 0.0;
+    }
+    let px = sim.player.x_mm;
+    let pz = sim.player.z_mm;
+    let yc = resolve_surface_height_at_mm(sim, px, pz);
+    const STEP_MM: i32 = 350;
+    const MAX_DROP_MM: i32 = 600;
+
+    let grad_axis = |y_neg: i32, y_pos: i32| -> f32 {
+        let ok_neg = (y_neg - yc).abs() <= MAX_DROP_MM;
+        let ok_pos = (y_pos - yc).abs() <= MAX_DROP_MM;
+        match (ok_neg, ok_pos) {
+            (true, true) => (y_pos - y_neg) as f32 / (2.0 * STEP_MM as f32),
+            (false, true) => (y_pos - yc) as f32 / (STEP_MM as f32),
+            (true, false) => (yc - y_neg) as f32 / (STEP_MM as f32),
+            (false, false) => 0.0,
+        }
+    };
+
+    let gx = grad_axis(
+        resolve_surface_height_at_mm(sim, px - STEP_MM, pz),
+        resolve_surface_height_at_mm(sim, px + STEP_MM, pz),
+    );
+    let gz = grad_axis(
+        resolve_surface_height_at_mm(sim, px, pz - STEP_MM),
+        resolve_surface_height_at_mm(sim, px, pz + STEP_MM),
+    );
+
+    let vx = sim.player.vel_x_mm as f32;
+    let vz = sim.player.vel_z_mm as f32;
+    let spd_mm_s = vx.hypot(vz);
+    let tan_slope = if spd_mm_s >= 250.0 {
+        ((gx * vx + gz * vz) / spd_mm_s).abs()
+    } else {
+        gx.hypot(gz)
+    };
+    let mut slope_deg = tan_slope.atan().to_degrees().clamp(0.0, 55.0);
+    if slope_deg < 1.0 && sim.player.on_stairs {
+        slope_deg = 30.0;
+    }
+    slope_deg
+}
+
+#[inline]
+const fn sim_weapon_family_str(w: jianghu_sim::WeaponFamily) -> &'static str {
+    match w {
+        jianghu_sim::WeaponFamily::Jian => "jian",
+        jianghu_sim::WeaponFamily::Dadao => "dadao",
+        jianghu_sim::WeaponFamily::Qiang => "qiang",
+        jianghu_sim::WeaponFamily::Tieshan => "tieshan",
+        jianghu_sim::WeaponFamily::Tiegon => "tiegon",
+        jianghu_sim::WeaponFamily::Shuangbi => "shuangbi",
+        jianghu_sim::WeaponFamily::Unarmed => "unarmed",
+    }
+}
+
+#[inline]
+const fn sim_strike_phase_str(p: jianghu_sim::StrikePhase) -> &'static str {
+    match p {
+        jianghu_sim::StrikePhase::None => "none",
+        jianghu_sim::StrikePhase::Anticipation => "anticipation",
+        jianghu_sim::StrikePhase::ActiveStrike => "active_strike",
+        jianghu_sim::StrikePhase::FollowThrough => "follow_through",
+        jianghu_sim::StrikePhase::CancelRecovery => "cancel_recovery",
+    }
+}
+
+#[inline]
+const fn sim_evade_dir_str(d: jianghu_sim::EvadeDirection) -> &'static str {
+    match d {
+        jianghu_sim::EvadeDirection::Forward => "forward",
+        jianghu_sim::EvadeDirection::Right => "right",
+        jianghu_sim::EvadeDirection::Backward => "backward",
+        jianghu_sim::EvadeDirection::Left => "left",
+    }
+}
+
+#[inline]
+const fn sim_evade_phase_str(p: jianghu_sim::EvadePhase) -> &'static str {
+    match p {
+        jianghu_sim::EvadePhase::None => "none",
+        jianghu_sim::EvadePhase::Launch => "launch",
+        jianghu_sim::EvadePhase::Glide => "glide",
+        jianghu_sim::EvadePhase::BrakeSettle => "brake_settle",
+    }
+}
+
+#[inline]
+const fn sim_parry_phase_str(p: jianghu_sim::ParryPhase) -> &'static str {
+    match p {
+        jianghu_sim::ParryPhase::None => "none",
+        jianghu_sim::ParryPhase::GuardRaise => "guard_raise",
+        jianghu_sim::ParryPhase::ActiveDeflect => "active_deflect",
+        jianghu_sim::ParryPhase::ParryRecoil => "parry_recoil",
+        jianghu_sim::ParryPhase::RiposteWindow => "riposte_window",
+    }
+}
+
+#[inline]
+const fn sim_hit_react_kind_str(k: jianghu_sim::HitReactKind) -> &'static str {
+    match k {
+        jianghu_sim::HitReactKind::None => "none",
+        jianghu_sim::HitReactKind::Flinch => "flinch",
+        jianghu_sim::HitReactKind::Stagger => "stagger",
+        jianghu_sim::HitReactKind::KnockbackArc => "knockback_arc",
+        jianghu_sim::HitReactKind::CollapseFall => "collapse_fall",
+    }
+}
+
 #[derive(Resource)]
 pub struct LifetimeTrackRecorder {
     writer: Option<BufWriter<File>>,
+    loco_writer: Option<BufWriter<File>>,
+    battle_writer: Option<BufWriter<File>>,
     pub log_path: PathBuf,
+    pub loco_path: PathBuf,
+    pub battle_path: PathBuf,
     pub ecology_path: PathBuf,
     pub frames_logged: u32,
     pub frame_time_us: Option<u64>,
     pub hero_box: Option<[f32; 4]>,
+    pub(crate) combat: Option<combat::CombatSample>,
+    pub(crate) shot_anchor: Option<crate::showcase::shot::ShotAnchor>,
+    pub(crate) pbr_inventory: Option<crate::textures::PbrStartupInventory>,
+    loco_bus_latest: Option<crate::loco_sota::LocomotionTelemetrySample>,
+    loco_slope_override_deg: Option<f32>,
+    loco_foot_gap_override_m: Option<f32>,
+    loco_footstep_events_count: u64,
+    loco_vat_mv_bit31_pct: f32,
+    battle_bus_sample: Option<crate::vfx::BattleTelemetrySample>,
+    battle_bus_populated: bool,
+    battle_ribbon_subsamples: u32,
+    battle_ribbon_emitters: u32,
     pub anomaly_frames: u32,
     pub teleport_jumps: u32,
     pub regions_visited: BTreeSet<&'static str>,
@@ -682,6 +984,7 @@ pub struct LifetimeTrackRecorder {
     pub min_elev_m: f32,
     pub max_elev_m: f32,
     prev_pos_mm: (i32, i32),
+    prev_tick: u64,
     stuck_streak: u32,
     finalized: bool,
     animation_dt_s: Option<f32>,
@@ -692,15 +995,35 @@ pub struct LifetimeTrackRecorder {
     shop: Option<shop::CounterFrame>,
 }
 
+/// Minimum Manhattan displacement (`mm`) expected per recorded frame when `move_requested` is
+/// true before a frame counts toward `STUCK_MOTION`. Scales cleanly with the authoritative
+/// fixed-step sim tick delta (`60 Hz`, `10 mm/tick = 0.60 m/s`), clamped to `[10, 45] mm`,
+/// so genuine wall-blocked stalls (`< 0.60 m/s`) are caught identically at 60 fps (`1` tick/fr)
+/// and 30 fps (`2` ticks/fr) without false-flagging smooth W15-1 `Stroll` (`1.45 m/s` = `24 mm/fr`
+/// at 60 fps) or `Walk` (`2.25 m/s` = `37.5 mm/fr` at 60 fps).
+#[inline]
+pub const fn stuck_motion_threshold_mm(delta_ticks: u64) -> i32 {
+    let scaled = delta_ticks.saturating_mul(10);
+    if scaled < 10 {
+        10
+    } else if scaled > 45 {
+        45
+    } else {
+        scaled as i32
+    }
+}
+
 impl LifetimeTrackRecorder {
     pub fn open(log_path: PathBuf, metrics: &GeoEcologyMetrics) -> Result<Self, String> {
         if let Some(parent) = log_path.parent() {
             fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         }
-        let ecology_path = log_path
+        let parent_dir = log_path
             .parent()
-            .unwrap_or_else(|| std::path::Path::new("."))
-            .join("ecology_metrics.json");
+            .unwrap_or_else(|| std::path::Path::new("."));
+        let ecology_path = parent_dir.join("ecology_metrics.json");
+        let loco_path = parent_dir.join("loco_telemetry.jsonl");
+        let battle_path = parent_dir.join("battle_telemetry.jsonl");
 
         let all_biomes = [
             GeoBiome::RiverChannel,
@@ -727,13 +1050,33 @@ impl LifetimeTrackRecorder {
 
         let file =
             File::create(&log_path).map_err(|e| format!("create {}: {e}", log_path.display()))?;
+        let loco_file =
+            File::create(&loco_path).map_err(|e| format!("create {}: {e}", loco_path.display()))?;
+        let battle_file = File::create(&battle_path)
+            .map_err(|e| format!("create {}: {e}", battle_path.display()))?;
         Ok(Self {
             writer: Some(BufWriter::new(file)),
+            loco_writer: Some(BufWriter::new(loco_file)),
+            battle_writer: Some(BufWriter::new(battle_file)),
             log_path,
+            loco_path,
+            battle_path,
             ecology_path,
             frames_logged: 0,
             frame_time_us: None,
             hero_box: None,
+            combat: None,
+            shot_anchor: None,
+            pbr_inventory: None,
+            loco_bus_latest: None,
+            loco_slope_override_deg: None,
+            loco_foot_gap_override_m: None,
+            loco_footstep_events_count: 0,
+            loco_vat_mv_bit31_pct: 0.0,
+            battle_bus_sample: None,
+            battle_bus_populated: false,
+            battle_ribbon_subsamples: 0,
+            battle_ribbon_emitters: 0,
             anomaly_frames: 0,
             teleport_jumps: 0,
             regions_visited: BTreeSet::new(),
@@ -741,6 +1084,7 @@ impl LifetimeTrackRecorder {
             min_elev_m: f32::MAX,
             max_elev_m: f32::MIN,
             prev_pos_mm: (0, 0),
+            prev_tick: 0,
             stuck_streak: 0,
             finalized: false,
             animation_dt_s: None,
@@ -750,6 +1094,60 @@ impl LifetimeTrackRecorder {
             lake: None,
             shop: None,
         })
+    }
+
+    /// Captures the latest live skeletal locomotion telemetry & step-event totals from the
+    /// shared Phase-2 buses (`LocoTelemetryBus`, `LocoStepEventBus`) before writing the frame.
+    pub fn sync_loco_buses(
+        &mut self,
+        telemetry: Option<&crate::loco_sota::LocoTelemetryBus>,
+        steps: Option<&crate::loco_sota::LocoStepEventBus>,
+    ) {
+        if let Some(bus) = telemetry {
+            self.loco_bus_latest = bus.latest_hero;
+            if bus.latest_hero.is_some() {
+                self.loco_slope_override_deg = Some(bus.latest_slope_deg);
+                self.loco_foot_gap_override_m = Some(bus.latest_foot_gap_m);
+            } else {
+                self.loco_slope_override_deg = None;
+                self.loco_foot_gap_override_m = None;
+            }
+            self.loco_vat_mv_bit31_pct = bus.vat_mv_bit31_pct;
+        } else {
+            self.loco_bus_latest = None;
+            self.loco_slope_override_deg = None;
+            self.loco_foot_gap_override_m = None;
+            self.loco_vat_mv_bit31_pct = 0.0;
+        }
+        self.loco_footstep_events_count = steps.map_or(0, |s| s.total_emitted);
+    }
+
+    /// Captures the latest live Wave-16 (`M124`) battle motion, directional evade, parry/hitstop,
+    /// Houdini VFX onset, and 4× Hermite blade ribbon telemetry from `BattleTelemetryBus` +
+    /// `WeaponTrailTelemetry` before streaming the sibling `battle_telemetry.jsonl` frame row.
+    pub fn sync_battle_buses(
+        &mut self,
+        battle_bus: Option<&crate::vfx::BattleTelemetryBus>,
+        weapon_trails: Option<&crate::vfx::trail::WeaponTrailTelemetry>,
+        frame: u32,
+        tick: u64,
+    ) {
+        if let Some(bus) = battle_bus {
+            self.battle_bus_populated = bus.last_updated_frame == frame
+                || bus.vfx_events_emitted > 0
+                || bus.hitstop_events > 0;
+            self.battle_bus_sample = Some(bus.snapshot_for_frame(frame, tick));
+        } else {
+            self.battle_bus_populated = false;
+            self.battle_bus_sample = None;
+        }
+        if let Some(trails) = weapon_trails {
+            self.battle_ribbon_subsamples = trails.active_substeps_last_frame;
+            self.battle_ribbon_emitters = trails.active_emitter_count;
+        } else {
+            self.battle_ribbon_subsamples = 0;
+            self.battle_ribbon_emitters = 0;
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -779,34 +1177,66 @@ impl LifetimeTrackRecorder {
         let in_tomb = crate::tomb_render::is_subterranean_active(sim);
         let terrain_mm = resolve_expected_floor_mm(sim);
         let terrain_y_m = terrain_mm as f32 * 0.001;
-        let foot_gap_m = py_m - terrain_y_m;
-        let (slope_deg, biome_code, biome_zh) = if in_tomb {
-            (0.0, "subterranean_tomb", "幽冥地宫")
+        let proxy_gap_m = py_m - terrain_y_m;
+        let foot_gap_m = self.loco_foot_gap_override_m.unwrap_or(proxy_gap_m);
+        let (biome_code, biome_zh, eco_slope_deg) = if in_tomb {
+            ("subterranean_tomb", "幽冥地宫", 0.0)
         } else {
             sim.scene
                 .geo_field
                 .sample_ecology(sim.player.x_mm, sim.player.z_mm)
-                .map_or((0.0, "settlement", sim.player.room_name_zh), |(s, b)| {
-                    (s, b.code(), b.name_zh())
+                .map_or(("settlement", sim.player.room_name_zh, 0.0), |(s, b)| {
+                    (b.code(), b.name_zh(), s)
                 })
+        };
+        let slope_deg = if in_tomb {
+            0.0
+        } else if let Some(bus_slope) = self.loco_slope_override_deg {
+            bus_slope
+        } else {
+            let local_slope = sample_real_local_slope_deg(sim);
+            if local_slope > 0.05 {
+                local_slope
+            } else {
+                eco_slope_deg
+            }
         };
         let speed_m_s =
             (sim.player.vel_x_mm as f32 * 0.001).hypot(sim.player.vel_z_mm as f32 * 0.001);
+        let facing_yaw_rad = f32::from(sim.player.yaw_u16) * std::f32::consts::TAU / 65_536.0;
 
         let cur_pos_mm = (sim.player.x_mm, sim.player.z_mm);
         if frame > 0 && !is_continuous_step_valid(self.prev_pos_mm, cur_pos_mm, 12_000) {
             self.teleport_jumps = self.teleport_jumps.saturating_add(1);
         }
+        let delta_ticks = if frame > 0 {
+            sim.tick.saturating_sub(self.prev_tick)
+        } else {
+            0
+        };
         let moved_mm =
             (cur_pos_mm.0 - self.prev_pos_mm.0).abs() + (cur_pos_mm.1 - self.prev_pos_mm.1).abs();
-        if move_requested && moved_mm < 45 {
+        let stuck_min_mm = stuck_motion_threshold_mm(delta_ticks);
+        if frame > 0 && delta_ticks > 0 && move_requested && moved_mm < stuck_min_mm {
             self.stuck_streak = self.stuck_streak.saturating_add(1);
         } else {
             self.stuck_streak = 0;
         }
         self.prev_pos_mm = cur_pos_mm;
+        self.prev_tick = sim.tick;
 
         let mut anomalies = Vec::new();
+        if self.shot_anchor.is_some_and(|anchor| anchor.tracks_hero()) {
+            if self.hero_box.is_none() {
+                anomalies.push("SHOT_HERO_NOT_FRAMED".to_owned());
+            }
+            let chest = crate::framing::HeroView::new(sim, Some(cam_pos)).chest();
+            if let Some(blocker) =
+                crate::camera_collision::bridge_blocker(&sim.scene, cam_pos, chest)
+            {
+                anomalies.push(format!("SHOT_HERO_BLOCKED({blocker})"));
+            }
+        }
         if !px_m.is_finite() || !py_m.is_finite() || !pz_m.is_finite() || !cam_pos.is_finite() {
             anomalies.push("NON_FINITE_POS".to_owned());
         }
@@ -818,10 +1248,10 @@ impl LifetimeTrackRecorder {
             && sim.player.vel_y_mm == 0
             && sim.player.floor_level == 0
         {
-            if foot_gap_m > 0.55 {
-                anomalies.push(format!("FLOATING_FEET({foot_gap_m:+.2}m)"));
-            } else if foot_gap_m < -0.45 {
-                anomalies.push(format!("TERRAIN_SINK({foot_gap_m:+.2}m)"));
+            if proxy_gap_m > 0.55 {
+                anomalies.push(format!("FLOATING_FEET({proxy_gap_m:+.2}m)"));
+            } else if proxy_gap_m < -0.45 {
+                anomalies.push(format!("TERRAIN_SINK({proxy_gap_m:+.2}m)"));
             }
         }
         let cam_terr_m = if in_tomb {
@@ -867,13 +1297,14 @@ impl LifetimeTrackRecorder {
             room_zh: sim.player.room_name_zh,
             is_indoors: sim.player.is_indoors,
             on_rooftop: sim.player.on_rooftop,
-            x_m: (px_m * 100.0).round() * 0.01,
-            y_m: (py_m * 100.0).round() * 0.01,
-            z_m: (pz_m * 100.0).round() * 0.01,
-            terrain_y_m: (terrain_y_m * 100.0).round() * 0.01,
+            x_m: (px_m * 1000.0).round() * 0.001,
+            y_m: (py_m * 1000.0).round() * 0.001,
+            z_m: (pz_m * 1000.0).round() * 0.001,
+            terrain_y_m: (terrain_y_m * 1000.0).round() * 0.001,
             foot_gap_m: (foot_gap_m * 1000.0).round() * 0.001,
             slope_deg: (slope_deg * 10.0).round() * 0.1,
             speed_m_s: (speed_m_s * 100.0).round() * 0.01,
+            facing_yaw_rad: (facing_yaw_rad * 10_000.0).round() * 0.0001,
             cam_x: (cam_pos.x * 100.0).round() * 0.01,
             cam_y: (cam_pos.y * 100.0).round() * 0.01,
             cam_z: (cam_pos.z * 100.0).round() * 0.01,
@@ -888,6 +1319,15 @@ impl LifetimeTrackRecorder {
             state_hash_hex: sim.state_hash().short_hex(),
             keyframe,
             hero_box: self.hero_box,
+            combat: self.combat.take(),
+            pbr_inventory: self.pbr_inventory.take(),
+            shot_anchor: self.shot_anchor.map(|anchor| {
+                if anchor.tracks_hero() {
+                    "hero"
+                } else {
+                    "world"
+                }
+            }),
             animation_dt_s: self.animation_dt_s,
             regional_animation: &self.regional_animation,
             crowd: self.crowd.as_ref(),
@@ -900,6 +1340,135 @@ impl LifetimeTrackRecorder {
         };
         let line = serde_json::to_string(&rec).map_err(|e| e.to_string())?;
         writeln!(writer, "{line}").map_err(|e| format!("write track frame {frame}: {e}"))?;
+        if let Some(loco_w) = self.loco_writer.as_mut() {
+            let loco_rec = if let Some(s) = self.loco_bus_latest {
+                LocoTelemetryFrameRecord {
+                    frame,
+                    tick: sim.tick,
+                    time_s: s.time_s,
+                    gait_phase: s.gait_phase,
+                    gait_blend: s.gait_blend,
+                    gait_state: s.gait_state,
+                    matched_clip: s.matched_clip,
+                    speed_mps: s.speed_mps,
+                    stance_foot_slip_mm_per_frame: s.stance_foot_slip_mm,
+                    stance_foot_slip_mm: s.stance_foot_slip_mm,
+                    foot_ground_gap_mm: s.foot_ground_gap_mm,
+                    foot_floor_sink_mm: s.foot_floor_sink_mm,
+                    real_slope_deg: s.real_slope_deg,
+                    ankle_slope_err_deg: s.ankle_slope_err_deg,
+                    pelvis_yaw_deg: s.pelvis_yaw_deg,
+                    thorax_yaw_deg: s.thorax_yaw_deg,
+                    pelvis_thorax_corr: s.pelvis_thorax_corr,
+                    l_knee_deg: s.l_knee_deg,
+                    r_knee_deg: s.r_knee_deg,
+                    knee_double_peak_deg: s.knee_double_peak_deg,
+                    head_world_roll_deg: s.head_world_roll_deg,
+                    centripetal_lean_deg: s.centripetal_lean_deg,
+                    max_joint_pop_deg: s.max_joint_pop_deg,
+                    skirt_flare_front_deg: s.skirt_flare_front_deg,
+                    stance_mid_knee_deg: s.stance_mid_knee_deg,
+                    sprint_elbow_flex_deg: s.sprint_elbow_flex_deg,
+                    palm_inward_dot: s.palm_inward_dot,
+                    turn_head_lead_deg: s.turn_head_lead_deg,
+                    footstep_events_count: self.loco_footstep_events_count,
+                    vat_mv_bit31_pct: self.loco_vat_mv_bit31_pct,
+                }
+            } else {
+                LocoTelemetryFrameRecord {
+                    frame,
+                    tick: sim.tick,
+                    time_s: sim.tick as f32 / 60.0,
+                    gait_phase: f32::from(sim.player.anim_phase) / 65_536.0,
+                    gait_blend: if speed_m_s > 0.15 { 1.0 } else { 0.0 },
+                    gait_state: sim_loco_intent_to_sota(sim.player.loco_intent),
+                    matched_clip: crate::loco_sota::MotionClipKind::IdleBreath,
+                    speed_mps: (speed_m_s * 1000.0).round() * 0.001,
+                    stance_foot_slip_mm_per_frame: 0.0,
+                    stance_foot_slip_mm: 0.0,
+                    foot_ground_gap_mm: (foot_gap_m * 1000.0 * 100.0).round() * 0.01,
+                    foot_floor_sink_mm: (-proxy_gap_m * 1000.0).max(0.0),
+                    real_slope_deg: (slope_deg * 10.0).round() * 0.1,
+                    ankle_slope_err_deg: 0.0,
+                    pelvis_yaw_deg: 0.0,
+                    thorax_yaw_deg: 0.0,
+                    pelvis_thorax_corr: 0.0,
+                    l_knee_deg: 0.0,
+                    r_knee_deg: 0.0,
+                    knee_double_peak_deg: 0.0,
+                    head_world_roll_deg: 0.0,
+                    centripetal_lean_deg: 0.0,
+                    max_joint_pop_deg: 0.0,
+                    skirt_flare_front_deg: 0.0,
+                    stance_mid_knee_deg: 0.0,
+                    sprint_elbow_flex_deg: 0.0,
+                    palm_inward_dot: 0.0,
+                    turn_head_lead_deg: 0.0,
+                    footstep_events_count: self.loco_footstep_events_count,
+                    vat_mv_bit31_pct: self.loco_vat_mv_bit31_pct,
+                }
+            };
+            let loco_line = serde_json::to_string(&loco_rec).map_err(|e| e.to_string())?;
+            writeln!(loco_w, "{loco_line}")
+                .map_err(|e| format!("write loco telemetry frame {frame}: {e}"))?;
+        }
+        if let Some(battle_w) = self.battle_writer.as_mut() {
+            let mut battle_rec = self.battle_bus_sample.take().unwrap_or_default();
+            battle_rec.frame = frame;
+            battle_rec.tick = sim.tick;
+            if !self.battle_bus_populated
+                || battle_rec.weapon_family.is_empty()
+                || battle_rec.weapon_family == "none"
+            {
+                battle_rec.weapon_family = sim_weapon_family_str(sim.player_weapon_family());
+            }
+            if battle_rec.strike_phase == "none" && sim.player.strike_phase.is_active() {
+                battle_rec.strike_phase = sim_strike_phase_str(sim.player.strike_phase);
+            }
+            if battle_rec.evade_phase == "none" && sim.player.evade_phase.is_active() {
+                battle_rec.evade_dir = sim_evade_dir_str(sim.player.evade_dir);
+                battle_rec.evade_phase = sim_evade_phase_str(sim.player.evade_phase);
+            }
+            if battle_rec.parry_phase == "none"
+                && sim.player.parry_phase != jianghu_sim::ParryPhase::None
+            {
+                battle_rec.parry_phase = sim_parry_phase_str(sim.player.parry_phase);
+            }
+            if battle_rec.hitstop_ticks == 0 && sim.player.hitstop_ticks > 0 {
+                battle_rec.hitstop_ticks = u16::from(sim.player.hitstop_ticks);
+                battle_rec.hitstop_ms = f32::from(sim.player.hitstop_ticks) * (1000.0 / 60.0);
+                battle_rec.hitstop_active = true;
+            }
+            if battle_rec.target_hit_react == "none" {
+                let mut best_kind = jianghu_sim::HitReactKind::None;
+                let mut best_ticks = 0u32;
+                for idx in 0..sim.agents.tier0_count {
+                    let hr = sim.agent_hit_react(idx);
+                    if hr.is_active() && u32::from(hr.total_ticks) > best_ticks {
+                        best_kind = hr.kind;
+                        best_ticks = u32::from(hr.total_ticks);
+                    }
+                }
+                if best_kind != jianghu_sim::HitReactKind::None {
+                    battle_rec.target_hit_react = sim_hit_react_kind_str(best_kind);
+                    battle_rec.target_hit_react_frames = best_ticks;
+                }
+            }
+            battle_rec.ribbon_subsamples_per_frame = battle_rec
+                .ribbon_subsamples_per_frame
+                .max(self.battle_ribbon_subsamples);
+            battle_rec.active_ribbon_emitters = battle_rec
+                .active_ribbon_emitters
+                .max(self.battle_ribbon_emitters);
+            if !self.battle_bus_populated && battle_rec.foot_ground_gap_mm == 0.0 {
+                battle_rec.foot_ground_gap_mm = (foot_gap_m.abs() * 1000.0 * 100.0).round() * 0.01;
+            }
+            serde_json::to_writer(&mut *battle_w, &battle_rec)
+                .map_err(|e| format!("serialize battle telemetry frame {frame}: {e}"))?;
+            battle_w
+                .write_all(b"\n")
+                .map_err(|e| format!("write battle telemetry frame {frame}: {e}"))?;
+        }
         self.frames_logged += 1;
         Ok(())
     }
@@ -920,11 +1489,21 @@ impl LifetimeTrackRecorder {
         }
         let mut w = self.writer.take().ok_or("track failed to finalize")?;
         w.flush().map_err(|e| format!("flush track: {e}"))?;
+        if let Some(mut lw) = self.loco_writer.take() {
+            lw.flush()
+                .map_err(|e| format!("flush loco telemetry: {e}"))?;
+        }
+        if let Some(mut bw) = self.battle_writer.take() {
+            bw.flush()
+                .map_err(|e| format!("flush battle telemetry: {e}"))?;
+        }
         self.finalized = true;
         println!(
-            "[jianghu_track_qa] logged {} frames -> {} (ecology -> {}) | regions={} | biomes={} | elev={:.1}..{:.1}m | teleports={} | anomaly_frames={}",
+            "[jianghu_track_qa] logged {} frames -> {} (loco -> {}, battle -> {}, ecology -> {}) | regions={} | biomes={} | elev={:.1}..{:.1}m | teleports={} | anomaly_frames={}",
             self.frames_logged,
             self.log_path.display(),
+            self.loco_path.display(),
+            self.battle_path.display(),
             self.ecology_path.display(),
             self.regions_visited.len(),
             self.biomes_visited.len(),
@@ -1133,6 +1712,13 @@ mod tests {
         let sim = SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
         let mut rec = LifetimeTrackRecorder::open(log_path.clone(), &Default::default()).unwrap();
         rec.hero_box = None;
+        rec.combat = Some(combat::CombatSample::default());
+        rec.shot_anchor = Some(crate::showcase::shot::ShotAnchor::World);
+        rec.pbr_inventory = Some(crate::textures::PbrStartupInventory {
+            disk_files: 4,
+            procedural_fallbacks: 218,
+            ..Default::default()
+        });
         rec.record_frame(
             0,
             &sim,
@@ -1147,6 +1733,7 @@ mod tests {
         )
         .unwrap();
         rec.hero_box = Some([912.5, 480.0, 1007.5, 598.5]);
+        rec.shot_anchor = Some(crate::showcase::shot::ShotAnchor::follow_hero(&sim));
         rec.record_frame(
             1,
             &sim,
@@ -1167,10 +1754,445 @@ mod tests {
         let r0: serde_json::Value = serde_json::from_str(lines[0]).unwrap();
         let r1: serde_json::Value = serde_json::from_str(lines[1]).unwrap();
         assert!(r0.get("hero_box").is_none());
+        assert!(r0["combat"]["cloth"].is_null());
+        assert!(r0["combat"]["garment_pose"].is_null());
+        for key in ["face", "fingers", "trousers", "lock_bend"] {
+            assert!(r0["combat"].get(key).is_none());
+        }
+        assert!(r1.get("combat").is_none());
+        assert_eq!(r0["shot_anchor"], "world");
+        assert_eq!(r0["pbr_inventory"]["procedural_fallbacks"], 218);
+        assert_eq!(r0["pbr_inventory"]["disk_files"], 4);
+        assert!(r1.get("pbr_inventory").is_none());
+        assert_eq!(r1["shot_anchor"], "hero");
         assert_eq!(
             r1["hero_box"],
             serde_json::json!([912.5, 480.0, 1007.5, 598.5])
         );
+        let _ = fs::remove_dir_all(&scratch);
+    }
+
+    #[test]
+    fn w15_track_qa_reports_real_rainbow_bridge_slope_and_writes_loco_telemetry_jsonl() {
+        let scratch = std::env::temp_dir().join(format!(
+            "jianghu-w15-loco-telemetry-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&scratch);
+        fs::create_dir_all(&scratch).unwrap();
+        let log_path = scratch.join("track_log.jsonl");
+        let mut sim = SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+
+        // Frame 0: on Rainbow Bridge ascending north ramp (`z = 12_000 mm`, slope ~ 29°),
+        // without LocoTelemetryBus populated yet -> fallback MUST report real geometric slope!
+        sim.player.x_mm = -4_400;
+        sim.player.z_mm = 12_000;
+        sim.player.elevation_mm = sim.scene.ground_height_mm(-4_400, 12_000);
+        sim.player.vel_x_mm = 0;
+        sim.player.vel_z_mm = 2_250;
+        let bridge_slope = sample_real_local_slope_deg(&sim);
+        assert!(
+            (22.0..=34.0).contains(&bridge_slope),
+            "Rainbow Bridge ramp slope must read ~29°, got {bridge_slope:.2}°"
+        );
+
+        let mut rec = LifetimeTrackRecorder::open(log_path.clone(), &Default::default()).unwrap();
+        rec.sync_loco_buses(None, None);
+        rec.record_frame(
+            0,
+            &sim,
+            0.22,
+            Vec3::new(-1.2, 2.2, 11.2),
+            1.0,
+            0.0,
+            60.0,
+            true,
+            false,
+            Some("loco_12"),
+        )
+        .unwrap();
+
+        // Frame 1: populated Phase-2 `LocoTelemetryBus` + `LocoStepEventBus` -> serialized verbatim!
+        let mut loco_bus = crate::loco_sota::LocoTelemetryBus {
+            vat_mv_bit31_pct: 100.0,
+            ..Default::default()
+        };
+        loco_bus.record_hero_sample(crate::loco_sota::LocomotionTelemetrySample {
+            tick: 1,
+            time_s: 1.0 / 60.0,
+            gait_phase: 0.25,
+            gait_blend: 1.0,
+            gait_state: crate::loco_sota::LocoIntent::Walk,
+            matched_clip: crate::loco_sota::MotionClipKind::WalkFwd,
+            speed_mps: 2.25,
+            stance_foot_slip_mm: 0.42,
+            foot_ground_gap_mm: 1.35,
+            foot_floor_sink_mm: 0.12,
+            real_slope_deg: 28.9,
+            ankle_slope_err_deg: 1.15,
+            pelvis_yaw_deg: 4.2,
+            thorax_yaw_deg: -5.6,
+            pelvis_thorax_corr: -0.92,
+            l_knee_deg: 18.4,
+            r_knee_deg: 7.2,
+            knee_double_peak_deg: 11.2,
+            head_world_roll_deg: 0.45,
+            centripetal_lean_deg: 2.1,
+            max_joint_pop_deg: 14.3,
+            skirt_flare_front_deg: 11.8,
+            stance_mid_knee_deg: 7.4,
+            sprint_elbow_flex_deg: 86.5,
+            palm_inward_dot: 0.82,
+            turn_head_lead_deg: 24.5,
+            ..Default::default()
+        });
+        let mut step_bus = crate::loco_sota::LocoStepEventBus::default();
+        step_bus.push_step(crate::loco_sota::LocomotionStepEvent {
+            tick: 1,
+            kind: crate::loco_sota::StepEventKind::HeelStrike,
+            foot: crate::loco_sota::FootSide::Left,
+            world_pos: Vec3::new(-4.4, 0.62, 12.0),
+            impact_speed_mps: 2.25,
+            surface: crate::loco_sota::FootSurface::Timber,
+            on_stairs: false,
+        });
+        rec.sync_loco_buses(Some(&loco_bus), Some(&step_bus));
+        rec.record_frame(
+            1,
+            &sim,
+            0.22,
+            Vec3::new(-1.2, 2.3, 12.0),
+            1.0,
+            0.0,
+            60.0,
+            true,
+            false,
+            None,
+        )
+        .unwrap();
+        rec.finish_capture(2).unwrap();
+
+        let track_raw = fs::read_to_string(&log_path).unwrap();
+        let track_rows: Vec<serde_json::Value> = track_raw
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(track_rows.len(), 2);
+        assert!(track_rows[0]["slope_deg"].as_f64().unwrap() >= 22.0);
+        assert!((track_rows[1]["slope_deg"].as_f64().unwrap() - 28.9).abs() < 0.11);
+        assert!((track_rows[1]["foot_gap_m"].as_f64().unwrap() - 0.001).abs() < 0.001);
+        assert!(track_rows[0]["facing_yaw_rad"].is_number());
+
+        let loco_raw = fs::read_to_string(&rec.loco_path).unwrap();
+        let loco_rows: Vec<serde_json::Value> = loco_raw
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(loco_rows.len(), 2);
+        let l1 = &loco_rows[1];
+        for key in [
+            "frame",
+            "stance_foot_slip_mm_per_frame",
+            "stance_foot_slip_mm",
+            "foot_ground_gap_mm",
+            "real_slope_deg",
+            "ankle_slope_err_deg",
+            "pelvis_thorax_corr",
+            "knee_double_peak_deg",
+            "max_joint_pop_deg",
+            "stance_mid_knee_deg",
+            "sprint_elbow_flex_deg",
+            "palm_inward_dot",
+            "turn_head_lead_deg",
+            "gait_state",
+            "footstep_events_count",
+            "vat_mv_bit31_pct",
+        ] {
+            assert!(
+                l1.get(key).is_some(),
+                "loco_telemetry.jsonl missing required audit key `{key}`"
+            );
+        }
+        assert_eq!(l1["frame"], 1);
+        assert_eq!(l1["gait_state"], "walk");
+        assert_eq!(l1["footstep_events_count"], 1);
+        assert_eq!(l1["vat_mv_bit31_pct"], 100.0);
+        assert!((l1["stance_foot_slip_mm_per_frame"].as_f64().unwrap() - 0.42).abs() < 1e-4);
+        assert!((l1["real_slope_deg"].as_f64().unwrap() - 28.9).abs() < 1e-4);
+        assert!((l1["stance_mid_knee_deg"].as_f64().unwrap() - 7.4).abs() < 1e-4);
+        assert!((l1["sprint_elbow_flex_deg"].as_f64().unwrap() - 86.5).abs() < 1e-4);
+        assert!((l1["palm_inward_dot"].as_f64().unwrap() - 0.82).abs() < 1e-4);
+        assert!((l1["turn_head_lead_deg"].as_f64().unwrap() - 24.5).abs() < 1e-4);
+        let _ = fs::remove_dir_all(&scratch);
+    }
+
+    #[test]
+    fn w15_track_qa_stuck_motion_threshold_scales_with_sim_dt_at_30fps_and_60fps() {
+        assert_eq!(stuck_motion_threshold_mm(0), 10);
+        assert_eq!(stuck_motion_threshold_mm(1), 10);
+        assert_eq!(stuck_motion_threshold_mm(2), 20);
+        assert_eq!(stuck_motion_threshold_mm(3), 30);
+        assert_eq!(stuck_motion_threshold_mm(4), 40);
+        assert_eq!(stuck_motion_threshold_mm(5), 45);
+        assert_eq!(stuck_motion_threshold_mm(12), 45);
+
+        let content = jianghu_core::ContentRegistry::default();
+        let scratch =
+            std::env::temp_dir().join(format!("jianghu_w15_stuck_dt_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&scratch);
+        fs::create_dir_all(&scratch).unwrap();
+
+        let run_case = |label: &str, ticks_per_frame: u64, step_mm_per_frame: i32| -> u32 {
+            let mut sim = SimWorld::new(42, 256, 32, &content);
+            sim.player.x_mm = -4_400;
+            sim.player.z_mm = 7_400;
+            sim.player.elevation_mm = 0;
+            sim.player.vel_y_mm = 0;
+            let log_path = scratch.join(label).join("track_log.jsonl");
+            let mut rec = LifetimeTrackRecorder::open(log_path, &Default::default()).unwrap();
+            for frame in 0..30u32 {
+                if frame > 0 {
+                    sim.tick = sim.tick.saturating_add(ticks_per_frame);
+                    sim.player.x_mm += step_mm_per_frame;
+                }
+                let cam = Vec3::new(
+                    sim.player.x_mm as f32 * 0.001 - 0.95,
+                    2.02,
+                    sim.player.z_mm as f32 * 0.001 + 2.22,
+                );
+                rec.record_frame(
+                    frame,
+                    &sim,
+                    0.20,
+                    cam,
+                    1.0,
+                    0.0,
+                    60.0 / ticks_per_frame.max(1) as f32,
+                    true,
+                    false,
+                    None,
+                )
+                .unwrap();
+            }
+            rec.finish_capture(30).unwrap();
+            rec.anomaly_frames
+        };
+
+        // 1. 60 fps (`1` tick/fr): smooth W15-1 Stroll (`1.45 m/s` = `24 mm/fr`) and Walk
+        //    (`2.25 m/s` = `37 mm/fr`) must emit ZERO `STUCK_MOTION` anomalies!
+        assert_eq!(run_case("stroll_60fps", 1, 24), 0);
+        assert_eq!(run_case("walk_60fps", 1, 37), 0);
+
+        // 2. 30 fps (`2` ticks/fr): smooth Stroll (`48 mm/fr`) and Walk (`75 mm/fr`) emit ZERO!
+        assert_eq!(run_case("stroll_30fps", 2, 48), 0);
+        assert_eq!(run_case("walk_30fps", 2, 75), 0);
+
+        // 3. Genuine wall-blocked stall (`< 0.60 m/s`: `3 mm/fr` @ 60fps, `6 mm/fr` @ 30fps)
+        //    MUST trigger `STUCK_MOTION` cleanly starting at frame 24 (`24..=29` = 6 frames)!
+        assert_eq!(run_case("wall_stuck_60fps", 1, 3), 6);
+        assert_eq!(run_case("wall_stuck_30fps", 2, 6), 6);
+
+        let _ = fs::remove_dir_all(&scratch);
+    }
+
+    #[test]
+    fn w15_track_qa_logs_millimeter_coords_without_60fps_cm_heading_quantization() {
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = SimWorld::new(42, 256, 32, &content);
+        let scratch = std::env::temp_dir().join(format!(
+            "jianghu_w15_mm_precision_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&scratch);
+        fs::create_dir_all(&scratch).unwrap();
+        let log_path = scratch.join("track_log.jsonl");
+        let mut rec = LifetimeTrackRecorder::open(log_path.clone(), &Default::default()).unwrap();
+
+        // Simulate smooth 60fps 1.49 m/s diagonal walk (~15 mm X, ~20 mm Z per tick) that used
+        // to trigger a fake 45.0001° atan2(dx, dz) jump when x_m/z_m were rounded to 1 cm.
+        let pts_mm = [(-3_770, 588), (-3_744, 603), (-3_726, 619)];
+        for (i, &(x_mm, z_mm)) in pts_mm.iter().enumerate() {
+            sim.tick = 1_473 + i as u64;
+            sim.player.x_mm = x_mm;
+            sim.player.z_mm = z_mm;
+            sim.player.elevation_mm = 0;
+            rec.record_frame(
+                i as u32,
+                &sim,
+                0.22,
+                Vec3::new(-1.2, 2.3, 3.0),
+                1.0,
+                0.0,
+                60.0,
+                true,
+                false,
+                None,
+            )
+            .unwrap();
+        }
+        rec.finish_capture(3).unwrap();
+
+        let rows: Vec<serde_json::Value> = fs::read_to_string(&log_path)
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(rows.len(), 3);
+        let x0 = rows[0]["x_m"].as_f64().unwrap();
+        let z0 = rows[0]["z_m"].as_f64().unwrap();
+        let x1 = rows[1]["x_m"].as_f64().unwrap();
+        let z1 = rows[1]["z_m"].as_f64().unwrap();
+        let x2 = rows[2]["x_m"].as_f64().unwrap();
+        let z2 = rows[2]["z_m"].as_f64().unwrap();
+        // Verify millimeter preservation (not truncated to 10 mm / 0.01 m)
+        assert!((x1 - (-3.744)).abs() < 1e-4, "expected -3.744, got {x1}");
+        assert!((z1 - 0.603).abs() < 1e-4, "expected 0.603, got {z1}");
+        let h0 = (x1 - x0).atan2(z1 - z0).to_degrees();
+        let h1 = (x2 - x1).atan2(z2 - z1).to_degrees();
+        let diff = ((h1 - h0 + 180.0).rem_euclid(360.0) - 180.0).abs();
+        assert!(
+            diff < 20.0,
+            "60fps diagonal walk heading diff must stay well below 45 deg, got {diff:.2} deg"
+        );
+        let _ = fs::remove_dir_all(&scratch);
+    }
+
+    #[test]
+    fn w16_track_qa_writes_battle_telemetry_jsonl_matching_battle_vfx_audit_schema() {
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = SimWorld::new(42, 128, 16, &content);
+        let scratch = std::env::temp_dir().join(format!(
+            "jianghu_w16_battle_telemetry_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&scratch);
+        fs::create_dir_all(&scratch).unwrap();
+        let log_path = scratch.join("track_log.jsonl");
+        let mut rec = LifetimeTrackRecorder::open(log_path, &Default::default()).unwrap();
+
+        // Frame 0: Live populated `BattleTelemetryBus` + `WeaponTrailTelemetry`
+        let mut bus = crate::vfx::BattleTelemetryBus::default();
+        bus.begin_frame(0, sim.tick);
+        bus.record_motion_sample(
+            "dadao",
+            "active_strike",
+            "left",
+            "glide",
+            "active_deflect",
+            false,
+            512.5,
+            3,
+            "stagger",
+            18,
+            14.2,
+            1.85,
+        );
+        bus.record_vfx_emission(1);
+        let trails = crate::vfx::trail::WeaponTrailTelemetry {
+            active_emitter_count: 2,
+            active_substeps_last_frame: 6,
+            peak_tip_speed_mps: 14.2,
+            total_emitted_spans: 24,
+        };
+        rec.sync_battle_buses(Some(&bus), Some(&trails), 0, sim.tick);
+        rec.record_frame(
+            0,
+            &sim,
+            0.21,
+            Vec3::new(-4.0, 2.2, 9.0),
+            1.0,
+            0.0,
+            60.0,
+            true,
+            false,
+            Some("battle_09"),
+        )
+        .unwrap();
+
+        // Frame 1: Fallback from authoritative SimWorld W16-1 combat state when bus is absent
+        sim.tick += 1;
+        sim.player.strike_phase = jianghu_sim::StrikePhase::FollowThrough;
+        sim.player.evade_dir = jianghu_sim::EvadeDirection::Right;
+        sim.player.evade_phase = jianghu_sim::EvadePhase::BrakeSettle;
+        sim.player.parry_phase = jianghu_sim::ParryPhase::RiposteWindow;
+        sim.player.hitstop_ticks = 4;
+        rec.sync_battle_buses(None, Some(&trails), 1, sim.tick);
+        rec.record_frame(
+            1,
+            &sim,
+            0.21,
+            Vec3::new(-4.0, 2.2, 9.0),
+            1.0,
+            0.0,
+            60.0,
+            false,
+            false,
+            None,
+        )
+        .unwrap();
+        rec.finish_capture(2).unwrap();
+
+        let raw = fs::read_to_string(&rec.battle_path).unwrap();
+        let rows: Vec<serde_json::Value> = raw
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(rows.len(), 2);
+
+        let r0 = &rows[0];
+        for key in [
+            "frame",
+            "tick",
+            "weapon_family",
+            "strike_phase",
+            "evade_dir",
+            "evade_phase",
+            "parry_phase",
+            "static_scissor_lock",
+            "blade_tip_ang_vel_dps",
+            "hitstop_ticks",
+            "hitstop_ms",
+            "hitstop_active",
+            "target_hit_react",
+            "target_hit_react_frames",
+            "instant_corpse_teleports",
+            "frozen_apose_boss_hits",
+            "ribbon_subsamples_per_frame",
+            "active_ribbon_emitters",
+            "vfx_onset_latency_frames",
+            "houdini_vfx_events_count",
+            "max_joint_pop_deg",
+            "foot_ground_gap_mm",
+        ] {
+            assert!(
+                r0.get(key).is_some(),
+                "battle_telemetry.jsonl missing required audit key `{key}`"
+            );
+        }
+        assert_eq!(r0["frame"], 0);
+        assert_eq!(r0["weapon_family"], "dadao");
+        assert_eq!(r0["strike_phase"], "active_strike");
+        assert_eq!(r0["evade_dir"], "left");
+        assert_eq!(r0["evade_phase"], "glide");
+        assert_eq!(r0["parry_phase"], "active_deflect");
+        assert_eq!(r0["static_scissor_lock"], false);
+        assert_eq!(r0["hitstop_ticks"], 3);
+        assert_eq!(r0["hitstop_active"], true);
+        assert_eq!(r0["target_hit_react"], "stagger");
+        assert_eq!(r0["target_hit_react_frames"], 18);
+        assert_eq!(r0["ribbon_subsamples_per_frame"], 6);
+        assert_eq!(r0["active_ribbon_emitters"], 2);
+        assert_eq!(r0["vfx_onset_latency_frames"], 1);
+        assert_eq!(r0["houdini_vfx_events_count"], 1);
+
+        let r1 = &rows[1];
+        assert_eq!(r1["frame"], 1);
+        assert_eq!(r1["strike_phase"], "follow_through");
+        assert_eq!(r1["evade_dir"], "right");
+        assert_eq!(r1["evade_phase"], "brake_settle");
+        assert_eq!(r1["parry_phase"], "riposte_window");
+        assert_eq!(r1["hitstop_ticks"], 4);
+        assert_eq!(r1["ribbon_subsamples_per_frame"], 6);
         let _ = fs::remove_dir_all(&scratch);
     }
 }

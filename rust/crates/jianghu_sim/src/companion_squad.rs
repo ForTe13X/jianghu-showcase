@@ -1724,22 +1724,27 @@ mod tests {
         let mut prev_vel = [(0, 0); COMPANION_COUNT];
         let mut peak_dv = [0i32; COMPANION_COUNT];
 
-        for f in 0..1_280u32 {
+        for f in 0..1_620u32 {
             let p = &world.player;
             let mut intent = crate::sim::PlayerIntent::default();
             if f == 0 {
                 intent.set_weather = Some(0);
             }
-            if f < 62 {
+            if f < 70 {
                 intent.move_x = -1_000;
             }
             if f == 86 || f == 500 {
                 intent.interact_pressed = true;
             }
-            if (869..942).contains(&f) && p.x_mm < lake::X - 40 {
-                intent.move_x = ((lake::X - p.x_mm) * 2).clamp(150, 1_000) as i16;
+            if (869..965).contains(&f) && p.x_mm < lake::X - 40 {
+                let dx = lake::X - p.x_mm;
+                let vx = p.vel_x_mm.max(0);
+                let brake_mm = ((i64::from(vx) * i64::from(vx)) / 30_000) as i32;
+                if brake_mm + 40 < dx {
+                    intent.move_x = (dx / 2).clamp(150, 1_000) as i16;
+                }
             }
-            if f >= 950 && p.z_mm > lake::Z - 16_650 {
+            if f >= 975 && p.z_mm > lake::Z - 16_650 {
                 intent.move_z = -441;
             }
             world.set_solar_clock(1, 0.46);
@@ -1764,11 +1769,11 @@ mod tests {
                     }
                 }
             }
-            if f == 1_242 {
+            if f == 1_580 {
                 for (i, m) in world.companion_squad.members.iter().enumerate() {
                     assert!(
                         (m.x_mm - lake::X).abs() <= 2_600 && m.z_mm <= lake::ARCH_SOUTH,
-                        "frame 1242: companion {i} trailed behind arch bridge at ({}, {}) (player=({}, {}))",
+                        "frame 1580: companion {i} trailed behind arch bridge at ({}, {}) (player=({}, {}))",
                         m.x_mm,
                         m.z_mm,
                         world.player.x_mm,

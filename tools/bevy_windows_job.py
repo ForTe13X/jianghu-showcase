@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import ctypes as ct
 from ctypes import wintypes as w
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import msvcrt
 import os
 import subprocess
@@ -72,6 +72,8 @@ _stop_job = _api("TerminateJobObject", w.BOOL, w.HANDLE, w.UINT)
 _affinity = _api("GetProcessAffinityMask", w.BOOL, w.HANDLE, PTR, PTR)
 _open = _api("OpenProcess", w.HANDLE, w.DWORD, w.BOOL, w.DWORD)
 _close = _api("CloseHandle", w.BOOL, w.HANDLE)
+_create_mutex = _api("CreateMutexW", w.HANDLE, PTR, w.BOOL, w.LPCWSTR)
+_release_mutex = _api("ReleaseMutex", w.BOOL, w.HANDLE)
 _init_attrs = _api("InitializeProcThreadAttributeList", w.BOOL, PTR, w.DWORD, w.DWORD, PTR)
 _set_attr = _api("UpdateProcThreadAttribute", w.BOOL, PTR, w.DWORD, SIZE, PTR, SIZE, PTR, PTR)
 _free_attrs = _api("DeleteProcThreadAttributeList", None, PTR)
@@ -87,6 +89,32 @@ def _check(value):
     if not value:
         raise ct.WinError(ct.get_last_error())
     return value
+
+
+@contextmanager
+def development_lease(wait_seconds=0):
+    """Share bevy_dev.ps1's session lock across a complete Python QA tier."""
+    mutex = _check(_create_mutex(None, False, r"Local\Jianghu.BevyDev"))
+    try:
+        # Block in the kernel. Return to Python between slices for Ctrl+C.
+        deadline = time.monotonic() + wait_seconds
+        handles = (w.HANDLE * 1)(mutex)
+        while True:
+            remaining = deadline - time.monotonic()
+            timeout = max(0, min(500, int(1000 * remaining)))
+            result = _wait(1, handles, False, timeout)
+            if result != 258:  # WAIT_TIMEOUT
+                break
+            if not timeout or time.monotonic() >= deadline:
+                raise BlockingIOError("another Bevy action is running in this session")
+        if result not in (0, 0x80):  # WAIT_OBJECT_0 or WAIT_ABANDONED_0 grants ownership
+            raise ct.WinError(ct.get_last_error())
+        try:
+            yield
+        finally:
+            _check(_release_mutex(mutex))
+    finally:
+        _check(_close(mutex))
 
 
 class _Memory(ct.Structure):

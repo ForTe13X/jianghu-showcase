@@ -285,7 +285,7 @@ pub fn calibrated_chiaroscuro_ev100(
     }
 }
 
-/// Iconic Northern Song rooms/halls whose 5-bounce `AmbientCube6` is solved live every frame.
+/// Northern Song rooms and halls with distinct five-bounce lighting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SongGiZone {
     QingheWinehouse1F,
@@ -296,6 +296,14 @@ pub enum SongGiZone {
 }
 
 impl SongGiZone {
+    const ALL: [Self; 5] = [
+        Self::QingheWinehouse1F,
+        Self::QingheWinehouse2F,
+        Self::QixiaAcademyCourtyard,
+        Self::YanyunCitadelGallery,
+        Self::UndergroundTombHall,
+    ];
+
     pub fn build_spec(self, tod_p: f32, lantern_mul: f32) -> RoomRadiositySpec {
         let p = tod_p.clamp(0.0, 1.0);
         let sun_fac = (1.0 - p * 0.78).max(0.14);
@@ -428,6 +436,7 @@ impl SongGiZone {
 /// Live client telemetry & solved `AFTERLIGHT` 6-lobe Ambient Cube state.
 #[derive(Resource, Clone, Debug)]
 pub struct AfterlightGiState {
+    rooms: RoomSolutions,
     pub active_zone: SongGiZone,
     pub active_cube: AmbientCube6,
     pub bounce_energy: [f32; AFTERLIGHT_BOUNCES],
@@ -437,15 +446,88 @@ pub struct AfterlightGiState {
 
 impl Default for AfterlightGiState {
     fn default() -> Self {
-        let sol = solve_five_bounce_radiosity(&SongGiZone::QingheWinehouse1F.build_spec(0.30, 1.0));
+        let rooms = RoomSolutions::solve(0.30);
+        let sol = rooms.at(SongGiZone::QingheWinehouse1F);
         Self {
+            rooms,
             active_zone: SongGiZone::QingheWinehouse1F,
             active_cube: sol.cube,
             bounce_energy: sol.bounce_energy,
             shadow_alcove_lift: sol.shadow_alcove_lift(),
-            calibrated_ev100: 10.12,
+            calibrated_ev100: calibrated_chiaroscuro_ev100(
+                0.30,
+                0.,
+                false,
+                false,
+                sol.cube.sky_occlusion,
+            ),
         }
     }
+}
+
+/// Only the clamped time of day affects the five room specifications. Weather,
+/// camera mode and the selected room can change while the clock is paused.
+#[derive(Clone, Debug)]
+struct RoomSolutions {
+    phase: f32,
+    zones: [RadiositySolution; SongGiZone::ALL.len()],
+}
+
+impl RoomSolutions {
+    fn solve(phase: f32) -> Self {
+        let sunset = (1.0 - ((phase - 0.52) / 0.48).abs()).clamp(0., 1.);
+        let lantern = (0.55 + sunset * 0.95 + phase * phase * 1.45).clamp(0.45, 2.2);
+        let zones = SongGiZone::ALL
+            .map(|zone| solve_five_bounce_radiosity(&zone.build_spec(phase, lantern)));
+        Self { phase, zones }
+    }
+
+    fn at(&self, zone: SongGiZone) -> RadiositySolution {
+        self.zones[zone as usize]
+    }
+}
+
+pub(crate) fn resolve_room_light(
+    sim: Res<SimRes>,
+    tod: Res<TimeOfDay>,
+    mode: Res<CameraMode>,
+    mut gi: ResMut<AfterlightGiState>,
+) {
+    let sim = &sim.0;
+    let p = tod.phase.clamp(0., 1.);
+    if gi.rooms.phase != p {
+        gi.rooms = RoomSolutions::solve(p);
+    }
+    let tomb = crate::tomb_render::is_subterranean_active(sim);
+    let player = &sim.player;
+    let zone = if tomb {
+        SongGiZone::UndergroundTombHall
+    } else if player.x_mm < -500_000 && player.z_mm < -3_000_000 {
+        SongGiZone::YanyunCitadelGallery
+    } else if player.is_indoors && player.elevation_mm >= 2_800 {
+        SongGiZone::QingheWinehouse2F
+    } else if player.is_indoors
+        || ((-12_000..=2_000).contains(&player.x_mm) && (-13_000..=2_000).contains(&player.z_mm))
+    {
+        SongGiZone::QingheWinehouse1F
+    } else {
+        SongGiZone::QixiaAcademyCourtyard
+    };
+    let weather = match sim.weather.regime {
+        jianghu_sim::WeatherRegime::MonsoonSquall => 0.18,
+        jianghu_sim::WeatherRegime::JiangnanRain => 0.14,
+        jianghu_sim::WeatherRegime::MountainMist => 0.08,
+        jianghu_sim::WeatherRegime::GoldenAfterglow => 0.04,
+        _ => 0.0,
+    };
+    let room = gi.rooms.at(zone);
+    let indoor_archviz = *mode == CameraMode::ArchVizPerspective && player.is_indoors;
+    gi.active_zone = zone;
+    gi.active_cube = room.cube;
+    gi.bounce_energy = room.bounce_energy;
+    gi.shadow_alcove_lift = room.shadow_alcove_lift();
+    gi.calibrated_ev100 =
+        calibrated_chiaroscuro_ev100(p, weather, indoor_archviz, tomb, room.cube.sky_occlusion);
 }
 
 /// Tag component for soft indirect-bounce `PointLight`s driven by `AFTERLIGHT` 5-bounce GI.
@@ -836,14 +918,14 @@ pub fn spawn_m87_afterlight_gi_and_shafts(
     }
 }
 
-/// Live per-frame `AFTERLIGHT` 5-bounce GI solver + `Jimenez IGN` shaft animation +
+/// Live `AFTERLIGHT` bounce lights + `Jimenez IGN` shaft animation +
 /// `2K` weathered architectural facade 6-lobe hemisphere bounce injection.
 #[allow(clippy::too_many_arguments)]
 pub fn sync_m87_afterlight_gi_and_shafts(
     sim_res: Res<SimRes>,
     tod: Res<TimeOfDay>,
     cam_mode: Res<CameraMode>,
-    mut gi_state: ResMut<AfterlightGiState>,
+    gi_state: Res<AfterlightGiState>,
     facade_handles: Res<WeatheredFacadeHandles>,
     tomb_state: Option<Res<crate::tomb_render::TombRenderState>>,
     mut facade_mats: ResMut<Assets<SongWeatheredFacadeMaterial>>,
@@ -853,66 +935,12 @@ pub fn sync_m87_afterlight_gi_and_shafts(
 ) {
     let sim = &sim_res.0;
     let p = tod.phase.clamp(0.0, 1.0);
-    let t = sim.tick as f32 * (1.0 / 30.0);
-    let sunset = (1.0 - ((p - 0.52) / 0.48).abs()).clamp(0.0, 1.0);
+    let t = sim.tick as f32 / 60.0;
     let dusk_sq = p * p;
-    let lantern_mul = (0.55 + sunset * 0.95 + dusk_sq * 1.45).clamp(0.45, 2.2);
-
-    // Determine active interior/courtyard GI zone from hero position & unified subterranean state.
-    let px = sim.player.x_mm as f32 * 0.001;
-    let pz = sim.player.z_mm as f32 * 0.001;
-    let in_subterranean = crate::tomb_render::is_subterranean_active(sim);
-    let active_zone = if in_subterranean {
-        SongGiZone::UndergroundTombHall
-    } else if px < -500.0 && pz < -3_000.0 {
-        SongGiZone::YanyunCitadelGallery
-    } else if sim.player.is_indoors && sim.player.elevation_mm >= 2_800 {
-        SongGiZone::QingheWinehouse2F
-    } else if sim.player.is_indoors || ((-12.0..=2.0).contains(&px) && (-13.0..=2.0).contains(&pz))
-    {
-        SongGiZone::QingheWinehouse1F
-    } else {
-        SongGiZone::QixiaAcademyCourtyard
-    };
-
-    // Solve live 5-bounce radiosity for the active zone + per-zone cubes for bounce lights.
-    let active_sol = solve_five_bounce_radiosity(&active_zone.build_spec(p, lantern_mul));
-    let weather_ev_comp = match sim.weather.regime {
-        jianghu_sim::WeatherRegime::MonsoonSquall => 0.18,
-        jianghu_sim::WeatherRegime::JiangnanRain => 0.14,
-        jianghu_sim::WeatherRegime::MountainMist => 0.08,
-        jianghu_sim::WeatherRegime::GoldenAfterglow => 0.04,
-        _ => 0.0,
-    };
     let indoor_archviz = *cam_mode == CameraMode::ArchVizPerspective && sim.player.is_indoors;
-    gi_state.active_zone = active_zone;
-    gi_state.active_cube = active_sol.cube;
-    gi_state.bounce_energy = active_sol.bounce_energy;
-    gi_state.shadow_alcove_lift = active_sol.shadow_alcove_lift();
-    gi_state.calibrated_ev100 = calibrated_chiaroscuro_ev100(
-        p,
-        weather_ev_comp,
-        indoor_archviz,
-        in_subterranean,
-        active_sol.cube.sky_occlusion,
-    );
-
-    // Pre-solve the 4 overworld room presets once per frame (~40 us total) to drive bounce PointLights.
-    let w1 = solve_five_bounce_radiosity(&SongGiZone::QingheWinehouse1F.build_spec(p, lantern_mul));
-    let w2 = solve_five_bounce_radiosity(&SongGiZone::QingheWinehouse2F.build_spec(p, lantern_mul));
-    let qx =
-        solve_five_bounce_radiosity(&SongGiZone::QixiaAcademyCourtyard.build_spec(p, lantern_mul));
-    let yy =
-        solve_five_bounce_radiosity(&SongGiZone::YanyunCitadelGallery.build_spec(p, lantern_mul));
-
+    let active_sol = gi_state.rooms.at(gi_state.active_zone);
     for (bl, mut pl) in &mut bounce_q {
-        let sol = match bl.zone {
-            SongGiZone::QingheWinehouse1F => &w1,
-            SongGiZone::QingheWinehouse2F => &w2,
-            SongGiZone::QixiaAcademyCourtyard => &qx,
-            SongGiZone::YanyunCitadelGallery => &yy,
-            SongGiZone::UndergroundTombHall => &active_sol,
-        };
+        let sol = gi_state.rooms.at(bl.zone);
         let bounce_rgb = (sol.cube.warm_floor_bounce() * 0.65
             + sol.cube.sky_ceiling_bounce() * 0.35)
             .clamp(Vec3::splat(0.18), Vec3::splat(1.25));
@@ -940,11 +968,7 @@ pub fn sync_m87_afterlight_gi_and_shafts(
         warm_bounce.z * bounce_strength,
         1.0, // w = 2K micro-grain & contact plinth AO enable
     );
-    for h in &facade_handles.0 {
-        if let Some(mut fm) = facade_mats.get_mut(h) {
-            fm.extension.facade_cfg.gi_bounce_params = gi_vec;
-        }
-    }
+    facade_handles.set_bounce(&mut facade_mats, gi_vec);
     if let Some(ts) = tomb_state {
         let tomb_gi = Vec4::new(
             (active_sol.cube.warm_floor_bounce().x * 0.46

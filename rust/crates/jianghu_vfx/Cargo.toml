@@ -1,0 +1,20 @@
+[package]
+name = "jianghu_vfx"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[features]
+render = ["dep:bevy"]
+
+[dependencies]
+bevy = { workspace = true, optional = true }
+crc32fast = "1.5.5"
+glam.workspace = true
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# Reuse Bevy's locked compiler to expand @if before checking local names.
+wesl = { version = "0.6.0", features = ["naga-ext"] }

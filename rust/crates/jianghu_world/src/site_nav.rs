@@ -12,6 +12,7 @@
 //!    `SettlementNavGraph` with pure-integer (`mm`, `i64`, `isqrt_u64`, `0` floats, `0` `HashMap`)
 //!    A* pathfinding (`plan_settlement_path_mm`).
 
+use crate::settlement::{push_circle_out_of_aabb, push_circle_out_of_prop, walk::WalkSurface};
 use crate::{BuildingDef, BuildingId, MacroAnnexKind, PropKind, SettlementScene, WorldRegionId};
 use jianghu_core::isqrt_u64;
 use serde::{Deserialize, Serialize};
@@ -259,6 +260,46 @@ fn classify_qinghe_building(
         return Some((
             CivicVenueKind::HousingDwelling,
             "venue.qinghe.housing_east",
+            vec![SiteCapability::SleepHousing, SiteCapability::FoodDining],
+            8,
+        ));
+    }
+    if name.contains("安居坊民居丙") {
+        return Some((
+            CivicVenueKind::HousingDwelling,
+            "venue.qinghe.housing_bing",
+            vec![SiteCapability::SleepHousing, SiteCapability::FoodDining],
+            10,
+        ));
+    }
+    if name.contains("安居坊民居丁") {
+        return Some((
+            CivicVenueKind::HousingDwelling,
+            "venue.qinghe.housing_ding",
+            vec![SiteCapability::SleepHousing, SiteCapability::FoodDining],
+            10,
+        ));
+    }
+    if name.contains("南岸合院民居") {
+        return Some((
+            CivicVenueKind::HousingDwelling,
+            "venue.qinghe.housing_sw_north",
+            vec![SiteCapability::SleepHousing, SiteCapability::FoodDining],
+            8,
+        ));
+    }
+    if name.contains("戏坊南居") {
+        return Some((
+            CivicVenueKind::HousingDwelling,
+            "venue.qinghe.housing_se",
+            vec![SiteCapability::SleepHousing, SiteCapability::FoodDining],
+            8,
+        ));
+    }
+    if name.contains("南岸麦田居") {
+        return Some((
+            CivicVenueKind::HousingDwelling,
+            "venue.qinghe.housing_sw_south",
             vec![SiteCapability::SleepHousing, SiteCapability::FoodDining],
             8,
         ));
@@ -748,7 +789,7 @@ const NAV_EDGE_MAX_PUSH_MM: i32 = 120;
 /// Evaluates real `SettlementScene` circle collision (`r = 360 mm`, `ignore_doors = true`) at
 /// `(x_mm, z_mm)` on `(floor_level, building_id)` and returns `(pushed_x, pushed_z, manhattan_push_mm)`.
 fn point_collision_push_mm(
-    scene: &SettlementScene,
+    surface: &WalkSurface<'_>,
     x_mm: i32,
     z_mm: i32,
     floor_level: u8,
@@ -756,61 +797,9 @@ fn point_collision_push_mm(
 ) -> (i32, i32, i32) {
     let mut rx = x_mm;
     let mut rz = z_mm;
-    let _ = scene.resolve_circle_collision_at_floor(
-        &mut rx,
-        &mut rz,
-        NAV_ACTOR_RADIUS_MM,
-        true,
-        floor_level,
-        building_id,
-    );
+    surface.project(&mut rx, &mut rz, floor_level, building_id);
     let push = (rx - x_mm).abs() + (rz - z_mm).abs();
     (rx, rz, push)
-}
-
-/// Pure-integer helper mirroring `settlement::push_circle_out_of_aabb` for ultra-fast pre-filtered
-/// local building-floor grid rasterization & string-pulling (all emitted nodes/edges remain
-/// verified against full `resolve_circle_collision_at_floor` in tests!).
-#[inline]
-fn push_circle_out_of_aabb_local(
-    x_mm: &mut i32,
-    z_mm: &mut i32,
-    r: i32,
-    min_x: i32,
-    max_x: i32,
-    min_z: i32,
-    max_z: i32,
-) {
-    let cx = (*x_mm).clamp(min_x, max_x);
-    let cz = (*z_mm).clamp(min_z, max_z);
-    let dx = *x_mm - cx;
-    let dz = *z_mm - cz;
-    let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
-    let r2 = i64::from(r) * i64::from(r);
-    if d2 >= r2 {
-        return;
-    }
-    if d2 > 0 {
-        let d = isqrt_u64(d2 as u64) as i32;
-        let push = r - d;
-        *x_mm += (dx * push) / d;
-        *z_mm += (dz * push) / d;
-    } else {
-        let dl = *x_mm - min_x;
-        let dr = max_x - *x_mm;
-        let dt = *z_mm - min_z;
-        let db = max_z - *z_mm;
-        let m = dl.min(dr).min(dt).min(db);
-        if m == dl {
-            *x_mm = min_x - r;
-        } else if m == dr {
-            *x_mm = max_x + r;
-        } else if m == dt {
-            *z_mm = min_z - r;
-        } else {
-            *z_mm = max_z + r;
-        }
-    }
 }
 
 /// Fast local-window collision push matching `resolve_circle_collision_at_floor` for pre-filtered
@@ -830,24 +819,10 @@ fn fast_local_indoor_push_mm(
         rz = rz.clamp(gz0, gz1);
     }
     for &(wx0, wx1, wz0, wz1) in local_walls {
-        push_circle_out_of_aabb_local(&mut rx, &mut rz, NAV_ACTOR_RADIUS_MM, wx0, wx1, wz0, wz1);
+        push_circle_out_of_aabb(&mut rx, &mut rz, NAV_ACTOR_RADIUS_MM, wx0, wx1, wz0, wz1);
     }
     for &(px, pz, pr) in local_props {
-        let dx = rx - px;
-        let dz = rz - pz;
-        let min_d = NAV_ACTOR_RADIUS_MM + pr;
-        let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
-        let min_d2 = i64::from(min_d) * i64::from(min_d);
-        if d2 < min_d2 {
-            let d = isqrt_u64(d2 as u64) as i32;
-            let push = min_d - d;
-            if d > 0 {
-                rx += (dx * push) / d;
-                rz += (dz * push) / d;
-            } else {
-                rx += push;
-            }
-        }
+        push_circle_out_of_prop(&mut rx, &mut rz, NAV_ACTOR_RADIUS_MM, px, pz, pr);
     }
     (rx - x_mm).abs() + (rz - z_mm).abs()
 }
@@ -929,7 +904,7 @@ const DIR16_PER_MILLE: [(i32, i32); 16] = [
 /// Snaps `(seed_x, seed_z)` to the nearest collision-free point (`push <= 40 mm` at `r = 360 mm`)
 /// optionally constrained inside `bounds = Some((min_x, max_x, min_z, max_z))`.
 fn snap_clear_point(
-    scene: &SettlementScene,
+    surface: &WalkSurface<'_>,
     region: WorldRegionId,
     seed_x: i32,
     seed_z: i32,
@@ -937,6 +912,7 @@ fn snap_clear_point(
     building_id: Option<BuildingId>,
     bounds: Option<(i32, i32, i32, i32)>,
 ) -> (i32, i32) {
+    let scene = surface.scene();
     let macro_elev = if region != WorldRegionId::QingheTown {
         scene.ground_height_mm(seed_x, seed_z)
     } else {
@@ -961,7 +937,7 @@ fn snap_clear_point(
             }
             return fast_macro_push_mm(scene, x, z, macro_elev) <= NAV_NODE_MAX_PUSH_MM;
         }
-        point_collision_push_mm(scene, x, z, floor_level, building_id).2 <= NAV_NODE_MAX_PUSH_MM
+        point_collision_push_mm(surface, x, z, floor_level, building_id).2 <= NAV_NODE_MAX_PUSH_MM
     };
 
     if valid_point(seed_x, seed_z) {
@@ -972,7 +948,7 @@ fn snap_clear_point(
     let mut px = seed_x;
     let mut pz = seed_z;
     for _ in 0..3 {
-        let (nx, nz, push) = point_collision_push_mm(scene, px, pz, floor_level, building_id);
+        let (nx, nz, push) = point_collision_push_mm(surface, px, pz, floor_level, building_id);
         px = nx;
         pz = nz;
         if push <= NAV_NODE_MAX_PUSH_MM {
@@ -1033,7 +1009,7 @@ fn snap_clear_point(
 /// clear apron point closest to `(toward_x, toward_z)` (the room hub or street).
 #[allow(clippy::too_many_arguments)]
 fn snap_fixture_apron_point(
-    scene: &SettlementScene,
+    surface: &WalkSurface<'_>,
     prop_x: i32,
     prop_z: i32,
     prop_radius_mm: i32,
@@ -1043,6 +1019,7 @@ fn snap_fixture_apron_point(
     building_id: Option<BuildingId>,
     bounds: Option<(i32, i32, i32, i32)>,
 ) -> (i32, i32) {
+    let scene = surface.scene();
     let valid_point = |x: i32, z: i32| -> bool {
         if let Some((x0, x1, z0, z1)) = bounds
             && (x < x0 || x > x1 || z < z0 || z > z1)
@@ -1053,7 +1030,7 @@ fn snap_fixture_apron_point(
         {
             return false;
         }
-        point_collision_push_mm(scene, x, z, floor_level, building_id).2 <= NAV_NODE_MAX_PUSH_MM
+        point_collision_push_mm(surface, x, z, floor_level, building_id).2 <= NAV_NODE_MAX_PUSH_MM
     };
 
     let base_r = (prop_radius_mm + NAV_ACTOR_RADIUS_MM + 120).max(850);
@@ -1089,7 +1066,7 @@ fn snap_fixture_apron_point(
     }
 
     snap_clear_point(
-        scene,
+        surface,
         WorldRegionId::QingheTown,
         prop_x,
         prop_z,
@@ -1103,7 +1080,7 @@ fn snap_fixture_apron_point(
 /// Returns `i32::MAX` if an outdoor non-bridge segment enters canal/pond water or an outer city water plane.
 #[allow(clippy::too_many_arguments)]
 fn segment_collision_max_push_mm(
-    scene: &SettlementScene,
+    surface: &WalkSurface<'_>,
     region: WorldRegionId,
     ax: i32,
     az: i32,
@@ -1113,6 +1090,7 @@ fn segment_collision_max_push_mm(
     building_id: Option<BuildingId>,
     allow_bridge: bool,
 ) -> i32 {
+    let scene = surface.scene();
     let dist = dist_2d_mm(ax, az, bx, bz);
     let step_len = if region == WorldRegionId::QingheTown {
         350
@@ -1141,7 +1119,7 @@ fn segment_collision_max_push_mm(
         let push = if region != WorldRegionId::QingheTown {
             fast_macro_push_mm(scene, px, pz, macro_elev)
         } else {
-            point_collision_push_mm(scene, px, pz, floor_level, building_id).2
+            point_collision_push_mm(surface, px, pz, floor_level, building_id).2
         };
         if push > worst {
             worst = push;
@@ -1153,9 +1131,9 @@ fn segment_collision_max_push_mm(
 /// Checks whether a straight outdoor segment between `(ax, az)` and `(bx, bz)` stays clear of
 /// Qinghe's open canal water (unless on a bridge), Qixia Lotus Pond, solid walls, market stalls,
 /// and all solid props (`resolve_circle_collision_at_floor(..., 360) <= 120 mm`).
-fn outdoor_segment_clear(scene: &SettlementScene, ax: i32, az: i32, bx: i32, bz: i32) -> bool {
+fn outdoor_segment_clear(surface: &WalkSurface<'_>, ax: i32, az: i32, bx: i32, bz: i32) -> bool {
     segment_collision_max_push_mm(
-        scene,
+        surface,
         WorldRegionId::QingheTown,
         ax,
         az,
@@ -1187,7 +1165,7 @@ struct LocalWalkGrid {
 impl LocalWalkGrid {
     #[allow(clippy::too_many_arguments)]
     fn build(
-        scene: &SettlementScene,
+        surface: &WalkSurface<'_>,
         region: WorldRegionId,
         min_x: i32,
         max_x: i32,
@@ -1197,6 +1175,7 @@ impl LocalWalkGrid {
         floor_level: u8,
         building_id: Option<BuildingId>,
     ) -> Self {
+        let scene = surface.scene();
         let nx = (((max_x - min_x).max(cell_mm)) / cell_mm + 1).clamp(2, 96) as usize;
         let nz = (((max_z - min_z).max(cell_mm)) / cell_mm + 1).clamp(2, 96) as usize;
         let mut walkable = vec![false; nx * nz];
@@ -1245,17 +1224,12 @@ impl LocalWalkGrid {
                 })
                 .map(|w| (w.min_x, w.max_x, w.min_z, w.max_z))
                 .collect();
-            let floor_base_y = i32::from(floor_level) * 3_450;
             local_props = scene
                 .props
                 .iter()
                 .filter(|p| {
-                    !p.is_destroyed
-                        && p.kind.is_solid()
-                        && p.kind != PropKind::DoorLeaf
-                        && p.floor_level == floor_level
-                        && p.y_mm <= floor_base_y + 400
-                        && !crate::qinghe::StreetGeometry::owns(p)
+                    p.floor_level == floor_level
+                        && p.blocks_route()
                         && p.x_mm >= min_x - pad
                         && p.x_mm <= max_x + pad
                         && p.z_mm >= min_z - pad
@@ -1280,7 +1254,7 @@ impl LocalWalkGrid {
                 for ix in 0..nx {
                     let x = min_x + (ix as i32) * cell_mm;
                     if !is_qinghe_water_blocked(scene, x, z, false)
-                        && point_collision_push_mm(scene, x, z, floor_level, building_id).2
+                        && point_collision_push_mm(surface, x, z, floor_level, building_id).2
                             <= NAV_NODE_MAX_PUSH_MM
                     {
                         walkable[iz * nx + ix] = true;
@@ -1306,13 +1280,14 @@ impl LocalWalkGrid {
     #[inline]
     fn fast_point_push_mm(
         &self,
-        scene: &SettlementScene,
+        surface: &WalkSurface<'_>,
         region: WorldRegionId,
         x_mm: i32,
         z_mm: i32,
         floor_level: u8,
         building_id: Option<BuildingId>,
     ) -> i32 {
+        let scene = surface.scene();
         if region != WorldRegionId::QingheTown {
             fast_macro_push_mm(scene, x_mm, z_mm, self.macro_elev)
         } else if self.use_local_indoor {
@@ -1324,14 +1299,14 @@ impl LocalWalkGrid {
                 &self.local_props,
             )
         } else {
-            point_collision_push_mm(scene, x_mm, z_mm, floor_level, building_id).2
+            point_collision_push_mm(surface, x_mm, z_mm, floor_level, building_id).2
         }
     }
 
     #[allow(clippy::too_many_arguments)]
     fn fast_segment_max_push_mm(
         &self,
-        scene: &SettlementScene,
+        surface: &WalkSurface<'_>,
         region: WorldRegionId,
         ax: i32,
         az: i32,
@@ -1340,6 +1315,7 @@ impl LocalWalkGrid {
         floor_level: u8,
         building_id: Option<BuildingId>,
     ) -> i32 {
+        let scene = surface.scene();
         let dist = dist_2d_mm(ax, az, bx, bz);
         let step_len = if region == WorldRegionId::QingheTown {
             350
@@ -1360,7 +1336,7 @@ impl LocalWalkGrid {
                     return i32::MAX;
                 }
             }
-            let push = self.fast_point_push_mm(scene, region, px, pz, floor_level, building_id);
+            let push = self.fast_point_push_mm(surface, region, px, pz, floor_level, building_id);
             if push > worst {
                 worst = push;
             }
@@ -1419,7 +1395,7 @@ impl LocalWalkGrid {
     #[allow(clippy::too_many_arguments)]
     fn route_intermediate_waypoints(
         &self,
-        scene: &SettlementScene,
+        surface: &WalkSurface<'_>,
         region: WorldRegionId,
         ax: i32,
         az: i32,
@@ -1428,6 +1404,7 @@ impl LocalWalkGrid {
         floor_level: u8,
         building_id: Option<BuildingId>,
     ) -> Option<Vec<(i32, i32)>> {
+        let scene = surface.scene();
         let (sx, sz) = self.nearest_walkable_cell(ax, az)?;
         let (gx, gz) = self.nearest_walkable_cell(bx, bz)?;
         let total = self.nx * self.nz;
@@ -1523,7 +1500,7 @@ impl LocalWalkGrid {
                             continue;
                         }
                     }
-                    if self.fast_point_push_mm(scene, region, mx, mz, floor_level, building_id)
+                    if self.fast_point_push_mm(surface, region, mx, mz, floor_level, building_id)
                         > NAV_EDGE_MAX_PUSH_MM
                     {
                         continue;
@@ -1570,7 +1547,7 @@ impl LocalWalkGrid {
             let mut found = None;
             for j in ((i + 1)..raw_pts.len()).rev() {
                 if self.fast_segment_max_push_mm(
-                    scene,
+                    surface,
                     region,
                     raw_pts[i].0,
                     raw_pts[i].1,
@@ -1598,7 +1575,7 @@ impl LocalWalkGrid {
 /// preserves strict `segment_collision_max_push_mm <= NAV_EDGE_MAX_PUSH_MM` from `(prev_x, prev_z)`.
 #[allow(clippy::too_many_arguments)]
 fn find_or_insert_detour_node(
-    scene: &SettlementScene,
+    surface: &WalkSurface<'_>,
     nodes: &mut Vec<SiteNode>,
     adj: &mut Vec<Vec<NavEdge>>,
     kind: SiteNodeKind,
@@ -1621,7 +1598,7 @@ fn find_or_insert_detour_node(
             && n.capability.is_none()
             && dist_2d_mm(n.x_mm, n.z_mm, x_mm, z_mm) <= 180
             && segment_collision_max_push_mm(
-                scene,
+                surface,
                 region,
                 prev_x,
                 prev_z,
@@ -1632,7 +1609,7 @@ fn find_or_insert_detour_node(
                 false,
             ) <= NAV_EDGE_MAX_PUSH_MM
             && segment_collision_max_push_mm(
-                scene,
+                surface,
                 region,
                 n.x_mm,
                 n.z_mm,
@@ -1669,6 +1646,11 @@ impl SettlementNavGraph {
     /// streets, bridges, doorway portals, interior rooms (`1F–3F`), `StairDef` vertical edges,
     /// fixture slots, and outer macro-city civic annex anchors.
     pub fn from_scene(scene: &SettlementScene) -> Self {
+        Self::from_surface(&WalkSurface::new(scene, NAV_ACTOR_RADIUS_MM))
+    }
+
+    fn from_surface(surface: &WalkSurface<'_>) -> Self {
+        let scene = surface.scene();
         let mut nodes: Vec<SiteNode> = Vec::new();
         let mut adj: Vec<Vec<NavEdge>> = Vec::new();
 
@@ -1754,7 +1736,7 @@ impl SettlementNavGraph {
             |nodes: &mut Vec<SiteNode>, adj: &mut Vec<Vec<NavEdge>>, a: u16, b: u16| -> bool {
                 let (ax, az) = (nodes[a as usize].x_mm, nodes[a as usize].z_mm);
                 let (bx, bz) = (nodes[b as usize].x_mm, nodes[b as usize].z_mm);
-                if outdoor_segment_clear(scene, ax, az, bx, bz) {
+                if outdoor_segment_clear(surface, ax, az, bx, bz) {
                     link(nodes, adj, a, b, false, false, false);
                     return true;
                 }
@@ -1766,7 +1748,7 @@ impl SettlementNavGraph {
                 let max_span = (gx1 - gx0).max(gz1 - gz0);
                 let cell = if max_span <= 20_000 { 450 } else { 650 };
                 let grid = LocalWalkGrid::build(
-                    scene,
+                    surface,
                     WorldRegionId::QingheTown,
                     gx0,
                     gx1,
@@ -1778,7 +1760,7 @@ impl SettlementNavGraph {
                 );
                 let wps = grid
                     .route_intermediate_waypoints(
-                        scene,
+                        surface,
                         WorldRegionId::QingheTown,
                         ax,
                         az,
@@ -1796,7 +1778,7 @@ impl SettlementNavGraph {
                         let fspan = (fgx1 - fgx0).max(fgz1 - fgz0);
                         let fcell = if fspan <= 16_000 { 250 } else { 350 };
                         let fine = LocalWalkGrid::build(
-                            scene,
+                            surface,
                             WorldRegionId::QingheTown,
                             fgx0,
                             fgx1,
@@ -1807,7 +1789,7 @@ impl SettlementNavGraph {
                             None,
                         );
                         fine.route_intermediate_waypoints(
-                            scene,
+                            surface,
                             WorldRegionId::QingheTown,
                             ax,
                             az,
@@ -1831,7 +1813,7 @@ impl SettlementNavGraph {
                     };
                     let wy = scene.ground_height_mm(wx, wz);
                     let wid = find_or_insert_detour_node(
-                        scene,
+                        surface,
                         nodes,
                         adj,
                         SiteNodeKind::StreetJunction,
@@ -1857,12 +1839,12 @@ impl SettlementNavGraph {
         // 1. Qinghe Core Street & Boulevard Junction Spine (floor 0, 100% collision-snapped)
         //    (a) Grand Market Street (`z = 7_500 mm`, south of stalls / north of canal quay)
         let market_xs = [
-            -34_100, -13_100, -4_400, 8_200, 20_500, 23_900, 33_000, 44_300, 52_900,
+            -34_100, -13_100, -4_400, 8_200, 20_500, 23_900, 33_000, 45_100, 52_900, 62_200,
         ];
         let mut market_ids = Vec::with_capacity(market_xs.len());
         for &mx in &market_xs {
             let (sx, sz) = snap_clear_point(
-                scene,
+                surface,
                 WorldRegionId::QingheTown,
                 mx,
                 7_500,
@@ -1893,11 +1875,13 @@ impl SettlementNavGraph {
         //    (a2) East North-Storefront Promenade (`z = -600 mm`, strictly EAST of `清河酒楼` `max_x = +6_000`!):
         //         Unobstructed sidewalk fronting Six Doors Yamen, Apothecary, Smithy & Textile Workshop so
         //         storefront doorways NEVER cut diagonally through Long Street market stalls!
-        let north_prom_xs = [8_200, 14_800, 20_500, 28_500, 38_100, 44_300, 50_700];
+        let north_prom_xs = [
+            8_200, 14_800, 20_500, 28_500, 39_100, 45_100, 50_700, 62_200,
+        ];
         let mut north_prom_ids = Vec::with_capacity(north_prom_xs.len());
         for &px in &north_prom_xs {
             let (sx, sz) = snap_clear_point(
-                scene,
+                surface,
                 WorldRegionId::QingheTown,
                 px,
                 -600,
@@ -1927,12 +1911,13 @@ impl SettlementNavGraph {
 
         //    (b) Northern Artisan Boulevard (`z = -21_200 mm`, fronting dwellings & north latrine)
         let north_xs = [
-            -34_100, -20_000, -13_100, -11_200, -4_500, 8_200, 16_000, 20_500, 44_300, 52_900,
+            -34_100, -19_700, -13_100, -11_200, -4_500, 8_200, 16_000, 20_500, 34_200, 45_100,
+            50_800, 62_200,
         ];
         let mut north_ids = Vec::with_capacity(north_xs.len());
         for &nx in &north_xs {
             let (sx, sz) = snap_clear_point(
-                scene,
+                surface,
                 WorldRegionId::QingheTown,
                 nx,
                 -21_200,
@@ -1964,19 +1949,22 @@ impl SettlementNavGraph {
         //        East Promenade (`z = -600`) <-> Northern Boulevard (`z = -21_200`).
         //        Strictly avoids the Breakfast-Stall-blocked `x = 8_200` cut across Long Street!
         //        (West Timber `-34.1m`, West Winehouse `-13.1m`: straight Market <-> North Blvd;
-        //         Yamen/Apothecary `20.5m` & Smithy/Textile `44.3m`: Market <-> Promenade <-> North Blvd;
+        //         Yamen/Apothecary `20.5m`, Smithy/Textile `45.1m`, East Perimeter `62.2m`:
+        //         Market <-> Promenade <-> North Blvd closing the eastern ring with 0 dead ends;
         //         Winehouse/Yamen `8.2m`: Promenade <-> North Blvd only, strictly north of stalls!)
         link_clear_outdoor(&mut nodes, &mut adj, market_ids[0], north_ids[0]); // -34_100
         link_clear_outdoor(&mut nodes, &mut adj, market_ids[1], north_ids[2]); // -13_100
         link_clear_outdoor(&mut nodes, &mut adj, north_prom_ids[0], north_ids[5]); // 8_200 (north of stalls!)
         link_clear_outdoor(&mut nodes, &mut adj, market_ids[4], north_prom_ids[2]); // 20_500 south leg
         link_clear_outdoor(&mut nodes, &mut adj, north_prom_ids[2], north_ids[7]); // 20_500 north leg
-        link_clear_outdoor(&mut nodes, &mut adj, market_ids[7], north_prom_ids[5]); // 44_300 south leg
-        link_clear_outdoor(&mut nodes, &mut adj, north_prom_ids[5], north_ids[8]); // 44_300 north leg
+        link_clear_outdoor(&mut nodes, &mut adj, market_ids[7], north_prom_ids[5]); // 45_100 south leg
+        link_clear_outdoor(&mut nodes, &mut adj, north_prom_ids[5], north_ids[9]); // 45_100 north leg
+        link_clear_outdoor(&mut nodes, &mut adj, market_ids[9], north_prom_ids[7]); // 62_200 east ring south leg
+        link_clear_outdoor(&mut nodes, &mut adj, north_prom_ids[7], north_ids[11]); // 62_200 east ring north leg
         // Winehouse south apron waypoint (`(-4_400, 2_200)`) cleanly linking Hongqiao Market Street
         // straight up to `清河酒楼` main south doorway (`max_z = 500`) without touching wine stalls!
         let (wsx, wsz) = snap_clear_point(
-            scene,
+            surface,
             WorldRegionId::QingheTown,
             -4_400,
             2_200,
@@ -2000,15 +1988,15 @@ impl SettlementNavGraph {
         );
         link_clear_outdoor(&mut nodes, &mut adj, market_ids[2], winehouse_south_plaza);
 
-        //    (d) South Canal Quay (`z = 21_200`), open garden bypasses (`x = 4_400`, `x = 37_000`, `x = 50_800`),
+        //    (d) South Canal Quay (`z = 21_200`), open garden bypasses (`x = 4_400`, `x = 37_000`, `x = 51_100`),
         //        and South Boulevard (`z = 44_600`, clear of Qixia South Gate pillars at `43_800`)!
         let south_quay_xs = [
-            -34_100, -26_200, -4_400, 4_400, 19_500, 23_900, 37_000, 50_800,
+            -34_100, -26_200, -4_400, 4_400, 19_500, 23_900, 37_000, 51_100,
         ];
         let mut south_quay_ids = Vec::with_capacity(south_quay_xs.len());
         for &sx in &south_quay_xs {
             let (qx, qz) = snap_clear_point(
-                scene,
+                surface,
                 WorldRegionId::QingheTown,
                 sx,
                 21_200,
@@ -2037,12 +2025,12 @@ impl SettlementNavGraph {
         }
 
         let south_blvd_xs = [
-            -34_100, -17_800, -4_400, 4_400, 19_500, 37_000, 41_600, 50_800, 55_400,
+            -34_100, -17_800, -4_400, 4_400, 19_500, 37_000, 41_600, 51_100, 56_100,
         ];
         let mut south_blvd_ids = Vec::with_capacity(south_blvd_xs.len());
         for &sx in &south_blvd_xs {
             let (bx, bz) = snap_clear_point(
-                scene,
+                surface,
                 WorldRegionId::QingheTown,
                 sx,
                 44_600,
@@ -2080,7 +2068,7 @@ impl SettlementNavGraph {
                                   cap: u8|
          -> u16 {
             let (sx, sz) = snap_clear_point(
-                scene,
+                surface,
                 WorldRegionId::QingheTown,
                 x,
                 z,
@@ -2104,21 +2092,32 @@ impl SettlementNavGraph {
             )
         };
         let qixia_west_mid = add_snapped_street(&mut nodes, &mut adj, 4_400, 34_000, 6);
+        let qixia_west_gate_in = add_snapped_street(&mut nodes, &mut adj, 8_200, 34_000, 6);
+        let qixia_sw_walk = add_snapped_street(&mut nodes, &mut adj, 8_400, 41_400, 6);
         let qixia_east_gate_in = add_snapped_street(&mut nodes, &mut adj, 34_000, 34_000, 6);
+        let qixia_se_walk = add_snapped_street(&mut nodes, &mut adj, 33_400, 41_400, 6);
         let qixia_east_alley = add_snapped_street(&mut nodes, &mut adj, 37_000, 34_000, 6);
-        let theater_east_alley = add_snapped_street(&mut nodes, &mut adj, 50_800, 34_000, 6);
+        let theater_east_alley = add_snapped_street(&mut nodes, &mut adj, 51_100, 34_000, 6);
         let west_mill_lane = add_snapped_street(&mut nodes, &mut adj, -26_200, 33_000, 6);
         let west_timber_mid = add_snapped_street(&mut nodes, &mut adj, -34_100, 33_000, 6);
+        let sw_court_east = add_snapped_street(&mut nodes, &mut adj, -34_100, 36_900, 6);
+        let sw_court_mid = add_snapped_street(&mut nodes, &mut adj, -47_100, 36_900, 6);
         let hongqiao_south_mid = add_snapped_street(&mut nodes, &mut adj, -4_400, 33_000, 8);
         let academy_gate_node = add_snapped_street(&mut nodes, &mut adj, 19_500, 49_200, 6);
 
         link_clear_outdoor(&mut nodes, &mut adj, south_quay_ids[0], west_timber_mid);
-        link_clear_outdoor(&mut nodes, &mut adj, west_timber_mid, south_blvd_ids[0]);
+        link_clear_outdoor(&mut nodes, &mut adj, west_timber_mid, sw_court_east);
+        link_clear_outdoor(&mut nodes, &mut adj, sw_court_east, south_blvd_ids[0]);
+        link_clear_outdoor(&mut nodes, &mut adj, sw_court_east, sw_court_mid);
         link_clear_outdoor(&mut nodes, &mut adj, west_timber_mid, west_mill_lane);
         link_clear_outdoor(&mut nodes, &mut adj, south_quay_ids[2], hongqiao_south_mid);
         link_clear_outdoor(&mut nodes, &mut adj, hongqiao_south_mid, south_blvd_ids[2]);
         link_clear_outdoor(&mut nodes, &mut adj, hongqiao_south_mid, west_mill_lane);
         link_clear_outdoor(&mut nodes, &mut adj, south_quay_ids[3], qixia_west_mid);
+        link_clear_outdoor(&mut nodes, &mut adj, qixia_west_mid, qixia_west_gate_in);
+        link_clear_outdoor(&mut nodes, &mut adj, qixia_west_gate_in, qixia_sw_walk);
+        link_clear_outdoor(&mut nodes, &mut adj, qixia_sw_walk, south_blvd_ids[3]);
+        link_clear_outdoor(&mut nodes, &mut adj, qixia_sw_walk, south_blvd_ids[4]);
         link_clear_outdoor(&mut nodes, &mut adj, qixia_west_mid, south_blvd_ids[3]);
         link(
             &nodes,
@@ -2130,11 +2129,14 @@ impl SettlementNavGraph {
             true,
         ); // Qixia Pond timber causeway
         link_clear_outdoor(&mut nodes, &mut adj, south_blvd_ids[4], academy_gate_node);
-        // Open N-S lane at x = 37.0 m between Qixia East Wall & Opera Theater West Wall (+ East Moon Gate!)
+        // Open N-S lane at x = 37.0 m between Qixia East Wall & Opera Theater West Wall (+ East Moon Gate looped into Qixia SE Walk!)
         link_clear_outdoor(&mut nodes, &mut adj, south_quay_ids[6], qixia_east_alley);
         link_clear_outdoor(&mut nodes, &mut adj, qixia_east_alley, qixia_east_gate_in);
+        link_clear_outdoor(&mut nodes, &mut adj, qixia_east_gate_in, qixia_se_walk);
+        link_clear_outdoor(&mut nodes, &mut adj, qixia_se_walk, south_blvd_ids[4]);
+        link_clear_outdoor(&mut nodes, &mut adj, qixia_se_walk, south_blvd_ids[5]);
         link_clear_outdoor(&mut nodes, &mut adj, qixia_east_alley, south_blvd_ids[5]);
-        // Open N-S lane at x = 50.8 m between Opera Theater East Wall & South Latrine West Wall
+        // Open N-S lane at x = 51.1 m between Opera Theater East Wall & South Latrine West Wall
         link_clear_outdoor(&mut nodes, &mut adj, south_quay_ids[7], theater_east_alley);
         link_clear_outdoor(&mut nodes, &mut adj, theater_east_alley, south_blvd_ids[7]);
 
@@ -2142,7 +2144,7 @@ impl SettlementNavGraph {
         for br in &scene.bridges {
             let bx = (br.min_x + br.max_x) / 2;
             let (bnx, bnz) = snap_clear_point(
-                scene,
+                surface,
                 WorldRegionId::QingheTown,
                 bx,
                 11_400,
@@ -2151,7 +2153,7 @@ impl SettlementNavGraph {
                 Some((br.min_x + 400, br.max_x - 400, 9_600, 11_700)),
             );
             let (bsx, bsz) = snap_clear_point(
-                scene,
+                surface,
                 WorldRegionId::QingheTown,
                 bx,
                 20_400,
@@ -2262,7 +2264,7 @@ impl SettlementNavGraph {
                     let span = (max_x - min_x).max(max_z - min_z);
                     let cell = if span <= 16_000 { 400 } else { 550 };
                     LocalWalkGrid::build(
-                        scene,
+                        surface,
                         WorldRegionId::QingheTown,
                         min_x + 300,
                         max_x - 300,
@@ -2274,7 +2276,7 @@ impl SettlementNavGraph {
                     )
                 });
                 if grid.fast_segment_max_push_mm(
-                    scene,
+                    surface,
                     WorldRegionId::QingheTown,
                     ax,
                     az,
@@ -2288,7 +2290,7 @@ impl SettlementNavGraph {
                     return;
                 }
                 let mut routed = grid.route_intermediate_waypoints(
-                    scene,
+                    surface,
                     WorldRegionId::QingheTown,
                     ax,
                     az,
@@ -2312,7 +2314,7 @@ impl SettlementNavGraph {
                             let span = (max_x - min_x).max(max_z - min_z);
                             let fine_cell = if span <= 14_000 { 200 } else { 280 };
                             LocalWalkGrid::build(
-                                scene,
+                                surface,
                                 WorldRegionId::QingheTown,
                                 min_x + 280,
                                 max_x - 280,
@@ -2324,7 +2326,7 @@ impl SettlementNavGraph {
                             )
                         });
                     routed = fine.route_intermediate_waypoints(
-                        scene,
+                        surface,
                         WorldRegionId::QingheTown,
                         ax,
                         az,
@@ -2345,7 +2347,7 @@ impl SettlementNavGraph {
                             (bx, bz)
                         };
                         let wid = find_or_insert_detour_node(
-                            scene,
+                            surface,
                             nodes,
                             adj,
                             SiteNodeKind::RoomInterior,
@@ -2403,7 +2405,7 @@ impl SettlementNavGraph {
                     Some((r.min_x, r.max_x, r.min_z, r.max_z))
                 };
                 let (rx, rz) = snap_clear_point(
-                    scene,
+                    surface,
                     WorldRegionId::QingheTown,
                     raw_x,
                     raw_z,
@@ -2464,7 +2466,7 @@ impl SettlementNavGraph {
                     Some((ur.min_x, ur.max_x, ur.min_z, ur.max_z))
                 };
                 let (rx, rz) = snap_clear_point(
-                    scene,
+                    surface,
                     WorldRegionId::QingheTown,
                     raw_x,
                     raw_z,
@@ -2527,10 +2529,10 @@ impl SettlementNavGraph {
                     } else {
                         (raw_out_x, raw_out_z + shift, raw_in_x, raw_in_z + shift)
                     };
-                    let p_out = point_collision_push_mm(scene, cand_ox, cand_oz, 0, None).2;
-                    let p_in = point_collision_push_mm(scene, cand_ix, cand_iz, 0, Some(b.id)).2;
+                    let p_out = point_collision_push_mm(surface, cand_ox, cand_oz, 0, None).2;
+                    let p_in = point_collision_push_mm(surface, cand_ix, cand_iz, 0, Some(b.id)).2;
                     let p_seg = segment_collision_max_push_mm(
-                        scene,
+                        surface,
                         WorldRegionId::QingheTown,
                         cand_ox,
                         cand_oz,
@@ -2550,7 +2552,7 @@ impl SettlementNavGraph {
                     }
                 }
                 let (out_x, out_z) = snap_clear_point(
-                    scene,
+                    surface,
                     WorldRegionId::QingheTown,
                     best_pair.0,
                     best_pair.1,
@@ -2564,7 +2566,7 @@ impl SettlementNavGraph {
                     )),
                 );
                 let (in_x, in_z) = snap_clear_point(
-                    scene,
+                    surface,
                     WorldRegionId::QingheTown,
                     best_pair.2,
                     best_pair.3,
@@ -2602,7 +2604,7 @@ impl SettlementNavGraph {
                     4,
                 );
                 if segment_collision_max_push_mm(
-                    scene,
+                    surface,
                     WorldRegionId::QingheTown,
                     out_x,
                     out_z,
@@ -2616,7 +2618,7 @@ impl SettlementNavGraph {
                     link(&nodes, &mut adj, out_id, in_id, false, true, false);
                 } else {
                     let door_grid = LocalWalkGrid::build(
-                        scene,
+                        surface,
                         WorldRegionId::QingheTown,
                         out_x.min(in_x) - 2_000,
                         out_x.max(in_x) + 2_000,
@@ -2627,7 +2629,7 @@ impl SettlementNavGraph {
                         Some(b.id),
                     );
                     if let Some(wps) = door_grid.route_intermediate_waypoints(
-                        scene,
+                        surface,
                         WorldRegionId::QingheTown,
                         out_x,
                         out_z,
@@ -2646,7 +2648,7 @@ impl SettlementNavGraph {
                                 (in_x, in_z)
                             };
                             let wid = find_or_insert_detour_node(
-                                scene,
+                                surface,
                                 &mut nodes,
                                 &mut adj,
                                 SiteNodeKind::DoorwayPortal,
@@ -2710,7 +2712,7 @@ impl SettlementNavGraph {
                 let mut attached = 0usize;
                 for &(_d, sid) in street_cands.iter().take(8) {
                     let sn = &nodes[sid as usize];
-                    if outdoor_segment_clear(scene, out_x, out_z, sn.x_mm, sn.z_mm) {
+                    if outdoor_segment_clear(surface, out_x, out_z, sn.x_mm, sn.z_mm) {
                         link(&nodes, &mut adj, out_id, sid, false, false, false);
                         attached += 1;
                         if attached >= 2 {
@@ -2756,7 +2758,7 @@ impl SettlementNavGraph {
                     ),
                 };
                 let (bx, bz) = snap_clear_point(
-                    scene,
+                    surface,
                     WorldRegionId::QingheTown,
                     raw_bx,
                     raw_bz,
@@ -2765,7 +2767,7 @@ impl SettlementNavGraph {
                     Some((b.min_x + 360, b.max_x - 360, b.min_z + 360, b.max_z - 360)),
                 );
                 let (tx, tz) = snap_clear_point(
-                    scene,
+                    surface,
                     WorldRegionId::QingheTown,
                     raw_tx,
                     raw_tz,
@@ -2870,7 +2872,7 @@ impl SettlementNavGraph {
                         (nodes[sid as usize].x_mm, nodes[sid as usize].z_mm)
                     });
                     let (fx, fz) = snap_fixture_apron_point(
-                        scene,
+                        surface,
                         p.x_mm,
                         p.z_mm,
                         p.kind.radius_mm(),
@@ -2905,7 +2907,7 @@ impl SettlementNavGraph {
                     let mut linked = false;
                     for &(_, sid) in street_cands.iter().take(6) {
                         let sn = &nodes[sid as usize];
-                        if outdoor_segment_clear(scene, fx, fz, sn.x_mm, sn.z_mm) {
+                        if outdoor_segment_clear(surface, fx, fz, sn.x_mm, sn.z_mm) {
                             link(&nodes, &mut adj, fid, sid, false, false, false);
                             linked = true;
                             break;
@@ -2950,7 +2952,7 @@ impl SettlementNavGraph {
             };
             let (tx, tz) = (nodes[rid as usize].x_mm, nodes[rid as usize].z_mm);
             let (fx, fz) = snap_fixture_apron_point(
-                scene,
+                surface,
                 p.x_mm,
                 p.z_mm,
                 p.kind.radius_mm(),
@@ -2998,7 +3000,7 @@ impl SettlementNavGraph {
             .find(|v| v.code == "venue.qinghe.canal_wharf")
         {
             let (wx, wz) = snap_clear_point(
-                scene,
+                surface,
                 WorldRegionId::QingheTown,
                 wharf_v.entry_x_mm,
                 9_000,
@@ -3036,7 +3038,7 @@ impl SettlementNavGraph {
             let mut linked = false;
             for &(_, sid) in cands.iter().take(6) {
                 let sn = &nodes[sid as usize];
-                if outdoor_segment_clear(scene, wx, wz, sn.x_mm, sn.z_mm) {
+                if outdoor_segment_clear(surface, wx, wz, sn.x_mm, sn.z_mm) {
                     link(&nodes, &mut adj, wid, sid, false, false, false);
                     linked = true;
                     break;
@@ -3072,7 +3074,7 @@ impl SettlementNavGraph {
          -> bool {
             let (ax, az) = (nodes[a as usize].x_mm, nodes[a as usize].z_mm);
             let (bx, bz) = (nodes[b as usize].x_mm, nodes[b as usize].z_mm);
-            if segment_collision_max_push_mm(scene, region, ax, az, bx, bz, 0, None, false)
+            if segment_collision_max_push_mm(surface, region, ax, az, bx, bz, 0, None, false)
                 <= NAV_EDGE_MAX_PUSH_MM
             {
                 link(nodes, adj, a, b, false, is_doorway, false);
@@ -3089,18 +3091,19 @@ impl SettlementNavGraph {
             } else {
                 (span / 56).clamp(900, 2_200)
             };
-            let grid = LocalWalkGrid::build(scene, region, gx0, gx1, gz0, gz1, cell, 0, None);
+            let grid = LocalWalkGrid::build(surface, region, gx0, gx1, gz0, gz1, cell, 0, None);
             let wps = grid
-                .route_intermediate_waypoints(scene, region, ax, az, bx, bz, 0, None)
+                .route_intermediate_waypoints(surface, region, ax, az, bx, bz, 0, None)
                 .or_else(|| {
                     let fine_cell = if is_doorway {
                         220
                     } else {
                         (span / 80).clamp(600, 1_400)
                     };
-                    let fine =
-                        LocalWalkGrid::build(scene, region, gx0, gx1, gz0, gz1, fine_cell, 0, None);
-                    fine.route_intermediate_waypoints(scene, region, ax, az, bx, bz, 0, None)
+                    let fine = LocalWalkGrid::build(
+                        surface, region, gx0, gx1, gz0, gz1, fine_cell, 0, None,
+                    );
+                    fine.route_intermediate_waypoints(surface, region, ax, az, bx, bz, 0, None)
                 });
             let Some(wps) = wps else {
                 return false;
@@ -3115,7 +3118,7 @@ impl SettlementNavGraph {
                     (bx, bz)
                 };
                 let wid = find_or_insert_detour_node(
-                    scene,
+                    surface,
                     nodes,
                     adj,
                     SiteNodeKind::StreetJunction,
@@ -3142,7 +3145,7 @@ impl SettlementNavGraph {
             let gate_nid = waygraph.destination_node_for_region(interior.region);
             let gate_node = &waygraph.nodes[gate_nid as usize];
             let (gx, gz) = snap_clear_point(
-                scene,
+                surface,
                 interior.region,
                 gate_node.x_mm,
                 gate_node.z_mm,
@@ -3180,7 +3183,7 @@ impl SettlementNavGraph {
                 let mut prev = gid;
                 for &(rx, rz) in &ring_pts {
                     let (srx, srz) =
-                        snap_clear_point(scene, interior.region, rx, rz, 0, None, None);
+                        snap_clear_point(surface, interior.region, rx, rz, 0, None, None);
                     let rid = add_node(
                         &mut nodes,
                         &mut adj,
@@ -3234,7 +3237,7 @@ impl SettlementNavGraph {
                         continue;
                     }
                     let (srx, srz) =
-                        snap_clear_point(scene, interior.region, cx, cz, 0, None, None);
+                        snap_clear_point(surface, interior.region, cx, cz, 0, None, None);
                     if (srx - ax).abs() <= 9_200 && (srz - az).abs() <= 9_200 {
                         continue;
                     }
@@ -3303,7 +3306,7 @@ impl SettlementNavGraph {
                 |d| (d.center_x_mm, d.center_z_mm + 1_600),
             );
             let (entry_x, entry_z) = snap_clear_point(
-                scene,
+                surface,
                 interior.region,
                 raw_ex,
                 raw_ez,
@@ -3353,7 +3356,7 @@ impl SettlementNavGraph {
                 )
             };
             let (hall_x, hall_z) =
-                snap_clear_point(scene, interior.region, raw_hx, raw_hz, 0, None, r0_bounds);
+                snap_clear_point(surface, interior.region, raw_hx, raw_hz, 0, None, r0_bounds);
             let hall_id = add_node(
                 &mut nodes,
                 &mut adj,
@@ -3416,7 +3419,7 @@ impl SettlementNavGraph {
             };
             let annex_vid = venue_by_code.get(annex.code.as_str()).copied();
             let (ex, ez) = snap_clear_point(
-                scene,
+                surface,
                 annex.region,
                 annex.entry_x_mm,
                 annex.entry_z_mm,
@@ -3439,7 +3442,7 @@ impl SettlementNavGraph {
                 6,
             );
             let (ax, az) = snap_clear_point(
-                scene,
+                surface,
                 annex.region,
                 annex.center_x_mm,
                 annex.center_z_mm,
@@ -4129,6 +4132,34 @@ mod tests {
     use jianghu_core::RngService;
 
     #[test]
+    fn indexed_and_exhaustive_builds_agree_on_every_node_and_ordered_edge() {
+        let mut scene = SettlementScene::build_qinghe(&mut RngService::new(19));
+        for damaged in [false, true] {
+            if damaged {
+                for prop in scene.props.iter_mut().skip(3).step_by(4) {
+                    prop.is_destroyed = true;
+                    prop.hp = 0;
+                }
+            }
+            let fast = SettlementNavGraph::from_scene(&scene);
+            let full = SettlementNavGraph::from_surface(&WalkSurface::exhaustive(
+                &scene,
+                NAV_ACTOR_RADIUS_MM,
+            ));
+            assert!(!full.nodes.is_empty());
+            assert_eq!(fast.nodes.len(), full.nodes.len());
+            assert_eq!(fast.adj.len(), full.adj.len());
+            for (i, node) in full.nodes.iter().enumerate() {
+                assert_eq!(&fast.nodes[i], node, "node {i}, damaged={damaged}");
+                assert_eq!(
+                    fast.adj[i], full.adj[i],
+                    "edges from {i}, damaged={damaged}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn w7_site_nav_routes_door_to_door_across_dwellings_latrines_hongqiao_theater_and_2f_inn() {
         let mut rng = RngService::new(42);
         let scene = SettlementScene::build_qinghe(&mut rng);
@@ -4247,6 +4278,7 @@ mod tests {
         let mut rng = RngService::new(42);
         let scene = SettlementScene::build_qinghe(&mut rng);
         let graph = SettlementNavGraph::from_scene(&scene);
+        let oracle = WalkSurface::exhaustive(&scene, NAV_ACTOR_RADIUS_MM);
 
         // 1. Every outdoor Qinghe edge (excluding explicit bridge/causeway spans) must stay strictly
         //    clear of floor-0 solid walls, open canal water, and Qixia Lotus Pond!
@@ -4272,7 +4304,7 @@ mod tests {
                 {
                     continue;
                 }
-                if !outdoor_segment_clear(&scene, na.x_mm, na.z_mm, nb.x_mm, nb.z_mm) {
+                if !outdoor_segment_clear(&oracle, na.x_mm, na.z_mm, nb.x_mm, nb.z_mm) {
                     bad_outdoor_edges.push(format!(
                         "node {} ({:?} {},{}) -> node {} ({:?} {},{})",
                         na.id, na.kind, na.x_mm, na.z_mm, nb.id, nb.kind, nb.x_mm, nb.z_mm
@@ -4446,12 +4478,13 @@ mod tests {
         let mut rng = RngService::new(42);
         let scene = SettlementScene::build_qinghe(&mut rng);
         let graph = SettlementNavGraph::from_scene(&scene);
+        let oracle = WalkSurface::exhaustive(&scene, NAV_ACTOR_RADIUS_MM);
 
         // 1. ZERO SiteNodes across Qinghe AND all 18 outer macro cities sit in solid collision (push > 80 mm at r = 360 mm)
         let mut blocked_nodes = Vec::new();
         for n in &graph.nodes {
             let (rx, rz, push) =
-                point_collision_push_mm(&scene, n.x_mm, n.z_mm, n.floor_level, n.building_id);
+                point_collision_push_mm(&oracle, n.x_mm, n.z_mm, n.floor_level, n.building_id);
             if push > 80 {
                 blocked_nodes.push(format!(
                     "node {} ({:?} {:?} b={:?} fl={}) pos=({},{}) -> pushed=({},{}) push={}mm",
@@ -4489,7 +4522,7 @@ mod tests {
                 }
                 let bid = na.building_id.or(nb.building_id);
                 let max_push = segment_collision_max_push_mm(
-                    &scene,
+                    &oracle,
                     na.region,
                     na.x_mm,
                     na.z_mm,
@@ -4865,5 +4898,62 @@ mod tests {
             right_hand_portal_lane_offset_mm(100, 200, 100, 200, 5_000, true),
             (0, 0)
         );
+    }
+
+    #[test]
+    fn w20_site_nav_zero_dead_end_street_junctions_and_new_housing_venues_connected() {
+        let mut rng = RngService::new(42);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+        let graph = SettlementNavGraph::from_scene(&scene);
+
+        // 1. ZERO dead-end StreetJunctions (deg <= 1) anywhere in Qinghe Town!
+        let dead_ends: Vec<_> = graph
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(i, n)| {
+                n.region == WorldRegionId::QingheTown
+                    && n.kind == SiteNodeKind::StreetJunction
+                    && graph.adj[*i].len() <= 1
+            })
+            .map(|(i, n)| (i, n.x_mm, n.z_mm, graph.adj[i].len()))
+            .collect();
+        assert!(
+            dead_ends.is_empty(),
+            "Expected 0 dead-end Qinghe StreetJunctions, found {:?}",
+            dead_ends
+        );
+
+        // 2. All 5 newly upgraded North + South-bank Song residences export CivicVenueAnchors
+        //    and route door-to-door across streets & bridges to Wazi Theater & Winehouse 2F!
+        for code in [
+            "venue.qinghe.housing_bing",
+            "venue.qinghe.housing_ding",
+            "venue.qinghe.housing_sw_north",
+            "venue.qinghe.housing_sw_south",
+            "venue.qinghe.housing_se",
+        ] {
+            let v = scene
+                .civic_venues
+                .iter()
+                .find(|v| v.code == code)
+                .unwrap_or_else(|| panic!("Missing civic venue {code}"));
+            let inn = scene
+                .civic_venues
+                .iter()
+                .find(|v| v.code == "venue.qinghe.winehouse_inn")
+                .expect("winehouse_inn");
+            let plan = plan_settlement_path_mm(
+                &graph,
+                v.anchor_x_mm,
+                v.anchor_z_mm,
+                0,
+                inn.anchor_x_mm,
+                inn.anchor_z_mm,
+                1,
+            )
+            .unwrap_or_else(|| panic!("{code} -> winehouse_inn 2F path must exist"));
+            assert!(plan.crosses_doorway && plan.uses_stairs);
+        }
     }
 }

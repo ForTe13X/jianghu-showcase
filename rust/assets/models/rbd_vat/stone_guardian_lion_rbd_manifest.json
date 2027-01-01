@@ -3,7 +3,60 @@
   "asset_id": "stone_guardian_lion_rbd",
   "prop_id": "stone_guardian_lion",
   "baker_mode": "houdini_22.0.508_rbdmaterialfracture4_bullet",
-  "bullet_unpack_verify_err_mm": 0.0001,
+  "bullet_unpack_verify_err_mm": 0.000253,
+  "bullet_unpack_point_samples": 499237,
+  "motion": {
+    "format": "JH_RBD_RGBA32F_LE_V1",
+    "rel_path": "models/rbd_vat/stone_guardian_lion_rbd_motion.vat",
+    "crc32": 2420685145,
+    "glb_crc32": 4223008029,
+    "piece_radii_m": [
+      0.19353,
+      0.24739,
+      0.25368,
+      0.23231,
+      0.21631,
+      0.22528,
+      0.41728,
+      0.24213,
+      0.40968,
+      0.24129,
+      0.34034,
+      0.20773,
+      0.35001,
+      0.24981,
+      0.20388,
+      0.18703,
+      0.19358,
+      0.18636,
+      0.19824,
+      0.20097,
+      0.20775,
+      0.20718,
+      0.28498,
+      0.24543,
+      0.21777,
+      0.19888,
+      0.18367,
+      0.18771,
+      0.20446,
+      0.3102,
+      0.24416,
+      0.2289,
+      0.23244,
+      0.28695,
+      0.27431,
+      0.33248,
+      0.30918,
+      0.19622,
+      0.20842,
+      0.23949,
+      0.20803,
+      0.25903,
+      0.25108,
+      0.37421
+    ]
+  },
   "glb_rel_path": "models/rbd_vat/stone_guardian_lion_rbd_base.glb",
   "pos_tex_rel_path": "models/rbd_vat/stone_guardian_lion_rbd_pos.png",
   "rot_tex_rel_path": "models/rbd_vat/stone_guardian_lion_rbd_rot.png",
@@ -12,12 +65,12 @@
   "sampler_filter": "nearest_for_textureLoad",
   "piece_count": 44,
   "tex_width": 64,
-  "tex_height": 64,
+  "tex_height": 128,
   "pivot_row": 0,
   "frame_row_start": 1,
-  "frame_count": 63,
+  "frame_count": 127,
   "fps": 60,
-  "duration_sec": 1.0333,
+  "duration_sec": 2.1,
   "pivot_min": [
     -0.275562,
     0.05832,
@@ -29,14 +82,14 @@
     0.399494
   ],
   "pos_min": [
-    -0.388745,
-    -0.593337,
-    -0.452655
+    -0.28036,
+    -0.570524,
+    -0.462229
   ],
   "pos_max": [
-    1.446994,
-    0.144716,
-    1.684882
+    1.068543,
+    0.199231,
+    1.174833
   ],
   "bounds_rest_min": [
     -0.37012,
@@ -49,23 +102,23 @@
     0.4623
   ],
   "bounds_sim_min": [
-    -0.44373,
-    0.01425,
-    -0.76633
+    -0.51238,
+    0.04432,
+    -0.78044
   ],
   "bounds_sim_max": [
-    1.63699,
-    1.11563,
-    1.88081
+    1.23504,
+    1.10761,
+    1.36235
   ],
   "vertex_count": 20238,
   "triangle_count": 6746,
-  "vram_rgba8_bytes": 32768,
-  "vram_rgba32f_bytes": 89408,
+  "vram_rgba8_bytes": 65536,
+  "vram_rgba32f_bytes": 179520,
   "uv_channel": "TEXCOORD_1",
   "uv_layout": {
     "u": "(piece_idx + 0.5) / 64.0  -> piece_idx = i32(floor(uv_b.x * 64.0))",
-    "v": "0.5 / 64.0  (row 0 pivot texel center)"
+    "v": "0.5 / 64.0  (mesh tag only, sample motion by integer row)"
   },
   "color_attribute": {
     "attribute": "COLOR_0",
@@ -75,7 +128,7 @@
   "decode_formula": {
     "piece_idx": "clamp(i32(floor(vertex.uv_b.x * f32(tex_width))), 0, 43)",
     "pivot": "mix(pivot_min, pivot_max, textureLoad(pos_tex, vec2<i32>(piece_idx, 0), 0).rgb)",
-    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 62.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 62); t = fract(f)",
+    "frame_pair": "f = clamp(sim_t * 60.0, 0.0, 126.0); f0 = i32(floor(f)); f1 = min(f0 + 1, 126); t = fract(f)",
     "delta_pos": "mix(mix(pos_min, pos_max, p0.rgb), mix(pos_min, pos_max, p1.rgb), t) where pK = textureLoad(pos_tex, vec2<i32>(piece_idx, 1 + fK), 0)",
     "quat_nlerp": "q0 = normalize(r0 * 2.0 - 1.0); q1 = normalize(r1 * 2.0 - 1.0); q = normalize(mix(q0, select(q1, -q1, dot(q0, q1) < 0.0), t))",
     "world_local_pos": "quat_rotate(q, vertex.position - pivot) + pivot + delta_pos",
@@ -316,12 +369,14 @@
   ],
   "files_bytes": {
     "glb": 1216048,
-    "pos_png": 4059,
-    "rot_png": 4756
+    "pos_png": 4423,
+    "rot_png": 5027,
+    "motion": 179520
   },
   "sha256": {
     "glb": "b5ad8ce87505f494f5ebb6e09f8102084554e7629fbba5351cdfd3b5ac55c02d",
-    "pos_png": "fbdd6fed3076a7eedd89fe107fe74c648159bcedb33758d704edbfbabb2f468d",
-    "rot_png": "cd4176c5ee6606af25c1d9a906036715256b073200ac535137c1c15a1952d35e"
+    "pos_png": "baa600b05fb095b4dae154a7da459432e2b6ddc6d5e460936e36f11be5032bfe",
+    "rot_png": "cefc4b77ff4b264eef29c792d3557c6ef067bbed8d9b8e795c23ed0c141613bd",
+    "motion": "f371c32fca144a0e3a0da6abc04e098ef60b9f8b55be8b68a1ebcf0e5ac6522e"
   }
 }

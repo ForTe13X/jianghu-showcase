@@ -73,6 +73,15 @@ impl Palette {
 #[derive(Component)]
 pub(crate) struct Mark(pub usize);
 
+/// Grounded contact-occlusion shadow disc for a nearby HM08 NPC (`<= 28 m`, `W15-3`).
+#[derive(Component)]
+pub(crate) struct NpcContactMark {
+    pub rig: Entity,
+    pub side: usize,
+}
+
+const NPC_CONTACT_RADIUS_M: f32 = 28.0;
+
 type Patch = (Transform, usize);
 
 /// normal in world space, fade with height, then return to PlayerRoot.
@@ -136,7 +145,13 @@ fn contacts(
     };
     let soles = feet.soles.as_ref()?;
     let legs = feet.joints?.legs;
-    let floor = (sim.active_region == WorldRegionId::LinanWestLake).then_some(feet.floor);
+    let floor = if sim.active_region == WorldRegionId::LinanWestLake
+        || !matches!(feet.floor, Floor::Ground)
+    {
+        Some(feet.floor)
+    } else {
+        None
+    };
     let mut out = [None; 4];
     for (i, [_, _, foot, toe]) in legs.into_iter().enumerate() {
         let ends = soles[i]
@@ -159,16 +174,31 @@ type MarkPose = (
     &'static mut Visibility,
 );
 
+type NpcMarkPose = (
+    &'static NpcContactMark,
+    &'static mut Transform,
+    &'static mut MeshMaterial3d<StandardMaterial>,
+    &'static mut Visibility,
+);
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn place(
+    mut commands: Commands,
     sim: Res<SimRes>,
     palette: Option<Res<Palette>>,
+    mut disc_mesh: Local<Option<Handle<Mesh>>>,
+    mut meshes: Option<ResMut<Assets<Mesh>>>,
     player: Query<Entity, With<PlayerRoot>>,
-    feet: Query<&LakeFeet>,
-    mut params: ParamSet<(TransformHelper, Query<MarkPose>)>,
+    feet: Query<(Entity, &LakeFeet)>,
+    mut params: ParamSet<(
+        TransformHelper,
+        Query<MarkPose, Without<NpcContactMark>>,
+        Query<NpcMarkPose, Without<Mark>>,
+    )>,
 ) {
     let Some(palette) = palette else { return };
     let patches = player.single().ok().and_then(|root| {
-        let hero = feet.iter().find(|f| f.is_hero())?;
+        let (_, hero) = feet.iter().find(|(_, f)| f.is_hero())?;
         contacts(&params.p0(), root, hero, &sim.0)
     });
     for (mark, mut tf, mut mat, mut vis) in &mut params.p1() {
@@ -180,6 +210,96 @@ pub(crate) fn place(
             vis.set_if_neq(Visibility::Inherited);
         } else {
             vis.set_if_neq(Visibility::Hidden);
+        }
+    }
+
+    // W15-3: Grounded boot contact occlusion discs for nearby HM08 NPCs (`<= 28 m`).
+    let hero_xz = Vec2::new(
+        super::super::m(sim.0.player.x_mm),
+        super::super::m(sim.0.player.z_mm),
+    );
+    let mut npc_patches: Vec<(Entity, [Option<(Transform, usize)>; 2])> = Vec::new();
+    for (rig_ent, f) in &feet {
+        if f.is_hero() {
+            continue;
+        }
+        let Some(legs) = f.joints.map(|j| j.legs) else {
+            continue;
+        };
+        let Some(soles) = f.soles.as_ref() else {
+            continue;
+        };
+        let Ok(root_tf) = params.p0().compute_global_transform(f.root) else {
+            continue;
+        };
+        if root_tf.translation().xz().distance_squared(hero_xz)
+            > NPC_CONTACT_RADIUS_M * NPC_CONTACT_RADIUS_M
+        {
+            continue;
+        }
+        let mut pair = [None; 2];
+        for (side, [_, _, foot, toe]) in legs.into_iter().enumerate() {
+            let (Ok(ft), Ok(tt)) = (
+                params.p0().compute_global_transform(foot),
+                params.p0().compute_global_transform(toe),
+            ) else {
+                continue;
+            };
+            let ends = soles[side].posed([ft.to_matrix(), tt.to_matrix()]).ends();
+            if let Some((local_tf, level)) = patch(
+                &root_tf,
+                Some(f.floor),
+                root_tf.translation().y,
+                ends,
+                false,
+            ) {
+                let world_tf = root_tf.mul_transform(local_tf).compute_transform();
+                pair[side] = Some((world_tf, level));
+            }
+        }
+        npc_patches.push((rig_ent, pair));
+    }
+
+    let mut existing = std::collections::HashSet::new();
+    for (mark, mut tf, mut mat, mut vis) in &mut params.p2() {
+        existing.insert((mark.rig, mark.side));
+        if let Some((_, pair)) = npc_patches.iter().find(|(e, _)| *e == mark.rig)
+            && let Some((world_tf, level)) = pair[mark.side]
+        {
+            tf.set_if_neq(world_tf);
+            if mat.0 != palette.0[level] {
+                mat.0 = palette.0[level].clone();
+            }
+            vis.set_if_neq(Visibility::Inherited);
+        } else {
+            vis.set_if_neq(Visibility::Hidden);
+        }
+    }
+
+    if !npc_patches.is_empty()
+        && let Some(ref mut mesh_assets) = meshes
+    {
+        let mesh_h = disc_mesh
+            .get_or_insert_with(|| mesh_assets.add(disc()))
+            .clone();
+        for (rig_ent, pair) in npc_patches {
+            for (side, slot) in pair.into_iter().enumerate() {
+                if existing.contains(&(rig_ent, side)) {
+                    continue;
+                }
+                let (tf, level, vis) = match slot {
+                    Some((t, l)) => (t, l, Visibility::Inherited),
+                    None => (Transform::IDENTITY, 0, Visibility::Hidden),
+                };
+                commands.spawn((
+                    NpcContactMark { rig: rig_ent, side },
+                    Mesh3d(mesh_h.clone()),
+                    MeshMaterial3d(palette.0[level].clone()),
+                    bevy::light::NotShadowCaster,
+                    tf,
+                    vis,
+                ));
+            }
         }
     }
 }

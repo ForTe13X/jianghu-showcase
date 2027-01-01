@@ -1152,19 +1152,21 @@ mod tests {
             let x = qinghe::X + offset;
             let start_hp = s.player.hp;
             let mut longest_step = 0;
-            for t in 0..325 {
-                let req = (x - s.player.x_mm) * 2;
-                let input = if (16..260).contains(&t) && req > 0 {
-                    req.clamp(140, 1000) as i16
+            for t in 0..390 {
+                let dx = x - s.player.x_mm;
+                let vx = s.player.vel_x_mm.max(0);
+                let brake_mm = ((i64::from(vx) * i64::from(vx)) / 30_000) as i32;
+                let input = if (24..315).contains(&t) && dx > 20 && brake_mm + 20 < dx {
+                    (dx / 2).clamp(140, 1000) as i16
                 } else {
                     0
                 };
                 let start = s.player.x_mm;
                 s.step(PlayerIntent {
                     move_x: input,
-                    move_z: if t < 16 && s.player.z_mm < qinghe::STREET_Z {
+                    move_z: if t < 24 && s.player.z_mm < qinghe::STREET_Z {
                         550
-                    } else if t >= 260 && s.player.z_mm > 6_430 {
+                    } else if t >= 315 && s.player.z_mm > 6_430 {
                         -380
                     } else {
                         0
