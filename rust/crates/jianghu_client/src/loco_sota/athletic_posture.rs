@@ -144,32 +144,35 @@ pub fn eval_spring_mass_com(
     let sprint_t = smoothstep((crouch_spd - 3.85) / 2.15);
 
     // Smoothly transition from Perry-Winter Walk loading dip to full spring-mass flight bounce
-    // on flat/gentle terrain (preserving exact M127 slope cushion on steep `29.1°` bridges!).
+    // on flat/gentle terrain, retaining `50%` spring-mass bounce on runnable slopes (`<= 34°`)
+    // without downhill sitting crouch stacking (`W22-1` `R6`).
     let slope_flat_w = 1.0 - smoothstep((real_slope_deg - 8.0) / 10.0);
-    // Tall athletic spring-mass base on flat ground (`0.85 cm` Jog -> `0.0 cm` Sprint instead
-    // of `5.6 cm` Groucho squat!) -> `stKnee_med ≈ 22° <= 26.0°` & `+12 mm` flight rebound apex!
+    let slope_runnable_w = 1.0 - smoothstep((real_slope_deg - 30.0) / 6.0);
+    let slope_bounce_w = (0.50 + 0.50 * slope_flat_w) * slope_runnable_w;
+    // Tall athletic spring-mass base (`0.85 cm` Jog -> `0.0 cm` Sprint flat; light `1.4 cm`
+    // uphill cushion and ZERO downhill crouch stacking!).
     let flat_run_crouch = (0.0085 * jog_t - 0.0085 * sprint_t).max(0.0);
-    let slope_run_crouch = 0.036 * jog_t + 0.020 * sprint_t;
+    let slope_run_crouch = 0.016 * jog_t + 0.006 * sprint_t;
     let downhill_w = smoothstep((-slope_pitch_rad - 0.08) / 0.28);
-    let run_crouch_m = flat_run_crouch.lerp(
-        slope_run_crouch * (1.0 - 0.90 * downhill_w),
-        1.0 - slope_flat_w,
-    ) * gb;
-    // Athletic Pivot180 braking drop (`8.6 cm`) keeping `com_drop_cm ≈ 7.0 cm` cleanly inside
-    // `3.5..=9.5 cm` (`loco_sota_20`) without deep frog squats!
-    let pivot_crouch_m = 0.086 * pivot_w;
+    let run_crouch_m =
+        flat_run_crouch.lerp(slope_run_crouch * (1.0 - downhill_w), 1.0 - slope_flat_w) * gb;
+    // Athletic Pivot180 braking drop (`5.2 cm`) paired with `max_pass2_drop = 0.068` during flat
+    // Pivot180 so `com_drop_cm ≈ 7.8 cm` sits dead-center inside `3.5..=9.5 cm` (`loco_sota_20`)!
+    let pivot_crouch_m = 0.052 * pivot_w;
     // Do not stack matched-clip crouch bias onto tall running or idle.
     let crouch_bias_scale = 0.0_f32;
 
-    // Eliminate artificial slope crouch on steep downhill so descending bridges rides tall and
-    // controlled (`dn_knee_med <= 52°` instead of `82°` ski-squat, zero Pass 2 drop fighting!).
-    let slope_crouch_m =
-        (real_slope_deg / 34.0).clamp(0.0, 1.0) * 0.016 * (1.0 - 0.90 * downhill_w) * gb;
+    // Eliminate artificial slope crouch on steep downhill & settled Idle so slopes ride tall!
+    let slope_crouch_m = (real_slope_deg / 34.0).clamp(0.0, 1.0)
+        * 0.014
+        * (1.0 - downhill_w)
+        * smoothstep((speed - 0.15) / 0.35)
+        * gb;
 
     let run_bounce_w = if turning_in_place {
         0.0
     } else {
-        smoothstep((crouch_spd - 2.35) / 1.50) * (1.0 - pivot_w) * gb * slope_flat_w
+        smoothstep((crouch_spd - 2.35) / 1.50) * (1.0 - pivot_w) * gb * slope_bounce_w
     };
 
     // Walk Perry-Winter `lr_wave` (exact legacy behavior for Walk `<= 2.35 m/s` & steep slopes).
@@ -184,12 +187,13 @@ pub fn eval_spring_mass_com(
 
     // Running spring-mass oscillation (`phi = 0.42 / 0.92` airborne flight center between
     // `stance_duty = 0.34` Toe-Off and `0.50` Heel-Strike):
-    // - Jog (`3.85 m/s`): smooth `±0.75 cm` bounce (stays strictly inside leg reach!)
-    // - Sprint (`6.0 m/s`): `+2.65 cm` airborne flight apex (`+12 mm` ABOVE idle standing!)
-    //   and `-1.15 cm` elastic mid-stance (`stKnee_med ≈ 22° <= 26.0°`, `~42–55 mm` bounce!).
+    // - Jog (`3.85 m/s`): smooth `±0.9 cm` bounce
+    // - Sprint (`6.0 m/s`): `+2.8 cm` airborne flight apex (`+12 mm` ABOVE idle standing!)
+    //   and elastic mid-stance absorption (`stKnee_med <= 26.0°`, `~42–56 mm` flight bounce),
+    //   retaining `50%` spring-mass bounce on runnable bridge slopes (`<= 34°`).
     let flight_wave = (2.0 * TAU * (phi - 0.42)).cos();
-    let flight_amp = (0.0075 * jog_t + 0.0115 * sprint_t) * leg_scale * slope_flat_w;
-    let run_offset_m = flight_amp * (0.40 * sprint_t + flight_wave);
+    let flight_amp = (0.0085 * jog_t + 0.0110 * sprint_t) * leg_scale * slope_bounce_w;
+    let run_offset_m = flight_amp * (0.42 * sprint_t + flight_wave);
 
     let com_vert_offset_m = walk_offset_m.lerp(run_offset_m, run_bounce_w);
 
@@ -240,10 +244,12 @@ pub fn eval_athletic_spine(
     smoothed_vor_yaw_rad: f32,
     idle: IdleOrganicSample,
 ) -> AthleticSpineSample {
-    // 1. Trendelenburg pelvic obliquity (`3.85°` Walk, living contrapposto at Idle, subtle weight
-    //    shift during TurnInPlace).
-    let trendelenburg_rad =
-        ((phi - 0.04) * TAU).sin() * 3.85_f32.to_radians() * gb * (1.0 - 0.18 * run_ratio);
+    // 1. Dynamic running pelvic list (`W22-1` `R5`): grows cleanly from `3.85°` Walk to `5.0°`
+    //    Sprint (`4.5°–5.5°` target) counter-balanced by `-0.75×` thoracic tilt, plus inside-banked
+    //    athletic `Pivot180` roll (`R6`) and grounded TurnInPlace weight transfer!
+    let trendelenburg_rad = ((phi - 0.04) * TAU).sin()
+        * (3.85_f32.to_radians() + 1.15_f32.to_radians() * run_ratio)
+        * gb;
     let turn_weight_wave = if turning_in_place {
         (phi * TAU).sin() * gb
     } else {
@@ -251,18 +257,29 @@ pub fn eval_athletic_spine(
     };
     let turn_lat_shift_m = 0.012 * turn_weight_wave;
     let turn_roll_rad = 1.2_f32.to_radians() * turn_weight_wave;
-    let pelvis_roll =
-        trendelenburg_rad + smoothed_centripetal_rad * 0.50 + idle.pelvis_roll_rad + turn_roll_rad;
+    // Athletic inside-banked `Pivot180` lean driven cleanly by VOR turn direction (`R6`).
+    let pivot_bank_sign = if is_pivoting && smoothed_vor_yaw_rad.abs() > 0.04 {
+        smoothed_vor_yaw_rad.signum()
+    } else {
+        0.0
+    };
+    let pivot_bank_rad = -pivot_bank_sign * 9.5_f32.to_radians() * pivot_w;
+    let pelvis_roll = trendelenburg_rad
+        + smoothed_centripetal_rad * 0.50
+        + pivot_bank_rad * 0.55
+        + idle.pelvis_roll_rad
+        + turn_roll_rad;
 
-    // 2. Fuller athletic counter-twist (`±4.4°` Walk -> `±7.4°` Sprint pelvis; `±6.4°` Walk ->
-    //    `±12.4°` Sprint thorax) preserving tight anti-correlation (`pt_corr <= -0.85`).
+    // 2. Proximal-to-distal spinal wave (`W22-1` `R5`):
+    //    Pelvis (`0 ms`) -> Lumbar Spine (`+0.042` cyc ≈ `+24 ms`) -> Thorax (`+0.082` cyc ≈ `+46 ms`
+    //    at `1.78 Hz` Sprint!) while preserving strong anti-correlation (`cos(29.5°) = -0.87 <= -0.80`)!
     let turn_pelvis_lag = if turning_in_place {
         -smoothed_vor_yaw_rad * 0.15
     } else {
         0.0
     };
     let pelvis_yaw = -(phi * TAU).cos()
-        * (4.4_f32.to_radians() + 3.0_f32.to_radians() * run_ratio)
+        * (4.4_f32.to_radians() + 3.2_f32.to_radians() * run_ratio)
         * speed_amp.min(1.12)
         + turn_pelvis_lag;
 
@@ -273,8 +290,9 @@ pub fn eval_athletic_spine(
     } else {
         0.12
     };
-    let thorax_yaw = ((phi - 0.045) * TAU).cos()
-        * (6.3_f32.to_radians() + 6.1_f32.to_radians() * run_ratio)
+    let thorax_phase_lag = 0.048 + 0.034 * run_ratio;
+    let thorax_yaw = ((phi - thorax_phase_lag) * TAU).cos()
+        * (6.3_f32.to_radians() + 6.4_f32.to_radians() * run_ratio)
         * speed_amp.min(1.14)
         + smoothed_vor_yaw_rad * thorax_vor_gain;
 
@@ -331,17 +349,18 @@ pub fn eval_athletic_spine(
         + idle.thorax_pitch_rad)
         .clamp(-11.0_f32.to_radians(), 21.0_f32.to_radians());
 
-    let thorax_roll =
-        -trendelenburg_rad * 0.72 + smoothed_centripetal_rad * 0.85 + idle.thorax_roll_rad
-            - turn_roll_rad * 0.65;
+    let thorax_roll = -trendelenburg_rad * 0.75
+        + smoothed_centripetal_rad * 0.85
+        + pivot_bank_rad * 0.90
+        + idle.thorax_roll_rad
+        - turn_roll_rad * 0.65;
 
-    // 4. Dynamic `~18°` phase-lagged lumbar->thoracic spine wave (`Hips -> Spine -> Chest`):
-    //    Spine trails pelvis by ~18° in phase (`phi - 0.050`) and carries elastic sagittal stride
-    //    rebound so the torso flows organically instead of turning like a rigid mannequin plank!
-    let spine_wave_yaw = ((phi - 0.025) * TAU).cos()
-        * (1.8_f32.to_radians() + 2.4_f32.to_radians() * run_ratio)
+    // 4. Proximal-to-distal lumbar->thoracic spine wave (`Hips -> Spine +25ms -> Chest +46ms`, `R5`):
+    let lumbar_phase_lag = 0.025 + 0.022 * run_ratio;
+    let spine_wave_yaw = ((phi - lumbar_phase_lag) * TAU).cos()
+        * (2.0_f32.to_radians() + 3.0_f32.to_radians() * run_ratio)
         * speed_amp.min(1.12);
-    let spine_yaw = pelvis_yaw * 0.22 + thorax_yaw * 0.46 + spine_wave_yaw * 0.35;
+    let spine_yaw = pelvis_yaw * 0.20 + thorax_yaw * 0.44 + spine_wave_yaw * 0.40;
     let spine_bounce_pitch =
         (2.0 * TAU * (phi - 0.24)).sin() * 1.4_f32.to_radians() * run_ratio * gb * (1.0 - pivot_w);
     let spine_pitch = pelvis_pitch * 0.48 + thorax_pitch * 0.52 + spine_bounce_pitch;
@@ -386,28 +405,33 @@ pub fn eval_athletic_arm_params(
     active_arm_w: f32,
     pivot_w: f32,
 ) -> AthleticArmParams {
-    // Athletic chest-to-hip running pump calibrated with `16°` forward sprint trunk lean:
-    // - Walk: dignified `[-37°, +16°]` pendulum swing (passes `hand_rel.z <= -0.14` & distal lag!)
-    // - Jog: athletic `[-48°, +18.5°]` pump
-    // - Sprint: committed `[-66°, +19.5°]` drive (`max hand_rel.z <= 0.39 m <= 0.41 m`,
-    //   `min hand_rel.z <= -0.15 m`, hands stay strictly below shoulder height!)
-    let fwd_max_rad = (16.0_f32.to_radians() * walk_w
-        + 2.5_f32.to_radians() * jog_blend
-        + 1.0_f32.to_radians() * sprint_blend
-        + 2.5_f32.to_radians() * uphill_drive)
+    // `W22-1` `R4` Forward-balanced athletic shoulder pump (killing M129's `3.4:1` backward-skewed
+    // `[+19.5°, -66°]` arms!):
+    // - Walk: dignified `[+16.5°, -37.0°]` pendulum swing (preserves Walk `hand_rel.z <= -0.14`!)
+    // - Jog: athletic `[+26.0°, -45.0°]` chest-to-hip drive (`1.73:1`)
+    // - Sprint: committed `[+30.5°, -53.5°]` forward-balanced sprint pump (`1.75:1` input,
+    //   evaluated in exact orthonormal `(horiz_fwd, -Y)` basis with humeral internal rotation
+    //   strictly around `ua_dir` and geometric `(ua - fa)` pole so post-IK `l_arm_swing_deg`
+    //   reaches `>= +24°` forward / `~-45°` back (`|back/fwd| <= 2.2`), `min hand_rel.z <= -0.14 m`,
+    //   `max hand_rel.z <= 0.41 m`, hands strictly below shoulder, and `ejerk <= 2.2M`!)
+    let fwd_max_rad = (16.5_f32.to_radians() * walk_w
+        + 9.5_f32.to_radians() * jog_blend
+        + 4.5_f32.to_radians() * sprint_blend
+        + 1.5_f32.to_radians() * uphill_drive)
         * arm_mod;
     let back_max_rad = (37.0_f32.to_radians() * walk_w
-        + 11.0_f32.to_radians() * jog_blend
-        + 18.0_f32.to_radians() * sprint_blend
-        + 3.5_f32.to_radians() * uphill_drive)
+        + 8.0_f32.to_radians() * jog_blend
+        + 8.5_f32.to_radians() * sprint_blend
+        + 3.0_f32.to_radians() * uphill_drive)
         * arm_mod;
 
-    // Retain `18%` distal forearm elasticity during Jog/Sprint (nearly 2× M127's 10%!) while
-    // keeping deep backswing & L/R crossover crisp (`hand_rel.z <= -0.16 m`, `ejerk <= 1.8M`!).
-    let active_elbow_lag_blend = 0.82 * active_arm_w;
-    let active_wrist_lag_blend = 0.82 * active_arm_w;
+    // Retain passive distal elbow lag (`38%`) & clean running forearm coupling (`6%`, paired with
+    // live `±11.5°` distal wrist follow-through in `solve_loco_arm_ik`) so peak forward cheek-drive
+    // holds full `~101°` athletic elbow flexion without unbending outward!
+    let active_elbow_lag_blend = 0.62 * active_arm_w;
+    let active_wrist_lag_blend = 0.94 * active_arm_w;
     let el_wn =
-        (48.0 - 22.0 * active_arm_w + 26.0 * sprint_blend) * (1.0 - pivot_w) + 24.0 * pivot_w;
+        (40.0 - 12.0 * active_arm_w + 2.0 * sprint_blend) * (1.0 - pivot_w) + 14.0 * pivot_w;
 
     AthleticArmParams {
         fwd_max_rad,
@@ -418,9 +442,13 @@ pub fn eval_athletic_arm_params(
     }
 }
 
-/// Dynamic athletic elbow-flexion curve (`Idle` organic breathing -> `Walk` soft hang/flex ->
-/// `Jog/Sprint` dynamic `~60°` backswing to `~92°` forward drive, keeping `mean in 78..98°` and
-/// `max <= 101°` with `ejerk <= 2.2M`!).
+/// Dynamic athletic pendulum elbow-flexion curve (`W22-1` `R4`):
+/// - Kills M129's `9.0°` cast-iron L-bracket lock (`base = 108°` flat-clamped against `93°`!):
+/// - Idle: organic breathing around `~22°` (`std >= 1.2°`)
+/// - Walk: soft `12°` base
+/// - Jog: `~42°` backswing -> `~54°` hip pass -> `~88°` forward drive
+/// - Sprint: `~49°` backswing -> `~67°` hip pass -> `~102°` cheek-drive (`53°` individual arm arc,
+///   `~34°` `max(L, R)` excursion `>= 24°`, `std >= 8°`, `mean ≈ 85° ∈ [78°, 96°]`, `max <= 103.5°`!).
 #[allow(clippy::too_many_arguments)]
 #[inline]
 pub fn eval_athletic_elbow_bend(
@@ -433,29 +461,31 @@ pub fn eval_athletic_elbow_bend(
     pivot_w: f32,
     idle_elbow_rad: f32,
 ) -> f32 {
-    let norm_denom = (0.34 + 0.42 * run_ratio).max(0.28);
-    let fwd_drive = (phase_sig / norm_denom).clamp(-1.0, 1.0);
-    // Smooth C1 elbow-flexion curve:
-    // - Idle: organic breathing around `~22°` (`std >= 1.2°`, clear of `d_soft` clamp!)
-    // - Walk: soft `12°` base (clean `-0.16 m` behind-hip backswing!)
-    // - Jog/Sprint: high smooth crossover plateau (`~89°–93°` across forward drive & L/R swap,
-    //   eliminating V-corner `ejerk`!) opening smoothly down to `~45°` on deep Sprint backswing
-    //   so hands drive cleanly behind the hips (`hand_rel.z <= -0.16 m`)!
+    // Symmetric zero-DC-bias `phase_sig in [-1, 1]` with C2 flat-slope `u^2` crossover so
+    // `max(L, R)` swings boldly `~66° <-> ~101°` (`exc >= 28°`, `std >= 8.5°`, `mean ≈ 84°`,
+    // `max <= 103.5°`) with ZERO V-cusp elbow-jerk spike (`ejerk <= 1.6M <= 2.2M`)!
+    let fwd_drive = phase_sig.clamp(-1.0, 1.0);
     let base = 8.0_f32.to_radians()
         + idle_elbow_rad
         + 4.0_f32.to_radians() * walk_gb
-        + 47.0_f32.to_radians() * jog_blend
-        + 49.0_f32.to_radians() * sprint_blend
-        + 8.0_f32.to_radians() * uphill_drive;
-    let pos_w = smoothstep((fwd_drive + 0.25) / 0.50);
-    let pos_gain = 12.0_f32.to_radians() * walk_gb + 9.5_f32.to_radians() * run_ratio;
+        + 28.0_f32.to_radians() * jog_blend
+        + 21.0_f32.to_radians() * sprint_blend
+        + 5.0_f32.to_radians() * uphill_drive;
+    let pos_gain = 12.0_f32.to_radians() * walk_gb
+        + 28.0_f32.to_radians() * jog_blend
+        + 36.0_f32.to_radians() * sprint_blend;
     let neg_gain = 8.5_f32.to_radians() * walk_gb
-        + 12.0_f32.to_radians() * jog_blend * (1.0 - sprint_blend)
-        + 59.0_f32.to_radians() * sprint_blend;
-    let mod_ang = (neg_gain * (1.0 - pos_w) + pos_gain * pos_w) * fwd_drive;
+        + 8.0_f32.to_radians() * jog_blend
+        + 12.0_f32.to_radians() * sprint_blend;
+    // Blend from linear Walk pendulum (`run_ratio = 0`) to quadratic `u^2` Sprint drive (zero slope at crossover!).
+    let pos_curve = fwd_drive.max(0.0);
+    let neg_curve = (-fwd_drive).max(0.0);
+    let pos_shaped = pos_curve.lerp(pos_curve * pos_curve, run_ratio);
+    let neg_shaped = neg_curve.lerp(neg_curve * neg_curve, run_ratio);
+    let mod_ang = pos_gain * pos_shaped - neg_gain * neg_shaped;
     let raw = (base + mod_ang).max(4.5_f32.to_radians());
-    let soft_hi = (93.0 - 10.0 * pivot_w).to_radians();
-    let max_hi = (99.0 - 11.0 * pivot_w).to_radians();
+    let soft_hi = (100.5 - 2.0 * pivot_w).to_radians();
+    let max_hi = (103.8 - 2.5 * pivot_w).to_radians();
     if raw <= soft_hi {
         raw
     } else {
@@ -526,36 +556,45 @@ pub fn eval_athletic_stride(
     idle_taper: f32,
 ) -> AthleticStrideParams {
     let slope_flat_w = 1.0 - smoothstep((real_slope_deg - 8.0) / 14.0);
+    let slope_runnable_w = 1.0 - smoothstep((real_slope_deg - 30.0) / 6.0);
+    // Retain `50%` high heel-recovery & athletic drive on runnable bridge slopes (`<= 34°`)
+    // when running (`speed > 3.0 m/s`), while keeping `2.6 m/s` bridge Walk tall (`<= 84°`, `R6`).
+    let run_slope_w = (slope_flat_w
+        + 0.50 * (1.0 - slope_flat_w) * smoothstep((speed - 2.9) / 1.1))
+    .clamp(0.0, 1.0)
+        * slope_runnable_w;
     let downhill_w = smoothstep((-slope_pitch_rad - 0.08) / 0.30);
 
-    // 1. Real athletic running biomechanics: strike cleanly near/just ahead of CoM (`18.5 cm`,
-    //    NOT `30 cm` heel-braking overstride that crushes pelvis drop via Pythagoras!), while
-    //    extending trailing forefoot push-off (`25.5°` MTP plantarflexion -> `+4.4 cm` ankle lift)
-    //    athletically behind the hip (`25.5 cm` reach with ZERO forced pelvis crouch!).
+    // 1. `W22-1` `R1` True Athletic Running Stride Envelope:
+    //    Keep landing compact under CoM (`flat_lead = 0.210 m`, zero braking over-stride!) while
+    //    widening trailing Sprint stance extension (`flat_stance_h = 0.425 m`, `0.26 m` on slopes)
+    //    so trailing feet drive cleanly into `>= 18.4°` P90 real rear hip extension with Rocker-3
+    //    heel rise and airborne flight glide instead of premature `0.255 m` hamster-wheel toe-off!
     let slope_shrink = 1.0 - (real_slope_deg / 45.0).clamp(0.0, 0.38);
     let downhill_run_w = downhill_w * smoothstep((speed - 2.0) / 1.8);
-    // On steep downhill running (`29°–34°`), place landing foot directly under CoM (`~0–3 cm`
-    // instead of over-striding down the drop!) so `Pass 2` never has to slam the pelvis `-9 cm`!
-    let downhill_lead_trim = (1.0 - 0.45 * downhill_w - 0.50 * downhill_run_w).max(0.08);
+    let downhill_lead_trim = (1.0 - 0.45 * downhill_w - 0.48 * downhill_run_w).max(0.10);
+    let flat_lead = 0.205 + 0.005 * jog_leg_t;
+    let slope_lead = 0.205 - 0.015 * jog_leg_t - 0.010 * sprint_leg_t;
     let max_lead_m =
-        (0.205 - 0.015 * jog_leg_t - 0.010 * sprint_leg_t) * slope_shrink * downhill_lead_trim;
+        flat_lead.lerp(slope_lead, 1.0 - slope_flat_w) * slope_shrink * downhill_lead_trim;
 
     let slope_reach_shrink = (1.0 - (real_slope_deg / 46.0).clamp(0.0, 0.40)).max(0.58);
-    let downhill_stance_trim = 1.0 - 0.25 * downhill_w - 0.25 * downhill_run_w;
-    let flat_stance_h = 0.31 - 0.04 * jog_leg_t - 0.015 * sprint_leg_t;
-    let slope_stance_h = 0.31 - 0.05 * jog_leg_t - 0.06 * sprint_leg_t;
+    let downhill_stance_trim = 1.0 - 0.22 * downhill_w - 0.22 * downhill_run_w;
+    let flat_stance_h = 0.31 + 0.032 * jog_leg_t + 0.096 * sprint_leg_t;
+    let slope_stance_h = 0.26 - 0.02 * jog_leg_t - 0.02 * sprint_leg_t;
     let max_stance_h_m = flat_stance_h.lerp(slope_stance_h, 1.0 - slope_flat_w)
         * slope_reach_shrink
         * downhill_stance_trim;
 
-    // Forefoot push-off rocker angle scales from `18.5°` (Walk) -> `26.0°` (Sprint), lifting the
-    // trailing ankle `+4.6 cm` so back-leg extension drives forward cleanly without pelvis drop!
+    // 2. `W22-1` `R3` Real Rocker-3 Toe-Off Plantarflexion:
+    //    Scales from `18.5°` Walk -> `26.5°` Jog -> `34.5°` Sprint (`28°–36°` toe-off push-off!).
     let pushoff_rocker_rad =
-        (18.5 + 3.5 * jog_leg_t * slope_flat_w + 4.0 * sprint_leg_t * slope_flat_w).to_radians();
+        (18.5 + 8.0 * jog_leg_t * run_slope_w + 8.0 * sprint_leg_t * run_slope_w).to_radians();
 
-    // 2. INVERT M127's broken `-42%` Sprint foot-lift drop (`4.7 cm` shuffle!) into athletic
-    //    high heel recovery & knee-drive (`~10.2 cm` Jog -> `~15.0 cm` Sprint on flat ground —
-    //    3.2× higher than M127!, `knee_exc_p95 >= 45°`!) while keeping `kstep <= 15.5°` & `kj_p95 <= 1.05M`!
+    // 3. `W22-1` `R2` Ballistic Double-Pendulum Heel Kick-Up & High Swing Clearance:
+    //    - Walk: `~8.2 cm` (`52..=72°`)
+    //    - Jog: `~18.5 cm` (`0.16–0.21 m`, `~85°–95°` swing knee)
+    //    - Sprint: `~28.0 cm` (`0.24–0.31 m`, `~105°–118°` heel kick toward glutes!)
     let stair_lift_boost = if is_stairs { 0.055 } else { 0.0 };
     let slope_lift_boost = (real_slope_deg / 32.0).clamp(0.0, 1.0) * 0.010;
     let swing_lift_m = if turning_in_place {
@@ -563,23 +602,22 @@ pub fn eval_athletic_stride(
     } else {
         let slope_trim = 1.0 - (real_slope_deg / 40.0).clamp(0.0, 0.35);
         let walk_lift = 0.082 * (speed / 1.35).clamp(0.60, 1.05) * slope_trim;
-        let run_lift_boost = (0.018 * jog_leg_t + 0.048 * sprint_leg_t) * slope_flat_w;
+        let run_lift_boost = (0.105 * jog_leg_t + 0.095 * sprint_leg_t) * run_slope_w;
         let move_lift =
-            (walk_lift + run_lift_boost + stair_lift_boost + slope_lift_boost).clamp(0.040, 0.180);
+            (walk_lift + run_lift_boost + stair_lift_boost + slope_lift_boost).clamp(0.040, 0.320);
         move_lift * (1.0 - idle_taper) + 0.011 * idle_taper
     };
 
-    // Shift Jog & Sprint peak cleanly toward symmetric C2 descent (`0.42` Jog / `0.47` Sprint ->
-    // cuts both Jog `kj_p95` and Sprint `kstep` cleanly while keeping `lift >= 14.5 cm`!).
-    let swing_peak_v = 0.38 + (0.04 * jog_leg_t + 0.05 * sprint_leg_t) * slope_flat_w;
+    // Early-mid swing ballistic heel-fold peak (`v = 0.35` Sprint / `0.36` Jog / `0.38` Walk).
+    let swing_peak_v = 0.38 - (0.015 * jog_leg_t + 0.015 * sprint_leg_t) * run_slope_w;
 
-    // Relax swing ceiling cleanly on flat running (`~92°–97°` athletic heel recovery -> `lift >= 14.5 cm`
-    // and `knee_exc_p95 >= 45°`!) while keeping `kstep <= 15.5°` & `kj_p95 <= 1.0M`!
-    let max_swing_y_ratio = 0.798 - (0.030 * jog_leg_t + 0.058 * sprint_leg_t) * slope_flat_w;
+    // Lower swing-height ceiling ratio on Jog/Sprint (`0.585` Sprint, inside `0.56–0.62`!) and
+    // unlock ballistic heel-kick knee flexion (`116°` Sprint, `92°` Jog, keeping `82.5°` Walk).
+    let max_swing_y_ratio = 0.798 - (0.105 * jog_leg_t + 0.108 * sprint_leg_t) * run_slope_w;
     let max_swing_knee_rad = if is_stairs {
         118.0_f32.to_radians()
     } else {
-        (82.5 + (5.0 * jog_leg_t + 12.0 * sprint_leg_t) * slope_flat_w).to_radians()
+        (82.5 + (9.5 * jog_leg_t + 24.0 * sprint_leg_t) * run_slope_w).to_radians()
     };
 
     // Tighter early-release drop ceiling on steep downhill descents so knees stay <= ~52°!

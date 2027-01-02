@@ -12,6 +12,10 @@
 use jianghu_core::{StateHash, StateHasher, atan2_u16, cos_bps, sin_bps};
 
 use crate::sim::BossTelegraphShape;
+use crate::wuxia_boss_gauntlet::boss_styles::{
+    BossMartialStyleId, BossPhaseDomainState, BossSignatureVfxKind, BossStyleProfile,
+    FormaSwatchPalette, NineBreakKind,
+};
 
 /// Reserved `SimBossTelegraph::caster_idx` base for Sacred Mountain Grandmasters
 /// (distinct from Tier 0 indices and `TOMB_BOSS_CASTER_ID = u32::MAX - 1`).
@@ -165,6 +169,36 @@ impl MountainBossKind {
             Self::ShaolinVajraAbbot => [1.0, 0.64, 0.16],
         }
     }
+
+    /// Maps each Sacred Mountain Grandmaster onto a distinct Wave-22 Pantheon martial style.
+    #[inline]
+    pub const fn martial_style(self) -> BossMartialStyleId {
+        match self {
+            Self::HuashanSwordSaint => BossMartialStyleId::DuguJiujian,
+            Self::EmeiGoldenAbbot => BossMartialStyleId::TianmoBayinQin,
+            Self::ShaolinVajraAbbot => BossMartialStyleId::XiangmoTiegon,
+        }
+    }
+
+    #[inline]
+    pub const fn style_profile(self) -> &'static BossStyleProfile {
+        self.martial_style().profile()
+    }
+
+    #[inline]
+    pub const fn signature_vfx(self) -> BossSignatureVfxKind {
+        self.style_profile().signature_vfx
+    }
+
+    #[inline]
+    pub const fn forma_palette(self) -> FormaSwatchPalette {
+        self.style_profile().palette
+    }
+
+    #[inline]
+    pub const fn preferred_nine_break(self) -> NineBreakKind {
+        self.style_profile().preferred_nine_break
+    }
 }
 
 /// Deterministic live state of a single Sacred Mountain Grandmaster.
@@ -188,6 +222,8 @@ pub struct MountainBossLive {
     pub anim_phase_u16: u16,
     pub clears: u32,
     pub aerial_hits_taken: u32,
+    /// Wave-22 read-only phase-pip / `剑意` / skill-ID telemetry bound to this grandmaster's style.
+    pub domain: BossPhaseDomainState,
 }
 
 impl MountainBossLive {
@@ -212,6 +248,7 @@ impl MountainBossLive {
             anim_phase_u16: 0,
             clears: 0,
             aerial_hits_taken: 0,
+            domain: BossPhaseDomainState::new_for_style(kind.martial_style(), 2),
         }
     }
 
@@ -230,6 +267,12 @@ impl MountainBossLive {
         self.stagger_ticks = 0;
         self.hit_flash_ticks = 0;
         self.cast_anim_ticks = 22;
+        self.domain.reset_for_duel(self.kind.martial_style(), 2);
+    }
+
+    #[inline]
+    pub const fn domain_state(&self) -> BossPhaseDomainState {
+        self.domain
     }
 
     pub fn hash_into(&self, h: &mut StateHasher) {
@@ -244,6 +287,7 @@ impl MountainBossLive {
             .u8(u8::from(self.sparring_active))
             .u32(self.clears)
             .u32(self.aerial_hits_taken);
+        self.domain.hash_into(h);
     }
 }
 
@@ -317,6 +361,12 @@ impl MountainTrialState {
     #[inline]
     pub fn active_boss(&self) -> Option<&MountainBossLive> {
         self.active_trial.map(|k| &self.bosses[k.index()])
+    }
+
+    /// Read-only Wave-22 style domain state of the active Sacred Mountain Grandmaster.
+    #[inline]
+    pub fn active_domain_state(&self) -> Option<BossPhaseDomainState> {
+        self.active_boss().map(|b| b.domain)
     }
 
     /// Initiate (or restart) an honorable martial sparring trial against a sacred mountain grandmaster.
@@ -406,6 +456,7 @@ impl MountainTrialState {
             return out;
         };
         let b = &mut self.bosses[active_kind.index()];
+        b.domain.step_tick(b.phase, ((tick / 45) % 4) as u8);
         let dx_p = px_mm - b.x_mm;
         let dz_p = pz_mm - b.z_mm;
         let d2_p = i64::from(dx_p) * i64::from(dx_p) + i64::from(dz_p) * i64::from(dz_p);
@@ -469,6 +520,11 @@ impl MountainTrialState {
             let wind_fast = u16::from(weather_wind_bps >= 5_000) * 6;
             b.attack_cd_ticks = (if phase2 { 92u16 } else { 118u16 }).saturating_sub(wind_fast);
             b.cast_anim_ticks = 42;
+            b.domain.active_skill_id = BossPhaseDomainState::encode_skill_id(
+                active_kind.martial_style(),
+                b.phase,
+                u8::from(phase2),
+            );
             let (shape, radius_mm, windup_ticks, damage, title_zh) = match (active_kind, phase2) {
                 (MountainBossKind::HuashanSwordSaint, false) => (
                     BossTelegraphShape::Circle,
@@ -601,6 +657,7 @@ impl MountainTrialState {
             b.phase = 2;
             b.attack_cd_ticks = 16;
             b.cast_anim_ticks = 36;
+            b.domain.on_phase_shift(2);
             res.phase2_triggered = true;
         }
         if b.hp == 0 {
@@ -617,6 +674,7 @@ impl MountainTrialState {
             b.poise = b.max_poise;
             b.phase = 1;
             b.stagger_ticks = 0;
+            b.domain.reset_for_duel(kind.martial_style(), 2);
             res.trial_cleared = true;
             res.reward_copper = kind.reward_copper();
         }
@@ -633,6 +691,7 @@ impl MountainTrialState {
         b.poise = (b.poise - 185).max(0);
         b.stagger_ticks = 95;
         b.hit_flash_ticks = 12;
+        b.domain.grant_sword_intent_bps(1_800);
         self.parries_landed = self.parries_landed.saturating_add(1);
         Some((b.x_mm, b.elevation_mm, b.z_mm))
     }
@@ -739,5 +798,44 @@ mod tests {
             st.state_hash()
         };
         assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn w22_mountain_trials_bind_distinct_pantheon_styles_and_domain_telemetry() {
+        let mut st = MountainTrialState::new();
+        assert_eq!(
+            MountainBossKind::HuashanSwordSaint.martial_style(),
+            BossMartialStyleId::DuguJiujian
+        );
+        assert_eq!(
+            MountainBossKind::EmeiGoldenAbbot.martial_style(),
+            BossMartialStyleId::TianmoBayinQin
+        );
+        assert_eq!(
+            MountainBossKind::ShaolinVajraAbbot.martial_style(),
+            BossMartialStyleId::XiangmoTiegon
+        );
+        for kind in MountainBossKind::ALL {
+            assert!(kind.forma_palette().is_valid_non_magenta());
+        }
+
+        let _ = st.start_trial(MountainBossKind::HuashanSwordSaint);
+        let d1 = st.active_domain_state().expect("Huashan active");
+        assert_eq!(d1.style_id, BossMartialStyleId::DuguJiujian);
+        assert_eq!(d1.phase_pips_total, 2);
+        assert_eq!(d1.phase_pips_remaining, 2);
+
+        // Deflecting summit telegraph grants Sword Intent cleanly.
+        assert!(
+            st.on_telegraph_deflected(MountainBossKind::HuashanSwordSaint.caster_id())
+                .is_some()
+        );
+        assert_eq!(st.active_domain_state().unwrap().sword_intent_bps, 1_800);
+
+        // Crossing 50% HP decrements phase pips (`2 -> 1`).
+        let (hx, hz, hy) = MountainBossKind::HuashanSwordSaint.home_mm();
+        let hit = st.apply_hit(hx, hz, hy + 800, 4_500, 680, true);
+        assert!(hit.phase2_triggered);
+        assert_eq!(st.active_domain_state().unwrap().phase_pips_remaining, 1);
     }
 }

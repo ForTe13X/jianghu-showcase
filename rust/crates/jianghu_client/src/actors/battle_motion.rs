@@ -1707,7 +1707,8 @@ fn hm08_bones(
 
 impl ActiveCombatantSlot {
     fn bind_if_needed(&mut self, kids: &Query<&Children>, names: &Query<&Name>) {
-        if !self.bones_bound {
+        let stale = self.bones[LocoBoneId::Chest.idx()].is_none_or(|e| !names.contains(e));
+        if !self.bones_bound || stale {
             self.bones = hm08_bones(self.rig_entity, kids, names);
             self.bones_bound = self.bones[LocoBoneId::Chest.idx()].is_some();
         }
@@ -2096,75 +2097,326 @@ const fn is_arm_or_hand_bone(bid: LocoBoneId) -> bool {
     )
 }
 
-/// Synthesizes a clean 4-phase boss `CombatStyleState` from `WuxiaLegendBoss` + `combatant_styles`
-/// so Legend Bosses ALWAYS animate dynamic windups, strikes, staggers, and `CollapseFall`
-/// (ZERO frozen A-pose bosses!).
+/// Maps a Wave-23 `BossSkillMoveId` and sequential strike beat index (`0..total`) onto a distinct
+/// `CombatBeatKind` so multi-beat flurries visually chain varied overhead, sweeping, and piercing
+/// strikes rather than replaying one static stance-swap!
+#[inline]
+#[must_use]
+pub fn boss_move_combat_beat_kind(
+    move_id: jianghu_sim::wuxia_boss_gauntlet::BossSkillMoveId,
+    strike_idx: u8,
+    phase: u8,
+) -> CombatBeatKind {
+    use jianghu_sim::wuxia_boss_gauntlet::BossSkillMoveId;
+    match move_id {
+        BossSkillMoveId::JianshengSixtyFourVolley
+        | BossSkillMoveId::XiangmoVajraBellDome
+        | BossSkillMoveId::TianmoSoulShatterTide => CombatBeatKind::Ultimate,
+        BossSkillMoveId::BawangDelayedCleave
+        | BossSkillMoveId::BawangMoltenFissure
+        | BossSkillMoveId::LeitingLeapQuake
+        | BossSkillMoveId::XiangmoPoleVaultSlam => {
+            if strike_idx.is_multiple_of(2) {
+                CombatBeatKind::Heavy
+            } else {
+                CombatBeatKind::Lunge
+            }
+        }
+        BossSkillMoveId::DuguFeintPoJian
+        | BossSkillMoveId::BainiaoSpiralDrill
+        | BossSkillMoveId::YingmeiInkBlinkFlank
+        | BossSkillMoveId::LuoriCloudPiercerShot => {
+            if strike_idx == 0 {
+                CombatBeatKind::Lunge
+            } else {
+                CombatBeatKind::Riposte
+            }
+        }
+        BossSkillMoveId::BainiaoFiveThrustFlurry => match strike_idx % 4 {
+            0 => CombatBeatKind::Light1,
+            1 => CombatBeatKind::Light2,
+            2 => CombatBeatKind::Lunge,
+            _ => CombatBeatKind::Heavy,
+        },
+        BossSkillMoveId::JianshengQingyiCadence
+        | BossSkillMoveId::DuguZongJueChain
+        | BossSkillMoveId::YingmeiTwinCrossCut
+        | BossSkillMoveId::ChilianCoiledLashArc
+        | BossSkillMoveId::TianmoThreeChordWall => match strike_idx % 4 {
+            0 => CombatBeatKind::Light1,
+            1 => CombatBeatKind::Light2,
+            2 => CombatBeatKind::Light3,
+            _ => CombatBeatKind::Heavy,
+        },
+        _ => {
+            if strike_idx == 0 && phase >= 2 {
+                CombatBeatKind::Heavy
+            } else {
+                CombatBeatKind::from_combo_step(strike_idx)
+            }
+        }
+    }
+}
+
+/// Shared Wave-23 (`W23-5`) multi-beat choreography-to-`CombatStyleState` synthesizer driving ALL
+/// 21 live 3D bosses (`8` Legend + `10` Outer Frontier + `3` Sacred Mountain) cleanly through
+/// `BattleMotionGraph` using `BossMartialStyleId::profile().weapon_family` & `BossChoreoBeat`!
+#[allow(clippy::too_many_arguments)]
+#[must_use]
+pub fn resolve_boss_choreo_combat_style(
+    style_id: jianghu_sim::wuxia_boss_gauntlet::BossMartialStyleId,
+    yaw_u16: u16,
+    hp: i32,
+    phase: u8,
+    engaged: bool,
+    hit_flash: u8,
+    stagger_ticks: u16,
+    deathblow_ticks: u16,
+    windup_ticks: u16,
+    windup_total: u16,
+    domain: &jianghu_sim::wuxia_boss_gauntlet::BossPhaseDomainState,
+    existing: Option<CombatStyleState>,
+) -> CombatStyleState {
+    use jianghu_sim::wuxia_boss_gauntlet::{BossChoreoBeat, BossMoveFootworkKind};
+
+    let weapon = style_id.profile().weapon_family;
+    let mut st = existing.unwrap_or_else(|| CombatStyleState::new(weapon));
+    st.weapon = weapon;
+
+    if hp <= 0 {
+        if !st.hit_react.is_collapse_fall() {
+            st.apply_hit_react(HitReactKind::CollapseFall, yaw_u16, 3_600, 9_000);
+        }
+        return st;
+    }
+    if deathblow_ticks > 0 {
+        if !st.hit_react.is_active() {
+            st.apply_hit_react(HitReactKind::Stagger, yaw_u16, 2_200, 9_200);
+        }
+        return st;
+    }
+
+    let choreo = &domain.choreo;
+    let move_spec = choreo.active_move.spec();
+    let beat_prog = choreo.beat_progress_bps();
+
+    match choreo.beat {
+        BossChoreoBeat::ClashBind { ticks_left } => {
+            // Physical blade-lock clash bind with crisp hitstop vibration!
+            st.strike_phase = StrikePhase::None;
+            st.evade_phase = EvadePhase::None;
+            st.parry_phase = ParryPhase::ActiveDeflect;
+            st.hitstop_ticks = ticks_left.min(10) as u8;
+            return st;
+        }
+        BossChoreoBeat::GuardRecoil { .. } => {
+            st.strike_phase = StrikePhase::None;
+            st.parry_phase = ParryPhase::None;
+            st.apply_hit_react(HitReactKind::Stagger, yaw_u16, 2_000, 8_400);
+            return st;
+        }
+        BossChoreoBeat::PhaseShiftStance => {
+            st.parry_phase = ParryPhase::None;
+            st.beat = CombatBeatKind::Ultimate;
+            st.strike_phase = StrikePhase::Anticipation;
+            st.strike_progress_bps = beat_prog.clamp(2_200, 9_400);
+            return st;
+        }
+        BossChoreoBeat::ApproachFeint => {
+            st.parry_phase = ParryPhase::None;
+            match move_spec.footwork {
+                BossMoveFootworkKind::BackstepThenLunge => {
+                    st.evade_dir = EvadeDirection::Backward;
+                    st.evade_phase = EvadePhase::Launch;
+                    st.evade_progress_bps = beat_prog;
+                }
+                BossMoveFootworkKind::BlinkFlankSide => {
+                    st.evade_dir = if choreo.transitions_total.is_multiple_of(2) {
+                        EvadeDirection::Left
+                    } else {
+                        EvadeDirection::Right
+                    };
+                    st.evade_phase = EvadePhase::Glide;
+                    st.evade_progress_bps = beat_prog;
+                }
+                _ => {
+                    st.beat = boss_move_combat_beat_kind(
+                        choreo.active_move,
+                        choreo.current_strike_idx,
+                        phase,
+                    );
+                    st.strike_phase = StrikePhase::Anticipation;
+                    st.strike_progress_bps = (beat_prog / 3).clamp(400, 3_600);
+                }
+            }
+            return st;
+        }
+        BossChoreoBeat::WindupPose => {
+            st.parry_phase = ParryPhase::None;
+            st.evade_phase = EvadePhase::None;
+            st.beat =
+                boss_move_combat_beat_kind(choreo.active_move, choreo.current_strike_idx, phase);
+            st.strike_phase = StrikePhase::Anticipation;
+            let eff_prog = if beat_prog > 0 {
+                beat_prog
+            } else if windup_ticks > 0 {
+                let tot = windup_total.max(1);
+                let el = tot.saturating_sub(windup_ticks);
+                ((u32::from(el) * 10_000) / u32::from(tot)).min(10_000) as u16
+            } else {
+                5_000
+            };
+            st.strike_progress_bps = eff_prog.clamp(1_200, 9_800);
+            if hit_flash > 0 && !st.hit_react.is_active() {
+                st.apply_hit_react(HitReactKind::Flinch, yaw_u16, 900, 4_200);
+            }
+            return st;
+        }
+        BossChoreoBeat::ActiveStrikeBeat { idx, .. } => {
+            st.parry_phase = ParryPhase::None;
+            st.evade_phase = EvadePhase::None;
+            st.beat = boss_move_combat_beat_kind(choreo.active_move, idx, phase);
+            if beat_prog < 7_200 {
+                st.strike_phase = StrikePhase::ActiveStrike;
+                st.strike_progress_bps =
+                    ((u32::from(beat_prog) * 10_000) / 7_200).min(10_000) as u16;
+            } else {
+                st.strike_phase = StrikePhase::FollowThrough;
+                st.strike_progress_bps =
+                    ((u32::from(beat_prog - 7_200) * 10_000) / 2_800).min(10_000) as u16;
+            }
+            return st;
+        }
+        BossChoreoBeat::RecoveryPunish => {
+            st.parry_phase = ParryPhase::None;
+            st.evade_phase = EvadePhase::None;
+            st.beat =
+                boss_move_combat_beat_kind(choreo.active_move, choreo.current_strike_idx, phase);
+            st.strike_phase = StrikePhase::CancelRecovery;
+            st.strike_progress_bps = beat_prog;
+            return st;
+        }
+        BossChoreoBeat::Idle => {}
+    }
+
+    if stagger_ticks > 0 && !st.hit_react.is_active() {
+        st.apply_hit_react(HitReactKind::Stagger, yaw_u16, 1_800, 7_200);
+        return st;
+    }
+    if hit_flash > 0 && !st.hit_react.is_active() {
+        st.apply_hit_react(HitReactKind::Flinch, yaw_u16, 1_200, 5_600);
+        return st;
+    }
+    if windup_ticks > 0 && !st.strike_phase.is_active() {
+        let total = windup_total.max(1);
+        let elapsed = total.saturating_sub(windup_ticks);
+        let u = (f32::from(elapsed) / f32::from(total)).clamp(0.0, 1.0);
+        st.beat = boss_move_combat_beat_kind(choreo.active_move, choreo.current_strike_idx, phase);
+        if u < 0.58 {
+            st.strike_phase = StrikePhase::Anticipation;
+            st.strike_progress_bps = ((u / 0.58) * 10_000.0) as u16;
+        } else if u < 0.86 {
+            st.strike_phase = StrikePhase::ActiveStrike;
+            st.strike_progress_bps = (((u - 0.58) / 0.28) * 10_000.0) as u16;
+        } else {
+            st.strike_phase = StrikePhase::FollowThrough;
+            st.strike_progress_bps = (((u - 0.86) / 0.14) * 10_000.0) as u16;
+        }
+        return st;
+    }
+    // Engaged boss always holds an active weapon-true martial guard — NEVER frozen A-pose!
+    if engaged && st.is_idle() {
+        st.parry_phase = ParryPhase::GuardRaise;
+    }
+    st
+}
+
+/// Synthesizes a multi-beat boss `CombatStyleState` for any of the 8 Wuxia Legend Bosses strictly
+/// via `b.kind.martial_style()` (zero hardcoded `boss_idx` spear mismatches!) & `BossChoreoBeat`.
 #[must_use]
 pub fn resolve_legend_boss_combat_style(
     sim: &jianghu_sim::SimWorld,
     boss_idx: usize,
 ) -> CombatStyleState {
     let b = &sim.wuxia_gauntlet.bosses[boss_idx];
-    let default_weapon = match boss_idx {
-        0 => WeaponFamily::Shuangbi,
-        1 => WeaponFamily::Jian,
-        2 => WeaponFamily::Tiegon,
-        3 => WeaponFamily::Tieshan,
-        4 => WeaponFamily::Dadao,
-        _ => WeaponFamily::Qiang,
+    let style_id = b.kind.martial_style();
+    let existing = sim.combat_style_for_boss(BOSS_ACTOR_LEGEND);
+    resolve_boss_choreo_combat_style(
+        style_id,
+        b.yaw_u16,
+        b.hp,
+        b.phase,
+        b.engaged,
+        b.hit_flash,
+        b.stagger_ticks,
+        b.deathblow_window_ticks,
+        b.active_windup_ticks,
+        b.active_windup_total,
+        &b.domain,
+        existing,
+    )
+}
+
+/// Synthesizes a multi-beat boss `CombatStyleState` for any of the 10 Outer Regional Frontier
+/// Bosses (`R22–R31`) via `BossMartialStyleId::for_outer_boss_region(ob.region)` & `ob.domain`.
+#[must_use]
+pub fn resolve_outer_boss_combat_style(
+    sim: &jianghu_sim::SimWorld,
+    outer_idx: usize,
+) -> CombatStyleState {
+    let ob = &sim.outer_bosses_crypts.bosses[outer_idx];
+    let style_id =
+        jianghu_sim::wuxia_boss_gauntlet::BossMartialStyleId::for_outer_boss_region(ob.region);
+    let dx = sim.player.x_mm - ob.x_mm;
+    let dz = sim.player.z_mm - ob.z_mm;
+    let yaw_u16 = jianghu_core::atan2_u16(dx, dz);
+    resolve_boss_choreo_combat_style(
+        style_id,
+        yaw_u16,
+        if ob.defeated { 0 } else { ob.hp },
+        ob.phase,
+        ob.engaged,
+        0,
+        0,
+        0,
+        ob.windup_ticks,
+        ob.windup_total,
+        &ob.domain,
+        None,
+    )
+}
+
+/// Synthesizes a multi-beat boss `CombatStyleState` for any of the 3 Sacred Mountain Grandmasters
+/// (`Huashan`, `Emei`, `Shaolin`) via `mb.kind.martial_style()` & `mb.domain`.
+#[must_use]
+pub fn resolve_mountain_boss_combat_style(
+    sim: &jianghu_sim::SimWorld,
+    mt_idx: usize,
+) -> CombatStyleState {
+    let mb = &sim.mountain_trials.bosses[mt_idx];
+    let style_id = mb.kind.martial_style();
+    let windup_ticks = if mb.cast_anim_ticks > 0 {
+        u16::from(mb.cast_anim_ticks)
+    } else if mb.sparring_active && mb.attack_cd_ticks <= 16 {
+        mb.attack_cd_ticks
+    } else {
+        0
     };
-
-    let mut st = sim
-        .combat_style_for_boss(BOSS_ACTOR_LEGEND)
-        .unwrap_or_else(|| CombatStyleState::new(default_weapon));
-    st.weapon = default_weapon;
-
-    if b.hp <= 0 {
-        if !st.hit_react.is_collapse_fall() {
-            st.apply_hit_react(HitReactKind::CollapseFall, b.yaw_u16, 3_600, 9_000);
-        }
-        return st;
-    }
-    if b.deathblow_window_ticks > 0 {
-        if !st.hit_react.is_active() {
-            st.apply_hit_react(HitReactKind::Stagger, b.yaw_u16, 2_200, 9_200);
-        }
-        return st;
-    }
-    if b.stagger_ticks > 0 && !st.hit_react.is_active() {
-        st.apply_hit_react(HitReactKind::Stagger, b.yaw_u16, 1_800, 7_200);
-        return st;
-    }
-    if b.hit_flash > 0 && !st.hit_react.is_active() {
-        st.apply_hit_react(HitReactKind::Flinch, b.yaw_u16, 1_200, 5_600);
-        return st;
-    }
-    if b.active_windup_ticks > 0 && !st.strike_phase.is_active() {
-        let total = b.active_windup_total.max(1);
-        let elapsed = total.saturating_sub(b.active_windup_ticks);
-        let u = (f32::from(elapsed) / f32::from(total)).clamp(0.0, 1.0);
-        st.beat = if b.phase >= 2 {
-            CombatBeatKind::Heavy
-        } else {
-            CombatBeatKind::Light3
-        };
-        if u < 0.55 {
-            st.strike_phase = StrikePhase::Anticipation;
-            st.strike_progress_bps = ((u / 0.55) * 10_000.0) as u16;
-        } else if u < 0.85 {
-            st.strike_phase = StrikePhase::ActiveStrike;
-            st.strike_progress_bps = (((u - 0.55) / 0.30) * 10_000.0) as u16;
-        } else {
-            st.strike_phase = StrikePhase::FollowThrough;
-            st.strike_progress_bps = (((u - 0.85) / 0.15) * 10_000.0) as u16;
-        }
-        return st;
-    }
-    // Engaged Legend Boss always holds an active martial guard — NEVER frozen A-pose!
-    if b.engaged && st.is_idle() {
-        st.parry_phase = ParryPhase::GuardRaise;
-    }
-    st
+    let windup_total = if mb.cast_anim_ticks > 0 { 42 } else { 16 };
+    resolve_boss_choreo_combat_style(
+        style_id,
+        mb.yaw_u16,
+        mb.hp,
+        mb.phase,
+        mb.sparring_active,
+        mb.hit_flash_ticks,
+        mb.stagger_ticks,
+        0,
+        windup_ticks,
+        windup_total,
+        &mb.domain,
+        None,
+    )
 }
 
 /// Wave-16 (`W16-5`) `PostUpdate` Universal `BattleMotionGraph` system:
@@ -2190,6 +2442,8 @@ pub fn sync_battle_motion_graph_post_anim(
             Entity,
             &super::Hm08NpcRig,
             Option<&super::WuxiaLegendBossRig>,
+            Option<&super::OuterRegionBossRig>,
+            Option<&super::MountainTrialBossRig>,
         ),
         Without<super::PlayerSkinnedRig>,
     >,
@@ -2484,10 +2738,12 @@ pub fn sync_battle_motion_graph_post_anim(
     let mut best_target_dist_sq = ACTIVE_COMBATANT_RADIUS_SQ;
     let mut frozen_apose_boss_anomaly = false;
 
-    for (rig_ent, rig, boss_tag) in &npc_rigs {
+    for (rig_ent, rig, boss_tag, outer_tag, mt_tag) in &npc_rigs {
         if let Some(boss) = boss_tag {
             let b = &sim.wuxia_gauntlet.bosses[boss.idx];
-            if !b.engaged && b.hp > 0 {
+            if (!b.engaged && b.hp > 0)
+                || b.attack_cd_ticks >= crate::showcase::BOSS_PORTRAIT_POSE_CD_THRESHOLD
+            {
                 continue;
             }
             let bx = super::m(b.x_mm);
@@ -2527,6 +2783,102 @@ pub fn sync_battle_motion_graph_post_anim(
             } else if b.hit_flash > 0 {
                 // Rig not yet spawned/bound during a hit flash — never false-report A-pose.
                 frozen_apose_boss_anomaly = false;
+            }
+            active_count += 1;
+            continue;
+        }
+
+        // Wave-23 (`W23-5`): All 10 Outer Regional Frontier Bosses (`R22–R31`) driven live
+        // through `BattleMotionGraph` via `ob.domain.choreo` (zero frozen idle pivots!).
+        if let Some(outer) = outer_tag {
+            let Some(ob) = sim.outer_bosses_crypts.bosses.get(outer.idx) else {
+                continue;
+            };
+            if ob.defeated || (!ob.engaged && ob.hp > 0) {
+                continue;
+            }
+            let bx = super::m(ob.x_mm);
+            let bz = super::m(ob.z_mm);
+            let dist_sq = (bx - hero_pos.x).powi(2) + (bz - hero_pos.z).powi(2);
+            if dist_sq > ACTIVE_COMBATANT_RADIUS_SQ {
+                continue;
+            }
+            let boss_style = resolve_outer_boss_combat_style(sim, outer.idx);
+            let boss_actor_id = BOSS_ACTOR_LEGEND - 100 - outer.idx as i32;
+            let boss_yaw = (hero_pos.x - bx).atan2(hero_pos.z - bz) + FRAC_PI_2;
+            let boss_pos = Vec3::new(bx, super::m(ob.elev_mm), bz);
+
+            if (boss_style.hit_react.is_active() || boss_style.hit_react.is_collapse_fall())
+                && dist_sq <= best_target_dist_sq
+            {
+                best_target_react = boss_style.hit_react.kind;
+                best_target_dist_sq = dist_sq;
+            }
+
+            let slot = battle_rt.get_or_alloc_npc_slot(rig_ent, boss_actor_id, sim.tick);
+            slot.bind_if_needed(&kids, &names);
+            let (_, b_metrics) =
+                slot.solver
+                    .step(&boss_style, boss_pos, boss_yaw, eff_dt, None, &sampler);
+            if slot.bones_bound {
+                let hm08 = slot.solver.current_hm08_pose();
+                let upper_only =
+                    !boss_style.hit_react.is_collapse_fall() && b_metrics.upper_body_only;
+                BattleMotionRuntime::apply_hm08_bones(
+                    &slot.bones,
+                    &hm08,
+                    upper_only,
+                    false,
+                    &mut tfs,
+                );
+            }
+            active_count += 1;
+            continue;
+        }
+
+        // Wave-23 (`W23-5`): All 3 Sacred Mountain Grandmasters (`Huashan`, `Emei`, `Shaolin`)
+        // driven live through `BattleMotionGraph` via `mb.domain.choreo`!
+        if let Some(mt) = mt_tag {
+            let Some(mb) = sim.mountain_trials.bosses.get(mt.idx) else {
+                continue;
+            };
+            if !mb.sparring_active && mb.hp > 0 {
+                continue;
+            }
+            let bx = super::m(mb.x_mm);
+            let bz = super::m(mb.z_mm);
+            let dist_sq = (bx - hero_pos.x).powi(2) + (bz - hero_pos.z).powi(2);
+            if dist_sq > ACTIVE_COMBATANT_RADIUS_SQ {
+                continue;
+            }
+            let boss_style = resolve_mountain_boss_combat_style(sim, mt.idx);
+            let boss_actor_id = BOSS_ACTOR_LEGEND - 200 - mt.idx as i32;
+            let boss_yaw = super::sim_yaw_rad(mb.yaw_u16) + FRAC_PI_2;
+            let boss_pos = Vec3::new(bx, super::m(mb.elevation_mm), bz);
+
+            if (boss_style.hit_react.is_active() || boss_style.hit_react.is_collapse_fall())
+                && dist_sq <= best_target_dist_sq
+            {
+                best_target_react = boss_style.hit_react.kind;
+                best_target_dist_sq = dist_sq;
+            }
+
+            let slot = battle_rt.get_or_alloc_npc_slot(rig_ent, boss_actor_id, sim.tick);
+            slot.bind_if_needed(&kids, &names);
+            let (_, b_metrics) =
+                slot.solver
+                    .step(&boss_style, boss_pos, boss_yaw, eff_dt, None, &sampler);
+            if slot.bones_bound {
+                let hm08 = slot.solver.current_hm08_pose();
+                let upper_only =
+                    !boss_style.hit_react.is_collapse_fall() && b_metrics.upper_body_only;
+                BattleMotionRuntime::apply_hm08_bones(
+                    &slot.bones,
+                    &hm08,
+                    upper_only,
+                    false,
+                    &mut tfs,
+                );
             }
             active_count += 1;
             continue;
@@ -4462,6 +4814,136 @@ mod tests {
                 .draw
                 .is_some(),
             "civic HandProp (Umbrella) grip::Hand::draw must remain untouched"
+        );
+    }
+
+    #[test]
+    fn w23_boss_choreo_universal_21_bosses_correct_weapon_and_multibeat_poses() {
+        use jianghu_sim::{
+            WuxiaLegendBossId,
+            wuxia_boss_gauntlet::{BossChoreoBeat, BossMartialStyleId, BossSkillMoveId},
+        };
+
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+
+        // 1. All 8 Legend Bosses (especially DuguJiujian #6 & Jiansheng #7!) MUST resolve to their
+        //    true `martial_style().profile().weapon_family` — NEVER hardcoded `Qiang` spear!
+        for id in WuxiaLegendBossId::ALL {
+            let st = resolve_legend_boss_combat_style(&sim, id.index());
+            assert_eq!(
+                st.weapon,
+                id.martial_style().profile().weapon_family,
+                "Legend Boss {id:?} weapon mismatch!"
+            );
+        }
+        assert_eq!(
+            resolve_legend_boss_combat_style(&sim, WuxiaLegendBossId::DuguJiujian.index()).weapon,
+            WeaponFamily::Jian
+        );
+        assert_eq!(
+            resolve_legend_boss_combat_style(&sim, WuxiaLegendBossId::Jiansheng.index()).weapon,
+            WeaponFamily::Jian
+        );
+
+        // 2. All 10 Outer Frontier Bosses (`R22–R31`) & all 3 Sacred Mountain Grandmasters resolve cleanly!
+        for idx in 0..sim.outer_bosses_crypts.bosses.len() {
+            let expected = BossMartialStyleId::for_outer_boss_region(
+                sim.outer_bosses_crypts.bosses[idx].region,
+            )
+            .profile()
+            .weapon_family;
+            assert_eq!(resolve_outer_boss_combat_style(&sim, idx).weapon, expected);
+        }
+        for idx in 0..sim.mountain_trials.bosses.len() {
+            let expected = sim.mountain_trials.bosses[idx]
+                .kind
+                .martial_style()
+                .profile()
+                .weapon_family;
+            assert_eq!(
+                resolve_mountain_boss_combat_style(&sim, idx).weapon,
+                expected
+            );
+        }
+
+        // 3. Verify every `BossChoreoBeat` drives distinct martial postures (zero static stance-swap!).
+        let idx = WuxiaLegendBossId::Jiansheng.index();
+        sim.wuxia_gauntlet.bosses[idx].engaged = true;
+        sim.wuxia_gauntlet.bosses[idx]
+            .domain
+            .choreo
+            .begin_move(BossSkillMoveId::JianshengQingyiCadence, 0);
+        let feint_st = resolve_legend_boss_combat_style(&sim, idx);
+        assert!(feint_st.strike_phase.is_active() || feint_st.evade_phase.is_active());
+
+        sim.wuxia_gauntlet.bosses[idx]
+            .domain
+            .choreo
+            .enter_active_strike_beat(0, 4, 12);
+        let b0 = resolve_legend_boss_combat_style(&sim, idx);
+        sim.wuxia_gauntlet.bosses[idx]
+            .domain
+            .choreo
+            .enter_active_strike_beat(1, 4, 12);
+        let b1 = resolve_legend_boss_combat_style(&sim, idx);
+        assert_eq!(b0.strike_phase, StrikePhase::ActiveStrike);
+        assert_ne!(
+            b0.beat, b1.beat,
+            "Multi-beat cadence must cycle distinct CombatBeatKind across strike beats"
+        );
+
+        sim.wuxia_gauntlet.bosses[idx]
+            .domain
+            .choreo
+            .enter_clash_bind(8, 22);
+        let clash_st = resolve_legend_boss_combat_style(&sim, idx);
+        assert_eq!(clash_st.parry_phase, ParryPhase::ActiveDeflect);
+        assert!(clash_st.hitstop_ticks >= 6);
+
+        sim.wuxia_gauntlet.bosses[idx].domain.choreo.beat =
+            BossChoreoBeat::GuardRecoil { ticks_left: 18 };
+        let recoil_st = resolve_legend_boss_combat_style(&sim, idx);
+        assert_eq!(recoil_st.hit_react.kind, HitReactKind::Stagger);
+    }
+
+    #[test]
+    fn w23_active_combatant_slot_rebinds_after_scene_root_hot_swap() {
+        let mut world = World::new();
+        let rig_ent = world.spawn_empty().id();
+        let old_chest = world.spawn(Name::new("Chest")).id();
+        world.entity_mut(rig_ent).add_child(old_chest);
+
+        let mut slot = ActiveCombatantSlot {
+            occupied: true,
+            rig_entity: rig_ent,
+            actor_id: BOSS_ACTOR_LEGEND - 6,
+            ..Default::default()
+        };
+
+        let mut state =
+            bevy::ecs::system::SystemState::<(Query<&Children>, Query<&Name>)>::new(&mut world);
+        {
+            let (kids, names) = state.get(&world).unwrap();
+            slot.bind_if_needed(&kids, &names);
+        }
+        assert!(slot.bones_bound);
+        assert_eq!(slot.bones[LocoBoneId::Chest.idx()], Some(old_chest));
+
+        // Simulate `SceneRoot` hot-swap (`hero_xingzhe` despawned, `song_boss_dugu_27j_fit` spawned).
+        world.entity_mut(old_chest).despawn();
+        let new_chest = world.spawn(Name::new("Chest")).id();
+        world.entity_mut(rig_ent).add_child(new_chest);
+
+        {
+            let (kids, names) = state.get(&world).unwrap();
+            slot.bind_if_needed(&kids, &names);
+        }
+        assert!(slot.bones_bound);
+        assert_eq!(
+            slot.bones[LocoBoneId::Chest.idx()],
+            Some(new_chest),
+            "ActiveCombatantSlot::bind_if_needed must automatically re-bind after SceneRoot hot-swap"
         );
     }
 }

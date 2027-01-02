@@ -2051,6 +2051,8 @@ fn advance_hero_gait(
         for ft in &mut loco_rt.controller.gait.feet {
             ft.initialized = false;
         }
+        loco_rt.controller.gait.prev_root_ground_y = None;
+        loco_rt.controller.gait.pelvis_step_filter_y = 0.0;
     }
     loco_rt.prev_hero_footing_disabled = false;
 

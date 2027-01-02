@@ -28,14 +28,18 @@ use crate::{
 use bevy::{
     asset::RenderAssetUsages,
     ecs::system::SystemParam,
+    image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster,
     mesh::{Indices, PrimitiveTopology},
     pbr::{DistanceFog, ExtendedMaterial, FogFalloff},
     prelude::*,
 };
 use jianghu_world::{
-    CryptDiscoveryTrigger, CryptRoomRole, MIN_CRYPT_DEPTH_MM, PropKind, SecretCryptEntranceSpec,
-    TOMB_FLOOR_Y_MM, TombBossKind, TombPuzzleKind, TombRoomRole, TombSiteId, WorldRegionId,
+    CryptDiscoveryTrigger, CryptRoomRole, DiscoveryStage, EnvironmentalTellKind,
+    MIN_CRYPT_DEPTH_MM, PropKind, SECRET_REALM_SPECS, SecretCityServiceKind,
+    SecretCryptEntranceSpec, SecretEntranceKind, SecretPuzzleKind, SecretRealmArchetype,
+    SecretRealmId, SecretRealmLayout, SecretRealmSpec, SecretRoomRole, TOMB_FLOOR_Y_MM,
+    TombBossKind, TombPuzzleKind, TombRoomRole, TombSiteId, WorldRegionId,
     secret_crypt_entrance_for_region,
 };
 use rustc_hash::FxHashMap;
@@ -276,11 +280,154 @@ pub struct OuterCryptBrazierSpot {
     pub is_sanctum: bool,
 }
 
-/// Unified subterranean state predicate covering BOTH M88 Tombs (`active_tomb.active_inside`)
-/// and M106 Outer Secret Crypts (`outer_bosses_crypts.active_crypt_idx.is_some()`).
+/// Wave-22 (`W22-6`): Concealed overworld secret realm entrance root (tagged `OverworldGroundSlab`,
+/// and `RegionEntityScope(region)` for outer-continent streamed macro regions).
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecretRealmEntranceRoot {
+    pub realm: SecretRealmId,
+    pub region: WorldRegionId,
+    pub entrance_kind: SecretEntranceKind,
+    pub puzzle_kind: SecretPuzzleKind,
+}
+
+/// Wave-22 (`W22-6`): Subtle non-spoiler environmental clue prop (`ColdDraftMist`, `CarvedSteleFragment`,
+/// `MossySeamCrack`, `EchoingWaterDrip`, `WornPivotScuff`, `RustedSluiceRing`) placed at exact clue coords.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecretRealmClueVis {
+    pub realm: SecretRealmId,
+    pub clue_idx: u8,
+    pub tell: EnvironmentalTellKind,
+}
+
+/// Wave-22 (`W22-6`): Subtle ground-level trace ring revealed ONLY after a player inspects a clue.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecretRealmClueTraceVis {
+    pub realm: SecretRealmId,
+    pub clue_idx: u8,
+}
+
+/// Wave-22 (`W22-6`): Interactive multi-step puzzle mechanism piece beside a concealed secret entrance
+/// (rotating Bagua dials, igniting WuXing braziers, glowing bronze bells, depressing stele plates).
+#[derive(Component, Clone, Copy, Debug)]
+pub struct SecretRealmPuzzleStepVis {
+    pub realm: SecretRealmId,
+    pub step_idx: u8,
+    pub kind: SecretPuzzleKind,
+    pub base_y: f32,
+}
+
+/// Wave-22 (`W22-6`): Concealed physical door/shrine/trapdoor/sluice-grate that animates open on `Unsealed`.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct SecretRealmSealedDoorVis {
+    pub realm: SecretRealmId,
+    pub entrance_kind: SecretEntranceKind,
+    pub closed_pos: Vec3,
+}
+
+/// Wave-22 (`W22-6`): Subtle linear carved rune seal decal (`secret_dungeon_runes_mist.png`, `is_srgb = false`)
+/// that remains completely hidden while `Hidden` (zero neon spoilers!) and awakens progressively.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecretRealmRuneSealVis {
+    pub realm: SecretRealmId,
+}
+
+/// Wave-22 (`W22-6`): Active subterranean 3D `SecretRealmLayout` root built reactively on entry/reset.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecretRealmActiveRoot {
+    pub realm: SecretRealmId,
+    pub archetype: SecretRealmArchetype,
+    pub run_index: u32,
+}
+
+/// Wave-22 (`W22-6`): Walkable 3D subterranean chamber slab inside an active `SecretRealmLayout`.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecretRealmRoomVis {
+    pub realm: SecretRealmId,
+    pub room_id: u8,
+    pub role: SecretRoomRole,
+    pub floor_level: u8,
+}
+
+/// Wave-22 (`W22-6`): Connected orthogonal polyline corridor or stepped multi-level stair passage.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecretRealmCorridorVis {
+    pub realm: SecretRealmId,
+    pub corridor_id: u8,
+    pub is_stair: bool,
+    pub shortcut_lever: Option<u8>,
+}
+
+/// Wave-22 (`W22-6`): Retractable iron shortcut portcullis gate synced to `shortcut_levers_mask`.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct SecretRealmShortcutGateVis {
+    pub realm: SecretRealmId,
+    pub lever_id: u8,
+    pub base_y: f32,
+}
+
+/// Wave-22 (`W22-6`): Interactive maze/dungeon shortcut lever handle synced to `shortcut_levers_mask`.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecretRealmLeverVis {
+    pub realm: SecretRealmId,
+    pub lever_id: u8,
+}
+
+/// Wave-22 (`W22-6`): Hidden treasure alcove coffer / epic reliquary synced to `looted_alcoves_mask`.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecretRealmAlcoveVis {
+    pub realm: SecretRealmId,
+    pub alcove_id: u8,
+}
+
+/// Wave-22 (`W22-6`): Subterranean arched canal stone bridge inside `UndergroundCity` realms.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecretRealmBridgeVis {
+    pub realm: SecretRealmId,
+}
+
+/// Wave-22 (`W22-6`): Underground city merchant stall / shrine / sword-stele / armillary altar.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecretRealmServiceVis {
+    pub realm: SecretRealmId,
+    pub kind: SecretCityServiceKind,
+}
+
+/// Wave-22 (`W22-6`): Deterministic oscillating subterranean hazard trap visual.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecretRealmTrapVis {
+    pub realm: SecretRealmId,
+    pub trap_id: u8,
+    pub period_ticks: u16,
+    pub phase_ticks: u16,
+}
+
+/// Relative asset path for the Wave-22 Houdini linear carved runes + cold-draft mist texture.
+pub const SECRET_DUNGEON_RUNES_MIST_ASSET: &str = "vfx/boss_styles/secret_dungeon_runes_mist.png";
+
+/// Loads `secret_dungeon_runes_mist.png` strictly in linear color space (`is_srgb = false`) with
+/// repeat wrapping for seamless cold-draft mist drift and crisp carved `五行`/Bagua rune seals.
+pub fn load_secret_runes_mist_texture(asset_server: &AssetServer) -> Handle<Image> {
+    asset_server
+        .load_builder()
+        .with_settings(|s: &mut ImageLoaderSettings| {
+            s.is_srgb = false;
+            s.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+                address_mode_u: ImageAddressMode::Repeat,
+                address_mode_v: ImageAddressMode::Repeat,
+                ..ImageSamplerDescriptor::linear()
+            });
+        })
+        .load(SECRET_DUNGEON_RUNES_MIST_ASSET)
+}
+
+/// Unified subterranean state predicate covering M88 Tombs (`active_tomb.active_inside`),
+/// M106 Outer Secret Crypts (`outer_bosses_crypts.active_crypt_idx.is_some()`), AND
+/// Wave-22 Hidden Subterranean Realms (`secret_dungeons.is_inside()`).
 #[inline]
 pub fn is_subterranean_active(sim: &jianghu_sim::SimWorld) -> bool {
-    sim.active_tomb.active_inside || sim.outer_bosses_crypts.active_crypt_idx.is_some()
+    sim.active_tomb.active_inside
+        || sim.outer_bosses_crypts.active_crypt_idx.is_some()
+        || sim.secret_dungeons.is_inside()
 }
 
 /// During a descent the lens can cross the crypt threshold before activation.
@@ -1426,6 +1573,1584 @@ fn spawn_outer_crypt_layout_with_props(
     }
 }
 
+// =============================================================================
+// Wave-22 (`W22-6`): Concealed Secret Entrances, Subtle Clues & Walkable 3D Realms
+// =============================================================================
+
+/// Shared textured PBR + linear VFX material bundle for Wave-22 concealed secret entrances &
+/// walkable subterranean realms (zero untextured lit `StandardMaterial` literals in production!).
+#[derive(Clone)]
+pub struct SecretRealmMaterials {
+    pub stone_floor_mat: Handle<StandardMaterial>,
+    pub sanctum_floor_mat: Handle<StandardMaterial>,
+    pub ashlar_wall_mat: Handle<StandardMaterial>,
+    pub mossy_ruin_mat: Handle<StandardMaterial>,
+    pub bedrock_apron_mat: Handle<StandardMaterial>,
+    pub wood_mat: Handle<StandardMaterial>,
+    pub iron_grate_mat: Handle<StandardMaterial>,
+    pub bronze_mat: Handle<StandardMaterial>,
+    pub water_curtain_mat: Handle<StandardMaterial>,
+    pub canal_water_mat: Handle<StandardMaterial>,
+    pub rune_seal_mat: Handle<StandardMaterial>,
+    pub cold_mist_mat: Handle<StandardMaterial>,
+    pub jade_lit_mat: Handle<StandardMaterial>,
+    pub fire_lit_mat: Handle<StandardMaterial>,
+    pub hazard_mat: Handle<StandardMaterial>,
+    pub lantern_glow_mat: Handle<StandardMaterial>,
+}
+
+impl SecretRealmMaterials {
+    pub fn from_textures(
+        tex: &ProceduralTextures,
+        materials: &mut Assets<StandardMaterial>,
+        runes_mist_tex: Option<Handle<Image>>,
+    ) -> Self {
+        let bounce = LinearRgba::new(0.030, 0.040, 0.054, 1.0);
+        let mk_pbr = |materials: &mut Assets<StandardMaterial>,
+                      triple: &crate::textures::PbrTriple,
+                      tint: Color,
+                      roughness: f32,
+                      metallic: f32,
+                      emissive: LinearRgba| {
+            materials.add(StandardMaterial {
+                base_color: tint,
+                base_color_texture: Some(triple.diffuse.clone()),
+                normal_map_texture: Some(triple.normal.clone()),
+                occlusion_texture: Some(triple.arm.clone()),
+                metallic_roughness_texture: Some(triple.arm.clone()),
+                emissive,
+                perceptual_roughness: roughness,
+                metallic,
+                ..default()
+            })
+        };
+        let rune_tex = runes_mist_tex.clone();
+        Self {
+            stone_floor_mat: mk_pbr(
+                materials,
+                &tex.cinema_flagstone,
+                Color::srgb(0.36, 0.39, 0.43),
+                0.76,
+                0.0,
+                bounce,
+            ),
+            sanctum_floor_mat: mk_pbr(
+                materials,
+                &tex.cinema_flagstone,
+                Color::srgb(0.32, 0.38, 0.44),
+                0.66,
+                0.0,
+                LinearRgba::new(0.034, 0.050, 0.062, 1.0),
+            ),
+            ashlar_wall_mat: mk_pbr(
+                materials,
+                &tex.cinema_ashlar_wall,
+                Color::srgb(0.33, 0.36, 0.40),
+                0.86,
+                0.0,
+                bounce,
+            ),
+            mossy_ruin_mat: mk_pbr(
+                materials,
+                &tex.cinema_cliff_granite,
+                Color::srgb(0.28, 0.36, 0.31),
+                0.88,
+                0.0,
+                LinearRgba::new(0.022, 0.034, 0.030, 1.0),
+            ),
+            bedrock_apron_mat: mk_pbr(
+                materials,
+                &tex.cinema_cliff_granite,
+                Color::srgb(
+                    OUTER_CRYPT_BEDROCK_BASE_RGB[0],
+                    OUTER_CRYPT_BEDROCK_BASE_RGB[1],
+                    OUTER_CRYPT_BEDROCK_BASE_RGB[2],
+                ),
+                0.92,
+                0.0,
+                LinearRgba::new(
+                    OUTER_CRYPT_BEDROCK_EMISSIVE_RGB[0],
+                    OUTER_CRYPT_BEDROCK_EMISSIVE_RGB[1],
+                    OUTER_CRYPT_BEDROCK_EMISSIVE_RGB[2],
+                    1.0,
+                ),
+            ),
+            wood_mat: tex.oak_timber.to_material(
+                materials,
+                Color::srgb(0.38, 0.27, 0.18),
+                0.72,
+                0.04,
+            ),
+            iron_grate_mat: tex.bare_steel.to_material(
+                materials,
+                Color::srgb(0.28, 0.32, 0.36),
+                0.48,
+                0.78,
+            ),
+            bronze_mat: tex
+                .brass
+                .to_material(materials, Color::srgb(0.76, 0.58, 0.26), 0.34, 0.80),
+            water_curtain_mat: materials.add(StandardMaterial {
+                base_color: Color::srgba(0.56, 0.78, 0.84, 0.48),
+                base_color_texture: rune_tex.clone(),
+                emissive: LinearRgba::new(0.10, 0.22, 0.28, 1.0),
+                alpha_mode: AlphaMode::Blend,
+                double_sided: true,
+                cull_mode: None,
+                unlit: true,
+                ..default()
+            }),
+            canal_water_mat: materials.add(StandardMaterial {
+                base_color: Color::srgb(0.06, 0.18, 0.24),
+                normal_map_texture: Some(tex.water_normal.clone()),
+                emissive: LinearRgba::new(0.016, 0.082, 0.110, 1.0),
+                perceptual_roughness: 0.12,
+                metallic: 0.20,
+                reflectance: 0.88,
+                ..default()
+            }),
+            rune_seal_mat: materials.add(StandardMaterial {
+                base_color: Color::srgba(0.46, 0.84, 0.76, 0.72),
+                base_color_texture: rune_tex.clone(),
+                emissive: LinearRgba::new(0.22, 0.92, 0.78, 1.0),
+                alpha_mode: AlphaMode::Blend,
+                double_sided: true,
+                cull_mode: None,
+                unlit: true,
+                ..default()
+            }),
+            cold_mist_mat: materials.add(StandardMaterial {
+                base_color: Color::srgba(0.68, 0.78, 0.82, 0.24),
+                base_color_texture: rune_tex,
+                emissive: LinearRgba::new(0.08, 0.14, 0.18, 1.0),
+                alpha_mode: AlphaMode::Blend,
+                double_sided: true,
+                cull_mode: None,
+                unlit: true,
+                ..default()
+            }),
+            jade_lit_mat: mk_pbr(
+                materials,
+                &tex.celadon_glaze,
+                Color::srgb(0.38, 0.86, 0.76),
+                0.30,
+                0.08,
+                LinearRgba::new(0.20, 1.15, 0.94, 1.0),
+            ),
+            fire_lit_mat: materials.add(StandardMaterial {
+                base_color: Color::srgba(1.0, 0.76, 0.36, 0.92),
+                base_color_texture: Some(tex.vfx_flame_plume.clone()),
+                emissive: LinearRgba::new(3.0, 1.38, 0.30, 1.0),
+                alpha_mode: AlphaMode::Blend,
+                double_sided: true,
+                cull_mode: None,
+                unlit: true,
+                ..default()
+            }),
+            hazard_mat: mk_pbr(
+                materials,
+                &tex.cinema_ashlar_wall,
+                Color::srgb(0.62, 0.26, 0.18),
+                0.62,
+                0.15,
+                LinearRgba::new(0.45, 0.12, 0.06, 1.0),
+            ),
+            lantern_glow_mat: materials.add(StandardMaterial {
+                base_color: Color::srgba(0.98, 0.82, 0.44, 0.92),
+                emissive: LinearRgba::new(2.2, 1.35, 0.42, 1.0),
+                unlit: true,
+                ..default()
+            }),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn headless_default(materials: &mut Assets<StandardMaterial>) -> Self {
+        let mut unlit = |r: f32, g: f32, b: f32, a: f32| {
+            materials.add(StandardMaterial {
+                base_color: Color::srgba(r, g, b, a),
+                unlit: true,
+                ..default()
+            })
+        };
+        Self {
+            stone_floor_mat: unlit(0.36, 0.39, 0.43, 1.0),
+            sanctum_floor_mat: unlit(0.32, 0.38, 0.44, 1.0),
+            ashlar_wall_mat: unlit(0.33, 0.36, 0.40, 1.0),
+            mossy_ruin_mat: unlit(0.28, 0.36, 0.31, 1.0),
+            bedrock_apron_mat: unlit(0.14, 0.16, 0.20, 1.0),
+            wood_mat: unlit(0.38, 0.27, 0.18, 1.0),
+            iron_grate_mat: unlit(0.28, 0.32, 0.36, 1.0),
+            bronze_mat: unlit(0.76, 0.58, 0.26, 1.0),
+            water_curtain_mat: unlit(0.56, 0.78, 0.84, 0.48),
+            canal_water_mat: unlit(0.06, 0.18, 0.24, 1.0),
+            rune_seal_mat: unlit(0.46, 0.84, 0.76, 0.72),
+            cold_mist_mat: unlit(0.68, 0.78, 0.82, 0.24),
+            jade_lit_mat: unlit(0.38, 0.86, 0.76, 1.0),
+            fire_lit_mat: unlit(1.0, 0.76, 0.36, 0.92),
+            hazard_mat: unlit(0.62, 0.26, 0.18, 1.0),
+            lantern_glow_mat: unlit(0.98, 0.82, 0.44, 0.92),
+        }
+    }
+}
+
+/// Telemetry summary returned when spawning concealed Wave-22 secret realm entrance(s).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecretRealmEntranceSummary {
+    pub region: WorldRegionId,
+    pub entrances_spawned: usize,
+    pub clues_spawned: usize,
+    pub puzzle_pieces_spawned: usize,
+}
+
+/// Telemetry summary returned when building a walkable 3D subterranean `SecretRealmLayout`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecretRealmLayoutSpawnSummary {
+    pub realm: SecretRealmId,
+    pub archetype: SecretRealmArchetype,
+    pub root_entity: Entity,
+    pub rooms_spawned: usize,
+    pub corridors_spawned: usize,
+    pub stair_treads_spawned: usize,
+    pub pillars_spawned: usize,
+    pub bridges_spawned: usize,
+    pub services_spawned: usize,
+    pub alcoves_spawned: usize,
+    pub levers_spawned: usize,
+    pub traps_spawned: usize,
+}
+
+/// Spawns one disguised Wave-22 secret entrance (one of 6 `SecretEntranceKind` silhouettes),
+/// its interactive multi-step puzzle pieces (`BaguaTrigramDial`, `WuXingBrazierSequence`,
+/// `HarmonicBellChimes`, `WeightedStelePlates`), and its 2 subtle non-spoiler environmental clues.
+#[allow(clippy::too_many_arguments)]
+pub fn spawn_secret_realm_entrance_assembly(
+    spec: &SecretRealmSpec,
+    surface_y_m: f32,
+    clue_y_m: [f32; 2],
+    scope_region: Option<WorldRegionId>,
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    mats: &SecretRealmMaterials,
+    tex: Option<&ProceduralTextures>,
+) -> (Entity, usize, usize) {
+    let cube_m = meshes.add(Cuboid::from_length(1.0));
+    let cyl_m = meshes.add(Cylinder::new(0.5, 1.0));
+    let ring_m = meshes.add(build_ring_mesh(0.68, 1.0, 24));
+    let arch_m = meshes.add(build_vaulted_arch_rib_mesh(3.2, 0.25, 2.1, 0.36, 0.72, 10));
+    let ex = m(spec.entrance_x_mm);
+    let ez = m(spec.entrance_z_mm);
+
+    let mut root_cmd = commands.spawn((
+        OverworldGroundSlab,
+        SecretRealmEntranceRoot {
+            realm: spec.id,
+            region: spec.region,
+            entrance_kind: spec.entrance_kind,
+            puzzle_kind: spec.puzzle_kind,
+        },
+        Transform::from_xyz(ex, surface_y_m, ez),
+        Visibility::Visible,
+    ));
+    if let Some(reg) = scope_region {
+        root_cmd.insert(RegionEntityScope(reg));
+    }
+    let puzzle_count = usize::from(spec.puzzle_step_count);
+
+    let root_ent = root_cmd
+        .with_children(|p| {
+            // 1. Disguised 3D Entrance Assembly tailored strictly to `spec.entrance_kind` (NEVER an open door!)
+            match spec.entrance_kind {
+                SecretEntranceKind::WaterfallCavern => {
+                    // Mossy dark rock cleft arch + cascading translucent waterfall curtain + sliding back seal
+                    p.spawn((
+                        Mesh3d(arch_m.clone()),
+                        MeshMaterial3d(mats.mossy_ruin_mat.clone()),
+                        Transform::from_xyz(0.0, 0.0, -0.45).with_scale(Vec3::new(1.15, 1.25, 1.4)),
+                    ));
+                    for side in [-1.0f32, 1.0f32] {
+                        p.spawn((
+                            Mesh3d(cube_m.clone()),
+                            MeshMaterial3d(mats.mossy_ruin_mat.clone()),
+                            Transform::from_xyz(side * 1.95, 1.65, -0.55)
+                                .with_scale(Vec3::new(1.25, 3.4, 1.8)),
+                        ));
+                    }
+                    // Cascading waterfall sheet veiling the cavern cleft
+                    p.spawn((
+                        Mesh3d(cube_m.clone()),
+                        MeshMaterial3d(mats.water_curtain_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 1.70, 0.36)
+                            .with_scale(Vec3::new(2.75, 3.35, 0.14)),
+                    ));
+                    let closed_pos = Vec3::new(0.0, 1.35, -0.42);
+                    p.spawn((
+                        SecretRealmSealedDoorVis {
+                            realm: spec.id,
+                            entrance_kind: spec.entrance_kind,
+                            closed_pos,
+                        },
+                        Mesh3d(cube_m.clone()),
+                        MeshMaterial3d(mats.ashlar_wall_mat.clone()),
+                        Transform::from_translation(closed_pos)
+                            .with_scale(Vec3::new(2.2, 2.6, 0.42)),
+                    ));
+                }
+                SecretEntranceKind::DisguisedDryWell => {
+                    // Moss-choked circular stone well curb + weathered timber windlass + pivoting stone cap
+                    p.spawn((
+                        Mesh3d(ring_m.clone()),
+                        MeshMaterial3d(mats.mossy_ruin_mat.clone()),
+                        Transform::from_xyz(0.0, 0.85, 0.0).with_scale(Vec3::new(1.65, 1.0, 1.65)),
+                    ));
+                    p.spawn((
+                        Mesh3d(cyl_m.clone()),
+                        MeshMaterial3d(mats.ashlar_wall_mat.clone()),
+                        Transform::from_xyz(0.0, 0.42, 0.0).with_scale(Vec3::new(2.8, 0.84, 2.8)),
+                    ));
+                    for side in [-1.0f32, 1.0f32] {
+                        p.spawn((
+                            Mesh3d(cube_m.clone()),
+                            MeshMaterial3d(mats.wood_mat.clone()),
+                            Transform::from_xyz(side * 1.28, 1.42, 0.0)
+                                .with_scale(Vec3::new(0.18, 2.1, 0.18)),
+                        ));
+                    }
+                    p.spawn((
+                        Mesh3d(cyl_m.clone()),
+                        MeshMaterial3d(mats.wood_mat.clone()),
+                        Transform::from_xyz(0.0, 2.28, 0.0)
+                            .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2))
+                            .with_scale(Vec3::new(0.16, 2.75, 0.16)),
+                    ));
+                    let closed_pos = Vec3::new(0.0, 0.88, 0.0);
+                    p.spawn((
+                        SecretRealmSealedDoorVis {
+                            realm: spec.id,
+                            entrance_kind: spec.entrance_kind,
+                            closed_pos,
+                        },
+                        Mesh3d(cyl_m.clone()),
+                        MeshMaterial3d(mats.mossy_ruin_mat.clone()),
+                        Transform::from_translation(closed_pos)
+                            .with_scale(Vec3::new(2.15, 0.18, 2.15)),
+                    ));
+                }
+                SecretEntranceKind::CliffsideCrevice => {
+                    // Twin angled granite rock buttresses wedging a vine-draped cliff fissure
+                    for side in [-1.0f32, 1.0f32] {
+                        p.spawn((
+                            Mesh3d(cube_m.clone()),
+                            MeshMaterial3d(mats.mossy_ruin_mat.clone()),
+                            Transform::from_xyz(side * 1.65, 1.85, -0.30)
+                                .with_rotation(Quat::from_rotation_z(-side * 0.14))
+                                .with_scale(Vec3::new(1.55, 3.85, 1.90)),
+                        ));
+                    }
+                    p.spawn((
+                        Mesh3d(cube_m.clone()),
+                        MeshMaterial3d(mats.mossy_ruin_mat.clone()),
+                        Transform::from_xyz(0.0, 3.45, -0.35)
+                            .with_scale(Vec3::new(3.8, 0.95, 1.95)),
+                    ));
+                    let closed_pos = Vec3::new(0.0, 1.45, -0.25);
+                    p.spawn((
+                        SecretRealmSealedDoorVis {
+                            realm: spec.id,
+                            entrance_kind: spec.entrance_kind,
+                            closed_pos,
+                        },
+                        Mesh3d(cube_m.clone()),
+                        MeshMaterial3d(mats.ashlar_wall_mat.clone()),
+                        Transform::from_translation(closed_pos)
+                            .with_scale(Vec3::new(1.55, 2.85, 0.45)),
+                    ));
+                }
+                SecretEntranceKind::RotatableBuddhistShrine => {
+                    // Carved Song stone Buddhist niche pedestal + rotatable bronze statue pivot door
+                    p.spawn((
+                        Mesh3d(arch_m.clone()),
+                        MeshMaterial3d(mats.ashlar_wall_mat.clone()),
+                        Transform::from_xyz(0.0, 0.0, -0.50).with_scale(Vec3::new(1.05, 1.15, 1.2)),
+                    ));
+                    p.spawn((
+                        Mesh3d(cube_m.clone()),
+                        MeshMaterial3d(mats.ashlar_wall_mat.clone()),
+                        Transform::from_xyz(0.0, 0.36, 0.0).with_scale(Vec3::new(2.2, 0.72, 1.7)),
+                    ));
+                    let closed_pos = Vec3::new(0.0, 1.38, 0.02);
+                    p.spawn((
+                        SecretRealmSealedDoorVis {
+                            realm: spec.id,
+                            entrance_kind: spec.entrance_kind,
+                            closed_pos,
+                        },
+                        Mesh3d(cyl_m.clone()),
+                        MeshMaterial3d(mats.bronze_mat.clone()),
+                        Transform::from_translation(closed_pos)
+                            .with_scale(Vec3::new(1.05, 1.75, 0.88)),
+                    ));
+                }
+                SecretEntranceKind::HearthstoneCellarTrapdoor => {
+                    // Brick Song hearth surround + iron-bound flagstone floor slab trapdoor
+                    p.spawn((
+                        Mesh3d(cube_m.clone()),
+                        MeshMaterial3d(mats.ashlar_wall_mat.clone()),
+                        Transform::from_xyz(0.0, 0.55, -1.10)
+                            .with_scale(Vec3::new(2.6, 1.10, 0.75)),
+                    ));
+                    for side in [-1.0f32, 1.0f32] {
+                        p.spawn((
+                            Mesh3d(cube_m.clone()),
+                            MeshMaterial3d(mats.ashlar_wall_mat.clone()),
+                            Transform::from_xyz(side * 1.15, 0.34, 0.05)
+                                .with_scale(Vec3::new(0.32, 0.68, 2.2)),
+                        ));
+                    }
+                    let closed_pos = Vec3::new(0.0, 0.12, 0.10);
+                    p.spawn((
+                        SecretRealmSealedDoorVis {
+                            realm: spec.id,
+                            entrance_kind: spec.entrance_kind,
+                            closed_pos,
+                        },
+                        Mesh3d(cube_m.clone()),
+                        MeshMaterial3d(mats.iron_grate_mat.clone()),
+                        Transform::from_translation(closed_pos)
+                            .with_scale(Vec3::new(1.85, 0.18, 1.85)),
+                    ));
+                }
+                SecretEntranceKind::SunkenCanalSluiceGrate => {
+                    // Stone quay culvert arch + wrought-iron vertical sluice grate bars
+                    p.spawn((
+                        Mesh3d(arch_m.clone()),
+                        MeshMaterial3d(mats.ashlar_wall_mat.clone()),
+                        Transform::from_xyz(0.0, 0.0, -0.35).with_scale(Vec3::new(1.10, 1.05, 1.5)),
+                    ));
+                    p.spawn((
+                        Mesh3d(cube_m.clone()),
+                        MeshMaterial3d(mats.canal_water_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.05, 0.75).with_scale(Vec3::new(2.8, 0.08, 2.2)),
+                    ));
+                    let closed_pos = Vec3::new(0.0, 1.15, -0.10);
+                    p.spawn((
+                        SecretRealmSealedDoorVis {
+                            realm: spec.id,
+                            entrance_kind: spec.entrance_kind,
+                            closed_pos,
+                        },
+                        Mesh3d(cube_m.clone()),
+                        MeshMaterial3d(mats.iron_grate_mat.clone()),
+                        Transform::from_translation(closed_pos)
+                            .with_scale(Vec3::new(2.35, 2.15, 0.22)),
+                    ));
+                }
+            }
+
+            // 2. Subtle Ground-Level Cold-Draft Mist Wisp (always restrained, zero neon beacon)
+            p.spawn((
+                Mesh3d(cube_m.clone()),
+                MeshMaterial3d(mats.cold_mist_mat.clone()),
+                NotShadowCaster,
+                Transform::from_xyz(0.0, 0.22, 1.15).with_scale(Vec3::new(2.4, 0.34, 1.6)),
+            ));
+
+            // 3. Carved Rune Seal Decal (`secret_dungeon_runes_mist.png`, `is_srgb = false`):
+            //    starts `Visibility::Hidden` so ZERO spoilers leak while `DiscoveryStage::Hidden`!
+            p.spawn((
+                SecretRealmRuneSealVis { realm: spec.id },
+                Mesh3d(ring_m.clone()),
+                MeshMaterial3d(mats.rune_seal_mat.clone()),
+                NotShadowCaster,
+                Transform::from_xyz(0.0, 0.08, 1.35).with_scale(Vec3::new(1.25, 1.0, 1.25)),
+                Visibility::Hidden,
+            ));
+
+            // 4. Multi-Step Interactive Puzzle Props arranged cleanly in front of the concealed entrance
+            for step_idx in 0..spec.puzzle_step_count {
+                let frac = if spec.puzzle_step_count <= 1 {
+                    0.5
+                } else {
+                    f32::from(step_idx) / f32::from(spec.puzzle_step_count - 1)
+                };
+                let angle = (frac - 0.5) * 1.45;
+                let px = angle.sin() * 2.85;
+                let pz = 1.65 + angle.cos() * 1.15;
+                match spec.puzzle_kind {
+                    SecretPuzzleKind::BaguaTrigramDial => {
+                        let base_y = 0.62;
+                        p.spawn((
+                            SecretRealmPuzzleStepVis {
+                                realm: spec.id,
+                                step_idx,
+                                kind: spec.puzzle_kind,
+                                base_y,
+                            },
+                            Mesh3d(cyl_m.clone()),
+                            MeshMaterial3d(mats.ashlar_wall_mat.clone()),
+                            Transform::from_xyz(px, base_y, pz)
+                                .with_scale(Vec3::new(0.72, 0.96, 0.72)),
+                        ));
+                    }
+                    SecretPuzzleKind::WuXingBrazierSequence => {
+                        if let Some(t) = tex {
+                            p.spawn((
+                                WorldAssetRoot(t.glb_bronze_ding.clone()),
+                                Transform::from_xyz(px, 0.0, pz).with_scale(Vec3::splat(0.74)),
+                            ));
+                        } else {
+                            p.spawn((
+                                Mesh3d(cyl_m.clone()),
+                                MeshMaterial3d(mats.bronze_mat.clone()),
+                                Transform::from_xyz(px, 0.42, pz)
+                                    .with_scale(Vec3::new(0.62, 0.84, 0.62)),
+                            ));
+                        }
+                        let base_y = 1.02;
+                        p.spawn((
+                            SecretRealmPuzzleStepVis {
+                                realm: spec.id,
+                                step_idx,
+                                kind: spec.puzzle_kind,
+                                base_y,
+                            },
+                            Mesh3d(cube_m.clone()),
+                            MeshMaterial3d(mats.fire_lit_mat.clone()),
+                            NotShadowCaster,
+                            Transform::from_xyz(px, base_y, pz).with_scale(Vec3::splat(0.38)),
+                            Visibility::Hidden,
+                        ));
+                    }
+                    SecretPuzzleKind::HarmonicBellChimes => {
+                        p.spawn((
+                            Mesh3d(cube_m.clone()),
+                            MeshMaterial3d(mats.wood_mat.clone()),
+                            Transform::from_xyz(px, 1.05, pz)
+                                .with_scale(Vec3::new(0.14, 2.1, 0.14)),
+                        ));
+                        let base_y = 1.48;
+                        p.spawn((
+                            SecretRealmPuzzleStepVis {
+                                realm: spec.id,
+                                step_idx,
+                                kind: spec.puzzle_kind,
+                                base_y,
+                            },
+                            Mesh3d(cyl_m.clone()),
+                            MeshMaterial3d(mats.bronze_mat.clone()),
+                            Transform::from_xyz(px, base_y, pz + 0.14)
+                                .with_scale(Vec3::new(0.34, 0.56, 0.34)),
+                        ));
+                    }
+                    SecretPuzzleKind::WeightedStelePlates => {
+                        let base_y = 0.12;
+                        p.spawn((
+                            SecretRealmPuzzleStepVis {
+                                realm: spec.id,
+                                step_idx,
+                                kind: spec.puzzle_kind,
+                                base_y,
+                            },
+                            Mesh3d(cube_m.clone()),
+                            MeshMaterial3d(mats.ashlar_wall_mat.clone()),
+                            Transform::from_xyz(px, base_y, pz)
+                                .with_scale(Vec3::new(0.95, 0.18, 0.95)),
+                        ));
+                    }
+                }
+            }
+        })
+        .id();
+
+    // 5. Two Subtle Non-Spoiler Environmental Clue Props placed at exact `spec.clues[0..2]` coords
+    for (ci, clue) in spec.clues.iter().enumerate() {
+        let cx = m(clue.x_mm);
+        let cz = m(clue.z_mm);
+        let cy = clue_y_m[ci];
+        let mut clue_cmd = commands.spawn((
+            OverworldGroundSlab,
+            SecretRealmClueVis {
+                realm: spec.id,
+                clue_idx: clue.clue_idx,
+                tell: clue.tell,
+            },
+            Transform::from_xyz(cx, cy, cz),
+            Visibility::Visible,
+        ));
+        if let Some(reg) = scope_region {
+            clue_cmd.insert(RegionEntityScope(reg));
+        }
+        clue_cmd.with_children(|c| {
+            match clue.tell {
+                EnvironmentalTellKind::ColdDraftMist => {
+                    c.spawn((
+                        Mesh3d(cube_m.clone()),
+                        MeshMaterial3d(mats.cold_mist_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.24, 0.0).with_scale(Vec3::new(1.6, 0.36, 1.4)),
+                    ));
+                }
+                EnvironmentalTellKind::CarvedSteleFragment => {
+                    c.spawn((
+                        Mesh3d(cube_m.clone()),
+                        MeshMaterial3d(mats.mossy_ruin_mat.clone()),
+                        Transform::from_xyz(0.0, 0.58, 0.0)
+                            .with_rotation(Quat::from_euler(EulerRot::YXZ, 0.32, 0.12, -0.09))
+                            .with_scale(Vec3::new(0.68, 1.24, 0.24)),
+                    ));
+                }
+                EnvironmentalTellKind::MossySeamCrack => {
+                    c.spawn((
+                        Mesh3d(cube_m.clone()),
+                        MeshMaterial3d(mats.mossy_ruin_mat.clone()),
+                        Transform::from_xyz(0.0, 0.12, 0.0)
+                            .with_rotation(Quat::from_rotation_y(0.45))
+                            .with_scale(Vec3::new(1.35, 0.22, 0.52)),
+                    ));
+                }
+                EnvironmentalTellKind::EchoingWaterDrip => {
+                    c.spawn((
+                        Mesh3d(ring_m.clone()),
+                        MeshMaterial3d(mats.ashlar_wall_mat.clone()),
+                        Transform::from_xyz(0.0, 0.16, 0.0).with_scale(Vec3::new(0.88, 1.0, 0.88)),
+                    ));
+                    c.spawn((
+                        Mesh3d(cyl_m.clone()),
+                        MeshMaterial3d(mats.canal_water_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(0.0, 0.10, 0.0).with_scale(Vec3::new(1.1, 0.08, 1.1)),
+                    ));
+                }
+                EnvironmentalTellKind::WornPivotScuff => {
+                    c.spawn((
+                        Mesh3d(ring_m.clone()),
+                        MeshMaterial3d(mats.stone_floor_mat.clone()),
+                        Transform::from_xyz(0.0, 0.05, 0.0).with_scale(Vec3::new(1.05, 1.0, 1.05)),
+                    ));
+                }
+                EnvironmentalTellKind::RustedSluiceRing => {
+                    c.spawn((
+                        Mesh3d(cube_m.clone()),
+                        MeshMaterial3d(mats.ashlar_wall_mat.clone()),
+                        Transform::from_xyz(0.0, 0.28, 0.0).with_scale(Vec3::new(0.85, 0.56, 0.85)),
+                    ));
+                    c.spawn((
+                        Mesh3d(ring_m.clone()),
+                        MeshMaterial3d(mats.iron_grate_mat.clone()),
+                        Transform::from_xyz(0.0, 0.58, 0.22)
+                            .with_rotation(Quat::from_rotation_x(0.85))
+                            .with_scale(Vec3::splat(0.36)),
+                    ));
+                }
+            }
+            // Subtle inspected-clue ground trace (strictly `Visibility::Hidden` until player inspects!)
+            c.spawn((
+                SecretRealmClueTraceVis {
+                    realm: spec.id,
+                    clue_idx: clue.clue_idx,
+                },
+                Mesh3d(ring_m.clone()),
+                MeshMaterial3d(mats.rune_seal_mat.clone()),
+                NotShadowCaster,
+                Transform::from_xyz(0.0, 0.07, 0.0).with_scale(Vec3::splat(0.82)),
+                Visibility::Hidden,
+            ));
+        });
+    }
+
+    (root_ent, spec.clues.len(), puzzle_count)
+}
+
+/// Streams all concealed Wave-22 secret realm entrances & subtle clues belonging to an outer
+/// macro-continent `region` under `RegionEntityScope(region)` (`<= 3/3` LRU eviction compliant).
+pub fn spawn_secret_realm_entrances_for_region(
+    region: WorldRegionId,
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    tex: &ProceduralTextures,
+    asset_server: Option<&AssetServer>,
+) -> Option<SecretRealmEntranceSummary> {
+    let matching: Vec<&SecretRealmSpec> = SECRET_REALM_SPECS
+        .iter()
+        .filter(|s| s.region == region)
+        .collect();
+    if matching.is_empty() {
+        return None;
+    }
+    let runes_tex = asset_server.map(load_secret_runes_mist_texture);
+    let mats = SecretRealmMaterials::from_textures(tex, materials, runes_tex);
+    let mut entrances_spawned = 0usize;
+    let mut clues_spawned = 0usize;
+    let mut puzzle_pieces_spawned = 0usize;
+    for spec in matching {
+        let surf_y = m(spec.surface_elev_mm);
+        let (_, clues_n, puzzles_n) = spawn_secret_realm_entrance_assembly(
+            spec,
+            surf_y,
+            [surf_y, surf_y],
+            Some(region),
+            commands,
+            meshes,
+            &mats,
+            Some(tex),
+        );
+        entrances_spawned += 1;
+        clues_spawned += clues_n;
+        puzzle_pieces_spawned += puzzles_n;
+    }
+    Some(SecretRealmEntranceSummary {
+        region,
+        entrances_spawned,
+        clues_spawned,
+        puzzle_pieces_spawned,
+    })
+}
+
+/// Deterministically builds the complete walkable 3D subterranean geometry for any Wave-22
+/// `SecretRealmLayout` (`MultiLevelDungeon` `B1..B3` stairs, `ProceduralMaze` walls/shortcuts/alcoves,
+/// `UndergroundCity` vaulted pillars/lantern plazas/canal bridges, `AncientRuins` toppled colonnades
+/// & mossy sword-stele/armillary sanctums) — usable both live and in headless ECS unit tests!
+#[allow(clippy::too_many_lines)]
+pub fn spawn_secret_realm_layout_3d(
+    layout: &SecretRealmLayout,
+    shortcut_levers_mask: u8,
+    looted_alcoves_mask: u8,
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    mats: &SecretRealmMaterials,
+    tex: Option<&ProceduralTextures>,
+) -> SecretRealmLayoutSpawnSummary {
+    let cube_m = meshes.add(Cuboid::from_length(1.0));
+    let cyl_m = meshes.add(Cylinder::new(0.5, 1.0));
+    let ring_m = meshes.add(build_ring_mesh(0.68, 1.0, 24));
+    let pillar_m = meshes.add(build_carved_crypt_pillar_mesh(4.2, 0.42));
+    let broken_pillar_m = meshes.add(build_carved_crypt_pillar_mesh(2.3, 0.40));
+    let wall_mat = if layout.archetype == SecretRealmArchetype::AncientRuins {
+        mats.mossy_ruin_mat.clone()
+    } else {
+        mats.ashlar_wall_mat.clone()
+    };
+
+    let mut min_x = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut min_z = f32::INFINITY;
+    let mut max_z = f32::NEG_INFINITY;
+    let mut min_y = f32::INFINITY;
+    for r in &layout.rooms {
+        min_x = min_x.min(m(r.min_x_mm));
+        max_x = max_x.max(m(r.max_x_mm));
+        min_z = min_z.min(m(r.min_z_mm));
+        max_z = max_z.max(m(r.max_z_mm));
+        min_y = min_y.min(m(r.y_mm));
+    }
+    if !min_x.is_finite() {
+        min_x = m(layout.origin_x_mm) - 12.0;
+        max_x = m(layout.origin_x_mm) + 12.0;
+        min_z = m(layout.origin_z_mm) - 12.0;
+        max_z = m(layout.origin_z_mm) + 12.0;
+        min_y = -24.0;
+    }
+
+    let mut rooms_spawned = 0usize;
+    let mut corridors_spawned = 0usize;
+    let mut stair_treads_spawned = 0usize;
+    let mut pillars_spawned = 0usize;
+    let mut bridges_spawned = 0usize;
+    let mut services_spawned = 0usize;
+    let mut alcoves_spawned = 0usize;
+    let mut levers_spawned = 0usize;
+    let mut traps_spawned = 0usize;
+
+    let root_entity = commands
+        .spawn((
+            SecretRealmActiveRoot {
+                realm: layout.realm,
+                archetype: layout.archetype,
+                run_index: layout.run_index,
+            },
+            Transform::IDENTITY,
+            Visibility::Visible,
+        ))
+        .with_children(|root| {
+            // 0. Recessed Dark Basalt Bedrock Apron eliminating void clear-color leaks around cutaway rooms
+            let apron_w = (max_x - min_x) + 64.0;
+            let apron_d = (max_z - min_z) + 64.0;
+            let apron_cx = (min_x + max_x) * 0.5;
+            let apron_cz = (min_z + max_z) * 0.5;
+            let apron_mesh = meshes.add(tiled_box_mesh(apron_w, 0.55, apron_d, 2.0));
+            root.spawn((
+                Mesh3d(apron_mesh),
+                MeshMaterial3d(mats.bedrock_apron_mat.clone()),
+                NotShadowCaster,
+                Transform::from_xyz(apron_cx, min_y - 0.85, apron_cz),
+            ));
+
+            // 1. Walkable Chambers (`layout.rooms`) with archetype-tailored masonry, cutaway walls & vaults
+            let is_open_edge = |room_id: u8, side_dir: u8| -> bool {
+                let Some(room) = layout.rooms.iter().find(|r| r.id == room_id) else {
+                    return false;
+                };
+                let (rcx, _, rcz) = room.center_mm();
+                for cor in &layout.corridors {
+                    if cor.room_a != room_id && cor.room_b != room_id {
+                        continue;
+                    }
+                    let ccx = (cor.min_x_mm + cor.max_x_mm) / 2;
+                    let ccz = (cor.min_z_mm + cor.max_z_mm) / 2;
+                    let dx = ccx - rcx;
+                    let dz = ccz - rcz;
+                    let matches_dir = match side_dir {
+                        0 => dz < 0 && dz.abs() >= dx.abs(), // North (-Z)
+                        1 => dx < 0 && dx.abs() > dz.abs(),  // West (-X)
+                        _ => dx > 0 && dx.abs() > dz.abs(),  // East (+X)
+                    };
+                    if matches_dir {
+                        return true;
+                    }
+                }
+                false
+            };
+
+            for room in &layout.rooms {
+                rooms_spawned += 1;
+                let rcx = m((room.min_x_mm + room.max_x_mm) / 2);
+                let rcz = m((room.min_z_mm + room.max_z_mm) / 2);
+                let rw = m(room.max_x_mm - room.min_x_mm).max(2.4);
+                let rd = m(room.max_z_mm - room.min_z_mm).max(2.4);
+                let ry = m(room.y_mm);
+                let floor_mat = if room.role == SecretRoomRole::BossSanctum {
+                    mats.sanctum_floor_mat.clone()
+                } else if layout.archetype == SecretRealmArchetype::AncientRuins {
+                    mats.mossy_ruin_mat.clone()
+                } else {
+                    mats.stone_floor_mat.clone()
+                };
+                let slab_m = meshes.add(tiled_box_mesh(rw + 0.5, 0.70, rd + 0.5, 2.0));
+                root.spawn((
+                    SecretRealmRoomVis {
+                        realm: layout.realm,
+                        room_id: room.id,
+                        role: room.role,
+                        floor_level: room.floor_level,
+                    },
+                    Mesh3d(slab_m),
+                    MeshMaterial3d(floor_mat),
+                    Transform::from_xyz(rcx, ry - 0.35, rcz),
+                ));
+
+                // Cutaway North & Side Walls (skipping sides opened by connected corridors; South left open for isometric readability)
+                let wall_h = match layout.archetype {
+                    SecretRealmArchetype::AncientRuins => 2.85,
+                    SecretRealmArchetype::UndergroundCity => 4.85,
+                    _ => 4.10,
+                };
+                if !is_open_edge(room.id, 0) {
+                    let north_w = meshes.add(tiled_box_mesh(rw + 0.8, wall_h, 0.65, 2.0));
+                    root.spawn((
+                        Mesh3d(north_w),
+                        MeshMaterial3d(wall_mat.clone()),
+                        Transform::from_xyz(rcx, ry + wall_h * 0.5, m(room.min_z_mm) - 0.32),
+                    ));
+                }
+                if !is_open_edge(room.id, 1) {
+                    let west_w = meshes.add(tiled_box_mesh(0.65, wall_h, rd + 0.5, 2.0));
+                    root.spawn((
+                        Mesh3d(west_w),
+                        MeshMaterial3d(wall_mat.clone()),
+                        Transform::from_xyz(m(room.min_x_mm) - 0.32, ry + wall_h * 0.5, rcz),
+                    ));
+                }
+                if !is_open_edge(room.id, 2) {
+                    let east_w = meshes.add(tiled_box_mesh(0.65, wall_h, rd + 0.5, 2.0));
+                    root.spawn((
+                        Mesh3d(east_w),
+                        MeshMaterial3d(wall_mat.clone()),
+                        Transform::from_xyz(m(room.max_x_mm) + 0.32, ry + wall_h * 0.5, rcz),
+                    ));
+                }
+
+                // Overhead vaulted stone arch ribs for Dungeons, Underground Cities, and Sanctums
+                if matches!(
+                    layout.archetype,
+                    SecretRealmArchetype::MultiLevelDungeon | SecretRealmArchetype::UndergroundCity
+                ) || room.role == SecretRoomRole::BossSanctum
+                {
+                    let rib = meshes.add(build_vaulted_arch_rib_mesh(
+                        (rw + 0.6).min(15.0),
+                        wall_h - 0.45,
+                        1.45,
+                        0.38,
+                        0.52,
+                        10,
+                    ));
+                    root.spawn((
+                        Mesh3d(rib),
+                        MeshMaterial3d(wall_mat.clone()),
+                        Transform::from_xyz(rcx, ry, rcz),
+                    ));
+                }
+
+                // Subterranean canal water basin beneath Underground City canal rooms
+                if room.role == SecretRoomRole::SubterraneanCanal {
+                    let water_m = meshes.add(tiled_box_mesh(rw + 4.5, 0.14, rd + 2.5, 2.2));
+                    root.spawn((
+                        Mesh3d(water_m),
+                        MeshMaterial3d(mats.canal_water_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(rcx, ry - 0.62, rcz),
+                    ));
+                }
+
+                // Entry return archway & Boss Sanctum carved reliquary dais + bronze inlays
+                if room.role == SecretRoomRole::EntryVestibule {
+                    if let Some(t) = tex {
+                        root.spawn((
+                            WorldAssetRoot(t.glb_tomb_portal_arch.clone()),
+                            Transform::from_xyz(rcx, ry, m(room.max_z_mm) - 0.85)
+                                .with_scale(Vec3::splat(0.92)),
+                        ));
+                    } else {
+                        let portal_arch =
+                            meshes.add(build_vaulted_arch_rib_mesh(3.0, 0.2, 2.2, 0.36, 0.62, 10));
+                        root.spawn((
+                            Mesh3d(portal_arch),
+                            MeshMaterial3d(mats.bronze_mat.clone()),
+                            Transform::from_xyz(rcx, ry, m(room.max_z_mm) - 0.85),
+                        ));
+                    }
+                } else if room.role == SecretRoomRole::BossSanctum {
+                    root.spawn((
+                        Mesh3d(ring_m.clone()),
+                        MeshMaterial3d(mats.rune_seal_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(rcx, ry + 0.05, rcz)
+                            .with_scale(Vec3::new(3.4, 1.0, 3.4)),
+                    ));
+                    for &(sx, sz) in &[(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+                        let bx = rcx + sx * (rw * 0.34).min(4.2);
+                        let bz = rcz + sz * (rd * 0.34).min(4.2);
+                        root.spawn((
+                            Mesh3d(cyl_m.clone()),
+                            MeshMaterial3d(mats.bronze_mat.clone()),
+                            Transform::from_xyz(bx, ry + 0.48, bz)
+                                .with_scale(Vec3::new(0.68, 0.96, 0.68)),
+                        ));
+                        root.spawn((
+                            Mesh3d(cube_m.clone()),
+                            MeshMaterial3d(mats.fire_lit_mat.clone()),
+                            NotShadowCaster,
+                            Transform::from_xyz(bx, ry + 1.18, bz).with_scale(Vec3::splat(0.44)),
+                        ));
+                    }
+                } else if matches!(
+                    room.role,
+                    SecretRoomRole::VaultedPlaza | SecretRoomRole::GhostMarketArcade
+                ) {
+                    // Warm hanging Song paper lanterns in Underground City plazas & market arcades
+                    for sx in [-1.0f32, 1.0f32] {
+                        let lx = rcx + sx * (rw * 0.32).min(4.0);
+                        root.spawn((
+                            Mesh3d(cyl_m.clone()),
+                            MeshMaterial3d(mats.lantern_glow_mat.clone()),
+                            NotShadowCaster,
+                            Transform::from_xyz(lx, ry + 3.25, rcz)
+                                .with_scale(Vec3::new(0.36, 0.56, 0.36)),
+                        ));
+                    }
+                }
+
+                // Balanced shadowless room bounce light (warm amber for interiors, moonlit jade for ruins)
+                let (l_col, l_int) = match (layout.archetype, room.role) {
+                    (_, SecretRoomRole::BossSanctum) => (Color::srgb(0.98, 0.72, 0.34), 110_000.0),
+                    (SecretRealmArchetype::AncientRuins, _) => {
+                        (Color::srgb(0.56, 0.80, 0.86), 54_000.0)
+                    }
+                    (SecretRealmArchetype::UndergroundCity, _) => {
+                        (Color::srgb(1.0, 0.74, 0.36), 86_000.0)
+                    }
+                    _ => (Color::srgb(0.88, 0.66, 0.38), 64_000.0),
+                };
+                root.spawn((
+                    PointLight {
+                        color: l_col,
+                        intensity: l_int,
+                        range: 17.5,
+                        shadow_maps_enabled: false,
+                        ..default()
+                    },
+                    Transform::from_xyz(rcx, ry + 3.55, rcz),
+                ));
+            }
+
+            // 2. Connected Orthogonal Polyline Corridors + Multi-Level Stepped Staircases + Shortcut Gates
+            for cor in &layout.corridors {
+                corridors_spawned += 1;
+                let ccx = m((cor.min_x_mm + cor.max_x_mm) / 2);
+                let ccz = m((cor.min_z_mm + cor.max_z_mm) / 2);
+                let cw = m(cor.max_x_mm - cor.min_x_mm).max(1.2);
+                let cd = m(cor.max_z_mm - cor.min_z_mm).max(1.2);
+                let cy = m(cor.y_mm);
+
+                if cor.is_stair_transition {
+                    let ya = layout
+                        .rooms
+                        .iter()
+                        .find(|r| r.id == cor.room_a)
+                        .map_or(cy, |r| m(r.y_mm));
+                    let yb = layout
+                        .rooms
+                        .iter()
+                        .find(|r| r.id == cor.room_b)
+                        .map_or(cy, |r| m(r.y_mm));
+                    let steps = 8usize;
+                    let along_x = cw >= cd;
+                    let (ax, az) = layout
+                        .rooms
+                        .iter()
+                        .find(|r| r.id == cor.room_a)
+                        .map_or((ccx, ccz), |r| (m(r.center_mm().0), m(r.center_mm().2)));
+                    let (bx, bz) = layout
+                        .rooms
+                        .iter()
+                        .find(|r| r.id == cor.room_b)
+                        .map_or((ccx, ccz), |r| (m(r.center_mm().0), m(r.center_mm().2)));
+                    let dir_sign = if along_x {
+                        if bx >= ax { 1.0f32 } else { -1.0f32 }
+                    } else if bz >= az {
+                        1.0f32
+                    } else {
+                        -1.0f32
+                    };
+                    for s in 0..steps {
+                        stair_treads_spawned += 1;
+                        let t0 = (s as f32 + 0.5) / steps as f32;
+                        let sy = ya + (yb - ya) * t0;
+                        let (tx, tz, sw, sd) = if along_x {
+                            let step_w = (cw / steps as f32).max(0.45);
+                            let x = ccx + dir_sign * ((t0 - 0.5) * cw);
+                            (x, ccz, step_w + 0.12, cd)
+                        } else {
+                            let step_d = (cd / steps as f32).max(0.45);
+                            let z = ccz + dir_sign * ((t0 - 0.5) * cd);
+                            (ccx, z, cw, step_d + 0.12)
+                        };
+                        let tread_m = meshes.add(tiled_box_mesh(sw, 0.55, sd, 1.6));
+                        root.spawn((
+                            SecretRealmCorridorVis {
+                                realm: layout.realm,
+                                corridor_id: cor.id,
+                                is_stair: true,
+                                shortcut_lever: cor.requires_shortcut_lever,
+                            },
+                            Mesh3d(tread_m),
+                            MeshMaterial3d(mats.stone_floor_mat.clone()),
+                            Transform::from_xyz(tx, sy - 0.275, tz),
+                        ));
+                    }
+                } else {
+                    let cor_m = meshes.add(tiled_box_mesh(cw, 0.62, cd, 1.8));
+                    root.spawn((
+                        SecretRealmCorridorVis {
+                            realm: layout.realm,
+                            corridor_id: cor.id,
+                            is_stair: false,
+                            shortcut_lever: cor.requires_shortcut_lever,
+                        },
+                        Mesh3d(cor_m),
+                        MeshMaterial3d(mats.stone_floor_mat.clone()),
+                        Transform::from_xyz(ccx, cy - 0.31, ccz),
+                    ));
+                }
+
+                // Retractable Shortcut Iron Gate across lever-locked shortcut passages
+                if let Some(lever_id) = cor.requires_shortcut_lever {
+                    let unlocked = (shortcut_levers_mask & (1u8 << lever_id.min(7))) != 0;
+                    let base_y = cy + 1.55;
+                    let (gw, gd) = if cw >= cd { (0.36, cd) } else { (cw, 0.36) };
+                    let gate_m = meshes.add(tiled_box_mesh(gw, 3.1, gd, 1.4));
+                    root.spawn((
+                        SecretRealmShortcutGateVis {
+                            realm: layout.realm,
+                            lever_id,
+                            base_y,
+                        },
+                        Mesh3d(gate_m),
+                        MeshMaterial3d(mats.iron_grate_mat.clone()),
+                        Transform::from_xyz(ccx, if unlocked { base_y - 3.4 } else { base_y }, ccz),
+                        if unlocked {
+                            Visibility::Hidden
+                        } else {
+                            Visibility::Inherited
+                        },
+                    ));
+                }
+            }
+
+            // 3. Carved Upright & Toppled Ruin Pillars (`layout.pillars`)
+            for pil in &layout.pillars {
+                pillars_spawned += 1;
+                let px = m(pil.x_mm);
+                let py = m(pil.y_mm);
+                let pz = m(pil.z_mm);
+                let r_scale = (m(pil.radius_mm) / 0.42).clamp(0.65, 1.8);
+                if pil.toppled {
+                    root.spawn((
+                        Mesh3d(broken_pillar_m.clone()),
+                        MeshMaterial3d(wall_mat.clone()),
+                        Transform::from_xyz(px, py + 0.42, pz)
+                            .with_rotation(Quat::from_euler(
+                                EulerRot::YXZ,
+                                (px + pz) * 0.25,
+                                0.0,
+                                1.38,
+                            ))
+                            .with_scale(Vec3::new(r_scale, 1.0, r_scale)),
+                    ));
+                } else {
+                    root.spawn((
+                        Mesh3d(pillar_m.clone()),
+                        MeshMaterial3d(wall_mat.clone()),
+                        Transform::from_xyz(px, py, pz)
+                            .with_scale(Vec3::new(r_scale, 1.0, r_scale)),
+                    ));
+                }
+            }
+
+            // 4. Subterranean Canal Stone Bridges (`layout.canal_bridges`)
+            for br in &layout.canal_bridges {
+                bridges_spawned += 1;
+                let bx = m((br.min_x_mm + br.max_x_mm) / 2);
+                let bz = m((br.min_z_mm + br.max_z_mm) / 2);
+                let bw = m(br.max_x_mm - br.min_x_mm).max(2.0);
+                let bd = m(br.max_z_mm - br.min_z_mm).max(2.0);
+                let by = m(br.deck_y_mm);
+                let deck_m = meshes.add(tiled_box_mesh(bw, 0.36, bd, 1.8));
+                root.spawn((
+                    SecretRealmBridgeVis {
+                        realm: layout.realm,
+                    },
+                    Mesh3d(deck_m),
+                    MeshMaterial3d(mats.stone_floor_mat.clone()),
+                    Transform::from_xyz(bx, by - 0.10, bz),
+                ));
+                for side in [-1.0f32, 1.0f32] {
+                    root.spawn((
+                        Mesh3d(cube_m.clone()),
+                        MeshMaterial3d(mats.ashlar_wall_mat.clone()),
+                        Transform::from_xyz(bx, by + 0.48, bz + side * (bd * 0.48))
+                            .with_scale(Vec3::new(bw, 0.72, 0.24)),
+                    ));
+                }
+            }
+
+            // 5. Subterranean Traps (`layout.traps`)
+            for tr in &layout.traps {
+                traps_spawned += 1;
+                let rad = m(tr.radius_mm).clamp(0.7, 2.6);
+                root.spawn((
+                    SecretRealmTrapVis {
+                        realm: layout.realm,
+                        trap_id: tr.id,
+                        period_ticks: tr.period_ticks,
+                        phase_ticks: tr.phase_ticks,
+                    },
+                    Mesh3d(cyl_m.clone()),
+                    MeshMaterial3d(mats.hazard_mat.clone()),
+                    Transform::from_xyz(m(tr.x_mm), m(tr.y_mm) + 0.06, m(tr.z_mm))
+                        .with_scale(Vec3::new(rad * 1.5, 0.12, rad * 1.5)),
+                ));
+            }
+
+            // 6. Shortcut Levers (`layout.shortcut_levers`)
+            for lv in &layout.shortcut_levers {
+                levers_spawned += 1;
+                let pulled = (shortcut_levers_mask & (1u8 << lv.id.min(7))) != 0;
+                let lx = m(lv.x_mm);
+                let ly = m(lv.y_mm);
+                let lz = m(lv.z_mm);
+                root.spawn((
+                    Mesh3d(cube_m.clone()),
+                    MeshMaterial3d(mats.ashlar_wall_mat.clone()),
+                    Transform::from_xyz(lx, ly + 0.42, lz).with_scale(Vec3::new(0.64, 0.84, 0.64)),
+                ));
+                root.spawn((
+                    SecretRealmLeverVis {
+                        realm: layout.realm,
+                        lever_id: lv.id,
+                    },
+                    Mesh3d(cyl_m.clone()),
+                    MeshMaterial3d(if pulled {
+                        mats.jade_lit_mat.clone()
+                    } else {
+                        mats.bronze_mat.clone()
+                    }),
+                    Transform::from_xyz(lx, ly + 1.05, lz)
+                        .with_rotation(Quat::from_rotation_z(if pulled { -0.58 } else { 0.48 }))
+                        .with_scale(Vec3::new(0.12, 0.92, 0.12)),
+                ));
+            }
+
+            // 7. Hidden Treasure Alcoves (`layout.alcoves`)
+            for alc in &layout.alcoves {
+                alcoves_spawned += 1;
+                let looted = (looted_alcoves_mask & (1u8 << alc.id.min(7))) != 0;
+                let ax = m(alc.x_mm);
+                let ay = m(alc.y_mm);
+                let az = m(alc.z_mm);
+                root.spawn((
+                    SecretRealmAlcoveVis {
+                        realm: layout.realm,
+                        alcove_id: alc.id,
+                    },
+                    Mesh3d(cube_m.clone()),
+                    MeshMaterial3d(if alc.is_epic_reliquary {
+                        mats.bronze_mat.clone()
+                    } else {
+                        mats.wood_mat.clone()
+                    }),
+                    Transform::from_xyz(ax, ay + 0.42, az).with_scale(Vec3::new(
+                        1.15,
+                        if looted { 0.34 } else { 0.78 },
+                        0.76,
+                    )),
+                ));
+                if alc.is_epic_reliquary && !looted {
+                    root.spawn((
+                        Mesh3d(ring_m.clone()),
+                        MeshMaterial3d(mats.rune_seal_mat.clone()),
+                        NotShadowCaster,
+                        Transform::from_xyz(ax, ay + 0.06, az).with_scale(Vec3::splat(1.15)),
+                    ));
+                }
+            }
+
+            // 8. Underground City Services & Ancient Ruin Sanctum Monuments (`layout.city_services`)
+            for svc in &layout.city_services {
+                services_spawned += 1;
+                let sx = m(svc.x_mm);
+                let sy = m(svc.y_mm);
+                let sz = m(svc.z_mm);
+                root.spawn((
+                    SecretRealmServiceVis {
+                        realm: layout.realm,
+                        kind: svc.kind,
+                    },
+                    Transform::from_xyz(sx, sy, sz),
+                    Visibility::Inherited,
+                ))
+                .with_children(|sp| match svc.kind {
+                    SecretCityServiceKind::GhostMerchant => {
+                        sp.spawn((
+                            Mesh3d(cube_m.clone()),
+                            MeshMaterial3d(mats.wood_mat.clone()),
+                            Transform::from_xyz(0.0, 0.48, 0.0)
+                                .with_scale(Vec3::new(2.2, 0.96, 0.95)),
+                        ));
+                        sp.spawn((
+                            Mesh3d(cyl_m.clone()),
+                            MeshMaterial3d(mats.lantern_glow_mat.clone()),
+                            NotShadowCaster,
+                            Transform::from_xyz(0.85, 1.55, 0.0)
+                                .with_scale(Vec3::new(0.28, 0.46, 0.28)),
+                        ));
+                    }
+                    SecretCityServiceKind::AncientShrine => {
+                        sp.spawn((
+                            Mesh3d(cyl_m.clone()),
+                            MeshMaterial3d(mats.ashlar_wall_mat.clone()),
+                            Transform::from_xyz(0.0, 0.95, 0.0)
+                                .with_scale(Vec3::new(1.1, 1.9, 1.1)),
+                        ));
+                        sp.spawn((
+                            Mesh3d(ring_m.clone()),
+                            MeshMaterial3d(mats.jade_lit_mat.clone()),
+                            NotShadowCaster,
+                            Transform::from_xyz(0.0, 2.02, 0.0).with_scale(Vec3::splat(0.75)),
+                        ));
+                    }
+                    SecretCityServiceKind::SwordSteleAltar => {
+                        // Tall mossy Tang sword stele (`剑碑`) flanked by ancient bronze swords
+                        sp.spawn((
+                            Mesh3d(cube_m.clone()),
+                            MeshMaterial3d(mats.mossy_ruin_mat.clone()),
+                            Transform::from_xyz(0.0, 1.65, 0.0)
+                                .with_scale(Vec3::new(1.15, 3.30, 0.36)),
+                        ));
+                        for side in [-1.0f32, 1.0f32] {
+                            sp.spawn((
+                                Mesh3d(cube_m.clone()),
+                                MeshMaterial3d(mats.bronze_mat.clone()),
+                                Transform::from_xyz(side * 0.95, 0.85, 0.45)
+                                    .with_rotation(Quat::from_rotation_z(side * 0.14))
+                                    .with_scale(Vec3::new(0.08, 1.65, 0.16)),
+                            ));
+                        }
+                    }
+                    SecretCityServiceKind::ObservatoryArmillary => {
+                        // Stepped octagonal plinth + tilted bronze Song armillary sphere (`浑天仪`)
+                        sp.spawn((
+                            Mesh3d(cyl_m.clone()),
+                            MeshMaterial3d(mats.ashlar_wall_mat.clone()),
+                            Transform::from_xyz(0.0, 0.42, 0.0)
+                                .with_scale(Vec3::new(1.9, 0.84, 1.9)),
+                        ));
+                        sp.spawn((
+                            Mesh3d(ring_m.clone()),
+                            MeshMaterial3d(mats.bronze_mat.clone()),
+                            Transform::from_xyz(0.0, 1.65, 0.0)
+                                .with_rotation(Quat::from_euler(EulerRot::XYZ, 0.72, 0.35, 0.48))
+                                .with_scale(Vec3::splat(1.22)),
+                        ));
+                        sp.spawn((
+                            Mesh3d(ring_m.clone()),
+                            MeshMaterial3d(mats.jade_lit_mat.clone()),
+                            NotShadowCaster,
+                            Transform::from_xyz(0.0, 1.65, 0.0)
+                                .with_rotation(Quat::from_euler(EulerRot::XYZ, -0.58, 0.85, 0.22))
+                                .with_scale(Vec3::splat(0.92)),
+                        ));
+                    }
+                });
+            }
+
+            // 9. Grounded Subterranean Props (`layout.props`)
+            for prop in &layout.props {
+                let px = m(prop.x_mm);
+                let py = m(prop.y_mm);
+                let pz = m(prop.z_mm);
+                if let Some(t) = tex {
+                    let glb = match prop.kind {
+                        PropKind::IncenseCenser => t.glb_incense_censer.clone(),
+                        _ => t.glb_bronze_ding.clone(),
+                    };
+                    root.spawn((
+                        WorldAssetRoot(glb),
+                        Transform::from_xyz(px, py, pz)
+                            .with_rotation(sim_yaw_quat(prop.yaw_u16))
+                            .with_scale(Vec3::splat(1.0)),
+                    ));
+                } else {
+                    root.spawn((
+                        Mesh3d(cyl_m.clone()),
+                        MeshMaterial3d(mats.wood_mat.clone()),
+                        Transform::from_xyz(px, py + 0.45, pz)
+                            .with_scale(Vec3::new(0.68, 0.90, 0.68)),
+                    ));
+                }
+            }
+        })
+        .id();
+
+    SecretRealmLayoutSpawnSummary {
+        realm: layout.realm,
+        archetype: layout.archetype,
+        root_entity,
+        rooms_spawned,
+        corridors_spawned,
+        stair_treads_spawned,
+        pillars_spawned,
+        bridges_spawned,
+        services_spawned,
+        alcoves_spawned,
+        levers_spawned,
+        traps_spawned,
+    }
+}
+
+#[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct SecretDungeonRenderParams<'w, 's> {
+    door_q: Query<
+        'w,
+        's,
+        (&'static SecretRealmSealedDoorVis, &'static mut Transform),
+        (
+            Without<TombGateVis>,
+            Without<TombChestVis>,
+            Without<TombGuardVis>,
+            Without<TombBossVis>,
+            Without<TombMirrorVis>,
+            Without<TombLightBeamVis>,
+            Without<TombJadeSealHaloVis>,
+            Without<SecretRealmPuzzleStepVis>,
+            Without<SecretRealmRuneSealVis>,
+            Without<SecretRealmClueTraceVis>,
+            Without<SecretRealmShortcutGateVis>,
+            Without<SecretRealmLeverVis>,
+            Without<SecretRealmAlcoveVis>,
+            Without<SecretRealmTrapVis>,
+        ),
+    >,
+    puzzle_step_q: Query<
+        'w,
+        's,
+        (
+            &'static SecretRealmPuzzleStepVis,
+            &'static mut Transform,
+            &'static mut Visibility,
+            &'static mut MeshMaterial3d<StandardMaterial>,
+        ),
+        (
+            (
+                Without<TombGateVis>,
+                Without<TombPuzzleVis>,
+                Without<TombChestVis>,
+                Without<TombPropVis>,
+                Without<TombGuardVis>,
+                Without<TombBossVis>,
+                Without<TombMirrorVis>,
+                Without<TombLightBeamVis>,
+                Without<TombJadeSealHaloVis>,
+            ),
+            (
+                Without<SecretRealmSealedDoorVis>,
+                Without<SecretRealmRuneSealVis>,
+                Without<SecretRealmClueTraceVis>,
+                Without<SecretRealmShortcutGateVis>,
+                Without<SecretRealmLeverVis>,
+                Without<SecretRealmAlcoveVis>,
+                Without<SecretRealmTrapVis>,
+            ),
+        ),
+    >,
+    rune_seal_q: Query<
+        'w,
+        's,
+        (
+            &'static SecretRealmRuneSealVis,
+            &'static mut Transform,
+            &'static mut Visibility,
+        ),
+        (
+            Without<TombGateVis>,
+            Without<TombChestVis>,
+            Without<TombPropVis>,
+            Without<TombGuardVis>,
+            Without<TombBossVis>,
+            Without<TombMirrorVis>,
+            Without<TombLightBeamVis>,
+            Without<TombJadeSealHaloVis>,
+            Without<SecretRealmSealedDoorVis>,
+            Without<SecretRealmPuzzleStepVis>,
+            Without<SecretRealmClueTraceVis>,
+            Without<SecretRealmShortcutGateVis>,
+            Without<SecretRealmLeverVis>,
+            Without<SecretRealmAlcoveVis>,
+            Without<SecretRealmTrapVis>,
+        ),
+    >,
+    clue_trace_q: Query<
+        'w,
+        's,
+        (&'static SecretRealmClueTraceVis, &'static mut Visibility),
+        (
+            Without<TombGateVis>,
+            Without<TombPropVis>,
+            Without<TombGuardVis>,
+            Without<TombBossVis>,
+            Without<TombLightBeamVis>,
+            Without<TombJadeSealHaloVis>,
+            Without<SecretRealmPuzzleStepVis>,
+            Without<SecretRealmRuneSealVis>,
+            Without<SecretRealmShortcutGateVis>,
+        ),
+    >,
+    shortcut_gate_q: Query<
+        'w,
+        's,
+        (
+            &'static SecretRealmShortcutGateVis,
+            &'static mut Transform,
+            &'static mut Visibility,
+        ),
+        (
+            Without<TombGateVis>,
+            Without<TombChestVis>,
+            Without<TombPropVis>,
+            Without<TombGuardVis>,
+            Without<TombBossVis>,
+            Without<TombMirrorVis>,
+            Without<TombLightBeamVis>,
+            Without<TombJadeSealHaloVis>,
+            Without<SecretRealmSealedDoorVis>,
+            Without<SecretRealmPuzzleStepVis>,
+            Without<SecretRealmRuneSealVis>,
+            Without<SecretRealmClueTraceVis>,
+            Without<SecretRealmLeverVis>,
+            Without<SecretRealmAlcoveVis>,
+            Without<SecretRealmTrapVis>,
+        ),
+    >,
+    lever_q: Query<
+        'w,
+        's,
+        (
+            &'static SecretRealmLeverVis,
+            &'static mut Transform,
+            &'static mut MeshMaterial3d<StandardMaterial>,
+        ),
+        (
+            Without<TombGateVis>,
+            Without<TombPuzzleVis>,
+            Without<TombChestVis>,
+            Without<TombGuardVis>,
+            Without<TombBossVis>,
+            Without<TombMirrorVis>,
+            Without<TombLightBeamVis>,
+            Without<TombJadeSealHaloVis>,
+            Without<SecretRealmSealedDoorVis>,
+            Without<SecretRealmPuzzleStepVis>,
+            Without<SecretRealmRuneSealVis>,
+            Without<SecretRealmShortcutGateVis>,
+            Without<SecretRealmAlcoveVis>,
+            Without<SecretRealmTrapVis>,
+        ),
+    >,
+    alcove_q: Query<
+        'w,
+        's,
+        (&'static SecretRealmAlcoveVis, &'static mut Transform),
+        (
+            Without<TombGateVis>,
+            Without<TombChestVis>,
+            Without<TombGuardVis>,
+            Without<TombBossVis>,
+            Without<TombMirrorVis>,
+            Without<TombLightBeamVis>,
+            Without<TombJadeSealHaloVis>,
+            Without<SecretRealmSealedDoorVis>,
+            Without<SecretRealmPuzzleStepVis>,
+            Without<SecretRealmRuneSealVis>,
+            Without<SecretRealmShortcutGateVis>,
+            Without<SecretRealmLeverVis>,
+            Without<SecretRealmTrapVis>,
+        ),
+    >,
+    trap_q: Query<
+        'w,
+        's,
+        (&'static SecretRealmTrapVis, &'static mut Transform),
+        (
+            Without<TombGateVis>,
+            Without<TombChestVis>,
+            Without<TombGuardVis>,
+            Without<TombBossVis>,
+            Without<TombMirrorVis>,
+            Without<TombLightBeamVis>,
+            Without<TombJadeSealHaloVis>,
+            Without<SecretRealmSealedDoorVis>,
+            Without<SecretRealmPuzzleStepVis>,
+            Without<SecretRealmRuneSealVis>,
+            Without<SecretRealmShortcutGateVis>,
+            Without<SecretRealmLeverVis>,
+            Without<SecretRealmAlcoveVis>,
+        ),
+    >,
+}
+
 #[derive(SystemParam)]
 #[allow(clippy::type_complexity)]
 pub struct TombM88OpticalParams<'w, 's> {
@@ -1509,6 +3234,11 @@ pub struct TombRenderState {
     pub boss_cloak_mat: Handle<StandardMaterial>,
     pub boss_frost_mat: Handle<StandardMaterial>,
     pub loot_spawned: FxHashMap<u32, Entity>,
+    /// Wave-22 (`W22-6`): Reusable textured PBR + linear VFX materials for concealed secret entrances & realms.
+    pub secret_mats: SecretRealmMaterials,
+    pub secret_runes_mist_loaded: bool,
+    pub active_secret_key: Option<(SecretRealmId, u32)>,
+    pub active_secret_root: Option<Entity>,
 }
 
 /// Spawns the 6 Overworld Secret Tomb Entrance Archways (`tomb_portal_arch.glb`) & initializes
@@ -1696,6 +3426,34 @@ pub fn spawn_overworld_tomb_entrances(
         ..default()
     });
 
+    // Wave-22 (`W22-6`): Spawn all 5 Core Hub concealed secret realm entrances & subtle environmental clues!
+    // (The 7 Outer Continent secret realms stream on demand under `RegionEntityScope` in `macro_streaming.rs`.)
+    let secret_mats = SecretRealmMaterials::from_textures(tex, materials, None);
+    for spec in &SECRET_REALM_SPECS {
+        if spec.region.is_continent_macro() {
+            continue;
+        }
+        let ent_y = m(scene
+            .terrain_height_at(spec.entrance_x_mm, spec.entrance_z_mm, 20_000)
+            .0);
+        let c0_y = m(scene
+            .terrain_height_at(spec.clues[0].x_mm, spec.clues[0].z_mm, 20_000)
+            .0);
+        let c1_y = m(scene
+            .terrain_height_at(spec.clues[1].x_mm, spec.clues[1].z_mm, 20_000)
+            .0);
+        spawn_secret_realm_entrance_assembly(
+            spec,
+            ent_y,
+            [c0_y, c1_y],
+            None,
+            commands,
+            meshes,
+            &secret_mats,
+            Some(tex),
+        );
+    }
+
     commands.insert_resource(TombRenderState {
         spawned_revision: 0,
         root: None,
@@ -1723,20 +3481,26 @@ pub fn spawn_overworld_tomb_entrances(
         boss_cloak_mat,
         boss_frost_mat,
         loot_spawned: FxHashMap::default(),
+        secret_mats,
+        secret_runes_mist_loaded: false,
+        active_secret_key: None,
+        active_secret_root: None,
     });
 }
 
-/// Reactively builds/rebuilds the subterranean PCG Tomb-City whenever entering or resetting
-/// (`layout_revision` changes), and animates all gates, puzzles, guards, unique boss & loot beams!
+/// Reactively builds/rebuilds the subterranean PCG Tomb-City AND Wave-22 Secret Realms whenever
+/// entering or resetting, and animates concealed entrances, puzzle steps, gates, guards, boss & loot!
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn sync_tomb_dungeon_scene(
     mut commands: Commands,
     sim_res: Res<crate::SimRes>,
     tex: Res<ProceduralTextures>,
+    asset_server: Option<Res<AssetServer>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut state: ResMut<TombRenderState>,
     mut optical: TombM88OpticalParams,
+    mut secret: SecretDungeonRenderParams,
     mut gate_q: Query<(&TombGateVis, &mut Transform, &mut Visibility)>,
     mut puzzle_q: Query<
         (&TombPuzzleVis, &mut MeshMaterial3d<StandardMaterial>),
@@ -1772,6 +3536,230 @@ pub fn sync_tomb_dungeon_scene(
     let tomb = &sim.active_tomb;
     let floor_y = m(TOMB_FLOOR_Y_MM);
     let t = sim.tick as f32 / 60.0;
+
+    // 0. Bind Wave-22 Houdini linear (`is_srgb = false`) runes & cold-draft mist texture once live
+    if !state.secret_runes_mist_loaded
+        && let Some(asrv) = asset_server.as_deref()
+    {
+        let linear_tex = load_secret_runes_mist_texture(asrv);
+        for handle in [
+            &state.secret_mats.rune_seal_mat,
+            &state.secret_mats.cold_mist_mat,
+            &state.secret_mats.water_curtain_mat,
+        ] {
+            if let Some(mut mat) = materials.get_mut(handle) {
+                mat.base_color_texture = Some(linear_tex.clone());
+            }
+        }
+        state.secret_runes_mist_loaded = true;
+    }
+
+    // 0b. Wave-22 Reactive 3D Secret Realm Subterranean Layout Builder & Live Puzzle Animation!
+    if let Some(layout) = sim.active_secret_realm_layout() {
+        let key = (layout.realm, layout.run_index);
+        if state.active_secret_key != Some(key) {
+            if let Some(old) = state.active_secret_root.take() {
+                commands.entity(old).despawn();
+            }
+            let prog = sim.secret_dungeons.progress(layout.realm);
+            let sum = spawn_secret_realm_layout_3d(
+                layout,
+                prog.shortcut_levers_mask,
+                prog.looted_alcoves_mask,
+                &mut commands,
+                &mut meshes,
+                &state.secret_mats,
+                Some(&tex),
+            );
+            state.active_secret_root = Some(sum.root_entity);
+            state.active_secret_key = Some(key);
+        }
+    } else if let Some(old) = state.active_secret_root.take() {
+        commands.entity(old).despawn();
+        state.active_secret_key = None;
+    }
+
+    // Animate concealed overworld doors, carved rune seals, clue traces & interactive puzzle pieces
+    for (dv, mut tf) in &mut secret.door_q {
+        let unsealed = sim.secret_dungeons.progress(dv.realm).stage == DiscoveryStage::Unsealed;
+        let (target_pos, target_rot) = if unsealed {
+            match dv.entrance_kind {
+                SecretEntranceKind::RotatableBuddhistShrine => (
+                    dv.closed_pos + Vec3::new(0.85, 0.0, -0.35),
+                    Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+                ),
+                SecretEntranceKind::HearthstoneCellarTrapdoor => (
+                    dv.closed_pos + Vec3::new(0.0, 0.72, -0.82),
+                    Quat::from_rotation_x(-1.18),
+                ),
+                SecretEntranceKind::SunkenCanalSluiceGrate => {
+                    (dv.closed_pos + Vec3::new(0.0, 2.05, 0.0), Quat::IDENTITY)
+                }
+                SecretEntranceKind::DisguisedDryWell => (
+                    dv.closed_pos + Vec3::new(1.55, 0.02, 0.0),
+                    Quat::from_rotation_y(0.65),
+                ),
+                SecretEntranceKind::WaterfallCavern | SecretEntranceKind::CliffsideCrevice => {
+                    (dv.closed_pos + Vec3::new(1.75, 0.0, 0.0), Quat::IDENTITY)
+                }
+            }
+        } else {
+            (dv.closed_pos, Quat::IDENTITY)
+        };
+        tf.translation = tf.translation.lerp(target_pos, 0.16);
+        tf.rotation = tf.rotation.slerp(target_rot, 0.16);
+    }
+
+    for (rv, mut tf, mut vis) in &mut secret.rune_seal_q {
+        let stage = sim.secret_dungeons.progress(rv.realm).stage;
+        let want_vis = if stage == DiscoveryStage::Hidden {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        };
+        if *vis != want_vis {
+            *vis = want_vis;
+        }
+        if stage != DiscoveryStage::Hidden {
+            let speed = match stage {
+                DiscoveryStage::Clued => 0.18,
+                DiscoveryStage::Revealed => 0.55,
+                DiscoveryStage::Unsealed => 1.10,
+                DiscoveryStage::Hidden => 0.0,
+            };
+            tf.rotation = Quat::from_rotation_y(t * speed);
+        }
+    }
+
+    for (cv, mut vis) in &mut secret.clue_trace_q {
+        let mask = sim.secret_dungeons.progress(cv.realm).clues_inspected_mask;
+        let inspected = (mask & (1u8 << cv.clue_idx.min(1))) != 0;
+        let want = if inspected {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *vis != want {
+            *vis = want;
+        }
+    }
+
+    for (pv, mut tf, mut vis, mut mat_h) in &mut secret.puzzle_step_q {
+        let prog = sim.secret_dungeons.progress(pv.realm);
+        let lit =
+            prog.stage == DiscoveryStage::Unsealed || pv.step_idx < prog.puzzle_steps_completed;
+        match pv.kind {
+            SecretPuzzleKind::WuXingBrazierSequence => {
+                let want = if lit {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                };
+                if *vis != want {
+                    *vis = want;
+                }
+                if lit {
+                    let flicker = 0.36 + (t * 6.5 + f32::from(pv.step_idx) * 1.4).sin() * 0.05;
+                    tf.scale = Vec3::new(flicker, flicker * 1.35, flicker);
+                }
+            }
+            SecretPuzzleKind::BaguaTrigramDial => {
+                let target_yaw = if lit {
+                    f32::from(pv.step_idx + 1) * std::f32::consts::FRAC_PI_4
+                } else {
+                    0.0
+                };
+                tf.rotation = tf.rotation.slerp(Quat::from_rotation_y(target_yaw), 0.20);
+                let target_mat = if lit {
+                    &state.secret_mats.jade_lit_mat
+                } else {
+                    &state.secret_mats.ashlar_wall_mat
+                };
+                if mat_h.0 != *target_mat {
+                    mat_h.0 = target_mat.clone();
+                }
+            }
+            SecretPuzzleKind::HarmonicBellChimes => {
+                let sway = if lit {
+                    (t * 5.2 + f32::from(pv.step_idx)).sin() * 0.16
+                } else {
+                    0.0
+                };
+                tf.rotation = Quat::from_rotation_z(sway);
+                let target_mat = if lit {
+                    &state.secret_mats.jade_lit_mat
+                } else {
+                    &state.secret_mats.bronze_mat
+                };
+                if mat_h.0 != *target_mat {
+                    mat_h.0 = target_mat.clone();
+                }
+            }
+            SecretPuzzleKind::WeightedStelePlates => {
+                let target_y = if lit { pv.base_y - 0.07 } else { pv.base_y };
+                tf.translation.y += (target_y - tf.translation.y) * 0.22;
+                let target_mat = if lit {
+                    &state.secret_mats.jade_lit_mat
+                } else {
+                    &state.secret_mats.ashlar_wall_mat
+                };
+                if mat_h.0 != *target_mat {
+                    mat_h.0 = target_mat.clone();
+                }
+            }
+        }
+    }
+
+    // Live sync inside an active subterranean secret realm (shortcut gates, levers, alcoves & traps)
+    if let Some(active_realm) = sim.secret_dungeons.active_realm {
+        let prog = sim.secret_dungeons.progress(active_realm);
+        for (gv, mut tf, mut vis) in &mut secret.shortcut_gate_q {
+            if gv.realm != active_realm {
+                continue;
+            }
+            let open = (prog.shortcut_levers_mask & (1u8 << gv.lever_id.min(7))) != 0;
+            let want = if open {
+                Visibility::Hidden
+            } else {
+                Visibility::Inherited
+            };
+            if *vis != want {
+                *vis = want;
+            }
+            tf.translation.y = if open { gv.base_y - 3.4 } else { gv.base_y };
+        }
+        for (lv, mut tf, mut mat_h) in &mut secret.lever_q {
+            if lv.realm != active_realm {
+                continue;
+            }
+            let pulled = (prog.shortcut_levers_mask & (1u8 << lv.lever_id.min(7))) != 0;
+            tf.rotation = Quat::from_rotation_z(if pulled { -0.58 } else { 0.48 });
+            let target_mat = if pulled {
+                &state.secret_mats.jade_lit_mat
+            } else {
+                &state.secret_mats.bronze_mat
+            };
+            if mat_h.0 != *target_mat {
+                mat_h.0 = target_mat.clone();
+            }
+        }
+        for (av, mut tf) in &mut secret.alcove_q {
+            if av.realm != active_realm {
+                continue;
+            }
+            let looted = (prog.looted_alcoves_mask & (1u8 << av.alcove_id.min(7))) != 0;
+            tf.scale.y = if looted { 0.34 } else { 0.78 };
+        }
+        for (tv, mut tf) in &mut secret.trap_q {
+            if tv.realm != active_realm {
+                continue;
+            }
+            let period = u64::from(tv.period_ticks.max(1));
+            let phase = (sim.tick.wrapping_add(u64::from(tv.phase_ticks))) % period;
+            let hot = phase < (period / 3).max(1);
+            tf.scale.y = if hot { 0.30 } else { 0.10 };
+        }
+    }
 
     // 1. Rebuild subterranean geometry cleanly whenever `layout_revision` changes!
     if tomb.active_inside && state.spawned_revision != tomb.layout_revision {
@@ -3391,5 +5379,186 @@ mod tests {
             "expected 4 restrained subterranean perimeter lights inside OuterCryptSubterraneanVis"
         );
         world.despawn(summary.root_entity);
+    }
+
+    #[test]
+    fn w22_secret_entrances_walkable_3d_realms_and_schedule_zero_b0001() {
+        use jianghu_core::ContentRegistry;
+        use jianghu_sim::{PlayerIntent, SecretDungeonIntent, SimWorld};
+
+        // 1. Verify all 12 concealed secret entrances (6 distinct SecretEntranceKind disguises + 24 clues)
+        //    spawn cleanly in headless ECS with OverworldGroundSlab and strictly Hidden rune seals!
+        let mut world = World::new();
+        world.insert_resource(Assets::<Mesh>::default());
+        world.insert_resource(Assets::<StandardMaterial>::default());
+        let mats = {
+            let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
+            SecretRealmMaterials::headless_default(&mut materials)
+        };
+
+        let mut entrance_kind_mask = 0u8;
+        let mut puzzle_kind_mask = 0u8;
+        for spec in &SECRET_REALM_SPECS {
+            entrance_kind_mask |= 1u8 << (spec.entrance_kind as u8);
+            puzzle_kind_mask |= 1u8 << (spec.puzzle_kind as u8);
+            let y = m(spec.surface_elev_mm);
+            world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+                let mut commands = world.commands();
+                let (_root, clues_n, puzzles_n) = spawn_secret_realm_entrance_assembly(
+                    spec,
+                    y,
+                    [y, y],
+                    spec.region.is_continent_macro().then_some(spec.region),
+                    &mut commands,
+                    &mut meshes,
+                    &mats,
+                    None,
+                );
+                assert_eq!(clues_n, 2);
+                assert_eq!(puzzles_n, usize::from(spec.puzzle_step_count));
+                world.flush();
+            });
+        }
+        assert_eq!(
+            entrance_kind_mask, 0b11_1111,
+            "all 6 concealed SecretEntranceKind disguises must be spawned"
+        );
+        assert_eq!(
+            puzzle_kind_mask, 0b1111,
+            "all 4 multi-step SecretPuzzleKind mechanisms must be spawned"
+        );
+        assert_eq!(
+            world
+                .query::<&SecretRealmEntranceRoot>()
+                .iter(&world)
+                .count(),
+            12
+        );
+        assert_eq!(
+            world.query::<&SecretRealmClueVis>().iter(&world).count(),
+            24
+        );
+        // Zero spoilers at boot: every carved rune seal & clue trace starts strictly Hidden!
+        for (_, vis) in world
+            .query::<(&SecretRealmRuneSealVis, &Visibility)>()
+            .iter(&world)
+        {
+            assert_eq!(
+                *vis,
+                Visibility::Hidden,
+                "SecretRealmRuneSealVis must start Hidden (zero neon spoilers!)"
+            );
+        }
+        for (_, vis) in world
+            .query::<(&SecretRealmClueTraceVis, &Visibility)>()
+            .iter(&world)
+        {
+            assert_eq!(*vis, Visibility::Hidden);
+        }
+
+        // 2. Verify all 12 walkable 3D SecretRealmLayouts across all 4 archetypes spawn rooms,
+        //    connected corridors, stair treads (MultiLevelDungeon), shortcut gates/levers/alcoves
+        //    (ProceduralMaze), canal bridges/services (UndergroundCity) & toppled ruin monuments!
+        let mut total_stairs = 0usize;
+        let mut total_bridges = 0usize;
+        let mut total_services = 0usize;
+        let mut total_alcoves = 0usize;
+        let mut total_levers = 0usize;
+        for realm in SecretRealmId::ALL {
+            let layout = SecretRealmLayout::generate(42, realm, 0);
+            let sum = world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+                let mut commands = world.commands();
+                let s = spawn_secret_realm_layout_3d(
+                    &layout,
+                    0,
+                    0,
+                    &mut commands,
+                    &mut meshes,
+                    &mats,
+                    None,
+                );
+                world.flush();
+                s
+            });
+            assert_eq!(sum.rooms_spawned, layout.rooms.len());
+            assert_eq!(sum.corridors_spawned, layout.corridors.len());
+            assert_eq!(sum.alcoves_spawned, layout.alcoves.len());
+            assert_eq!(sum.levers_spawned, layout.shortcut_levers.len());
+            if layout.archetype == SecretRealmArchetype::MultiLevelDungeon {
+                assert!(
+                    sum.stair_treads_spawned >= 8,
+                    "MultiLevelDungeon {realm:?} must spawn stepped 3D stair treads"
+                );
+            }
+            if layout.archetype == SecretRealmArchetype::UndergroundCity {
+                assert!(sum.bridges_spawned >= 1 && sum.services_spawned >= 1);
+            }
+            if layout.archetype == SecretRealmArchetype::AncientRuins {
+                assert!(sum.services_spawned >= 1);
+            }
+            total_stairs += sum.stair_treads_spawned;
+            total_bridges += sum.bridges_spawned;
+            total_services += sum.services_spawned;
+            total_alcoves += sum.alcoves_spawned;
+            total_levers += sum.levers_spawned;
+            world.despawn(sum.root_entity);
+        }
+        assert!(total_stairs >= 24 && total_bridges >= 3 && total_services >= 6);
+        assert!(total_alcoves >= 12 && total_levers >= 6);
+
+        // 3. Verify `is_subterranean_active(sim)` activates when entering any Wave-22 Secret Realm!
+        let mut sim = SimWorld::new(42, 64, 8, &ContentRegistry::default());
+        assert!(!is_subterranean_active(&sim));
+        let realm = SecretRealmId::BaguaShiftingLabyrinth;
+        let spec = realm.spec();
+        fn step(sim: &mut SimWorld, act: SecretDungeonIntent) {
+            sim.step(PlayerIntent {
+                secret_dungeon_action: Some(act),
+                ..Default::default()
+            });
+        }
+        step(
+            &mut sim,
+            SecretDungeonIntent::InspectSecretClue {
+                realm: realm as u8,
+                clue_idx: 0,
+            },
+        );
+        step(
+            &mut sim,
+            SecretDungeonIntent::InspectSecretClue {
+                realm: realm as u8,
+                clue_idx: 1,
+            },
+        );
+        for i in 0..spec.puzzle_step_count {
+            step(
+                &mut sim,
+                SecretDungeonIntent::TriggerSecretPuzzleStep {
+                    realm: realm as u8,
+                    step_code: spec.puzzle_sequence[usize::from(i)],
+                },
+            );
+        }
+        step(&mut sim, SecretDungeonIntent::EnterSecretRealm(realm as u8));
+        assert!(
+            is_subterranean_active(&sim),
+            "is_subterranean_active must be true inside an active Wave-22 secret realm"
+        );
+        step(&mut sim, SecretDungeonIntent::ExitSecretRealm);
+        assert!(!is_subterranean_active(&sim));
+
+        // 4. Verify `sync_tomb_dungeon_scene` initializes in a Bevy Schedule with 0 B0001 conflicts!
+        let mut sched_world = World::new();
+        sched_world.insert_resource(crate::SimRes(sim));
+        sched_world.insert_resource(Assets::<Mesh>::default());
+        sched_world.insert_resource(Assets::<StandardMaterial>::default());
+        sched_world.insert_resource(Assets::<SongVolumetricShaftMaterial>::default());
+        let mut sched = Schedule::default();
+        sched.add_systems(sync_tomb_dungeon_scene);
+        // Note: `initialize` validates all `Query` & `Res` disjointness (B0001) without needing ProceduralTextures!
+        sched
+            .initialize(&mut sched_world)
+            .expect("sync_tomb_dungeon_scene must initialize with 0 B0001 conflicts");
     }
 }

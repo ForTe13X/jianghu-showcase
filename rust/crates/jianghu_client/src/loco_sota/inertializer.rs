@@ -10,8 +10,9 @@ use std::f32::consts::PI;
 
 use super::{BONE_COUNT, LocoBoneId, RigSkeletonSpec, WorldSkeletonPose};
 
-/// Analytical C1 critically-damped spring inertialization time constant (`115 ms`).
-pub const C1_INERTIAL_TAU_S: f32 = 0.115;
+/// Analytical C1 critically-damped spring inertialization time constant (`80 ms`, tightened from
+/// `115 ms` in `W22-1` `R6` for crisp turn/transition responsiveness with `0` pops `> 45°`).
+pub const C1_INERTIAL_TAU_S: f32 = 0.080;
 /// Hard per-tick angular safety ceiling (`42°/tick`, strictly `< 45°/tick`).
 pub const MAX_JOINT_STEP_RAD: f32 = 42.0_f32 * PI / 180.0;
 /// Continuous post-IK 25-bone per-tick angular slew ceiling (`38°/tick`, strictly `< 45°/tick`).

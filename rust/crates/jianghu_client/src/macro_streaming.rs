@@ -23,7 +23,7 @@ use crate::{
     m76_atmosphere_wildlife::spawn_macro_region_wildlife,
     song_cloth::spawn_macro_region_cloth_banners,
     textures::{BotaniqWindMaterial, ProceduralTextures, SongWaterMaterial},
-    tomb_render::spawn_outer_crypt_for_region,
+    tomb_render::{spawn_outer_crypt_for_region, spawn_secret_realm_entrances_for_region},
     wave1_render::spawn_wave1_single_region,
     wave2_render::spawn_wave2_single_region,
     wave3_render::spawn_wave3_single_region,
@@ -129,6 +129,7 @@ pub fn sync_dynamic_macro_region_streaming(
     mut commands: Commands,
     sim: Res<SimRes>,
     tex: Res<ProceduralTextures>,
+    asset_server: Option<Res<AssetServer>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut wind_materials: ResMut<Assets<BotaniqWindMaterial>>,
@@ -310,6 +311,24 @@ pub fn sync_dynamic_macro_region_streaming(
                 crypt_sum.pillars_spawned,
                 crypt_sum.braziers_spawned,
                 crypt_sum.props_spawned,
+            );
+        }
+        // Wave-22 (`W22-6`): Stream concealed outer-continent secret realm entrances & subtle
+        // environmental clue tells under `RegionEntityScope(spawn_reg)` (`<= 3/3` LRU eviction safe!).
+        if let Some(sec_sum) = spawn_secret_realm_entrances_for_region(
+            spawn_reg,
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            &tex,
+            asset_server.as_deref(),
+        ) {
+            println!(
+                "[secret_realm_stream] SPAWN {:?} | entrances={} clues={} puzzle_pieces={}",
+                spawn_reg,
+                sec_sum.entrances_spawned,
+                sec_sum.clues_spawned,
+                sec_sum.puzzle_pieces_spawned,
             );
         }
         if !new_waters.is_empty() {
@@ -625,5 +644,82 @@ mod tests {
         }
         assert_eq!(lru.resident_count(), MAX_RESIDENT_MACROS);
         assert_eq!(lru.peak_resident_macros, MAX_RESIDENT_MACROS);
+    }
+
+    #[test]
+    fn w22_macro_streaming_evicts_outer_secret_realm_entrances_within_3_region_lru_cap() {
+        use crate::tomb_render::{
+            SecretRealmClueVis, SecretRealmEntranceRoot, SecretRealmMaterials,
+            spawn_secret_realm_entrance_assembly,
+        };
+        use jianghu_world::SECRET_REALM_SPECS;
+
+        let outer_specs: Vec<_> = SECRET_REALM_SPECS
+            .iter()
+            .filter(|s| s.region.is_continent_macro())
+            .collect();
+        assert_eq!(
+            outer_specs.len(),
+            7,
+            "expected exactly 7 outer-continent Wave-22 secret realms"
+        );
+
+        let mut world = World::new();
+        world.insert_resource(Assets::<Mesh>::default());
+        world.insert_resource(Assets::<StandardMaterial>::default());
+        let mats = {
+            let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
+            SecretRealmMaterials::headless_default(&mut materials)
+        };
+
+        let mut lru = MacroRegionLruCache::default();
+        for spec in &outer_specs {
+            let (to_spawn, to_evict) = lru.ensure_region(spec.region);
+            if let Some(evicted) = to_evict {
+                let mut q = world.query::<(Entity, &RegionEntityScope)>();
+                let doom: Vec<Entity> = q
+                    .iter(&world)
+                    .filter(|(_, sc)| sc.0 == evicted)
+                    .map(|(e, _)| e)
+                    .collect();
+                assert!(
+                    !doom.is_empty(),
+                    "evicted outer region {evicted:?} must despawn its scoped secret entrance & clues"
+                );
+                for ent in doom {
+                    world.entity_mut(ent).despawn();
+                }
+            }
+            if let Some(spawn_reg) = to_spawn {
+                let y = spec.surface_elev_mm as f32 * 0.001;
+                world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+                    let mut commands = world.commands();
+                    spawn_secret_realm_entrance_assembly(
+                        spec,
+                        y,
+                        [y, y],
+                        Some(spawn_reg),
+                        &mut commands,
+                        &mut meshes,
+                        &mats,
+                        None,
+                    );
+                    world.flush();
+                });
+            }
+            assert!(lru.resident_count() <= MAX_RESIDENT_MACROS);
+            let mut ent_q = world.query::<&SecretRealmEntranceRoot>();
+            assert!(
+                ent_q.iter(&world).count() <= MAX_RESIDENT_MACROS,
+                "active streamed secret entrances must stay <= MAX_RESIDENT_MACROS"
+            );
+            let mut clue_q = world.query::<&SecretRealmClueVis>();
+            assert!(
+                clue_q.iter(&world).count() <= MAX_RESIDENT_MACROS * 2,
+                "active streamed secret clues must stay <= 2 * MAX_RESIDENT_MACROS"
+            );
+        }
+        assert_eq!(lru.resident_count(), MAX_RESIDENT_MACROS);
+        assert_eq!(lru.evictions_total, 4);
     }
 }

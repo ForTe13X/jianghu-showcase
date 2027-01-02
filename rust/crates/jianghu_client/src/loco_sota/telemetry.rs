@@ -106,6 +106,15 @@ pub struct LocomotionTelemetrySample {
     /// W17-2: Signed Head-minus-Hips yaw lead angle (`deg`, target `|lead| >= 20°` during `TurnInPlace`).
     #[serde(default)]
     pub turn_head_lead_deg: f32,
+    /// W22-1 (`R3`): Peak active plantarflexion rocker pitch across L/R feet (`deg`, target `>= 22°` at sprint toe-off).
+    #[serde(default)]
+    pub ankle_pitch_deg: f32,
+    /// W22-1 (`R1`): Peak trailing hip extension behind vertical (`deg`, target `>= 18°` at sprint toe-off).
+    #[serde(default)]
+    pub rear_hip_ext_deg: f32,
+    /// W22-1 (`R1`): Active full-stride gait cadence (`Hz`, target `1.55..2.05 Hz` at sprint).
+    #[serde(default)]
+    pub cadence_hz: f32,
 }
 
 /// One named clinical acceptance check row.

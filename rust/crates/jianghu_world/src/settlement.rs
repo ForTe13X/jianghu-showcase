@@ -4613,17 +4613,17 @@ impl SettlementScene {
             }
             let base_y = self.building_base_y_mm(b.id);
             let floors = self.building_floors_count(b.id);
-            let eaves_y = base_y
-                + if floors >= 3 {
-                    b.wall_height_mm * 2 + 3_020
-                } else if floors == 2 {
-                    b.wall_height_mm + 3_120
-                } else if b.has_upper_gallery {
-                    b.wall_height_mm + 2_650
-                } else {
-                    b.wall_height_mm + 160
-                };
-            // Smooth pitched hip-roof ridge slope (`+1.25 m` toward center spine)
+            let (eaves_y, ridge_pitch_mm) = if floors >= 3 {
+                (base_y + b.wall_height_mm * 2 + 3_240, 2_350)
+            } else if floors == 2 {
+                (base_y + b.wall_height_mm + 3_340, 2_350)
+            } else if b.has_upper_gallery {
+                (base_y + b.wall_height_mm + 3_080, 2_150)
+            } else {
+                (base_y + b.wall_height_mm + 360, 2_250)
+            };
+            // Match `world_render::spawn_curved_song_roof` hip-roof ridge height (`2.15–2.35 m`)
+            // so Hero boots stand cleanly atop curved Song clay roof tiles with zero waist-deep sink!
             let cx = (b.min_x + b.max_x) / 2;
             let cz = (b.min_z + b.max_z) / 2;
             let hw = ((b.max_x - b.min_x) / 2).max(1);
@@ -4631,7 +4631,7 @@ impl SettlementScene {
             let nx = ((x_mm - cx).abs() * 10_000 / hw).clamp(0, 10_000);
             let nz = ((z_mm - cz).abs() * 10_000 / hd).clamp(0, 10_000);
             let rim = nx.max(nz);
-            let pitch = ((10_000 - rim) * 1_250) / 10_000;
+            let pitch = ((10_000 - rim) * ridge_pitch_mm) / 10_000;
             let roof_y = eaves_y + pitch;
             if cur_elev_mm + 780 >= roof_y && best.is_none_or(|(_, by, _)| roof_y > by) {
                 best = Some((b.id, roof_y, b.name_zh));

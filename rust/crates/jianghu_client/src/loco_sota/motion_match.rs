@@ -125,27 +125,30 @@ impl MotionClipKind {
         }
     }
 
-    /// Anatomical nominal stride length (meters per full L+R gait cycle) calibrated to `1.70 m`
-    /// stature so phase advances strictly as `ds / stride_len` (zero Benny-Hill cadence distortion!).
+    /// Anatomical nominal stride length (meters per full 2-step L+R gait cycle) calibrated to
+    /// `1.70 m` stature (`W22-1` `R1`) so phase advances strictly as `ds / stride_len`:
+    /// - Walk: `1.28..1.52 m` (`~1.05–1.35 Hz`)
+    /// - Jog: `2.15..2.55 m` (`~1.40–1.65 Hz`)
+    /// - Sprint: `2.95..3.50 m` (`~1.65–1.90 Hz`, killing M129's `333 spm` hamster-wheel!)
     #[inline]
     pub fn anatomical_stride_len_m(self, speed_mps: f32, stature_scale: f32) -> f32 {
         let base = match self {
             Self::IdleBreath | Self::TurnInPlaceLeft | Self::TurnInPlaceRight => 0.72,
-            Self::StartAnticipation | Self::StopSettle => 0.76,
-            Self::StairAscend | Self::StairDescend => 0.64,
+            Self::StartAnticipation | Self::StopSettle => 0.92,
+            Self::StairAscend | Self::StairDescend => 0.72,
             Self::Backpedal | Self::WalkDiagBL | Self::WalkDiagBR => {
-                (0.74 + 0.08 * speed_mps).clamp(0.72, 0.96)
+                (0.96 + 0.14 * speed_mps).clamp(0.96, 1.32)
             }
-            Self::StrafeLeft | Self::StrafeRight => (0.76 + 0.10 * speed_mps).clamp(0.74, 1.06),
+            Self::StrafeLeft | Self::StrafeRight => (1.02 + 0.15 * speed_mps).clamp(1.02, 1.44),
             Self::WalkFwd | Self::WalkDiagFL | Self::WalkDiagFR => {
-                (0.78 + 0.10 * speed_mps).clamp(0.74, 1.06)
+                (1.18 + 0.15 * speed_mps).clamp(1.28, 1.52)
             }
             Self::TurnLeft45 | Self::TurnRight45 | Self::TurnLeft90 | Self::TurnRight90 => {
-                (0.80 + 0.12 * speed_mps).clamp(0.76, 1.18)
+                (1.20 + 0.18 * speed_mps).clamp(1.26, 1.78)
             }
-            Self::Pivot180 => 0.78,
-            Self::JogFwd => (0.86 + 0.14 * speed_mps).clamp(0.95, 1.48),
-            Self::SprintFwd => (0.92 + 0.15 * speed_mps).clamp(1.15, 1.82),
+            Self::Pivot180 => 0.92,
+            Self::JogFwd => (1.55 + 0.24 * speed_mps).clamp(2.15, 2.55),
+            Self::SprintFwd => (1.75 + 0.27 * speed_mps).clamp(2.95, 3.50),
         };
         base * stature_scale.clamp(0.78, 1.25)
     }

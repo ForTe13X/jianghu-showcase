@@ -7,6 +7,7 @@ pub mod citadel_graph;
 pub mod city_arch_critic;
 mod clearance;
 pub use clearance::people_clear;
+pub mod climb_surfaces;
 pub mod continent_pcg;
 pub mod dungeon;
 pub mod geology;
@@ -20,6 +21,7 @@ mod prop_grid;
 pub use prop_grid::{MAX_DESTRUCTIBLE_BODIES, PropGrid};
 pub mod qinghe;
 pub mod regions;
+pub mod secret_dungeons;
 pub mod settlement;
 pub mod settlement_clusters;
 pub mod site_nav;
@@ -48,16 +50,22 @@ pub use city_arch_critic::{
     StructuralFemResult, TrussMember, TrussNode, WAVE1_METRIC_SCALE_SPECS,
     audit_metric_scale_specs, evaluate_song_structural_fem, run_city_arch_critic, solve_dsm_truss,
 };
+pub use climb_surfaces::{
+    CANONICAL_PAGODA_LANDMARKS, ClimbSurfaceKind, ClimbWallHit, ElevatedSurfaceHit,
+    MACRO_BUILDING_STOREY_MM, PagodaLandmarkDef, RURAL_FARMHOUSE_WALL_MM,
+    TERRAIN_CLIMB_MIN_SLOPE_BPS, extended_rooftop_surface_at, query_climb_wall,
+    watchtower_tier_frustums_mm, water_surface_y_at,
+};
 pub use continent_pcg::{
     CONTINENT_CHUNK_GRID, CONTINENT_CHUNK_M, CONTINENT_CHUNK_SUBDIV, CONTINENT_PLAYABLE_HALF_MM,
-    ChunkRoadSlab, ChunkRockPlacement, ChunkShrubKind, ChunkShrubPlacement, ChunkStructureKind,
-    ChunkStructurePlacement, ChunkTravelerPlacement, ChunkTreePlacement, ChunkVergeKind,
-    ChunkVergeZone, ContinentChunkSpec, HERO_HUB_HALF_M, HeroStampDef, SONG_HERO_STAMPS, StampKind,
-    continent_chunk_structure_aabbs_mm, east_west_imperial_road_z, generate_song_continent_chunk,
-    is_chunk_inside_hero_hub, macro_expansion_pad_elev, nearest_regional_stamp,
-    north_south_imperial_road_x, sample_continent_ground_height_m,
+    ChunkRoadSlab, ChunkRockPlacement, ChunkSecretLandmark, ChunkShrubKind, ChunkShrubPlacement,
+    ChunkStructureKind, ChunkStructurePlacement, ChunkTravelerPlacement, ChunkTreePlacement,
+    ChunkVergeKind, ChunkVergeZone, ContinentChunkSpec, HERO_HUB_HALF_M, HeroStampDef,
+    SONG_HERO_STAMPS, StampKind, continent_chunk_structure_aabbs_mm, east_west_imperial_road_z,
+    generate_song_continent_chunk, is_chunk_inside_hero_hub, macro_expansion_pad_elev,
+    nearest_regional_stamp, north_south_imperial_road_x, sample_continent_ground_height_m,
     sample_continent_ground_height_mm, sample_continent_vertex, sample_imperial_road,
-    sample_unsuppressed_continent_pebbles_mm,
+    sample_unsuppressed_continent_pebbles_mm, secret_landmarks_in_chunk,
 };
 pub use dungeon::{
     BOSS_DROP_TIERS, BossDropTierSpec, TOMB_FLOOR_Y_MM, TOMB_WALL_H_MM, TombBossKind,
@@ -119,6 +127,15 @@ pub use regions::{
     RegionRegistry, RegionVenueAnchor, RegionalClimate, SHAOLIN_VENUE_ANCHORS,
     SUZHOU_VENUE_ANCHORS, TAISHAN_VENUE_ANCHORS, VenueArchetype, YANGZHOU_VENUE_ANCHORS,
     YANYUN_VENUE_ANCHORS,
+};
+pub use secret_dungeons::{
+    DiscoveryStage, EnvironmentalTellKind, SECRET_REALM_BASE_Y_MM, SECRET_REALM_COUNT,
+    SECRET_REALM_FLOOR_STEP_MM, SECRET_REALM_ORIGIN_Z_MM, SECRET_REALM_SPECS,
+    SECRET_REALM_STRIDE_X_MM, SECRET_REALM_WALK_RADIUS_MM, SecretBridgeDef, SecretCityServiceKind,
+    SecretCityServiceNode, SecretClueNodeDef, SecretCorridorDef, SecretEntranceKind,
+    SecretPillarDef, SecretPropDef, SecretPuzzleKind, SecretRealmArchetype, SecretRealmBfsProof,
+    SecretRealmId, SecretRealmLayout, SecretRealmSpec, SecretRoomDef, SecretRoomRole,
+    SecretShortcutLever, SecretTrapDef, SecretTrapKind, SecretTreasureAlcove,
 };
 pub use settlement::{
     BoatDef, BreakableWindowDef, BridgeDef, BuildingDef, BuildingId, CatenaryLanternDef, ChestDef,

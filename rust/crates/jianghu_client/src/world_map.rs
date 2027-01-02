@@ -21,9 +21,10 @@ use bevy::{
     window::PrimaryWindow,
 };
 use jianghu_world::{
-    BiomeKind, GEO_MAX_X_M, GEO_MIN_X_M, GEO_OASIS_CX_M, GEO_OASIS_CZ_M, GEO_RIVER_WATER_Y_M,
-    GeoBiome, REGION_AREA_KM2, REGION_SPAN_KM, SONG_CIRCUITS, SettlementScene, WorldRegionId,
-    river_center_z, river_half_width,
+    BiomeKind, DiscoveryStage, GEO_MAX_X_M, GEO_MIN_X_M, GEO_OASIS_CX_M, GEO_OASIS_CZ_M,
+    GEO_RIVER_WATER_Y_M, GeoBiome, REGION_AREA_KM2, REGION_SPAN_KM, SECRET_REALM_COUNT,
+    SECRET_REALM_SPECS, SONG_CIRCUITS, SecretRealmArchetype, SecretRealmId, SettlementScene,
+    WorldRegionId, river_center_z, river_half_width,
 };
 
 const SCROLL_W: f32 = 968.0;
@@ -918,16 +919,236 @@ pub(crate) const fn should_toggle_world_map(
 pub(crate) const CIRCUIT_PILL_W: f32 = 76.0;
 pub(crate) const CIRCUIT_PILL_H: f32 = 19.0;
 pub(crate) const QUEST_PIN_SIZE: f32 = 18.0;
+pub(crate) const SECRET_PIN_SIZE: f32 = 18.0;
 pub(crate) const CONVOY_PIN_SIZE: f32 = 18.0;
 pub(crate) const HERO_PIN_SIZE: f32 = 21.0;
 const PIN_CLEARANCE_PX: f32 = 2.5;
 const LEADER_LINE_THRESHOLD_PX: f32 = 11.0;
+
+/// Wave-22 (`W22-6`): Strict unspoiled world-map discovery masking state for every `SecretRealmId`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecretRealmMapMarkerMode {
+    /// `DiscoveryStage::Hidden`: completely absent from the world map (zero spoilers!).
+    Absent,
+    /// `DiscoveryStage::Clued`: subtle muted ink-rumor `?` marker, never revealing realm title/boss.
+    RumorQuestion,
+    /// `DiscoveryStage::Revealed`: concealed entrance disguise landmark pin (`秘`).
+    EntranceRevealed,
+    /// `DiscoveryStage::Unsealed`: full subterranean realm icon (`宫/迷/城/遗`) & title.
+    UnsealedFull,
+}
+
+impl SecretRealmMapMarkerMode {
+    #[inline]
+    pub const fn glyph(self, archetype: SecretRealmArchetype) -> &'static str {
+        match self {
+            Self::Absent => "",
+            Self::RumorQuestion => "?",
+            Self::EntranceRevealed => "秘",
+            Self::UnsealedFull => match archetype {
+                SecretRealmArchetype::MultiLevelDungeon => "宫",
+                SecretRealmArchetype::ProceduralMaze => "迷",
+                SecretRealmArchetype::UndergroundCity => "城",
+                SecretRealmArchetype::AncientRuins => "遗",
+            },
+        }
+    }
+
+    #[inline]
+    pub const fn badge_bg(self) -> Color {
+        match self {
+            Self::Absent => Color::NONE,
+            Self::RumorQuestion => Color::srgba(0.24, 0.23, 0.21, 0.90),
+            Self::EntranceRevealed => Color::srgb(0.20, 0.56, 0.50),
+            Self::UnsealedFull => Color::srgb(0.76, 0.52, 0.18),
+        }
+    }
+
+    #[inline]
+    pub const fn text_color(self) -> Color {
+        match self {
+            Self::RumorQuestion => Color::srgb(0.88, 0.84, 0.72),
+            _ => Color::srgb(0.08, 0.06, 0.05),
+        }
+    }
+}
+
+/// Authoritative unspoiled world-map visibility classifier driven strictly by
+/// `SimWorld::is_realm_visible_on_map()` and `SimWorld::is_realm_clued_on_map()`.
+#[inline]
+pub fn secret_realm_map_marker_mode(
+    sim: &jianghu_sim::SimWorld,
+    realm: SecretRealmId,
+) -> SecretRealmMapMarkerMode {
+    let visible = sim.is_realm_visible_on_map(realm);
+    let clued = sim.is_realm_clued_on_map(realm);
+    if !clued && !visible {
+        SecretRealmMapMarkerMode::Absent
+    } else if !visible {
+        SecretRealmMapMarkerMode::RumorQuestion
+    } else if sim.secret_dungeons.progress(realm).stage == DiscoveryStage::Unsealed {
+        SecretRealmMapMarkerMode::UnsealedFull
+    } else {
+        SecretRealmMapMarkerMode::EntranceRevealed
+    }
+}
+
+/// Strict unspoiled world-map visibility filter for `EMPIRE_QUEST_PINS`.
+/// Masks ALL `EmpireQuestCategory::Tomb` pins until discovered in-world (entered tomb site,
+/// discovered outer crypt in that region, or revealed Wave-22 secret realm in that region).
+pub fn is_empire_quest_pin_visible(sim: &jianghu_sim::SimWorld, pin: &EmpireQuestPin) -> bool {
+    if pin.category != EmpireQuestCategory::Tomb {
+        return true;
+    }
+    let site_idx = usize::from(pin.activity_idx);
+    let tomb_visited = sim
+        .active_tomb
+        .run_counts
+        .get(site_idx)
+        .copied()
+        .unwrap_or(0)
+        > 0
+        || (sim.active_tomb.active_inside && (sim.active_tomb.layout.site as usize) == site_idx);
+    let outer_crypt_found = sim
+        .outer_bosses_crypts
+        .crypts
+        .iter()
+        .enumerate()
+        .any(|(i, c)| {
+            c.region == pin.region
+                && (sim.outer_bosses_crypts.crypts_discovered_mask & (1u16 << i)) != 0
+        });
+    let secret_realm_revealed = SECRET_REALM_SPECS
+        .iter()
+        .any(|s| s.region == pin.region && sim.is_realm_visible_on_map(s.id));
+    tomb_visited || outer_crypt_found || secret_realm_revealed
+}
+
+/// Deterministic unspoiled place-card copy `(title, subtitle, body)` for a visible secret realm pin.
+/// Strictly NEVER spoils realm titles, guardians, or relics while `RumorQuestion`!
+pub fn format_secret_realm_map_card(
+    sim: &jianghu_sim::SimWorld,
+    realm: SecretRealmId,
+    locale: jianghu_core::UiLocale,
+) -> (String, String, String) {
+    let spec = realm.spec();
+    let prog = sim.secret_dungeons.progress(realm);
+    let mode = secret_realm_map_marker_mode(sim, realm);
+    let clues_found = prog.clues_found_count();
+    match mode {
+        SecretRealmMapMarkerMode::Absent => (String::new(), String::new(), String::new()),
+        SecretRealmMapMarkerMode::RumorQuestion => {
+            let clue_note = if (prog.clues_inspected_mask & 1) != 0 {
+                spec.clues[0].label_zh
+            } else {
+                spec.clues[1].label_zh
+            };
+            if locale == jianghu_core::UiLocale::Zh {
+                (
+                    "【?】荒野异闻 · 隐秘端倪".to_owned(),
+                    format!("{} · 已查异象 {clues_found}/2", spec.region.name_zh()),
+                    format!(
+                        "【墨迹传闻】近处曾见「{clue_note}」，尚有未明异象隐伏山石水岸之间。\n{}",
+                        spec.entrance_kind.sealed_hint_zh()
+                    ),
+                )
+            } else {
+                (
+                    "[?] Unverified Rumor · 隐秘端倪".to_owned(),
+                    format!("{} · Clues {clues_found}/2", spec.region.name_en()),
+                    format!(
+                        "Rumor trace near 「{clue_note}」. Explore nearby environmental clues to uncover what lies hidden.\n{}",
+                        spec.entrance_kind.sealed_hint_zh()
+                    ),
+                )
+            }
+        }
+        SecretRealmMapMarkerMode::EntranceRevealed => {
+            if locale == jianghu_core::UiLocale::Zh {
+                (
+                    format!("【秘】{}", spec.entrance_kind.label_zh()),
+                    format!(
+                        "{} · {} ({}/{})",
+                        spec.region.name_zh(),
+                        spec.puzzle_kind.label_zh(),
+                        prog.puzzle_steps_completed,
+                        spec.puzzle_step_count
+                    ),
+                    format!(
+                        "【机关显露】两处异象尽数印证，伪装入口已现真容，惟须按序破解「{}」（当前 {}/{} 步）方可启封秘门。",
+                        spec.puzzle_kind.label_zh(),
+                        prog.puzzle_steps_completed,
+                        spec.puzzle_step_count
+                    ),
+                )
+            } else {
+                (
+                    format!("[秘] {}", spec.entrance_kind.label_zh()),
+                    format!(
+                        "{} · {} ({}/{})",
+                        spec.region.name_en(),
+                        spec.puzzle_kind.label_zh(),
+                        prog.puzzle_steps_completed,
+                        spec.puzzle_step_count
+                    ),
+                    format!(
+                        "Concealed entrance revealed! Solve {} ({}/{}) to unseal the subterranean passage.",
+                        spec.puzzle_kind.label_zh(),
+                        prog.puzzle_steps_completed,
+                        spec.puzzle_step_count
+                    ),
+                )
+            }
+        }
+        SecretRealmMapMarkerMode::UnsealedFull => {
+            let glyph = mode.glyph(spec.archetype);
+            if locale == jianghu_core::UiLocale::Zh {
+                (
+                    format!("【{glyph}】{}", spec.name_zh),
+                    format!(
+                        "{} · {} · 通关 {} 次",
+                        spec.archetype.label_zh(),
+                        spec.subtitle_zh,
+                        prog.clears
+                    ),
+                    format!(
+                        "【秘门洞开】入口：{} · 机关：{}\n深处镇守：{} · 秘藏珍宝：{}\n可随时驿马直赴「{}」重探秘境。",
+                        spec.entrance_kind.label_zh(),
+                        spec.puzzle_kind.label_zh(),
+                        spec.sanctum_guardian_zh,
+                        spec.relic_name_zh,
+                        spec.region.name_zh()
+                    ),
+                )
+            } else {
+                (
+                    format!("[{glyph}] {} ({})", spec.name_en, spec.name_zh),
+                    format!(
+                        "{} · {} · Clears {}",
+                        spec.archetype.label_en(),
+                        spec.subtitle_zh,
+                        prog.clears
+                    ),
+                    format!(
+                        "Unsealed via {} ({}). Guardian: {} · Relic: {}. Ready for Fast-Travel to {}.",
+                        spec.entrance_kind.label_zh(),
+                        spec.puzzle_kind.label_zh(),
+                        spec.sanctum_guardian_zh,
+                        spec.relic_name_zh,
+                        spec.region.name_en()
+                    ),
+                )
+            }
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum EmpirePinKind {
     Hero,
     Circuit,
     Quest,
+    SecretRealm,
     Convoy,
 }
 
@@ -1579,6 +1800,7 @@ pub struct WorldMapState {
     pub pinned_landmark: Option<WorldRegionId>,
     pub selected_circuit: Option<usize>,
     pub selected_quest: Option<usize>,
+    pub selected_secret_realm: Option<usize>,
     dragging: bool,
     last_cursor: Option<Vec2>,
     pub regional_relief_tex: Handle<Image>,
@@ -1605,6 +1827,7 @@ impl Default for WorldMapState {
             pinned_landmark: None,
             selected_circuit: Some(0),
             selected_quest: None,
+            selected_secret_realm: None,
             dragging: false,
             last_cursor: None,
             regional_relief_tex: default(),
@@ -1641,6 +1864,12 @@ pub struct WorldMapQuestPin(pub usize);
 #[derive(Component)]
 pub struct WorldMapQuestLeader(pub usize);
 #[derive(Component)]
+pub struct WorldMapSecretPin(pub usize);
+#[derive(Component)]
+pub struct WorldMapSecretPinLabel(pub usize);
+#[derive(Component)]
+pub struct WorldMapSecretLeader(pub usize);
+#[derive(Component)]
 pub struct WorldMapTierFilterBtn(pub CoverageTierFilter);
 
 #[derive(bevy::ecs::system::SystemParam)]
@@ -1662,10 +1891,12 @@ pub struct WorldMapLeaderParams<'w, 's> {
             Without<WorldMapLandmarkPin>,
             Without<WorldMapCircuitPin>,
             Without<WorldMapQuestPin>,
+            Without<WorldMapSecretPin>,
             Without<WorldMapRouteDot>,
             Without<WorldMapConvoyPin>,
             Without<WorldMapCircuitAnchorDot>,
             Without<WorldMapQuestLeader>,
+            Without<WorldMapSecretLeader>,
         ),
     >,
     circuit_anchors: Query<
@@ -1683,10 +1914,12 @@ pub struct WorldMapLeaderParams<'w, 's> {
             Without<WorldMapLandmarkPin>,
             Without<WorldMapCircuitPin>,
             Without<WorldMapQuestPin>,
+            Without<WorldMapSecretPin>,
             Without<WorldMapRouteDot>,
             Without<WorldMapConvoyPin>,
             Without<WorldMapCircuitLeader>,
             Without<WorldMapQuestLeader>,
+            Without<WorldMapSecretLeader>,
         ),
     >,
     quest_leaders: Query<
@@ -1705,10 +1938,64 @@ pub struct WorldMapLeaderParams<'w, 's> {
             Without<WorldMapLandmarkPin>,
             Without<WorldMapCircuitPin>,
             Without<WorldMapQuestPin>,
+            Without<WorldMapSecretPin>,
             Without<WorldMapRouteDot>,
             Without<WorldMapConvoyPin>,
             Without<WorldMapCircuitLeader>,
             Without<WorldMapCircuitAnchorDot>,
+            Without<WorldMapSecretLeader>,
+        ),
+    >,
+    secret_leaders: Query<
+        'w,
+        's,
+        (
+            &'static WorldMapSecretLeader,
+            &'static mut Node,
+            &'static mut Visibility,
+            &'static mut UiTransform,
+        ),
+        (
+            Without<WorldMapRoot>,
+            Without<WorldMapTileImage>,
+            Without<WorldMapHeroPin>,
+            Without<WorldMapLandmarkPin>,
+            Without<WorldMapCircuitPin>,
+            Without<WorldMapQuestPin>,
+            Without<WorldMapSecretPin>,
+            Without<WorldMapRouteDot>,
+            Without<WorldMapConvoyPin>,
+            Without<WorldMapCircuitLeader>,
+            Without<WorldMapCircuitAnchorDot>,
+            Without<WorldMapQuestLeader>,
+        ),
+    >,
+    secret_pins: Query<
+        'w,
+        's,
+        (
+            &'static WorldMapSecretPin,
+            &'static mut Node,
+            &'static mut Visibility,
+            &'static mut BackgroundColor,
+            &'static mut BorderColor,
+        ),
+        (
+            Without<WorldMapRoot>,
+            Without<WorldMapTileImage>,
+            Without<WorldMapHeroPin>,
+            Without<WorldMapLandmarkPin>,
+            Without<WorldMapCircuitPin>,
+            Without<WorldMapQuestPin>,
+            Without<WorldMapRouteDot>,
+            Without<WorldMapConvoyPin>,
+            Without<WorldMapCircuitLeader>,
+            Without<WorldMapCircuitAnchorDot>,
+            Without<WorldMapQuestLeader>,
+            Without<WorldMapSecretLeader>,
+            Without<WorldMapFilterBtn>,
+            Without<WorldMapLayerBtn>,
+            Without<WorldMapTierFilterBtn>,
         ),
     >,
 }
@@ -2464,6 +2751,21 @@ pub fn spawn_world_map_ui(
                                     BackgroundColor(Color::srgba(0.96, 0.90, 0.72, 0.54)),
                                 ));
                             }
+                            for s_idx in 0..SECRET_REALM_COUNT {
+                                vp.spawn((
+                                    WorldMapSecretLeader(s_idx),
+                                    ZIndex(5),
+                                    Visibility::Hidden,
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        width: Val::Px(10.0),
+                                        height: Val::Px(1.1),
+                                        ..default()
+                                    },
+                                    UiTransform::IDENTITY,
+                                    BackgroundColor(Color::srgba(0.56, 0.86, 0.76, 0.54)),
+                                ));
+                            }
 
                             // 23 Northern Song Empire Circuit Seals WITH Live Work Coverage Markers!
                             for (idx, _cir) in SONG_CIRCUITS.iter().enumerate() {
@@ -2654,6 +2956,35 @@ pub fn spawn_world_map_ui(
                                         Text::new(qpin.category.glyph()),
                                         font_px(&ui_font, 9.5),
                                         TextColor(Color::srgb(0.08, 0.06, 0.05)),
+                                    ));
+                                });
+                            }
+
+                            // Wave-22 (`W22-6`): 12 Unspoiled Secret Realm Discovery Pins (`Hidden`=absent, `Clued`=?, `Revealed`=秘, `Unsealed`=宫/迷/城/遗)
+                            for s_idx in 0..SECRET_REALM_COUNT {
+                                vp.spawn((
+                                    WorldMapSecretPin(s_idx),
+                                    ZIndex(13),
+                                    Visibility::Hidden,
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        width: Val::Px(17.0),
+                                        height: Val::Px(17.0),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        border: UiRect::all(Val::Px(1.2)),
+                                        border_radius: BorderRadius::all(Val::Px(4.0)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(SecretRealmMapMarkerMode::RumorQuestion.badge_bg()),
+                                    BorderColor::all(Color::srgba(0.86, 0.80, 0.62, 0.84)),
+                                ))
+                                .with_children(|sp| {
+                                    sp.spawn((
+                                        WorldMapSecretPinLabel(s_idx),
+                                        Text::new("?"),
+                                        font_px(&ui_font, 9.5),
+                                        TextColor(SecretRealmMapMarkerMode::RumorQuestion.text_color()),
                                     ));
                                 });
                             }
@@ -2952,24 +3283,32 @@ pub fn handle_world_map_input(
         Option<&WorldMapPresetBtn>,
         Option<&WorldMapTierFilterBtn>,
     )>,
-    landmark_q: Query<(
-        &ComputedNode,
-        &UiGlobalTransform,
-        &Visibility,
-        &WorldMapLandmarkPin,
-    )>,
-    circuit_q: Query<(
-        &ComputedNode,
-        &UiGlobalTransform,
-        &Visibility,
-        &WorldMapCircuitPin,
-    )>,
-    quest_q: Query<(
-        &ComputedNode,
-        &UiGlobalTransform,
-        &Visibility,
-        &WorldMapQuestPin,
-    )>,
+    (landmark_q, circuit_q, quest_q, secret_q): (
+        Query<(
+            &ComputedNode,
+            &UiGlobalTransform,
+            &Visibility,
+            &WorldMapLandmarkPin,
+        )>,
+        Query<(
+            &ComputedNode,
+            &UiGlobalTransform,
+            &Visibility,
+            &WorldMapCircuitPin,
+        )>,
+        Query<(
+            &ComputedNode,
+            &UiGlobalTransform,
+            &Visibility,
+            &WorldMapQuestPin,
+        )>,
+        Query<(
+            &ComputedNode,
+            &UiGlobalTransform,
+            &Visibility,
+            &WorldMapSecretPin,
+        )>,
+    ),
     action_q: Query<(
         &ComputedNode,
         &UiGlobalTransform,
@@ -3117,7 +3456,14 @@ pub fn handle_world_map_input(
                     consumed_click = true;
                 }
                 if travel.is_some() {
-                    if empire_mode {
+                    if let Some(s_idx) = map.selected_secret_realm
+                        && let Some(spec) = SECRET_REALM_SPECS.get(s_idx)
+                        && sim_res.0.is_realm_visible_on_map(spec.id)
+                    {
+                        pending.travel_region = Some(spec.region as u8);
+                        map.open = false;
+                        consumed_click = true;
+                    } else if empire_mode {
                         let dest_reg = if let Some(q_idx) = map.selected_quest {
                             EMPIRE_QUEST_PINS[q_idx.min(EMPIRE_QUEST_PINS.len() - 1)].region
                         } else {
@@ -3136,9 +3482,29 @@ pub fn handle_world_map_input(
             }
         }
         if !consumed_click {
+            for (node, tf, vis, sp) in &secret_q {
+                if *vis != Visibility::Hidden
+                    && node.contains_point(*tf, pc)
+                    && let Some(spec) = SECRET_REALM_SPECS.get(sp.0)
+                    && secret_realm_map_marker_mode(&sim_res.0, spec.id)
+                        != SecretRealmMapMarkerMode::Absent
+                {
+                    map.selected_secret_realm = Some(sp.0);
+                    map.selected_quest = None;
+                    map.selected_circuit = Some(region_to_circuit_idx(spec.region));
+                    if !spec.region.is_continent_macro() && map.zoom >= EMPIRE_ZOOM_THRESHOLD {
+                        map.target_pan_m = Vec2::new(m(spec.entrance_x_mm), m(spec.entrance_z_mm));
+                    }
+                    consumed_click = true;
+                    break;
+                }
+            }
+        }
+        if !consumed_click {
             for (node, tf, vis, lp) in &landmark_q {
                 if *vis != Visibility::Hidden && node.contains_point(*tf, pc) {
                     map.selected_landmark = Some(lp.0);
+                    map.selected_secret_realm = None;
                     let lm = REGIONAL_LANDMARKS[lp.0];
                     map.target_pan_m = Vec2::new(lm.x_m, lm.z_m);
                     consumed_click = true;
@@ -3151,6 +3517,7 @@ pub fn handle_world_map_input(
                 if *vis != Visibility::Hidden && node.contains_point(*tf, pc) {
                     let pin = EMPIRE_QUEST_PINS[qp.0.min(EMPIRE_QUEST_PINS.len() - 1)];
                     map.selected_quest = Some(qp.0);
+                    map.selected_secret_realm = None;
                     map.selected_circuit = Some(usize::from(pin.circuit_id));
                     consumed_click = true;
                     break;
@@ -3162,6 +3529,7 @@ pub fn handle_world_map_input(
                 if *vis != Visibility::Hidden && node.contains_point(*tf, pc) {
                     map.selected_circuit = Some(cp.0);
                     map.selected_quest = None;
+                    map.selected_secret_realm = None;
                     consumed_click = true;
                     break;
                 }
@@ -3292,6 +3660,7 @@ pub fn update_world_map_ui(
     mut leaders: WorldMapLeaderParams,
     mut texts_q: Query<(
         &mut Text,
+        &mut TextColor,
         Option<&WorldMapScaleTitle>,
         Option<&WorldMapScaleBarText>,
         Option<&WorldMapCoverageSummaryText>,
@@ -3303,6 +3672,7 @@ pub fn update_world_map_ui(
         Option<&WorldMapFilterLabel>,
         Option<&WorldMapPresetLabel>,
         Option<&WorldMapChromeLabel>,
+        Option<&WorldMapSecretPinLabel>,
     )>,
     mut btn_style_q: Query<
         (
@@ -3316,6 +3686,7 @@ pub fn update_world_map_ui(
             Without<WorldMapLandmarkPin>,
             Without<WorldMapCircuitPin>,
             Without<WorldMapQuestPin>,
+            Without<WorldMapSecretPin>,
         ),
     >,
 ) {
@@ -3355,7 +3726,28 @@ pub fn update_world_map_ui(
         for (_, _, mut vis, _) in &mut leaders.quest_leaders {
             *vis = Visibility::Hidden;
         }
+        for (_, _, mut vis, _) in &mut leaders.secret_leaders {
+            *vis = Visibility::Hidden;
+        }
+        for (_, _, mut vis, _, _) in &mut leaders.secret_pins {
+            *vis = Visibility::Hidden;
+        }
         return;
+    }
+
+    // Never allow a stale selection to spoil an undiscovered Tomb or Hidden Secret Realm
+    if let Some(q_idx) = map.selected_quest
+        && let Some(pin) = EMPIRE_QUEST_PINS.get(q_idx)
+        && !is_empire_quest_pin_visible(&sim_res.0, pin)
+    {
+        map.selected_quest = None;
+    }
+    if let Some(s_idx) = map.selected_secret_realm
+        && SECRET_REALM_SPECS.get(s_idx).is_none_or(|spec| {
+            secret_realm_map_marker_mode(&sim_res.0, spec.id) == SecretRealmMapMarkerMode::Absent
+        })
+    {
+        map.selected_secret_realm = None;
     }
 
     // Smoothly interpolate zoom and pan
@@ -3461,6 +3853,9 @@ pub fn update_world_map_ui(
 
         if map.show_quests {
             for (q_idx, pin) in EMPIRE_QUEST_PINS.iter().enumerate() {
+                if !is_empire_quest_pin_visible(sim, pin) {
+                    continue;
+                }
                 if !map
                     .tier_filter
                     .matches(CIRCUIT_WORK_COVERAGE[usize::from(pin.circuit_id)].tier)
@@ -3487,6 +3882,38 @@ pub fn update_world_map_ui(
                         weight: 1.0,
                     });
                 }
+            }
+        }
+
+        // Wave-22 (`W22-6`): Unspoiled Secret Realm discovery pins (`Hidden` = strictly absent!)
+        for (s_idx, spec) in SECRET_REALM_SPECS.iter().enumerate() {
+            if secret_realm_map_marker_mode(sim, spec.id) == SecretRealmMapMarkerMode::Absent {
+                continue;
+            }
+            let c_idx = region_to_circuit_idx(spec.region);
+            if !map.tier_filter.matches(CIRCUIT_WORK_COVERAGE[c_idx].tier) {
+                continue;
+            }
+            let anchor = survey_pack
+                .circuit(c_idx as u8)
+                .map_or(SONG_CIRCUITS[c_idx].anchor_km, |sc| sc.anchor_km);
+            let (vx, vy) = project_empire(anchor[0] as f32, anchor[1] as f32);
+            let off_x = if s_idx % 2 == 0 { -20.0 } else { 20.0 };
+            let off_y = if s_idx % 3 == 0 { 16.0 } else { -16.0 };
+            let px = vx + off_x;
+            let py = vy + off_y;
+            if px > 8.0 && px < VIEWPORT_W - 22.0 && py > 8.0 && py < VIEWPORT_H - 22.0 {
+                pin_inputs.push(EmpirePinInput {
+                    kind: EmpirePinKind::SecretRealm,
+                    id: s_idx,
+                    anchor_x: vx,
+                    anchor_y: vy,
+                    init_cx: px,
+                    init_cy: py,
+                    w: SECRET_PIN_SIZE,
+                    h: SECRET_PIN_SIZE,
+                    weight: 0.90,
+                });
             }
         }
 
@@ -3527,6 +3954,8 @@ pub fn update_world_map_ui(
         let mut hero_resolved: Option<ResolvedEmpirePin> = None;
         let mut circuit_resolved: [Option<ResolvedEmpirePin>; 23] = [None; 23];
         let mut quest_resolved: [Option<ResolvedEmpirePin>; 19] = [None; 19];
+        let mut secret_resolved: [Option<ResolvedEmpirePin>; SECRET_REALM_COUNT] =
+            [None; SECRET_REALM_COUNT];
         let mut convoy_resolved: [Option<ResolvedEmpirePin>; jianghu_sim::EMPIRE_CONVOY_COUNT] =
             [None; jianghu_sim::EMPIRE_CONVOY_COUNT];
         for r in resolved {
@@ -3534,6 +3963,9 @@ pub fn update_world_map_ui(
                 EmpirePinKind::Hero => hero_resolved = Some(r),
                 EmpirePinKind::Circuit if r.id < 23 => circuit_resolved[r.id] = Some(r),
                 EmpirePinKind::Quest if r.id < 19 => quest_resolved[r.id] = Some(r),
+                EmpirePinKind::SecretRealm if r.id < SECRET_REALM_COUNT => {
+                    secret_resolved[r.id] = Some(r);
+                }
                 EmpirePinKind::Convoy if r.id < convoy_resolved.len() => {
                     convoy_resolved[r.id] = Some(r);
                 }
@@ -3646,6 +4078,47 @@ pub fn update_world_map_ui(
                 *vis = Visibility::Hidden;
             }
         }
+
+        for (sp, mut node, mut vis, mut bg, mut border) in &mut leaders.secret_pins {
+            if let Some(r) = secret_resolved.get(sp.0).copied().flatten()
+                && let Some(spec) = SECRET_REALM_SPECS.get(sp.0)
+            {
+                let mode = secret_realm_map_marker_mode(sim, spec.id);
+                *vis = Visibility::Inherited;
+                node.left = Val::Px(r.rect.x);
+                node.top = Val::Px(r.rect.y);
+                bg.0 = mode.badge_bg();
+                *border = if map.selected_secret_realm == Some(sp.0) {
+                    BorderColor::all(Color::srgb(1.0, 0.96, 0.56))
+                } else if mode == SecretRealmMapMarkerMode::RumorQuestion {
+                    BorderColor::all(Color::srgba(0.68, 0.64, 0.52, 0.72))
+                } else {
+                    BorderColor::all(Color::srgba(0.92, 0.88, 0.72, 0.90))
+                };
+            } else {
+                *vis = Visibility::Hidden;
+            }
+        }
+
+        for (sl, mut node, mut vis, mut tf) in &mut leaders.secret_leaders {
+            if let Some(r) = secret_resolved.get(sl.0).copied().flatten()
+                && r.needs_leader
+            {
+                let c = r.rect.center();
+                let dx = c.x - r.anchor_x;
+                let dy = c.y - r.anchor_y;
+                let len = dx.hypot(dy);
+                let mx = (c.x + r.anchor_x) * 0.5;
+                let my = (c.y + r.anchor_y) * 0.5;
+                *vis = Visibility::Inherited;
+                node.width = Val::Px(len);
+                node.left = Val::Px(mx - len * 0.5);
+                node.top = Val::Px(my - 0.55);
+                tf.rotation = Rot2::radians(dy.atan2(dx));
+            } else {
+                *vis = Visibility::Hidden;
+            }
+        }
     } else {
         if let Ok((mut h_node, mut h_vis)) = hero_q.single_mut() {
             let (hx, hy) = project_reg(hero_x, hero_z);
@@ -3703,6 +4176,36 @@ pub fn update_world_map_ui(
         }
         for (_, _, mut vis, _) in &mut leaders.quest_leaders {
             *vis = Visibility::Hidden;
+        }
+        for (_, _, mut vis, _) in &mut leaders.secret_leaders {
+            *vis = Visibility::Hidden;
+        }
+        // Regional scroll view: render Core Hub secret realms strictly gated by discovery stage!
+        for (sp, mut node, mut vis, mut bg, mut border) in &mut leaders.secret_pins {
+            let Some(spec) = SECRET_REALM_SPECS.get(sp.0) else {
+                *vis = Visibility::Hidden;
+                continue;
+            };
+            let mode = secret_realm_map_marker_mode(sim, spec.id);
+            if mode == SecretRealmMapMarkerMode::Absent || spec.region.is_continent_macro() {
+                *vis = Visibility::Hidden;
+                continue;
+            }
+            let (vx, vy) = project_reg(m(spec.entrance_x_mm), m(spec.entrance_z_mm));
+            let in_view = vx > 8.0 && vx < VIEWPORT_W - 24.0 && vy > 8.0 && vy < VIEWPORT_H - 24.0;
+            if in_view {
+                *vis = Visibility::Inherited;
+                node.left = Val::Px(vx - 8.5);
+                node.top = Val::Px(vy - 8.5);
+                bg.0 = mode.badge_bg();
+                *border = if map.selected_secret_realm == Some(sp.0) {
+                    BorderColor::all(Color::srgb(1.0, 0.96, 0.56))
+                } else {
+                    BorderColor::all(Color::srgba(0.88, 0.84, 0.68, 0.84))
+                };
+            } else {
+                *vis = Visibility::Hidden;
+            }
         }
     }
 
@@ -3780,6 +4283,7 @@ pub fn update_world_map_ui(
     };
     for (
         mut text,
+        mut text_col,
         title,
         scale_bar,
         cov_sum,
@@ -3791,8 +4295,21 @@ pub fn update_world_map_ui(
         f_lbl,
         p_lbl,
         chrome_lbl,
+        secret_pin_lbl,
     ) in &mut texts_q
     {
+        if let Some(spl) = secret_pin_lbl {
+            if let Some(spec) = SECRET_REALM_SPECS.get(spl.0) {
+                let mode = secret_realm_map_marker_mode(sim, spec.id);
+                let g = mode.glyph(spec.archetype);
+                if text.0 != g {
+                    text.0.clear();
+                    text.0.push_str(g);
+                }
+                text_col.0 = mode.text_color();
+            }
+            continue;
+        }
         if let Some(cl) = chrome_lbl {
             text.0 = match (*cl, locale.0) {
                 (WorldMapChromeLabel::Close, jianghu_core::UiLocale::Zh) => "关闭 [M]".to_owned(),
@@ -3977,7 +4494,12 @@ pub fn update_world_map_ui(
                 }
             };
         } else if c_title.is_some() {
-            text.0 = if empire_mode {
+            text.0 = if let Some(s_idx) = map.selected_secret_realm
+                && let Some(spec) = SECRET_REALM_SPECS.get(s_idx)
+                && secret_realm_map_marker_mode(sim, spec.id) != SecretRealmMapMarkerMode::Absent
+            {
+                format_secret_realm_map_card(sim, spec.id, locale.0).0
+            } else if empire_mode {
                 if let Some(q_idx) = map.selected_quest {
                     let qp = EMPIRE_QUEST_PINS[q_idx.min(EMPIRE_QUEST_PINS.len() - 1)];
                     format!("[{}] {}", qp.category.glyph(), qp.title_zh)
@@ -4012,7 +4534,12 @@ pub fn update_world_map_ui(
                 lm.name_zh.to_owned()
             };
         } else if c_sub.is_some() {
-            text.0 = if empire_mode {
+            text.0 = if let Some(s_idx) = map.selected_secret_realm
+                && let Some(spec) = SECRET_REALM_SPECS.get(s_idx)
+                && secret_realm_map_marker_mode(sim, spec.id) != SecretRealmMapMarkerMode::Absent
+            {
+                format_secret_realm_map_card(sim, spec.id, locale.0).1
+            } else if empire_mode {
                 if let Some(q_idx) = map.selected_quest {
                     let qp = EMPIRE_QUEST_PINS[q_idx.min(EMPIRE_QUEST_PINS.len() - 1)];
                     format!("{} · 直达域: {}", qp.subtitle_zh, qp.region.name_zh())
@@ -4097,7 +4624,12 @@ pub fn update_world_map_ui(
                     ont.total_bullwhip_overshoots,
                 ),
             };
-            text.0 = if empire_mode {
+            text.0 = if let Some(s_idx) = map.selected_secret_realm
+                && let Some(spec) = SECRET_REALM_SPECS.get(s_idx)
+                && secret_realm_map_marker_mode(sim, spec.id) != SecretRealmMapMarkerMode::Absent
+            {
+                format_secret_realm_map_card(sim, spec.id, locale.0).2
+            } else if empire_mode {
                 let c_idx = map.selected_circuit.unwrap_or(0).min(22);
                 let cov = CIRCUIT_WORK_COVERAGE[c_idx];
                 let pil = format_pillars_line(cov.pillars_mask, locale.0);
@@ -4300,7 +4832,20 @@ pub fn update_world_map_ui(
                 locale.0.pick("天际引标 · 寻路", "Lock Horizon")
             };
         } else if c_travel.is_some() {
-            text.0 = if empire_mode {
+            text.0 = if let Some(s_idx) = map.selected_secret_realm
+                && let Some(spec) = SECRET_REALM_SPECS.get(s_idx)
+            {
+                if sim.is_realm_visible_on_map(spec.id) {
+                    match locale.0 {
+                        jianghu_core::UiLocale::Zh => {
+                            format!("驿马直赴 · {}", spec.region.name_zh())
+                        }
+                        _ => format!("Go: {} · 直赴", spec.region.name_en()),
+                    }
+                } else {
+                    locale.0.pick("待查异象", "Clue Pending")
+                }
+            } else if empire_mode {
                 if let Some(q_idx) = map.selected_quest {
                     let qp = EMPIRE_QUEST_PINS[q_idx.min(EMPIRE_QUEST_PINS.len() - 1)];
                     match locale.0 {
@@ -4396,6 +4941,11 @@ pub fn regional_landmark_region(idx: usize) -> Option<WorldRegionId> {
 /// (quest pin or circuit target) or Regional scroll mode (`REGIONAL_LANDMARKS`).
 #[inline]
 pub fn current_selected_region(map: &WorldMapState, empire_mode: bool) -> Option<WorldRegionId> {
+    if let Some(s_idx) = map.selected_secret_realm
+        && let Some(spec) = SECRET_REALM_SPECS.get(s_idx)
+    {
+        return Some(spec.region);
+    }
     if empire_mode {
         if let Some(q_idx) = map.selected_quest {
             Some(EMPIRE_QUEST_PINS[q_idx.min(EMPIRE_QUEST_PINS.len() - 1)].region)
@@ -4827,5 +5377,250 @@ mod tests {
         assert!(expected_reg.is_some());
         assert_eq!(toggle_pinned_horizon_region(&mut map, false), expected_reg);
         assert_eq!(map.pinned_landmark, expected_reg);
+    }
+
+    #[test]
+    fn w22_world_map_enforces_strict_unspoiled_discovery_masking_and_zero_aabb_overlaps() {
+        use jianghu_core::ContentRegistry;
+        use jianghu_sim::{PlayerIntent, SecretDungeonIntent, SimWorld};
+
+        let mut sim = SimWorld::new(42, 64, 8, &ContentRegistry::default());
+
+        // 1. Fresh world: ALL 12 Secret Realms MUST be strictly Absent AND ALL Tomb quest pins masked!
+        for realm in SecretRealmId::ALL {
+            assert_eq!(
+                secret_realm_map_marker_mode(&sim, realm),
+                SecretRealmMapMarkerMode::Absent,
+                "fresh Hidden secret realm {realm:?} must never appear on the world map"
+            );
+        }
+        let tomb_pins: Vec<&EmpireQuestPin> = EMPIRE_QUEST_PINS
+            .iter()
+            .filter(|p| p.category == EmpireQuestCategory::Tomb)
+            .collect();
+        assert_eq!(tomb_pins.len(), 3);
+        for tp in &tomb_pins {
+            assert!(
+                !is_empire_quest_pin_visible(&sim, tp),
+                "undiscovered tomb pin {} must be strictly masked",
+                tp.title_zh
+            );
+        }
+        // Non-tomb pins (Banquet, Culinary, Companion, Frontier) remain visible normally
+        for pin in &EMPIRE_QUEST_PINS {
+            if pin.category != EmpireQuestCategory::Tomb {
+                assert!(is_empire_quest_pin_visible(&sim, pin));
+            }
+        }
+
+        // 2. Inspect Clue 0 on IronForgeCatacombPrison (YanyunPass): Clued -> `?` rumor marker, ZERO spoilers!
+        let yanyun_realm = SecretRealmId::IronForgeCatacombPrison;
+        let spec = yanyun_realm.spec();
+        fn step_intent(sim: &mut SimWorld, act: SecretDungeonIntent) {
+            sim.step(PlayerIntent {
+                secret_dungeon_action: Some(act),
+                ..Default::default()
+            });
+        }
+        step_intent(
+            &mut sim,
+            SecretDungeonIntent::InspectSecretClue {
+                realm: yanyun_realm as u8,
+                clue_idx: 0,
+            },
+        );
+        assert_eq!(
+            secret_realm_map_marker_mode(&sim, yanyun_realm),
+            SecretRealmMapMarkerMode::RumorQuestion
+        );
+        assert_eq!(
+            SecretRealmMapMarkerMode::RumorQuestion.glyph(spec.archetype),
+            "?"
+        );
+        let (title_q, sub_q, body_q) =
+            format_secret_realm_map_card(&sim, yanyun_realm, jianghu_core::UiLocale::Zh);
+        assert!(
+            !title_q.contains(spec.name_zh) && !body_q.contains(spec.name_zh),
+            "Rumor card must NEVER spoil hidden realm title: {title_q} / {body_q}"
+        );
+        assert!(
+            !body_q.contains(spec.sanctum_guardian_zh) && !body_q.contains(spec.relic_name_zh),
+            "Rumor card must NEVER spoil guardian or relic: {body_q}"
+        );
+        assert!(!sub_q.is_empty());
+        // Yanyun tomb pin stays masked while only Clued (`is_realm_visible_on_map == false`)
+        let yanyun_tomb_pin = tomb_pins
+            .iter()
+            .find(|p| p.region == WorldRegionId::YanyunPass)
+            .expect("Yanyun tomb quest pin");
+        assert!(!is_empire_quest_pin_visible(&sim, yanyun_tomb_pin));
+
+        // 3. Inspect Clue 1 -> Revealed (`秘`), Yanyun tomb pin unlocks!
+        step_intent(
+            &mut sim,
+            SecretDungeonIntent::InspectSecretClue {
+                realm: yanyun_realm as u8,
+                clue_idx: 1,
+            },
+        );
+        assert_eq!(
+            secret_realm_map_marker_mode(&sim, yanyun_realm),
+            SecretRealmMapMarkerMode::EntranceRevealed
+        );
+        assert_eq!(
+            SecretRealmMapMarkerMode::EntranceRevealed.glyph(spec.archetype),
+            "秘"
+        );
+        assert!(is_empire_quest_pin_visible(&sim, yanyun_tomb_pin));
+
+        // 4. Solve exact multi-step puzzle -> Unsealed (`宫`) with full realm title & guardian!
+        for step_i in 0..spec.puzzle_step_count {
+            let code = spec.puzzle_sequence[usize::from(step_i)];
+            step_intent(
+                &mut sim,
+                SecretDungeonIntent::TriggerSecretPuzzleStep {
+                    realm: yanyun_realm as u8,
+                    step_code: code,
+                },
+            );
+        }
+        assert_eq!(
+            secret_realm_map_marker_mode(&sim, yanyun_realm),
+            SecretRealmMapMarkerMode::UnsealedFull
+        );
+        assert_eq!(
+            SecretRealmMapMarkerMode::UnsealedFull.glyph(spec.archetype),
+            "宫"
+        );
+        let (title_u, _, body_u) =
+            format_secret_realm_map_card(&sim, yanyun_realm, jianghu_core::UiLocale::Zh);
+        assert!(title_u.contains(spec.name_zh));
+        assert!(body_u.contains(spec.sanctum_guardian_zh));
+
+        // 5. Verify ALL 4 archetype unsealed glyphs are distinct & valid Chinese icons
+        let glyphs: Vec<&str> = SecretRealmArchetype::ALL
+            .iter()
+            .map(|&a| SecretRealmMapMarkerMode::UnsealedFull.glyph(a))
+            .collect();
+        assert_eq!(glyphs, vec!["宫", "迷", "城", "遗"]);
+
+        // 6. Verify ZERO physical AABB overlaps across all 5 resolutions even with ALL 12 SecretRealms active!
+        let survey = jianghu_core::UnifiedSurveyPack::canonical();
+        let resolutions: [(f32, f32); 5] = [
+            (1280.0, 720.0),
+            (1280.0, 800.0),
+            (1920.0, 1200.0),
+            (1920.0, 1080.0),
+            (3840.0, 2160.0),
+        ];
+        let img_sz = 548.0f32;
+        let span = REGION_SPAN_KM as f32;
+        let cx = span * 0.5 - 105.0 * 1.8;
+        let cy = span * 0.5 + 42.0 * 1.8;
+        let px_per_km = img_sz / span;
+        let project = |km_x: f32, km_y: f32| -> (f32, f32) {
+            (
+                VIEWPORT_W * 0.5 + (km_x - cx) * px_per_km,
+                VIEWPORT_H * 0.5 + (km_y - cy) * px_per_km,
+            )
+        };
+        let mut inputs = Vec::new();
+        for (cid, cir) in SONG_CIRCUITS.iter().enumerate() {
+            let a = survey
+                .circuit(cid as u8)
+                .map_or(cir.anchor_km, |sc| sc.anchor_km);
+            let (vx, vy) = project(a[0] as f32, a[1] as f32);
+            if vx > 6.0 && vx < VIEWPORT_W - 62.0 && vy > 4.0 && vy < VIEWPORT_H - 18.0 {
+                inputs.push(EmpirePinInput {
+                    kind: EmpirePinKind::Circuit,
+                    id: cid,
+                    anchor_x: vx,
+                    anchor_y: vy,
+                    init_cx: vx,
+                    init_cy: vy,
+                    w: CIRCUIT_PILL_W,
+                    h: CIRCUIT_PILL_H,
+                    weight: 2.0,
+                });
+            }
+        }
+        for (qid, pin) in EMPIRE_QUEST_PINS.iter().enumerate() {
+            let a = survey
+                .circuit(pin.circuit_id)
+                .map_or(SONG_CIRCUITS[usize::from(pin.circuit_id)].anchor_km, |sc| {
+                    sc.anchor_km
+                });
+            let (vx, vy) = project(a[0] as f32, a[1] as f32);
+            let px = vx + pin.offset_px[0];
+            let py = vy + pin.offset_px[1];
+            if px > 8.0 && px < VIEWPORT_W - 22.0 && py > 8.0 && py < VIEWPORT_H - 22.0 {
+                inputs.push(EmpirePinInput {
+                    kind: EmpirePinKind::Quest,
+                    id: qid,
+                    anchor_x: vx,
+                    anchor_y: vy,
+                    init_cx: px,
+                    init_cy: py,
+                    w: QUEST_PIN_SIZE,
+                    h: QUEST_PIN_SIZE,
+                    weight: 1.0,
+                });
+            }
+        }
+        for (sid, s) in SECRET_REALM_SPECS.iter().enumerate() {
+            let cid = region_to_circuit_idx(s.region);
+            let a = survey
+                .circuit(cid as u8)
+                .map_or(SONG_CIRCUITS[cid].anchor_km, |sc| sc.anchor_km);
+            let (vx, vy) = project(a[0] as f32, a[1] as f32);
+            let px = vx + if sid % 2 == 0 { -20.0 } else { 20.0 };
+            let py = vy + if sid % 3 == 0 { 16.0 } else { -16.0 };
+            if px > 8.0 && px < VIEWPORT_W - 22.0 && py > 8.0 && py < VIEWPORT_H - 22.0 {
+                inputs.push(EmpirePinInput {
+                    kind: EmpirePinKind::SecretRealm,
+                    id: sid,
+                    anchor_x: vx,
+                    anchor_y: vy,
+                    init_cx: px,
+                    init_cy: py,
+                    w: SECRET_PIN_SIZE,
+                    h: SECRET_PIN_SIZE,
+                    weight: 0.90,
+                });
+            }
+        }
+        let resolved = resolve_empire_pin_layout(&inputs);
+        for (w, h) in resolutions {
+            let ui_scale = crate::hud::presentation::design_scale(w, h);
+            let mut overlaps = 0usize;
+            for (i, ri) in resolved.iter().enumerate() {
+                let a = ri.rect.scaled(ui_scale);
+                for rj in &resolved[(i + 1)..] {
+                    if a.intersects(rj.rect.scaled(ui_scale), 0.0) {
+                        overlaps += 1;
+                    }
+                }
+            }
+            assert_eq!(
+                overlaps, 0,
+                "expected 0 AABB overlaps with all 12 SecretRealms at {w}x{h}, got {overlaps}"
+            );
+        }
+
+        // 7. Verify Bevy ECS schedule initialization (`0` B0001 conflicts!) for update_world_map_ui & handle_world_map_input
+        let mut world = World::new();
+        world.insert_resource(SimRes(sim));
+        world.insert_resource(crate::hud::ActiveUiLocale::default());
+        world.insert_resource(WorldMapState::default());
+        world.insert_resource(CharacterDrawerState::default());
+        world.insert_resource(PendingUiIntent::default());
+        world.insert_resource(ButtonInput::<KeyCode>::default());
+        world.insert_resource(ButtonInput::<MouseButton>::default());
+        world.insert_resource(Messages::<MouseWheel>::default());
+        let mut sched = Schedule::default();
+        sched.add_systems((handle_world_map_input, update_world_map_ui).chain());
+        sched
+            .initialize(&mut world)
+            .expect("world_map systems must initialize with 0 B0001 conflicts");
     }
 }

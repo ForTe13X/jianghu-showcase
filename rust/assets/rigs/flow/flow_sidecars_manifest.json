@@ -6,12 +6,12 @@
       "rig_id": "hm08_27j",
       "glb_rel_path": "models/m38_chars/song_hero_xingzhe_27j_fit.glb",
       "sidecar_rel_path": "rigs/flow/hm08_surface_flow.json",
-      "sidecar_bytes": 76373,
-      "sidecar_kib": 74.58,
+      "sidecar_bytes": 76733,
+      "sidecar_kib": 74.93,
       "node_count": 512,
       "joint_count": 27,
       "stalled_walkers": 0,
-      "sidecar_sha256": "24b7d8572a06140d8c3c38d8872dbb347a7880e643eba1c8633b9f105e798ccc",
+      "sidecar_sha256": "5378ee1555870b392a1f1075df590d31c9d74e72eace199cf0039928f90aa651",
       "gltfpack_forbidden": true
     },
     {

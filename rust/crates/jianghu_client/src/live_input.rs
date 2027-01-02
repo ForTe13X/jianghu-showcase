@@ -223,6 +223,13 @@ pub(super) fn keyboard(
         intent.banquet_action = pressed(KeyB).then_some(20);
         intent.bounty_action = pressed(KeyJ).then_some(40);
         sample.board_convoy = pressed(KeyV);
+        let bare_ctrl_tap = (pressed(ControlLeft) || pressed(ControlRight))
+            && keys
+                .get_just_pressed()
+                .all(|&k| matches!(k, ControlLeft | ControlRight));
+        if bare_ctrl_tap {
+            intent.climb_drop_pressed = true;
+        }
     } else if alt(keys) && !ctrl(keys) && !keys.any_pressed([SuperLeft, SuperRight]) {
         intent.trigger_activity = first(&[
             Digit1,
@@ -253,6 +260,8 @@ pub(super) fn keyboard(
             ])
             .or(pressed(KeyZ).then_some(0)),
             jump_pressed: pressed(Space),
+            jump_held: keys.pressed(Space),
+            climb_drop_pressed: pressed(KeyX),
             dash_pressed: !pressed(F6) && (pressed(ShiftLeft) || pressed(ShiftRight)),
             trigger_ultimate: pressed(KeyF),
             toggle_mount: pressed(KeyR),
@@ -458,8 +467,9 @@ impl InputBuffer {
         intent.trigger_held &= !self.suppress_trigger;
         intent.guard_held &= !self.suppress_guard;
         let held = intent.held_only();
-        let transition =
-            self.held.trigger_held != held.trigger_held || self.held.guard_held != held.guard_held;
+        let transition = self.held.trigger_held != held.trigger_held
+            || self.held.guard_held != held.guard_held
+            || self.held.jump_held != held.jump_held;
         self.held = held;
         // Bevy can deliver both edges during one render update. Preserve a tap for
         // exactly one tick without extending it into the remaining catch-up ticks.

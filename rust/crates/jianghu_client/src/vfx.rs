@@ -30,6 +30,7 @@ use jianghu_sim::{
 use jianghu_world::PropMaterial;
 use rustc_hash::FxHashMap;
 
+pub mod boss_signature_vfx;
 mod ground;
 pub(crate) mod reload;
 pub(crate) mod trail;
@@ -593,11 +594,22 @@ pub struct BattleShaderTextures {
     pub forma_edge_streak_erosion: Handle<Image>,
     pub forma_qi_tendrils_alpha: Handle<Image>,
     pub forma_anamorphic_clash: Handle<Image>,
+    pub boss_jiansheng_bagua_mandala: Handle<Image>,
+    pub boss_dugu_nine_break_slash: Handle<Image>,
+    pub boss_domain_decals_atlas: Handle<Image>,
+    pub boss_calligraphy_ink_telegraph: Handle<Image>,
+    pub boss_cracked_earth_fissure: Handle<Image>,
     #[allow(dead_code)] // Telemetry flag inspected by Phase-2 `W16-6` & `W16-7`.
     pub using_baked_houdini: bool,
     #[allow(dead_code)]
     // True when all 3 Wave-21 FORMA Houdini 22 Copernicus maps loaded from disk.
     pub using_baked_forma: bool,
+    #[allow(dead_code)]
+    // True when all 3 Wave-22 Houdini 22 Boss-Style Copernicus maps loaded linearly from disk.
+    pub using_baked_boss_styles: bool,
+    #[allow(dead_code)]
+    // True when both Wave-23 Contract-A Copernicus ground telegraph maps loaded linearly from disk.
+    pub using_baked_boss_telegraph_maps: bool,
 }
 
 fn battle_vfx_sampler_descriptor(repeat_u: bool) -> ImageSamplerDescriptor {
@@ -1012,6 +1024,31 @@ impl BattleShaderTextures {
             false,
             build_fallback_forma_anamorphic_clash_image,
         );
+        let (boss_jiansheng_bagua_mandala, boss_bagua_disk) = load_or_fb(
+            boss_signature_vfx::BOSS_JIANSHENG_BAGUA_MANDALA_REL,
+            false,
+            boss_signature_vfx::build_fallback_jiansheng_bagua_mandala_image,
+        );
+        let (boss_dugu_nine_break_slash, boss_dugu_disk) = load_or_fb(
+            boss_signature_vfx::BOSS_DUGU_NINE_BREAK_SLASH_REL,
+            false,
+            boss_signature_vfx::build_fallback_dugu_nine_break_slash_image,
+        );
+        let (boss_domain_decals_atlas, boss_atlas_disk) = load_or_fb(
+            boss_signature_vfx::BOSS_DOMAIN_DECALS_ATLAS_REL,
+            false,
+            boss_signature_vfx::build_fallback_boss_domain_decals_atlas_image,
+        );
+        let (boss_calligraphy_ink_telegraph, boss_ink_tg_disk) = load_or_fb(
+            boss_signature_vfx::BOSS_CALLIGRAPHY_INK_TELEGRAPH_REL,
+            false,
+            boss_signature_vfx::build_fallback_calligraphy_ink_telegraph_image,
+        );
+        let (boss_cracked_earth_fissure, boss_fissure_tg_disk) = load_or_fb(
+            boss_signature_vfx::BOSS_CRACKED_EARTH_FISSURE_REL,
+            false,
+            boss_signature_vfx::build_fallback_cracked_earth_fissure_image,
+        );
 
         Self {
             blade_ink_flow,
@@ -1020,8 +1057,15 @@ impl BattleShaderTextures {
             forma_edge_streak_erosion,
             forma_qi_tendrils_alpha,
             forma_anamorphic_clash,
+            boss_jiansheng_bagua_mandala,
+            boss_dugu_nine_break_slash,
+            boss_domain_decals_atlas,
+            boss_calligraphy_ink_telegraph,
+            boss_cracked_earth_fissure,
             using_baked_houdini,
             using_baked_forma: forma_streak_disk && forma_tendril_disk && forma_clash_disk,
+            using_baked_boss_styles: boss_bagua_disk && boss_dugu_disk && boss_atlas_disk,
+            using_baked_boss_telegraph_maps: boss_ink_tg_disk && boss_fissure_tg_disk,
         }
     }
 }
@@ -1618,6 +1662,7 @@ pub struct VfxAssets {
     pub glb_m79_golden_buddha_bell: Handle<WorldAsset>,
     pub glb_m79_frost_crystal_lotus: Handle<WorldAsset>,
     pub glb_m79_jade_flying_sword: Handle<WorldAsset>,
+    #[allow(dead_code)] // Retired opaque Xiongba gyro-orb; kept for ProceduralTextures parity.
     pub glb_m80_xiongba_sanfen_sphere: Handle<WorldAsset>,
     pub glb_m80_perilous_kanji_seal: Handle<WorldAsset>,
     pub spawned_pools: FxHashMap<u32, SpawnedPoolEntry>,
@@ -1985,7 +2030,7 @@ pub fn init_vfx(
 
     // Pre-allocate bounded ground-flat water puddle ripple rings (`W15-6A`, zero runtime churn).
     let sole_ripple_mat = materials.add(StandardMaterial {
-        base_color: Color::linear_rgba(0.62, 0.78, 0.84, 0.24),
+        base_color: Color::linear_rgba(0.24, 0.34, 0.38, 0.14),
         alpha_mode: AlphaMode::Blend,
         unlit: true,
         cull_mode: None,
@@ -2004,15 +2049,24 @@ pub fn init_vfx(
     }
     commands.insert_resource(SoleRipplePool::new());
     commands.insert_resource(BattleTelemetryBus::default());
+    // Wave-22 (`W22-5`): Pre-allocate zero-churn 64-Sword Bagua Lotus Mandala, `Dugu Jiujian`
+    // 9-Break slash cards & 12-Style Boss Domain/Burst pools (`82` `NotShadowCaster` entities).
+    boss_signature_vfx::init_boss_signature_vfx_pools(
+        commands,
+        meshes,
+        materials,
+        &decal_quad,
+        &ring_razor,
+    );
 
     // Reserve one additional slot for the independent gauntlet windup.
     for idx in 0..jianghu_sim::sim::GROUND_WARNING_SLOTS {
         let tg_mat = wuxia_mats.add(WuxiaVfxMaterial {
             fx: WuxiaVfxParams {
-                core_hdr: Vec4::new(3.0, 0.42, 0.14, 0.92),
-                rim_color: Vec4::new(0.45, 0.04, 0.02, 0.14),
+                core_hdr: Vec4::new(1.45, 0.36, 0.18, 0.58),
+                rim_color: Vec4::new(0.22, 0.05, 0.04, 0.18),
                 scroll_params: Vec4::new(1.2, 1.6, 4.5, 0.0),
-                shape_params: Vec4::new(0.0, 3.0, 0.06, 0.8),
+                shape_params: Vec4::new(0.0, 8.0, 0.06, 0.8),
             },
         });
         commands.spawn((
@@ -5037,61 +5091,74 @@ pub fn drain_and_spawn_vfx(
                 );
             }
             SimVfxKind::SanfenTriElementSphere => {
-                // M80 Fengyun Xiongba Phase-3 `三分归元气`: sculpted 3-ring Frost/Cloud/Wind Singularity Sphere!
-                let tri_gold = hdr_mat(
-                    &mut materials,
-                    [0.98, 0.76, 0.24],
-                    [2.8, 1.95, 0.44],
-                    0.78,
-                    true,
-                );
-                let tri_jade = hdr_mat(
-                    &mut materials,
-                    [0.24, 0.88, 0.82],
-                    [0.45, 2.2, 2.1],
-                    0.74,
-                    true,
-                );
-                let orb_scale = (r / 5.2).clamp(0.95, 1.42);
-                commands.spawn((
-                    WorldAssetRoot(assets.glb_m80_xiongba_sanfen_sphere.clone()),
-                    Transform::from_translation(pos + Vec3::Y * 0.85)
-                        .with_scale(Vec3::splat(orb_scale * 0.88)),
-                    ActiveVfx {
-                        age: 0.0,
-                        lifetime: 1.85,
-                        motion: VfxMotion::WhirlSpin {
-                            spin_speed: 2.4,
-                            start_s: orb_scale * 0.85,
-                            end_s: orb_scale * 1.18,
+                // Wave-23 (`W23-5` anti-slop): Strictly Xiongba (`XiongZhenShanhe`) Phase-3 ONLY!
+                // NEVER photobomb `Jiansheng`'s 64-sword Mandala or any other boss, and replace the
+                // blinding opaque gyro-orb GLB with 3 translucent counter-orbiting Song silk qi-ribbons!
+                let is_xiongba_p3 = sim.wuxia_gauntlet.active_boss().is_some_and(|b| {
+                    b.kind == jianghu_sim::WuxiaLegendBossId::XiongZhenShanhe && b.phase >= 3
+                });
+                if !is_xiongba_p3 {
+                    continue;
+                }
+                let ribbon_cfgs: [([f32; 3], [f32; 3], f32, f32); 3] = [
+                    // Frost-jade wind ribbon
+                    ([0.24, 0.88, 0.82], [0.06, 0.14, 0.16], 0.35, 1.8),
+                    // Warm gold-amber cloud ribbon
+                    ([1.42, 1.04, 0.34], [0.16, 0.10, 0.04], 0.92, -2.2),
+                    // Pale misty celadon ice ribbon
+                    ([0.78, 1.28, 1.36], [0.08, 0.12, 0.15], 1.48, 2.5),
+                ];
+                let orb_scale = (r / 5.4).clamp(0.82, 1.22);
+                for (idx, (core_rgb, rim_rgb, y_off, spin)) in ribbon_cfgs.into_iter().enumerate() {
+                    let c = calibrate_vfx_hdr_rgb(core_rgb, 1.55);
+                    let rmat = wuxia_mats.add(WuxiaVfxMaterial {
+                        fx: WuxiaVfxParams {
+                            core_hdr: Vec4::new(c[0], c[1], c[2], 0.42),
+                            rim_color: Vec4::new(rim_rgb[0], rim_rgb[1], rim_rgb[2], 0.24),
+                            scroll_params: Vec4::new(2.2, 1.4, 4.2, idx as f32 * 0.9),
+                            shape_params: Vec4::new(0.16, 0.0, 0.18, 1.0),
                         },
-                    },
-                ));
-                for (i, mat_h) in [(0, tri_gold), (1, tri_jade)] {
+                    });
+                    let tilt_x = match idx {
+                        0 => 0.32,
+                        1 => -0.44,
+                        _ => 0.18,
+                    };
+                    let tilt_z = match idx {
+                        0 => -0.24,
+                        1 => 0.36,
+                        _ => -0.38,
+                    };
                     commands.spawn((
-                        Mesh3d(assets.ring_razor.clone()),
-                        MeshMaterial3d(mat_h),
+                        Mesh3d(assets.crescent_slim.clone()),
+                        MeshMaterial3d(rmat),
                         NotShadowCaster,
-                        Transform::from_translation(pos + Vec3::Y * (0.25 + i as f32 * 0.85))
-                            .with_scale(Vec3::splat(1.4)),
+                        Transform::from_translation(pos + Vec3::Y * y_off)
+                            .with_rotation(Quat::from_euler(
+                                EulerRot::YXZ,
+                                idx as f32 * 2.094,
+                                tilt_x,
+                                tilt_z,
+                            ))
+                            .with_scale(Vec3::splat(orb_scale * (1.15 + idx as f32 * 0.16))),
                         ActiveVfx {
                             age: 0.0,
-                            lifetime: 1.10 + i as f32 * 0.22,
-                            motion: VfxMotion::BurstExpand {
-                                start_s: 1.5,
-                                end_s: r * (0.64 + i as f32 * 0.12),
-                                rise_speed: 0.85,
+                            lifetime: 1.45,
+                            motion: VfxMotion::WhirlSpin {
+                                spin_speed: spin,
+                                start_s: orb_scale * (1.05 + idx as f32 * 0.14),
+                                end_s: orb_scale * (1.42 + idx as f32 * 0.16),
                             },
                         },
                     ));
                 }
                 spawn_flash(
                     &mut commands,
-                    pos + Vec3::Y * 1.4,
-                    [0.92, 0.84, 0.42],
-                    195_000.0,
-                    18.0,
-                    1.35,
+                    pos + Vec3::Y * 1.25,
+                    [0.82, 0.76, 0.44],
+                    46_000.0,
+                    11.0,
+                    0.85,
                 );
             }
             SimVfxKind::SeeThroughCounterFlash => {
@@ -5297,15 +5364,25 @@ pub fn tick_vfx_and_pools(
     mut wuxia_mats: ResMut<Assets<WuxiaVfxMaterial>>,
     dt_step: Res<crate::FrameSimDelta>,
     sota_bridge: Option<Res<crate::sota_vfx::SotaVfxBridge>>,
-    step_vfx_opt: Option<Res<crate::acoustics_3d::LocomotionStepVfxFrame>>,
-    mut sole_ripples_opt: Option<ResMut<SoleRipplePool>>,
-    mut vfx_q: Query<(Entity, &mut ActiveVfx, &mut Transform), (Without<SoleRippleEntity>,)>,
+    (step_vfx_opt, mut sole_ripples_opt): (
+        Option<Res<crate::acoustics_3d::LocomotionStepVfxFrame>>,
+        Option<ResMut<SoleRipplePool>>,
+    ),
+    mut boss_sig_vfx: boss_signature_vfx::BossSignatureVfxSyncParams,
+    mut vfx_q: Query<
+        (Entity, &mut ActiveVfx, &mut Transform),
+        (
+            Without<SoleRippleEntity>,
+            Without<boss_signature_vfx::BossSignatureVfxSlot>,
+        ),
+    >,
     mut field_q: Query<
         (&SkillFieldVisual, &mut Transform),
         (
             Without<ActiveVfx>,
             Without<DebrisSlot>,
             Without<SoleRippleEntity>,
+            Without<boss_signature_vfx::BossSignatureVfxSlot>,
         ),
     >,
     mut wuxia_q: Query<&mut AnimatedWuxiaMat>,
@@ -5321,6 +5398,7 @@ pub fn tick_vfx_and_pools(
             Without<ActiveVfx>,
             Without<SkillFieldVisual>,
             Without<SoleRippleEntity>,
+            Without<boss_signature_vfx::BossSignatureVfxSlot>,
         ),
     >,
     mut sole_ripple_q: Query<
@@ -5329,6 +5407,7 @@ pub fn tick_vfx_and_pools(
             Without<ActiveVfx>,
             Without<SkillFieldVisual>,
             Without<DebrisSlot>,
+            Without<boss_signature_vfx::BossSignatureVfxSlot>,
         ),
     >,
 ) {
@@ -6260,6 +6339,9 @@ pub fn tick_vfx_and_pools(
             *vis = Visibility::Visible;
         }
     }
+
+    // Wave-22 (`W22-5`): Zero-churn 64-Sword Bagua Lotus Mandala, `Dugu Jiujian` 9-Break & 12-Style Boss VFX sync.
+    boss_signature_vfx::sync_boss_signature_vfx(sim, &mut materials, &mut boss_sig_vfx);
 }
 
 /// Project the current strike zones onto the ground, even between simulation steps.
@@ -6287,60 +6369,65 @@ pub fn sync_boss_telegraphs(
         tf.rotation = sim_yaw_quat(tg.yaw_u16);
         tf.scale = Vec3::new(r, 1.0, r);
         if let Some(mut mat) = wuxia_mats.get_mut(&slot.mat) {
-            let (mode, half_arc_rad) = match tg.shape {
-                BossTelegraphShape::Circle => (3.0f32, std::f32::consts::PI),
-                BossTelegraphShape::Cone { half_arc_u16 } => (
-                    4.0,
-                    (f32::from(half_arc_u16) / 65_536.0) * std::f32::consts::TAU,
-                ),
+            let half_arc_rad =
+                (f32::from(tg.shape.default_half_arc_u16()) / 65_536.0) * std::f32::consts::TAU;
+            let mode = match tg.shape {
+                BossTelegraphShape::Circle => 3.0f32,
+                BossTelegraphShape::Cone { .. } => 4.0,
+                BossTelegraphShape::CalligraphyArc => 8.0,
+                BossTelegraphShape::EarthFissureLine => 9.0,
+                BossTelegraphShape::VortexDrillCone => 10.0,
+                BossTelegraphShape::CrystalFanVolley => 11.0,
+                BossTelegraphShape::InkCrossFlank => 12.0,
+                BossTelegraphShape::VajraDomeWave => 13.0,
+                BossTelegraphShape::SonicCrescentWall => 14.0,
+                BossTelegraphShape::WhipSnareTether => 15.0,
+                BossTelegraphShape::MandalaVolleyRing => 16.0,
             };
-            let (core, rim) = if tg.caster_idx == jianghu_sim::MOUNTAIN_BOSS_CASTER_BASE + 1
+            // Wave-23 (`W23-5` anti-slop): Strictly restrained calligraphic/tectonic HDR (<= 1.65)
+            // and hollow alpha (<= 0.60) so arena stonework & martial silhouettes never wash out!
+            let (raw_core, rim_rgb) = if let Some(legend_id) =
+                jianghu_sim::WuxiaLegendBossId::from_caster_id(tg.caster_idx)
+            {
+                let pal = legend_id.forma_palette();
+                (
+                    [
+                        pal.core_hdr[0] * 0.42,
+                        pal.core_hdr[1] * 0.42,
+                        pal.core_hdr[2] * 0.42,
+                    ],
+                    [
+                        pal.outer_wisp[0] * 0.36,
+                        pal.outer_wisp[1] * 0.36,
+                        pal.outer_wisp[2] * 0.36,
+                    ],
+                )
+            } else if tg.caster_idx == jianghu_sim::MOUNTAIN_BOSS_CASTER_BASE + 1
                 || tg.caster_idx == jianghu_sim::MOUNTAIN_BOSS_CASTER_BASE + 2
             {
-                // M57/M59 Emei Golden-Summit & Shaolin Vajra Buddhist Solar Lotus Telegraphs!
                 if tg.caster_idx == jianghu_sim::MOUNTAIN_BOSS_CASTER_BASE + 2 {
-                    (
-                        Vec4::new(3.90, 1.65, 0.18, 0.96),
-                        Vec4::new(0.62, 0.22, 0.03, 0.18),
-                    )
+                    ([1.52, 0.92, 0.24], [0.22, 0.11, 0.04])
                 } else if tg.enraged {
-                    (
-                        Vec4::new(3.85, 2.25, 0.32, 0.96),
-                        Vec4::new(0.56, 0.28, 0.04, 0.18),
-                    )
+                    ([1.56, 1.08, 0.30], [0.24, 0.14, 0.05])
                 } else {
-                    (
-                        Vec4::new(3.25, 2.10, 0.42, 0.92),
-                        Vec4::new(0.42, 0.24, 0.05, 0.16),
-                    )
+                    ([1.42, 0.98, 0.34], [0.18, 0.12, 0.05])
                 }
             } else if tg.is_palace {
                 if tg.enraged {
-                    (
-                        Vec4::new(2.75, 0.36, 1.55, 0.94),
-                        Vec4::new(0.28, 0.04, 0.22, 0.14),
-                    )
+                    ([1.48, 0.48, 0.28], [0.16, 0.06, 0.05])
                 } else {
-                    (
-                        Vec4::new(0.26, 2.35, 1.92, 0.92),
-                        Vec4::new(0.03, 0.24, 0.22, 0.14),
-                    )
+                    ([0.28, 1.28, 1.12], [0.05, 0.14, 0.14])
                 }
             } else if tg.enraged {
-                (
-                    Vec4::new(3.65, 0.22, 0.08, 0.97),
-                    Vec4::new(0.58, 0.02, 0.01, 0.14),
-                )
+                ([1.58, 0.38, 0.18], [0.22, 0.05, 0.04])
             } else {
-                (
-                    Vec4::new(3.35, 0.14, 0.09, 0.95),
-                    Vec4::new(0.54, 0.02, 0.02, 0.14),
-                )
+                ([1.45, 0.34, 0.18], [0.18, 0.05, 0.04])
             };
-            mat.fx.core_hdr = core;
-            mat.fx.rim_color = rim;
+            let c = calibrate_vfx_hdr_rgb(raw_core, 1.62);
+            mat.fx.core_hdr = Vec4::new(c[0], c[1], c[2], 0.58);
+            mat.fx.rim_color = Vec4::new(rim_rgb[0], rim_rgb[1], rim_rgb[2], 0.18);
             mat.fx.scroll_params.w = t;
-            mat.fx.shape_params = Vec4::new(prog, mode, 0.05, half_arc_rad);
+            mat.fx.shape_params = Vec4::new(prog, mode, 0.06, half_arc_rad);
         }
     }
 }
@@ -7121,6 +7208,103 @@ mod tests {
                 c_bytes[(y * cw + (cw - 1)) * 4 + 3],
                 0,
                 "right border must be 0"
+            );
+        }
+    }
+
+    #[test]
+    fn w23_boss_vfx_telegraphs_all_11_shapes_subdued_hdr_and_no_neon_floor_bloat() {
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+        sim.combat_physics_v2_enabled = false;
+
+        let all_shapes: [(BossTelegraphShape, f32); 11] = [
+            (BossTelegraphShape::Circle, 3.0),
+            (
+                BossTelegraphShape::Cone {
+                    half_arc_u16: 8_192,
+                },
+                4.0,
+            ),
+            (BossTelegraphShape::CalligraphyArc, 8.0),
+            (BossTelegraphShape::EarthFissureLine, 9.0),
+            (BossTelegraphShape::VortexDrillCone, 10.0),
+            (BossTelegraphShape::CrystalFanVolley, 11.0),
+            (BossTelegraphShape::InkCrossFlank, 12.0),
+            (BossTelegraphShape::VajraDomeWave, 13.0),
+            (BossTelegraphShape::SonicCrescentWall, 14.0),
+            (BossTelegraphShape::WhipSnareTether, 15.0),
+            (BossTelegraphShape::MandalaVolleyRing, 16.0),
+        ];
+
+        let mut app = App::new();
+        app.init_resource::<Assets<WuxiaVfxMaterial>>();
+        app.insert_resource(crate::SimRes(sim));
+        let mat_h = app
+            .world_mut()
+            .resource_mut::<Assets<WuxiaVfxMaterial>>()
+            .add(WuxiaVfxMaterial {
+                fx: WuxiaVfxParams {
+                    core_hdr: Vec4::ZERO,
+                    rim_color: Vec4::ZERO,
+                    scroll_params: Vec4::ZERO,
+                    shape_params: Vec4::ZERO,
+                },
+            });
+        app.world_mut().spawn((
+            BossTelegraphSlot {
+                idx: 0,
+                mat: mat_h.clone(),
+            },
+            Transform::default(),
+            Visibility::Hidden,
+        ));
+        app.add_systems(Update, sync_boss_telegraphs);
+
+        for (shape, expected_mode) in all_shapes {
+            {
+                let mut sim_res = app.world_mut().resource_mut::<crate::SimRes>();
+                let px = sim_res.0.player.x_mm;
+                let pz = sim_res.0.player.z_mm;
+                sim_res.0.boss_telegraphs.clear();
+                sim_res
+                    .0
+                    .boss_telegraphs
+                    .push(jianghu_sim::sim::SimBossTelegraph {
+                        id: 1,
+                        caster_idx: jianghu_sim::WuxiaLegendBossId::Jiansheng.caster_id(),
+                        shape,
+                        x_mm: px,
+                        z_mm: pz,
+                        yaw_u16: 0,
+                        radius_mm: 5_400,
+                        age_ticks: 10,
+                        windup_ticks: 24,
+                        damage: 200,
+                        is_palace: false,
+                        is_fortress: false,
+                        enraged: true,
+                        title_zh: "剑二十三",
+                    });
+            }
+            app.update();
+
+            let mats = app.world().resource::<Assets<WuxiaVfxMaterial>>();
+            let fx = &mats.get(&mat_h).expect("telegraph mat").fx;
+            assert!(
+                (fx.shape_params.y - expected_mode).abs() < 1e-3,
+                "shape {shape:?} expected shader mode {expected_mode}, got {}",
+                fx.shape_params.y
+            );
+            let peak_rgb = fx.core_hdr.x.max(fx.core_hdr.y).max(fx.core_hdr.z);
+            assert!(
+                peak_rgb <= 1.65,
+                "shape {shape:?} HDR peak {peak_rgb:.2} must stay <= 1.65 (anti-slop neon cap!)"
+            );
+            assert!(
+                fx.core_hdr.w <= 0.62,
+                "shape {shape:?} alpha {:.2} must stay <= 0.62",
+                fx.core_hdr.w
             );
         }
     }

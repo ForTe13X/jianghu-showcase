@@ -12,6 +12,10 @@ pub(super) enum Model {
     Zhan,
     Lin,
     Hu,
+    /// Wave-23 (`M131`) Contract B: bespoke elder white-haired Daoist grandmaster boss GLB.
+    Jiansheng,
+    /// Wave-23 (`M131`) Contract B: bespoke weathered dark-ink lone swordsman boss GLB.
+    Dugu,
 }
 
 impl Model {
@@ -24,6 +28,8 @@ impl Model {
             "constable_zhan" => Self::Zhan,
             "heroine_linwan" => Self::Lin,
             "warlord_hu" => Self::Hu,
+            "boss_jiansheng" => Self::Jiansheng,
+            "boss_dugu" => Self::Dugu,
             _ => return None,
         };
         Some((model, part))
@@ -39,8 +45,8 @@ impl Model {
     pub(super) fn height(self) -> f32 {
         match self {
             Self::Zhang => 1.715,
-            Self::Xingzhe => 1.790,
-            Self::Su => 1.760,
+            Self::Xingzhe | Self::Dugu => 1.790,
+            Self::Su | Self::Jiansheng => 1.760,
             Self::Zhan => 1.830,
             Self::Lin => 1.625,
             Self::Hu => 1.910,
@@ -48,12 +54,13 @@ impl Model {
     }
 
     /// Local metres before actor scaling. Linwan has a deeper pelvic
-    /// tilt than the other rigs. All six frames are checked against GLB.
+    /// tilt than the other rigs. All frames match the canonical 27J GLB bind layout
+    /// (`Jiansheng` shares `Su`'s exact skeleton/morphs; `Dugu` shares `Xingzhe`'s exact skeleton).
     pub(super) fn pelvis(self) -> Transform {
         let (y, z, pitch) = match self {
             Self::Zhang => (0.9150, -0.1087, -0.34706),
-            Self::Xingzhe => (0.9440, -0.1175, -0.34563),
-            Self::Su => (0.9341, -0.1130, -0.3464),
+            Self::Xingzhe | Self::Dugu => (0.9440, -0.1175, -0.34563),
+            Self::Su | Self::Jiansheng => (0.9341, -0.1130, -0.3464),
             Self::Zhan => (0.9681, -0.1185, -0.3460),
             Self::Lin => (0.840_114, -0.080_002, -0.567_371),
             Self::Hu => (1.018_042, -0.124_654, -0.347_252),
@@ -66,8 +73,8 @@ impl Model {
         let side = if left { -1. } else { 1. };
         let [x, y, z, w] = match self {
             Self::Zhang => [-0.123_204, 0.176_767, 0.177_658, 0.960_214],
-            Self::Xingzhe => [-0.121_958, 0.172_545, 0.173_243, 0.961_947],
-            Self::Su => [-0.122_615, 0.174_765, 0.175_561, 0.961_042],
+            Self::Xingzhe | Self::Dugu => [-0.121_958, 0.172_545, 0.173_243, 0.961_947],
+            Self::Su | Self::Jiansheng => [-0.122_615, 0.174_765, 0.175_561, 0.961_042],
             Self::Zhan => [-0.122_226, 0.173_447, 0.174_184, 0.961_580],
             Self::Lin => [-0.129_879, 0.145_700, 0.171_739, 0.965_613],
             Self::Hu => [-0.122_861, 0.176_044, 0.176_867, 0.960_537],
@@ -76,11 +83,11 @@ impl Model {
         Quat::from_rotation_z(side * flex) * rest
     }
 
-    /// The five common meshes have ten expression tracks. Su and Zhang have
-    /// a beard, and Hu's beard and cheek whiskers arrive separately.
+    /// The five common meshes have ten expression tracks. Su, Zhang, and Jiansheng
+    /// carry a beard, and Hu's beard and cheek whiskers arrive separately.
     pub(super) fn surfaces(self) -> usize {
         match self {
-            Self::Zhang | Self::Su => 6,
+            Self::Zhang | Self::Su | Self::Jiansheng => 6,
             Self::Hu => 7,
             _ => 5,
         }
@@ -91,12 +98,59 @@ impl Model {
     pub(super) fn profile(self, part: &str) -> Option<Range<usize>> {
         use Model::*;
         Some(match (self, part) {
-            (Zhang | Xingzhe, _) => return None,
+            (Zhang | Xingzhe | Dugu, _) => return None,
             (_, "BodyMesh") => 12..20,
-            (_, "LashesAndBrowsMesh") | (Su | Hu, "SongFacialHair") | (Hu, "FacialStubbleMesh") => {
-                10..18
-            }
+            (_, "LashesAndBrowsMesh")
+            | (Su | Hu | Jiansheng, "SongFacialHair")
+            | (Hu, "FacialStubbleMesh") => 10..18,
             _ => return None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn w23_fitted_models_cover_six_song_cast_plus_jiansheng_and_dugu_bosses() {
+        for (actor, expected) in [
+            ("merchant_zhang", Model::Zhang),
+            ("hero_xingzhe", Model::Xingzhe),
+            ("scholar_su", Model::Su),
+            ("constable_zhan", Model::Zhan),
+            ("heroine_linwan", Model::Lin),
+            ("warlord_hu", Model::Hu),
+            ("boss_jiansheng", Model::Jiansheng),
+            ("boss_dugu", Model::Dugu),
+        ] {
+            let body = format!("song_{actor}_27j_BodyMesh");
+            assert_eq!(Model::body(&body), Some(expected));
+            assert_eq!(
+                Model::part(&format!("song_{actor}_27j_OuterGarment")),
+                Some((expected, "OuterGarment"))
+            );
+            assert!(expected.turn(true, 0.2).is_normalized());
+        }
+        // Exact W23-3 GLB bind-frame & morph parity: Jiansheng == Su, Dugu == Xingzhe!
+        assert_eq!(Model::Jiansheng.height(), Model::Su.height());
+        assert_eq!(Model::Jiansheng.pelvis(), Model::Su.pelvis());
+        assert_eq!(
+            Model::Jiansheng.turn(true, 0.25),
+            Model::Su.turn(true, 0.25)
+        );
+        assert_eq!(Model::Jiansheng.surfaces(), Model::Su.surfaces());
+        assert_eq!(Model::Jiansheng.profile("BodyMesh"), Some(12..20));
+        assert_eq!(Model::Jiansheng.profile("LashesAndBrowsMesh"), Some(10..18));
+        assert_eq!(Model::Jiansheng.profile("SongFacialHair"), Some(10..18));
+
+        assert_eq!(Model::Dugu.height(), Model::Xingzhe.height());
+        assert_eq!(Model::Dugu.pelvis(), Model::Xingzhe.pelvis());
+        assert_eq!(
+            Model::Dugu.turn(false, 0.25),
+            Model::Xingzhe.turn(false, 0.25)
+        );
+        assert_eq!(Model::Dugu.surfaces(), Model::Xingzhe.surfaces());
+        assert!(Model::Dugu.profile("BodyMesh").is_none());
     }
 }

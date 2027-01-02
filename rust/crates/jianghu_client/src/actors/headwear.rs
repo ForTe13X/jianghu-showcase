@@ -29,20 +29,22 @@ fn identify(node: &str) -> Option<(Part, Head)> {
     let (head, name) = Head::part(node)?;
     let part = match name {
         "BodyMesh" => Part::Skin,
-        "SongHairCap" => Part::Hair,
+        "SongHairCap" | "HairCards" | "GroomHair" | "TempleLocks" | "HairStrands" => Part::Hair,
         "MaidenBun" if head == Head::Lin => Part::Hair,
         "MaidenBackHair" => Part::Fall,
         // The coil and the scalp share one material. Classifying the
         // coil as bronze made the result depend on mesh arrival order.
-        "Topknot" if head == Head::Xingzhe => Part::Hair,
-        "CrownBand" if head == Head::Xingzhe => Part::Knot,
+        "Topknot" if matches!(head, Head::Xingzhe | Head::Jiansheng | Head::Dugu) => Part::Hair,
+        "CrownBand" if matches!(head, Head::Xingzhe | Head::Dugu) => Part::Knot,
         "RuanjiaoFutou" | "DongpoJin" | "FutouCrown" => Part::Hat,
         "FutouWings" => Part::Wing,
-        "SongFacialHair" if matches!(head, Head::Zhang | Head::Hu) => Part::Beard,
+        "SongFacialHair" if matches!(head, Head::Zhang | Head::Hu | Head::Jiansheng) => Part::Beard,
         "FacialStubbleMesh" if head == Head::Hu => Part::Beard,
         "Eyes" => Part::Eyes,
-        "Trousers" if head == Head::Xingzhe => Part::Pants,
-        "SongXingteng_L" | "SongXingteng_R" if head == Head::Xingzhe => Part::Wrap,
+        "Trousers" if matches!(head, Head::Xingzhe | Head::Dugu) => Part::Pants,
+        "SongXingteng_L" | "SongXingteng_R" if matches!(head, Head::Xingzhe | Head::Dugu) => {
+            Part::Wrap
+        }
         "LashesAndBrowsMesh" => Part::Brows,
         "LowerTeethMesh" | "UpperTeethMesh" => Part::Teeth,
         _ => return None,
@@ -177,35 +179,55 @@ fn finish_mesh(mesh: &mut Mesh, part: Part, head: Head) -> bool {
 }
 
 fn finish_surface(mat: &mut StandardMaterial, part: Part) {
+    let has_orm = mat.metallic_roughness_texture.is_some();
     match part {
         Part::Eyes => {
-            // Tailored corneas carry their own roughness. A second
-            // milky reflection over the entire iris erases the pupil.
-            let wet = mat.perceptual_roughness < 0.16;
-            mat.perceptual_roughness = if wet {
-                mat.perceptual_roughness.max(0.09)
+            if has_orm {
+                // Wave-23 Houdini 22 Copernicus eye/cornea PBR: keep full authored iris/sclera
+                // albedo and ORM roughness (`1.0` multiplier) with a crisp corneal catchlight.
+                mat.perceptual_roughness = 1.0;
+                mat.reflectance = 0.56;
+                mat.clearcoat = 0.42;
+                mat.clearcoat_perceptual_roughness = 0.08;
             } else {
-                0.24
-            };
-            // The fitted iris carries one small warm ink highlight.
-            // A second broad white sky reflection washed out the pupil.
-            mat.reflectance = if wet { 0.25 } else { 0.48 };
-            mat.clearcoat = if wet { 0.055 } else { 0.37 };
-            mat.clearcoat_perceptual_roughness = if wet { 0.095 } else { 0.17 };
-            mat.base_color = Color::linear_rgb(0.89, 0.83, 0.77);
+                // Tailored corneas carry their own roughness. A second
+                // milky reflection over the entire iris erases the pupil.
+                let wet = mat.perceptual_roughness < 0.16;
+                mat.perceptual_roughness = if wet {
+                    mat.perceptual_roughness.max(0.09)
+                } else {
+                    0.24
+                };
+                // The fitted iris carries one small warm ink highlight.
+                // A second broad white sky reflection washed out the pupil.
+                mat.reflectance = if wet { 0.25 } else { 0.48 };
+                mat.clearcoat = if wet { 0.055 } else { 0.37 };
+                mat.clearcoat_perceptual_roughness = if wet { 0.095 } else { 0.17 };
+                mat.base_color = Color::linear_rgb(0.89, 0.83, 0.77);
+            }
         }
         // Su's brows and Linwan's three hair meshes share materials.
-        // Use the same finish in every order of arrival.
+        // Use the same finish in every order of arrival; preserve authored ORM when present!
         Part::Hair | Part::Brows | Part::Fall => {
-            mat.perceptual_roughness = 0.68;
-            mat.reflectance = 0.24;
+            if has_orm {
+                mat.perceptual_roughness = 1.0;
+                mat.reflectance = 0.28;
+            } else {
+                mat.perceptual_roughness = 0.68;
+                mat.reflectance = 0.24;
+            }
         }
         Part::Beard => {
-            mat.perceptual_roughness = 0.59;
-            mat.reflectance = 0.31;
+            if has_orm {
+                mat.perceptual_roughness = 1.0;
+                mat.reflectance = 0.30;
+            } else {
+                mat.perceptual_roughness = 0.59;
+                mat.reflectance = 0.31;
+            }
         }
         Part::Skin => {
-            if mat.metallic_roughness_texture.is_some() {
+            if has_orm {
                 // G carries the full fitted value, including lips and nose.
                 mat.perceptual_roughness = 1.;
                 mat.reflectance = 0.43;
@@ -224,10 +246,10 @@ fn finish_surface(mat: &mut StandardMaterial, part: Part) {
         }
         // Zhan's band and wings share one material, in either load order.
         Part::Hat | Part::Wing => {
-            mat.perceptual_roughness = 0.86;
+            mat.perceptual_roughness = if has_orm { 1.0 } else { 0.86 };
             mat.reflectance = 0.25;
         }
-        Part::Knot => mat.perceptual_roughness = 0.81,
+        Part::Knot => mat.perceptual_roughness = if has_orm { 1.0 } else { 0.81 },
         Part::Pants | Part::Wrap => {}
     }
 }
@@ -418,5 +440,58 @@ mod tests {
         let ear = pigment([0.087, 1.596, -0.091], 1.715);
         let scalp = pigment([0., 1.6, -0.172], 1.715);
         assert!(lip[1] < cheek[1] && scalp[0] < ear[0] * 0.1);
+    }
+
+    #[test]
+    fn w23_headwear_preserves_houdini22_orm_hair_cornea_catchlight_and_boss_identities() {
+        assert_eq!(
+            identify("song_boss_jiansheng_27j_SongFacialHair"),
+            Some((Part::Beard, Head::Jiansheng))
+        );
+        assert_eq!(
+            identify("song_boss_dugu_27j_HairCards"),
+            Some((Part::Hair, Head::Dugu))
+        );
+        assert_eq!(
+            identify("song_boss_dugu_27j_CrownBand"),
+            Some((Part::Knot, Head::Dugu))
+        );
+        assert_eq!(
+            identify("song_boss_dugu_27j_Trousers"),
+            Some((Part::Pants, Head::Dugu))
+        );
+        assert_eq!(
+            identify("song_boss_dugu_27j_SongXingteng_L"),
+            Some((Part::Wrap, Head::Dugu))
+        );
+        assert_eq!(
+            identify("song_boss_dugu_27j_SongXingteng_R"),
+            Some((Part::Wrap, Head::Dugu))
+        );
+        assert_eq!(
+            identify("song_hero_xingzhe_27j_TempleLocks"),
+            Some((Part::Hair, Head::Xingzhe))
+        );
+
+        let mut orm_hair = StandardMaterial {
+            metallic_roughness_texture: Some(Handle::default()),
+            perceptual_roughness: 0.68,
+            ..default()
+        };
+        finish_surface(&mut orm_hair, Part::Hair);
+        assert_eq!(orm_hair.perceptual_roughness, 1.0);
+        assert_eq!(orm_hair.reflectance, 0.28);
+
+        let original_eye_color = Color::WHITE;
+        let mut orm_eyes = StandardMaterial {
+            base_color: original_eye_color,
+            metallic_roughness_texture: Some(Handle::default()),
+            perceptual_roughness: 0.5,
+            ..default()
+        };
+        finish_surface(&mut orm_eyes, Part::Eyes);
+        assert_eq!(orm_eyes.perceptual_roughness, 1.0);
+        assert_eq!(orm_eyes.base_color, original_eye_color);
+        assert!(orm_eyes.clearcoat >= 0.40 && orm_eyes.clearcoat_perceptual_roughness <= 0.10);
     }
 }

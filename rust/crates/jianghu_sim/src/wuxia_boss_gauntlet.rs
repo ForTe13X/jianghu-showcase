@@ -18,7 +18,13 @@
 
 use jianghu_core::{RngService, RngStreamId, StateHash, StateHasher, atan2_u16, cos_bps, sin_bps};
 
+use crate::combat_style::WeaponFamily;
 use crate::sim::BossTelegraphShape;
+
+pub mod boss_styles;
+pub mod choreography;
+pub use boss_styles::*;
+pub use choreography::*;
 
 /// Reserved `SimBossTelegraph::caster_idx` base for M80 Wuxia Legend Bosses
 /// (disjoint from Tier-0 agent indices, `TOMB_BOSS_CASTER_ID`, and `MOUNTAIN_BOSS_CASTER_BASE`).
@@ -27,15 +33,18 @@ pub const LEGEND_BOSS_CASTER_BASE: u32 = u32::MAX - 32;
 /// Exact deterministic integer Euclidean distance (`floor(sqrt(dx^2 + dz^2))`) in millimeters,
 /// saturating cleanly to `i32::MAX` without floating-point math or overflow.
 #[inline]
-fn isqrt_dist_mm(dx: i64, dz: i64) -> i32 {
+pub(crate) fn isqrt_dist_mm(dx: i64, dz: i64) -> i32 {
     let ax = dx.unsigned_abs();
     let az = dz.unsigned_abs();
     let dist2 = ax.saturating_mul(ax).saturating_add(az.saturating_mul(az));
     u64::isqrt(dist2).min(i32::MAX as u64) as i32
 }
 
-/// Number of tiered legendary bosses in the M80 Wuxia Pantheon.
-pub const LEGEND_BOSS_COUNT: usize = 6;
+/// Number of classic M80 tiered bosses preserved for the legacy M80 critic contract (`0..=5`).
+pub const CLASSIC_M80_BOSS_COUNT: usize = 6;
+
+/// Number of playable legendary bosses in the Wave-22 expanded Wuxia Pantheon (`6` classic + `DuguJiujian` + `Jiansheng`).
+pub const LEGEND_BOSS_COUNT: usize = 8;
 
 /// Sekiro / Black Myth: Wukong Perilous Attack classification (`危` warning triad + Xiongba apex burst).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -108,7 +117,8 @@ impl WuxiaLineage {
     }
 }
 
-/// Six unique tiered Wuxia Legend Bosses spanning T1 (Regional Duelist) -> T5+ APEX (Sovereign of Tianxia).
+/// Eight unique tiered Wuxia Legend Bosses spanning T1 (Regional Duelist) -> T6 SOVEREIGN (`剑庐剑圣`),
+/// including Wave-22 first-class apex duelists `DuguJiujian` (`独孤九剑`) and `Jiansheng` (`剑庐剑圣`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum WuxiaLegendBossId {
@@ -124,9 +134,23 @@ pub enum WuxiaLegendBossId {
     NieBuTwinTempest = 4,
     /// T5+ APEX (`风云 · 天下会主`): 3-Phase Tri-Element Sovereign unleashing `三分归元气` singularity sphere!
     XiongZhenShanhe = 5,
+    /// T5+ APEX (`金庸 · 独孤九剑`): 3-Phase Lone Nine-Swords Grandmaster wielding the 9-Break Counter Matrix & `剑意` cancel-chain!
+    DuguJiujian = 6,
+    /// T6 SOVEREIGN (`剑庐 · 绝世剑圣`): 3-Phase Sword Saint culminating in `剑二十三` 64-Sword Bagua Lotus Mandala & `凝时剑域`!
+    Jiansheng = 7,
 }
 
 impl WuxiaLegendBossId {
+    /// Original 6 M80 tiered bosses (`0..=5`) preserved for the legacy M80 critic suite.
+    pub const CLASSIC_M80: [Self; CLASSIC_M80_BOSS_COUNT] = [
+        Self::ShenTanhua,
+        Self::LiuGuyun,
+        Self::XiaoBeifeng,
+        Self::MurongQinglian,
+        Self::NieBuTwinTempest,
+        Self::XiongZhenShanhe,
+    ];
+
     pub const ALL: [Self; LEGEND_BOSS_COUNT] = [
         Self::ShenTanhua,
         Self::LiuGuyun,
@@ -134,6 +158,8 @@ impl WuxiaLegendBossId {
         Self::MurongQinglian,
         Self::NieBuTwinTempest,
         Self::XiongZhenShanhe,
+        Self::DuguJiujian,
+        Self::Jiansheng,
     ];
 
     #[inline]
@@ -144,7 +170,9 @@ impl WuxiaLegendBossId {
             2 => Self::XiaoBeifeng,
             3 => Self::MurongQinglian,
             4 => Self::NieBuTwinTempest,
-            _ => Self::XiongZhenShanhe,
+            5 => Self::XiongZhenShanhe,
+            6 => Self::DuguJiujian,
+            _ => Self::Jiansheng,
         }
     }
 
@@ -169,7 +197,42 @@ impl WuxiaLegendBossId {
         }
     }
 
-    /// Difficulty tier `1..=6` (`T1`..`T5`, `6 = T5+ APEX`).
+    /// Maps each Legend Boss onto a distinct martial style in the Wave-22 12-Style Pantheon.
+    #[inline]
+    pub const fn martial_style(self) -> BossMartialStyleId {
+        match self {
+            Self::ShenTanhua => BossMartialStyleId::YingmeiShuangbi,
+            Self::LiuGuyun => BossMartialStyleId::HanshuangTieshan,
+            Self::XiaoBeifeng => BossMartialStyleId::XianglongTaijiZhang,
+            Self::MurongQinglian => BossMartialStyleId::ChilianRuanbian,
+            Self::NieBuTwinTempest => BossMartialStyleId::BawangKuangdao,
+            Self::XiongZhenShanhe => BossMartialStyleId::BainiaoChaofengQiang,
+            Self::DuguJiujian => BossMartialStyleId::DuguJiujian,
+            Self::Jiansheng => BossMartialStyleId::Jiansheng,
+        }
+    }
+
+    #[inline]
+    pub const fn style_profile(self) -> &'static BossStyleProfile {
+        self.martial_style().profile()
+    }
+
+    #[inline]
+    pub const fn signature_vfx(self) -> BossSignatureVfxKind {
+        self.style_profile().signature_vfx
+    }
+
+    #[inline]
+    pub const fn forma_palette(self) -> FormaSwatchPalette {
+        self.style_profile().palette
+    }
+
+    #[inline]
+    pub const fn weapon_family(self) -> WeaponFamily {
+        self.style_profile().weapon_family
+    }
+
+    /// Difficulty tier `1..=8` (`T1`..`T5`, `6 = T5+ APEX`, `7 = T5+ SWORD-BREAK APEX`, `8 = T6 SOVEREIGN`).
     #[inline]
     pub const fn tier(self) -> u8 {
         match self {
@@ -179,6 +242,8 @@ impl WuxiaLegendBossId {
             Self::MurongQinglian => 4,
             Self::NieBuTwinTempest => 5,
             Self::XiongZhenShanhe => 6,
+            Self::DuguJiujian => 7,
+            Self::Jiansheng => 8,
         }
     }
 
@@ -191,6 +256,8 @@ impl WuxiaLegendBossId {
             Self::MurongQinglian => "T4 魔教教主",
             Self::NieBuTwinTempest => "T5 风云双绝",
             Self::XiongZhenShanhe => "T5+ 天下霸主 APEX",
+            Self::DuguJiujian => "T5+ 剑魔独孤 APEX",
+            Self::Jiansheng => "T6 绝世剑圣 SOVEREIGN",
         }
     }
 
@@ -198,8 +265,10 @@ impl WuxiaLegendBossId {
     pub const fn lineage(self) -> WuxiaLineage {
         match self {
             Self::ShenTanhua | Self::LiuGuyun => WuxiaLineage::GuLong,
-            Self::XiaoBeifeng | Self::MurongQinglian => WuxiaLineage::JinYong,
-            Self::NieBuTwinTempest | Self::XiongZhenShanhe => WuxiaLineage::Fengyun,
+            Self::XiaoBeifeng | Self::MurongQinglian | Self::DuguJiujian => WuxiaLineage::JinYong,
+            Self::NieBuTwinTempest | Self::XiongZhenShanhe | Self::Jiansheng => {
+                WuxiaLineage::Fengyun
+            }
         }
     }
 
@@ -212,6 +281,8 @@ impl WuxiaLegendBossId {
             Self::MurongQinglian => "绣花红魅 · 慕容青莲",
             Self::NieBuTwinTempest => "天霜风神 · 聂步双绝",
             Self::XiongZhenShanhe => "天下会主 · 雄镇山河",
+            Self::DuguJiujian => "独孤剑传人 · 独孤求败",
+            Self::Jiansheng => "剑庐绝世宗师 · 剑圣",
         }
     }
 
@@ -224,6 +295,8 @@ impl WuxiaLegendBossId {
             Self::MurongQinglian => "T4 葵花魅影三阶 · 破招：弹反 + 识破连段",
             Self::NieBuTwinTempest => "T5 排云风神三阶 · 破招：全套破危 + 破防绝杀",
             Self::XiongZhenShanhe => "T5+ APEX 三分归元气 · 破招：三豆破天 + 识破绝杀",
+            Self::DuguJiujian => "T5+ APEX 独孤九剑 · 破招：九破对招 + 剑意取消连斩",
+            Self::Jiansheng => "T6 SOVEREIGN 剑二十三三境 · 破招：连弹 + 凌波残影 + 破万剑归宗",
         }
     }
 
@@ -236,6 +309,8 @@ impl WuxiaLegendBossId {
             Self::MurongQinglian => "葵花绣针绯云宝典 (6★)",
             Self::NieBuTwinTempest => "风云摩诃无量残卷 (6★)",
             Self::XiongZhenShanhe => "三分归元天道玉玺 (6★ 绝世)",
+            Self::DuguJiujian => "独孤九剑总诀玄铁剑谱 (6★ 绝世)",
+            Self::Jiansheng => "剑庐圣灵剑法 · 剑二十三剑印 (6★ 无双)",
         }
     }
 
@@ -243,11 +318,15 @@ impl WuxiaLegendBossId {
     pub const fn max_phases(self) -> u8 {
         match self {
             Self::ShenTanhua | Self::LiuGuyun | Self::XiaoBeifeng => 2,
-            Self::MurongQinglian | Self::NieBuTwinTempest | Self::XiongZhenShanhe => 3,
+            Self::MurongQinglian
+            | Self::NieBuTwinTempest
+            | Self::XiongZhenShanhe
+            | Self::DuguJiujian
+            | Self::Jiansheng => 3,
         }
     }
 
-    /// Wave `U5` (`PARITY-4`): maps all 6 tiered Wuxia Legend Bosses onto escalating human-bounded
+    /// Wave `U5` (`PARITY-4`): maps all tiered Wuxia Legend Bosses onto escalating human-bounded
     /// cognitive/emotional profiles `(tier_u8, reflex_bps, perception_bps, fear_bps, aggression_bps)`,
     /// strictly preserving the `>= 150 ms` (`>= 9 ticks`) Hick-Hyman reaction floor!
     #[inline]
@@ -259,6 +338,8 @@ impl WuxiaLegendBossId {
             Self::MurongQinglian => (2, 9_000, 9_100, 1_000, 8_000),
             Self::NieBuTwinTempest => (2, 9_300, 9_400, 800, 8_400),
             Self::XiongZhenShanhe => (2, 9_600, 9_600, 500, 9_000),
+            Self::DuguJiujian => (2, 9_750, 9_800, 350, 9_250),
+            Self::Jiansheng => (2, 9_900, 9_950, 200, 9_500),
         }
     }
 
@@ -271,6 +352,8 @@ impl WuxiaLegendBossId {
             Self::MurongQinglian => 3_100,
             Self::NieBuTwinTempest => 3_850,
             Self::XiongZhenShanhe => 4_800,
+            Self::DuguJiujian => 5_100,
+            Self::Jiansheng => 5_600,
         }
     }
 
@@ -283,6 +366,8 @@ impl WuxiaLegendBossId {
             Self::MurongQinglian => 840,
             Self::NieBuTwinTempest => 980,
             Self::XiongZhenShanhe => 1_250,
+            Self::DuguJiujian => 1_320,
+            Self::Jiansheng => 1_450,
         }
     }
 
@@ -295,6 +380,8 @@ impl WuxiaLegendBossId {
             Self::MurongQinglian => 255,
             Self::NieBuTwinTempest => 295,
             Self::XiongZhenShanhe => 345,
+            Self::DuguJiujian => 365,
+            Self::Jiansheng => 390,
         }
     }
 
@@ -307,6 +394,8 @@ impl WuxiaLegendBossId {
             Self::MurongQinglian => 32,
             Self::NieBuTwinTempest => 30,
             Self::XiongZhenShanhe => 28,
+            Self::DuguJiujian => 26,
+            Self::Jiansheng => 25,
         };
         let phase_cut = (phase.saturating_sub(1) as u16) * 4;
         if base > phase_cut + 16 {
@@ -331,6 +420,10 @@ impl WuxiaLegendBossId {
             Self::NieBuTwinTempest => (-3_200_000, 1_652_000, 3_200),
             // Mount Tai `南天门` Grand Summit Arena (APEX Xiongba duel!)
             Self::XiongZhenShanhe => (3_400_000, -1_486_000, 18_500),
+            // Dunhuang Mogao Open Red-Sandstone Silk Road Caravan Plaza (clear of Sandstone Mesas, framing 9-storey Cliff Grotto)
+            Self::DuguJiujian => (-4_802_000, -2_102_000, 6_400),
+            // Yangzhou Grand Canal Moonlit Stone-Lantern Sanctum (`剑庐`, clear of Salt Hall)
+            Self::Jiansheng => (2_076_000, 632_000, 1_200),
         }
     }
 
@@ -365,6 +458,16 @@ impl WuxiaLegendBossId {
             (Self::XiongZhenShanhe, 2, 0) => "风神腿 · 狂风暴雨",
             (Self::XiongZhenShanhe, 2, _) => "危 · 天下会霸主擒云",
             (Self::XiongZhenShanhe, _, _) => "危 · 三分归元气",
+            (Self::DuguJiujian, 1, 0) => "破剑式 · 断锋绝刃",
+            (Self::DuguJiujian, 1, _) => "危 · 撩剑式飞虹突刺",
+            (Self::DuguJiujian, 2, _) => "离剑式 · 分影连破",
+            (Self::DuguJiujian, _, _) => "总诀式 · 无招胜有招",
+            (Self::Jiansheng, 1, 0) => "一境 · 情意七剑连弹",
+            (Self::Jiansheng, 1, _) => "一境 · 剑庐试锋交剑",
+            (Self::Jiansheng, 2, 0) => "二境 · 破剑试锋碎岳",
+            (Self::Jiansheng, 2, _) => "危 · 识破凌波残影斩",
+            (Self::Jiansheng, _, 0) => "三境 · 剑二十三万剑归宗",
+            (Self::Jiansheng, _, _) => "危 · 凝时剑域八卦剑轮",
         }
     }
 
@@ -375,9 +478,11 @@ impl WuxiaLegendBossId {
             Self::ShenTanhua => [0.92, 0.78, 0.42], // Amber wine-gold flying dagger glint
             Self::LiuGuyun => [0.76, 0.92, 1.00],   // Pure snow-white glacial sword sheen
             Self::XiaoBeifeng => [0.98, 0.62, 0.16], // Blazing golden dragon palm flame
-            Self::MurongQinglian => [0.96, 0.22, 0.42], // Imperial crimson-rose sunflower silk
+            Self::MurongQinglian => [0.94, 0.28, 0.10], // Imperial Song cinnabar-vermilion sunflower silk (zero magenta bleed)
             Self::NieBuTwinTempest => [0.24, 0.86, 0.88], // Jade-cyan wind & cloud vortex
             Self::XiongZhenShanhe => [0.98, 0.72, 0.22], // Imperial gold-azure-frost Tri-Element radiance
+            Self::DuguJiujian => [0.56, 0.78, 0.96], // Void-silver celadon nine-break sword intent
+            Self::Jiansheng => [0.20, 0.92, 0.82],   // Sovereign cyan-gold 64-sword Bagua domain
         }
     }
 }
@@ -414,18 +519,24 @@ pub struct WuxiaLegendBossLive {
     pub active_skill_zh: &'static str,
     pub active_strike_damage: i32,
     pub active_strike_radius_mm: i32,
-    /// Xiongba Phase 3 `三分归元气` rotating singularity countdown (`> 0` spawns sculpted 3D orb).
+    /// Active Wave-23 Contract-C bespoke telegraph silhouette mirrored by `SimWorld::legend_ground_warning`.
+    pub active_telegraph_shape: BossTelegraphShape,
+    /// Xiongba Phase 3 `三分归元气` rotating singularity countdown (strictly `XiongZhenShanhe` ONLY;
+    /// `Jiansheng` Phase 3 uses `BossChoreographyState::volley_wave_index` + 64-sword mandala volleys!).
     pub sanfen_orb_ticks: u16,
+    /// Wave-22/23 client-ready phase-pips, `剑意`, 64-sword Bagua Mandala, `凝时剑域` & multi-beat choreography.
+    pub domain: BossPhaseDomainState,
 }
 
 impl WuxiaLegendBossLive {
     /// Where this strike would land at the current aim. The warning and the
     /// release use exactly the same lunge and arena clipping.
     pub(crate) fn strike_center_mm(&self) -> (i32, i32) {
+        let spec_lunge = self.domain.choreo.active_move.spec().lunge_mm;
         let lunge = if self.active_perilous == PerilousKind::Thrust {
             2_100
         } else {
-            1_050
+            spec_lunge.min(1_850)
         };
         let x = self.x_mm + sin_bps(self.yaw_u16) * lunge / 10_000;
         let z = self.z_mm + cos_bps(self.yaw_u16) * lunge / 10_000;
@@ -463,7 +574,9 @@ impl WuxiaLegendBossLive {
             active_skill_zh: "",
             active_strike_damage: 0,
             active_strike_radius_mm: 4_800,
+            active_telegraph_shape: BossTelegraphShape::Circle,
             sanfen_orb_ticks: 0,
+            domain: BossPhaseDomainState::new_for_style(kind.martial_style(), kind.max_phases()),
         }
     }
 
@@ -489,7 +602,20 @@ impl WuxiaLegendBossLive {
         self.active_perilous = PerilousKind::None;
         self.active_skill_zh = "";
         self.active_strike_damage = 0;
+        self.active_telegraph_shape = BossTelegraphShape::Circle;
         self.sanfen_orb_ticks = 0;
+        self.domain
+            .reset_for_duel(self.kind.martial_style(), self.kind.max_phases());
+    }
+
+    #[inline]
+    pub const fn style_profile(&self) -> &'static BossStyleProfile {
+        self.kind.style_profile()
+    }
+
+    #[inline]
+    pub const fn domain_state(&self) -> BossPhaseDomainState {
+        self.domain
     }
 
     #[inline]
@@ -520,7 +646,9 @@ impl WuxiaLegendBossLive {
             .u32(u32::from(self.deathblow_window_ticks))
             .u32(u32::from(self.active_windup_ticks))
             .u8(self.active_perilous as u8)
+            .u8(self.active_telegraph_shape.shape_code())
             .u32(u32::from(self.sanfen_orb_ticks));
+        self.domain.hash_into(h);
     }
 }
 
@@ -650,7 +778,12 @@ pub struct LegendBossStepOutcome {
     pub spawn_telegraph: Option<LegendTelegraphSpec>,
     pub perilous_warned: Option<(PerilousKind, i32, i32, i32, &'static str)>,
     pub strike_resolved: Option<(i32, i32, i32, i32, PerilousKind, &'static str)>,
+    /// Strictly `XiongZhenShanhe` Phase-3 `三分归元气` burst (NEVER fires for `Jiansheng`!).
     pub sanfen_sphere_burst: Option<(i32, i32, i32)>,
+    /// `Jiansheng` Phase-3 sequential 64-sword volley launch wave `(wave_idx, active_swords, x, y, z)`.
+    pub mandala_volley_wave: Option<(u8, u8, i32, i32, i32)>,
+    /// Visceral physical weapon-clash bind event `(x, y, z, bind_ticks)` on Deflect / Mikiri / 9-Break.
+    pub clash_bind_triggered: Option<(i32, i32, i32, u16)>,
     pub log_msg: Option<(String, [f32; 3])>,
 }
 
@@ -668,7 +801,8 @@ pub struct LegendBossHitOutcome {
     pub log_msg: Option<(String, [f32; 3])>,
 }
 
-/// Container holding all 6 Wuxia Legend Bosses and the live Sekiro/Wukong ACT combat state.
+/// Container holding all 8 Wuxia Legend Bosses (`6` classic + `DuguJiujian` + `Jiansheng`)
+/// and the live Sekiro/Wukong ACT combat state.
 #[derive(Clone, Debug)]
 pub struct WuxiaBossGauntletState {
     pub bosses: [WuxiaLegendBossLive; LEGEND_BOSS_COUNT],
@@ -694,6 +828,8 @@ impl WuxiaBossGauntletState {
                 WuxiaLegendBossLive::new(WuxiaLegendBossId::MurongQinglian),
                 WuxiaLegendBossLive::new(WuxiaLegendBossId::NieBuTwinTempest),
                 WuxiaLegendBossLive::new(WuxiaLegendBossId::XiongZhenShanhe),
+                WuxiaLegendBossLive::new(WuxiaLegendBossId::DuguJiujian),
+                WuxiaLegendBossLive::new(WuxiaLegendBossId::Jiansheng),
             ],
             active_idx: None,
             act: ActCombatState::new(),
@@ -714,6 +850,74 @@ impl WuxiaBossGauntletState {
         let idx = self.active_idx?;
         let b = &mut self.bosses[idx];
         if b.engaged && b.hp > 0 { Some(b) } else { None }
+    }
+
+    /// Read-only snapshot of the active Legend Boss's Wave-22 phase-pip / `剑意` / 64-sword Mandala /
+    /// `凝时剑域` domain state for Stage-2 client 3D rendering & HUD.
+    #[inline]
+    pub fn active_domain_state(&self) -> Option<BossPhaseDomainState> {
+        self.active_boss().map(|b| b.domain)
+    }
+
+    /// Read-only martial style descriptor of the active Legend Boss.
+    #[inline]
+    pub fn active_style_profile(&self) -> Option<&'static BossStyleProfile> {
+        self.active_boss().map(|b| b.kind.style_profile())
+    }
+
+    /// Read-only Wave-23 (`Contract C`) multi-beat choreography snapshot for the active Legend Boss.
+    #[inline]
+    pub fn active_choreography_snapshot(&self) -> Option<BossChoreographySnapshot> {
+        self.active_boss().map(|b| b.domain.choreography_snapshot())
+    }
+
+    /// Evaluates a `独孤九剑` 9-Break tactical counter (`破剑/破刀/破枪/破鞭/破掌/破箭/破气/破索/总诀`)
+    /// against the active Legend Boss's current weapon & attack threat, awarding `剑意` and
+    /// advancing the `×1/×2/×3` cancel-chain punish multiplier on exact matches while rejecting spam!
+    pub fn evaluate_nine_break_counter(
+        &mut self,
+        chosen_break: NineBreakKind,
+    ) -> NineBreakCounterOutcome {
+        let Some(idx) = self.active_idx else {
+            return NineBreakCounterOutcome::default();
+        };
+        let b = &mut self.bosses[idx];
+        if !b.engaged || b.hp <= 0 {
+            return NineBreakCounterOutcome::default();
+        }
+        let prof = b.kind.style_profile();
+        let outcome = resolve_dugu_nine_break_exchange(
+            &mut b.domain,
+            chosen_break,
+            prof.weapon_family,
+            prof.weapon_visual,
+            b.active_perilous,
+        );
+        if outcome.matched {
+            let ms = b.domain.choreo.active_move.spec();
+            b.domain
+                .choreo
+                .enter_clash_bind(ms.clash_bind_ticks, ms.guard_recoil_ticks);
+            b.active_windup_ticks = 0;
+            b.active_perilous = PerilousKind::None;
+            b.hp = (b.hp - outcome.hp_counter_damage).max(1);
+            b.poise = (b.poise - outcome.poise_break_damage).max(0);
+            b.stagger_ticks = b
+                .stagger_ticks
+                .max(ms.clash_bind_ticks.saturating_add(ms.guard_recoil_ticks));
+            b.hit_flash = 14;
+            if b.poise == 0 && b.deathblow_window_ticks == 0 {
+                b.deathblow_window_ticks = 135;
+                b.stagger_ticks = 135;
+            }
+            self.act.see_throughs_total = self.act.see_throughs_total.saturating_add(1);
+            self.act.see_through_iframe_ticks = self.act.see_through_iframe_ticks.max(14);
+            self.act
+                .grant_focus_bps(5_000 * u16::from(outcome.cancel_chain_mult));
+            self.act.last_counter_flash_ticks = 58;
+            self.act.last_counter_zh = outcome.technique_zh;
+        }
+        outcome
     }
 
     /// Initiate a deterministic boss duel against `kind` (resets HP/Poise/Phase, returns player duel spawn `(x, z, elev)`).
@@ -767,7 +971,13 @@ impl WuxiaBossGauntletState {
 
         b.hit_flash = b.hit_flash.saturating_sub(1);
         b.super_armor_ticks = b.super_armor_ticks.saturating_sub(1);
-        b.sanfen_orb_ticks = b.sanfen_orb_ticks.saturating_sub(1);
+        b.sanfen_orb_ticks = if b.kind == WuxiaLegendBossId::XiongZhenShanhe {
+            b.sanfen_orb_ticks.saturating_sub(1)
+        } else {
+            0
+        };
+        b.domain.step_tick(b.phase, b.pattern_cursor);
+        let choreo_transition = b.domain.choreo.step_tick();
 
         let dx = player_x - b.x_mm;
         let dz = player_z - b.z_mm;
@@ -776,6 +986,36 @@ impl WuxiaBossGauntletState {
             i64::from(player_z) - i64::from(b.z_mm),
         ); // Deterministic integer distance for movement step clamp
         let target_yaw = atan2_u16(dx, dz);
+
+        // Execute bespoke ApproachFeint footwork (backstep, blink-flank sidestep, leap approach)
+        if b.domain.choreo.beat == BossChoreoBeat::ApproachFeint {
+            let ms = b.domain.choreo.active_move.spec();
+            let (min_x, max_x, min_z, max_z) = b.kind.arena_bounds_mm();
+            match ms.footwork {
+                BossMoveFootworkKind::BackstepThenLunge => {
+                    let step = 68;
+                    b.x_mm = (b.x_mm - (sin_bps(target_yaw) * step) / 10_000).clamp(min_x, max_x);
+                    b.z_mm = (b.z_mm - (cos_bps(target_yaw) * step) / 10_000).clamp(min_z, max_z);
+                }
+                BossMoveFootworkKind::BlinkFlankSide => {
+                    let flank_yaw = if b.pattern_cursor.is_multiple_of(2) {
+                        target_yaw.wrapping_add(16_384)
+                    } else {
+                        target_yaw.wrapping_sub(16_384)
+                    };
+                    let step = 155;
+                    b.x_mm = (b.x_mm + (sin_bps(flank_yaw) * step) / 10_000).clamp(min_x, max_x);
+                    b.z_mm = (b.z_mm + (cos_bps(flank_yaw) * step) / 10_000).clamp(min_z, max_z);
+                }
+                BossMoveFootworkKind::LungeForward | BossMoveFootworkKind::OverheadLeap => {
+                    let step = 92;
+                    b.x_mm = (b.x_mm + (sin_bps(target_yaw) * step) / 10_000).clamp(min_x, max_x);
+                    b.z_mm = (b.z_mm + (cos_bps(target_yaw) * step) / 10_000).clamp(min_z, max_z);
+                }
+                BossMoveFootworkKind::AnchoredDomain => {}
+            }
+        }
+        let _ = choreo_transition;
 
         // 1. Check active Sekiro Perilous Counter Inputs BEFORE attack resolves!
         if b.in_perilous_counter_window() && dist_mm <= b.active_strike_radius_mm + 2_200 {
@@ -812,19 +1052,32 @@ impl WuxiaBossGauntletState {
                 _ => None,
             };
             if let Some((tag, hp_dmg, poise_dmg)) = countered {
+                let ms = b.domain.choreo.active_move.spec();
+                b.domain
+                    .choreo
+                    .enter_clash_bind(ms.clash_bind_ticks, ms.guard_recoil_ticks);
                 b.active_windup_ticks = 0;
                 b.active_perilous = PerilousKind::None;
                 b.hp = (b.hp - hp_dmg).max(1); // Leave lethal finish for Deathblow or strike
                 b.poise = (b.poise - poise_dmg).max(0);
-                b.stagger_ticks = 42;
+                b.stagger_ticks = ms
+                    .clash_bind_ticks
+                    .saturating_add(ms.guard_recoil_ticks)
+                    .max(36);
                 b.hit_flash = 14;
+                b.domain.grant_sword_intent_bps(2_200);
+                if b.kind == WuxiaLegendBossId::Jiansheng && b.phase >= 2 {
+                    b.domain.trigger_lingbo_focus_dilation(38);
+                }
                 if b.poise == 0 && b.deathblow_window_ticks == 0 {
                     b.deathblow_window_ticks = 135;
                     b.stagger_ticks = 135;
                 }
+                out.clash_bind_triggered =
+                    Some((b.x_mm, b.elevation_mm + 1_150, b.z_mm, ms.clash_bind_ticks));
                 out.log_msg = Some((
                     format!(
-                        "【{}】精准破解 {} 危招！破架势 -{poise_dmg} · 反伤 {hp_dmg} · 气势充盈",
+                        "【{}】精准破解 {} 危招！交锋震退 · 破架势 -{poise_dmg} · 反伤 {hp_dmg}",
                         tag,
                         b.kind.name_zh()
                     ),
@@ -856,9 +1109,9 @@ impl WuxiaBossGauntletState {
             b.poise = (b.poise + 1).min(b.max_poise);
         }
 
-        // 4. Advance active strike windup -> resolve impact at tick 0
+        // 4. Advance active strike windup -> resolve impact at tick 0 with multi-beat choreography!
         if b.active_windup_ticks > 0 {
-            b.yaw_u16 = target_yaw;
+            b.yaw_u16 = atan2_u16(player_x - b.x_mm, player_z - b.z_mm);
             b.active_windup_ticks -= 1;
             b.anim_phase = b.anim_phase.wrapping_add(1_850);
             if b.active_windup_ticks == 0 {
@@ -868,18 +1121,51 @@ impl WuxiaBossGauntletState {
                 let dmg = b.active_strike_damage;
                 let rad = b.active_strike_radius_mm;
                 let title = b.active_skill_zh;
+                let ms = b.domain.choreo.active_move.spec();
+                let beat_total = b.domain.choreo.total_strike_beats.max(1);
+                b.combo_chain_left = b.combo_chain_left.saturating_sub(1);
+                let beat_idx = beat_total
+                    .saturating_sub(1)
+                    .saturating_sub(b.combo_chain_left.min(beat_total.saturating_sub(1)));
                 b.active_perilous = PerilousKind::None;
+                let hold_ticks = if b.combo_chain_left == 0 {
+                    6
+                } else {
+                    ms.inter_beat_ticks.clamp(5, 10)
+                };
+                b.domain
+                    .choreo
+                    .enter_active_strike_beat(beat_idx, beat_total, hold_ticks);
                 out.strike_resolved = Some((b.x_mm, b.z_mm, rad, dmg, per, title));
-                if per == PerilousKind::TriElementBurst {
+                // Strictly Xiongba Phase 3 ONLY spawns the Tri-Element singularity sphere!
+                if per == PerilousKind::TriElementBurst
+                    && b.kind == WuxiaLegendBossId::XiongZhenShanhe
+                {
                     b.sanfen_orb_ticks = 95;
                     out.sanfen_sphere_burst = Some((b.x_mm, b.elevation_mm + 1_600, b.z_mm));
                 }
-                // Multi-hit Sekiro deflect rhythm chains (rapid follow-up strike!)
+                // Jiansheng Phase 3 unleashes sequential 64-sword Mandala volley waves (ZERO Xiongba orb!)
+                if b.kind == WuxiaLegendBossId::Jiansheng && b.phase >= 3 {
+                    if ms.triggers_time_freeze {
+                        b.domain.trigger_sword_domain_freeze(80);
+                    }
+                    out.mandala_volley_wave = Some((
+                        b.domain.choreo.volley_wave_index.max(1),
+                        b.domain.mandala_active_swords,
+                        b.x_mm,
+                        b.elevation_mm + 1_600,
+                        b.z_mm,
+                    ));
+                }
+                // Multi-hit Sekiro deflect rhythm chains (rapid follow-up strike beat, then automatic
+                // ActiveStrikeBeat -> RecoveryPunish punish window after the final beat completes!)
                 if b.combo_chain_left > 0 {
-                    b.combo_chain_left -= 1;
-                    b.attack_cd_ticks = 12;
+                    b.attack_cd_ticks = ms.inter_beat_ticks.clamp(8, 16);
                 } else {
-                    b.attack_cd_ticks = b.kind.attack_cadence_ticks(b.phase);
+                    b.attack_cd_ticks = b
+                        .kind
+                        .attack_cadence_ticks(b.phase)
+                        .max(ms.recovery_punish_ticks.saturating_add(10));
                 }
             }
             return (out, counter_event);
@@ -912,121 +1198,75 @@ impl WuxiaBossGauntletState {
             let jitter = (rng.stream(RngStreamId::Battle).next_u32() % 5) as u16;
             let base_dmg = b.kind.base_attack_damage() + i32::from(b.phase - 1) * 38;
 
-            // Choose signature pattern & Perilous triad tailored to each boss's martial identity
-            let (perilous, windup, rad, shape, chain_add) = match (b.kind, b.phase, pat % 4) {
-                (WuxiaLegendBossId::ShenTanhua, _, 1) => (
-                    PerilousKind::Thrust,
-                    28 + jitter,
-                    7_800,
-                    BossTelegraphShape::Cone {
-                        half_arc_u16: 6_400,
-                    },
-                    0u8,
-                ),
-                (WuxiaLegendBossId::LiuGuyun, _, 1) => (
-                    PerilousKind::Sweep,
-                    26 + jitter,
-                    5_600,
-                    BossTelegraphShape::Circle,
-                    0,
-                ),
-                (WuxiaLegendBossId::LiuGuyun, _, 2) => (
-                    PerilousKind::None,
-                    18,
-                    5_200,
-                    BossTelegraphShape::Cone {
-                        half_arc_u16: 9_800,
-                    },
-                    2, // 3-slash Sekiro Iaijutsu deflect rhythm chain!
-                ),
-                (WuxiaLegendBossId::XiaoBeifeng, _, 1) => (
-                    PerilousKind::Grab,
-                    30 + jitter,
-                    5_400,
-                    BossTelegraphShape::Cone {
-                        half_arc_u16: 8_200,
-                    },
-                    0,
-                ),
-                (WuxiaLegendBossId::MurongQinglian, _, 1) => (
-                    PerilousKind::Thrust,
-                    24 + jitter,
-                    6_600,
-                    BossTelegraphShape::Cone {
-                        half_arc_u16: 5_800,
-                    },
-                    0,
-                ),
-                (WuxiaLegendBossId::MurongQinglian, _, 3) => (
-                    PerilousKind::Sweep,
-                    24 + jitter,
-                    5_800,
-                    BossTelegraphShape::Circle,
-                    1,
-                ),
-                (WuxiaLegendBossId::NieBuTwinTempest, _, 1) => (
-                    PerilousKind::Sweep,
-                    25 + jitter,
-                    6_200,
-                    BossTelegraphShape::Circle,
-                    1,
-                ),
-                (WuxiaLegendBossId::NieBuTwinTempest, p, 3) if p >= 2 => (
-                    PerilousKind::Thrust,
-                    24 + jitter,
-                    6_800,
-                    BossTelegraphShape::Cone {
-                        half_arc_u16: 7_400,
-                    },
-                    0,
-                ),
-                (WuxiaLegendBossId::XiongZhenShanhe, p, 3) if p >= 3 => (
-                    PerilousKind::TriElementBurst,
-                    34,
-                    7_600,
-                    BossTelegraphShape::Circle,
-                    0,
-                ),
-                (WuxiaLegendBossId::XiongZhenShanhe, _, 1) => (
-                    PerilousKind::Grab,
-                    26 + jitter,
-                    6_000,
-                    BossTelegraphShape::Cone {
-                        half_arc_u16: 8_800,
-                    },
-                    1,
-                ),
-                (WuxiaLegendBossId::XiongZhenShanhe, _, 2) => (
-                    PerilousKind::Sweep,
-                    24 + jitter,
-                    6_400,
-                    BossTelegraphShape::Circle,
-                    1,
-                ),
-                _ => (
-                    PerilousKind::None,
-                    22 + jitter,
-                    5_400,
-                    BossTelegraphShape::Cone {
-                        half_arc_u16: 9_600,
-                    },
-                    u8::from(b.phase >= 2),
-                ),
-            };
-
-            let title = b.kind.skill_title_zh(b.phase, pat);
+            // Route ALL 8 Legend Bosses through bespoke 24-move Contract-C multi-beat choreography
+            // (preserving Xiongba P3 `TriElementBurst` while eliminating generic `Circle`/`Cone` slop
+            // and keeping Jiansheng P3 strictly free of Xiongba's orb!).
+            let spec = select_style_attack_spec(b.kind.martial_style(), b.phase, pat, jitter);
+            let is_followup_beat = b.combo_chain_left > 0;
+            if is_followup_beat {
+                let total = b.domain.choreo.total_strike_beats.max(1);
+                let next_idx = total
+                    .saturating_sub(1)
+                    .saturating_sub(b.combo_chain_left.min(total.saturating_sub(1)));
+                b.domain
+                    .choreo
+                    .enter_windup_pose(spec.windup_ticks, next_idx);
+            } else {
+                b.domain.choreo.begin_move(spec.move_id, jitter);
+            }
+            if spec.triggers_time_freeze {
+                b.domain.trigger_sword_domain_freeze(76);
+            }
+            if spec.triggers_arena_shatter {
+                b.domain.arena_shatter_pulse_ticks = b.domain.arena_shatter_pulse_ticks.max(28);
+            }
+            let (perilous, windup, rad, shape, chain_add, title) =
+                if b.kind == WuxiaLegendBossId::XiongZhenShanhe && b.phase >= 3 && pat % 4 == 3 {
+                    (
+                        PerilousKind::TriElementBurst,
+                        34,
+                        7_600,
+                        BossTelegraphShape::VajraDomeWave,
+                        0u8,
+                        b.kind.skill_title_zh(b.phase, pat),
+                    )
+                } else {
+                    let eff_windup = if is_followup_beat {
+                        spec.windup_ticks
+                    } else {
+                        spec.windup_ticks
+                            .saturating_add(spec.move_id.spec().feint_ticks / 2)
+                    };
+                    (
+                        spec.perilous,
+                        eff_windup,
+                        spec.radius_mm,
+                        spec.shape,
+                        spec.combo_chain_add,
+                        spec.skill_title_zh,
+                    )
+                };
             b.active_perilous = perilous;
             b.active_windup_ticks = windup;
             b.active_windup_total = windup;
             b.active_skill_zh = title;
+            b.active_telegraph_shape = shape;
+            b.domain.active_skill_id =
+                BossPhaseDomainState::encode_skill_id(b.kind.martial_style(), b.phase, pat % 4);
             b.active_strike_damage = if perilous.is_perilous() {
                 (base_dmg * 135) / 100
             } else {
                 base_dmg
             };
             b.active_strike_radius_mm = rad;
-            if b.combo_chain_left == 0 {
-                b.combo_chain_left = chain_add;
+            if !is_followup_beat {
+                let beats = b
+                    .domain
+                    .choreo
+                    .total_strike_beats
+                    .max(chain_add.saturating_add(1))
+                    .clamp(1, 4);
+                b.combo_chain_left = beats;
             }
             if b.kind.tier() >= 3 && b.phase >= 2 {
                 b.super_armor_ticks = 22;
@@ -1075,6 +1315,10 @@ impl WuxiaBossGauntletState {
             self.act.last_counter_zh = "聚形散气 · 完美闪避!";
             if let Some(b) = self.active_boss_mut() {
                 b.poise = (b.poise - 75).max(0);
+                if b.kind == WuxiaLegendBossId::Jiansheng && b.phase >= 2 {
+                    b.domain.trigger_lingbo_focus_dilation(42);
+                    self.act.last_counter_zh = "识破 · 凌波残影!";
+                }
             }
             return (0, false, false);
         }
@@ -1089,12 +1333,19 @@ impl WuxiaBossGauntletState {
             let poise_hit = 145 + i32::from(self.act.deflect_streak) * 18;
             let mut broke = false;
             if let Some(b) = self.active_boss_mut() {
+                let ms = b.domain.choreo.active_move.spec();
+                b.domain
+                    .choreo
+                    .enter_clash_bind(ms.clash_bind_ticks.min(7), ms.guard_recoil_ticks.min(14));
                 b.poise = (b.poise - poise_hit).max(0);
                 b.hit_flash = 8;
+                b.domain.grant_sword_intent_bps(1_800);
                 if b.poise == 0 && b.deathblow_window_ticks == 0 {
                     b.deathblow_window_ticks = 135;
                     b.stagger_ticks = 135;
                     broke = true;
+                } else {
+                    b.stagger_ticks = b.stagger_ticks.max(ms.clash_bind_ticks.min(7) + 8);
                 }
             }
             return (0, true, broke);
@@ -1174,9 +1425,15 @@ impl WuxiaBossGauntletState {
             self.act.last_counter_zh = "识破重击 · SEE-THROUGH!";
             dmg = (dmg * 220) / 100;
             poise_dmg += 260;
+            let ms = self.bosses[idx].domain.choreo.active_move.spec();
+            self.bosses[idx]
+                .domain
+                .choreo
+                .enter_clash_bind(ms.clash_bind_ticks, ms.guard_recoil_ticks);
             self.bosses[idx].active_windup_ticks = 0;
             self.bosses[idx].active_perilous = PerilousKind::None;
             self.bosses[idx].stagger_ticks = 45;
+            self.bosses[idx].domain.grant_sword_intent_bps(2_400);
         } else if is_heavy_or_ultimate && self.act.consume_focus_orbs(3) {
             // 3. Black Myth: Wukong **3-Focus Heavy Finisher (`三豆破天击`)** — breaks Super Armor & Xiongba Tri-Element!
             out.triggered_focus_smash = true;
@@ -1202,6 +1459,11 @@ impl WuxiaBossGauntletState {
         }
 
         let b = &mut self.bosses[idx];
+        // Temporal focus punish bonus while `识破 · 凌波残影` dilation window is active!
+        if b.domain.dilation_bps < NORMAL_TIME_DILATION_BPS {
+            dmg = (dmg * 125) / 100;
+            poise_dmg = (poise_dmg * 125) / 100;
+        }
         // Super Armor trims HP damage by 25% unless broken by 3-Focus Smash / See-Through
         if b.super_armor_ticks > 0 {
             dmg = (dmg * 75) / 100;
@@ -1251,6 +1513,8 @@ impl WuxiaBossGauntletState {
             b.deathblow_window_ticks = 0;
             b.stagger_ticks = 18;
             b.super_armor_ticks = 45;
+            b.domain.on_phase_shift(b.phase);
+            // Strictly Xiongba Phase 3 ONLY spawns the Tri-Element orb (`Jiansheng` Phase 3 uses 64-sword mandala volleys!)
             if b.kind == WuxiaLegendBossId::XiongZhenShanhe && b.phase == 3 {
                 b.sanfen_orb_ticks = 140;
             }
@@ -1268,6 +1532,7 @@ impl WuxiaBossGauntletState {
             b.engaged = false;
             b.defeated_once = true;
             b.clears = b.clears.saturating_add(1);
+            b.domain.on_defeated();
             self.defeated_mask |= 1u8 << (idx as u8);
             self.total_duels_cleared = self.total_duels_cleared.saturating_add(1);
             self.active_idx = None;
@@ -1325,10 +1590,16 @@ impl WuxiaBossGauntletState {
             return (false, "");
         }
         let (_, label) = perilous.physical_counter_technique();
+        let ms = b.domain.choreo.active_move.spec();
+        b.domain
+            .choreo
+            .enter_clash_bind(ms.clash_bind_ticks, ms.guard_recoil_ticks);
         b.active_windup_ticks = 0;
         b.active_perilous = PerilousKind::None;
         b.poise = (b.poise - 180).max(0);
-        b.stagger_ticks = b.stagger_ticks.max(36);
+        b.stagger_ticks = b
+            .stagger_ticks
+            .max(ms.clash_bind_ticks.saturating_add(ms.guard_recoil_ticks));
         b.hit_flash = 12;
         if b.poise == 0 && b.deathblow_window_ticks == 0 {
             b.deathblow_window_ticks = 120;
@@ -1552,10 +1823,10 @@ fn run_single_boss_bot_duel(boss: WuxiaLegendBossId, skilled_act_bot: bool) -> B
     }
 }
 
-/// Evaluate all 6 tiered Wuxia Legend Bosses under Novice vs Skilled ACT bots and compute
+/// Evaluate the 6 classic M80 tiered Wuxia Legend Bosses (`0..=5`) under Novice vs Skilled ACT bots and compute
 /// deterministic quantitative scores for Choreography, Physics/Hitbox, Martial Arts & Cultural Critics!
 pub fn evaluate_m80_boss_gauntlet_critic() -> M80CombatCriticReport {
-    let mut duels = Vec::with_capacity(LEGEND_BOSS_COUNT);
+    let mut duels = Vec::with_capacity(CLASSIC_M80_BOSS_COUNT);
     let mut h = StateHash::builder();
 
     let mut tot_deflects = 0u32;
@@ -1568,7 +1839,7 @@ pub fn evaluate_m80_boss_gauntlet_critic() -> M80CombatCriticReport {
     let mut skilled_clears = 0usize;
     let mut novice_clears = 0usize;
 
-    for boss in WuxiaLegendBossId::ALL {
+    for boss in WuxiaLegendBossId::CLASSIC_M80 {
         let nov = run_single_boss_bot_duel(boss, false);
         let sk = run_single_boss_bot_duel(boss, true);
         let merged = BossDuelTelemetry {
@@ -1611,7 +1882,7 @@ pub fn evaluate_m80_boss_gauntlet_critic() -> M80CombatCriticReport {
     let t6_ticks = duels[5].skilled_ticks;
     let novice_fails_high_tiers = duels[2..].iter().all(|d| !d.novice_won);
     let difficulty_curve_monotone =
-        skilled_clears == LEGEND_BOSS_COUNT && novice_fails_high_tiers && t6_ticks > t1_ticks;
+        skilled_clears == CLASSIC_M80_BOSS_COUNT && novice_fails_high_tiers && t6_ticks > t1_ticks;
 
     let all_act_mechanics_verified = tot_deflects >= 6
         && tot_mikiri >= 1
@@ -1830,5 +2101,699 @@ mod tests {
             assert!(ok, "expected physical intercept for {perilous:?}");
             assert!(!label.is_empty());
         }
+    }
+
+    #[test]
+    fn w22_boss_pantheon_all_12_styles_have_unique_weapons_palettes_vfx_and_zero_magenta() {
+        use std::collections::BTreeSet;
+
+        assert_eq!(BOSS_STYLE_PROFILES.len(), BOSS_STYLE_COUNT);
+        assert!(BOSS_STYLE_PROFILES.len() >= 12);
+
+        let mut codes = BTreeSet::new();
+        let mut visuals = BTreeSet::new();
+        let mut vfxs = BTreeSet::new();
+        let mut weapon_families = BTreeSet::new();
+
+        for (i, prof) in BOSS_STYLE_PROFILES.iter().enumerate() {
+            assert_eq!(prof.id.index(), i);
+            assert!(
+                codes.insert(prof.code),
+                "duplicate style code {}",
+                prof.code
+            );
+            assert!(
+                visuals.insert(prof.weapon_visual),
+                "duplicate weapon visual {:?}",
+                prof.weapon_visual
+            );
+            assert!(
+                vfxs.insert(prof.signature_vfx),
+                "duplicate signature VFX {:?}",
+                prof.signature_vfx
+            );
+            weapon_families.insert(prof.weapon_family as u8);
+            assert!(
+                prof.palette.is_valid_non_magenta(),
+                "style {} palette failed non-magenta check: {:?}",
+                prof.name_en,
+                prof.palette
+            );
+            assert!((2..=3).contains(&prof.max_phases));
+            assert!(prof.signature_skills_zh.iter().all(|s| !s.is_empty()));
+        }
+
+        // All 7 canonical WeaponFamily classes must be represented across the 12 styles!
+        assert_eq!(
+            weapon_families.len(),
+            WeaponFamily::COUNT,
+            "all 7 WeaponFamily classes must be represented in the 12-style boss pantheon"
+        );
+
+        // Pairwise non-overlapping 3-swatch FORMA palettes across all 66 unordered pairs!
+        for (i, pa) in BOSS_STYLE_PROFILES.iter().enumerate() {
+            for pb in BOSS_STYLE_PROFILES.iter().skip(i + 1) {
+                let d2 = pa.palette.squared_distance(&pb.palette);
+                assert!(
+                    d2 >= 0.032,
+                    "styles {} and {} FORMA palettes overlap too closely (d^2={d2:.4})",
+                    pa.name_en,
+                    pb.name_en
+                );
+            }
+        }
+
+        // Negative control: magenta detector must reject neon hot-pink/magenta swatches!
+        assert!(FormaSwatchPalette::is_magenta_rgb([1.0, 0.05, 0.92]));
+        assert!(FormaSwatchPalette::is_magenta_rgb([4.5, 0.4, 3.8]));
+        assert!(!FormaSwatchPalette::is_magenta_rgb([0.84, 0.14, 0.12]));
+    }
+
+    #[test]
+    fn w22_boss_pantheon_dugu_jiujian_nine_break_counter_sword_intent_and_cancel_chain_scoring() {
+        let mut g = WuxiaBossGauntletState::new();
+        let _ = g.start_duel(WuxiaLegendBossId::DuguJiujian);
+        let init = g.active_domain_state().expect("DuguJiujian active");
+        assert_eq!(init.style_id, BossMartialStyleId::DuguJiujian);
+        assert_eq!(init.phase_pips_total, 3);
+        assert_eq!(init.phase_pips_remaining, 3);
+        assert_eq!(init.sword_intent_bps, 0);
+
+        // Negative control: button-mashing wrong 9-Break (`PoDao` against `Jian`) MUST fail!
+        let bad = g.evaluate_nine_break_counter(NineBreakKind::PoDao);
+        assert!(!bad.matched, "mismatched 9-break must NOT trigger");
+        assert_eq!(bad.sword_intent_gained_bps, 0);
+        assert_eq!(bad.hp_counter_damage, 0);
+        assert_eq!(bad.cancel_chain_mult, 1);
+
+        // Negative control: `ZongJue` omni-counter MUST reject when sword_intent_bps < 8_000!
+        let premature_zongjue = g.evaluate_nine_break_counter(NineBreakKind::ZongJue);
+        assert!(
+            !premature_zongjue.matched,
+            "ZongJue must require >= 8000 bps Sword Intent"
+        );
+
+        // Exact 9-Break cancel-chain escalation: `PoJian` x1 -> x2 (`撩剑式·飞虹`) -> x3 (`离剑式·分影`)!
+        let hit1 = g.evaluate_nine_break_counter(NineBreakKind::PoJian);
+        assert!(hit1.matched);
+        assert_eq!(hit1.cancel_chain_mult, 1);
+        assert_eq!(hit1.sword_intent_after_bps, 2_800);
+
+        let hit2 = g.evaluate_nine_break_counter(NineBreakKind::PoJian);
+        assert!(hit2.matched);
+        assert_eq!(hit2.cancel_chain_mult, 2);
+        assert_eq!(hit2.hp_counter_damage, hit1.hp_counter_damage * 2);
+        assert!(hit2.technique_zh.contains("撩剑式"));
+        assert_eq!(hit2.sword_intent_after_bps, 5_600);
+
+        let hit3 = g.evaluate_nine_break_counter(NineBreakKind::PoJian);
+        assert!(hit3.matched);
+        assert_eq!(hit3.cancel_chain_mult, 3);
+        assert_eq!(hit3.hp_counter_damage, hit1.hp_counter_damage * 3);
+        assert!(hit3.technique_zh.contains("离剑式"));
+        assert_eq!(hit3.sword_intent_after_bps, 8_400);
+
+        // Now with `sword_intent_bps >= 8_000`, `ZongJue` (`总诀 · 无招`) unlocks as omni-counter!
+        let zongjue = g.evaluate_nine_break_counter(NineBreakKind::ZongJue);
+        assert!(zongjue.matched);
+        assert_eq!(zongjue.sword_intent_after_bps, 10_000);
+        assert!(zongjue.technique_zh.contains("总诀式"));
+
+        // Verify all 8 threat categories map deterministically in the 9-Break matrix!
+        for (wf, vis, per, expected) in [
+            (
+                WeaponFamily::Jian,
+                BossWeaponVisualKind::Jian,
+                PerilousKind::None,
+                NineBreakKind::PoJian,
+            ),
+            (
+                WeaponFamily::Dadao,
+                BossWeaponVisualKind::Dadao,
+                PerilousKind::None,
+                NineBreakKind::PoDao,
+            ),
+            (
+                WeaponFamily::Qiang,
+                BossWeaponVisualKind::Qiang,
+                PerilousKind::Thrust,
+                NineBreakKind::PoQiang,
+            ),
+            (
+                WeaponFamily::Tieshan,
+                BossWeaponVisualKind::SoftWhip,
+                PerilousKind::Sweep,
+                NineBreakKind::PoBian,
+            ),
+            (
+                WeaponFamily::Unarmed,
+                BossWeaponVisualKind::UnarmedPalm,
+                PerilousKind::None,
+                NineBreakKind::PoZhang,
+            ),
+            (
+                WeaponFamily::Qiang,
+                BossWeaponVisualKind::Longbow,
+                PerilousKind::Thrust,
+                NineBreakKind::PoJianArrow,
+            ),
+            (
+                WeaponFamily::Unarmed,
+                BossWeaponVisualKind::Guqin,
+                PerilousKind::TriElementBurst,
+                NineBreakKind::PoQi,
+            ),
+            (
+                WeaponFamily::Unarmed,
+                BossWeaponVisualKind::UnarmedPalm,
+                PerilousKind::Grab,
+                NineBreakKind::PoSuo,
+            ),
+        ] {
+            assert_eq!(
+                NineBreakKind::exact_counter_for(wf, vis, per),
+                expected,
+                "9-break mismatch for ({wf:?}, {vis:?}, {per:?})"
+            );
+        }
+    }
+
+    #[test]
+    fn w22_boss_pantheon_jiansheng_three_phase_64_sword_mandala_and_time_freeze_domain() {
+        // Verify exact 3-tier Bagua Lotus Mandala ring geometry (`16 + 20 + 28 = 64` swords).
+        let rings = jiansheng_mandala_ring_specs();
+        let sum_swords: u8 = rings.iter().map(|r| r.sword_count).sum();
+        assert_eq!(sum_swords, JIANSHENG_MANDALA_SWORD_TOTAL);
+        assert_eq!(rings[0].sword_count, 16);
+        assert_eq!(rings[1].sword_count, 20);
+        assert_eq!(rings[1].spin_dir, -1, "middle ring must counter-rotate");
+        assert_eq!(rings[2].sword_count, 28);
+
+        let mut g = WuxiaBossGauntletState::new();
+        let (hero_pos, _, _) = g.start_duel(WuxiaLegendBossId::Jiansheng);
+        let mut rng = RngService::new(0x2264_5600);
+
+        // Phase 1 (`一境 · 情意七剑`): 3 pips remaining, 8 ambient floating blades, normal dilation.
+        let d1 = g.active_domain_state().expect("Jiansheng active");
+        assert_eq!(d1.phase_pips_total, 3);
+        assert_eq!(d1.phase_pips_remaining, 3);
+        assert_eq!(d1.mandala_stage, MandalaStage::AmbientFloating);
+        assert_eq!(d1.mandala_active_swords, 8);
+        assert_eq!(d1.dilation_bps, NORMAL_TIME_DILATION_BPS);
+
+        // Push into Phase 2 (`二境 · 破剑试锋`): 2 pips remaining, 16 swords, shatter pulse + `凌波残影` focus!
+        let _ = g.apply_player_hit(2_100, 120, false, false);
+        let d2 = g.active_domain_state().expect("Jiansheng Phase 2");
+        assert_eq!(g.active_boss().unwrap().phase, 2);
+        assert_eq!(d2.phase_pips_remaining, 2);
+        assert_eq!(d2.mandala_stage, MandalaStage::ShatterFocus);
+        assert_eq!(d2.mandala_active_swords, 16);
+        assert!(d2.arena_shatter_pulse_ticks > 0);
+        // Perfect dodge triggers `识破 · 凌波残影` temporal dilation focus punish window!
+        let (taken, _, _) =
+            g.resolve_boss_strike_on_player(390, PerilousKind::None, false, true, false);
+        assert_eq!(taken, 0);
+        let d2_dilated = g.active_domain_state().unwrap();
+        assert_eq!(d2_dilated.dilation_bps, LINGBO_FOCUS_DILATION_BPS);
+        assert!(d2_dilated.time_freeze_ticks >= 40);
+
+        // Push into Phase 3 (`三境 · 剑二十三 / 万剑归宗`): 1 pip, `凝时剑域` time-freeze + 64-sword progression!
+        let _ = g.apply_player_hit(2_100, 120, false, false);
+        let d3_init = g.active_domain_state().expect("Jiansheng Phase 3");
+        assert_eq!(g.active_boss().unwrap().phase, 3);
+        assert_eq!(d3_init.phase_pips_remaining, 1);
+        assert_eq!(d3_init.dilation_bps, SWORD_DOMAIN_FREEZE_DILATION_BPS);
+        assert!(d3_init.time_freeze_ticks > 0);
+
+        // Advance Phase-3 ticks and verify all 3 Mandala stages (`Rise -> SpiralConvergence -> Sunburst`) + 64 swords!
+        let mut saw_rise = false;
+        let mut saw_converge = false;
+        let mut saw_sunburst = false;
+        let mut peak_swords = 0u8;
+        for _ in 0..130 {
+            let _ = g.step_tick(
+                hero_pos.0, hero_pos.1, hero_pos.2, false, false, false, &mut rng,
+            );
+            let d = g.active_domain_state().unwrap();
+            peak_swords = peak_swords.max(d.mandala_active_swords);
+            match d.mandala_stage {
+                MandalaStage::AwakeningLotusRise => saw_rise = true,
+                MandalaStage::SpiralConvergencePoJian => saw_converge = true,
+                MandalaStage::SovereignSunburstMandala => saw_sunburst = true,
+                _ => {}
+            }
+        }
+        assert!(saw_rise, "Phase 3 must open with AwakeningLotusRise");
+        assert!(
+            saw_converge,
+            "Phase 3 must converge into SpiralConvergencePoJian"
+        );
+        assert!(
+            saw_sunburst,
+            "Phase 3 must blossom into SovereignSunburstMandala"
+        );
+        assert_eq!(peak_swords, 64, "Mandala must deploy all 64 Jian blades");
+
+        // Defeat clears pips & resets domain cleanly.
+        let hit_fin = g.apply_player_hit(4_000, 200, true, false);
+        assert!(hit_fin.defeated_now);
+        assert_eq!(
+            g.bosses[WuxiaLegendBossId::Jiansheng.index()]
+                .domain
+                .phase_pips_remaining,
+            0
+        );
+        assert_eq!(
+            g.bosses[WuxiaLegendBossId::Jiansheng.index()]
+                .domain
+                .mandala_active_swords,
+            0
+        );
+    }
+
+    #[test]
+    fn w22_boss_pantheon_all_12_styles_deterministic_skilled_vs_novice_critic() {
+        let r1 = evaluate_w22_boss_pantheon_critic();
+        let r2 = evaluate_w22_boss_pantheon_critic();
+        assert_eq!(
+            r1.combined_hash, r2.combined_hash,
+            "12-style pantheon critic must be bit-exact deterministic"
+        );
+        assert!(
+            r1.all_12_styles_skilled_cleared,
+            "skilled ACT duelist must clear all 12 styles (cleared {}/12)",
+            r1.skilled_clears
+        );
+        assert!(
+            r1.novice_punished_on_apex_styles,
+            "novice button-masher must fall against apex styles"
+        );
+        assert!(
+            r1.dugu_nine_break_verified,
+            "DuguJiujian 9-break counter + Sword Intent + 3-phase flow must verify"
+        );
+        assert!(
+            r1.jiansheng_64_sword_mandala_verified,
+            "Jiansheng 3-phase 64-sword mandala + time-freeze + dilation must verify"
+        );
+        for d in &r1.style_duels {
+            assert!(
+                d.phases_reached >= d.style.profile().max_phases,
+                "style {} only reached phase {}/{}",
+                d.style.profile().name_en,
+                d.phases_reached,
+                d.style.profile().max_phases
+            );
+            assert!(
+                d.unique_skills_seen >= 2,
+                "style {} must execute distinct multi-skill patterns",
+                d.style.profile().name_en
+            );
+        }
+    }
+
+    #[test]
+    fn w22_boss_pantheon_live_gauntlet_dugu_jiujian_and_jiansheng_apex_duels_deterministic() {
+        for boss in [WuxiaLegendBossId::DuguJiujian, WuxiaLegendBossId::Jiansheng] {
+            let sk_a = run_single_boss_bot_duel(boss, true);
+            let sk_b = run_single_boss_bot_duel(boss, true);
+            let nov = run_single_boss_bot_duel(boss, false);
+            assert_eq!(
+                sk_a.state_hash, sk_b.state_hash,
+                "{:?} duel must be bit-exact deterministic",
+                boss
+            );
+            assert!(sk_a.skilled_won, "skilled ACT bot must clear {:?}", boss);
+            assert!(!nov.novice_won, "novice masher must lose to {:?}", boss);
+            assert_eq!(sk_a.phases_reached, 3, "{:?} must reach all 3 phases", boss);
+            assert_eq!(
+                sk_a.arena_bounds_violations, 0,
+                "{:?} must keep zero arena escapes",
+                boss
+            );
+        }
+    }
+
+    #[test]
+    fn w22_boss_pantheon_unifies_legends_mountains_tombs_and_outer_bosses_covering_all_12_styles() {
+        use std::collections::BTreeSet;
+        let mut covered = BTreeSet::new();
+
+        // 8 Legend Bosses -> 8 distinct styles!
+        let mut legend_styles = BTreeSet::new();
+        for boss in WuxiaLegendBossId::ALL {
+            let st = boss.martial_style();
+            assert!(
+                legend_styles.insert(st),
+                "legend boss {:?} duplicated style {:?}",
+                boss,
+                st
+            );
+            covered.insert(st);
+        }
+        assert_eq!(legend_styles.len(), LEGEND_BOSS_COUNT);
+
+        // 3 Mountain Trials -> 3 distinct styles!
+        let mut mountain_styles = BTreeSet::new();
+        for m in crate::mountain_trials::MountainBossKind::ALL {
+            let st = m.martial_style();
+            assert!(mountain_styles.insert(st));
+            covered.insert(st);
+        }
+        assert_eq!(mountain_styles.len(), 3);
+
+        // 4 Tomb Bosses
+        for t in [
+            jianghu_world::TombBossKind::XuanjiaGeneral,
+            jianghu_world::TombBossKind::FrostWraithMatriarch,
+            jianghu_world::TombBossKind::CinderWyrmSovereign,
+            jianghu_world::TombBossKind::IronPagodaDreadlord,
+        ] {
+            covered.insert(BossMartialStyleId::for_tomb_boss(t));
+        }
+
+        // 10 Outer Wave 4-5B Frontier Bosses (`R22-R31`)
+        for region in jianghu_world::OUTER_WAVE4_5B_REGIONS {
+            covered.insert(BossMartialStyleId::for_outer_boss_region(region));
+        }
+
+        assert_eq!(
+            covered.len(),
+            BOSS_STYLE_COUNT,
+            "every one of the 12 pantheon styles must be actively wired to Jianghu bosses"
+        );
+    }
+
+    #[test]
+    fn w23_boss_choreography_24_moves_12_styles_9_shapes_and_zero_slop_purity() {
+        use std::collections::BTreeSet;
+
+        // 1. Exactly 24 bespoke multi-beat moves (2 per each of the 12 BossMartialStyleId styles).
+        assert_eq!(BossSkillMoveId::ALL.len(), BOSS_SKILL_MOVE_COUNT);
+        assert_eq!(BOSS_MOVE_CHOREO_SPECS.len(), BOSS_SKILL_MOVE_COUNT);
+        let mut seen_shapes = BTreeSet::new();
+        let mut seen_footwork = BTreeSet::new();
+        let mut seen_titles = BTreeSet::new();
+        let mut style_counts = [0u8; BOSS_STYLE_COUNT];
+
+        for mv in BossSkillMoveId::ALL {
+            let spec = mv.spec();
+            assert_eq!(spec.id, mv);
+            style_counts[spec.style.index()] += 1;
+            assert!(
+                spec.strike_beats_total >= 2,
+                "move {:?} must be a multi-beat sequence (>= 2 beats)",
+                mv
+            );
+            assert!(
+                spec.telegraph_shape.is_bespoke_signature(),
+                "move {:?} must NEVER fall back to generic Circle/Cone",
+                mv
+            );
+            assert!(
+                spec.windup_ticks >= 14 && spec.recovery_punish_ticks >= 10,
+                "move {:?} windup/recovery out of tactical bounds",
+                mv
+            );
+            assert!(
+                seen_titles.insert(spec.title_zh),
+                "duplicate bespoke move title: {}",
+                spec.title_zh
+            );
+            seen_shapes.insert(spec.telegraph_shape);
+            seen_footwork.insert(spec.footwork);
+        }
+
+        // 2. Every one of the 12 styles owns exactly 2 bespoke moves; ZERO TriElementBurst on Jiansheng.
+        for style in BossMartialStyleId::ALL {
+            assert_eq!(
+                style_counts[style.index()],
+                2,
+                "style {:?} must own exactly 2 bespoke multi-beat moves",
+                style
+            );
+            let pair = BossSkillMoveId::for_style(style);
+            assert_ne!(pair[0], pair[1]);
+            for phase in 1..=3u8 {
+                for cursor in 0..8u8 {
+                    let atk = select_style_attack_spec(style, phase, cursor, 0);
+                    assert!(
+                        atk.shape.is_bespoke_signature(),
+                        "style {:?} phase {phase} cursor {cursor} returned generic shape {:?}",
+                        style,
+                        atk.shape
+                    );
+                    if style == BossMartialStyleId::Jiansheng {
+                        assert_ne!(
+                            atk.perilous,
+                            PerilousKind::TriElementBurst,
+                            "Jiansheng must NEVER borrow Xiongba's TriElementBurst!"
+                        );
+                    }
+                }
+            }
+        }
+
+        // 3. All 9 Contract-C bespoke BossTelegraphShape silhouettes & diverse footwork are exercised.
+        for shape in BossTelegraphShape::BESPOKE_ALL {
+            assert!(
+                seen_shapes.contains(&shape),
+                "Contract-C telegraph shape {:?} missing from 24-move roster",
+                shape
+            );
+        }
+        assert!(
+            seen_footwork.len() >= 4,
+            "expected >= 4 distinct BossMoveFootworkKind archetypes, got {}",
+            seen_footwork.len()
+        );
+
+        // 4. Purity invariant on choreography.rs: 0 `.sqrt()`, 0 `f32`/`f64`, 0 `HashMap`/`HashSet`.
+        let code: String = include_str!("wuxia_boss_gauntlet/choreography.rs")
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            !code.contains(".sqrt("),
+            "choreography.rs must have 0 .sqrt()"
+        );
+        assert!(
+            !code.contains("HashMap"),
+            "choreography.rs must have 0 HashMap"
+        );
+        assert!(
+            !code.contains("HashSet"),
+            "choreography.rs must have 0 HashSet"
+        );
+        assert!(
+            !code.contains("f32") && !code.contains("f64"),
+            "choreography.rs must be 100% pure integer/bps"
+        );
+    }
+
+    #[test]
+    fn w23_boss_choreography_clash_bind_guard_recoil_and_jiansheng_zero_sanfen_orb() {
+        // 1. Jiansheng P1 -> P2 -> P3: strictly ZERO Xiongba sanfen_orb_ticks or sanfen_sphere_burst
+        //    on EVERY single tick, while emitting sequential 64-sword MandalaVolleyRing waves!
+        let mut g = WuxiaBossGauntletState::new();
+        let (hero_pos, _, _) = g.start_duel(WuxiaLegendBossId::Jiansheng);
+        let mut rng = RngService::new(0x2301_9901);
+
+        let mut saw_feint = false;
+        let mut saw_windup = false;
+        let mut saw_active_strike = false;
+        let mut saw_phase_shift = false;
+        let mut saw_recovery = false;
+        let mut saw_mandala_wave = false;
+        let mut saw_mandala_shape = false;
+
+        for tick in 0..320u32 {
+            if tick == 45 {
+                let _ = g.apply_player_hit(2_100, 120, false, false);
+                assert_eq!(g.active_boss().unwrap().phase, 2);
+                if matches!(
+                    g.active_choreography_snapshot().unwrap().beat,
+                    BossChoreoBeat::PhaseShiftStance
+                ) {
+                    saw_phase_shift = true;
+                }
+            } else if tick == 105 {
+                let _ = g.apply_player_hit(2_100, 120, false, false);
+                assert_eq!(g.active_boss().unwrap().phase, 3);
+                if matches!(
+                    g.active_choreography_snapshot().unwrap().beat,
+                    BossChoreoBeat::PhaseShiftStance
+                ) {
+                    saw_phase_shift = true;
+                }
+            }
+            let (out, _) = g.step_tick(
+                hero_pos.0, hero_pos.1, hero_pos.2, false, false, false, &mut rng,
+            );
+            let live = g.active_boss().expect("Jiansheng alive");
+            assert_eq!(
+                live.sanfen_orb_ticks, 0,
+                "Jiansheng must NEVER have sanfen_orb_ticks > 0 (tick {tick})"
+            );
+            assert!(
+                out.sanfen_sphere_burst.is_none(),
+                "Jiansheng must NEVER emit Xiongba's sanfen_sphere_burst (tick {tick})"
+            );
+            if let Some((wave_idx, swords, _, _, _)) = out.mandala_volley_wave {
+                assert!((1..=4).contains(&wave_idx));
+                assert!(swords >= 16);
+                saw_mandala_wave = true;
+            }
+            if let Some((shape, ..)) = out.spawn_telegraph {
+                assert!(shape.is_bespoke_signature());
+                if shape == BossTelegraphShape::MandalaVolleyRing {
+                    saw_mandala_shape = true;
+                }
+            }
+            let snap = g.active_choreography_snapshot().unwrap();
+            match snap.beat {
+                BossChoreoBeat::ApproachFeint => saw_feint = true,
+                BossChoreoBeat::WindupPose => saw_windup = true,
+                BossChoreoBeat::ActiveStrikeBeat { total, .. } => {
+                    assert!(total >= 2);
+                    saw_active_strike = true;
+                }
+                BossChoreoBeat::PhaseShiftStance => saw_phase_shift = true,
+                BossChoreoBeat::RecoveryPunish => saw_recovery = true,
+                _ => {}
+            }
+        }
+        assert!(saw_feint, "Jiansheng must enter ApproachFeint");
+        assert!(saw_windup, "Jiansheng must enter WindupPose");
+        assert!(
+            saw_active_strike,
+            "Jiansheng must enter multi-beat ActiveStrikeBeat"
+        );
+        assert!(
+            saw_phase_shift,
+            "Jiansheng must enter PhaseShiftStance on phase shifts"
+        );
+        assert!(
+            saw_recovery,
+            "Jiansheng must enter RecoveryPunish after strike chains"
+        );
+        assert!(
+            saw_mandala_wave,
+            "Jiansheng Phase 3 must emit sequential 64-sword mandala_volley_wave"
+        );
+        assert!(
+            saw_mandala_shape,
+            "Jiansheng Phase 3 must spawn BossTelegraphShape::MandalaVolleyRing"
+        );
+
+        // 2. XiongZhenShanhe Phase 3 STILL fires his signature sanfen_orb_ticks > 0 (zero regression!).
+        let mut gx = WuxiaBossGauntletState::new();
+        let (hx, _, _) = gx.start_duel(WuxiaLegendBossId::XiongZhenShanhe);
+        let mut rng_x = RngService::new(0x2301_7777);
+        for _ in 0..8 {
+            if gx.active_boss().is_some_and(|b| b.phase < 3) {
+                let _ = gx.apply_player_hit(900, 120, false, false);
+            }
+        }
+        assert_eq!(gx.active_boss().unwrap().phase, 3);
+        let mut xiongba_orb_seen = gx.active_boss().is_some_and(|b| b.sanfen_orb_ticks > 0);
+        for _ in 0..360 {
+            if xiongba_orb_seen {
+                break;
+            }
+            let _ = gx.step_tick(hx.0, hx.1, hx.2, false, false, false, &mut rng_x);
+            if gx.active_boss().is_some_and(|b| b.sanfen_orb_ticks > 0) {
+                xiongba_orb_seen = true;
+            }
+        }
+        assert!(
+            xiongba_orb_seen,
+            "XiongZhenShanhe Phase 3 must retain his exclusive sanfen_orb_ticks signature"
+        );
+
+        // 3. Physical counter-clash bind -> GuardRecoil -> RecoveryPunish -> Idle + bit-exact StateHash!
+        let run_clash_trace = || -> (bool, bool, bool, bool, u16, StateHash) {
+            let mut d = WuxiaBossGauntletState::new();
+            let (hp, _, _) = d.start_duel(WuxiaLegendBossId::DuguJiujian);
+            let mut r = RngService::new(0x2301_C1A5);
+            // Step until Dugu is in WindupPose so deflect triggers ClashBind!
+            let mut triggered_clash_evt = false;
+            let mut saw_bind = false;
+            let mut saw_recoil = false;
+            let mut saw_recov = false;
+            for tick in 0..120u32 {
+                let (b_windup, b_perilous) = {
+                    let b_snap = d.active_boss().unwrap();
+                    (b_snap.active_windup_ticks, b_snap.active_perilous)
+                };
+                let in_late_windup = b_windup > 0 && b_windup <= 12;
+                let guard = in_late_windup && !triggered_clash_evt;
+                if guard {
+                    d.act.deflect_window_ticks = 8;
+                }
+                let (out, _) = d.step_tick(
+                    hp.0,
+                    hp.1,
+                    hp.2,
+                    guard,
+                    in_late_windup && b_perilous == PerilousKind::Thrust,
+                    in_late_windup && b_perilous == PerilousKind::Sweep,
+                    &mut r,
+                );
+                if out.clash_bind_triggered.is_some() {
+                    triggered_clash_evt = true;
+                }
+                if tick == 40 && !triggered_clash_evt {
+                    // Also verify deflect strike resolution enters ClashBind!
+                    d.act.deflect_window_ticks = 8;
+                    let (_, deflect, _) = d.resolve_boss_strike_on_player(
+                        240,
+                        PerilousKind::None,
+                        true,
+                        false,
+                        false,
+                    );
+                    if deflect {
+                        triggered_clash_evt = true;
+                    }
+                }
+                let snap = d.active_choreography_snapshot().unwrap();
+                match snap.beat {
+                    BossChoreoBeat::ClashBind { ticks_left } if ticks_left > 0 => saw_bind = true,
+                    BossChoreoBeat::GuardRecoil { ticks_left } if ticks_left > 0 => {
+                        saw_recoil = true
+                    }
+                    BossChoreoBeat::RecoveryPunish if saw_recoil => saw_recov = true,
+                    _ => {}
+                }
+            }
+            let sparks = d.active_choreography_snapshot().unwrap().clash_sparks_count;
+            let mut h = StateHash::builder();
+            d.hash_into(&mut h);
+            (
+                triggered_clash_evt,
+                saw_bind,
+                saw_recoil,
+                saw_recov,
+                sparks,
+                h.finish(),
+            )
+        };
+
+        let r1 = run_clash_trace();
+        let r2 = run_clash_trace();
+        assert!(r1.0, "expected physical clash_bind_triggered on counter");
+        assert!(r1.1, "expected BossChoreoBeat::ClashBind");
+        assert!(r1.2, "expected BossChoreoBeat::GuardRecoil after ClashBind");
+        assert!(
+            r1.3,
+            "expected BossChoreoBeat::RecoveryPunish after GuardRecoil"
+        );
+        assert!(r1.4 >= 1, "expected clash_sparks_count >= 1");
+        assert_eq!(
+            r1.5, r2.5,
+            "boss choreography StateHash must be bit-exact deterministic"
+        );
     }
 }

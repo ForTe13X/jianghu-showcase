@@ -42,6 +42,10 @@ fn optical(mut base: StandardMaterial, wash: f32) -> Skin {
     // Select the PBR transmission path. Actual transport is per vertex.
     base.diffuse_transmission = 0.1;
     base.thickness = 0.028;
+    // Preserve Houdini 22 Copernicus ORM pore/lip roughness without Bevy 0.5x double-crush.
+    if base.metallic_roughness_texture.is_some() {
+        base.perceptual_roughness = base.perceptual_roughness.max(0.95);
+    }
     Skin {
         base,
         extension: Tissue {
@@ -73,8 +77,9 @@ impl Layer {
             "BodyMesh" => Some(Self::Skin),
             "OuterGarment" | "InnerShirt" | "SongJiaolingLapel" | "SongInnerCollar"
             | "SongBeiziLapels" => Some(Self::Cloth),
-            "SongRiverMantle" => Some(Self::Mantle),
-            "SongHairCap" | "Topknot" | "MaidenBun" | "MaidenBackHair" => Some(Self::Hair),
+            "SongRiverMantle" | "DaoistMantle" | "BossMantle" => Some(Self::Mantle),
+            "SongHairCap" | "Topknot" | "MaidenBun" | "MaidenBackHair" | "HairCards"
+            | "GroomHair" | "TempleLocks" | "HairStrands" => Some(Self::Hair),
             _ => None,
         }
     }
@@ -90,10 +95,20 @@ impl Layer {
             base.double_sided = true;
             base.cull_mode = None;
         }
+        // Houdini 22 Copernicus ORM maps carry full calibrated roughness/metallic channels
+        // (including metallic gold-thread embroidery on silk/mantles); keep multiplier near 1.0
+        // without double-crushing roughness or wiping metallic!
+        if base.metallic_roughness_texture.is_some() {
+            base.perceptual_roughness = base.perceptual_roughness.max(0.92);
+        }
         let profile = if self == Self::Hair {
-            // Enable Bevy's anisotropic BRDF on this instance alone. The
-            // cap and knot have fitted tangents but no anisotropy texture.
-            base.anisotropy_strength = 0.64;
+            // Enable Bevy's anisotropic BRDF on this instance alone. Groom hair cards using
+            // `AlphaMode::Mask` also stay double-sided so wispy temple locks read cleanly from all angles.
+            base.anisotropy_strength = base.anisotropy_strength.max(0.64);
+            if matches!(base.alpha_mode, AlphaMode::Mask(_)) {
+                base.double_sided = true;
+                base.cull_mode = None;
+            }
             Vec4::X * base.anisotropy_strength
         } else {
             Vec4::ZERO
@@ -185,7 +200,9 @@ pub(crate) fn attach(
             continue;
         }
         if let Some(base) = materials.get(surface.id()) {
-            if layer != Layer::Skin && base.alpha_mode != AlphaMode::Opaque {
+            let allow_masked_hair =
+                layer == Layer::Hair && matches!(base.alpha_mode, AlphaMode::Mask(_));
+            if layer != Layer::Skin && base.alpha_mode != AlphaMode::Opaque && !allow_masked_hair {
                 continue;
             }
             let handle = skins.add(layer.bind(base.clone(), wash_weight(style.as_deref())));
@@ -426,5 +443,58 @@ mod tests {
         assert!(
             1. >= weights.x && weights.x > weights.y && weights.y > weights.z && weights.z > 0.
         );
+    }
+
+    #[test]
+    fn w23_houdini22_groom_hair_cards_gold_orm_silk_and_boss_layers_preserve_pbr_channels() {
+        assert_eq!(
+            Layer::for_node("song_boss_jiansheng_27j_BodyMesh"),
+            Some(Layer::Skin)
+        );
+        assert_eq!(
+            Layer::for_node("song_boss_jiansheng_27j_DaoistMantle"),
+            Some(Layer::Mantle)
+        );
+        assert_eq!(
+            Layer::for_node("song_boss_dugu_27j_HairCards"),
+            Some(Layer::Hair)
+        );
+        assert_eq!(
+            Layer::for_node("song_hero_xingzhe_27j_TempleLocks"),
+            Some(Layer::Hair)
+        );
+
+        let mut images = Assets::<Image>::default();
+        let orm = images.add(Image::default());
+
+        // Groom layered hair cards (`AlphaMode::Mask`) preserve mask, become double-sided,
+        // keep full ORM roughness multiplier, and enable anisotropic comb sheen.
+        let hair_card = Layer::Hair.bind(
+            StandardMaterial {
+                alpha_mode: AlphaMode::Mask(0.45),
+                metallic_roughness_texture: Some(orm.clone()),
+                perceptual_roughness: 1.0,
+                ..default()
+            },
+            0.0,
+        );
+        assert_eq!(hair_card.base.alpha_mode, AlphaMode::Mask(0.45));
+        assert!(hair_card.base.double_sided && hair_card.base.cull_mode.is_none());
+        assert_eq!(hair_card.base.anisotropy_strength, 0.64);
+        assert_eq!(hair_card.base.perceptual_roughness, 1.0);
+
+        // Metallic gold-thread embroidered silk (`metallic = 1.0`, ORM blue mask) preserves metallic & ORM!
+        let brocade = Layer::RidingCoat.bind(
+            StandardMaterial {
+                metallic: 1.0,
+                perceptual_roughness: 1.0,
+                metallic_roughness_texture: Some(orm),
+                ..default()
+            },
+            0.0,
+        );
+        assert_eq!(brocade.base.metallic, 1.0);
+        assert_eq!(brocade.base.perceptual_roughness, 1.0);
+        assert!(brocade.base.metallic_roughness_texture.is_some());
     }
 }

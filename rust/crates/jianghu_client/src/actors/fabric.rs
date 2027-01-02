@@ -20,7 +20,7 @@ fn eligible(image: &Image) -> bool {
         )
         && d.size.depth_or_array_layers == 1
         && w == d.size.height
-        && (32..=512).contains(&w)
+        && (32..=2048).contains(&w)
         && w.is_power_of_two()
         && image
             .data
@@ -268,6 +268,14 @@ fn woven(surface: &StandardMaterial, imported: bool) -> bool {
         && surface.perceptual_roughness >= 0.50
 }
 
+// Upgraded Houdini 22 Copernicus PBR materials carry an authored ORM map
+// (`metallic_roughness_texture.is_some()`): preserve their baked Vellum cloth-fold,
+// Groom hair-comb, leather, and facial micro-pore normals at full 100% strength instead
+// of applying legacy `0.21x` procedural-weave softening!
+pub(crate) fn should_soften_normal_map(surface: &StandardMaterial) -> bool {
+    surface.metallic_roughness_texture.is_none()
+}
+
 pub(crate) fn filter_costumes(
     server: Res<AssetServer>,
     mut events: MessageReader<AssetEvent<StandardMaterial>>,
@@ -282,6 +290,7 @@ pub(crate) fn filter_costumes(
         let Some(surface) = materials.get(*id) else {
             continue;
         };
+        let soften_normals = should_soften_normal_map(surface);
         for (image, normal) in [
             (&surface.base_color_texture, false),
             (&surface.normal_map_texture, true),
@@ -296,7 +305,7 @@ pub(crate) fn filter_costumes(
             };
             if path.path().starts_with("models/m38_chars") {
                 let soften = !normal && woven(surface, server.get_path(*id).is_some());
-                work.request(h.id(), normal, soften, *id);
+                work.request(h.id(), normal && soften_normals, soften, *id);
             } else if path.path()
                 == std::path::Path::new(crate::chargen_v2::SONG_CITIZEN_72J_RIG_REL_PATH)
             {
@@ -716,5 +725,45 @@ mod tests {
             original
         );
         assert_eq!(world.resource::<crate::SimRes>().0.state_hash(), hash);
+    }
+
+    #[test]
+    fn w23_houdini22_orm_materials_preserve_full_normal_relief_and_accept_2k_mips() {
+        let legacy_no_orm = StandardMaterial {
+            normal_map_texture: Some(Handle::default()),
+            perceptual_roughness: 0.54,
+            ..default()
+        };
+        assert!(should_soften_normal_map(&legacy_no_orm));
+        assert!(woven(&legacy_no_orm, true));
+
+        let houdini_orm = StandardMaterial {
+            normal_map_texture: Some(Handle::default()),
+            metallic_roughness_texture: Some(Handle::default()),
+            perceptual_roughness: 1.0,
+            metallic: 0.85,
+            ..default()
+        };
+        assert!(
+            !should_soften_normal_map(&houdini_orm),
+            "Houdini 22 ORM materials must NOT crush baked Vellum/Groom/face normal maps by 0.21x"
+        );
+        assert!(!woven(&houdini_orm, true));
+
+        let im_1k = Image::new(
+            Extent3d {
+                width: 1024,
+                height: 1024,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            vec![128u8; 1024 * 1024 * 4],
+            TextureFormat::Rgba8Unorm,
+            RenderAssetUsages::all(),
+        );
+        assert!(
+            eligible(&im_1k),
+            "1024x1024 Houdini 22 PBR maps must be eligible for trilinear mip generation"
+        );
     }
 }

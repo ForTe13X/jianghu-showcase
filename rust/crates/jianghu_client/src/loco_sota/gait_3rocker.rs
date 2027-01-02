@@ -341,6 +341,10 @@ pub struct LegSolveMetrics {
     pub leg_joint_step_deg: f32,
     pub skirt_flare_front_rad: f32,
     pub skirt_flare_back_rad: f32,
+    /// W22-1 (`R3`): Peak active plantarflexion rocker pitch across L/R feet (`deg`).
+    pub ankle_pitch_deg: f32,
+    /// W22-1 (`R1`): Peak trailing hip extension angle behind vertical (`deg`).
+    pub rear_hip_ext_deg: f32,
 }
 
 impl Gait3RockerState {
@@ -520,7 +524,7 @@ impl Gait3RockerState {
             } else {
                 speed
             };
-            (eff_speed / stride_len_m).clamp(0.75, 2.65)
+            (eff_speed / stride_len_m).clamp(0.75, 2.15)
         } else if is_starting {
             1.15
         } else {
@@ -554,7 +558,7 @@ impl Gait3RockerState {
             self.gait_phase = 0.02;
         } else if gait_clock_on {
             let d_phase = if !turning_in_place && ds_horiz > 1e-4 && speed > 0.12 {
-                (ds_horiz / stride_len_m).clamp(0.55 * dt, 2.65 * dt)
+                (ds_horiz / stride_len_m).clamp(0.55 * dt, 2.15 * dt)
             } else {
                 cadence_hz * dt
             };
@@ -740,9 +744,9 @@ impl Gait3RockerState {
             idle_org,
         );
 
-        // Restrained lateral stance weight-shift + living Idle contrapposto + grounded TurnInPlace!
+        // Restrained lateral stance weight-shift + dynamic running transfer + living Idle contrapposto!
         let anticipation = if is_starting { 0.018 } else { 0.0 };
-        let lat_target = (phi * TAU).sin() * 0.019 * gb * (1.0 - 0.35 * run_ratio)
+        let lat_target = (phi * TAU).sin() * (0.018 + 0.009 * run_ratio) * gb
             + anticipation
             + idle_org.pelvis_lat_m
             + spine_ath.turn_lat_shift_m;
@@ -900,7 +904,7 @@ impl Gait3RockerState {
                 raw_sin * arm_ath.back_max_rad
             }
         };
-        let raw_arm_sin = ((phi - 0.040) * TAU).sin();
+        let raw_arm_sin = ((phi - 0.040 - 0.045 * run_ratio) * TAU).sin();
         let target_l_swing = asym_swing(raw_arm_sin) + idle_org.shoulder_sway_rad[0];
         let target_r_swing =
             asym_swing(-raw_arm_sin) * (1.0 - 0.35 * martial_w) + idle_org.shoulder_sway_rad[1];
@@ -908,26 +912,26 @@ impl Gait3RockerState {
         self.l_arm.step(target_l_swing, target_abd, dt);
         self.r_arm.step(target_r_swing, -target_abd, dt);
 
-        // LIVE Clavicles: protract/retract and elevate gently with contralateral arm swing & breath!
+        // LIVE Clavicles: dynamic protraction/retraction & elevation coupled to shoulder pump & breath!
         let l_sh_ang = self.l_arm.shoulder_swing;
         let r_sh_ang = self.r_arm.shoulder_swing;
         let l_clav_elev =
-            (-0.048 + 0.062 * l_sh_ang.max(0.0) + 0.028 * run_ratio + idle_org.clavicle_elev_rad)
-                .clamp(-0.08, 0.12);
+            (-0.025 + 0.180 * l_sh_ang.max(0.0) + 0.060 * run_ratio + idle_org.clavicle_elev_rad)
+                .clamp(-0.08, 0.20);
         let r_clav_elev =
-            (-0.048 + 0.062 * r_sh_ang.max(0.0) + 0.028 * run_ratio + idle_org.clavicle_elev_rad)
-                .clamp(-0.08, 0.12);
+            (-0.025 + 0.180 * r_sh_ang.max(0.0) + 0.060 * run_ratio + idle_org.clavicle_elev_rad)
+                .clamp(-0.08, 0.20);
         let l_sh_delta = Quat::from_euler(
             EulerRot::YXZ,
-            thorax_yaw * 0.85 - l_sh_ang * 0.22,
-            thorax_pitch * 0.35 + 0.012,
-            thorax_roll * 0.40 + l_clav_elev,
+            thorax_yaw * 0.85 - l_sh_ang * 0.28,
+            thorax_pitch * 0.35 + 0.015,
+            thorax_roll * 0.45 + l_clav_elev,
         );
         let r_sh_delta = Quat::from_euler(
             EulerRot::YXZ,
-            thorax_yaw * 0.85 + r_sh_ang * 0.22,
-            thorax_pitch * 0.35 + 0.012,
-            thorax_roll * 0.40 - r_clav_elev,
+            thorax_yaw * 0.85 + r_sh_ang * 0.28,
+            thorax_pitch * 0.35 + 0.015,
+            thorax_roll * 0.45 - r_clav_elev,
         );
         write_chain_bone(&mut pose, spec, LocoBoneId::LShoulder, root_rot, l_sh_delta);
         write_chain_bone(&mut pose, spec, LocoBoneId::RShoulder, root_rot, r_sh_delta);
@@ -953,13 +957,29 @@ impl Gait3RockerState {
         let chest_up = chest_rot_w * Vec3::Y;
         let chest_left = chest_rot_w * Vec3::X;
         let chest_right = -chest_left;
+        // Exact orthonormal horizontal-forward basis (orthogonal to `Vec3::NEG_Y`) blended in on
+        // running so `+16°` forward torso pitch never shears `l_ua_dir` backward or unbends elbows!
+        let horiz_fwd = Vec3::new(chest_fwd.x, 0.0, chest_fwd.z).normalize_or(chest_fwd);
+        let arm_fwd_basis = chest_fwd
+            .lerp(horiz_fwd, active_arm_w)
+            .normalize_or(chest_fwd);
+        let arm_left_basis = Vec3::Y.cross(arm_fwd_basis).normalize_or(chest_left);
+        let arm_right_basis = -arm_left_basis;
 
         let walk_gb = if turning_in_place { 0.0 } else { gb };
         let el_wn = arm_ath.el_wn;
-        let l_el_phase = self
+        // Zero-DC-bias phase-aligned symmetric elbow wave (`[-1, +1]`) slightly leading the
+        // shoulder spring so peak `~100°` elbow flexion coincides with peak forward drive!
+        let sym_el_wave = ((phi - 0.015 - 0.045 * run_ratio) * TAU).sin()
+            * walk_gb
+            * arm_mod
+            * (1.0 - 0.65 * pivot_w);
+        let l_el_legacy = self
             .l_arm
             .elbow_lag_swing
-            .lerp(l_sh_ang, arm_ath.active_elbow_lag_blend);
+            .lerp(l_sh_ang, arm_ath.active_elbow_lag_blend)
+            / 0.34;
+        let l_el_phase = l_el_legacy.lerp(sym_el_wave, active_arm_w);
         let l_el_target = athletic_posture::eval_athletic_elbow_bend(
             l_el_phase,
             walk_gb,
@@ -978,32 +998,42 @@ impl Gait3RockerState {
             0.98,
             dt,
         );
-        let l_el_bend = self.smoothed_el_bend[0].clamp(4.5_f32.to_radians(), 98.5_f32.to_radians());
-        let l_abd = 7.4_f32.to_radians() + self.l_arm.abduction_sway.clamp(-0.025, 0.055);
-        let l_ua_dir = (chest_fwd * l_sh_ang.sin()
+        let l_el_bend =
+            self.smoothed_el_bend[0].clamp(4.5_f32.to_radians(), 103.8_f32.to_radians());
+        let l_abd =
+            7.4_f32.to_radians() + 0.08 * pivot_w + self.l_arm.abduction_sway.clamp(-0.025, 0.055);
+        let l_ua_dir = (arm_fwd_basis * l_sh_ang.sin()
             + Vec3::NEG_Y * (l_sh_ang.cos() * l_abd.cos())
-            + chest_left * l_abd.sin())
+            + arm_left_basis * l_abd.sin())
         .normalize();
         let l_sh_ref = l_sh_ang.lerp(
             self.l_arm.wrist_lag_swing,
             1.0 - arm_ath.active_wrist_lag_blend,
         );
-        let l_fa_ang = (l_sh_ref + l_el_bend).clamp(
-            l_sh_ang + 4.5_f32.to_radians(),
-            l_sh_ang + 98.5_f32.to_radians(),
-        );
-        // Textbook running biomechanics: drive forward-swinging hand subtly inward toward sternum
-        // (eliminating straight-out reach) while backswing clears cleanly past hip!
-        let l_fwd_in = ((l_sh_ang + 0.12) / 0.32).clamp(0.0, 1.0);
-        let l_fa_in = -(0.20 * jog_blend + 0.54 * sprint_blend) * l_fwd_in * (1.0 - 0.70 * pivot_w);
-        let l_fa_dir = ((chest_fwd * l_fa_ang.sin() + Vec3::NEG_Y * l_fa_ang.cos())
-            * l_fa_in.cos()
-            + chest_left * l_fa_in.sin())
-        .normalize();
+        let l_el_eff =
+            (l_sh_ref - l_sh_ang + l_el_bend).clamp(4.5_f32.to_radians(), 103.8_f32.to_radians());
+        // Textbook running biomechanics: humeral internal rotation strictly around `l_ua_dir`
+        // angles the forward-pumping forearm smoothly toward the sternum (`∂elbow_angle/∂hum_in = 0`,
+        // zero elbow-jerk distortion!) while keeping backswing clear of the hip!
+        let l_sag_fwd = l_ua_dir.cross(arm_left_basis).normalize_or(arm_fwd_basis);
+        let l_in_perp = l_ua_dir.cross(l_sag_fwd).normalize_or(-arm_left_basis);
+        let l_hum_in = (0.26 + 0.80 * smoothstep((l_sh_ang + 0.35) / 0.75))
+            * (0.35 * jog_blend + 0.65 * sprint_blend)
+            * (1.0 - 0.70 * pivot_w);
+        let l_bend_axis = l_sag_fwd * l_hum_in.cos() + l_in_perp * l_hum_in.sin();
+        let l_fa_dir = (l_ua_dir * l_el_eff.cos() + l_bend_axis * l_el_eff.sin()).normalize();
         let l_hand_target =
             l_shoulder_pos + l_ua_dir * spec.upper_arm_len + l_fa_dir * spec.forearm_len;
-        let l_elbow_pole = (-chest_fwd * 0.90 + chest_left * 0.22 + Vec3::NEG_Y * 0.36).normalize();
+        let l_base_pole =
+            (-arm_fwd_basis * 0.92 + arm_left_basis * 0.14 + Vec3::NEG_Y * 0.36).normalize();
+        let l_geom_pole = (l_ua_dir - l_fa_dir).normalize_or(l_base_pole);
+        let l_elbow_pole = l_base_pole
+            .lerp(l_geom_pole, active_arm_w)
+            .normalize_or(l_base_pole);
         let l_finger_curl = (0.46 + 0.22 * jog_blend + 0.18 * sprint_blend).clamp(0.44, 0.88);
+        let l_wrist_lag_pitch = ((self.l_arm.wrist_lag_swing - self.l_arm.elbow_lag_swing)
+            * (0.45 + 0.55 * run_ratio))
+            .clamp(-0.20, 0.20);
         let l_wrist_pos = solve_loco_arm_ik(
             &mut pose,
             spec,
@@ -1016,6 +1046,7 @@ impl Gait3RockerState {
             &mut self.prev_arm_swivel[0],
             false,
             l_finger_curl,
+            l_wrist_lag_pitch,
             run_ratio,
             dt,
             LocoBoneId::LUpperArm,
@@ -1026,10 +1057,12 @@ impl Gait3RockerState {
         );
 
         // Right arm: symmetric athletic pump blending smoothly into stride-coupled weapon carriage!
-        let r_el_phase = self
+        let r_el_legacy = self
             .r_arm
             .elbow_lag_swing
-            .lerp(r_sh_ang, arm_ath.active_elbow_lag_blend);
+            .lerp(r_sh_ang, arm_ath.active_elbow_lag_blend)
+            / 0.34;
+        let r_el_phase = r_el_legacy.lerp(-sym_el_wave, active_arm_w);
         let r_el_target = athletic_posture::eval_athletic_elbow_bend(
             r_el_phase,
             walk_gb,
@@ -1048,26 +1081,27 @@ impl Gait3RockerState {
             0.98,
             dt,
         );
-        let r_el_bend = self.smoothed_el_bend[1].clamp(4.5_f32.to_radians(), 98.5_f32.to_radians());
-        let r_abd = 7.6_f32.to_radians() + self.r_arm.abduction_sway.clamp(-0.025, 0.055);
-        let r_ua_dir = (chest_fwd * r_sh_ang.sin()
+        let r_el_bend =
+            self.smoothed_el_bend[1].clamp(4.5_f32.to_radians(), 103.8_f32.to_radians());
+        let r_abd =
+            7.6_f32.to_radians() + 0.08 * pivot_w + self.r_arm.abduction_sway.clamp(-0.025, 0.055);
+        let r_ua_dir = (arm_fwd_basis * r_sh_ang.sin()
             + Vec3::NEG_Y * (r_sh_ang.cos() * r_abd.cos())
-            + chest_right * r_abd.sin())
+            + arm_right_basis * r_abd.sin())
         .normalize();
         let r_sh_ref = r_sh_ang.lerp(
             self.r_arm.wrist_lag_swing,
             1.0 - arm_ath.active_wrist_lag_blend,
         );
-        let r_fa_ang = (r_sh_ref + r_el_bend).clamp(
-            r_sh_ang + 4.5_f32.to_radians(),
-            r_sh_ang + 98.5_f32.to_radians(),
-        );
-        let r_fwd_in = ((r_sh_ang + 0.12) / 0.32).clamp(0.0, 1.0);
-        let r_fa_in = -(0.20 * jog_blend + 0.54 * sprint_blend) * r_fwd_in * (1.0 - 0.70 * pivot_w);
-        let r_fa_dir = ((chest_fwd * r_fa_ang.sin() + Vec3::NEG_Y * r_fa_ang.cos())
-            * r_fa_in.cos()
-            + chest_right * r_fa_in.sin())
-        .normalize();
+        let r_el_eff =
+            (r_sh_ref - r_sh_ang + r_el_bend).clamp(4.5_f32.to_radians(), 103.8_f32.to_radians());
+        let r_sag_fwd = arm_right_basis.cross(r_ua_dir).normalize_or(arm_fwd_basis);
+        let r_in_perp = r_sag_fwd.cross(r_ua_dir).normalize_or(-arm_right_basis);
+        let r_hum_in = (0.26 + 0.80 * smoothstep((r_sh_ang + 0.35) / 0.75))
+            * (0.35 * jog_blend + 0.65 * sprint_blend)
+            * (1.0 - 0.70 * pivot_w);
+        let r_bend_axis = r_sag_fwd * r_hum_in.cos() + r_in_perp * r_hum_in.sin();
+        let r_fa_dir = (r_ua_dir * r_el_eff.cos() + r_bend_axis * r_el_eff.sin()).normalize();
         let relaxed_r_hand =
             r_shoulder_pos + r_ua_dir * spec.upper_arm_len + r_fa_dir * spec.forearm_len;
         let ready_r_hand = athletic_posture::eval_armed_run_carry_target(
@@ -1082,10 +1116,18 @@ impl Gait3RockerState {
             idle_org.breath_wave,
         );
         let r_hand_target = relaxed_r_hand.lerp(ready_r_hand, martial_w * 0.85);
-        let r_elbow_pole =
-            (-chest_fwd * 0.88 + chest_right * 0.24 + Vec3::NEG_Y * 0.38).normalize();
+        let r_base_pole =
+            (-arm_fwd_basis * 0.92 + arm_right_basis * 0.14 + Vec3::NEG_Y * 0.36).normalize();
+        let r_geom_pole = (r_ua_dir - r_fa_dir).normalize_or(r_base_pole);
+        let r_elbow_pole = r_base_pole
+            .lerp(r_geom_pole, active_arm_w * (1.0 - martial_w))
+            .normalize_or(r_base_pole);
         let r_finger_curl =
             (0.49 + 0.22 * jog_blend + 0.18 * sprint_blend + 0.35 * martial_w).clamp(0.46, 0.90);
+        let r_wrist_lag_pitch = ((self.r_arm.wrist_lag_swing - self.r_arm.elbow_lag_swing)
+            * (0.45 + 0.55 * run_ratio)
+            * (1.0 - 0.70 * martial_w))
+            .clamp(-0.20, 0.20);
         let _r_wrist_pos = solve_loco_arm_ik(
             &mut pose,
             spec,
@@ -1098,6 +1140,7 @@ impl Gait3RockerState {
             &mut self.prev_arm_swivel[1],
             true,
             r_finger_curl,
+            r_wrist_lag_pitch,
             run_ratio,
             dt,
             LocoBoneId::RUpperArm,
@@ -1295,7 +1338,7 @@ impl Gait3RockerState {
                     // Match the planted support foot's exact elevation contour on steep hills so
                     // BOTH knees settle identically tall (`~8° <= 12°`, zero uphill/downhill mismatch)!
                     let other_proj = (other.stance_anchor_world - root_pos).dot(slope_uphill_dir);
-                    if other_proj.abs() <= 0.06 {
+                    if other_proj.abs() <= 0.14 {
                         slope_uphill_dir * other_proj
                     } else {
                         slope_idle_uphill_comp
@@ -1392,7 +1435,11 @@ impl Gait3RockerState {
                 });
             }
         }
-        let max_stance_h = ath_stride.max_stance_h_m;
+        let max_stance_h = if is_pivoting {
+            ath_stride.max_stance_h_m.min(0.25)
+        } else {
+            ath_stride.max_stance_h_m
+        };
 
         // Pass 1: Update world-space 3-rocker foot contact tracks & emit authoritative step events.
         for side in 0..2usize {
@@ -1540,10 +1587,23 @@ impl Gait3RockerState {
                 }
             }
 
-            // Exact 3D reach & required pelvis-drop check (`W18-2`): release a trailing stance foot
-            // UNCONDITIONALLY before it forces `Pass 2` to crush the pelvis (`> 9 cm` flat / `> 17.5 cm`
-            // slope) — killing ALL `104°–126°` crab/frog/sumo squats and `±65°` 1-frame knee snaps!
-            let stance_ankle_est = track.stance_anchor_world + track.stance_ground_nrm * ankle_h;
+            // Exact 3D reach & required pelvis-drop check (`W18-2` + `W22-1` Rocker-3 heel-rise
+            // allowance): release a trailing stance foot before it forces `Pass 2` to crush the
+            // pelvis while permitting real `22°–30°` trailing rear-hip push-off extension!
+            let behind_m = if speed > 0.25 {
+                -Vec2::new(
+                    track.stance_anchor_world.x - hip_world_est.x,
+                    track.stance_anchor_world.z - hip_world_est.z,
+                )
+                .dot(vel_xz / speed)
+            } else {
+                0.0
+            };
+            let run_rocker_w = smoothstep((speed - 2.2) / 1.4);
+            let est_push_t = smoothstep((behind_m - 0.08) / 0.20) * run_rocker_w;
+            let heel_rise_allow = mtp_fwd_m * (ath_stride.pushoff_rocker_rad * est_push_t).sin();
+            let stance_ankle_est =
+                track.stance_anchor_world + track.stance_ground_nrm * (ankle_h + heel_rise_allow);
             let safe_reach = max_leg_reach * 0.985;
             let req_drop_for_foot = if stance_h_dist >= safe_reach {
                 MAX_PELVIS_SLOPE_DROP_M + 0.10
@@ -1577,16 +1637,8 @@ impl Gait3RockerState {
                 && other_in_stance
                 && u > 0.42
                 && (yaw_err > 0.12 || self.gait_blend > 0.45);
-            // Release any trailing foot cleanly once it passes behind the hip beyond `max_stance_h`
-            // (using `u > 0.12 && foot_behind_hip` instead of `u > 0.24` so a `6.0 m/s` sprint foot
-            // releases at `-0.24 m` / `~35°` instead of stretching to `-0.38 m` / `5.3°`!).
-            let foot_behind_hip = speed > 0.25
-                && Vec2::new(
-                    track.stance_anchor_world.x - hip_world_est.x,
-                    track.stance_anchor_world.z - hip_world_est.z,
-                )
-                .dot(vel_xz / speed)
-                    < -0.04;
+            // Release any trailing foot cleanly once it passes behind the hip beyond `max_stance_h`!
+            let foot_behind_hip = speed > 0.25 && behind_m > 0.04;
             let pivot_foot_crossed = is_pivoting && other_in_stance && {
                 let local_fx = (root_rot.inverse() * (track.stance_anchor_world - root_pos)).x;
                 if side == 0 {
@@ -1701,21 +1753,48 @@ impl Gait3RockerState {
                     .normalize_or(Vec3::Z);
 
                 // True C2-smooth 3-Rocker Foot Mechanism (tangent to surface normal `gn`!):
-                // Keep flat mid-stance through `u = 0.34..0.38` (tall upright stance knee <= 11°),
-                // then smoothly roll into forefoot push-off with C2 `smootherstep`.
+                // Recompute `behind_now` AFTER `wrapped_to_heel_strike` updated `stance_anchor_world`
+                // so Heel-Strike NEVER reads the previous stride's stale anchor!
+                let behind_now = if speed > 0.25 {
+                    -Vec2::new(
+                        track.stance_anchor_world.x - hip_world_est.x,
+                        track.stance_anchor_world.z - hip_world_est.z,
+                    )
+                    .dot(vel_xz / speed)
+                } else {
+                    0.0
+                };
+                let landing_rocker =
+                    ((-8.5 * (1.0 - run_rocker_w) + 1.0 * run_rocker_w).to_radians()) * rocker_env;
+                let rocker1_end = 0.10 - 0.04 * run_rocker_w;
                 let rocker3_start = (stance_duty - 0.14).clamp(0.24, 0.38);
-                let (rocker_pitch, toe_break, ankle_pos, contact_pt) = if u < 0.10 {
-                    let s = smootherstep(u / 0.10);
-                    let rp = -8.5_f32.to_radians() * (1.0 - s) * rocker_env;
-                    let heel_lift = (heel_back_m + 0.03) * (-rp).sin();
+                // Keep mid-stance (`behind_now <= 0.16 m`) flat & tall (`stKnee_med <= 23°`), then
+                // roll smoothly into full `+33°` plantarflexion across `0.16..max_stance_h`!
+                let geom_push_t = if run_rocker_w > 0.05 && behind_now > 0.16 {
+                    smootherstep((behind_now - 0.16) / (max_stance_h - 0.18).max(0.14))
+                        * run_rocker_w
+                } else {
+                    0.0
+                };
+                let (rocker_pitch, toe_break, ankle_pos, contact_pt) = if u < rocker1_end
+                    && geom_push_t <= 0.01
+                {
+                    let s = smootherstep(u / rocker1_end);
+                    let rp = landing_rocker * (1.0 - s);
+                    let heel_lift = (heel_back_m + 0.03) * (-rp).max(0.0).sin();
                     let ap = track.stance_anchor_world + gn * (ankle_h + heel_lift);
                     (rp, 0.0_f32, ap, track.stance_anchor_world)
-                } else if u <= rocker3_start {
+                } else if u <= rocker3_start && geom_push_t <= 0.01 {
                     let ap = track.stance_anchor_world + gn * ankle_h;
                     (0.0_f32, 0.0_f32, ap, track.stance_anchor_world)
                 } else {
                     let denom = (stance_duty - rocker3_start).max(0.10);
-                    let s = smootherstep((u - rocker3_start) / denom);
+                    let phase_s = if u > rocker3_start {
+                        smootherstep((u - rocker3_start) / denom)
+                    } else {
+                        0.0
+                    };
+                    let s = phase_s.max(geom_push_t);
                     let rp = ath_stride.pushoff_rocker_rad * s * rocker_env;
                     let dy = mtp_fwd_m * rp.sin();
                     let dfwd = mtp_fwd_m * (1.0 - rp.cos());
@@ -1770,11 +1849,11 @@ impl Gait3RockerState {
                 } else {
                     smootherstep(v)
                 };
+                let landing_rocker =
+                    ((-8.5 * (1.0 - run_rocker_w) + 1.0 * run_rocker_w).to_radians()) * rocker_env;
                 let end_gn = track.swing_target_nrm;
                 let end_ankle = track.swing_target_anchor
-                    + end_gn
-                        * (ankle_h
-                            + (heel_back_m + 0.03) * (8.5_f32.to_radians() * rocker_env).sin());
+                    + end_gn * (ankle_h + (heel_back_m + 0.03) * (-landing_rocker).max(0.0).sin());
                 let base_p = Vec3::new(
                     track.swing_start_ankle.x + (end_ankle.x - track.swing_start_ankle.x) * s_horiz,
                     track.swing_start_ankle.y + (end_ankle.y - track.swing_start_ankle.y) * s_vert,
@@ -1836,8 +1915,11 @@ impl Gait3RockerState {
 
                 let sv = smoothstep(v);
                 let foot_gn = track.swing_start_nrm.lerp(end_gn, sv).normalize_or(Vec3::Y);
-                let rocker_pitch = track.swing_start_rocker * (1.0 - sv)
-                    + (-8.5_f32.to_radians() * rocker_env) * sv;
+                // W22-1 (`R3`): Hold trailing plantarflexion (`+20°..+33°`) through early-swing
+                // heel-recovery (`v = 0..0.22`) before smoothly dorsiflexing into landing posture!
+                let trail_keep = 1.0 - smootherstep((v - 0.22) / 0.56);
+                let rocker_pitch =
+                    track.swing_start_rocker * trail_keep + landing_rocker * (1.0 - trail_keep);
                 track.curr_rocker_pitch = rocker_pitch;
                 track.curr_toe_break = track.swing_start_toe_break * (1.0 - smoothstep(v * 2.5));
                 track.curr_yaw = lerp_angle(track.swing_start_yaw, track.swing_target_yaw, s_horiz);
@@ -1864,6 +1946,8 @@ impl Gait3RockerState {
             MAX_PELVIS_SLOPE_DROP_M
         } else if upper.real_slope_deg > 5.0 {
             0.22
+        } else if is_pivoting {
+            0.052
         } else {
             0.10
         };
@@ -1886,15 +1970,19 @@ impl Gait3RockerState {
         let uphill_run_soft =
             slope_soft_w * (1.0 - downhill_eps_trim) * smoothstep((speed - 2.55) / 0.60);
         let pass2_reach = leg_total
-            * (0.9990
-                - (0.014 + 0.003 * uphill_run_soft) * soft_bend_w
+            * ((if settling_idle { 0.9996 } else { 0.9990 })
+                - (0.008 + 0.006 * slope_soft_w + 0.003 * uphill_run_soft) * soft_bend_w
                 - 0.008 * slope_soft_w * (1.0 - 0.70 * downhill_eps_trim));
         let hard_stance_reach = leg_total
-            * (0.9990 - 0.006 * soft_bend_w * (1.0 - if is_pivoting { 1.0 } else { 0.0 }));
+            * ((if settling_idle { 0.9996 } else { 0.9990 })
+                - 0.004 * soft_bend_w * (1.0 - if is_pivoting { 1.0 } else { 0.0 }));
         let pass2_margin = if settling_idle { 0.0 } else { 0.0004 };
         let pass2_soft_eps =
             0.0004 + 0.010 * soft_bend_w + 0.018 * slope_soft_w * (1.0 - 0.75 * downhill_eps_trim);
-        let hs_heel_lift = (heel_back_m + 0.03) * (8.5_f32.to_radians() * rocker_env).sin();
+        let run_rocker_w_p2 = smoothstep((speed - 2.2) / 1.4);
+        let landing_rocker_p2 =
+            ((-8.5 * (1.0 - run_rocker_w_p2) + 1.0 * run_rocker_w_p2).to_radians()) * rocker_env;
+        let hs_heel_lift = (heel_back_m + 0.03) * (-landing_rocker_p2).max(0.0).sin();
         let mut needed_drop = 0.0_f32;
         let mut min_hard_drop = 0.0_f32;
         for &(side, _, _, _, _, _, thigh_off, _) in &leg_specs {
@@ -2251,7 +2339,7 @@ impl Gait3RockerState {
                 let u_k = (self.gait_phase + if side == 0 { 0.0 } else { 0.5 }).rem_euclid(1.0);
                 let span_k = (1.0 - ft_k.swing_u_start).max(0.06);
                 let v_k = ((u_k - ft_k.swing_u_start) / span_k).clamp(0.0, 1.0);
-                let wn_k = if is_stairs {
+                let base_wn_k = if is_stairs {
                     58.0 + 48.0 * v_k * v_k
                 } else if settling_idle {
                     52.0 + 82.0 * v_k * v_k
@@ -2260,11 +2348,29 @@ impl Gait3RockerState {
                 } else {
                     (30.0 - 4.0 * jog_leg_t) + (88.0 + 4.0 * jog_leg_t) * v_k * v_k
                 };
+                // W22-1 (`R2`): For running (`speed > 2.5 m/s`, non-stairs/non-idle), invert the
+                // early/mid knee spring so ballistic heel-fold is crisp (`wn = 64`), mid-swing
+                // extension stays controlled (`64 -> 48`), and terminal landing (`v_k > 0.72`)
+                // converges cleanly (`48 -> 118` + lead feedforward) so Heel-Strike has `< 0.5°`
+                // discontinuity (`kstep <= 12°`, `kj_max <= 2.5M`)!
+                let run_knee_w = if is_stairs || settling_idle {
+                    0.0
+                } else {
+                    smoothstep((speed - 2.5) / 1.4)
+                };
+                let run_wn_k = if v_k < 0.45 {
+                    64.0
+                } else if v_k < 0.72 {
+                    64.0 - 16.0 * smoothstep((v_k - 0.45) / 0.27)
+                } else {
+                    48.0 + 70.0 * smootherstep((v_k - 0.72) / 0.28)
+                };
+                let wn_k = base_wn_k * (1.0 - run_knee_w) + run_wn_k * run_knee_w;
                 let ff_w = smoothstep((v_k - 0.35) / 0.45);
                 let ff_gain = if upper.real_slope_deg > 5.0 {
                     1.45
                 } else {
-                    0.35
+                    0.35 + 0.85 * run_knee_w * smoothstep((v_k - 0.65) / 0.25)
                 };
                 let min_sw_k = (4.6 + 11.4 * soft_bend_w * (1.0 - slope_soft_w)).to_radians();
                 let max_sw_k = ath_stride.max_swing_knee_rad;
@@ -2476,6 +2582,11 @@ impl Gait3RockerState {
             (max_fwd_thigh_rad * 0.88 + 0.04 * self.gait_blend).clamp(0.0, 0.72);
         metrics.skirt_flare_back_rad =
             (max_back_thigh_rad * 0.80 + 0.03 * self.gait_blend).clamp(0.0, 0.58);
+        metrics.ankle_pitch_deg = self.feet[0]
+            .curr_rocker_pitch
+            .max(self.feet[1].curr_rocker_pitch)
+            .to_degrees();
+        metrics.rear_hip_ext_deg = max_back_thigh_rad.to_degrees();
         pose.skirt_flare_front_rad = metrics.skirt_flare_front_rad;
         pose.skirt_flare_back_rad = metrics.skirt_flare_back_rad;
         metrics
@@ -2866,6 +2977,7 @@ fn solve_loco_arm_ik(
     prev_swivel_rad: &mut f32,
     is_right: bool,
     finger_curl: f32,
+    wrist_lag_pitch: f32,
     run_ratio: f32,
     dt: f32,
     upper_id: LocoBoneId,
@@ -2926,10 +3038,11 @@ fn solve_loco_arm_ik(
     pose.bone_world_rot[forearm_id.idx()] =
         (basis_from_y_and_z_hint(u2, forearm_z) * forearm_bind).normalize();
 
-    // Neutral wrist extension aligned cleanly along forearm axis `u2` (ZERO backward dorsiflexion!)
-    // + soft anatomical inward pronation (`~11.5°` idle/walk -> `~5.7°` hammer-fist sprint) applied
-    // BEFORE `* hand_bind` so BOTH HM08 27J and 72J Citizens pronate identically inward!
-    let hand_y = u2;
+    // W22-1 (`R4`): Elastic distal wrist follow-through (`±8°–11°`) in the sagittal swing plane
+    // driven by passive `DistalArmPendulum` lag, while keeping palms facing cleanly inward
+    // (`~11.5°` idle/walk -> `~5.7°` hammer-fist sprint) BEFORE `* hand_bind`!
+    let lag_dir = (in2 - u2 * in2.dot(u2)).normalize_or(in2);
+    let hand_y = (u2 * wrist_lag_pitch.cos() + lag_dir * wrist_lag_pitch.sin()).normalize_or(u2);
     let sign = if is_right { 1.0 } else { -1.0 };
     let pronate_rad = 0.20 - 0.10 * run_ratio;
     let pronate = Quat::from_rotation_y(-sign * pronate_rad);

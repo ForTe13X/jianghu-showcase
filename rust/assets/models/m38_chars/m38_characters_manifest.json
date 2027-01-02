@@ -23,6 +23,15 @@
       "verts": 1937,
       "tris": 2200,
       "frames": 128
+    },
+    "fit_glb_kb": 5602.9,
+    "fit_sha256": "542c5d55d0f89064ab37dce2acaf56b8917a396b7a48e981528cf6b14e80b80d",
+    "houdini22_upgrade": {
+      "houdini_version": "22.0.508",
+      "license_category": "Indie",
+      "pbr_materials_full_orm": 17,
+      "vellum_drape_rms_mm": 1.527,
+      "groom_hair_card_tris": 1032
     }
   },
   {
@@ -41,7 +50,16 @@
       "Warm_Bow_Greeting",
       "Talk_And_Wave"
     ],
-    "vat_stats": {}
+    "vat_stats": {},
+    "fit_glb_kb": 5768.1,
+    "fit_sha256": "453c9e24d052fb48cbd21a68197a54ffdd4c0d6e28156b154a40d56749099f73",
+    "houdini22_upgrade": {
+      "houdini_version": "22.0.508",
+      "license_category": "Indie",
+      "pbr_materials_full_orm": 15,
+      "vellum_drape_rms_mm": 1.627,
+      "groom_hair_card_tris": 1032
+    }
   },
   {
     "stem": "song_scholar_su_27j",
@@ -59,7 +77,16 @@
       "Thoughtful_Inspect",
       "Warm_Bow_Greeting"
     ],
-    "vat_stats": {}
+    "vat_stats": {},
+    "fit_glb_kb": 5676.3,
+    "fit_sha256": "cd55266a23ec6c10e24fb26b74823c65e4d114961f0d4436e17f2b9d277a6b52",
+    "houdini22_upgrade": {
+      "houdini_version": "22.0.508",
+      "license_category": "Indie",
+      "pbr_materials_full_orm": 15,
+      "vellum_drape_rms_mm": 1.734,
+      "groom_hair_card_tris": 1032
+    }
   },
   {
     "stem": "song_merchant_zhang_27j",
@@ -77,7 +104,16 @@
       "Talk_And_Wave",
       "Joyful_Celebrate"
     ],
-    "vat_stats": {}
+    "vat_stats": {},
+    "fit_glb_kb": 5192.9,
+    "fit_sha256": "0339d1faa16bfe17715e707a02d3dcf18d4aa3312f7e88eddf80ffd19c9a632c",
+    "houdini22_upgrade": {
+      "houdini_version": "22.0.508",
+      "license_category": "Indie",
+      "pbr_materials_full_orm": 17,
+      "vellum_drape_rms_mm": 1.579,
+      "groom_hair_card_tris": 1032
+    }
   },
   {
     "stem": "song_constable_zhan_27j",
@@ -95,7 +131,16 @@
       "Swagger_Strut",
       "Martial_TaiChi_Flow"
     ],
-    "vat_stats": {}
+    "vat_stats": {},
+    "fit_glb_kb": 4969.3,
+    "fit_sha256": "5fe1fe2c973914ac84b1628f462ba2a36f19357dcf056ad0f28c0663114f8b4f",
+    "houdini22_upgrade": {
+      "houdini_version": "22.0.508",
+      "license_category": "Indie",
+      "pbr_materials_full_orm": 16,
+      "vellum_drape_rms_mm": 1.46,
+      "groom_hair_card_tris": 1032
+    }
   },
   {
     "stem": "song_warlord_hu_27j",
@@ -113,6 +158,73 @@
       "Martial_TaiChi_Flow",
       "ArmsCrossed_Skeptical"
     ],
-    "vat_stats": {}
+    "vat_stats": {},
+    "fit_glb_kb": 5592.4,
+    "fit_sha256": "b85b71f5f1377e62f066e378d8475c31690898721f9f737d1caf751513016bee",
+    "houdini22_upgrade": {
+      "houdini_version": "22.0.508",
+      "license_category": "Indie",
+      "pbr_materials_full_orm": 18,
+      "vellum_drape_rms_mm": 1.134,
+      "groom_hair_card_tris": 1032
+    }
+  },
+  {
+    "stem": "song_boss_jiansheng_27j",
+    "file": "song_boss_jiansheng_27j_fit.glb",
+    "name": "Jiansheng Sword Saint (剑庐剑圣)",
+    "height_cm": 176.0,
+    "somatotype": "balanced_mesomorph",
+    "song_cut": "jiansheng_daopao_mandala",
+    "textile_kind": "obsidian_silver_bagua_silk",
+    "joints": 27,
+    "facs_targets": 10,
+    "clips": [
+      "Idle_Breathing_LookAround",
+      "Walk_Personality",
+      "Thoughtful_Inspect",
+      "Warm_Bow_Greeting"
+    ],
+    "vat_stats": {},
+    "glb_kb": 7066.2,
+    "fit_glb_kb": 7066.2,
+    "fit_sha256": "d809604cc968d85596c4f17a60a2dcc7631f12334f05cc753ebbac793d8a624e",
+    "houdini22_upgrade": {
+      "houdini_version": "22.0.508",
+      "license_category": "Indie",
+      "pbr_materials_full_orm": 15,
+      "vellum_drape_rms_mm": 1.734,
+      "groom_hair_card_tris": 1242
+    }
+  },
+  {
+    "stem": "song_boss_dugu_27j",
+    "file": "song_boss_dugu_27j_fit.glb",
+    "name": "Dugu Jiujian (独孤九剑)",
+    "height_cm": 179.0,
+    "somatotype": "athletic_vtaper",
+    "song_cut": "dugu_lone_swordsman_coat",
+    "textile_kind": "weathered_midnight_raw_silk",
+    "joints": 27,
+    "facs_targets": 10,
+    "clips": [
+      "Idle_Breathing_LookAround",
+      "Walk_Personality",
+      "Swagger_Strut",
+      "Martial_TaiChi_Flow",
+      "Warm_Bow_Greeting",
+      "Joyful_Celebrate"
+    ],
+    "vat_stats": {},
+    "glb_kb": 6530.1,
+    "fit_glb_kb": 6530.1,
+    "fit_sha256": "696c7d36f522551e648b7a7829d92ca107aaafe6ee3e16aab21814942b53dc2e",
+    "houdini22_upgrade": {
+      "houdini_version": "22.0.508",
+      "license_category": "Indie",
+      "pbr_materials_full_orm": 17,
+      "vellum_drape_rms_mm": 1.697,
+      "groom_hair_card_tris": 1032
+    }
   }
 ]

@@ -1851,13 +1851,17 @@ pub fn eval_armed_run_carriage(
     gait_phase: f32,
 ) -> ArmedRunCarriageFrame {
     let run_ratio = ((speed_mps - ARMED_RUN_MIN_SPEED_MPS) / 3.8).clamp(0.0, 1.0);
+    // `W22-1` `R7` smooth speed-blend exit ramp (`1.45 -> 3.0 m/s`) into Martial Ready-Guard so
+    // decelerating from armed sprint into idle guard NEVER whips the sword across the knees!
+    let ramp_t = ((speed_mps - ARMED_RUN_MIN_SPEED_MPS) / 1.55).clamp(0.0, 1.0);
+    let speed_blend = ramp_t * ramp_t * (3.0 - 2.0 * ramp_t);
     let phi = gait_phase.rem_euclid(1.0);
     let tau = std::f32::consts::TAU;
     let stride_sin = (phi * tau).sin();
     let stride_cos = (phi * tau).cos();
     let bob_2x = (2.0 * phi * tau - 0.55).cos();
 
-    match weapon {
+    let run_frame = match weapon {
         WeaponFamily::Dadao => {
             // Heavy two-handed wuxia charge carry (`横刀疾奔`): both hands locked on hilt/pommel,
             // pumping diagonally across front chest inside `brace.rs`'s unclamped cuff-safe
@@ -1868,9 +1872,9 @@ pub fn eval_armed_run_carriage(
                 0.365 + (0.052 + 0.016 * run_ratio) * stride_sin,
             );
             let blade_dir = Vec3::new(
-                -0.84 - 0.06 * stride_cos,
-                0.44 + 0.14 * bob_2x,
-                0.30 - 0.06 * stride_sin,
+                -0.84 - 0.04 * stride_cos,
+                0.44 + 0.06 * bob_2x,
+                0.30 - 0.04 * stride_sin,
             )
             .normalize();
             let l_off = r_off - blade_dir * 0.24 + Vec3::new(-0.42, 0.0, 0.0);
@@ -1888,19 +1892,19 @@ pub fn eval_armed_run_carriage(
             }
         }
         WeaponFamily::Qiang | WeaponFamily::Tiegon => {
-            // Couched two-handed running spear/staff carry (`端枪疾奔`): `Qiang`/`Tiegon` station
-            // span (`support_station + primary_grip_back_m`) is `~0.71 m`, so centering the shaft
-            // symmetrically across `x = 0` (`r_off.x ≈ -0.185`) keeps BOTH palms comfortably at
-            // `~0.38–0.42 m` from their shoulders (`~92°–101°` elbows, `< 5 mm` shaft lock, `>= 13 cm` swing!).
+            // `W22-1` `R7` Gyro-stabilized couched two-handed spear/staff carry (`端枪疾奔`):
+            // kills M129's `±0.12 rad` (`14°` p2p -> `0.56 m` tip seesaw!) by keeping pitch wobble
+            // tightly gyro-stabilized (`±0.022`, `<= 3.0°` jitter!), driving dynamic stride motion
+            // cleanly via parallel translational shoulder/hand bob (`~14 cm` excursion, `< 5 mm` shaft lock!).
             let r_off = Vec3::new(
-                -0.185 - 0.020 * stride_sin,
-                -0.235 + 0.042 * stride_sin + (0.038 + 0.012 * run_ratio) * bob_2x,
-                0.365 + (0.048 + 0.014 * run_ratio) * stride_sin,
+                -0.185 - 0.022 * stride_sin,
+                -0.235 + 0.044 * stride_sin + (0.040 + 0.014 * run_ratio) * bob_2x,
+                0.365 + (0.052 + 0.014 * run_ratio) * stride_sin,
             );
             let blade_dir = Vec3::new(
                 0.985,
-                0.08 + 0.12 * bob_2x,
-                0.06 - 0.06 * stride_sin + 0.04 * stride_cos,
+                0.08 + 0.022 * bob_2x,
+                0.06 - 0.022 * stride_sin + 0.016 * stride_cos,
             )
             .normalize();
             let sep = if weapon == WeaponFamily::Qiang {
@@ -1938,12 +1942,12 @@ pub fn eval_armed_run_carriage(
             ArmedRunCarriageFrame {
                 r_hand_offset_from_r_shoulder_char: r_off,
                 l_hand_offset_from_l_shoulder_char: l_off,
-                blade_dir_char: Vec3::new(-0.48 - 0.08 * stride_cos, 0.12 + 0.16 * bob_2x, 0.85)
+                blade_dir_char: Vec3::new(-0.48 - 0.05 * stride_cos, 0.12 + 0.08 * bob_2x, 0.85)
                     .normalize(),
                 slash_tangent_char: Vec3::new(0.82, -0.35, 0.45).normalize(),
                 offhand_blade_dir_char: Vec3::new(
-                    0.48 - 0.08 * stride_cos,
-                    0.12 - 0.16 * bob_2x,
+                    0.48 - 0.05 * stride_cos,
+                    0.12 - 0.08 * bob_2x,
                     0.85,
                 )
                 .normalize(),
@@ -1955,32 +1959,31 @@ pub fn eval_armed_run_carriage(
             }
         }
         WeaponFamily::Jian | WeaponFamily::Tieshan | WeaponFamily::Unarmed => {
-            // Classic wuxia outer-flank poised sword run (`持剑疾奔`): right hand rides naturally
-            // outside the right rib/hip with crisp `~18 cm` stride-coupled fore-aft & vertical
-            // pump, blade angled low-outer-forward with live step-impact pitch/yaw swing (inside
-            // `single.rs`'s unclamped cuff-safe envelope, NEVER frozen diagonally up in front of
-            // chest!), while left arm pumps contralaterally (`78°–102°` athletic elbow flexion).
+            // `W22-1` `R7` Sleek low-outer trailing wuxia sword carry (`斜掠持剑疾奔`):
+            // kills M129's sideways fishing-rod forward hold by sweeping the blade sleekly
+            // low-outer-aft across the right flank (`single.rs` cuff-safe!), with crisp `±10 cm`
+            // stride-coupled forearm pump and athletic contralateral left arm counterbalance!
             let r_off = Vec3::new(
-                -0.115 - 0.028 * stride_sin,
-                -0.185 + 0.052 * stride_sin + (0.040 + 0.014 * run_ratio) * bob_2x,
-                0.295 + (0.064 + 0.018 * run_ratio) * stride_sin,
+                -0.160 - 0.030 * stride_sin,
+                -0.245 + 0.056 * stride_sin + (0.044 + 0.016 * run_ratio) * bob_2x,
+                0.305 + (0.078 + 0.024 * run_ratio) * stride_sin,
             );
             let l_off = Vec3::new(
-                0.095 + 0.024 * stride_sin,
-                -0.185 - 0.052 * stride_sin + 0.036 * bob_2x,
-                0.270 - (0.068 + 0.018 * run_ratio) * stride_sin,
+                0.095 + 0.026 * stride_sin,
+                -0.185 - 0.058 * stride_sin + 0.038 * bob_2x,
+                0.270 - (0.078 + 0.022 * run_ratio) * stride_sin,
             );
             let blade_dir = Vec3::new(
-                -0.58 - 0.10 * stride_cos,
-                -0.12 + 0.16 * bob_2x + 0.06 * stride_sin,
-                0.78 - 0.10 * stride_sin,
+                -0.88 - 0.04 * stride_cos,
+                -0.30 + 0.06 * bob_2x + 0.04 * stride_sin,
+                -0.18 - 0.06 * stride_sin,
             )
             .normalize();
             ArmedRunCarriageFrame {
                 r_hand_offset_from_r_shoulder_char: r_off,
                 l_hand_offset_from_l_shoulder_char: l_off,
                 blade_dir_char: blade_dir,
-                slash_tangent_char: Vec3::new(0.84, -0.32, 0.44).normalize(),
+                slash_tangent_char: Vec3::new(0.28, 0.90, -0.32).normalize(),
                 offhand_blade_dir_char: Vec3::new(0.16, 0.24, 0.95).normalize(),
                 offhand_slash_tangent_char: Vec3::new(-0.84, -0.32, 0.44).normalize(),
                 r_elbow_pole_char: Vec3::new(-0.76, -0.48, -0.42).normalize(),
@@ -1989,6 +1992,49 @@ pub fn eval_armed_run_carriage(
                 is_two_handed_grip: false,
             }
         }
+    };
+
+    if speed_blend >= 0.999 {
+        return run_frame;
+    }
+
+    // Smooth deceleration exit ramp into `eval_martial_ready_guard` (prevents blade whip across knees!).
+    let guard = eval_martial_ready_guard(weapon, 0.0);
+    let r_sh_guard = Vec3::new(-0.19, 1.36 - 0.108, 0.02);
+    let l_sh_guard = Vec3::new(0.19, 1.36 - 0.108, 0.02);
+    let g_r_off = guard.r_hand_char - r_sh_guard;
+    let g_l_off = guard.l_hand_char - l_sh_guard;
+    ArmedRunCarriageFrame {
+        r_hand_offset_from_r_shoulder_char: g_r_off
+            .lerp(run_frame.r_hand_offset_from_r_shoulder_char, speed_blend),
+        l_hand_offset_from_l_shoulder_char: g_l_off
+            .lerp(run_frame.l_hand_offset_from_l_shoulder_char, speed_blend),
+        blade_dir_char: guard
+            .blade_dir_char
+            .lerp(run_frame.blade_dir_char, speed_blend)
+            .normalize_or(run_frame.blade_dir_char),
+        slash_tangent_char: guard
+            .slash_tangent_char
+            .lerp(run_frame.slash_tangent_char, speed_blend)
+            .normalize_or(run_frame.slash_tangent_char),
+        offhand_blade_dir_char: guard
+            .offhand_blade_dir_char
+            .lerp(run_frame.offhand_blade_dir_char, speed_blend)
+            .normalize_or(run_frame.offhand_blade_dir_char),
+        offhand_slash_tangent_char: guard
+            .offhand_slash_tangent_char
+            .lerp(run_frame.offhand_slash_tangent_char, speed_blend)
+            .normalize_or(run_frame.offhand_slash_tangent_char),
+        r_elbow_pole_char: guard
+            .r_elbow_pole_char
+            .lerp(run_frame.r_elbow_pole_char, speed_blend)
+            .normalize_or(run_frame.r_elbow_pole_char),
+        l_elbow_pole_char: guard
+            .l_elbow_pole_char
+            .lerp(run_frame.l_elbow_pole_char, speed_blend)
+            .normalize_or(run_frame.l_elbow_pole_char),
+        grip_curl: run_frame.grip_curl,
+        is_two_handed_grip: run_frame.is_two_handed_grip,
     }
 }
 

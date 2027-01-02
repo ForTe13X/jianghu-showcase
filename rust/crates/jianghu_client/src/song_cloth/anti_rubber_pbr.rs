@@ -96,12 +96,13 @@ impl AntiRubberSurfaceClass {
     }
 
     /// Target `(min_mul, max_mul)` multiplier when `metallic_roughness_texture` is present so
-    /// `perceptual_roughness * ORM_G` preserves textured grain WITHOUT double-crushing into rubber!
+    /// `perceptual_roughness * ORM_G` preserves textured grain WITHOUT double-crushing into rubber,
+    /// while leaving canonical Houdini 22 `roughnessFactor = 1.0` ORM maps completely intact!
     #[inline]
     pub const fn textured_orm_multiplier_band(self) -> Option<(f32, f32)> {
         match self {
             Self::Linen | Self::Skin => Some((0.94, 1.0)),
-            Self::Silk | Self::Leather | Self::Hair => Some((0.88, 0.96)),
+            Self::Silk | Self::Leather | Self::Hair => Some((0.88, 1.0)),
             Self::MetalTrim | Self::EyeCornea => None,
         }
     }
@@ -329,6 +330,10 @@ pub fn classify_character_surface(
     const HAIR_TOKENS: &[&str] = &[
         "songhaircap",
         "maidenbackhair",
+        "haircard",
+        "groomhair",
+        "templelock",
+        "hairstrand",
         "topknot",
         "hair",
         "bun",
@@ -379,6 +384,8 @@ pub fn classify_character_surface(
         "copper",
         "metal",
         "gilt",
+        "jade",
+        "celadon",
     ];
     const DIELECTRIC_CLOTH_TOKENS: &[&str] = &[
         "brocade",
@@ -411,8 +418,13 @@ pub fn classify_character_surface(
         || s.contains("shoe");
     let has_metal_name = METAL_TOKENS.iter().any(|t| s.contains(t))
         || (s.contains("gold") && !has_dielectric_any_name);
+    // In glTF 2.0, `metallicFactor = 1.0` alongside an ORM texture (`metallic_roughness_texture`)
+    // is the canonical pass-through multiplier for per-texel ORM.b masking (e.g., Houdini 22
+    // silk/leather with gold-thread embroidery or belt studs), NOT a solid-metal indicator!
     if has_metal_name
-        || (mat.metallic >= 0.45 && !has_dielectric_any_name)
+        || (mat.metallic >= 0.45
+            && mat.metallic_roughness_texture.is_none()
+            && !has_dielectric_any_name)
         || (matches!(weave_hint, Some(SongFabricWeave::LamellarIron)) && mat.metallic >= 0.40)
     {
         return AntiRubberSurfaceClass::MetalTrim;
@@ -448,8 +460,27 @@ pub fn classify_character_surface(
 
     // 6. Silk / Feiyu Brocade / Lapels / Mantles / Noble Gowns / Cuffs (layer 2 silk twill + sheen).
     const SILK_TOKENS: &[&str] = &[
-        "feiyu", "brocade", "silk", "satin", "mantle", "cloak", "cape", "lapel", "jiaoling",
-        "cuff", "shawl", "ribbon", "veil", "court", "imperial", "gown", "skirt", "sleeve", "drape",
+        "feiyu",
+        "brocade",
+        "silk",
+        "satin",
+        "mantle",
+        "daoistmantle",
+        "bossmantle",
+        "cloak",
+        "cape",
+        "lapel",
+        "jiaoling",
+        "cuff",
+        "shawl",
+        "ribbon",
+        "veil",
+        "court",
+        "imperial",
+        "gown",
+        "skirt",
+        "sleeve",
+        "drape",
     ];
     let is_hero_outer = s.contains("song_hero_xingzhe_27j_outergarment");
     let is_inner_linen = s.contains("innershirt")
@@ -473,13 +504,29 @@ pub fn classify_character_surface(
     AntiRubberSurfaceClass::Linen
 }
 
+/// Returns `true` when a cloth/leather material carries an authored Copernicus ORM texture with
+/// `metallic >= 0.50` so its ORM blue channel drives true metallic gold-thread embroidery / gilt
+/// studs while non-embroidered cloth texels stay `0.0` dielectric. Accidental low metallic noise
+/// (`< 0.50`, e.g., legacy `0.02..0.22`) is still cleanly zeroed!
+#[inline]
+pub fn preserves_orm_metallic(class: AntiRubberSurfaceClass, mat: &StandardMaterial) -> bool {
+    mat.metallic_roughness_texture.is_some()
+        && mat.metallic >= 0.50
+        && matches!(
+            class,
+            AntiRubberSurfaceClass::Silk
+                | AntiRubberSurfaceClass::Linen
+                | AntiRubberSurfaceClass::Leather
+        )
+}
+
 /// Returns `true` iff `mat` currently falls outside its calibrated anti-rubber physical band
 /// (allows O(1) read-only short-circuiting with ZERO spurious `AssetEvent::Modified` churn!).
 pub fn material_needs_calibration(class: AntiRubberSurfaceClass, mat: &StandardMaterial) -> bool {
     let Some((min_refl, max_refl)) = class.dielectric_reflectance_band() else {
         return false;
     };
-    if mat.metallic > 1e-4 {
+    if !preserves_orm_metallic(class, mat) && mat.metallic > 1e-4 {
         return true;
     }
     if mat.reflectance < min_refl - 1e-4 || mat.reflectance > max_refl + 1e-4 {
@@ -501,7 +548,8 @@ pub fn material_needs_calibration(class: AntiRubberSurfaceClass, mat: &StandardM
 /// Applies deterministic physical anti-rubber calibration in-place onto `mat`:
 /// - Fixes double-roughness crush when `metallic_roughness_texture` is present.
 /// - Lifts rubber-band scalar roughness into physical Song textile/hair/leather/skin bands.
-/// - Zeroes accidental dielectric `metallic` (`0.0`) while leaving `MetalTrim` & `EyeCornea` untouched.
+/// - Zeroes accidental dielectric `metallic` (`< 0.50`) while preserving ORM-masked gold-thread
+///   embroidery (`ORM + metallic >= 0.50`), `MetalTrim`, celadon `Jade`, & `EyeCornea` untouched.
 /// - Clamps dielectric `reflectance` into physical `0.18..0.34`.
 ///
 /// Returns `true` iff any field was modified.
@@ -514,7 +562,7 @@ pub fn calibrate_character_material(
     };
     let mut changed = false;
 
-    if mat.metallic != 0.0 {
+    if !preserves_orm_metallic(class, mat) && mat.metallic != 0.0 {
         mat.metallic = 0.0;
         changed = true;
     }
@@ -551,7 +599,11 @@ pub fn build_anti_rubber_char_material(
     let _ = calibrate_character_material(class, &mut base);
     let layer = class.skin_shader_layer().unwrap_or(SKIN_SHADER_LAYER_LINEN);
     if class == AntiRubberSurfaceClass::Hair {
-        base.anisotropy_strength = base.anisotropy_strength.max(0.58);
+        base.anisotropy_strength = base.anisotropy_strength.max(0.64);
+        if matches!(base.alpha_mode, AlphaMode::Mask(_)) {
+            base.double_sided = true;
+            base.cull_mode = None;
+        }
     } else if class == AntiRubberSurfaceClass::Skin && has_uv1_gauge {
         base.diffuse_transmission = base.diffuse_transmission.max(0.10);
         base.thickness = base.thickness.max(0.028);
@@ -856,8 +908,12 @@ fn attach_and_calibrate_character_pbr(
 
         // Flowing dynamic cloth (`CharacterGarmentCloth`) must keep `MeshMaterial3d<StandardMaterial>`
         // because `actors::wardrobe::dress` queries `With<MeshMaterial3d<StandardMaterial>>` on it;
-        // non-opaque materials (eyelashes, alpha veils) also stay `StandardMaterial` calibrated in-place.
-        if is_flowing_cloth || base_snapshot.alpha_mode != AlphaMode::Opaque {
+        // blended transparent materials (eyelashes, alpha veils) also stay `StandardMaterial`,
+        // while Houdini 22 Groom `AlphaMode::Mask` hair cards upgrade cleanly into `AntiRubberCharMat`!
+        let allow_masked_hair = class == AntiRubberSurfaceClass::Hair
+            && matches!(base_snapshot.alpha_mode, AlphaMode::Mask(_));
+        if is_flowing_cloth || (base_snapshot.alpha_mode != AlphaMode::Opaque && !allow_masked_hair)
+        {
             if material_needs_calibration(class, &base_snapshot)
                 && let Some(mut mat_mut) = std_mats.get_mut(mat_h.id())
             {
@@ -1774,5 +1830,66 @@ mod tests {
             photo_wash < 0.05,
             "seasonally rebuilt 72J AntiRubberCharMat must return to photoreal wash=0 (got {photo_wash})"
         );
+    }
+
+    #[test]
+    fn w23_calibrator_preserves_gold_embroidery_orm_metallic_jade_and_groom_hair_cards() {
+        // 1. Houdini 22 gold-thread embroidered silk & belt (`metallic = 0.85..1.0` + ORM blue mask)
+        //    MUST route to Silk/Leather (NOT MetalTrim!) AND preserve metallic & `1.0` ORM roughness!
+        let mut gold_silk = sample_mat(1.0, 1.0, 0.25, true);
+        assert_eq!(
+            classify_character_surface("song_hero_xingzhe_27j_Cuff_L", "", None, false, &gold_silk),
+            AntiRubberSurfaceClass::Silk
+        );
+        assert_eq!(
+            classify_character_surface(
+                "song_hero_xingzhe_27j_SongDiexieBelt",
+                "",
+                None,
+                false,
+                &gold_silk
+            ),
+            AntiRubberSurfaceClass::Leather
+        );
+        assert!(preserves_orm_metallic(
+            AntiRubberSurfaceClass::Silk,
+            &gold_silk
+        ));
+        assert!(!material_needs_calibration(
+            AntiRubberSurfaceClass::Silk,
+            &gold_silk
+        ));
+        assert!(!calibrate_character_material(
+            AntiRubberSurfaceClass::Silk,
+            &mut gold_silk
+        ));
+        assert_eq!(gold_silk.metallic, 1.0);
+        assert_eq!(gold_silk.perceptual_roughness, 1.0);
+
+        // 2. Celadon jade pendant stays untouched (`rough = 0.18`).
+        let mut jade = sample_mat(0.18, 0.0, 0.45, true);
+        assert_eq!(
+            classify_character_surface("CeladonJadePendant", "Belt", None, false, &jade),
+            AntiRubberSurfaceClass::MetalTrim
+        );
+        assert!(!calibrate_character_material(
+            AntiRubberSurfaceClass::MetalTrim,
+            &mut jade
+        ));
+        assert_eq!(jade.perceptual_roughness, 0.18);
+
+        // 3. Groom `AlphaMode::Mask` hair cards build double-sided anisotropic `AntiRubberCharMat`.
+        let mut card_std = sample_mat(1.0, 0.0, 0.28, true);
+        card_std.alpha_mode = AlphaMode::Mask(0.45);
+        assert_eq!(
+            classify_character_surface("song_boss_dugu_27j_HairCards", "", None, false, &card_std),
+            AntiRubberSurfaceClass::Hair
+        );
+        let built =
+            build_anti_rubber_char_material(AntiRubberSurfaceClass::Hair, card_std, 0.0, false);
+        assert_eq!(built.base.alpha_mode, AlphaMode::Mask(0.45));
+        assert!(built.base.double_sided && built.base.cull_mode.is_none());
+        assert!(built.base.anisotropy_strength >= 0.64);
+        assert_eq!(built.base.perceptual_roughness, 1.0);
     }
 }

@@ -689,6 +689,90 @@ pub struct ChunkVergeZone {
     pub kind: ChunkVergeKind,
 }
 
+/// Wave-22 (`W22-2`): Subtle disguised secret-dungeon entrance or environmental clue landmark
+/// emitted into matching Ring 0/1 continent chunks (zero neon spoilers!).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChunkSecretLandmark {
+    pub realm: crate::secret_dungeons::SecretRealmId,
+    pub entrance_kind: crate::secret_dungeons::SecretEntranceKind,
+    pub tell: crate::secret_dungeons::EnvironmentalTellKind,
+    /// `true` for subtle surrounding environmental clue tells (`mist/stele/crack`),
+    /// `false` for the disguised concealed entrance itself (`waterfall/well/crevice/shrine/trapdoor/sluice`).
+    pub is_clue_node: bool,
+    pub clue_index: u8,
+    pub x_mm: i32,
+    pub y_mm: i32,
+    pub z_mm: i32,
+    pub yaw_u16: u16,
+    pub label_zh: &'static str,
+}
+
+/// Deterministically collects any Wave-22 disguised secret-realm entrances or surrounding
+/// environmental clue tells that fall within Ring 0/1 chunk `(cx, cz)`.
+pub fn secret_landmarks_in_chunk(seed: u64, cx: i32, cz: i32) -> Vec<ChunkSecretLandmark> {
+    let min_x_mm = cx.saturating_mul(CONTINENT_CHUNK_M * 1_000);
+    let max_x_mm = min_x_mm.saturating_add(CONTINENT_CHUNK_M * 1_000);
+    let min_z_mm = cz.saturating_mul(CONTINENT_CHUNK_M * 1_000);
+    let max_z_mm = min_z_mm.saturating_add(CONTINENT_CHUNK_M * 1_000);
+    let mut out = Vec::new();
+    for spec in &crate::secret_dungeons::SECRET_REALM_SPECS {
+        if spec.entrance_x_mm >= min_x_mm
+            && spec.entrance_x_mm < max_x_mm
+            && spec.entrance_z_mm >= min_z_mm
+            && spec.entrance_z_mm < max_z_mm
+        {
+            let y_mm = sample_continent_ground_height_mm(
+                seed,
+                spec.entrance_x_mm as f32 * 0.001,
+                spec.entrance_z_mm as f32 * 0.001,
+            );
+            let h = mix_u64(seed ^ ((spec.id as u64 + 1).wrapping_mul(0x51A7_93E1)));
+            out.push(ChunkSecretLandmark {
+                realm: spec.id,
+                entrance_kind: spec.entrance_kind,
+                tell: spec.clues[0].tell,
+                is_clue_node: false,
+                clue_index: 255,
+                x_mm: spec.entrance_x_mm,
+                y_mm,
+                z_mm: spec.entrance_z_mm,
+                yaw_u16: ((h >> 16) & 0xFFFF) as u16,
+                label_zh: spec.entrance_kind.label_zh(),
+            });
+        }
+        for clue in &spec.clues {
+            if clue.x_mm >= min_x_mm
+                && clue.x_mm < max_x_mm
+                && clue.z_mm >= min_z_mm
+                && clue.z_mm < max_z_mm
+            {
+                let y_mm = sample_continent_ground_height_mm(
+                    seed,
+                    clue.x_mm as f32 * 0.001,
+                    clue.z_mm as f32 * 0.001,
+                );
+                let h = mix_u64(
+                    seed ^ ((spec.id as u64 + 1).wrapping_mul(0x632B_E5AB))
+                        ^ u64::from(clue.clue_idx),
+                );
+                out.push(ChunkSecretLandmark {
+                    realm: spec.id,
+                    entrance_kind: spec.entrance_kind,
+                    tell: clue.tell,
+                    is_clue_node: true,
+                    clue_index: clue.clue_idx,
+                    x_mm: clue.x_mm,
+                    y_mm,
+                    z_mm: clue.z_mm,
+                    yaw_u16: ((h >> 24) & 0xFFFF) as u16,
+                    label_zh: clue.label_zh,
+                });
+            }
+        }
+    }
+    out
+}
+
 /// Complete deterministic Ring 0/1 (`24 m × 24 m`) procedural Northern Song countryside chunk.
 #[derive(Clone, Debug)]
 pub struct ContinentChunkSpec {
@@ -712,6 +796,8 @@ pub struct ContinentChunkSpec {
     pub shrubs: Vec<ChunkShrubPlacement>,
     /// Wave-12 (`M120`): Roadside shoulders (`5.2..=11.5 m`), riparian reed belts & grove fringes.
     pub verge_zones: Vec<ChunkVergeZone>,
+    /// Wave-22 (`W22-2`): Subtle disguised secret-realm entrances & surrounding environmental tells.
+    pub secret_landmarks: Vec<ChunkSecretLandmark>,
 }
 
 /// Returns true if the `24 m` chunk `(cx, cz)` lies strictly inside the handcrafted `±248 m` Qinghe hub.
@@ -808,6 +894,7 @@ pub fn generate_song_continent_chunk(seed: u64, cx: i32, cz: i32) -> ContinentCh
             travelers,
             shrubs,
             verge_zones,
+            secret_landmarks: secret_landmarks_in_chunk(seed, cx, cz),
         };
     }
 
@@ -1623,6 +1710,8 @@ pub fn generate_song_continent_chunk(seed: u64, cx: i32, cz: i32) -> ContinentCh
         });
     }
 
+    let secret_landmarks = secret_landmarks_in_chunk(seed, cx, cz);
+
     ContinentChunkSpec {
         cx,
         cz,
@@ -1640,6 +1729,7 @@ pub fn generate_song_continent_chunk(seed: u64, cx: i32, cz: i32) -> ContinentCh
         travelers,
         shrubs,
         verge_zones,
+        secret_landmarks,
     }
 }
 

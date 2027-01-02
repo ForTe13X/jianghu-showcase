@@ -7,27 +7,27 @@
   <line x1="32" y1="54" x2="454" y2="54" stroke="#d8dee4" stroke-width="1"/>
   <circle cx="38" cy="76" r="3.5" fill="#0969da"/>
   <text x="50" y="80" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Playable World</text>
-  <text x="454" y="80" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">23 provinces · 31 regions · 2F homes</text>
+  <text x="454" y="80" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">23 provinces · 31 regions · dungeons</text>
   <line x1="32" y1="97" x2="454" y2="97" stroke="#d8dee4" stroke-width="1"/>
   <circle cx="38" cy="114" r="3.5" fill="#0969da"/>
-  <text x="50" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Terrain &amp; Census</text>
-  <text x="454" y="118" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">5,530 m SRTM · 15.89M homes</text>
+  <text x="50" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Terrain &amp; Qinggong</text>
+  <text x="454" y="118" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">5,530 m SRTM · free-form climbing</text>
   <line x1="32" y1="135" x2="454" y2="135" stroke="#d8dee4" stroke-width="1"/>
   <circle cx="38" cy="152" r="3.5" fill="#8250df"/>
-  <text x="50" y="156" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">GPU PBD &amp; Houdini VFX</text>
-  <text x="454" y="156" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">64k PBD · Pyro/Copernicus (&lt;23 MiB)</text>
+  <text x="50" y="156" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Boss Pantheon &amp; VFX</text>
+  <text x="454" y="156" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">12 styles · 64-sword Bagua · 64k PBD</text>
   <line x1="32" y1="173" x2="454" y2="173" stroke="#d8dee4" stroke-width="1"/>
   <circle cx="38" cy="190" r="3.5" fill="#8250df"/>
-  <text x="50" y="194" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Combat &amp; Destructibles</text>
-  <text x="454" y="194" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">Kinetic-whip · 11 RBD VAT · 192 AVBD</text>
+  <text x="50" y="194" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Houdini 22 &amp; Shatters</text>
+  <text x="454" y="194" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">Pyro/Copernicus · 11 RBD · 192 AVBD</text>
   <line x1="32" y1="211" x2="454" y2="211" stroke="#d8dee4" stroke-width="1"/>
   <circle cx="38" cy="228" r="3.5" fill="#1a7f37"/>
-  <text x="50" y="232" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Athletic Motion &amp; Cloth</text>
-  <text x="454" y="232" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">Spring-mass · BVH foot · OGC cloth</text>
+  <text x="50" y="232" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Biomechanical Motion</text>
+  <text x="454" y="232" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">Running · BVH foot · wet OGC cloth</text>
   <line x1="32" y1="249" x2="454" y2="249" stroke="#d8dee4" stroke-width="1"/>
   <circle cx="38" cy="266" r="3.5" fill="#9a6700"/>
   <text x="50" y="270" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Tactile PBR &amp; Style</text>
-  <text x="454" y="270" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">0/240 dielectric · Ink ↔ Photoreal</text>
+  <text x="454" y="270" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#57606a">Houdini 22 cast · Ink ↔ Photoreal</text>
   <line x1="32" y1="287" x2="454" y2="287" stroke="#d8dee4" stroke-width="1"/>
   <circle cx="38" cy="304" r="3.5" fill="#9a6700"/>
   <text x="50" y="308" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Ecology &amp; Acoustics</text>
@@ -63,10 +63,10 @@
   <text x="928" y="241" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1f2328">3.14 ms save · 0.49 ms verify</text>
   <line x1="506" y1="254" x2="928" y2="254" stroke="#d8dee4" stroke-width="1"/>
   <circle cx="512" cy="271" r="3.5" fill="#8250df"/>
-  <text x="524" y="275" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">Overland, River &amp; Cast</text>
-  <text x="928" y="275" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1f2328">Song courser, skiff · sculpted cast</text>
+  <text x="524" y="275" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">Overland, River &amp; Qinggong</text>
+  <text x="928" y="275" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1f2328">Courser, skiff · rooftop/pagoda climb</text>
   <line x1="506" y1="288" x2="928" y2="288" stroke="#d8dee4" stroke-width="1"/>
   <circle cx="512" cy="305" r="3.5" fill="#9a6700"/>
   <text x="524" y="309" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#57606a">Automated Rust Test Suite</text>
-  <text x="928" y="309" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1f2328">1,643 tests · 8 crates · 0 warn</text>
+  <text x="928" y="309" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#1f2328">1,695 tests · 8 crates · 0 warn</text>
 </svg>

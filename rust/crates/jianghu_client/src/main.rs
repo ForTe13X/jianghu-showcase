@@ -48,6 +48,10 @@ mod options_menu;
 mod particles;
 mod playtest_recorder;
 mod portrait;
+#[path = "actors/qinggong_pose.rs"]
+pub mod qinggong_pose;
+mod qinggong_showcase_m130;
+mod qinggong_vfx;
 mod raid_render;
 mod showcase;
 mod sku_anim_sfx;
@@ -190,6 +194,7 @@ pub struct LaunchConfig {
     population: usize,
     visible_crowd: usize,
     showcase: Option<ShowcaseKind>,
+    qinggong_climb_showcase: bool,
     record_mp4: Option<PathBuf>,
     qa_probe_fast: bool,
     fast_probe_keyframes: Vec<u32>,
@@ -232,6 +237,7 @@ impl LaunchConfig {
             population: DEFAULT_POPULATION,
             visible_crowd: 96,
             showcase: None,
+            qinggong_climb_showcase: false,
             record_mp4: None,
             qa_probe_fast: false,
             fast_probe_keyframes: Vec::new(),
@@ -283,6 +289,11 @@ impl LaunchConfig {
                 "--showcase" => cfg.showcase = Some(ShowcaseKind::CombatAndWorld),
                 "--life-showcase" => cfg.showcase = Some(ShowcaseKind::WeekLifeChronicle),
                 "--qinggong-showcase" => cfg.showcase = Some(ShowcaseKind::QinggongAndMenpai),
+                "--qinggong-climb-showcase" => {
+                    cfg.qinggong_climb_showcase = true;
+                    cfg.showcase = Some(ShowcaseKind::QinggongAndMenpai);
+                    cfg.record_fps = 60;
+                }
                 "--citadel-showcase" => cfg.showcase = Some(ShowcaseKind::MenpaiAndCitadel),
                 "--realism-showcase" => cfg.showcase = Some(ShowcaseKind::RealismGeology),
                 "--peak-fortress-showcase" => cfg.showcase = Some(ShowcaseKind::PeakFortressUltra),
@@ -409,6 +420,12 @@ impl LaunchConfig {
                 }
                 "--battle-style-stress-tour" => {
                     cfg.showcase = Some(ShowcaseKind::BattleStyleStress);
+                }
+                "--boss-pantheon-showcase" | "--boss-pantheon" => {
+                    cfg.showcase = Some(ShowcaseKind::BossPantheon);
+                }
+                "--character-craft-showcase" | "--character-craft" => {
+                    cfg.showcase = Some(ShowcaseKind::CharacterCraft);
                 }
                 "--life-hud" => {
                     let tab = args
@@ -638,7 +655,8 @@ fn stage_sota_combat_vfx_frame(frame: u32, sim: &mut SimWorld, step: &mut showca
                 sim.agents.is_indoors[i] = indoors;
                 sim.agents.vel_x_mm[i] = 0;
                 sim.agents.vel_z_mm[i] = 0;
-                sim.agents.hp[i] = sim.agents.max_hp[i].max(160);
+                sim.agents.max_hp[i] = sim.agents.max_hp[i].max(480);
+                sim.agents.hp[i] = sim.agents.max_hp[i];
                 sim.agents.posture[i] = 100;
                 sim.agents.stun_ticks[i] = 0;
                 sim.agents.burn_ticks[i] = 0;
@@ -807,6 +825,11 @@ fn precompute_fast_probe_keyframes(
         if step.ensure_full_rage {
             sim.grant_rage_bps(RAGE_MAX_BPS);
         }
+        if kind == ShowcaseKind::BossPantheon {
+            showcase::stage_boss_pantheon_frame(frame, &mut sim, &mut step);
+        } else if kind == ShowcaseKind::CharacterCraft {
+            showcase::stage_character_craft_frame(frame, &mut sim, &mut step);
+        }
         step.apply_cut(kind, &mut sim);
         let speed_mult = u32::from(step.sim_speed_mult.clamp(1, 5));
         let substeps = dir.exact_substeps_override.map_or_else(
@@ -844,6 +867,11 @@ fn precompute_fast_probe_keyframes(
             }
             sim.step(sub_intent);
             sim.audio_queue.clear();
+        }
+        if kind == ShowcaseKind::BossPantheon {
+            showcase::post_step_boss_pantheon_frame(frame, &mut sim);
+        } else if kind == ShowcaseKind::CharacterCraft {
+            showcase::pin_character_craft_poses(frame, &mut sim);
         }
         if step.keyframe_name.is_some() || dir.pending_burst_relpath.take().is_some() {
             keyframes.push(frame);
@@ -966,6 +994,7 @@ fn camera_and_cutaway() -> bevy::ecs::schedule::ScheduleConfigs<bevy::ecs::syste
         update_camera,
         lighting::rooms::select_combat_lens,
         hide_sota_combat_telegraph_rings,
+        sync_character_craft_rim_light,
         guoman_style::apply_art_style_preset,
         framing::resolve_view,
         actors::sync_hero_rim_light,
@@ -1018,7 +1047,11 @@ fn main() -> AppExit {
     if cfg.showcase.is_none()
         || matches!(
             cfg.showcase,
-            Some(ShowcaseKind::SotaCombatVfx | ShowcaseKind::BattleStyleStress)
+            Some(
+                ShowcaseKind::SotaCombatVfx
+                    | ShowcaseKind::BattleStyleStress
+                    | ShowcaseKind::BossPantheon
+            )
         )
     {
         sim.set_combat_physics_v2_enabled(true);
@@ -1029,6 +1062,8 @@ fn main() -> AppExit {
             ShowcaseKind::SotaCombatVfx
                 | ShowcaseKind::LocomotionStress
                 | ShowcaseKind::BattleStyleStress
+                | ShowcaseKind::BossPantheon
+                | ShowcaseKind::CharacterCraft
         )
     ) {
         // High-contrast deep imperial ink-navy & gilded-pauldron Song uniform (`L* ~ 20`)
@@ -1202,6 +1237,8 @@ fn main() -> AppExit {
     .add_plugins((
         zeroclip_runtime::ZeroClipRuntimePlugin,
         actors::SotaAnimClothPlugin,
+        qinggong_pose::QinggongPosePlugin,
+        qinggong_vfx::QinggongVfxPlugin,
         sota_vfx::SotaVfxClientPlugin,
         gpu_pbd_client::GpuPbdClientPlugin,
         acoustics_3d::Acoustics3dPlugin,
@@ -1246,7 +1283,16 @@ fn main() -> AppExit {
                 plate_radius_m: 0.0,
             });
         }
-        app.insert_resource(ShowcaseDirector::new(kind));
+        let mut dir = ShowcaseDirector::new(kind);
+        if cfg.qinggong_climb_showcase {
+            let ticks_per_frame = (60 / cfg.record_fps.max(1)).max(1);
+            dir.total_frames =
+                (qinggong_showcase_m130::QINGGONG_SHOWCASE_TOTAL_TICKS / ticks_per_frame).max(1);
+            app.insert_resource(qinggong_showcase_m130::QinggongShowcaseState::new(
+                &cfg.frames_dir,
+            ));
+        }
+        app.insert_resource(dir);
     }
     let spec_playback_state = spec_playback::SpecPlaybackState::from_launch(
         &cfg.repo_root,
@@ -2275,6 +2321,24 @@ fn setup_scene(
         ));
     }
 
+    if cfg.showcase == Some(ShowcaseKind::CharacterCraft) {
+        // Dedicated subtle warm rim light strictly for `--character-craft-showcase` (`W23-6`):
+        // separates Houdini 22 Groom hair cards & Vellum silk silhouettes cleanly under daylight.
+        commands.spawn((
+            CharacterCraftRimLight,
+            PointLight {
+                color: Color::srgb(1.00, 0.90, 0.74),
+                intensity: 38_000.0,
+                range: 7.5,
+                radius: 0.25,
+                shadow_maps_enabled: false,
+                ..default()
+            },
+            Transform::from_xyz(-1.4, 2.4, 4.4),
+            Visibility::Visible,
+        ));
+    }
+
     // Physical raking golden-afternoon Northern Song directional sunlight (~54,000 lux) + M62 Volumetric Light Shafts
     commands.spawn((
         SunLight,
@@ -2365,6 +2429,8 @@ struct ShowcaseFrame<'w> {
     cinema: ResMut<'w, CinemaScopeState>,
     anatomy_hud: ResMut<'w, anatomy_hud::SongAnatomyHudState>,
     living_tags: ResMut<'w, LivingActivityTagsState>,
+    qinggong_showcase: Option<ResMut<'w, qinggong_showcase_m130::QinggongShowcaseState>>,
+    qinggong_pose_tel: Option<Res<'w, qinggong_pose::QinggongPoseTelemetry>>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2525,7 +2591,23 @@ fn step_showcase_offscreen(
     {
         cap.start_review_view();
     }
-    let mut step = director.evaluate(frame, sim);
+    let (mut step, qinggong_beat) = if cfg.qinggong_climb_showcase
+        && let Some(ref mut qg_state) = ui_aux.qinggong_showcase
+    {
+        let (st, beat, beat_idx) = qinggong_showcase_m130::build_qinggong_climb_step(
+            frame,
+            cap.fps,
+            sim,
+            qg_state,
+            &mut director,
+        );
+        if qg_state.beat_transition_this_frame {
+            rig.snap_camera = true;
+        }
+        (st, Some((beat, beat_idx)))
+    } else {
+        (director.evaluate(frame, sim), None)
+    };
     if let Some(loc) = director.locale_override {
         ui_aux.locale.0 = loc;
     }
@@ -2739,6 +2821,10 @@ fn step_showcase_offscreen(
         stage_sota_combat_vfx_frame(frame, sim, &mut step);
     } else if matches!(cfg.showcase, Some(ShowcaseKind::BattleStyleStress)) {
         showcase::stage_battle_style_stress_frame(frame, sim, &mut step);
+    } else if matches!(cfg.showcase, Some(ShowcaseKind::BossPantheon)) {
+        showcase::stage_boss_pantheon_frame(frame, sim, &mut step);
+    } else if matches!(cfg.showcase, Some(ShowcaseKind::CharacterCraft)) {
+        showcase::stage_character_craft_frame(frame, sim, &mut step);
     }
     if step.apply_cut(director.kind, sim) {
         rig.snap_camera = true;
@@ -2768,6 +2854,13 @@ fn step_showcase_offscreen(
     if frame == 0
         || (director.kind == ShowcaseKind::SotaCombatVfx
             && (step.teleport_mm.is_some() || matches!(frame, 640 | 1200)))
+        || (director.kind == ShowcaseKind::BossPantheon
+            && matches!(
+                frame,
+                220 | 420 | 600 | 840 | 876 | 912 | 948 | 984 | 1_020 | 1_080 | 1_140
+            ))
+        || (director.kind == ShowcaseKind::CharacterCraft
+            && matches!(frame, 144 | 288 | 432 | 504 | 576))
     {
         rig.snap_camera = true;
     }
@@ -2845,6 +2938,24 @@ fn step_showcase_offscreen(
         }
         cap.audio.record(tick, sim.audio_queue.drain(..));
         cap.audio.record_sku_fx(tick, sim);
+    }
+    if matches!(cfg.showcase, Some(ShowcaseKind::BossPantheon)) {
+        showcase::post_step_boss_pantheon_frame(frame, sim);
+    } else if matches!(cfg.showcase, Some(ShowcaseKind::CharacterCraft)) {
+        showcase::pin_character_craft_poses(frame, sim);
+    }
+    if let (Some((beat, beat_idx)), Some(ref mut qg_state)) =
+        (qinggong_beat, ui_aux.qinggong_showcase.as_mut())
+    {
+        let frame_dt = ((sim.tick - start_tick) as f32 / 60.0).max(1.0 / 60.0);
+        let _ = qg_state.record_frame(
+            frame,
+            beat,
+            beat_idx,
+            sim,
+            ui_aux.qinggong_pose_tel.as_deref(),
+            frame_dt,
+        );
     }
     rig.archviz_pose = step
         .archviz_pose
@@ -3327,6 +3438,14 @@ fn step_interactive_live(
         if gp.just_pressed(GamepadButton::South) {
             intent.jump_pressed = true;
         }
+        if gp.pressed(GamepadButton::South) {
+            intent.jump_held = true;
+        }
+        if gp.just_pressed(GamepadButton::East)
+            && sim.player.qinggong_climb.is_climbing_or_mantling()
+        {
+            intent.climb_drop_pressed = true;
+        }
         if gp.just_pressed(GamepadButton::LeftThumb) {
             intent.dash_pressed = true;
         }
@@ -3509,10 +3628,38 @@ fn hide_sota_combat_telegraph_rings(
             ShowcaseKind::SotaCombatVfx
                 | ShowcaseKind::LocomotionStress
                 | ShowcaseKind::BattleStyleStress
+                | ShowcaseKind::BossPantheon
+                | ShowcaseKind::CharacterCraft
         )
     }) {
         for mut vis in &mut telegraph_q {
             *vis = Visibility::Hidden;
+        }
+    }
+}
+
+/// Dedicated warm portrait rim-light marker spawned strictly for `--character-craft-showcase`
+/// (`ShowcaseKind::CharacterCraft`, zero legacy diff).
+#[derive(Component, Clone, Copy)]
+struct CharacterCraftRimLight;
+
+/// Positions the warm portrait rim light behind-left of the active `CharacterCraft` subject so
+/// Groom hair cards, silk lapel embroidery, and cheekbones separate cleanly from sunlit Song walls.
+fn sync_character_craft_rim_light(
+    director: Option<Res<ShowcaseDirector>>,
+    rig: Option<Res<CameraRig>>,
+    mut light_q: Query<(&mut Transform, &mut Visibility), With<CharacterCraftRimLight>>,
+) {
+    let active = director.is_some_and(|d| d.kind == ShowcaseKind::CharacterCraft);
+    for (mut tf, mut vis) in &mut light_q {
+        if !active {
+            *vis = Visibility::Hidden;
+            continue;
+        }
+        *vis = Visibility::Visible;
+        if let Some(pose) = rig.as_deref().and_then(|r| r.archviz_pose) {
+            let look = Vec3::from_array(pose.look_target);
+            tf.translation = look + Vec3::new(-1.35, 0.95, -1.65);
         }
     }
 }

@@ -58,7 +58,7 @@ impl SimWorld {
         let (x_mm, z_mm) = b.strike_center_mm();
         Some(BossGroundWarning {
             caster_idx: b.kind.caster_id(),
-            shape: BossTelegraphShape::Circle,
+            shape: b.active_telegraph_shape,
             x_mm,
             z_mm,
             yaw_u16: swap_yaw_axes(b.yaw_u16),
@@ -95,7 +95,13 @@ mod tests {
         sim.step(PlayerIntent::default());
         let first = sim.boss_ground_warning(MAX_BOSS_TELEGRAPHS).unwrap();
         assert_eq!(first.age_ticks, 0);
-        assert_eq!(first.shape, BossTelegraphShape::Circle);
+        let active_shape = sim
+            .wuxia_gauntlet
+            .active_boss()
+            .unwrap()
+            .active_telegraph_shape;
+        assert!(first.shape.is_bespoke_signature());
+        assert_eq!(first.shape, active_shape);
         assert_eq!(sim.boss_telegraphs_fired, 1);
         assert!(sim.boss_telegraphs.is_empty());
         let hash = sim.state_hash();

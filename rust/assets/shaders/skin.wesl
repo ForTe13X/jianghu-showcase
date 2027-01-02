@@ -266,16 +266,23 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
     // --- Phase 1: Pre-Lighting Surface Micro-Detail (unified BEFORE single `apply_pbr_lighting`) ---
     if tissue.layer == 0u {
         // Layer 0: Skin (anti-waxy micro-pore normal/roughness breakup + UV1 thin-edge transmission)
+        // Preserve Houdini 22 Copernicus ORM lip/nose-bridge subtle sheen (`>= 0.46`) while lifting
+        // uncalibrated waxy plastic (`< 0.46`) and keeping baked facial anatomy normals crisp.
         let pore = char_vnoise_grad(base_uv * 155.0 + vec2<f32>(7.3, -13.1));
         p.N = normalize(
-            p.N - (t_dir * pore.y + b_dir * pore.z) * (0.042 * skin_pore_aa),
+            p.N - (t_dir * pore.y + b_dir * pore.z) * (0.028 * skin_pore_aa),
+        );
+        let skin_rough_base = select(
+            p.material.perceptual_roughness,
+            max(p.material.perceptual_roughness, 0.58),
+            p.material.perceptual_roughness < 0.46,
         );
         p.material.perceptual_roughness = clamp(
-            max(p.material.perceptual_roughness, 0.60) + (pore.x - 0.5) * 0.055 * skin_pore_aa,
-            0.58,
+            skin_rough_base + (pore.x - 0.5) * 0.045 * skin_pore_aa,
+            0.46,
             0.74,
         );
-        p.material.reflectance = min(p.material.reflectance, vec3<f32>(0.34));
+        p.material.reflectance = min(p.material.reflectance, vec3<f32>(0.36));
 
         @if(VERTEX_UVS_B && STANDARD_MATERIAL_DIFFUSE_TRANSMISSION) {
             let depth_mm = gauge.x * 28.0;
@@ -287,15 +294,21 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
             p.material.diffuse_transmission = 0.24 * edge * exp2(-depth_mm / 1.85);
         }
     } else if tissue.layer == 3u {
-        // Layer 3: Hair (anti-swim-cap Kajiya-Kay dual-lobe anisotropic strand breakup)
+        // Layer 3: Hair (anti-swim-cap Kajiya-Kay dual-lobe anisotropic strand breakup;
+        // preserves Houdini 22 Groom comb-normal & ORM roughness sheen in `[0.46, 0.78]`!)
         let strand_val = hair_sig.x;
         let strand_slope = hair_sig.y;
         let strand_aa = hair_sig.w;
 
-        p.N = normalize(n_base + t_dir * (strand_slope * 0.16 * max(strand_aa, 0.35)));
+        p.N = normalize(n_base + t_dir * (strand_slope * 0.14 * max(strand_aa, 0.35)));
+        let hair_rough_base = select(
+            p.material.perceptual_roughness,
+            max(p.material.perceptual_roughness, 0.58),
+            p.material.perceptual_roughness < 0.46,
+        );
         p.material.perceptual_roughness = clamp(
-            max(p.material.perceptual_roughness, 0.60) + 0.065 * strand_val + 0.03 * tissue.wash,
-            0.58,
+            hair_rough_base + 0.055 * strand_val + 0.03 * tissue.wash,
+            0.46,
             0.78,
         );
         p.material.reflectance = min(p.material.reflectance, vec3<f32>(0.28));
@@ -318,8 +331,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
         p.material.perceptual_roughness = 0.93;
         p.material.reflectance = min(p.material.reflectance, vec3<f32>(0.20));
     } else if is_cloth {
-        // Layers 1, 2, 4 (front): Always-on woven warp/weft micro-normal & roughness tooth
-        // (active EVEN WHEN `tissue.wash == 0.0` so `song_photoreal` gets tactile silk/linen!).
+        // Layers 1, 2, 4 (front): Always-on woven warp/weft micro-normal & roughness tooth on
+        // dielectric silk/linen, smoothly yielding to authored metallic gold-thread embroidery
+        // (`p.material.metallic >= 0.45` from Houdini 22 ORM blue channel) so gold stitches gleam!
+        let metal_w = smoothstep(0.15, 0.45, p.material.metallic);
+        let dielectric_w = 1.0 - metal_w;
         let freq = select(92.0, 148.0, is_silk);
         let w_aa = select(linen_aa, silk_aa, is_silk);
         let w_uv = base_uv * freq;
@@ -330,22 +346,37 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
         let dwarp = cos(wx);
         let dweft = cos(wy);
         let slub = char_vnoise(base_uv * 22.0 + vec2<f32>(5.3, -9.1)) - 0.5;
-        let weave_amp = select(0.15, 0.10, is_silk) * w_aa;
-        p.N = normalize(p.N + (t_dir * dwarp + b_dir * dweft) * weave_amp);
+        // Refine dark obsidian/midnight cloth baked normal intensity smoothly toward geometric
+        // `p.world_normal` at 1:1 close-up (preventing coarse pebbled normal clumping on dark
+        // Song robes while keeping bright crimson/celadon brocade & gold embroidery at 100%!).
+        let cloth_luma = dot(p.material.base_color.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let bump_keep = mix(0.42, 1.0, smoothstep(0.04, 0.26, cloth_luma));
+        let n_refined = normalize(mix(p.world_normal, p.N, bump_keep));
+        let weave_amp = select(0.15, 0.09, is_silk) * w_aa * dielectric_w * bump_keep;
+        p.N = normalize(n_refined + (t_dir * dwarp + b_dir * dweft) * weave_amp);
 
         let weave_val = 0.5 * (warp * weft) + 0.35 * slub;
         weave_crest = clamp(0.5 + 0.5 * weave_val, 0.0, 1.0);
         let rough_floor = select(0.78, 0.66, is_silk);
         let refl_cap = select(0.24, 0.28, is_silk);
-        p.material.perceptual_roughness = clamp(
+        let cloth_rough = clamp(
             max(p.material.perceptual_roughness, rough_floor) - weave_val * 0.045 * w_aa,
             rough_floor,
             0.94,
         );
-        p.material.reflectance = min(p.material.reflectance, vec3<f32>(refl_cap));
-        let yarn_ao = 1.0 - (0.5 - weave_crest) * 0.09 * w_aa + slub * 0.05;
+        p.material.perceptual_roughness = mix(cloth_rough, p.material.perceptual_roughness, metal_w);
+        p.material.reflectance = mix(
+            min(p.material.reflectance, vec3<f32>(refl_cap)),
+            p.material.reflectance,
+            metal_w,
+        );
+        let yarn_ao = mix(
+            clamp(1.0 - (0.5 - weave_crest) * 0.09 * w_aa + slub * 0.05, 0.88, 1.07),
+            1.0,
+            metal_w,
+        );
         p.material.base_color = vec4<f32>(
-            p.material.base_color.rgb * clamp(yarn_ao, 0.88, 1.07),
+            p.material.base_color.rgb * yarn_ao,
             p.material.base_color.a,
         );
     } else if is_leather {
@@ -379,7 +410,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOut
         if tissue.layer == 3u {
             shaded = shaded + kajiya_kay_hair_sheen(p, b_dir, direct.rgb, hair_sig);
         } else if is_cloth && !(tissue.layer == 4u && !front) {
-            shaded = shaded + charlie_cloth_sheen(p, direct.rgb, is_silk, weave_crest);
+            let cloth_sheen_w = 1.0 - smoothstep(0.15, 0.45, p.material.metallic);
+            shaded = shaded + charlie_cloth_sheen(p, direct.rgb, is_silk, weave_crest) * cloth_sheen_w;
         }
         if tissue.wash > 0.0 {
             shaded = painted_fibre(p, shaded);

@@ -33,6 +33,8 @@ pub mod npc_nav;
 pub mod ontology_supply;
 pub mod open_road;
 pub mod playtester;
+pub mod qinggong_climb;
+pub mod secret_dungeons_sim;
 pub mod sim;
 pub mod sku_fx;
 pub mod society;
@@ -193,6 +195,19 @@ pub use playtester::{
     AutonomousPlayerBot, AutonomousPlaytestSuiteReport, DefectOracleKind, DefectReproCapsule,
     IntentReplayStep, PersonaPlaytestReport, PlaytestPersona, run_m50_autonomous_playtest_suite,
     run_persona_playtest,
+};
+pub use qinggong_climb::{
+    AIR_DASH_QI_COST_X10, AIR_DASH_SPEED_MM_S, AIR_DASH_TICKS, CLIMB_LEAP_QI_COST_X10,
+    FEATHER_ROLL_MIN_DROP_MM, FEATHER_ROLL_TICKS, FREE_CLIMB_LATERAL_SPEED_MM_S,
+    FREE_CLIMB_VERT_SPEED_MM_S, LEDGE_MANTLE_REACH_MM, LEDGE_MANTLE_TICKS, QinggongActorMut,
+    QinggongClimbMode, QinggongClimbState, QinggongStepInput, QinggongStepOutcome,
+    QinggongVfxPulseKind, ROOFTOP_GLIDE_MAX_FALL_MM_S, ROOFTOP_GLIDE_SPEED_MM_S,
+    WALL_RUN_MAX_GAIN_MM, WALL_RUN_SPEED_MM_S, WATER_SKIM_CLEARANCE_MM, WATER_SKIM_SPEED_MM_S,
+    step_qinggong_climb_pre_motion,
+};
+pub use secret_dungeons_sim::{
+    SecretActionTone, SecretDungeonActionOutcome, SecretDungeonIntent, SecretDungeonSnapshot,
+    SecretDungeonsSaveSnapshot, SecretDungeonsSimState, SecretRealmProgress,
 };
 pub use sim::{
     ActiveBossInfo, ActiveTombState, BossTelegraphShape, CombatLogEntry, DamagePopupKind,

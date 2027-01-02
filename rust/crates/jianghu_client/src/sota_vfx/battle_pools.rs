@@ -944,6 +944,93 @@ impl BattleVfxPools {
         slot.is_indoors = is_indoors;
     }
 
+    /// Zero-alloc 12-Style Boss Pantheon signature burst helper wiring every `BossMartialStyleId`'s
+    /// non-magenta FORMA 3-swatch palette cleanly into the pre-allocated Houdini 22 pools.
+    #[allow(dead_code)]
+    pub fn trigger_boss_style_burst(
+        &mut self,
+        style: jianghu_sim::wuxia_boss_gauntlet::BossMartialStyleId,
+        origin: Vec3,
+        fwd: Vec3,
+        sim_time: f32,
+        is_guoman: bool,
+        is_indoors: bool,
+    ) {
+        let prof = style.profile();
+        let core = Vec3::from_array(crate::vfx::calibrate_vfx_hdr_rgb(
+            prof.palette.core_hdr,
+            2.10,
+        ));
+        let mid = Vec3::from_array(prof.palette.mid_hue);
+        let wisp = Vec3::from_array(prof.palette.outer_wisp);
+        let dir = fwd.normalize_or(Vec3::X);
+        let yaw_rad = (-dir.z).atan2(dir.x);
+
+        self.trigger_parry_sparks(
+            origin + Vec3::Y * 1.12,
+            dir,
+            (style as u8 as f32) * 0.57,
+            0.24,
+            0.82,
+            core,
+            mid,
+            sim_time,
+            0.22,
+        );
+        self.trigger_evade_wind(
+            origin + Vec3::Y * 0.88,
+            dir,
+            1.65,
+            Vec3::new(0.58, 0.42, 1.0),
+            Vec3::new(1.48, 0.92, 1.0),
+            mid,
+            wisp,
+            sim_time,
+            0.28,
+        );
+        self.trigger_shockwave(
+            origin + Vec3::Y * 1.04,
+            yaw_rad,
+            false,
+            0.30,
+            1.12,
+            core,
+            mid,
+            0.52,
+            0.24,
+            sim_time,
+            0.20,
+        );
+        if matches!(
+            style,
+            jianghu_sim::wuxia_boss_gauntlet::BossMartialStyleId::BawangKuangdao
+                | jianghu_sim::wuxia_boss_gauntlet::BossMartialStyleId::BainiaoChaofengQiang
+                | jianghu_sim::wuxia_boss_gauntlet::BossMartialStyleId::ChilianRuanbian
+        ) {
+            self.trigger_ember_wake(
+                origin + Vec3::Y * 0.62,
+                dir * 0.72 + Vec3::Y * 0.40,
+                0.34,
+                0.92,
+                is_guoman,
+                is_indoors,
+                sim_time,
+                0.40,
+            );
+        } else {
+            self.trigger_dust_kick(
+                origin + Vec3::Y * 0.22,
+                dir * 0.58 + Vec3::Y * 0.34,
+                0.32,
+                0.88,
+                is_guoman,
+                is_indoors,
+                sim_time,
+                0.38,
+            );
+        }
+    }
+
     /// Active slot counts `(shockwaves, evade_winds, parry_sparks, ember_wakes, dust_kicks)`.
     #[allow(dead_code)]
     #[must_use]
@@ -983,15 +1070,17 @@ impl BattleVfxPools {
         }
         for ev in sim.battle_cues.events_since(self.last_battle_cue_seq) {
             self.last_battle_cue_seq = self.last_battle_cue_seq.max(ev.seq);
-            let triggered =
+            let slots_triggered =
                 self.dispatch_single_battle_cue(sim, ev, is_guoman, is_indoors, sim_time, on_flash);
-            if triggered {
+            if slots_triggered > 0 {
                 emitted += 1;
                 self.total_battle_cues_triggered =
                     self.total_battle_cues_triggered.saturating_add(1);
                 if let Some(bus) = telemetry_bus.as_deref_mut() {
                     let onset_latency = sim.tick.saturating_sub(u64::from(ev.tick)) as u32;
-                    bus.record_vfx_emission(onset_latency);
+                    for _ in 0..slots_triggered {
+                        bus.record_vfx_emission(onset_latency);
+                    }
                 }
             }
         }
@@ -1041,7 +1130,7 @@ impl BattleVfxPools {
         is_indoors: bool,
         sim_time: f32,
         on_flash: &mut impl FnMut(Vec3, [f32; 3], f32, f32, f32),
-    ) -> bool {
+    ) -> usize {
         let pos = Vec3::new(m(ev.x_mm), m(ev.y_mm), m(ev.z_mm));
         let ground_y = m(sim
             .scene
@@ -1060,7 +1149,10 @@ impl BattleVfxPools {
 
         match ev.kind {
             BattleCueKind::StrikeStart => {
-                if matches!(ev.beat, CombatBeatKind::Heavy | CombatBeatKind::Ultimate) {
+                if matches!(
+                    ev.beat,
+                    CombatBeatKind::Light3 | CombatBeatKind::Heavy | CombatBeatKind::Ultimate
+                ) {
                     self.trigger_dust_kick(
                         Vec3::new(pos.x, ground_y + 0.16, pos.z),
                         -fwd * 0.55 + Vec3::Y * 0.30,
@@ -1071,15 +1163,16 @@ impl BattleVfxPools {
                         cue_time,
                         0.36,
                     );
-                    true
+                    1
                 } else {
-                    false
+                    0
                 }
             }
             BattleCueKind::ActiveSwingPeak => {
                 let shock_beat = is_shockwave_beat(ev.beat);
                 let fire_strike = is_fire_ember_strike(ev.weapon, ev.beat);
                 let swing_pos = pos + fwd * 0.85 + Vec3::Y * 1.02;
+                let mut slots = 0usize;
                 if fire_strike {
                     self.trigger_ember_wake(
                         swing_pos,
@@ -1091,6 +1184,7 @@ impl BattleVfxPools {
                         cue_time,
                         0.38,
                     );
+                    slots += 1;
                 } else if shock_beat || matches!(ev.weapon, SimWeaponFamily::Tiegon) {
                     self.trigger_dust_kick(
                         Vec3::new(pos.x + fwd.x * 0.55, ground_y + 0.22, pos.z + fwd.z * 0.55),
@@ -1102,6 +1196,7 @@ impl BattleVfxPools {
                         cue_time,
                         0.38,
                     );
+                    slots += 1;
                 }
                 if shock_beat {
                     let pal = FormaWeaponPalette::for_weapon_family(ev.weapon);
@@ -1124,6 +1219,7 @@ impl BattleVfxPools {
                         cue_time,
                         0.22,
                     );
+                    slots += 1;
                 } else {
                     self.trigger_evade_wind(
                         swing_pos,
@@ -1136,14 +1232,16 @@ impl BattleVfxPools {
                         cue_time,
                         0.20,
                     );
+                    slots += 1;
                 }
-                true
+                slots
             }
             BattleCueKind::BladeHitImpact => {
                 let impact_pos = pos + Vec3::Y * 1.02;
                 let shock_beat = is_shockwave_beat(ev.beat);
                 let fire_strike = is_fire_ember_strike(ev.weapon, ev.beat);
                 let heavy_hit = ev.hitstop_ticks > 0 || shock_beat;
+                let mut slots = 1usize;
                 self.trigger_parry_sparks(
                     impact_pos,
                     fwd,
@@ -1169,6 +1267,7 @@ impl BattleVfxPools {
                         cue_time,
                         0.20,
                     );
+                    slots += 1;
                 }
                 if fire_strike {
                     self.trigger_ember_wake(
@@ -1181,6 +1280,7 @@ impl BattleVfxPools {
                         cue_time,
                         0.40,
                     );
+                    slots += 1;
                     on_flash(impact_pos, [1.0, 0.62, 0.24], 52_000.0, 8.5, 0.16);
                 } else {
                     self.trigger_dust_kick(
@@ -1193,16 +1293,17 @@ impl BattleVfxPools {
                         cue_time,
                         0.36,
                     );
+                    slots += 1;
                     if heavy_hit {
                         on_flash(impact_pos, [1.0, 0.84, 0.56], 44_000.0, 8.0, 0.15);
                     }
                 }
-                true
+                slots
             }
             BattleCueKind::ParryDeflect => {
                 let clash_pos = pos + fwd * 0.48 + Vec3::Y * 1.12;
                 let warm_steel = Vec3::new(1.88, 1.44, 0.72);
-                let steel_rim = Vec3::new(1.42, 1.48, 1.56);
+                let steel_rim = Vec3::new(1.18, 1.24, 1.32);
                 self.trigger_parry_sparks(
                     clash_pos,
                     fwd,
@@ -1225,23 +1326,24 @@ impl BattleVfxPools {
                     cue_time,
                     0.16,
                 );
-                // Vertical camera-facing subtle refractive shock-ripple at blade clash point
-                // (never a flat white concentric ground ring!).
+                // Wave-22 (`#1308`): Tight vertical diegetic steel glint + subdued refractive
+                // shimmer at blade contact (`end_scale = 0.88`, `opacity = 0.19`, `flat_ground = false`)
+                // — NEVER a wide flat white concentric ground ring under hero feet!
                 self.trigger_shockwave(
                     clash_pos,
                     yaw_rad,
                     false,
-                    0.28,
-                    1.22,
+                    0.24,
+                    0.88,
                     steel_rim,
-                    warm_steel * 0.72,
-                    (profile.refract_strength * 1.15).clamp(0.45, 0.85),
-                    0.26,
+                    warm_steel * 0.65,
+                    (profile.refract_strength * 0.92).clamp(0.36, 0.70),
+                    0.19,
                     cue_time,
-                    0.20,
+                    0.18,
                 );
-                on_flash(clash_pos, [1.0, 0.88, 0.62], 62_000.0, 9.5, 0.16);
-                true
+                on_flash(clash_pos, [1.0, 0.88, 0.62], 54_000.0, 8.5, 0.15);
+                3
             }
             BattleCueKind::EvadeLaunch => {
                 // `ev.yaw_u16` already encodes the travel direction (`dash_yaw`) in `sim.rs`.
@@ -1267,7 +1369,7 @@ impl BattleVfxPools {
                     cue_time,
                     0.42,
                 );
-                true
+                2
             }
             BattleCueKind::EvadeBrake => {
                 let escape_dir = fwd;
@@ -1292,7 +1394,7 @@ impl BattleVfxPools {
                     cue_time,
                     0.22,
                 );
-                true
+                2
             }
             BattleCueKind::HitStagger => {
                 self.trigger_parry_sparks(
@@ -1316,7 +1418,7 @@ impl BattleVfxPools {
                     cue_time,
                     0.38,
                 );
-                true
+                2
             }
             BattleCueKind::CollapseFall => {
                 self.trigger_dust_kick(
@@ -1329,7 +1431,7 @@ impl BattleVfxPools {
                     cue_time,
                     0.56,
                 );
-                true
+                1
             }
         }
     }
@@ -2270,6 +2372,72 @@ mod tests {
             spark_mat.uv_transform.translation.y >= 0.25,
             "ParrySparkPool must skip entire starburst top row 0..3 (uv_offset={:?})",
             spark_mat.uv_transform.translation
+        );
+    }
+
+    #[test]
+    fn w22_boss_vfx_battle_pools_12_styles_and_subdued_parry_glint() {
+        let (_world, mut pools) = setup_test_world();
+        // 1. All 12 boss martial styles fire cleanly through zero-alloc pools with 0 magenta.
+        for (i, style) in jianghu_sim::wuxia_boss_gauntlet::BossMartialStyleId::ALL
+            .iter()
+            .enumerate()
+        {
+            let t = 1.0 + (i as f32) * 0.05;
+            pools.trigger_boss_style_burst(*style, Vec3::ZERO, Vec3::X, t, true, false);
+            assert!(
+                style.profile().palette.is_valid_non_magenta(),
+                "style {:?} palette must be strictly non-magenta",
+                style
+            );
+        }
+        let (sw, ew, ps, em, dk) = pools.active_counts();
+        assert!(sw > 0 && ew > 0 && ps > 0 && em > 0 && dk > 0);
+
+        // 2. ParryDeflect uses tight vertical blade shimmer (`flat_ground == false`, `opacity <= 0.22`),
+        //    never a bright flat white ground ring under feet (`#1308`).
+        pools.reset();
+        let mut sim = SimWorld::new(42, 64, 8, &ContentRegistry::default());
+        sim.tick = 120;
+        sim.battle_cues.push(BattleCueEvent {
+            seq: 0,
+            tick: 120,
+            kind: BattleCueKind::ParryDeflect,
+            weapon: SimWeaponFamily::Jian,
+            beat: CombatBeatKind::Light1,
+            evade_dir: EvadeDirection::Forward,
+            actor_id: -1,
+            target_id: 1,
+            x_mm: 0,
+            y_mm: 0,
+            z_mm: 0,
+            yaw_u16: 0,
+            intensity_bps: 9_000,
+            hitstop_ticks: 3,
+        });
+        pools.ingest_battle_cues_and_steps(
+            &sim,
+            None,
+            None,
+            true,
+            false,
+            2.0,
+            &mut |_, _, _, _, _| {},
+        );
+        let parry_sw = pools
+            .shockwaves
+            .iter()
+            .find(|s| s.active)
+            .expect("ParryDeflect must activate one pooled shockwave slot");
+        assert!(
+            !parry_sw.flat_ground,
+            "ParryDeflect must never project flat ground ring"
+        );
+        assert!(
+            parry_sw.base_opacity <= 0.22 && parry_sw.end_scale <= 0.92,
+            "ParryDeflect shimmer must stay tight and subdued (opacity={}, end_scale={})",
+            parry_sw.base_opacity,
+            parry_sw.end_scale
         );
     }
 }

@@ -1,0 +1,478 @@
+{
+  "schema_version": 1,
+  "contract": "W23-2 Contract A",
+  "houdini_version": "22.0.508",
+  "license_category": "Indie",
+  "total_glb_bytes": 585016,
+  "total_glb_mib": 0.5579,
+  "max_glb_mib_budget": 8.0,
+  "meshes": [
+    {
+      "id": "sculpted_song_jian",
+      "file": "sculpted_song_jian.glb",
+      "title": "Sculpted Song Jian (Fuller + Cloud Guard + Tassel)",
+      "styles": [
+        "Jiansheng",
+        "DuguJiujian"
+      ],
+      "axis_note": "+Y blade (guard at Y=0, tip Y=+1.08m, pommel/tassel Y=-0.34m)",
+      "houdini_nodes": [
+        "attribwrangle",
+        "divide",
+        "material",
+        "merge",
+        "normal",
+        "rop_gltf::2.0"
+      ],
+      "disk_bytes": 73964,
+      "sha256": "7e73d3193f107c9c512373895d60177f32e543b97e7f9f399ed14fe8008b5aa2",
+      "vertices": 1093,
+      "triangles": 2056,
+      "bbox_min": [
+        -0.118,
+        -0.4052,
+        -0.0341
+      ],
+      "bbox_max": [
+        0.118,
+        1.095,
+        0.0362
+      ],
+      "has_normal": true,
+      "has_uv": true,
+      "has_color": true,
+      "material_name": "mat_song_forged_steel_bronze",
+      "metallic_factor": 0.84,
+      "roughness_factor": 0.26,
+      "double_sided": false
+    },
+    {
+      "id": "calligraphic_slash_ribbon",
+      "file": "calligraphic_slash_ribbon.glb",
+      "title": "Twisted 3D Calligraphic Slash Ribbon",
+      "styles": [
+        "DuguJiujian",
+        "Jiansheng"
+      ],
+      "axis_note": "XZ sweeping 210-deg crescent centered forward +Z (r~1.45m)",
+      "houdini_nodes": [
+        "attribwrangle",
+        "divide",
+        "material",
+        "merge",
+        "normal",
+        "rop_gltf::2.0"
+      ],
+      "disk_bytes": 47372,
+      "sha256": "6746fdea3359e32d943f58875cd94ca730b17ad66e6d8276f34a65e60c8a69b0",
+      "vertices": 718,
+      "triangles": 1216,
+      "bbox_min": [
+        -1.7868,
+        -0.2502,
+        -0.5149
+      ],
+      "bbox_max": [
+        1.5601,
+        0.3586,
+        1.9828
+      ],
+      "has_normal": true,
+      "has_uv": true,
+      "has_color": true,
+      "material_name": "mat_vfx_calligraphic_ink_qi",
+      "metallic_factor": 0.0,
+      "roughness_factor": 0.42,
+      "double_sided": true
+    },
+    {
+      "id": "molten_fissure_ridge",
+      "file": "molten_fissure_ridge.glb",
+      "title": "Cleaved Basalt Molten Fissure Ridge",
+      "styles": [
+        "BawangKuangdao",
+        "LeitingChui"
+      ],
+      "axis_note": "+Z fault line Z=0..3.2m resting at Y=0 (ridge height ~0.85m)",
+      "houdini_nodes": [
+        "attribwrangle",
+        "divide",
+        "material",
+        "merge",
+        "normal",
+        "rop_gltf::2.0"
+      ],
+      "disk_bytes": 38452,
+      "sha256": "8a559f342d127402bb104b875c1178d4a5777be80c18c30f75d53965dd2ea165",
+      "vertices": 593,
+      "triangles": 932,
+      "bbox_min": [
+        -1.166,
+        0.0,
+        -0.1309
+      ],
+      "bbox_max": [
+        1.0698,
+        1.1046,
+        3.4468
+      ],
+      "has_normal": true,
+      "has_uv": true,
+      "has_color": true,
+      "material_name": "mat_vfx_basalt_fissure_stone",
+      "metallic_factor": 0.0,
+      "roughness_factor": 0.78,
+      "double_sided": false
+    },
+    {
+      "id": "spear_vortex_helix",
+      "file": "spear_vortex_helix.glb",
+      "title": "3-Strand Helical Spear Vortex Drill",
+      "styles": [
+        "BainiaoQiang"
+      ],
+      "axis_note": "+Z tapered drill cone Z=0..2.8m (base r=0.58m -> tip r=0.04m)",
+      "houdini_nodes": [
+        "attribwrangle",
+        "divide",
+        "material",
+        "merge",
+        "normal",
+        "rop_gltf::2.0"
+      ],
+      "disk_bytes": 61848,
+      "sha256": "6699e4293ac61dcf1b6bcf6efd2cd14a61b6786b6233ea66f25bceb43fccc7f7",
+      "vertices": 951,
+      "triangles": 1568,
+      "bbox_min": [
+        -0.6411,
+        -0.6465,
+        -0.0141
+      ],
+      "bbox_max": [
+        0.6597,
+        0.6527,
+        2.86
+      ],
+      "has_normal": true,
+      "has_uv": true,
+      "has_color": true,
+      "material_name": "mat_vfx_spear_wind_qi",
+      "metallic_factor": 0.0,
+      "roughness_factor": 0.35,
+      "double_sided": true
+    },
+    {
+      "id": "frost_crystal_lance",
+      "file": "frost_crystal_lance.glb",
+      "title": "Faceted Hexagonal Frost Crystal Lance",
+      "styles": [
+        "HanshuangTieshan"
+      ],
+      "axis_note": "+Y erupting crystal cluster Y=0..1.85m (base r~0.42m)",
+      "houdini_nodes": [
+        "attribwrangle",
+        "divide",
+        "material",
+        "normal",
+        "rop_gltf::2.0"
+      ],
+      "disk_bytes": 18876,
+      "sha256": "24045cb616f863ee964b5437a439c938dc4ea9054b3ef9e280426dec8f09d2b5",
+      "vertices": 276,
+      "triangles": 462,
+      "bbox_min": [
+        -0.5276,
+        -0.0442,
+        -0.5102
+      ],
+      "bbox_max": [
+        0.524,
+        1.8488,
+        0.5847
+      ],
+      "has_normal": true,
+      "has_uv": true,
+      "has_color": true,
+      "material_name": "mat_vfx_glacial_frost_crystal",
+      "metallic_factor": 0.0,
+      "roughness_factor": 0.18,
+      "double_sided": false
+    },
+    {
+      "id": "whip_dragon_coil",
+      "file": "whip_dragon_coil.glb",
+      "title": "Sinuous Coiled Whip-Lash Dragon Helix",
+      "styles": [
+        "ChilianRuanbian"
+      ],
+      "axis_note": "+Z forward coiling S-helix Z=0..2.9m (Y=0.1..1.25m)",
+      "houdini_nodes": [
+        "attribwrangle",
+        "divide",
+        "material",
+        "merge",
+        "normal",
+        "rop_gltf::2.0"
+      ],
+      "disk_bytes": 45808,
+      "sha256": "7dd434a18286890deb5512f874192c8b472730b91b50da295622dbaa80158db2",
+      "vertices": 700,
+      "triangles": 1152,
+      "bbox_min": [
+        -0.6511,
+        -0.1727,
+        -0.0352
+      ],
+      "bbox_max": [
+        1.0847,
+        1.4198,
+        2.9535
+      ],
+      "has_normal": true,
+      "has_uv": true,
+      "has_color": true,
+      "material_name": "mat_vfx_cinnabar_whip_qi",
+      "metallic_factor": 0.0,
+      "roughness_factor": 0.38,
+      "double_sided": true
+    },
+    {
+      "id": "guqin_sonic_crescent",
+      "file": "guqin_sonic_crescent.glb",
+      "title": "3-Tier Harmonic Guqin Sonic Crescent",
+      "styles": [
+        "TianmoBayinQin"
+      ],
+      "axis_note": "+Z traveling arched harmonic wave (span X=-1.25..1.25m)",
+      "houdini_nodes": [
+        "attribwrangle",
+        "divide",
+        "material",
+        "merge",
+        "normal",
+        "rop_gltf::2.0"
+      ],
+      "disk_bytes": 65144,
+      "sha256": "14beba6ec996ddbf1d2909f3cec612e0543d1aae148010442bb4a38c787e7e38",
+      "vertices": 1005,
+      "triangles": 1644,
+      "bbox_min": [
+        -1.3946,
+        -0.2953,
+        -0.2271
+      ],
+      "bbox_max": [
+        1.3947,
+        0.3237,
+        1.1451
+      ],
+      "has_normal": true,
+      "has_uv": true,
+      "has_color": true,
+      "material_name": "mat_vfx_ink_gold_acoustic_qi",
+      "metallic_factor": 0.0,
+      "roughness_factor": 0.36,
+      "double_sided": true
+    },
+    {
+      "id": "vajra_bronze_bell_lattice",
+      "file": "vajra_bronze_bell_lattice.glb",
+      "title": "Song Vajra Bronze Temple-Bell Open Lattice",
+      "styles": [
+        "XiangmoTiegon"
+      ],
+      "axis_note": "+Y upright open-lattice bell dome Y=0..2.25m (base r=1.35m)",
+      "houdini_nodes": [
+        "attribwrangle",
+        "divide",
+        "material",
+        "normal",
+        "rop_gltf::2.0"
+      ],
+      "disk_bytes": 128048,
+      "sha256": "cbe67b04d32da5e6dfc507413fc69000e310de17ef5323ec0632aa27d4c871b2",
+      "vertices": 1888,
+      "triangles": 3648,
+      "bbox_min": [
+        -1.3981,
+        -0.068,
+        -1.3981
+      ],
+      "bbox_max": [
+        1.3981,
+        2.24,
+        1.3981
+      ],
+      "has_normal": true,
+      "has_uv": true,
+      "has_color": true,
+      "material_name": "mat_vajra_temple_bronze_metal",
+      "metallic_factor": 0.86,
+      "roughness_factor": 0.3,
+      "double_sided": false
+    },
+    {
+      "id": "twin_dagger_ink_cross",
+      "file": "twin_dagger_ink_cross.glb",
+      "title": "3D Cambered Cross-X Twin Dagger Slash",
+      "styles": [
+        "YingmeiShuangbi"
+      ],
+      "axis_note": "Cross-X angled +/-42 deg facing +Z (X=-1.1..1.1m, Y=-0.95..0.95m)",
+      "houdini_nodes": [
+        "attribwrangle",
+        "divide",
+        "material",
+        "merge",
+        "normal",
+        "rop_gltf::2.0"
+      ],
+      "disk_bytes": 40844,
+      "sha256": "54f8e68dc7451b92e25c56efe4cf26fe46afce36e984ea29c96c5d509431a8d7",
+      "vertices": 622,
+      "triangles": 1024,
+      "bbox_min": [
+        -1.0879,
+        -0.9274,
+        -0.1509
+      ],
+      "bbox_max": [
+        1.0911,
+        0.9272,
+        0.7215
+      ],
+      "has_normal": true,
+      "has_uv": true,
+      "has_color": true,
+      "material_name": "mat_vfx_shadow_plum_ink_qi",
+      "metallic_factor": 0.0,
+      "roughness_factor": 0.38,
+      "double_sided": true
+    },
+    {
+      "id": "palm_dragon_spiral",
+      "file": "palm_dragon_spiral.glb",
+      "title": "Twin Ascending Dragon-Qi Vortex Spiral",
+      "styles": [
+        "XianglongPalm",
+        "LuoriBow"
+      ],
+      "axis_note": "+Y rising double-helix dragon vortex Y=0..2.6m (r~0.95m)",
+      "houdini_nodes": [
+        "attribwrangle",
+        "divide",
+        "material",
+        "merge",
+        "normal",
+        "rop_gltf::2.0"
+      ],
+      "disk_bytes": 64660,
+      "sha256": "d749d7f6b5b6971edd867258320550c3b1d46a8b240b38d5be36953564813c31",
+      "vertices": 993,
+      "triangles": 1648,
+      "bbox_min": [
+        -1.1568,
+        -0.0133,
+        -1.1978
+      ],
+      "bbox_max": [
+        1.1568,
+        2.708,
+        1.1978
+      ],
+      "has_normal": true,
+      "has_uv": true,
+      "has_color": true,
+      "material_name": "mat_vfx_imperial_gold_dragon_qi",
+      "metallic_factor": 0.0,
+      "roughness_factor": 0.34,
+      "double_sided": true
+    }
+  ],
+  "ground_maps": [
+    {
+      "id": "calligraphy_ink_telegraph",
+      "file": "../boss_styles/calligraphy_ink_telegraph.png",
+      "title": "Song Dry-Brush Calligraphic Telegraph",
+      "width": 512,
+      "height": 512,
+      "border_zero_px": 4,
+      "disk_bytes": 102424,
+      "sha256": "8e716b9996cd6bb427fb6e1ee35fe712d8d62f8627b761743d6eaf1ce6f7619b",
+      "houdini_nodes": [
+        "fractalnoise",
+        "rasterizecurves",
+        "sopimport"
+      ],
+      "channel_stats": {
+        "r": {
+          "mean": 0.0365,
+          "std": 0.146,
+          "max": 1.0,
+          "entropy_bits": 0.75
+        },
+        "g": {
+          "mean": 0.0555,
+          "std": 0.1838,
+          "max": 1.0,
+          "entropy_bits": 1.013
+        },
+        "b": {
+          "mean": 0.0032,
+          "std": 0.0437,
+          "max": 0.9961,
+          "entropy_bits": 0.091
+        },
+        "a": {
+          "mean": 0.0492,
+          "std": 0.173,
+          "max": 1.0,
+          "entropy_bits": 0.991
+        }
+      }
+    },
+    {
+      "id": "cracked_earth_fissure",
+      "file": "../boss_styles/cracked_earth_fissure.png",
+      "title": "Tectonic Cracked-Earth Fissure Map",
+      "width": 512,
+      "height": 512,
+      "border_zero_px": 4,
+      "disk_bytes": 170902,
+      "sha256": "00f64efed4e88627f26faf97fbb9b810d798750a5697ac7a6321197874912c45",
+      "houdini_nodes": [
+        "fractalnoise",
+        "rasterizecurves",
+        "sopimport",
+        "worleynoise"
+      ],
+      "channel_stats": {
+        "r": {
+          "mean": 0.0213,
+          "std": 0.1162,
+          "max": 1.0,
+          "entropy_bits": 0.458
+        },
+        "g": {
+          "mean": 0.1445,
+          "std": 0.163,
+          "max": 0.851,
+          "entropy_bits": 3.473
+        },
+        "b": {
+          "mean": 0.0113,
+          "std": 0.0865,
+          "max": 1.0,
+          "entropy_bits": 0.269
+        },
+        "a": {
+          "mean": 0.0892,
+          "std": 0.1319,
+          "max": 0.9804,
+          "entropy_bits": 2.907
+        }
+      }
+    }
+  ]
+}

@@ -125,6 +125,32 @@ impl TombSiteId {
             },
         }
     }
+
+    /// Wave-22 (`W22-2`): Maps each legacy Tomb-City site to its concealed surface disguise.
+    pub const fn entrance_disguise(self) -> crate::secret_dungeons::SecretEntranceKind {
+        use crate::secret_dungeons::SecretEntranceKind;
+        match self {
+            Self::QingheCrypt => SecretEntranceKind::DisguisedDryWell,
+            Self::SuzhouWaterCrypt => SecretEntranceKind::WaterfallCavern,
+            Self::WudangStarCavern => SecretEntranceKind::RotatableBuddhistShrine,
+            Self::WindcliffCatacombs => SecretEntranceKind::CliffsideCrevice,
+            Self::QilianDragonTomb => SecretEntranceKind::SunkenCanalSluiceGrate,
+            Self::YanyunFortressCrypt => SecretEntranceKind::HearthstoneCellarTrapdoor,
+        }
+    }
+
+    /// Wave-22 (`W22-2`): Links a legacy Tomb-City region to its deeper Wave-22 secret realm.
+    pub const fn linked_secret_realm(self) -> Option<crate::secret_dungeons::SecretRealmId> {
+        use crate::secret_dungeons::SecretRealmId;
+        match self {
+            Self::QingheCrypt => Some(SecretRealmId::QimenEightGateMaze),
+            Self::SuzhouWaterCrypt => Some(SecretRealmId::SunkenLotusPagodaRuins),
+            Self::WudangStarCavern => Some(SecretRealmId::BaguaShiftingLabyrinth),
+            Self::WindcliffCatacombs => Some(SecretRealmId::CliffsideAncestralCrypts),
+            Self::QilianDragonTomb => None,
+            Self::YanyunFortressCrypt => Some(SecretRealmId::IronForgeCatacombPrison),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

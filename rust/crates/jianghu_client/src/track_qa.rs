@@ -1096,6 +1096,9 @@ struct MeasuredPose {
     sprint_elbow_flex_deg: f32,
     palm_inward_dot: f32,
     turn_head_lead_deg: f32,
+    ankle_pitch_deg: f32,
+    rear_hip_ext_deg: f32,
+    cadence_hz: f32,
 }
 
 #[inline]
@@ -1678,6 +1681,9 @@ impl LifetimeTrackRecorder {
                     sprint_elbow_flex_deg: s.sprint_elbow_flex_deg,
                     palm_inward_dot: s.palm_inward_dot,
                     turn_head_lead_deg: s.turn_head_lead_deg,
+                    ankle_pitch_deg: s.ankle_pitch_deg,
+                    rear_hip_ext_deg: s.rear_hip_ext_deg,
+                    cadence_hz: s.cadence_hz,
                 }),
             };
             let loco_line = serde_json::to_string(&loco_rec).map_err(|e| e.to_string())?;
@@ -2174,6 +2180,9 @@ mod tests {
             sprint_elbow_flex_deg: 86.5,
             palm_inward_dot: 0.82,
             turn_head_lead_deg: 24.5,
+            ankle_pitch_deg: 29.5,
+            rear_hip_ext_deg: 23.8,
+            cadence_hz: 1.78,
             ..Default::default()
         });
         let mut step_bus = crate::loco_sota::LocoStepEventBus::default();
@@ -2280,6 +2289,9 @@ mod tests {
             "sprint_elbow_flex_deg",
             "palm_inward_dot",
             "turn_head_lead_deg",
+            "ankle_pitch_deg",
+            "rear_hip_ext_deg",
+            "cadence_hz",
             "gait_state",
             "footstep_events_count",
             "vat_mv_bit31_pct",
@@ -2300,6 +2312,9 @@ mod tests {
         assert!((l1["sprint_elbow_flex_deg"].as_f64().unwrap() - 86.5).abs() < 1e-4);
         assert!((l1["palm_inward_dot"].as_f64().unwrap() - 0.82).abs() < 1e-4);
         assert!((l1["turn_head_lead_deg"].as_f64().unwrap() - 24.5).abs() < 1e-4);
+        assert!((l1["ankle_pitch_deg"].as_f64().unwrap() - 29.5).abs() < 1e-4);
+        assert!((l1["rear_hip_ext_deg"].as_f64().unwrap() - 23.8).abs() < 1e-4);
+        assert!((l1["cadence_hz"].as_f64().unwrap() - 1.78).abs() < 1e-4);
         let _ = fs::remove_dir_all(&scratch);
     }
 

@@ -502,6 +502,8 @@ pub struct OuterBossLiveEntry {
     pub windup_total: u16,
     pub active_counter: jianghu_world::BossCounterWeakness,
     pub loot_drop_tier: u8,
+    /// Wave-23 (`W23-1`, Contract C): Bespoke martial style domain & multi-beat choreography state.
+    pub domain: crate::wuxia_boss_gauntlet::BossPhaseDomainState,
 }
 
 /// Live discovery & dungeon crawl progress for one M106 Secret Underground Crypt (`R22–R31`).
@@ -591,6 +593,12 @@ impl OuterBossCryptState {
                 windup_total: 0,
                 active_counter: first_counter,
                 loot_drop_tier: b.loot_drop_tier,
+                domain: crate::wuxia_boss_gauntlet::BossPhaseDomainState::new_for_style(
+                    crate::wuxia_boss_gauntlet::BossMartialStyleId::for_outer_boss_region(
+                        pair.region,
+                    ),
+                    (b.phases.len() as u8).max(1),
+                ),
             });
             crypts.push(OuterCryptLiveEntry {
                 idx: i as u8,
@@ -657,6 +665,10 @@ impl OuterBossCryptState {
         b.attack_cd_ticks = 30;
         b.windup_ticks = 0;
         b.windup_total = 0;
+        b.domain.reset_for_duel(
+            crate::wuxia_boss_gauntlet::BossMartialStyleId::for_outer_boss_region(b.region),
+            b.max_phases,
+        );
         self.active_boss_idx = Some(idx);
         Some(&self.bosses[i])
     }
@@ -703,6 +715,8 @@ impl OuterBossCryptState {
         if dist2 > arena_reach * arena_reach || (b.elev_mm - player_elev_mm).abs() > 8_500 {
             return OuterBossStepOutcome::default();
         }
+        let cursor = (b.domain.choreo.transitions_total & 0xFF) as u8;
+        b.domain.step_tick(b.phase, cursor);
 
         if b.windup_ticks > 0 {
             b.windup_ticks -= 1;
@@ -717,6 +731,7 @@ impl OuterBossCryptState {
                 b.windup_ticks = 0;
                 b.attack_cd_ticks = 48;
                 b.poise = (b.poise - 120).max(0);
+                b.domain.choreo.enter_clash_bind(8, 22);
                 return OuterBossStepOutcome {
                     countered_by_player: true,
                     player_damage_taken: 0,
@@ -726,6 +741,8 @@ impl OuterBossCryptState {
             }
             if b.windup_ticks == 0 {
                 b.attack_cd_ticks = 52;
+                let total_beats = b.domain.choreo.total_strike_beats.max(1);
+                b.domain.choreo.enter_active_strike_beat(0, total_beats, 12);
                 let strike_r = 5_800i64;
                 if dist2 <= strike_r * strike_r {
                     let scaled = ((i64::from(b.atk_dmg) * i64::from(phase_spec.aggression_bps))
@@ -747,6 +764,13 @@ impl OuterBossCryptState {
             b.windup_ticks = win;
             b.windup_total = win;
             b.active_counter = phase_spec.primary_counter;
+            let mv = crate::wuxia_boss_gauntlet::BossSkillMoveId::select_for_style(
+                b.domain.style_id,
+                b.phase,
+                (b.domain.choreo.transitions_total & 0xFF) as u8,
+            );
+            b.domain.choreo.begin_move(mv, 0);
+            b.domain.choreo.enter_windup_pose(win, 0);
         }
         OuterBossStepOutcome::default()
     }
@@ -788,6 +812,7 @@ impl OuterBossCryptState {
             b.engaged = false;
             b.phase = b.max_phases;
             b.windup_ticks = 0;
+            b.domain.on_defeated();
             self.active_boss_idx = None;
             self.bosses_defeated_mask |= 1u16 << (idx.min(15));
             self.total_outer_boss_kills = self.total_outer_boss_kills.saturating_add(1);
@@ -798,6 +823,9 @@ impl OuterBossCryptState {
             b.phase = 2;
         }
         let phase_shifted = b.phase != prev_phase;
+        if phase_shifted && !defeated_now {
+            b.domain.on_phase_shift(b.phase);
+        }
         Some((idx, dealt, phase_shifted, defeated_now))
     }
 
@@ -824,6 +852,7 @@ impl OuterBossCryptState {
                 .u8(u8::from(b.defeated))
                 .u32(u32::from(b.windup_ticks))
                 .u32(u32::from(b.attack_cd_ticks));
+            b.domain.hash_into(h);
         }
         for c in &self.crypts {
             h.u8(c.idx)
@@ -1312,6 +1341,12 @@ pub struct PlayerIntent {
     /// M20: `轻功` vertical leap / mid-air cloud-step (`Space`) for rooftop parkour,
     /// mountain cliff vaults, and breaking straight through high-rise building windows!
     pub jump_pressed: bool,
+    /// Wave-22 (`W22-Q`): Holding `Space` / Gamepad `South` engages `RooftopGlide` (`御风滑翔`)
+    /// while falling and sustains `WaterSkim` (`水上漂`) over open water.
+    pub jump_held: bool,
+    /// Wave-22 (`W22-Q`): Tapping `X` / unmodified `Ctrl` / Gamepad `East` detaches cleanly
+    /// from `WallRun` or `FreeClimb`.
+    pub climb_drop_pressed: bool,
     /// M20–M21: Classic Menpai (`门派`) signature art (`Key4`–`Key9` -> `0..=5 = MenpaiSkillId`).
     pub cast_menpai_skill: Option<u8>,
     /// M23: Cycle active Menpai sect identity (`KeyP` -> 丐帮 / 大理天龙 / 武当派 / 逍遥派).
@@ -1401,6 +1436,9 @@ pub struct PlayerIntent {
     /// Wave-15 (`W15-1`): Optional explicit pace gear (`Stroll / Walk / Jog / Sprint`).
     /// `None` derives pace smoothly from analog stick magnitude while honoring indoor moderation.
     pub pace_gear: Option<LocomotionPaceGear>,
+    /// Wave-22 (`W22-2`): Hidden dungeons, procedural mazes, underground cities, ancient ruins &
+    /// multi-step secret entrance discovery reducer action.
+    pub secret_dungeon_action: Option<crate::secret_dungeons_sim::SecretDungeonIntent>,
 }
 
 impl PlayerIntent {
@@ -1421,6 +1459,7 @@ impl PlayerIntent {
             || self.narrative_exam_action.is_some()
             || self.pin_horizon_landmark.is_some()
             || self.toggle_horizon_pathfollow
+            || self.secret_dungeon_action.is_some()
     }
 
     /// Level inputs may span fixed ticks. Everything else is an edge, including
@@ -1433,6 +1472,7 @@ impl PlayerIntent {
             aim_z: self.aim_z,
             trigger_held: self.trigger_held,
             guard_held: self.guard_held,
+            jump_held: self.jump_held,
             pace_gear: self.pace_gear,
             ..Self::default()
         }
@@ -1560,6 +1600,11 @@ pub struct PlayerState {
     pub hitstop_ticks: u8,
     /// Wave-16 (`W16-1`): Directional multi-tick hit reaction impulse (`Flinch / Stagger / KnockbackArc / CollapseFall`).
     pub hit_react: HitReactImpulse,
+    /// Wave-22 (`W22-Q`): Pure-integer Qinggong (`轻功`) & Free-Form Vertical Climbing state
+    /// (`0` bytes added to 100k `AgentStore`).
+    pub qinggong_climb: crate::qinggong_climb::QinggongClimbState,
+    /// Wave-22 (`W22-Q`): Hero climbing grip stamina (`0..=10_000` bps), regenerates on ground/roofs.
+    pub grip_stamina_bps: u16,
 }
 
 impl PlayerState {
@@ -1832,11 +1877,157 @@ pub struct SimSkillField {
 
 pub const MAX_BOSS_TELEGRAPHS: usize = 8;
 
-/// Ground danger-zone geometry for telegraphed raid boss signature skills.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Ground danger-zone geometry for telegraphed raid & signature martial boss skills.
+/// Wave-23 (`W23-1`, Contract C) expands beyond generic `Cone`/`Circle` to 9 bespoke
+/// weapon-true calligraphy/fissure/vortex/crystal/cross/vajra/sonic/whip/mandala silhouettes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum BossTelegraphShape {
-    Cone { half_arc_u16: u16 },
+    Cone {
+        half_arc_u16: u16,
+    },
     Circle,
+    /// Flowing calligraphy brush crescent slash (`独孤九剑` / `剑庐剑圣` / `降龙太极掌`).
+    CalligraphyArc,
+    /// Linear forward earth-shattering fissure corridor (`霸王狂刀` / `雷霆重锤` / `落日穿云箭`).
+    EarthFissureLine,
+    /// Narrow forward piercing spiral thrust cone (`百鸟朝凤枪`).
+    VortexDrillCone,
+    /// Sweeping forward frost/arrow crystal fan volley (`寒霜折扇` / `落日穿云箭`).
+    CrystalFanVolley,
+    /// Dual-axis `+` shadow-ink flank cross slash (`影魅双匕`).
+    InkCrossFlank,
+    /// Expanding bronze-gold monastic vajra shockwave dome (`降魔伏虎棍` / `雷霆重锤` / `降龙太极掌`).
+    VajraDomeWave,
+    /// Broad forward acoustic guqin crescent shockwall (`天魔八音琴`).
+    SonicCrescentWall,
+    /// Slender forward crimson soft-whip tether corridor (`赤练软鞭`).
+    WhipSnareTether,
+    /// Annular 64-sword Bagua Lotus mandala volley ring (`剑庐剑圣 · 剑二十三`).
+    MandalaVolleyRing,
+}
+
+impl BossTelegraphShape {
+    /// All 9 Wave-23 Contract-C bespoke signature telegraph silhouettes (excluding legacy `Cone`/`Circle`).
+    pub const BESPOKE_ALL: [Self; 9] = [
+        Self::CalligraphyArc,
+        Self::EarthFissureLine,
+        Self::VortexDrillCone,
+        Self::CrystalFanVolley,
+        Self::InkCrossFlank,
+        Self::VajraDomeWave,
+        Self::SonicCrescentWall,
+        Self::WhipSnareTether,
+        Self::MandalaVolleyRing,
+    ];
+
+    /// Deterministic integer discriminant (`0..=10`) for `StateHash` and GPU shader routing.
+    #[inline]
+    pub const fn shape_code(self) -> u8 {
+        match self {
+            Self::Cone { .. } => 0,
+            Self::Circle => 1,
+            Self::CalligraphyArc => 2,
+            Self::EarthFissureLine => 3,
+            Self::VortexDrillCone => 4,
+            Self::CrystalFanVolley => 5,
+            Self::InkCrossFlank => 6,
+            Self::VajraDomeWave => 7,
+            Self::SonicCrescentWall => 8,
+            Self::WhipSnareTether => 9,
+            Self::MandalaVolleyRing => 10,
+        }
+    }
+
+    #[inline]
+    pub const fn is_bespoke_signature(self) -> bool {
+        !matches!(self, Self::Cone { .. } | Self::Circle)
+    }
+
+    /// Canonical angular half-arc (`0..=32_768` in `u16` full-circle units) for cone/arc shapes.
+    #[inline]
+    pub const fn default_half_arc_u16(self) -> u16 {
+        match self {
+            Self::Cone { half_arc_u16 } => half_arc_u16,
+            Self::Circle | Self::VajraDomeWave | Self::MandalaVolleyRing => 32_768,
+            Self::CalligraphyArc => 14_500,
+            Self::EarthFissureLine => 4_200,
+            Self::VortexDrillCone => 6_800,
+            Self::CrystalFanVolley => 11_500,
+            Self::InkCrossFlank => 8_192,
+            Self::SonicCrescentWall => 16_384,
+            Self::WhipSnareTether => 3_600,
+        }
+    }
+
+    #[inline]
+    pub const fn label_zh(self) -> &'static str {
+        match self {
+            Self::Cone { .. } => "扇形锋芒",
+            Self::Circle => "周身气环",
+            Self::CalligraphyArc => "墨韵剑弧",
+            Self::EarthFissureLine => "裂地火痕",
+            Self::VortexDrillCone => "旋锋枪锥",
+            Self::CrystalFanVolley => "寒晶玉扇",
+            Self::InkCrossFlank => "幽冥十字",
+            Self::VajraDomeWave => "金刚震波",
+            Self::SonicCrescentWall => "天魔音壁",
+            Self::WhipSnareTether => "赤练长索",
+            Self::MandalaVolleyRing => "万剑莲阵",
+        }
+    }
+
+    /// Pure fixed-point integer containment test (`0` floats, `0` `.sqrt()`) for ground telegraph zones.
+    #[inline]
+    pub fn contains_offset_mm(self, dx_mm: i32, dz_mm: i32, yaw_u16: u16, radius_mm: i32) -> bool {
+        let d2 = i64::from(dx_mm) * i64::from(dx_mm) + i64::from(dz_mm) * i64::from(dz_mm);
+        let r = i64::from(radius_mm.max(1));
+        if d2 > r * r {
+            return false;
+        }
+        let cos_y = i64::from(cos_bps(yaw_u16));
+        let sin_y = i64::from(sin_bps(yaw_u16));
+        let fwd_mm = (i64::from(dx_mm) * cos_y + i64::from(dz_mm) * sin_y) / 10_000;
+        let lat_mm = (-i64::from(dx_mm) * sin_y + i64::from(dz_mm) * cos_y) / 10_000;
+        match self {
+            Self::Circle | Self::VajraDomeWave => true,
+            Self::MandalaVolleyRing => {
+                // Annular 64-sword mandala ring (`20%..100%` radius) with authentic inner calm eye.
+                let inner = r / 5;
+                d2 >= inner * inner
+            }
+            Self::Cone { half_arc_u16 } => {
+                if d2 < 900 * 900 {
+                    true
+                } else {
+                    let yaw_to_p = atan2_u16(dz_mm, dx_mm);
+                    let delta = i32::from(yaw_to_p.wrapping_sub(yaw_u16) as i16).abs();
+                    delta <= i32::from(half_arc_u16)
+                }
+            }
+            Self::CalligraphyArc | Self::VortexDrillCone | Self::CrystalFanVolley => {
+                if d2 < 900 * 900 {
+                    true
+                } else {
+                    let yaw_to_p = atan2_u16(dz_mm, dx_mm);
+                    let delta = i32::from(yaw_to_p.wrapping_sub(yaw_u16) as i16).abs();
+                    delta <= i32::from(self.default_half_arc_u16())
+                }
+            }
+            Self::SonicCrescentWall => fwd_mm >= -450,
+            Self::EarthFissureLine => {
+                let half_w = (r / 4).max(1_150);
+                fwd_mm >= -600 && fwd_mm <= r && lat_mm.abs() <= half_w
+            }
+            Self::WhipSnareTether => {
+                let half_w = (r / 5).max(950);
+                fwd_mm >= -400 && fwd_mm <= r && lat_mm.abs() <= half_w
+            }
+            Self::InkCrossFlank => {
+                let half_w = (r / 4).max(1_100);
+                lat_mm.abs() <= half_w || fwd_mm.abs() <= half_w
+            }
+        }
+    }
 }
 
 /// Deterministic filling warning zone broadcast by a named bandit/raid boss before release.
@@ -2387,6 +2578,9 @@ pub struct SimWorld {
     pub living_campaign: LivingCampaignState,
     /// M106 Live Outer Wave 4–5B Frontier Bosses & Secret Underground Crypts (`R22–R31`).
     pub outer_bosses_crypts: OuterBossCryptState,
+    /// Wave-22 (`W22-2`): Hidden dungeons, procedural mazes, underground cities, ancient ruins &
+    /// multi-step secret entrance discovery state (`0` bytes on 100k `AgentStore`).
+    pub secret_dungeons: crate::secret_dungeons_sim::SecretDungeonsSimState,
     /// M110 Persistent Story Encounter Branching Choice & Reputation Ledger.
     pub story_ledger: StoryLedgerState,
     /// M49 Live Imperial Academy & Narrative Examination Runtime State.
@@ -2757,6 +2951,8 @@ impl SimWorld {
                 parry_phase: ParryPhase::None,
                 hitstop_ticks: 0,
                 hit_react: HitReactImpulse::default(),
+                qinggong_climb: crate::qinggong_climb::QinggongClimbState::new(),
+                grip_stamina_bps: 10_000,
             },
             skill_fields: Vec::with_capacity(MAX_SKILL_FIELDS),
             boss_telegraphs: Vec::with_capacity(MAX_BOSS_TELEGRAPHS),
@@ -2847,6 +3043,7 @@ impl SimWorld {
             bounty_board,
             living_campaign: LivingCampaignState::new(),
             outer_bosses_crypts: OuterBossCryptState::new(),
+            secret_dungeons: crate::secret_dungeons_sim::SecretDungeonsSimState::new(seed),
             story_ledger: StoryLedgerState::default(),
             narrative_exam: NarrativeExam::default(),
             player_needs,
@@ -4133,6 +4330,9 @@ impl SimWorld {
         if let Some(ob_act) = intent.outer_boss_crypt_action {
             self.apply_outer_boss_crypt_action(ob_act);
         }
+        if let Some(sd_act) = intent.secret_dungeon_action {
+            self.apply_secret_dungeon_action(sd_act);
+        }
         let ob_out = self.outer_bosses_crypts.step_tick(
             self.player.x_mm,
             self.player.z_mm,
@@ -4659,7 +4859,22 @@ impl SimWorld {
         let yaw_delta_signed_i16 = self.player.yaw_u16.wrapping_sub(prev_player_yaw) as i16;
 
         // --- Qinggong Dash (`A` / Space) with ADV-04 6-tick input buffering & ink-cyan afterimages ---
-        let dash_eligible = self.player.dash_cd == 0 && self.player.dash_ticks == 0;
+        let qinggong_air_dash_intercept = !self.player.qinggong_climb.air_dash_used
+            && self.player.qi_x10 >= crate::qinggong_climb::AIR_DASH_QI_COST_X10
+            && (self.player.vel_y_mm != 0 || self.player.qinggong_climb.mode.is_aerial())
+            && self.player.active_building.is_none()
+            && self.player.mounted_horse_idx.is_none()
+            && !self.active_tomb.active_inside
+            && self.outer_bosses_crypts.active_crypt_idx.is_none()
+            && !self.secret_dungeons.is_inside()
+            && !self.festivals.west_pier.engaged()
+            && self.festivals.boat_ride.boarded_boat_idx.is_none();
+        let dash_eligible = self.player.dash_cd == 0
+            && self.player.dash_ticks == 0
+            && !self.player.qinggong_climb.is_climbing_or_mantling()
+            && self.player.qinggong_climb.mode
+                != crate::qinggong_climb::QinggongClimbMode::FeatherRollLand
+            && !qinggong_air_dash_intercept;
         let fire_dash = if intent.dash_pressed {
             if dash_eligible {
                 self.player.dash_buffer_ticks = 0;
@@ -4827,6 +5042,15 @@ impl SimWorld {
             .scene
             .rooftop_surface_at(self.player.x_mm, self.player.z_mm, self.player.elevation_mm)
             .map(|(_, y, _)| y)
+            .or_else(|| {
+                jianghu_world::extended_rooftop_surface_at(
+                    &self.scene,
+                    self.player.x_mm,
+                    self.player.z_mm,
+                    self.player.elevation_mm,
+                )
+                .map(|hit| hit.y_mm)
+            })
             .unwrap_or(0);
         let cur_floor_y = if self.active_tomb.active_inside {
             TOMB_FLOOR_Y_MM
@@ -4852,18 +5076,87 @@ impl SimWorld {
         let is_currently_airborne = self.player.vel_y_mm > 0
             || (self.player.active_building.is_none()
                 && self.player.elevation_mm > cur_floor_y + 220);
-        if !is_currently_airborne && self.player.vel_y_mm == 0 {
-            self.player.coyote_ticks = COYOTE_TIME_TICKS;
-            self.player.jumped_from_ground = false;
-        } else if self.player.jumped_from_ground {
-            self.player.coyote_ticks = 0;
+
+        // --- Wave-22 (`W22-Q`): Pure-Integer Qinggong (`轻功`) & Free-Form Vertical Climbing ---
+        let pre_qg_x_mm = self.player.x_mm;
+        let pre_qg_z_mm = self.player.z_mm;
+        let qinggong_outdoor_ok = !self.active_tomb.active_inside
+            && self.outer_bosses_crypts.active_crypt_idx.is_none()
+            && !self.secret_dungeons.is_inside()
+            && !self.festivals.west_pier.engaged()
+            && self.festivals.boat_ride.boarded_boat_idx.is_none()
+            && self.player.mounted_horse_idx.is_none()
+            && self.player.active_activity == ActivityKind::None
+            && self.player.action_ticks == 0
+            && self.player.ultimate_iframe_ticks == 0
+            && !guarding
+            && (self.player.active_building.is_none()
+                || self.player.on_rooftop
+                || self.player.qinggong_climb.is_climbing_or_mantling());
+        let qg_out = if qinggong_outdoor_ok {
+            let mut qg_actor = crate::qinggong_climb::QinggongActorMut {
+                x_mm: &mut self.player.x_mm,
+                z_mm: &mut self.player.z_mm,
+                elevation_mm: &mut self.player.elevation_mm,
+                vel_x_mm: &mut self.player.vel_x_mm,
+                vel_z_mm: &mut self.player.vel_z_mm,
+                vel_y_mm: &mut self.player.vel_y_mm,
+                yaw_u16: &mut self.player.yaw_u16,
+                desired_yaw_u16: &mut self.player.desired_yaw_u16,
+                qi_x10: &mut self.player.qi_x10,
+                air_jumps_used: &mut self.player.air_jumps_used,
+                jumped_from_ground: &mut self.player.jumped_from_ground,
+                on_rooftop: &mut self.player.on_rooftop,
+                active_building: &mut self.player.active_building,
+                floor_level: &mut self.player.floor_level,
+                is_indoors: &mut self.player.is_indoors,
+                room_name_zh: &mut self.player.room_name_zh,
+                grip_stamina_bps: &mut self.player.grip_stamina_bps,
+                state: &mut self.player.qinggong_climb,
+            };
+            crate::qinggong_climb::step_qinggong_climb_pre_motion(
+                &mut qg_actor,
+                &self.scene,
+                crate::qinggong_climb::QinggongStepInput {
+                    move_x: intent.move_x,
+                    move_z: intent.move_z,
+                    jump_pressed: intent.jump_pressed,
+                    jump_held: intent.jump_held,
+                    dash_pressed: intent.dash_pressed,
+                    climb_drop_pressed: intent.climb_drop_pressed,
+                    sprint_requested: matches!(intent.pace_gear, Some(LocomotionPaceGear::Sprint)),
+                    qg,
+                },
+                cur_floor_y,
+                is_currently_airborne,
+                self.player.dash_ticks > 0,
+            )
+        } else {
+            if self.player.qinggong_climb.is_non_grounded() {
+                self.player.qinggong_climb.reset_to_grounded();
+            }
+            crate::qinggong_climb::QinggongStepOutcome::default()
+        };
+        if let Some(msg) = qg_out.log_zh {
+            self.push_log(msg, qg.trait_kind.vfx_rgb());
+        }
+        if !qg_out.took_exclusive_motion {
+            if !is_currently_airborne && self.player.vel_y_mm == 0 {
+                self.player.coyote_ticks = COYOTE_TIME_TICKS;
+                self.player.jumped_from_ground = false;
+            } else if self.player.jumped_from_ground {
+                self.player.coyote_ticks = 0;
+            }
         }
         let can_ground_jump = !is_currently_airborne
             || (self.player.coyote_ticks > 0 && !self.player.jumped_from_ground);
         let can_air_jump = !can_ground_jump
             && self.player.air_jumps_used < qg.max_air_jumps
             && self.player.qi_x10 >= qg.qi_cost_x10;
-        let jump_eligible = self.player.action_ticks == 0 && (can_ground_jump || can_air_jump);
+        let jump_eligible = !qg_out.consumed_jump
+            && !qg_out.took_exclusive_motion
+            && self.player.action_ticks == 0
+            && (can_ground_jump || can_air_jump);
         let fire_jump = if intent.jump_pressed {
             if jump_eligible {
                 self.player.jump_buffer_ticks = 0;
@@ -4899,6 +5192,20 @@ impl SimWorld {
                 self.player.on_rooftop = false;
                 self.player.vel_x_mm += (cos_bps(leap_yaw) * 3_200) / 10_000;
                 self.player.vel_z_mm += (sin_bps(leap_yaw) * 3_200) / 10_000;
+                self.player.qinggong_climb.mode =
+                    crate::qinggong_climb::QinggongClimbMode::CloudLeap;
+                self.player.qinggong_climb.cloud_stage = 1;
+                self.player.qinggong_climb.mode_ticks = 0;
+                self.player.qinggong_climb.air_dash_used = false;
+                self.player.qinggong_climb.peak_fall_y_mm = self.player.elevation_mm;
+                self.player.qinggong_climb.emit_pulse(
+                    crate::qinggong_climb::QinggongVfxPulseKind::CloudStep,
+                    self.player.x_mm,
+                    self.player.elevation_mm + 80,
+                    self.player.z_mm,
+                    cos_bps(leap_yaw),
+                    sin_bps(leap_yaw),
+                );
                 self.emit_audio(SimAudioKind::QinggongLeap, 0.0, 0.72);
                 self.emit_vfx(
                     SimVfxKind::QinggongLeapRing,
@@ -4921,6 +5228,19 @@ impl SimWorld {
                 self.player.on_rooftop = false;
                 self.player.vel_x_mm = (cos_bps(leap_yaw) * qg.air_surge_mm_s) / 10_000;
                 self.player.vel_z_mm = (sin_bps(leap_yaw) * qg.air_surge_mm_s) / 10_000;
+                self.player.qinggong_climb.mode =
+                    crate::qinggong_climb::QinggongClimbMode::CloudLeap;
+                self.player.qinggong_climb.cloud_stage =
+                    self.player.air_jumps_used.saturating_add(1).min(4);
+                self.player.qinggong_climb.mode_ticks = 0;
+                self.player.qinggong_climb.emit_pulse(
+                    crate::qinggong_climb::QinggongVfxPulseKind::CloudStep,
+                    self.player.x_mm,
+                    self.player.elevation_mm + 120,
+                    self.player.z_mm,
+                    cos_bps(leap_yaw),
+                    sin_bps(leap_yaw),
+                );
                 self.emit_audio(SimAudioKind::QinggongLeap, 0.0, 0.86);
                 self.emit_vfx(
                     SimVfxKind::QinggongLeapRing,
@@ -4948,14 +5268,24 @@ impl SimWorld {
         } else if is_currently_airborne && !self.player.jumped_from_ground {
             self.player.coyote_ticks = self.player.coyote_ticks.saturating_sub(1);
         }
+        if !qg_out.took_exclusive_motion
+            && !fire_jump
+            && self.player.qinggong_climb.mode
+                == crate::qinggong_climb::QinggongClimbMode::CloudLeap
+        {
+            self.player.qinggong_climb.mode_ticks =
+                self.player.qinggong_climb.mode_ticks.saturating_add(1);
+        }
 
         // --- Planar Player Movement (Wave-15 W15-1: Multi-Gear Speed Ladder, Smooth C1 Accel/Decel <= 16 m/s²,
         //     Indoor/Doorway Moderation <= 2.4 m/s, Planted Pivot-Brake & Turn-in-Place) ---
         let pre_move_vx = self.player.vel_x_mm;
         let pre_move_vz = self.player.vel_z_mm;
-        let airborne_now = self.player.vel_y_mm != 0
-            || (self.player.active_building.is_none()
-                && self.player.elevation_mm > cur_floor_y + 220);
+        let airborne_now = !qg_out.took_exclusive_motion
+            && (self.player.vel_y_mm != 0
+                || self.player.qinggong_climb.mode.is_aerial()
+                || (self.player.active_building.is_none()
+                    && self.player.elevation_mm > cur_floor_y + 220));
         let mx = i32::from(intent.move_x);
         let mz = i32::from(intent.move_z);
         let mag = isqrt_u64((mx * mx + mz * mz) as u64) as i32;
@@ -4963,7 +5293,17 @@ impl SimWorld {
         let mut intended_approach_vel: Option<(i32, i32)> = None;
         let mut pivot_braked_this_tick = false;
         let dash_active_this_tick = self.player.dash_ticks > 0;
-        if self.player.dash_ticks > 0 {
+        let qg_controls_planar_vel = qg_out.took_exclusive_motion
+            || matches!(
+                self.player.qinggong_climb.mode,
+                crate::qinggong_climb::QinggongClimbMode::AirDash
+                    | crate::qinggong_climb::QinggongClimbMode::RooftopGlide
+            );
+        if qg_controls_planar_vel {
+            self.player.pivot_brake_ticks = 0;
+            self.player.loco_start_ticks = 0;
+            self.player.loco_stop_ticks = 0;
+        } else if self.player.dash_ticks > 0 {
             self.player.pivot_brake_ticks = 0;
             self.player.loco_start_ticks = 0;
             self.player.loco_stop_ticks = 0;
@@ -5088,6 +5428,7 @@ impl SimWorld {
                     && !self.player.is_indoors
                     && !self.active_tomb.active_inside
                     && self.outer_bosses_crypts.active_crypt_idx.is_none()
+                    && !self.secret_dungeons.is_inside()
                     && self.player.active_building.is_none()
                     && !jianghu_world::linan::SITE.contains(self.player.x_mm, self.player.z_mm)
                 {
@@ -5490,20 +5831,59 @@ impl SimWorld {
         }
 
         self.approach_counter(&order);
-        let mut prev_x_mm = self.player.x_mm;
-        let mut prev_z_mm = self.player.z_mm;
+        let mut prev_x_mm = if qg_out.took_exclusive_motion {
+            pre_qg_x_mm
+        } else {
+            self.player.x_mm
+        };
+        let mut prev_z_mm = if qg_out.took_exclusive_motion {
+            pre_qg_z_mm
+        } else {
+            self.player.z_mm
+        };
         // Yield to intended motion even on the tick the hero has to stop or accelerates from rest.
         let mut approach_velocity =
             intended_approach_vel.unwrap_or((self.player.vel_x_mm, self.player.vel_z_mm));
-        let intended_x_mm = prev_x_mm + ((self.player.vel_x_mm * DT_60HZ_Q16) >> 16);
-        let intended_z_mm = prev_z_mm + ((self.player.vel_z_mm * DT_60HZ_Q16) >> 16);
-        self.player.x_mm = intended_x_mm;
-        self.player.z_mm = intended_z_mm;
+        let intended_x_mm = if qg_out.took_exclusive_motion {
+            self.player.x_mm
+        } else {
+            prev_x_mm + ((self.player.vel_x_mm * DT_60HZ_Q16) >> 16)
+        };
+        let intended_z_mm = if qg_out.took_exclusive_motion {
+            self.player.z_mm
+        } else {
+            prev_z_mm + ((self.player.vel_z_mm * DT_60HZ_Q16) >> 16)
+        };
         let prev_elev_mm = self.player.elevation_mm;
-        if airborne_now || self.player.vel_y_mm != 0 {
-            self.player.elevation_mm += (self.player.vel_y_mm * DT_60HZ_Q16) >> 16;
-            self.player.vel_y_mm =
-                (self.player.vel_y_mm - ((qg.gravity_mm_s2 * DT_60HZ_Q16) >> 16)).max(-16_500);
+        if !qg_out.took_exclusive_motion {
+            self.player.x_mm = intended_x_mm;
+            self.player.z_mm = intended_z_mm;
+            if airborne_now || self.player.vel_y_mm != 0 {
+                self.player.elevation_mm += (self.player.vel_y_mm * DT_60HZ_Q16) >> 16;
+                if self.player.qinggong_climb.mode
+                    == crate::qinggong_climb::QinggongClimbMode::AirDash
+                {
+                    self.player.vel_y_mm = 0;
+                } else {
+                    let min_fall = if self.player.qinggong_climb.mode
+                        == crate::qinggong_climb::QinggongClimbMode::RooftopGlide
+                    {
+                        crate::qinggong_climb::ROOFTOP_GLIDE_MAX_FALL_MM_S
+                    } else {
+                        -16_500
+                    };
+                    self.player.vel_y_mm = (self.player.vel_y_mm
+                        - ((qg.gravity_mm_s2 * DT_60HZ_Q16) >> 16))
+                        .max(min_fall);
+                }
+            }
+        } else {
+            self.player.anim_state = match self.player.qinggong_climb.mode {
+                crate::qinggong_climb::QinggongClimbMode::WallRun
+                | crate::qinggong_climb::QinggongClimbMode::WaterSkim => ANIM_RUN,
+                crate::qinggong_climb::QinggongClimbMode::FeatherRollLand => ANIM_DASH,
+                _ => ANIM_WALK,
+            };
         }
 
         // --- M20 Mid-Air High-Rise Window Breach (`飞身破窗` straight into 2F/3F cutaway rooms!) ---
@@ -5609,6 +5989,88 @@ impl SimWorld {
                 .rooms
                 .get(room_i)
                 .map_or("外域暗窟", |r| r.name_zh.as_str());
+        } else if let Some(srealm) = self.secret_dungeons.active_realm {
+            let shortcut_mask = self.secret_dungeons.progress(srealm).shortcut_levers_mask;
+            let active_room_fallback = usize::from(self.secret_dungeons.active_room_idx);
+            let mut floor_y = jianghu_world::SECRET_REALM_BASE_Y_MM;
+            let mut room_label = "隐秘地宫";
+            let mut synced_room: Option<(u8, u8)> = None;
+            if let Some(layout) = self.secret_dungeons.active_layout() {
+                if !layout.is_walkable(
+                    self.player.x_mm,
+                    self.player.z_mm,
+                    PLAYER_RADIUS_MM,
+                    shortcut_mask,
+                ) {
+                    let x_ok = layout.is_walkable(
+                        self.player.x_mm,
+                        prev_z_mm,
+                        PLAYER_RADIUS_MM,
+                        shortcut_mask,
+                    );
+                    let z_ok = layout.is_walkable(
+                        prev_x_mm,
+                        self.player.z_mm,
+                        PLAYER_RADIUS_MM,
+                        shortcut_mask,
+                    );
+                    if x_ok && !z_ok {
+                        self.player.z_mm = prev_z_mm;
+                        self.player.vel_z_mm = 0;
+                    } else if z_ok && !x_ok {
+                        self.player.x_mm = prev_x_mm;
+                        self.player.vel_x_mm = 0;
+                    } else if layout.is_walkable(
+                        prev_x_mm,
+                        prev_z_mm,
+                        PLAYER_RADIUS_MM,
+                        shortcut_mask,
+                    ) {
+                        self.player.x_mm = prev_x_mm;
+                        self.player.z_mm = prev_z_mm;
+                        self.player.vel_x_mm = 0;
+                        self.player.vel_z_mm = 0;
+                    } else {
+                        let (cx, cz) = layout.clamp_to_room(
+                            active_room_fallback,
+                            self.player.x_mm,
+                            self.player.z_mm,
+                            PLAYER_RADIUS_MM,
+                        );
+                        self.player.x_mm = cx;
+                        self.player.z_mm = cz;
+                        self.player.vel_x_mm = 0;
+                        self.player.vel_z_mm = 0;
+                    }
+                }
+                let live_idx = layout
+                    .room_index_at(self.player.x_mm, self.player.z_mm)
+                    .unwrap_or(self.secret_dungeons.active_room_idx);
+                let (fy, live_floor, lbl) =
+                    layout.floor_y_at(self.player.x_mm, self.player.z_mm, live_idx, shortcut_mask);
+                floor_y = fy;
+                room_label = lbl;
+                synced_room = Some((live_idx, live_floor));
+            }
+            if let Some((live_idx, live_floor)) = synced_room {
+                self.secret_dungeons.sync_walk_room(live_idx, live_floor);
+                self.player.floor_level = live_floor;
+            } else {
+                self.player.floor_level = 0;
+            }
+            if self.player.vel_y_mm <= 0 && self.player.elevation_mm <= floor_y + 160 {
+                self.player.elevation_mm = floor_y;
+                self.player.vel_y_mm = 0;
+                self.player.air_jumps_used = 0;
+                self.player.jumped_from_ground = false;
+            } else if self.player.vel_y_mm == 0 && self.player.elevation_mm < floor_y {
+                // Smooth uphill stair ascent inside multi-level dungeon stair transitions.
+                self.player.elevation_mm = floor_y;
+            }
+            self.player.on_rooftop = false;
+            self.player.active_building = None;
+            self.player.is_indoors = true;
+            self.player.room_name_zh = room_label;
         } else if self.festivals.west_pier.engaged()
             || self.festivals.boat_ride.boarded_boat_idx.is_some()
         {
@@ -5624,12 +6086,13 @@ impl SimWorld {
             if self.player.action_ticks == 0 {
                 self.player.anim_state = ANIM_IDLE;
             }
-        } else if !breached_window {
+        } else if !breached_window && !qg_out.took_exclusive_motion {
             let recovered = self.constrain_market_player(prev_x_mm, prev_z_mm, prev_elev_mm);
             let crashing_door = self.player.dash_ticks > 0 || self.player.action_ticks > 0;
             let is_elevated_flight = self.player.on_rooftop
                 || self.player.vel_y_mm != 0
                 || airborne_now
+                || self.player.qinggong_climb.bypasses_lake_or_water_clamp()
                 || (self.player.active_building.is_none()
                     && self.player.elevation_mm >= cur_terrain_y + 1_200);
             let mut on_stair = false;
@@ -5694,6 +6157,9 @@ impl SimWorld {
                     self.player.vel_y_mm = 0;
                     self.player.air_jumps_used = 0;
                     self.player.jumped_from_ground = false;
+                    if self.player.qinggong_climb.mode.is_aerial() {
+                        self.player.qinggong_climb.reset_to_grounded();
+                    }
                 } else {
                     // Sheer cliff drop (`> 240 mm`): preserve elevation so airborne fall & coyote grace trigger cleanly!
                     self.player.elevation_mm = prev_elev_mm;
@@ -5787,18 +6253,39 @@ impl SimWorld {
                 }
 
                 // --- Vertical Surface & Rooftop Landing Resolution ---
-                self.constrain_lake_motion(prev_x_mm, prev_z_mm);
+                // Wave-22 (`W22-Q`): Airborne leaps, glides, rooftop/pagoda perches & WaterSkim
+                // over Lin'an West Lake bypass shore clamping, while grounded walkers (including
+                // high arched-bridge decks like `苏堤跨虹桥` at `y > 3.2 m`) strictly obey
+                // `constrain_lake_motion` parapet & visitor collision bounds!
+                let bypass_lake_clamp = self.player.qinggong_climb.bypasses_lake_or_water_clamp()
+                    || self.player.on_rooftop
+                    || airborne_now;
+                if !bypass_lake_clamp {
+                    self.constrain_lake_motion(prev_x_mm, prev_z_mm);
+                }
                 let (terr_y, tl) = self.scene.terrain_height_at(
                     self.player.x_mm,
                     self.player.z_mm,
                     prev_elev_mm.max(self.player.elevation_mm),
                 );
                 terr_lbl = tl;
+                let probe_elev_mm = prev_elev_mm.max(self.player.elevation_mm);
                 let roof_hit = self.scene.rooftop_surface_at(
                     self.player.x_mm,
                     self.player.z_mm,
-                    prev_elev_mm.max(self.player.elevation_mm),
+                    probe_elev_mm,
                 );
+                let ext_roof_hit = jianghu_world::extended_rooftop_surface_at(
+                    &self.scene,
+                    self.player.x_mm,
+                    self.player.z_mm,
+                    probe_elev_mm,
+                );
+                let best_roof_y = match (roof_hit.map(|(_, y, _)| y), ext_roof_hit.map(|h| h.y_mm))
+                {
+                    (Some(a), Some(b)) => Some(a.max(b)),
+                    (a, b) => a.or(b),
+                };
                 let inside_low_bldg = !self.player.on_rooftop
                     && self.player.vel_y_mm == 0
                     && !airborne_now
@@ -5835,21 +6322,39 @@ impl SimWorld {
                     self.player.on_rooftop = false;
                 } else {
                     // Airborne, rooftop running, or mountain-climbing outdoor traversal
-                    let (support_y, landed_roof) = match roof_hit {
-                        Some((_, ry, _)) if ry >= terr_y => (ry, true),
+                    let (support_y, landed_roof) = match best_roof_y {
+                        Some(ry) if ry >= terr_y => (ry, true),
                         _ => (terr_y, false),
                     };
                     // Snap threshold (`+ 240 mm`) stays strictly above the `airborne_now` threshold (`+ 220 mm`)
                     // so stepping off Hongqiao or sloped bridges never traps the player in a `(160, 220] mm` hover dead zone.
                     if self.player.vel_y_mm <= 0 && self.player.elevation_mm <= support_y + 240 {
+                        let impact_vy = self.player.vel_y_mm;
                         if self.player.elevation_mm < support_y || self.player.vel_y_mm < 0 {
                             self.player.elevation_mm = support_y;
                             self.player.vel_y_mm = 0;
                             self.player.air_jumps_used = 0;
                             self.player.jumped_from_ground = false;
+                            if (self.player.qinggong_climb.is_non_grounded() || impact_vy <= -1_400)
+                                && self.player.qinggong_climb.maybe_trigger_feather_roll(
+                                    self.player.x_mm,
+                                    support_y,
+                                    self.player.z_mm,
+                                    impact_vy,
+                                )
+                            {
+                                self.emit_audio(SimAudioKind::Dash, 0.0, 0.62);
+                                self.push_log(
+                                    "【轻功 · 轻身卸力】翻滚化劲！",
+                                    qg.trait_kind.vfx_rgb(),
+                                );
+                            }
                         } else if self.player.vel_y_mm == 0 {
                             // Smoothly walk down sloped roofs, mountain stairs & bridges
                             self.player.elevation_mm = support_y;
+                            if self.player.qinggong_climb.mode.is_aerial() {
+                                self.player.qinggong_climb.reset_to_grounded();
+                            }
                         }
                         self.player.on_rooftop = landed_roof;
                         if landed_roof {
@@ -6012,6 +6517,7 @@ impl SimWorld {
         // post-collision `vel_x_mm / vel_z_mm` and `player.anim_phase` (`0` stride advance when blocked!).
         if !used_character_kernel
             && !breached_window
+            && !qg_out.took_exclusive_motion
             && !self.festivals.west_pier.engaged()
             && self.festivals.boat_ride.boarded_boat_idx.is_none()
         {
@@ -6069,8 +6575,10 @@ impl SimWorld {
             && self.active_region == WorldRegionId::QingheTown
             && self.player.floor_level == 0
             && !self.player.on_rooftop
+            && !self.player.qinggong_climb.is_non_grounded()
             && !self.active_tomb.active_inside
             && self.outer_bosses_crypts.active_crypt_idx.is_none()
+            && !self.secret_dungeons.is_inside()
         {
             resolve_v2_qinghe_tavern_fixtures(
                 &mut self.player.x_mm,
@@ -6329,6 +6837,7 @@ impl SimWorld {
         let cur_region = self.scene.region_at(self.player.x_mm, self.player.z_mm);
         if !self.active_tomb.active_inside
             && self.outer_bosses_crypts.active_crypt_idx.is_none()
+            && !self.secret_dungeons.is_inside()
             && cur_region != self.active_region
         {
             self.active_region = cur_region;
@@ -6625,7 +7134,7 @@ impl SimWorld {
                 shape,
                 x_mm: tx,
                 z_mm: tz,
-                yaw_u16: tyaw,
+                yaw_u16: jianghu_core::fixed::swap_yaw_axes(tyaw),
                 radius_mm: trad,
                 age_ticks: 0,
                 windup_ticks: twindup,
@@ -6666,6 +7175,54 @@ impl SimWorld {
                 true,
                 [0.98, 0.74, 0.24],
                 [5.8, 4.2, 1.4],
+            );
+        }
+        if let Some((wave_idx, active_swords, mx, my, mz)) = l_out.mandala_volley_wave {
+            self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.96);
+            self.screen_shake_bps = self
+                .screen_shake_bps
+                .max(3_200 + i32::from(wave_idx.min(4)) * 900);
+            let rad_mm = 4_800 + i32::from(active_swords) * 45;
+            self.emit_vfx(
+                SimVfxKind::SwordRainUltimate,
+                mx,
+                my,
+                mz,
+                0,
+                rad_mm,
+                2,
+                true,
+                [0.66, 0.90, 0.96],
+                [3.4 + f32::from(wave_idx) * 0.8, 5.2, 6.4],
+            );
+        }
+        if let Some((cx, cy, cz, bind_ticks)) = l_out.clash_bind_triggered {
+            self.hitstop_ticks = self.hitstop_ticks.max((bind_ticks / 2).clamp(2, 5) as u8);
+            self.screen_shake_bps = self.screen_shake_bps.max(4_600);
+            self.emit_audio(SimAudioKind::Deflect, 0.0, 1.0);
+            self.emit_vfx(
+                SimVfxKind::DeflectRing,
+                cx,
+                cy,
+                cz,
+                self.player.yaw_u16,
+                2_600,
+                2,
+                true,
+                [1.0, 0.88, 0.36],
+                [6.6, 5.0, 1.4],
+            );
+            self.emit_vfx(
+                SimVfxKind::SeeThroughCounterFlash,
+                cx,
+                cy,
+                cz,
+                self.player.yaw_u16,
+                2_200,
+                2,
+                true,
+                [0.98, 0.32, 0.16],
+                [5.8, 2.2, 0.9],
             );
         }
         if let Some((sx, sz, rad, dmg, per, _title)) = l_out.strike_resolved {
@@ -7778,6 +8335,7 @@ impl SimWorld {
         self.outer_bosses_crypts.active_crypt_idx = None;
         self.outer_bosses_crypts.active_crypt_room_idx = 0;
         self.active_tomb.active_inside = false;
+        self.secret_dungeons.leave_active_realm_on_travel();
         if let Some(hi) = self.player.mounted_horse_idx.take()
             && let Some(horse) = self.horse_mounts.get_mut(hi as usize)
         {
@@ -7802,6 +8360,9 @@ impl SimWorld {
         self.player.pivot_brake_ticks = 0;
         self.player.on_rooftop = false;
         self.player.on_stairs = false;
+        self.player.qinggong_climb.reset_to_grounded();
+        self.player.qinggong_climb.wall_detach_cd_ticks = 0;
+        self.player.grip_stamina_bps = 10_000;
         self.player.yaw_vel_u16 = 0;
         self.player.desired_yaw_u16 = self.player.yaw_u16;
         self.player.turn_target_delta_i16 = 0;
@@ -8015,6 +8576,8 @@ impl SimWorld {
         self.player.air_jumps_used = 0;
         self.player.mounted_horse_idx = None;
         self.player.on_rooftop = false;
+        self.player.qinggong_climb.reset_to_grounded();
+        self.player.qinggong_climb.wall_detach_cd_ticks = 12;
         self.player.active_building = Some(win.building_id);
         self.player.floor_level = win.floor_level;
         let (room_zh, indoors) = self.scene.room_label_at_floor(
@@ -10223,6 +10786,170 @@ impl SimWorld {
             }
         }
         self.step_debris();
+    }
+
+    /// Wave-22 (`W22-2`): Deterministic reducer handler for hidden dungeons, procedural mazes,
+    /// underground cities, ancient ruins & multi-step secret entrance puzzles.
+    pub fn apply_secret_dungeon_action(
+        &mut self,
+        act: crate::secret_dungeons_sim::SecretDungeonIntent,
+    ) {
+        use crate::secret_dungeons_sim::SecretActionTone;
+        let out = self.secret_dungeons.apply_intent(
+            act,
+            self.active_region,
+            self.player.x_mm,
+            self.player.z_mm,
+            self.player.elevation_mm,
+        );
+        if let Some((sx, sy, sz, floor_lv, room_zh)) = out.spawn_pose_mm {
+            if let Some(hi) = self.player.mounted_horse_idx.take()
+                && let Some(horse) = self.horse_mounts.get_mut(hi as usize)
+            {
+                horse.speed_mm_s = 0;
+                horse.y_mm = self.scene.ground_height_mm(horse.x_mm, horse.z_mm);
+            }
+            self.player.x_mm = sx;
+            self.player.elevation_mm = sy;
+            self.player.z_mm = sz;
+            self.player.vel_x_mm = 0;
+            self.player.vel_y_mm = 0;
+            self.player.vel_z_mm = 0;
+            self.player.on_rooftop = false;
+            self.player.active_building = None;
+            self.player.floor_level = floor_lv;
+            self.player.is_indoors = true;
+            self.player.room_name_zh = room_zh;
+        } else if let Some((reg, rx, rz, ry)) = out.exit_pose_mm {
+            self.active_region = reg;
+            self.player.x_mm = rx;
+            self.player.z_mm = rz;
+            self.player.elevation_mm = ry;
+            self.player.vel_x_mm = 0;
+            self.player.vel_y_mm = 0;
+            self.player.vel_z_mm = 0;
+            self.player.floor_level = 0;
+            self.player.on_rooftop = false;
+            self.player.active_building = self.scene.building_containing(rx, rz).map(|b| b.id);
+            let (room_zh, indoors) = self.scene.room_label_at_floor(rx, rz, 0);
+            self.player.room_name_zh = room_zh;
+            self.player.is_indoors = indoors;
+        }
+        if out.trap_damage_hp > 0 {
+            self.player.hp = (self.player.hp - out.trap_damage_hp).max(1);
+            self.emit_audio(SimAudioKind::HitImpact, 0.0, 0.84);
+        }
+        if out.award_copper_wen > 0 {
+            self.hero_build.copper_wen = self
+                .hero_build
+                .copper_wen
+                .saturating_add(out.award_copper_wen);
+        }
+        if out.award_epic_loot {
+            let loot_rng = self.rng.stream(RngStreamId::Loot);
+            let item = CraftedItem::drop_with_rng(true, loot_rng, "隐秘地宫遗珍");
+            if self.hero_build.stash_gear.len() >= jianghu_core::MAX_STASH_GEAR {
+                self.hero_build.stash_gear.remove(0);
+            }
+            self.hero_build.stash_gear.push(item);
+        }
+        let rgb = match out.tone {
+            SecretActionTone::Clue => [0.72, 0.88, 0.96],
+            SecretActionTone::Revealed => [0.98, 0.84, 0.42],
+            SecretActionTone::PuzzleStep => [0.46, 0.94, 0.84],
+            SecretActionTone::Unsealed => [0.36, 0.98, 0.78],
+            SecretActionTone::TrapWarning => [0.98, 0.44, 0.28],
+            SecretActionTone::Refused => [0.92, 0.64, 0.38],
+            SecretActionTone::Exploration => [0.54, 0.92, 0.88],
+            SecretActionTone::Loot => [1.0, 0.86, 0.34],
+        };
+        match out.tone {
+            SecretActionTone::Clue => self.emit_audio(SimAudioKind::ClueInspect, 0.0, 0.76),
+            SecretActionTone::Revealed | SecretActionTone::Unsealed => {
+                self.emit_audio(SimAudioKind::StarChartChime, 0.0, 0.90)
+            }
+            SecretActionTone::PuzzleStep => self.emit_audio(SimAudioKind::RitualBell, 0.0, 0.82),
+            SecretActionTone::Loot => self.emit_audio(SimAudioKind::CoinClink, 0.0, 0.92),
+            SecretActionTone::Exploration => self.emit_audio(SimAudioKind::StairStep, 0.0, 0.74),
+            SecretActionTone::TrapWarning | SecretActionTone::Refused => {}
+        }
+        self.push_log(out.log_zh, rgb);
+    }
+
+    /// Wave-23 (`W23-1`, Contract C): Unified read-only choreography snapshot across active
+    /// Wuxia Legend Bosses (`wuxia_gauntlet`), Outer Frontier Bosses (`R22–R31`), and Sacred
+    /// Mountain Grandmasters (`mountain_trials`) for Stage-2 VFX, rig poses & anti-slop QA.
+    #[inline]
+    pub fn active_boss_choreography_snapshot(
+        &self,
+    ) -> Option<crate::wuxia_boss_gauntlet::BossChoreographySnapshot> {
+        if let Some(snap) = self.wuxia_gauntlet.active_choreography_snapshot() {
+            return Some(snap);
+        }
+        if let Some(ob) = self.outer_bosses_crypts.active_boss() {
+            return Some(ob.domain.choreography_snapshot());
+        }
+        self.mountain_trials
+            .active_domain_state()
+            .map(|d| d.choreography_snapshot())
+    }
+
+    /// Wave-22 (`W22-2`): Read-only snapshots for all 12 hidden dungeons/mazes/cities/ruins.
+    #[inline]
+    pub fn secret_dungeon_snapshots(
+        &self,
+    ) -> [crate::secret_dungeons_sim::SecretDungeonSnapshot; jianghu_world::SECRET_REALM_COUNT]
+    {
+        self.secret_dungeons.snapshots()
+    }
+
+    /// Wave-22 (`W22-2`): Spoiler-free world-map visibility gate (`false` while `Hidden`/`Clued`).
+    #[inline]
+    pub fn is_realm_visible_on_map(&self, realm: jianghu_world::SecretRealmId) -> bool {
+        self.secret_dungeons.is_realm_visible_on_map(realm)
+    }
+
+    /// Wave-22 (`W22-2`): Returns `true` once at least one environmental clue was inspected.
+    #[inline]
+    pub fn is_realm_clued_on_map(&self, realm: jianghu_world::SecretRealmId) -> bool {
+        self.secret_dungeons.is_realm_clued_on_map(realm)
+    }
+
+    /// Wave-22 (`W22-2`): Read-only active secret realm procedural layout for Stage-2 3D rendering.
+    #[inline]
+    pub fn active_secret_realm_layout(&self) -> Option<&jianghu_world::SecretRealmLayout> {
+        self.secret_dungeons.active_layout()
+    }
+
+    /// Wave-22 (`W22-2`): Exports versioned save snapshot for secret realm discovery & progress.
+    pub fn export_secret_dungeons_snapshot(
+        &self,
+    ) -> crate::secret_dungeons_sim::SecretDungeonsSaveSnapshot {
+        self.secret_dungeons.to_save_snapshot()
+    }
+
+    /// Wave-22 (`W22-2`): Restores secret realm discovery, puzzle & active interior state cleanly.
+    pub fn import_secret_dungeons_snapshot(
+        &mut self,
+        snap: &crate::secret_dungeons_sim::SecretDungeonsSaveSnapshot,
+    ) {
+        self.secret_dungeons =
+            crate::secret_dungeons_sim::SecretDungeonsSimState::from_save_snapshot(snap);
+        if let Some(layout) = self.secret_dungeons.active_layout()
+            && let Some(rm) = layout
+                .rooms
+                .get(usize::from(self.secret_dungeons.active_room_idx))
+        {
+            let (rx, ry, rz) = rm.center_mm();
+            self.player.x_mm = rx;
+            self.player.elevation_mm = ry;
+            self.player.z_mm = rz;
+            self.player.floor_level = rm.floor_level;
+            self.player.is_indoors = true;
+            self.player.on_rooftop = false;
+            self.player.active_building = None;
+            self.player.room_name_zh = rm.role.label_zh();
+        }
     }
 
     /// M49 — Executes the full offline 8-invariant examination audit against this world's root seed.
@@ -13881,6 +14608,7 @@ impl SimWorld {
             let hero_on_street = self.active_region == WorldRegionId::QingheTown
                 && !self.active_tomb.active_inside
                 && self.outer_bosses_crypts.active_crypt_idx.is_none()
+                && !self.secret_dungeons.is_inside()
                 && self.player.floor_level == 0
                 && !self.player.on_rooftop;
             let hero_detect_r2: i64 = if hero_is_mounted {
@@ -14094,6 +14822,7 @@ impl SimWorld {
             let hero_on_street = self.active_region == WorldRegionId::QingheTown
                 && !self.active_tomb.active_inside
                 && self.outer_bosses_crypts.active_crypt_idx.is_none()
+                && !self.secret_dungeons.is_inside()
                 && self.player.floor_level == 0
                 && !self.player.on_rooftop;
             let hero_detect_r2: i64 = if hero_is_mounted {
@@ -14519,6 +15248,15 @@ impl SimWorld {
                 self.mountain_trials.active_trial == Some(mk)
                     && self.mountain_trials.bosses[mk.index()].sparring_active
                     && self.mountain_trials.bosses[mk.index()].stagger_ticks == 0
+            } else if let Some(lk) = crate::wuxia_boss_gauntlet::WuxiaLegendBossId::from_caster_id(
+                self.boss_telegraphs[i].caster_idx,
+            ) {
+                self.wuxia_gauntlet.active_boss().is_some_and(|lb| {
+                    lb.kind == lk
+                        && lb.active_windup_ticks > 0
+                        && lb.stagger_ticks == 0
+                        && lb.deathblow_window_ticks == 0
+                })
             } else {
                 c < self.agents.tier0_count
                     && self.agents.ai_state[c] != AI_DEAD
@@ -14531,7 +15269,14 @@ impl SimWorld {
             }
             self.boss_telegraphs[i].age_ticks = self.boss_telegraphs[i].age_ticks.saturating_add(1);
             if self.boss_telegraphs[i].age_ticks >= self.boss_telegraphs[i].windup_ticks {
-                ready.push(self.boss_telegraphs.swap_remove(i));
+                let expired = self.boss_telegraphs.swap_remove(i);
+                // Legend bosses resolve strike damage & deflect directly via `wuxia_gauntlet.step_tick`
+                // (`l_out.strike_resolved`), so expire their legacy warning cleanly without double-damage.
+                if crate::wuxia_boss_gauntlet::WuxiaLegendBossId::from_caster_id(expired.caster_idx)
+                    .is_none()
+                {
+                    ready.push(expired);
+                }
             } else {
                 i += 1;
             }
@@ -14628,23 +15373,9 @@ impl SimWorld {
 
             let dx = px - tg.x_mm;
             let dz = pz - tg.z_mm;
-            let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
-            let r2 = i64::from(tg.radius_mm) * i64::from(tg.radius_mm);
-            if d2 > r2 {
-                continue;
-            }
-            let in_arc = match tg.shape {
-                BossTelegraphShape::Circle => true,
-                BossTelegraphShape::Cone { half_arc_u16 } => {
-                    if d2 < 900 * 900 {
-                        true
-                    } else {
-                        let yaw_to_p = atan2_u16(dz, dx);
-                        let delta = i32::from(yaw_to_p.wrapping_sub(tg.yaw_u16) as i16).abs();
-                        delta <= i32::from(half_arc_u16)
-                    }
-                }
-            };
+            let in_arc = tg
+                .shape
+                .contains_offset_mm(dx, dz, tg.yaw_u16, tg.radius_mm);
             if !in_arc || self.player.dash_ticks > 0 || self.player.ultimate_iframe_ticks > 0 {
                 continue;
             }
@@ -15487,11 +16218,24 @@ impl SimWorld {
             return FootSurfaceKind::Stone;
         }
         // Shallow water puddles (`SubstancePoolKind::Water`) or woodland creek beds -> `Water`.
+        // Note: In `combat_physics_v2_enabled` dry weather, smashed clay jar spills project only a
+        // thin dark damp mark (not standing lake water), so avoid emitting blue water ripples on
+        // dry sunlit cobblestones unless rain is active or legacy visible pools are enabled.
+        let rain_wet = matches!(
+            self.weather.regime,
+            crate::weather::WeatherRegime::JiangnanRain
+                | crate::weather::WeatherRegime::MonsoonSquall
+        );
         if floor == 0
+            && (!self.combat_physics_v2_enabled || rain_wet)
             && self.substance_pools.iter().any(|p| {
-                p.kind == SubstancePoolKind::Water
-                    && (px - p.x_mm).abs() <= p.radius_mm
-                    && (pz - p.z_mm).abs() <= p.radius_mm
+                if p.kind != SubstancePoolKind::Water {
+                    return false;
+                }
+                let r = i64::from(p.radius_mm.min(1_050));
+                let dx = i64::from(px - p.x_mm);
+                let dz = i64::from(pz - p.z_mm);
+                dx * dx + dz * dz <= r * r
             })
         {
             return FootSurfaceKind::Water;
@@ -16325,6 +17069,12 @@ impl SimWorld {
         self.bounty_board.hash_into(&mut h);
         self.living_campaign.hash_into(&mut h);
         self.outer_bosses_crypts.hash_into(&mut h);
+        if self.secret_dungeons.is_dirty() {
+            self.secret_dungeons.hash_into(&mut h);
+        }
+        if self.player.qinggong_climb.is_non_grounded() {
+            self.player.qinggong_climb.hash_into(&mut h);
+        }
         self.story_ledger.hash_into(&mut h);
         self.narrative_exam.hash_into(&mut h);
         self.player_needs.hash_into(&mut h);
@@ -16596,11 +17346,91 @@ fn push_wildling_out_of_buildings(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
     use std::path::PathBuf;
+    use std::sync::{Mutex, OnceLock};
+
+    /// Wave-23 (`W23-1`): Shared immutable `OnceLock<SimWorld>` fixture for pure read-only tests,
+    /// eliminating redundant `SongRegionAtlas` + `SettlementScene` + `NpcNavSystem` rebuilds.
+    fn shared_readonly_sim() -> &'static SimWorld {
+        static FIXTURE: OnceLock<SimWorld> = OnceLock::new();
+        FIXTURE.get_or_init(|| SimWorld::new(42, 512, 96, &ContentRegistry::default()))
+    }
+
+    type TemplateCacheMap = BTreeMap<(u64, usize, usize), Arc<WorldTemplate>>;
+
+    /// Wave-23 (`W23-1`): Shared `OnceLock` `WorldTemplate` cache (`BTreeMap`, zero `HashMap`)
+    /// keyed by `(seed, population, visible_crowd_target)` for bit-exact isolated mutable tests
+    /// using `ContentRegistry::default()`.
+    fn cached_default_sim(seed: u64, population: usize, visible_crowd_target: usize) -> SimWorld {
+        static TEMPLATES: OnceLock<Mutex<TemplateCacheMap>> = OnceLock::new();
+        let map = TEMPLATES.get_or_init(|| Mutex::new(BTreeMap::new()));
+        let tpl = {
+            let mut guard = map.lock().expect("default world template cache lock");
+            guard
+                .entry((seed, population, visible_crowd_target))
+                .or_insert_with(|| {
+                    let content = ContentRegistry::default();
+                    let mut rng = RngService::new(seed);
+                    let atlas = SongRegionAtlas::generate(seed, population as u32, &content);
+                    let scene = SettlementScene::build_qinghe(&mut rng);
+                    Arc::new(WorldTemplate {
+                        population,
+                        visible_crowd_target,
+                        atlas,
+                        npc_nav: crate::npc_nav::NpcNavSystem::from_scene(&scene),
+                        scene,
+                        rng_after_scene: rng,
+                        deck: OfferingDeck::from_content(&content),
+                        skills_loaded_count: content.skills.len(),
+                        tiles_loaded_count: content.tiles.len(),
+                        items_loaded_count: content.items.len(),
+                    })
+                })
+                .clone()
+        };
+        SimWorld::from_template(tpl)
+    }
+
+    /// Wave-23 (`W23-1`): Shared `OnceLock<ContentRegistry>` + `WorldTemplate` cache (`BTreeMap`)
+    /// for tests loading the repository root `ContentRegistry::load_or_empty(&repo)`.
+    fn cached_repo_sim(seed: u64, population: usize, visible_crowd_target: usize) -> SimWorld {
+        static REPO_CONTENT: OnceLock<ContentRegistry> = OnceLock::new();
+        static TEMPLATES: OnceLock<Mutex<TemplateCacheMap>> = OnceLock::new();
+        let map = TEMPLATES.get_or_init(|| Mutex::new(BTreeMap::new()));
+        let tpl = {
+            let mut guard = map.lock().expect("repo world template cache lock");
+            guard
+                .entry((seed, population, visible_crowd_target))
+                .or_insert_with(|| {
+                    let content = REPO_CONTENT.get_or_init(|| {
+                        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+                        ContentRegistry::load_or_empty(&repo)
+                    });
+                    let mut rng = RngService::new(seed);
+                    let atlas = SongRegionAtlas::generate(seed, population as u32, content);
+                    let scene = SettlementScene::build_qinghe(&mut rng);
+                    Arc::new(WorldTemplate {
+                        population,
+                        visible_crowd_target,
+                        atlas,
+                        npc_nav: crate::npc_nav::NpcNavSystem::from_scene(&scene),
+                        scene,
+                        rng_after_scene: rng,
+                        deck: OfferingDeck::from_content(content),
+                        skills_loaded_count: content.skills.len(),
+                        tiles_loaded_count: content.tiles.len(),
+                        items_loaded_count: content.items.len(),
+                    })
+                })
+                .clone()
+        };
+        SimWorld::from_template(tpl)
+    }
 
     fn pier_pair() -> SimWorld {
         use jianghu_world::linan;
-        let mut w = SimWorld::new(42, 1200, 96, &ContentRegistry::default());
+        let mut w = cached_default_sim(42, 1200, 96);
         w.travel_to_region(WorldRegionId::LinanWestLake);
         w.life_sim.regional_citizens.clear();
         let (x, z) = (linan::PIER_X, linan::RETURN_Z);
@@ -16790,7 +17620,7 @@ mod tests {
     #[test]
     fn linan_court_remains_accessible_and_the_entire_arena_is_dry() {
         use jianghu_world::linan;
-        let mut sim = SimWorld::new(42, 1200, 96, &ContentRegistry::default());
+        let mut sim = cached_default_sim(42, 1200, 96);
         let kind = crate::WuxiaLegendBossId::MurongQinglian;
         let (x0, x1, z0, z1) = kind.arena_bounds_mm();
         for x in (x0..=x1).step_by(500) {
@@ -16810,10 +17640,8 @@ mod tests {
     #[test]
     fn linan_player_walks_both_ways_and_rides_a_different_support() {
         use jianghu_world::linan;
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let content = ContentRegistry::load_or_empty(&repo);
         for seed in [42, 1082, 9217] {
-            let mut w = SimWorld::new(seed, 1_200, 96, &content);
+            let mut w = cached_repo_sim(seed, 1_200, 96);
             w.step(PlayerIntent {
                 travel_region: Some(WorldRegionId::LinanWestLake as u8),
                 ..Default::default()
@@ -16958,10 +17786,8 @@ mod tests {
 
     #[test]
     fn deterministic_100k_world_and_offering_combat_destroy_props() {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let content = ContentRegistry::load_or_empty(&repo);
         let run = || {
-            let mut w = SimWorld::new(42, 100_000, 96, &content);
+            let mut w = cached_repo_sim(42, 100_000, 96);
             assert_eq!(w.agents.len(), 100_000);
             // Walk close to wine jar stall and unleash charged 破风刀 (Page I · X)
             w.player.x_mm = 400;
@@ -17012,10 +17838,8 @@ mod tests {
 
     #[test]
     fn delay_cancel_fields_elemental_melt_and_ultimate_are_deterministic() {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let content = ContentRegistry::load_or_empty(&repo);
         let run = || {
-            let mut w = SimWorld::new(99, 2_000, 64, &content);
+            let mut w = cached_repo_sim(99, 2_000, 64);
             // Pull first bandit directly in front of player to guarantee Fire dc -> Frost Melt reaction.
             let bandit_idx = (0..w.agents.tier0_count)
                 .find(|&i| Faction::from_u8(w.agents.faction[i]) == Faction::BlackwindBandit)
@@ -17107,10 +17931,8 @@ mod tests {
 
     #[test]
     fn raid_zones_chest_loot_and_lossless_stash_equip_are_deterministic() {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let content = ContentRegistry::load_or_empty(&repo);
         let run = || {
-            let mut w = SimWorld::new(77, 2_000, 96, &content);
+            let mut w = cached_repo_sim(77, 2_000, 96);
             assert_eq!(w.scene.raid_sites.len(), 3);
             assert!(w.scene.chests.len() >= 9);
             for site in &w.scene.raid_sites {
@@ -17230,10 +18052,8 @@ mod tests {
 
     #[test]
     fn raid_boss_two_phase_telegraph_and_qi_deflect_are_deterministic() {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let content = ContentRegistry::load_or_empty(&repo);
         let run = || {
-            let mut w = SimWorld::new(55, 2_000, 160, &content);
+            let mut w = cached_repo_sim(55, 2_000, 160);
             let boss_idx = w
                 .agents
                 .cold
@@ -17284,7 +18104,7 @@ mod tests {
 
     #[test]
     fn overworld_reset_and_invalid_inventory_indices_are_noops_before_loot_draws() {
-        let new = || SimWorld::new(42, 512, 24, &ContentRegistry::default());
+        let new = || cached_default_sim(42, 512, 24);
         let mut invalid = new();
         let mut idle = new();
         assert!(!invalid.reset_active_tomb_dungeon());
@@ -17339,8 +18159,7 @@ mod tests {
 
     #[test]
     fn imported_raid_rewards_preserve_mythic_rarity_and_treasures_beyond_36() {
-        let content = ContentRegistry::default();
-        let mut source = SimWorld::new(42, 512, 24, &content);
+        let mut source = cached_default_sim(42, 512, 24);
         let first = source.hero_build.treasures[0].clone();
         source.hero_build.treasures.resize(36, first);
         for site in TombSiteId::ALL {
@@ -17368,7 +18187,7 @@ mod tests {
         );
         let saved = source.export_save_snapshot();
         let slot = SaveSnapshot::from_json(&saved.to_json_pretty().unwrap()).unwrap();
-        let mut restored = SimWorld::new(42, 512, 24, &content);
+        let mut restored = cached_default_sim(42, 512, 24);
         restored.apply_save_snapshot(&slot).unwrap();
         assert_eq!(restored.hero_build, source.hero_build);
         assert_eq!(restored.export_save_snapshot(), saved);
@@ -17376,7 +18195,7 @@ mod tests {
 
     #[test]
     fn invalid_character_imports_are_rejected_before_any_mutation() {
-        let mut live = SimWorld::new(42, 512, 24, &ContentRegistry::default());
+        let mut live = cached_default_sim(42, 512, 24);
         let before = live.export_save_snapshot();
         let hash = live.state_hash();
         let log_len = live.log.len();
@@ -17406,9 +18225,7 @@ mod tests {
 
     #[test]
     fn subterranean_tomb_cutaway_curio_bonus_and_save_roundtrip_are_deterministic() {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let content = ContentRegistry::load_or_empty(&repo);
-        let mut w = SimWorld::new(88, 2_000, 96, &content);
+        let mut w = cached_repo_sim(88, 2_000, 96);
 
         // Verify playable cutaway subterranean tomb wing & 7th roof-culled 6-star chest exist.
         let tomb_id = {
@@ -17449,7 +18266,7 @@ mod tests {
         let snap = w.export_save_snapshot();
         let json = snap.to_json_pretty().expect("serialize sim save snapshot");
         let parsed = SaveSnapshot::from_json(&json).expect("deserialize sim save snapshot");
-        let mut w2 = SimWorld::new(88, 2_000, 96, &content);
+        let mut w2 = cached_repo_sim(88, 2_000, 96);
         w2.apply_save_snapshot(&parsed).expect("same world");
         assert_eq!(w2.hero_build, w.hero_build);
         assert_eq!(w2.computed_stats, w.computed_stats);
@@ -17460,10 +18277,8 @@ mod tests {
 
     #[test]
     fn fortress_armory_powder_keg_chain_and_tomb_brazier_puzzle_are_deterministic() {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let content = ContentRegistry::load_or_empty(&repo);
         let run = || {
-            let mut w = SimWorld::new(111, 2_000, 96, &content);
+            let mut w = cached_repo_sim(111, 2_000, 96);
             // 1. Verify cutaway Fortress Armory & 8th roof-culled chest `堡主密库兵匣`.
             let armory_id = {
                 let b = w
@@ -17542,10 +18357,8 @@ mod tests {
 
     #[test]
     fn micro_zoned_town_five_room_labyrinth_and_stash_salvage_are_deterministic() {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let content = ContentRegistry::load_or_empty(&repo);
         let run = || {
-            let mut w = SimWorld::new(122, 2_000, 96, &content);
+            let mut w = cached_repo_sim(122, 2_000, 96);
             // 1. Verify *Never Too Small* room segmentation across town cutaway buildings.
             let rooms_for = |bid: u8| {
                 w.scene
@@ -17597,10 +18410,8 @@ mod tests {
 
     #[test]
     fn multistorey_stairs_winehouse_2f_and_qixia_3f_compound_are_deterministic() {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let content = ContentRegistry::load_or_empty(&repo);
         let run = || {
-            let mut w = SimWorld::new(131, 2_000, 96, &content);
+            let mut w = cached_repo_sim(131, 2_000, 96);
             // 1. 清河酒楼 (id = 0) has 2 walkable storeys and an interior staircase.
             assert_eq!(w.scene.building_floors_count(0), 2);
             w.player.x_mm = -6_000;
@@ -17662,9 +18473,7 @@ mod tests {
 
     #[test]
     fn qinghe_party_returns_through_the_arch_without_landing_on_people() {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let content = ContentRegistry::load_or_empty(&repo);
-        let mut w = SimWorld::new(42, 2_000, 96, &content);
+        let mut w = cached_repo_sim(42, 2_000, 96);
         for m in &mut w.companion_squad.members {
             m.recruited = true;
         }
@@ -17696,10 +18505,8 @@ mod tests {
 
     #[test]
     fn multi_region_travel_wayposts_and_npc_schedules_are_deterministic() {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let content = ContentRegistry::load_or_empty(&repo);
         let run = || {
-            let mut w = SimWorld::new(141, 2_000, 96, &content);
+            let mut w = cached_repo_sim(141, 2_000, 96);
             assert!(w.scene.wayposts.len() >= 6);
             assert_eq!(w.active_region, WorldRegionId::QingheTown);
 
@@ -17731,10 +18538,8 @@ mod tests {
 
     #[test]
     fn foraging_cooking_lodging_regional_economy_and_ore_forging_are_deterministic() {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let content = ContentRegistry::load_or_empty(&repo);
         let run = || {
-            let mut w = SimWorld::new(151, 2_000, 96, &content);
+            let mut w = cached_repo_sim(151, 2_000, 96);
             assert!(w.scene.resource_nodes.len() >= 20);
 
             // 1. Gather a WildGinseng herb node in Region 2 (`西山药谷`)
@@ -17807,10 +18612,8 @@ mod tests {
 
     #[test]
     fn maze_lever_portcullis_and_site_investigation_cases_are_deterministic() {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let content = ContentRegistry::load_or_empty(&repo);
         let run = || {
-            let mut w = SimWorld::new(161, 2_000, 96, &content);
+            let mut w = cached_repo_sim(161, 2_000, 96);
             assert!(w.scene.maze_levers.len() >= 2);
             assert!(w.scene.maze_gates.len() >= 2);
             assert_eq!(w.scene.clue_nodes.len(), 6);
@@ -17896,10 +18699,8 @@ mod tests {
 
     #[test]
     fn qinggong_rooftop_leaps_window_breach_and_wudang_bianjing_are_deterministic() {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let content = ContentRegistry::load_or_empty(&repo);
         let run = || {
-            let mut w = SimWorld::new(201, 2_000, 96, &content);
+            let mut w = cached_repo_sim(201, 2_000, 96);
             assert!(w.scene.wayposts.len() >= 6);
             assert!(w.scene.breakable_windows.len() >= 6);
             assert!(w.scene.terrain_platforms.len() >= 4);
@@ -17992,10 +18793,8 @@ mod tests {
 
     #[test]
     fn m21_m22_menpai_skills_and_stormveil_citadel_shortcut_are_deterministic() {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let content = ContentRegistry::load_or_empty(&repo);
         let run = || {
-            let mut w = SimWorld::new(221, 2_000, 96, &content);
+            let mut w = cached_repo_sim(221, 2_000, 96);
             assert!(w.scene.wayposts.len() >= 8);
             assert!(w.scene.chests.len() >= 10);
             assert!(!w.citadel_gate_unlocked());
@@ -18144,10 +18943,8 @@ mod tests {
 
     #[test]
     fn m24_geological_heightfield_traversal_and_ecology_are_deterministic() {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let content = ContentRegistry::load_or_empty(&repo);
         let run = || {
-            let mut w = SimWorld::new(241, 2_000, 96, &content);
+            let mut w = cached_repo_sim(241, 2_000, 96);
             assert!(w.scene.wayposts.len() >= 8);
             let m = &w.scene.geo_field.metrics;
             assert!(
@@ -18197,8 +18994,7 @@ mod tests {
     #[test]
     fn m29_peak_fortress_mechanisms_recipes_and_content_are_deterministic() {
         let run = || {
-            let content = ContentRegistry::default();
-            let mut w = SimWorld::new(2901, 2_000, 64, &content);
+            let mut w = cached_default_sim(2901, 2_000, 64);
             assert!(w.scene.pressure_plates.len() >= 2);
             assert!(w.scene.wall_turrets.len() >= 2);
             assert!(w.scene.signal_beacons.len() >= 2);
@@ -18299,8 +19095,7 @@ mod tests {
     #[test]
     fn m33_substance_chemistry_mounts_tigers_and_azure_dragon_are_deterministic() {
         let run = || {
-            let content = ContentRegistry::default();
-            let mut w = SimWorld::new(42, 4_000, 140, &content);
+            let mut w = cached_default_sim(42, 4_000, 140);
             assert!(w.horse_mounts.len() >= 6);
             assert!(
                 w.agents
@@ -18402,10 +19197,8 @@ mod tests {
     #[test]
     fn m34_pcg_tomb_crawl_puzzles_boss_weakness_and_repeatable_farm_are_deterministic() {
         use jianghu_core::WeaponClass;
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let content = ContentRegistry::load_or_empty(&repo);
         let run = || {
-            let mut w = SimWorld::new(340, 2_000, 96, &content);
+            let mut w = cached_repo_sim(340, 2_000, 96);
             // 1. Walk seamlessly up to the Qinghe Secret Tomb Entrance & enter via KeyV interact
             let meta = TombSiteId::QingheCrypt.meta();
             w.player.x_mm = meta.entrance_x_mm;
@@ -18572,7 +19365,7 @@ mod tests {
 
     #[test]
     fn m105_living_campaign_advances_on_ticks_and_player_actions_with_exact_conservation() {
-        let mut w = SimWorld::new(1051, 256, 24, &ContentRegistry::default());
+        let mut w = cached_default_sim(1051, 256, 24);
         assert!(!w.living_campaign.biopic.chapters[0].started);
         assert!(w.living_campaign.crisis.check_conservation().all_conserved);
 
@@ -18640,7 +19433,7 @@ mod tests {
 
     #[test]
     fn m106_outer_bosses_and_crypts_tick_respond_and_complete_deterministically() {
-        let mut w = SimWorld::new(1061, 256, 24, &ContentRegistry::default());
+        let mut w = cached_default_sim(1061, 256, 24);
         assert_eq!(w.outer_bosses_crypts.bosses.len(), 10);
         assert_eq!(w.outer_bosses_crypts.crypts.len(), 10);
 
@@ -18717,7 +19510,7 @@ mod tests {
     #[test]
     fn m80_auto_awakens_on_m81_vanguard_clear_and_all_spatial_v_stations_are_reachable() {
         use crate::wuxia_boss_gauntlet::WuxiaLegendBossId;
-        let mut w = SimWorld::new(8095, 256, 24, &ContentRegistry::default());
+        let mut w = cached_default_sim(8095, 256, 24);
 
         // 1. M81 vanguard clear auto-awakens M80 Legend Boss cleanly!
         let (lx, lz, le) = WuxiaLegendBossId::ShenTanhua.arena_center_mm();
@@ -18925,8 +19718,7 @@ mod tests {
 
     #[test]
     fn m49_narrative_exam_spatial_v_triggers_scores_rewards_and_persists_deterministically() {
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(4900, 256, 24, &content);
+        let mut w = cached_default_sim(4900, 256, 24);
 
         // 1. Walk to Qinghe Qixia Academy lotus gazebo (`NarrativeExamVenue::QixiaScholarPavilion`)
         let (gx, gz) = NarrativeExamVenue::QixiaScholarPavilion.anchor_mm();
@@ -18995,17 +19787,15 @@ mod tests {
 
         // 5. Save v2 round-trip preserves exact M49 NarrativeExam state & StateHash
         let snap = w.export_world_save_v2();
-        let mut fresh = SimWorld::new(4900, 256, 24, &content);
+        let mut fresh = cached_default_sim(4900, 256, 24);
         fresh.apply_save_snapshot(&snap).expect("load v2");
         assert_eq!(fresh.narrative_exam, w.narrative_exam);
     }
 
     #[test]
     fn adv04_input_buffer_coyote_time_and_local_hitstop_are_deterministic_with_zero_double_fire() {
-        let content = ContentRegistry::default();
-
         // 1. Jump buffer (pressed 4 ticks before action_ticks ends -> fires on exact tick 0, clears cleanly)
-        let mut w = SimWorld::new(404, 256, 24, &content);
+        let mut w = cached_default_sim(404, 256, 24);
         w.player.x_mm = -4_300;
         w.player.z_mm = 6_450;
         w.player.action_ticks = 4;
@@ -19032,7 +19822,7 @@ mod tests {
         assert_eq!(w.player.air_jumps_used, 0, "zero double-fire on next tick");
 
         // Negative control: jump pressed 8 ticks early (> INPUT_BUFFER_TICKS=6) expires cleanly
-        let mut w_exp = SimWorld::new(404, 256, 24, &content);
+        let mut w_exp = cached_default_sim(404, 256, 24);
         w_exp.player.action_ticks = 8;
         w_exp.step(PlayerIntent {
             jump_pressed: true,
@@ -19047,7 +19837,7 @@ mod tests {
         );
 
         // 1b. Pre-landing jump buffer (pressed while falling with air jumps spent -> fires on tick 0 of landing)
-        let mut w_land = SimWorld::new(404, 256, 24, &content);
+        let mut w_land = cached_default_sim(404, 256, 24);
         let land_ground_y = w_land.player.elevation_mm;
         w_land.player.elevation_mm = land_ground_y + 450;
         w_land.player.vel_y_mm = -6_000;
@@ -19085,7 +19875,7 @@ mod tests {
         );
 
         // 2. Dash buffer (pressed 4 ticks before dash_cd reaches 0 -> fires on exact tick 0)
-        let mut wd = SimWorld::new(404, 256, 24, &content);
+        let mut wd = cached_default_sim(404, 256, 24);
         wd.player.dash_cd = 5; // decrements to 4 at start of first step
         wd.step(PlayerIntent {
             dash_pressed: true,
@@ -19105,7 +19895,7 @@ mod tests {
         assert_eq!(wd.player.dash_buffer_ticks, 0);
 
         // 3. Attack buffer (trigger release 4 ticks before action_ticks recovery ends -> fires once)
-        let mut wa = SimWorld::new(404, 256, 24, &content);
+        let mut wa = cached_default_sim(404, 256, 24);
         wa.player.action_ticks = 6;
         wa.player.cancel_tick_gate = 0;
         wa.step(PlayerIntent {
@@ -19134,7 +19924,7 @@ mod tests {
         assert_eq!(wa.skill_casts_total, casts_before + 1, "zero double-fire");
 
         // 4. Ledge coyote time: walk off Qinghe rooftop, jump 4 ticks later -> grounded jump (`air_jumps_used == 0`)
-        let mut wc = SimWorld::new(404, 256, 24, &content);
+        let mut wc = cached_default_sim(404, 256, 24);
         let roof_edge = wc
             .scene
             .buildings
@@ -19180,7 +19970,7 @@ mod tests {
         assert_eq!(wc.player.coyote_ticks, 0);
 
         // Negative control: airborne via jump strictly disables coyote time (`air_jumps_used == 1`)
-        let mut wj = SimWorld::new(404, 256, 24, &content);
+        let mut wj = cached_default_sim(404, 256, 24);
         wj.step(PlayerIntent {
             jump_pressed: true,
             ..Default::default()
@@ -19197,7 +19987,7 @@ mod tests {
         );
 
         // 5. Local-only hitstop: boats, solar clock, and input buffers stay live while hero combat stays frozen
-        let mut wh = SimWorld::new(404, 256, 24, &content);
+        let mut wh = cached_default_sim(404, 256, 24);
         wh.hitstop_ticks = 4;
         let boat0_x_before = wh.cruising_boats[0].x_mm;
         let solar_before = wh.solar_hour_bps;
@@ -19234,8 +20024,7 @@ mod tests {
 
     #[test]
     fn t1_walkable_m102_cutaway_interiors_elevate_collide_and_dismount_warhorses() {
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(501, 256, 24, &content);
+        let mut w = cached_default_sim(501, 256, 24);
         w.travel_to_region(WorldRegionId::JingdezhenKiln);
         let spec = jianghu_world::build_macro_city_interior(WorldRegionId::JingdezhenKiln)
             .expect("JingdezhenKiln must have an M102 cutaway interior");
@@ -19307,8 +20096,7 @@ mod tests {
 
     #[test]
     fn t2_outer_secret_crypt_spawns_in_room0_collides_advances_and_clears_on_travel() {
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(502, 256, 24, &content);
+        let mut w = cached_default_sim(502, 256, 24);
         let pairs = outer_boss_crypt_specs();
         let j_idx = pairs
             .iter()
@@ -19371,8 +20159,7 @@ mod tests {
 
     #[test]
     fn t4_warhorse_travel_dismount_grounding_and_playable_west_lake_skiff_free_helm() {
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(504, 256, 24, &content);
+        let mut w = cached_default_sim(504, 256, 24);
 
         // 1. Mount warhorse, ride onto `翠溪石桥` (`z=95 m`, `y=290 mm`), dismount -> grounded at 290 mm
         w.player.x_mm = 0;
@@ -19468,8 +20255,7 @@ mod tests {
 
     #[test]
     fn t5_overland_crossing_from_qinghe_to_suzhou_updates_active_region_and_campaign_immediately() {
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(505, 256, 24, &content);
+        let mut w = cached_default_sim(505, 256, 24);
         assert_eq!(w.active_region, WorldRegionId::QingheTown);
 
         // Position just north of Suzhou border (`z = 108_000`) on Open Road and ride south across border
@@ -19517,8 +20303,7 @@ mod tests {
 
     #[test]
     fn hongqiao_walk_off_has_zero_elevation_dead_zone_hover() {
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(513, 256, 24, &content);
+        let mut w = cached_default_sim(513, 256, 24);
 
         // 1. Walk & sprint South across Hongqiao arch bridge (`z = 11.25..20.15 m`) onto flat road (`z = 20..24 m`)
         w.player.x_mm = -4_400;
@@ -19582,8 +20367,7 @@ mod tests {
 
     #[test]
     fn mot01_wall_blocked_hero_and_warhorse_advance_zero_stride_phase_and_pivot_brake() {
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(601, 256, 24, &content);
+        let mut w = cached_default_sim(601, 256, 24);
 
         // 1. Place hero in an open plaza (`(-4_400, 24_000)`) and verify fixed-point acceleration ramp
         //    (no 1-tick `0 -> 6,800 mm/s` velocity snap!) plus `> 115°` 8-tick pivot-plant braking.
@@ -19702,7 +20486,7 @@ mod tests {
 
     #[test]
     fn mounted_hooves_cross_once_on_wrap_and_respond_to_distance() {
-        let mut w = SimWorld::new(607, 64, 8, &ContentRegistry::default());
+        let mut w = cached_default_sim(607, 64, 8);
         let horse = &mut w.horse_mounts[0];
         for (i, mark) in SimHorseMount::HOOF_CONTACT.into_iter().enumerate() {
             horse.gallop_phase_u16 = mark.wrapping_sub(3_600);
@@ -19743,8 +20527,7 @@ mod tests {
 
     #[test]
     fn mot02_angular_yaw_rate_has_zero_single_tick_snaps_above_22_degrees() {
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(602, 512, 64, &content);
+        let mut w = cached_default_sim(602, 512, 64);
         // 22 degrees in u16 full-circle units (`65_536 * 22 / 360 = 4_004`).
         const MAX_SINGLE_TICK_YAW_U16: u16 = 4_004;
 
@@ -19839,8 +20622,7 @@ mod tests {
 
     #[test]
     fn mot05_galloping_warhorse_parts_aegis_townsfolk_and_open_road_travelers_cleanly() {
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(605, 512, 64, &content);
+        let mut w = cached_default_sim(605, 512, 64);
 
         // 1. Position two peaceful Tier-0 civilians directly ahead on Qinghe's Hongqiao South Avenue
         //    (`x ≈ -4_400`, `z = 31.0 m` and `z = 38.0 m`) and gallop warhorse South from `z = 21.5 m`!
@@ -19990,8 +20772,7 @@ mod tests {
 
     #[test]
     fn n4_companions_hold_qinggong_escort_formation_across_kilometer_warhorse_gallop() {
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(604, 256, 24, &content);
+        let mut w = cached_default_sim(604, 256, 24);
 
         // Start at the South Imperial Post-Road continent portal (`(0, 252_000)`) with all 3 companions recruited
         w.player.x_mm = 0;
@@ -20067,9 +20848,8 @@ mod tests {
 
     #[test]
     fn b8_horizon_nav_state_routes_and_pursues_from_qinghe_to_wuchang_with_wasd_override() {
-        let content = ContentRegistry::default();
         let run = || {
-            let mut w = SimWorld::new(608, 256, 24, &content);
+            let mut w = cached_default_sim(608, 256, 24);
             // Verify unpinned world hash matches a clean world (`0` hash bytes when `active_target.is_none()`)
             let unpinned_hash = w.state_hash();
             assert_eq!(w.horizon_nav.active_target, None);
@@ -20228,11 +21008,9 @@ mod tests {
 
     #[test]
     fn m2_on_foot_corner_cut_and_balanced_stop_keep_shop_and_pier_approaches_crisp() {
-        let content = ContentRegistry::default();
-
         // 1. Qinghe Long Street `KeyS -> KeyD -> KeyW` 90° stall cut must stay <= 116 mm/tick
         //    and finish squarely inside `in_shop_front()` (zero ice-skate overshoot!).
-        let mut q = SimWorld::new(42, 100_000, 96, &content);
+        let mut q = cached_default_sim(42, 100_000, 96);
         let step_checked = |w: &mut SimWorld, mx: i16, mz: i16| {
             let a = (w.player.x_mm, w.player.z_mm);
             w.step(PlayerIntent {
@@ -20281,7 +21059,7 @@ mod tests {
         // 2. Lin'an West Lake 140-tick C1 sprint West pier walk + 26-tick neutral settle must land
         //    squarely at `linan::PIER_X` so `pier_step` alignment still completes within 4 ticks
         //    with zero residual drift (`vel == (0, 0)` and `loco_intent == Idle`).
-        let mut l = SimWorld::new(42, 1_200, 96, &content);
+        let mut l = cached_default_sim(42, 1_200, 96);
         l.step(PlayerIntent {
             travel_region: Some(WorldRegionId::LinanWestLake as u8),
             ..Default::default()
@@ -20308,9 +21086,8 @@ mod tests {
 
     #[test]
     fn w7_simworld_unifies_supply_chain_3d_npc_nav_2f_inn_desiring_and_determinism() {
-        let content = ContentRegistry::default();
-        let mut wa = SimWorld::new(7_777, 512, 96, &content);
-        let mut wb = SimWorld::new(7_777, 512, 96, &content);
+        let mut wa = cached_default_sim(7_777, 512, 96);
+        let mut wb = cached_default_sim(7_777, 512, 96);
 
         // 1. Live supply-chain coupling, Tick-0 3D poses & doorway-valid routes, indoor dwellings & carriers
         assert!(wa.gastronomy.supply_chain_coupled);
@@ -20433,8 +21210,7 @@ mod tests {
 
     #[test]
     fn w7b_wildlife_spawns_and_patrols_stay_strictly_outside_all_buildings() {
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(7_702, 512, 96, &content);
+        let mut w = cached_default_sim(7_702, 512, 96);
 
         // 1. At Tick 0, every wildling must spawn >= 4.0 m outside every Qinghe building & farmhouse
         //    and strictly off the urban market avenue (`x in -64..64 m, z in 2.0..10.5 m`).
@@ -20495,8 +21271,7 @@ mod tests {
 
     #[test]
     fn w7b_staggered_need_cadence_ticks_latrine_and_theater_within_60s_living_day_tour() {
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(42, 512, 96, &content);
+        let mut w = cached_default_sim(42, 512, 96);
         // Simulate 60.0s @ 30fps (1,800 frames × 2 sim substeps = 3,600 ticks, solar 0.24 -> 0.79)
         for frame in 0..1_800u32 {
             let solar = 0.24 + (0.55 * (frame as f32 / 1_800.0));
@@ -20524,8 +21299,7 @@ mod tests {
 
     #[test]
     fn w8_multiday_living_world_zero_deadlocks_baths_and_daily_meals() {
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(8_102, 512, 96, &content);
+        let mut w = cached_default_sim(8_102, 512, 96);
         let mut day1_meals = 0u64;
         let mut day4_meals = 0u64;
 
@@ -20649,8 +21423,7 @@ mod tests {
     #[test]
     fn w8_tavern_bandits_relocated_wuchang_companion_furniture_clear_and_skiff_crypt_mount_blocked()
     {
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(8_103, 512, 96, &content);
+        let mut w = cached_default_sim(8_103, 512, 96);
 
         // 1. ODY-V8: Zero BlackwindBandits spawn inside peaceful `清河酒楼`, and captain title preserved
         let mut captain_found = false;
@@ -20781,8 +21554,7 @@ mod tests {
             CharacterBody, CharacterMoveIntent, OUTER_WATER_CLEARANCE_MM, step_character_body,
         };
 
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(8_601, 1_200, 96, &content);
+        let mut w = cached_default_sim(8_601, 1_200, 96);
         let scene = &w.scene;
 
         // Helper stepping all 4 entity classes through the single `step_character_body` kernel
@@ -21061,8 +21833,6 @@ mod tests {
         };
         use crate::supply_chain::{SupplyCommodity, SupplyVenueId};
 
-        let content = ContentRegistry::default();
-
         // A. Direct twin-world exact-parity check across all 7 verbs:
         //    `BatheInTub`, `UseLatrine`, `WashAtWell`, `WatchPerformance`, `BuyApparel`, `EatMeal`, `SleepOnBed`
         let make_needs = || CharacterNeeds {
@@ -21271,7 +22041,7 @@ mod tests {
         assert_eq!(lat_h, lat_n);
 
         // C. Live Protagonist `[V]` interaction at real Qinghe `BathSteamTub` & outer `MacroCivicAnnex`!
-        let mut w = SimWorld::new(8_602, 1_200, 96, &content);
+        let mut w = cached_default_sim(8_602, 1_200, 96);
         let tub = w
             .scene
             .props
@@ -21512,7 +22282,7 @@ mod tests {
         }
 
         // Live `SimWorld` 4-class parity (Protagonist, Tier-0 NPC, Companion, Outer Citizen):
-        let mut w = SimWorld::new(8_603, 1_200, 96, &ContentRegistry::default());
+        let mut w = cached_default_sim(8_603, 1_200, 96);
         // Wave-11 (`V6`): Wet ground alone with zero active precipitation NEVER opens umbrellas!
         w.weather.wetness_bps = 9_800;
         w.weather.precip_bps = 0;
@@ -21578,9 +22348,8 @@ mod tests {
 
     #[test]
     fn w8_parity_determinism_state_hash_and_zero_float_sqrt() {
-        let content = ContentRegistry::default();
         let run = || {
-            let mut w = SimWorld::new(8_604, 1_200, 96, &content);
+            let mut w = cached_default_sim(8_604, 1_200, 96);
             for t in 0..240u64 {
                 let mut intent = PlayerIntent::default();
                 if t == 10 {
@@ -21940,8 +22709,7 @@ mod tests {
         assert_eq!(inc_refused.status, CivicActionStatus::StockoutRefused);
 
         // 2. Live SimWorld 48-dish contextual picking (hot in cold, chilled in heat, regional specialties)
-        let content = ContentRegistry::default();
-        let w = SimWorld::new(9_301, 1_200, 96, &content);
+        let w = cached_default_sim(9_301, 1_200, 96);
         let mut distinct_dishes = [false; SONG_DISH_COUNT];
         for &region in &[
             WorldRegionId::QingheTown,
@@ -22020,8 +22788,7 @@ mod tests {
         assert!(saw_comm_props[CarriedPropKind::IncenseBrazierTray as usize]);
         assert!(saw_comm_props[CarriedPropKind::PipaGuqinCase as usize]);
 
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(9_302, 1_200, 96, &content);
+        let mut w = cached_default_sim(9_302, 1_200, 96);
         assert_eq!(w.life_sim.residents.len(), 40);
         assert_eq!(w.life_sim.households.len(), 10);
         assert!(
@@ -22194,7 +22961,7 @@ mod tests {
 
         // Twin-world deterministic hash check
         let run_det = || {
-            let mut tw = SimWorld::new(9_303, 1_200, 96, &content);
+            let mut tw = cached_default_sim(9_303, 1_200, 96);
             for _ in 0..180 {
                 tw.step(PlayerIntent::default());
             }
@@ -22205,8 +22972,7 @@ mod tests {
 
     #[test]
     fn w10_nav_avoidance_rvo_whiskers_congestion_swept_los_and_linan_untouched() {
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(10_101, 1_200, 96, &content);
+        let mut w = cached_default_sim(10_101, 1_200, 96);
 
         // Snapshot initial Linan West Lake citizens & step through multi-shichen Qinghe + outer life
         let linan_count_before = w
@@ -22264,7 +23030,7 @@ mod tests {
 
         // 3. Bit-exact twin-world determinism across all W10-2 nav + SKU FX state
         let run_det = || {
-            let mut tw = SimWorld::new(10_102, 1_200, 96, &content);
+            let mut tw = cached_default_sim(10_102, 1_200, 96);
             for _ in 0..240 {
                 tw.step(PlayerIntent::default());
             }
@@ -22288,8 +23054,7 @@ mod tests {
         };
         use jianghu_core::sku_fx::SkuVfxClass;
 
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(10_201, 1_200, 96, &content);
+        let mut w = cached_default_sim(10_201, 1_200, 96);
         w.hero_build.copper_wen = 5_000;
 
         // Seed stock for all venues so every civic verb succeeds cleanly for Protagonist
@@ -22527,8 +23292,7 @@ mod tests {
         use crate::sku_fx::{SKU_FX_RING_CAP, SkuFxActorKind};
         use jianghu_world::{PropKind, WorldRegionId};
 
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(11_102, 512, 96, &content);
+        let mut w = cached_default_sim(11_102, 512, 96);
 
         // (a) V6: Zero umbrellas held when `precip_bps == 0` or light mist (`1_200`) even with wet ground (`9_800`)!
         assert!(!CharacterWeatherGear::should_hold_umbrella(
@@ -22659,7 +23423,7 @@ mod tests {
         );
 
         // (d) P2.1 / RC-6.2: 100% of dwelling SleepingIndoors/InnLodging residents snap to real InnBed coords (`y_mm >= 500`)!
-        let mut w_night = SimWorld::new(11_103, 512, 96, &content);
+        let mut w_night = cached_default_sim(11_103, 512, 96);
         for t in 0..1_200u32 {
             w_night.set_solar_clock(1, 0.85);
             w_night.step(PlayerIntent::default());
@@ -22739,7 +23503,7 @@ mod tests {
 
         // (e) RC-5: `SKU_FX_RING_CAP == 128` and ZERO off-region outer-citizen events while in QingheTown!
         assert_eq!(SKU_FX_RING_CAP, 128);
-        let mut w_fx = SimWorld::new(11_104, 512, 96, &content);
+        let mut w_fx = cached_default_sim(11_104, 512, 96);
         assert_eq!(w_fx.active_region, WorldRegionId::QingheTown);
         let mut seen_cursor = w_fx.sku_fx_ring.latest_seq();
         let mut qinghe_events = 0usize;
@@ -22804,10 +23568,9 @@ mod tests {
 
     #[test]
     fn u2_combat_physics_v2_preserves_legacy_hashes_and_exercises_live_world_pipeline() {
-        let content = ContentRegistry::default();
         // 1. Legacy mode (`combat_physics_v2_enabled == false`) must remain 100% bit-identical across replays.
-        let mut w_a = SimWorld::new(777, 128, 32, &content);
-        let mut w_b = SimWorld::new(777, 128, 32, &content);
+        let mut w_a = cached_default_sim(777, 128, 32);
+        let mut w_b = cached_default_sim(777, 128, 32);
         assert!(!w_a.combat_physics_v2_enabled);
         for t in 0..30u32 {
             let intent = PlayerIntent {
@@ -22822,7 +23585,7 @@ mod tests {
 
         // 2. Live V2 mode enables Layer-A AVBD, 192-prop bubble, elevation receipts (0 mm drift),
         //    Law-3 validated commands, and pure-integer 3D acoustic routing cleanly!
-        let mut w_v2 = SimWorld::new(777, 128, 32, &content);
+        let mut w_v2 = cached_default_sim(777, 128, 32);
         w_v2.set_combat_physics_v2_enabled(true);
         assert!(!w_v2.elevation_datum_receipts().is_empty());
         assert!(
@@ -22856,7 +23619,7 @@ mod tests {
         assert!(w_v2.combat_physics_snapshot().active_duelist_count >= 1);
         assert_eq!(w_v2.destructibles_snapshot().tunnels_detected, 0);
         // Deterministic replay of V2 world!
-        let mut w_v2_b = SimWorld::new(777, 128, 32, &content);
+        let mut w_v2_b = cached_default_sim(777, 128, 32);
         w_v2_b.set_combat_physics_v2_enabled(true);
         w_v2_b.submit_validated_combat_command(cmd);
         for t in 0..45u32 {
@@ -22872,9 +23635,8 @@ mod tests {
 
     #[test]
     fn u5_live_simworld_parity_ai_tokens_and_zero_legacy_hash_diff() {
-        let content = ContentRegistry::default();
-        let mut legacy_a = SimWorld::new(808, 128, 32, &content);
-        let mut legacy_b = SimWorld::new(808, 128, 32, &content);
+        let mut legacy_a = cached_default_sim(808, 128, 32);
+        let mut legacy_b = cached_default_sim(808, 128, 32);
         for t in 0..30u32 {
             let intent = PlayerIntent {
                 move_x: if t < 15 { 600 } else { -600 },
@@ -22888,7 +23650,7 @@ mod tests {
         assert_eq!(legacy_a.parity_ai_roster().total_decisions, 0);
         assert_eq!(legacy_a.state_hash(), legacy_b.state_hash());
 
-        let mut live_a = SimWorld::new(808, 128, 32, &content);
+        let mut live_a = cached_default_sim(808, 128, 32);
         live_a.set_combat_physics_v2_enabled(true);
         let _ = live_a
             .wuxia_gauntlet
@@ -22905,7 +23667,7 @@ mod tests {
         assert_eq!(live_a.parity_ai_roster().total_cheats_lt150ms, 0);
         assert!(live_a.parity_ai_roster().max_tokens_observed <= MAX_ACTIVE_ATTACK_TOKENS);
 
-        let mut live_b = SimWorld::new(808, 128, 32, &content);
+        let mut live_b = cached_default_sim(808, 128, 32);
         live_b.set_combat_physics_v2_enabled(true);
         let _ = live_b
             .wuxia_gauntlet
@@ -22923,8 +23685,7 @@ mod tests {
 
     #[test]
     fn u5_scene_collision_accel_matches_full_resolution_bit_exact() {
-        let content = ContentRegistry::default();
-        let w = SimWorld::new(42, 256, 120, &content);
+        let w = cached_default_sim(42, 256, 120);
         assert!(w.scene_collision_accel.enabled);
         assert!(w.scene_collision_accel.aegis_all_in_grid);
 
@@ -23141,9 +23902,8 @@ mod tests {
 
     #[test]
     fn u5_charter_law3_witness_flee_recoil_ring_clears_melee_and_preserves_legacy() {
-        let content = ContentRegistry::default();
         // 1. Verify legacy mode (`combat_physics_v2_enabled == false`) is 100% untouched.
-        let mut legacy = SimWorld::new(42, 256, 120, &content);
+        let mut legacy = cached_default_sim(42, 256, 120);
         assert!(!legacy.combat_physics_v2_enabled);
         for _ in 0..30 {
             legacy.step(PlayerIntent {
@@ -23157,7 +23917,7 @@ mod tests {
         // 2. Live V2 mode: place two outdoor civilians 1.8 m & 2.6 m from Hero on Qinghe Market Street
         //    plus an indoor civilian behind solid Qinghe Tavern masonry walls.
         let run_witness_trace = || {
-            let mut w = SimWorld::new(42, 256, 120, &content);
+            let mut w = cached_default_sim(42, 256, 120);
             w.set_combat_physics_v2_enabled(true);
             w.player.x_mm = -2_200;
             w.player.z_mm = 6_800;
@@ -23298,9 +24058,8 @@ mod tests {
 
     #[test]
     fn u5_long_3act_choreography_6weapons_pillar_clank_and_clean_act_cuts() {
-        let content = ContentRegistry::default();
         let run_3act = || {
-            let mut w = SimWorld::new(42, 256, 120, &content);
+            let mut w = cached_default_sim(42, 256, 120);
             w.set_combat_physics_v2_enabled(true);
 
             // Find 2 living bandits for staging across Acts I, II, III.
@@ -23494,7 +24253,6 @@ mod tests {
 
     #[test]
     fn u5_qinghe_tavern_1f_brick_hearth_blocks_bandits_hero_and_knockback() {
-        let content = ContentRegistry::default();
         let hearth = QINGHE_TAVERN_1F_SOLID_FIXTURES[0];
         let min_bandit_clear = AGENT_RADIUS_MM + 60;
         let is_clear_of_hearth = |x: i32, z: i32, r: i32| -> bool {
@@ -23506,7 +24264,7 @@ mod tests {
         };
 
         let run_case = || {
-            let mut w = SimWorld::new(42, 256, 120, &content);
+            let mut w = cached_default_sim(42, 256, 120);
             w.set_combat_physics_v2_enabled(true);
             w.player.x_mm = -3_900;
             w.player.z_mm = -4_400;
@@ -23605,8 +24363,7 @@ mod tests {
 
     #[test]
     fn w15_speed_ladder_c1_accel_decel_cap_and_indoor_pace_moderation() {
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(15_001, 256, 24, &content);
+        let mut w = cached_default_sim(15_001, 256, 24);
         // Open Qinghe South plaza clear of doorways & walls
         w.player.x_mm = -4_400;
         w.player.z_mm = 25_000;
@@ -23714,8 +24471,7 @@ mod tests {
 
     #[test]
     fn w15_speed_coupled_yaw_inertia_turn_in_place_strafe_pivot_and_stairs() {
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(15_002, 256, 24, &content);
+        let mut w = cached_default_sim(15_002, 256, 24);
         w.player.x_mm = -4_400;
         w.player.z_mm = 26_000;
         w.player.elevation_mm = w.scene.ground_height_mm(-4_400, 26_000);
@@ -23902,7 +24658,6 @@ mod tests {
 
     #[test]
     fn w16_four_phase_strikes_all_weapon_families_and_battle_cues() {
-        let content = ContentRegistry::default();
         let classes = [
             jianghu_core::WeaponClass::Jian,
             jianghu_core::WeaponClass::Dadao,
@@ -23912,7 +24667,7 @@ mod tests {
             jianghu_core::WeaponClass::Shuangbi,
         ];
         for wc in classes {
-            let mut w = SimWorld::new(42, 512, 96, &content);
+            let mut w = cached_default_sim(42, 512, 96);
             w.hero_build.weapon_class = wc;
             w.player.x_mm = 0;
             w.player.z_mm = 26_000; // open stone plaza
@@ -23962,10 +24717,9 @@ mod tests {
 
     #[test]
     fn w16_bounded_lunge_kills_rocket_slide_on_blade_arc_and_meridian_dash() {
-        let content = ContentRegistry::default();
         // Test BOTH BladeArc (page 0 slot 0) and MeridianDash (page 2 slot 0 / page 1 slot 2).
         for delivery_target in [DeliveryKind::BladeArc, DeliveryKind::MeridianDash] {
-            let mut w = SimWorld::new(42, 512, 96, &content);
+            let mut w = cached_default_sim(42, 512, 96);
             let slot_idx = w
                 .deck
                 .skills
@@ -24008,7 +24762,6 @@ mod tests {
 
     #[test]
     fn w16_directional_3phase_evade_all_four_directions_and_speed_bound() {
-        let content = ContentRegistry::default();
         let cases = [
             ((1_000i16, 0i16), EvadeDirection::Forward),
             ((0i16, 1_000i16), EvadeDirection::Right),
@@ -24016,7 +24769,7 @@ mod tests {
             ((0i16, -1_000i16), EvadeDirection::Left),
         ];
         for ((mx, mz), expected_dir) in cases {
-            let mut w = SimWorld::new(42, 512, 96, &content);
+            let mut w = cached_default_sim(42, 512, 96);
             w.player.x_mm = -4_400;
             w.player.z_mm = 26_000;
             w.player.yaw_u16 = 0; // facing +X
@@ -24072,12 +24825,10 @@ mod tests {
 
     #[test]
     fn w16_r2_smooth_evade_launch_and_strike_lunge_ramp_eliminates_1tick_spikes() {
-        let content = ContentRegistry::default();
-
         // 1. 4-directional Evade from rest: tick-0 launch <= 95 m/s² (vs old 349 m/s²),
         //    peak accel <= 138 m/s², brake <= 111 m/s², and preserved ~1.10..1.35 m travel distance.
         for (mx, mz) in [(1_000i16, 0i16), (0, 1_000), (-1_000, 0), (0, -1_000)] {
-            let mut w = SimWorld::new(42, 512, 96, &content);
+            let mut w = cached_default_sim(42, 512, 96);
             w.player.x_mm = -4_400;
             w.player.z_mm = 26_000;
             w.player.yaw_u16 = 0;
@@ -24122,7 +24873,7 @@ mod tests {
 
         // 2. Opposite-sprint 180° Evade reversal must also obey EVADE_LAUNCH_MAX_DV_TICK_MM_S.
         {
-            let mut w = SimWorld::new(42, 512, 96, &content);
+            let mut w = cached_default_sim(42, 512, 96);
             w.player.x_mm = -4_400;
             w.player.z_mm = 26_000;
             w.player.yaw_u16 = 0;
@@ -24170,7 +24921,7 @@ mod tests {
                 LUNGE_BURST_MAX_DV_TICK_MM_S,
             ),
         ] {
-            let mut w = SimWorld::new(42, 512, 96, &content);
+            let mut w = cached_default_sim(42, 512, 96);
             let slot_idx = w
                 .deck
                 .skills
@@ -24234,8 +24985,7 @@ mod tests {
 
     #[test]
     fn w16_timed_parry_deflect_triggers_hitstop_attacker_stagger_and_riposte() {
-        let content = ContentRegistry::default();
-        let mut w = SimWorld::new(42, 512, 96, &content);
+        let mut w = cached_default_sim(42, 512, 96);
         w.player.x_mm = -4_400;
         w.player.z_mm = 26_000;
         let bandit_idx = (0..w.agents.tier0_count)
@@ -24306,9 +25056,8 @@ mod tests {
 
     #[test]
     fn w16_multitick_npc_and_boss_hit_react_and_collapse_fall_are_deterministic() {
-        let content = ContentRegistry::default();
         let run = || {
-            let mut w = SimWorld::new(77, 512, 96, &content);
+            let mut w = cached_default_sim(77, 512, 96);
             let bandit_idx = (0..w.agents.tier0_count)
                 .find(|&i| {
                     Faction::from_u8(w.agents.faction[i]) == Faction::BlackwindBandit
@@ -24401,12 +25150,11 @@ mod tests {
 
     #[test]
     fn w16_v2_stroke_uses_weapon_family_4phase_specs_and_travel_resets_combat_style() {
-        let content = ContentRegistry::default();
-        let mut w_fast = SimWorld::new(42, 512, 96, &content);
+        let mut w_fast = cached_default_sim(42, 512, 96);
         w_fast.set_combat_physics_v2_enabled(true);
         w_fast.hero_build.weapon_class = jianghu_core::WeaponClass::Shuangbi;
 
-        let mut w_heavy = SimWorld::new(42, 512, 96, &content);
+        let mut w_heavy = cached_default_sim(42, 512, 96);
         w_heavy.set_combat_physics_v2_enabled(true);
         w_heavy.hero_build.weapon_class = jianghu_core::WeaponClass::Dadao;
 
@@ -24479,9 +25227,8 @@ mod tests {
     #[test]
     fn w17_desired_yaw_and_turn_target_delta_track_90_180_turns_pivot_and_travel_deterministically()
     {
-        let content = ContentRegistry::default();
-        let mut w_a = SimWorld::new(42, 512, 96, &content);
-        let mut w_b = SimWorld::new(42, 512, 96, &content);
+        let mut w_a = cached_default_sim(42, 512, 96);
+        let mut w_b = cached_default_sim(42, 512, 96);
         for w in [&mut w_a, &mut w_b] {
             w.player.x_mm = -4_400;
             w.player.z_mm = 24_000;
@@ -24596,8 +25343,8 @@ mod tests {
         assert_eq!(w_a.player.turn_target_delta_i16, 0);
 
         // 5. state_hash reflects desired_yaw_u16 / turn_target_delta_i16 and travel_to_region resets both cleanly.
-        let mut w_c = SimWorld::new(42, 512, 96, &content);
-        let w_d = SimWorld::new(42, 512, 96, &content);
+        let mut w_c = cached_default_sim(42, 512, 96);
+        let w_d = shared_readonly_sim();
         w_c.player.desired_yaw_u16 = 16_384;
         w_c.player.turn_target_delta_i16 = 16_384;
         assert_ne!(w_c.state_hash(), w_d.state_hash());
@@ -24608,11 +25355,9 @@ mod tests {
 
     #[test]
     fn w18_loco_intent_dwell_hysteresis_deadbands_bridge_crest_and_strafe_gating_zero_flickers() {
-        let content = ContentRegistry::default();
-
         // 1. Widened Walk<->Jog (2_350 / 2_850) & Jog<->Sprint (4_100 / 4_750) deadbands + >= 4-tick dwell:
         //    oscillating stick magnitude rapidly across speed boundaries must produce ZERO 1-to-2f flickers!
-        let mut w = SimWorld::new(42, 512, 96, &content);
+        let mut w = cached_default_sim(42, 512, 96);
         w.player.x_mm = -4_400;
         w.player.z_mm = 24_000;
         w.player.yaw_u16 = 16_384; // South (+Z)
@@ -24648,7 +25393,7 @@ mod tests {
         }
 
         // 2. Rainbow Bridge crest walk/decel/turn: ZERO fake Strafe, ZERO fake TurnInPlace, ZERO 1-to-2f flickers!
-        let mut wb = SimWorld::new(42, 512, 96, &content);
+        let mut wb = cached_default_sim(42, 512, 96);
         wb.player.x_mm = -4_400;
         wb.player.z_mm = 18_500;
         wb.player.elevation_mm = wb.scene.terrain_height_at(-4_400, 18_500, 2_000).0;
@@ -24700,7 +25445,7 @@ mod tests {
 
         // 3. Tightened Strafe gating (`>= 50°` decoupled heading + explicit guard/aim):
         //    38° offset must NOT enter Strafe; 90° decoupled aim+move MUST enter Strafe cleanly!
-        let mut ws = SimWorld::new(42, 512, 96, &content);
+        let mut ws = cached_default_sim(42, 512, 96);
         ws.player.x_mm = -4_400;
         ws.player.z_mm = 24_000;
         ws.player.yaw_u16 = 0; // East (+X)
@@ -24732,7 +25477,7 @@ mod tests {
         assert_eq!(ws.player.loco_intent, LocomotionIntentState::Strafe);
 
         // 4. Neutral StopSettle never flickers into TurnInPlace even with lingering yaw velocity.
-        let mut wt = SimWorld::new(42, 512, 96, &content);
+        let mut wt = cached_default_sim(42, 512, 96);
         wt.player.x_mm = -4_400;
         wt.player.z_mm = 24_000;
         wt.player.vel_z_mm = 220;
@@ -24753,8 +25498,8 @@ mod tests {
         }
 
         // 5. state_hash includes loco_intent_dwell_ticks & travel_to_region resets cleanly.
-        let mut wh1 = SimWorld::new(42, 512, 96, &content);
-        let wh2 = SimWorld::new(42, 512, 96, &content);
+        let mut wh1 = cached_default_sim(42, 512, 96);
+        let wh2 = cached_default_sim(42, 512, 96);
         wh1.player.loco_intent_dwell_ticks = 1;
         assert_ne!(wh1.state_hash(), wh2.state_hash());
         wh1.travel_to_region(WorldRegionId::LinanWestLake);
@@ -24766,11 +25511,9 @@ mod tests {
 
     #[test]
     fn w18_p2c_zero_pivot_reentry_micro_turn_post_combat_and_strafe_seam_flickers() {
-        let content = ContentRegistry::default();
-
         // 1. Reproduce M126_R1_LocomotionStress `f476 pivot180 -> jog (1f) -> pivot180`:
         //    Full 6.0 m/s sprint reversed 180° must execute ONE uninterrupted PivotBrake with 0 Jog gap!
-        let mut wp = SimWorld::new(42, 512, 96, &content);
+        let mut wp = cached_default_sim(42, 512, 96);
         wp.player.x_mm = -4_400;
         wp.player.z_mm = 24_000;
         wp.player.yaw_u16 = 16_384; // South (+Z)
@@ -24811,7 +25554,7 @@ mod tests {
 
         // 2. Reproduce M126_R1_SotaCombatVfx `f444..445 idle -> turn_in_place_left (2f) -> idle`:
         //    Sub-12° (~5°) lock-on aim micro-drift while standing Idle must NEVER flicker into TurnInPlace!
-        let mut wm = SimWorld::new(42, 512, 96, &content);
+        let mut wm = cached_default_sim(42, 512, 96);
         wm.player.x_mm = -4_400;
         wm.player.z_mm = 24_000;
         wm.player.yaw_u16 = 0; // East (+X)
@@ -24831,7 +25574,7 @@ mod tests {
 
         // 3. Reproduce M126_R1_SotaCombatVfx `f1443 walk -> turn_in_place_left (1f) -> start`:
         //    Finishing an active strike/action resets dwell so the first post-combat state holds >= 6 ticks.
-        let mut wc = SimWorld::new(42, 512, 96, &content);
+        let mut wc = cached_default_sim(42, 512, 96);
         wc.player.x_mm = -4_400;
         wc.player.z_mm = 24_000;
         wc.player.yaw_u16 = 4_000;
@@ -24875,7 +25618,7 @@ mod tests {
         // 4. Reproduce M126_R1_SotaCombatVfx `f1450 start -> strafe_right (1f) -> backpedal`:
         //    Entering Strafe while `yaw_u16` is actively rotating across the 135° Strafe/Backpedal seam
         //    must defer Strafe until `yaw_u16` crosses onto the same side of 135° as `desired_yaw_u16`!
-        let mut wseam = SimWorld::new(42, 512, 96, &content);
+        let mut wseam = cached_default_sim(42, 512, 96);
         wseam.player.x_mm = -4_400;
         wseam.player.z_mm = 24_000;
         // Moving South (+Z, ~90° = 16_384). Start yaw at -38° (58_618) turning left toward -52° (56_070).
@@ -24926,7 +25669,7 @@ mod tests {
         // 5. Reproduce M126_R1_LivingDay 30fps `+3t/frame` decel (`sprint -> [jog (2f)] -> walk`)
         //    AND `turn_in_place -> [stop_settle (2f, 0.00 m/s)] -> idle`:
         //    a) Sprint -> Walk deceleration sampled every 3 sim ticks must hold Jog for >= 3 rendered frames (`0` 1-2f flicker!).
-        let mut wld = SimWorld::new(42, 512, 96, &content);
+        let mut wld = cached_default_sim(42, 512, 96);
         wld.player.x_mm = -4_400;
         wld.player.z_mm = 24_000;
         wld.player.yaw_u16 = 16_384;
@@ -24971,7 +25714,7 @@ mod tests {
             );
         }
         //    b) TurnInPlace clears stale pre-turn `loco_stop_ticks` so it exits directly into Idle (zero 0.00 m/s StopSettle flicker!).
-        let mut wti = SimWorld::new(42, 512, 96, &content);
+        let mut wti = cached_default_sim(42, 512, 96);
         wti.player.x_mm = -4_400;
         wti.player.z_mm = 24_000;
         wti.player.yaw_u16 = 0;
@@ -25004,8 +25747,7 @@ mod tests {
         use crate::life_sim::{TownVenue, VenueSlotRing};
         use crate::supply_chain::{CarrierKind, SupplyCommodity};
 
-        let content = ContentRegistry::default();
-        let mut world = SimWorld::new(2026_0519, 1_200, 96, &content);
+        let mut world = cached_default_sim(2026_0519, 1_200, 96);
 
         // 1. Distributed 8-residence non-cramped housing contract (`#1217` + `#1222`, <= 1.0 res/bed)
         let mut home_counts = [0usize; TownVenue::COUNT];
@@ -25183,5 +25925,687 @@ mod tests {
             "ontology supply must step 1x/real solar day after Day-1 bootstrap (not 180t runaway), got day_cursor={}",
             world.ontology_supply.day_cursor
         );
+    }
+
+    #[test]
+    fn w22_secret_dungeons_non_spoiler_progression_and_all_4_puzzles_enforce_wrong_vs_correct_steps()
+     {
+        use crate::secret_dungeons_sim::SecretDungeonIntent;
+        use jianghu_world::{DiscoveryStage, SECRET_REALM_COUNT, SecretPuzzleKind, SecretRealmId};
+
+        let mut w = cached_default_sim(22_002, 512, 96);
+        let snaps0 = w.secret_dungeon_snapshots();
+        assert_eq!(snaps0.len(), SECRET_REALM_COUNT);
+
+        // 1. All 12 realms start strictly Hidden, invisible on map, physically sealed, AND
+        //    every entrance + clue node resolves cleanly to its declared `WorldRegionId`!
+        for &realm in &SecretRealmId::ALL {
+            let spec = realm.spec();
+            assert_eq!(
+                w.scene.region_at(spec.entrance_x_mm, spec.entrance_z_mm),
+                spec.region,
+                "realm {:?} entrance ({},{}) resolved to wrong region",
+                realm,
+                spec.entrance_x_mm,
+                spec.entrance_z_mm
+            );
+            for clue in &spec.clues {
+                assert_eq!(
+                    w.scene.region_at(clue.x_mm, clue.z_mm),
+                    spec.region,
+                    "realm {:?} clue {} ({},{}) resolved to wrong region",
+                    realm,
+                    clue.clue_idx,
+                    clue.x_mm,
+                    clue.z_mm
+                );
+            }
+            assert_eq!(
+                w.secret_dungeons.progress(realm).stage,
+                DiscoveryStage::Hidden
+            );
+            assert!(
+                !w.is_realm_visible_on_map(realm),
+                "{:?} must start invisible on world map",
+                realm
+            );
+            assert!(!w.is_realm_clued_on_map(realm));
+        }
+
+        // Premature puzzle trigger & entry on Hidden realm are strictly refused!
+        let test_realm = SecretRealmId::SongImperialFloodVault;
+        w.step(PlayerIntent {
+            secret_dungeon_action: Some(SecretDungeonIntent::TriggerSecretPuzzleStep {
+                realm: test_realm as u8,
+                step_code: 0,
+            }),
+            ..Default::default()
+        });
+        assert_eq!(
+            w.secret_dungeons.progress(test_realm).stage,
+            DiscoveryStage::Hidden
+        );
+        w.step(PlayerIntent {
+            secret_dungeon_action: Some(SecretDungeonIntent::EnterSecretRealm(test_realm as u8)),
+            ..Default::default()
+        });
+        assert!(w.secret_dungeons.active_realm.is_none());
+
+        // 2. Test ALL 4 puzzle mechanisms (wrong-step reset + trap feedback, then exact sequence!)
+        let puzzle_reps = [
+            (
+                SecretRealmId::CliffsideAncestralCrypts,
+                SecretPuzzleKind::BaguaTrigramDial,
+            ),
+            (
+                SecretRealmId::SongImperialFloodVault,
+                SecretPuzzleKind::WuXingBrazierSequence,
+            ),
+            (
+                SecretRealmId::MistBambooMirrorMaze,
+                SecretPuzzleKind::HarmonicBellChimes,
+            ),
+            (
+                SecretRealmId::IronForgeCatacombPrison,
+                SecretPuzzleKind::WeightedStelePlates,
+            ),
+        ];
+        for (realm, expected_kind) in puzzle_reps {
+            let spec = realm.spec();
+            assert_eq!(spec.puzzle_kind, expected_kind);
+
+            // Clue 0 -> Hidden -> Clued (still NOT visible on main map & still sealed!)
+            w.step(PlayerIntent {
+                secret_dungeon_action: Some(SecretDungeonIntent::InspectSecretClue {
+                    realm: realm as u8,
+                    clue_idx: 0,
+                }),
+                ..Default::default()
+            });
+            assert_eq!(
+                w.secret_dungeons.progress(realm).stage,
+                DiscoveryStage::Clued
+            );
+            assert!(!w.is_realm_visible_on_map(realm));
+            assert!(w.is_realm_clued_on_map(realm));
+
+            // Clue 1 -> Clued -> Revealed (now visible & puzzle interactable!)
+            w.step(PlayerIntent {
+                secret_dungeon_action: Some(SecretDungeonIntent::InspectSecretClue {
+                    realm: realm as u8,
+                    clue_idx: 1,
+                }),
+                ..Default::default()
+            });
+            assert_eq!(
+                w.secret_dungeons.progress(realm).stage,
+                DiscoveryStage::Revealed
+            );
+            assert!(w.is_realm_visible_on_map(realm));
+
+            // Correct step 0 advances progress to 1
+            let s0 = spec.expected_puzzle_step(0).unwrap();
+            w.step(PlayerIntent {
+                secret_dungeon_action: Some(SecretDungeonIntent::TriggerSecretPuzzleStep {
+                    realm: realm as u8,
+                    step_code: s0,
+                }),
+                ..Default::default()
+            });
+            assert_eq!(w.secret_dungeons.progress(realm).puzzle_steps_completed, 1);
+
+            // Wrong step on step 1 MUST reset progress to 0 and trigger trap feedback damage!
+            let s1 = spec.expected_puzzle_step(1).unwrap();
+            let wrong_code = (s1 + 1) % 3;
+            let wrong_code = if wrong_code == s1 {
+                (s1 + 2) % 3
+            } else {
+                wrong_code
+            };
+            let hp_before = w.player.hp;
+            let traps_before = w.secret_dungeons.total_trap_triggers;
+            w.step(PlayerIntent {
+                secret_dungeon_action: Some(SecretDungeonIntent::TriggerSecretPuzzleStep {
+                    realm: realm as u8,
+                    step_code: wrong_code,
+                }),
+                ..Default::default()
+            });
+            assert_eq!(
+                w.secret_dungeons.progress(realm).puzzle_steps_completed,
+                0,
+                "wrong step on {:?} must reset puzzle streak",
+                expected_kind
+            );
+            assert!(w.secret_dungeons.total_trap_triggers > traps_before);
+            assert!(w.player.hp < hp_before || hp_before == 1);
+            assert_eq!(
+                w.secret_dungeons.progress(realm).stage,
+                DiscoveryStage::Revealed
+            );
+
+            // Feed exact full sequence -> transitions Revealed -> Unsealed!
+            for idx in 0..spec.puzzle_step_count {
+                let code = spec.expected_puzzle_step(idx).unwrap();
+                w.step(PlayerIntent {
+                    secret_dungeon_action: Some(SecretDungeonIntent::TriggerSecretPuzzleStep {
+                        realm: realm as u8,
+                        step_code: code,
+                    }),
+                    ..Default::default()
+                });
+            }
+            assert_eq!(
+                w.secret_dungeons.progress(realm).stage,
+                DiscoveryStage::Unsealed,
+                "exact sequence must unseal {:?}",
+                realm
+            );
+            assert!(w.is_realm_visible_on_map(realm));
+        }
+
+        // 3. Unseal remaining 8 realms as well to prove all 12/12 end-to-end!
+        for &realm in &SecretRealmId::ALL {
+            if w.secret_dungeons.progress(realm).stage == DiscoveryStage::Unsealed {
+                continue;
+            }
+            for cidx in 0..2 {
+                w.step(PlayerIntent {
+                    secret_dungeon_action: Some(SecretDungeonIntent::InspectSecretClue {
+                        realm: realm as u8,
+                        clue_idx: cidx,
+                    }),
+                    ..Default::default()
+                });
+            }
+            let spec = realm.spec();
+            for sidx in 0..spec.puzzle_step_count {
+                w.step(PlayerIntent {
+                    secret_dungeon_action: Some(SecretDungeonIntent::TriggerSecretPuzzleStep {
+                        realm: realm as u8,
+                        step_code: spec.expected_puzzle_step(sidx).unwrap(),
+                    }),
+                    ..Default::default()
+                });
+            }
+            assert_eq!(
+                w.secret_dungeons.progress(realm).stage,
+                DiscoveryStage::Unsealed
+            );
+        }
+        assert_eq!(
+            w.secret_dungeons.total_puzzles_solved,
+            SECRET_REALM_COUNT as u32
+        );
+    }
+
+    #[test]
+    fn w22_secret_dungeons_maze_traversal_shortcuts_alcoves_spatial_v_and_save_hash_parity() {
+        use crate::secret_dungeons_sim::{SecretDungeonIntent, SecretDungeonsSaveSnapshot};
+        use jianghu_world::{DiscoveryStage, SecretRealmId, continent_pcg};
+        use std::collections::VecDeque;
+
+        let run_scenario = || {
+            let mut w = cached_default_sim(22_007, 512, 96);
+            let realm = SecretRealmId::QimenEightGateMaze;
+            let spec = realm.spec();
+
+            let place_grounded = |world: &mut SimWorld, x: i32, z: i32| {
+                world.player.x_mm = x;
+                world.player.z_mm = z;
+                world.player.elevation_mm = world.scene.terrain_height_at(x, z, 45_000).0;
+                world.player.vel_x_mm = 0;
+                world.player.vel_y_mm = 0;
+                world.player.vel_z_mm = 0;
+            };
+
+            // 1. Travel to HerbValley and verify spatial [V] interaction at Hidden entrance gives notice only!
+            w.travel_to_region(spec.region);
+            place_grounded(&mut w, spec.entrance_x_mm, spec.entrance_z_mm);
+            let cue_hidden = w.street_cue().expect("sealed entrance notice");
+            assert!(matches!(
+                cue_hidden,
+                super::interaction::StreetCue::Notice(_)
+            ));
+            w.step(PlayerIntent {
+                interact_pressed: true,
+                ..Default::default()
+            });
+            assert_eq!(
+                w.secret_dungeons.progress(realm).stage,
+                DiscoveryStage::Hidden
+            );
+
+            // 2. Walk to both environmental clue nodes and inspect via [V]!
+            for clue in &spec.clues {
+                place_grounded(&mut w, clue.x_mm, clue.z_mm);
+                let prompt = w
+                    .nearby_interact_prompt()
+                    .expect("clue prompt at tell location")
+                    .1;
+                assert!(prompt.contains("查探异象"), "got: {prompt}");
+                w.step(PlayerIntent {
+                    interact_pressed: true,
+                    ..Default::default()
+                });
+            }
+            assert_eq!(
+                w.secret_dungeons.progress(realm).stage,
+                DiscoveryStage::Revealed
+            );
+
+            // 3. Return to disguised well entrance and solve all 5 WuXing puzzle steps via [V]!
+            place_grounded(&mut w, spec.entrance_x_mm, spec.entrance_z_mm);
+            for _ in 0..spec.puzzle_step_count {
+                w.player.vel_y_mm = 0;
+                let prompt = w.nearby_interact_prompt().expect("puzzle prompt").1;
+                assert!(prompt.contains("拨动秘门机关"), "got: {prompt}");
+                w.step(PlayerIntent {
+                    interact_pressed: true,
+                    ..Default::default()
+                });
+            }
+            assert_eq!(
+                w.secret_dungeons.progress(realm).stage,
+                DiscoveryStage::Unsealed
+            );
+
+            // 4. Press [V] to enter unsealed procedural maze!
+            w.player.vel_y_mm = 0;
+            let enter_prompt = w.nearby_interact_prompt().expect("enter prompt").1;
+            assert!(
+                enter_prompt.contains("潜入隐秘奇门迷宫"),
+                "got: {enter_prompt}"
+            );
+            w.step(PlayerIntent {
+                interact_pressed: true,
+                ..Default::default()
+            });
+            assert_eq!(w.secret_dungeons.active_realm, Some(realm));
+            let layout = w
+                .active_secret_realm_layout()
+                .expect("active layout cached")
+                .clone();
+            assert!(layout.verify_bfs_solvable().solvable);
+
+            // 5. Locked shortcut corridor from Entry(0) -> shortcut_room MUST be refused before lever pull!
+            let lever = layout.shortcut_levers[0];
+            if !layout
+                .adjacent_rooms(layout.entry_room_idx, 0)
+                .contains(&lever.room_idx)
+            {
+                w.step(PlayerIntent {
+                    secret_dungeon_action: Some(SecretDungeonIntent::StepSecretRealmRoom(
+                        lever.room_idx,
+                    )),
+                    ..Default::default()
+                });
+                assert_eq!(w.secret_dungeons.active_room_idx, layout.entry_room_idx);
+            }
+
+            // 6. Follow deterministic BFS path from Entry -> ShortcutLever room, pull lever, then jump back to Entry(0)!
+            let bfs_path = |start: u8, goal: u8, mask: u8| -> Vec<u8> {
+                let mut prev = vec![u8::MAX; layout.rooms.len()];
+                let mut vis = vec![false; layout.rooms.len()];
+                let mut q = VecDeque::new();
+                vis[usize::from(start)] = true;
+                q.push_back(start);
+                while let Some(u) = q.pop_front() {
+                    if u == goal {
+                        break;
+                    }
+                    for v in layout.adjacent_rooms(u, mask) {
+                        if !vis[usize::from(v)] {
+                            vis[usize::from(v)] = true;
+                            prev[usize::from(v)] = u;
+                            q.push_back(v);
+                        }
+                    }
+                }
+                let mut path = Vec::new();
+                let mut cur = goal;
+                while cur != start && cur != u8::MAX {
+                    path.push(cur);
+                    cur = prev[usize::from(cur)];
+                }
+                path.reverse();
+                path
+            };
+
+            for hop in bfs_path(layout.entry_room_idx, lever.room_idx, 0) {
+                w.step(PlayerIntent {
+                    secret_dungeon_action: Some(SecretDungeonIntent::StepSecretRealmRoom(hop)),
+                    ..Default::default()
+                });
+            }
+            assert_eq!(w.secret_dungeons.active_room_idx, lever.room_idx);
+            w.step(PlayerIntent {
+                secret_dungeon_action: Some(SecretDungeonIntent::PullMazeShortcutLever(0)),
+                ..Default::default()
+            });
+            assert_eq!(w.secret_dungeons.progress(realm).shortcut_levers_mask, 1);
+
+            // Shortcut loop now lets us step in 1 hop straight back to Entry(0)!
+            w.step(PlayerIntent {
+                secret_dungeon_action: Some(SecretDungeonIntent::StepSecretRealmRoom(
+                    layout.entry_room_idx,
+                )),
+                ..Default::default()
+            });
+            assert_eq!(w.secret_dungeons.active_room_idx, layout.entry_room_idx);
+
+            // 7. Traverse to Alcove 0 & Boss Sanctum; loot once (verify no dupe!), verify save/load parity mid-realm!
+            let alc0 = layout.alcoves[0];
+            for hop in bfs_path(w.secret_dungeons.active_room_idx, alc0.room_idx, 1) {
+                w.step(PlayerIntent {
+                    secret_dungeon_action: Some(SecretDungeonIntent::StepSecretRealmRoom(hop)),
+                    ..Default::default()
+                });
+            }
+            let wen_before = w.hero_build.copper_wen;
+            let stash_before = w.hero_build.stash_gear.len();
+            w.step(PlayerIntent {
+                secret_dungeon_action: Some(SecretDungeonIntent::LootSecretAlcove(0)),
+                ..Default::default()
+            });
+            assert!(w.hero_build.copper_wen > wen_before);
+            assert!(w.hero_build.stash_gear.len() >= stash_before);
+            let wen_after_first = w.hero_build.copper_wen;
+            // Second loot attempt on same alcove must not duplicate copper!
+            w.step(PlayerIntent {
+                secret_dungeon_action: Some(SecretDungeonIntent::LootSecretAlcove(0)),
+                ..Default::default()
+            });
+            assert_eq!(w.hero_build.copper_wen, wen_after_first);
+
+            // Traverse to Boss Sanctum -> clears += 1
+            for hop in bfs_path(
+                w.secret_dungeons.active_room_idx,
+                layout.boss_sanctum_idx,
+                1,
+            ) {
+                w.step(PlayerIntent {
+                    secret_dungeon_action: Some(SecretDungeonIntent::StepSecretRealmRoom(hop)),
+                    ..Default::default()
+                });
+            }
+            assert_eq!(w.secret_dungeons.progress(realm).clears, 1);
+
+            // 8. Save/load binary round-trip parity mid-realm!
+            let hash_mid = w.state_hash();
+            let snap = w.export_secret_dungeons_snapshot();
+            let bytes = snap.to_save_bytes();
+            let restored = SecretDungeonsSaveSnapshot::from_save_bytes(&bytes)
+                .expect("deserialize binary snapshot");
+            assert_eq!(snap, restored);
+            w.import_secret_dungeons_snapshot(&restored);
+            assert_eq!(w.state_hash(), hash_mid);
+
+            // 9. Exit cleanly back to HerbValley overworld entrance & reset run_index for fresh maze!
+            w.step(PlayerIntent {
+                secret_dungeon_action: Some(SecretDungeonIntent::ExitSecretRealm),
+                ..Default::default()
+            });
+            assert!(w.secret_dungeons.active_realm.is_none());
+            assert_eq!(w.active_region, spec.region);
+            assert_eq!(w.player.x_mm, spec.entrance_x_mm);
+            assert_eq!(w.player.z_mm, spec.entrance_z_mm);
+
+            w.step(PlayerIntent {
+                secret_dungeon_action: Some(SecretDungeonIntent::ResetSecretRealmRun(realm as u8)),
+                ..Default::default()
+            });
+            assert_eq!(w.secret_dungeons.progress(realm).run_index, 1);
+            w.state_hash()
+        };
+        assert_eq!(run_scenario(), run_scenario());
+
+        // 10. Verify outer-continent chunks emit subtle disguised secret landmarks & clues!
+        let outer_realms = [
+            SecretRealmId::IronForgeCatacombPrison,
+            SecretRealmId::MistBambooMirrorMaze,
+            SecretRealmId::BianjingLanternCisternCity,
+            SecretRealmId::WestLakeGhostMarketCity,
+            SecretRealmId::CanalGuildUndercity,
+            SecretRealmId::TangCliffSwordSteleRuins,
+            SecretRealmId::PreSongAstronomicalRuins,
+        ];
+        for realm in outer_realms {
+            let spec = realm.spec();
+            let chunk_mm = continent_pcg::CONTINENT_CHUNK_M * 1_000;
+            let cx = spec.entrance_x_mm.div_euclid(chunk_mm);
+            let cz = spec.entrance_z_mm.div_euclid(chunk_mm);
+            let chunk = continent_pcg::generate_song_continent_chunk(42, cx, cz);
+            assert!(
+                chunk
+                    .secret_landmarks
+                    .iter()
+                    .any(|lm| lm.realm == realm && !lm.is_clue_node),
+                "outer chunk ({cx},{cz}) must carry disguised entrance landmark for {:?}",
+                realm
+            );
+            for clue in &spec.clues {
+                let ccx = clue.x_mm.div_euclid(chunk_mm);
+                let ccz = clue.z_mm.div_euclid(chunk_mm);
+                let lms = continent_pcg::secret_landmarks_in_chunk(42, ccx, ccz);
+                assert!(
+                    lms.iter().any(|lm| lm.realm == realm
+                        && lm.is_clue_node
+                        && lm.clue_index == clue.clue_idx),
+                    "clue {} for {:?} must appear in chunk ({ccx},{ccz})",
+                    clue.clue_idx,
+                    realm
+                );
+            }
+        }
+
+        // 11. Purity invariant: ZERO `.sqrt()`, ZERO `f32`/`f64`, and ZERO `HashMap`/`HashSet` in secret_dungeons_sim.rs code!
+        let sim_code: String = include_str!("secret_dungeons_sim.rs")
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            !sim_code.contains(".sqrt("),
+            "secret_dungeons_sim.rs must have 0 .sqrt()"
+        );
+        assert!(
+            !sim_code.contains("HashMap"),
+            "secret_dungeons_sim.rs must have 0 HashMap"
+        );
+        assert!(
+            !sim_code.contains("HashSet"),
+            "secret_dungeons_sim.rs must have 0 HashSet"
+        );
+        assert!(
+            !sim_code.contains("f32") && !sim_code.contains("f64"),
+            "secret_dungeons_sim.rs must be 100% pure integer"
+        );
+    }
+
+    #[test]
+    fn w23_sim_boss_telegraph_shapes_and_unified_choreography_snapshot() {
+        use crate::wuxia_boss_gauntlet::{BossChoreoBeat, BossMartialStyleId, WuxiaLegendBossId};
+
+        // 1. Verify OnceLock read-only fixture matches cached_default_sim bit-for-bit!
+        let ro = shared_readonly_sim();
+        let mut w = cached_default_sim(42, 512, 96);
+        assert_eq!(ro.state_hash(), w.state_hash());
+        assert!(w.active_boss_choreography_snapshot().is_none());
+
+        // 2. Verify geometric purity & distinct hit-volumes across all 9 Contract-C bespoke shapes
+        //    at yaw = 0 (+X forward, +Z lateral, radius = 5_000 mm).
+        let r = 5_000;
+        let yaw = 0u16;
+        // EarthFissureLine: hits forward centerline (+3500, 0), misses behind (-2500, 0) & wide side (2000, 3200).
+        assert!(BossTelegraphShape::EarthFissureLine.contains_offset_mm(3_500, 0, yaw, r));
+        assert!(!BossTelegraphShape::EarthFissureLine.contains_offset_mm(-2_500, 0, yaw, r));
+        assert!(!BossTelegraphShape::EarthFissureLine.contains_offset_mm(2_000, 3_200, yaw, r));
+        // WhipSnareTether: narrow forward line (+4200, 400) hits, side (+2000, 2200) misses.
+        assert!(BossTelegraphShape::WhipSnareTether.contains_offset_mm(4_200, 400, yaw, r));
+        assert!(!BossTelegraphShape::WhipSnareTether.contains_offset_mm(2_000, 2_200, yaw, r));
+        // InkCrossFlank: hits both forward (+3500, 0) AND perpendicular flank (0, 3500), misses diagonal (+3200, +3200).
+        assert!(BossTelegraphShape::InkCrossFlank.contains_offset_mm(3_500, 0, yaw, r));
+        assert!(BossTelegraphShape::InkCrossFlank.contains_offset_mm(0, 3_500, yaw, r));
+        assert!(!BossTelegraphShape::InkCrossFlank.contains_offset_mm(3_200, 3_200, yaw, r));
+        // VortexDrillCone: hits narrow forward (+3500, 600), misses wide oblique (+1500, 3500).
+        assert!(BossTelegraphShape::VortexDrillCone.contains_offset_mm(3_500, 600, yaw, r));
+        assert!(!BossTelegraphShape::VortexDrillCone.contains_offset_mm(1_500, 3_500, yaw, r));
+        // CalligraphyArc & CrystalFanVolley & SonicCrescentWall: hit forward, reject behind (-3500, 0).
+        for sh in [
+            BossTelegraphShape::CalligraphyArc,
+            BossTelegraphShape::CrystalFanVolley,
+            BossTelegraphShape::SonicCrescentWall,
+        ] {
+            assert!(
+                sh.contains_offset_mm(3_500, 0, yaw, r),
+                "{:?} must hit front",
+                sh
+            );
+            assert!(
+                !sh.contains_offset_mm(-3_500, 0, yaw, r),
+                "{:?} must miss behind",
+                sh
+            );
+        }
+        // MandalaVolleyRing: authentic annular ring — calm center eye (300, 0) is safe, outer ring (3500, 0) hits!
+        assert!(!BossTelegraphShape::MandalaVolleyRing.contains_offset_mm(300, 0, yaw, r));
+        assert!(BossTelegraphShape::MandalaVolleyRing.contains_offset_mm(3_500, 0, yaw, r));
+        // VajraDomeWave: full circular shockwave inside radius, rejects outside.
+        assert!(BossTelegraphShape::VajraDomeWave.contains_offset_mm(-3_200, 2_000, yaw, r));
+        assert!(!BossTelegraphShape::VajraDomeWave.contains_offset_mm(5_500, 0, yaw, r));
+
+        // 3. Unified SimWorld::active_boss_choreography_snapshot() for Legend Boss (Jiansheng).
+        let (hero_pos, _, _) = w.wuxia_gauntlet.start_duel(WuxiaLegendBossId::Jiansheng);
+        w.player.x_mm = hero_pos.0;
+        w.player.z_mm = hero_pos.1;
+        w.player.elevation_mm = hero_pos.2;
+        for _ in 0..75 {
+            w.step(PlayerIntent::default());
+        }
+        let j_snap = w
+            .active_boss_choreography_snapshot()
+            .expect("Jiansheng choreography snapshot must be active");
+        assert_eq!(j_snap.style_id, BossMartialStyleId::Jiansheng);
+        assert!(j_snap.telegraph_shape.is_bespoke_signature());
+        assert!(j_snap.transitions_total > 0);
+        // End legend duel to verify fallback to Outer Frontier Boss & Mountain Grandmaster!
+        let _ = w.wuxia_gauntlet.apply_player_hit(99_999, 9_999, true, true);
+        assert!(w.active_boss_choreography_snapshot().is_none());
+
+        // 4. Unified snapshot for Outer Frontier Boss (`R22–R31`) including ClashBind on counter!
+        let ob = w
+            .outer_bosses_crypts
+            .engage_boss(0)
+            .expect("outer boss 0 engaged");
+        let (ox, oy, oz) = (ob.x_mm, ob.elev_mm, ob.z_mm);
+        w.player.x_mm = ox;
+        w.player.elevation_mm = oy;
+        w.player.z_mm = oz + 2_200;
+        let ob_snap0 = w
+            .active_boss_choreography_snapshot()
+            .expect("outer boss choreography snapshot");
+        assert!(ob_snap0.telegraph_shape.is_bespoke_signature());
+        let mut outer_clash_seen = false;
+        for _ in 0..100 {
+            let out = w.outer_bosses_crypts.step_tick(
+                w.player.x_mm,
+                w.player.z_mm,
+                w.player.elevation_mm,
+                true,
+                true,
+                true,
+            );
+            if out.countered_by_player
+                && matches!(
+                    w.active_boss_choreography_snapshot().unwrap().beat,
+                    BossChoreoBeat::ClashBind { .. }
+                )
+            {
+                outer_clash_seen = true;
+                break;
+            }
+        }
+        assert!(
+            outer_clash_seen,
+            "outer frontier boss counter must enter BossChoreoBeat::ClashBind"
+        );
+        let _ = w
+            .outer_bosses_crypts
+            .damage_active_boss(99_999, 9_999, true);
+        assert!(w.active_boss_choreography_snapshot().is_none());
+
+        // 5. Unified snapshot for Sacred Mountain Grandmaster trial!
+        let _ = w
+            .mountain_trials
+            .start_trial(crate::mountain_trials::MountainBossKind::HuashanSwordSaint);
+        let m_snap = w
+            .active_boss_choreography_snapshot()
+            .expect("mountain grandmaster choreography snapshot");
+        assert!(m_snap.telegraph_shape.is_bespoke_signature());
+    }
+
+    #[test]
+    fn w23_live_telegraph_v2_and_legacy_bespoke_shape_and_yaw_alignment() {
+        use crate::wuxia_boss_gauntlet::WuxiaLegendBossId;
+
+        // Test BOTH combat_physics_v2_enabled = true (live play / --boss-pantheon via legend_ground_warning)
+        // AND combat_physics_v2_enabled = false (legacy SimBossTelegraph queue) with directional
+        // NieBuTwinTempest (`BawangKuangdao` -> `EarthFissureLine`) facing Hero strictly along +Z!
+        for v2_mode in [true, false] {
+            let mut sim = cached_default_sim(42, 512, 96);
+            sim.set_combat_physics_v2_enabled(v2_mode);
+            sim.wuxia_gauntlet
+                .start_duel(WuxiaLegendBossId::NieBuTwinTempest);
+            let (bx, bz, belev) = {
+                let b = sim.wuxia_gauntlet.active_boss_mut().unwrap();
+                b.attack_cd_ticks = 1;
+                b.pattern_cursor = 0;
+                (b.x_mm, b.z_mm, b.elevation_mm)
+            };
+            // Place Hero strictly due South (+Z, dx = 0, dz = +4_400) so any 90° yaw axis bug
+            // would aim EarthFissureLine along +X East and fail contains_offset_mm(0, 4_400)!
+            sim.player.x_mm = bx;
+            sim.player.z_mm = bz + 4_400;
+            sim.player.elevation_mm = belev;
+
+            sim.step(PlayerIntent::default());
+            let b_after = sim.wuxia_gauntlet.active_boss().unwrap();
+            assert_eq!(
+                b_after.active_telegraph_shape,
+                BossTelegraphShape::EarthFissureLine
+            );
+
+            let (shape, yaw_u16, rad_mm) = if v2_mode {
+                let warn = sim
+                    .boss_ground_warning(MAX_BOSS_TELEGRAPHS)
+                    .expect("V2 legend_ground_warning must be active");
+                assert_eq!(warn.shape, b_after.active_telegraph_shape);
+                (warn.shape, warn.yaw_u16, warn.radius_mm)
+            } else {
+                let tg = sim
+                    .boss_telegraphs
+                    .last()
+                    .expect("legacy boss_telegraphs must receive legend cast");
+                assert_eq!(tg.shape, b_after.active_telegraph_shape);
+                (tg.shape, tg.yaw_u16, tg.radius_mm)
+            };
+
+            assert!(shape.is_bespoke_signature());
+            assert_eq!(shape, BossTelegraphShape::EarthFissureLine);
+            let probe_dist = (rad_mm - 400).max(2_400);
+            assert!(
+                shape.contains_offset_mm(0, probe_dist, yaw_u16, rad_mm),
+                "v2={v2_mode}: +Z EarthFissureLine must contain Hero at (0, +{probe_dist}) (yaw={yaw_u16}, rad={rad_mm})"
+            );
+            assert!(
+                !shape.contains_offset_mm(probe_dist, 0, yaw_u16, rad_mm),
+                "v2={v2_mode}: +Z EarthFissureLine must NOT be rotated 90° onto +X East (yaw={yaw_u16})"
+            );
+            assert!(
+                !shape.contains_offset_mm(0, -probe_dist, yaw_u16, rad_mm),
+                "v2={v2_mode}: +Z EarthFissureLine must NOT hit behind boss along -Z (yaw={yaw_u16})"
+            );
+        }
     }
 }

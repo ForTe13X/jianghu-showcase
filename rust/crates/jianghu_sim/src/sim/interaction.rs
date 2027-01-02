@@ -56,10 +56,19 @@ enum CitadelUse {
 }
 
 #[derive(Clone, Copy)]
+enum SecretRealmInsideUse {
+    Alcove(u8),
+    Lever(u8),
+    Exit,
+    StepRoom(u8),
+}
+
+#[derive(Clone, Copy)]
 enum Interaction {
     Ferry,
     Tomb(TombUse),
     OuterCryptInside(u8),
+    SecretRealmInside(SecretRealmInsideUse),
     Chest(usize),
     Lever(usize),
     Beacon(usize),
@@ -74,6 +83,8 @@ enum Interaction {
     LegendStele(WuxiaLegendBossId),
     OuterBoss(u8),
     OuterCrypt(u8),
+    SecretRealmClue(u8, u8),
+    SecretRealmEntrance(u8),
     BountyBoard,
     CulinaryStove,
     BanquetHall(u8),
@@ -186,6 +197,12 @@ impl SimWorld {
         }
         if let Some(cid) = self.outer_bosses_crypts.active_crypt_idx {
             return Some(OuterCryptInside(cid));
+        }
+        if let Some(inside) = self.secret_realm_inside_use() {
+            return Some(SecretRealmInside(inside));
+        }
+        if self.secret_dungeons.is_inside() {
+            return None;
         }
         if let Some(i) = self.chest_in_reach() {
             return Some(Chest(i));
@@ -352,6 +369,22 @@ impl SimWorld {
                 && (p.elevation_mm - c.surface_elev_mm).abs() <= 4_500
         }) {
             return Some(OuterCrypt(idx as u8));
+        }
+        // Wave-22 (`W22-2`): Subtle environmental clues & disguised secret realm entrances
+        for spec in &jianghu_world::SECRET_REALM_SPECS {
+            if spec.region != self.active_region {
+                continue;
+            }
+            let prog = self.secret_dungeons.progress(spec.id);
+            for clue in &spec.clues {
+                let bit = 1u8 << clue.clue_idx;
+                if (prog.clues_inspected_mask & bit) == 0 && near(clue.x_mm, clue.z_mm, 3_600) {
+                    return Some(SecretRealmClue(spec.id as u8, clue.clue_idx));
+                }
+            }
+            if near(spec.entrance_x_mm, spec.entrance_z_mm, 3_600) {
+                return Some(SecretRealmEntrance(spec.id as u8));
+            }
         }
         // M95: Imperial Bounty Notice Boards (Qinghe Canal Board/Scales & Bianjing Boulevard)
         let near_bounty = (self.active_region == WorldRegionId::QingheTown
@@ -764,6 +797,26 @@ impl SimWorld {
                     )
                 }
             }
+            SecretRealmInside(inside) => {
+                let layout = self.secret_dungeons.active_layout()?;
+                match inside {
+                    SecretRealmInsideUse::Alcove(aid) => {
+                        let alc = layout.alcoves.get(usize::from(aid))?;
+                        format!("开启秘境藏珍 · {}", alc.label_zh)
+                    }
+                    SecretRealmInsideUse::Lever(lid) => {
+                        let lev = layout.shortcut_levers.get(usize::from(lid))?;
+                        format!("拉动捷径铁掣 · {}", lev.label_zh)
+                    }
+                    SecretRealmInsideUse::Exit => {
+                        format!("沿秘道重返地面 · {}", layout.realm.spec().name_zh)
+                    }
+                    SecretRealmInsideUse::StepRoom(next_r) => {
+                        let rm = layout.rooms.get(usize::from(next_r))?;
+                        format!("步入秘室 #{} · {}", next_r, rm.role.label_zh())
+                    }
+                }
+            }
             Chest(i) => {
                 let label = self.scene.chests[i].label_zh;
                 if self.is_chest_vault_sealed(i) {
@@ -859,6 +912,40 @@ impl SimWorld {
                         cspec.trigger.label_zh(),
                         cspec.name_zh
                     )
+                }
+            }
+            SecretRealmClue(rid_u8, clue_idx) => {
+                let rid = jianghu_world::SecretRealmId::from_u8(rid_u8)?;
+                let clue = rid.spec().clues[usize::from(clue_idx.min(1))];
+                format!("查探异象 · {}（{}）", clue.label_zh, clue.tell.label_zh())
+            }
+            SecretRealmEntrance(rid_u8) => {
+                let rid = jianghu_world::SecretRealmId::from_u8(rid_u8)?;
+                let spec = rid.spec();
+                let prog = self.secret_dungeons.progress(rid);
+                match prog.stage {
+                    jianghu_world::DiscoveryStage::Hidden
+                    | jianghu_world::DiscoveryStage::Clued => {
+                        return Some(StreetCue::Notice(
+                            spec.entrance_kind.sealed_hint_zh().to_owned(),
+                        ));
+                    }
+                    jianghu_world::DiscoveryStage::Revealed => {
+                        let next_code = spec
+                            .expected_puzzle_step(prog.puzzle_steps_completed)
+                            .unwrap_or(0);
+                        format!(
+                            "拨动秘门机关（{} {}/{} · {}）· {}",
+                            spec.puzzle_kind.label_zh(),
+                            prog.puzzle_steps_completed,
+                            spec.puzzle_step_count,
+                            spec.puzzle_kind.step_label_zh(next_code),
+                            spec.name_zh
+                        )
+                    }
+                    jianghu_world::DiscoveryStage::Unsealed => {
+                        format!("潜入隐秘{} · {}", spec.archetype.label_zh(), spec.name_zh)
+                    }
                 }
             }
             BountyBoard => "查看御榜悬赏 · 揭榜领赏".into(),
@@ -1112,6 +1199,20 @@ impl SimWorld {
                     OuterBossCryptIntent::AdvanceCryptRoom
                 });
             }
+            SecretRealmInside(inside) => {
+                use crate::secret_dungeons_sim::SecretDungeonIntent;
+                let act = match inside {
+                    SecretRealmInsideUse::Alcove(aid) => SecretDungeonIntent::LootSecretAlcove(aid),
+                    SecretRealmInsideUse::Lever(lid) => {
+                        SecretDungeonIntent::PullMazeShortcutLever(lid)
+                    }
+                    SecretRealmInsideUse::Exit => SecretDungeonIntent::ExitSecretRealm,
+                    SecretRealmInsideUse::StepRoom(next_r) => {
+                        SecretDungeonIntent::StepSecretRealmRoom(next_r)
+                    }
+                };
+                intent.secret_dungeon_action.get_or_insert(act);
+            }
             Chest(i) => {
                 self.open_chest(i);
             }
@@ -1207,6 +1308,47 @@ impl SimWorld {
                     OuterBossCryptIntent::DiscoverCrypt(idx)
                 });
             }
+            SecretRealmClue(rid_u8, clue_idx) => {
+                intent.secret_dungeon_action.get_or_insert(
+                    crate::secret_dungeons_sim::SecretDungeonIntent::InspectSecretClue {
+                        realm: rid_u8,
+                        clue_idx,
+                    },
+                );
+            }
+            SecretRealmEntrance(rid_u8) => {
+                if let Some(rid) = jianghu_world::SecretRealmId::from_u8(rid_u8) {
+                    let prog = self.secret_dungeons.progress(rid);
+                    match prog.stage {
+                        jianghu_world::DiscoveryStage::Hidden
+                        | jianghu_world::DiscoveryStage::Clued => {
+                            self.push_log(
+                                rid.spec().entrance_kind.sealed_hint_zh().to_owned(),
+                                [0.86, 0.78, 0.56],
+                            );
+                        }
+                        jianghu_world::DiscoveryStage::Revealed => {
+                            if let Some(code) =
+                                rid.spec().expected_puzzle_step(prog.puzzle_steps_completed)
+                            {
+                                intent.secret_dungeon_action.get_or_insert(
+                                    crate::secret_dungeons_sim::SecretDungeonIntent::TriggerSecretPuzzleStep {
+                                        realm: rid_u8,
+                                        step_code: code,
+                                    },
+                                );
+                            }
+                        }
+                        jianghu_world::DiscoveryStage::Unsealed => {
+                            intent.secret_dungeon_action.get_or_insert(
+                                crate::secret_dungeons_sim::SecretDungeonIntent::EnterSecretRealm(
+                                    rid_u8,
+                                ),
+                            );
+                        }
+                    }
+                }
+            }
             BountyBoard => {
                 intent.bounty_action.get_or_insert(40);
             }
@@ -1278,6 +1420,42 @@ fn nearby((x, z): Point) -> impl Fn(i32, i32, i32) -> bool {
 }
 
 impl SimWorld {
+    fn secret_realm_inside_use(&self) -> Option<SecretRealmInsideUse> {
+        let rid = self.secret_dungeons.active_realm?;
+        let layout = self.secret_dungeons.active_layout()?;
+        let prog = self.secret_dungeons.progress(rid);
+        let near = nearby((self.player.x_mm, self.player.z_mm));
+        for alc in &layout.alcoves {
+            if (prog.looted_alcoves_mask & (1u8 << (alc.id & 7))) == 0
+                && near(alc.x_mm, alc.z_mm, 3_200)
+            {
+                return Some(SecretRealmInsideUse::Alcove(alc.id));
+            }
+        }
+        for lev in &layout.shortcut_levers {
+            if (prog.shortcut_levers_mask & (1u8 << (lev.id & 7))) == 0
+                && near(lev.x_mm, lev.z_mm, 3_200)
+            {
+                return Some(SecretRealmInsideUse::Lever(lev.id));
+            }
+        }
+        let adj = layout.adjacent_rooms(
+            self.secret_dungeons.active_room_idx,
+            prog.shortcut_levers_mask,
+        );
+        if let Some(&unvisited) = adj
+            .iter()
+            .find(|&&r| (prog.visited_rooms_mask & (1u32 << u32::from(r.min(31)))) == 0)
+        {
+            return Some(SecretRealmInsideUse::StepRoom(unvisited));
+        }
+        let (ex, _, ez) = layout.entry_spawn_mm();
+        if near(ex, ez, 3_400) {
+            return Some(SecretRealmInsideUse::Exit);
+        }
+        adj.first().copied().map(SecretRealmInsideUse::StepRoom)
+    }
+
     fn tomb_use(&self) -> Option<TombUse> {
         use TombUse::*;
         let near = nearby((self.player.x_mm, self.player.z_mm));

@@ -1,0 +1,211 @@
+{
+  "schema_version": 1,
+  "houdini_version": "22.0.508",
+  "license_category": "Indie",
+  "total_vram_bytes": 4194304,
+  "total_vram_mib": 4.0,
+  "assets": [
+    {
+      "id": "jiansheng_bagua_mandala",
+      "set": "w22_boss_dungeon_vfx",
+      "file": "jiansheng_bagua_mandala.png",
+      "width": 512,
+      "height": 512,
+      "cols": 1,
+      "rows": 1,
+      "vram_bytes": 1048576,
+      "disk_bytes": 358813,
+      "sha256": "566297644a2a59a96fe8f94321c87662ad7b7d2d693050bad15f03c6496de7f3",
+      "houdini_nodes": [
+        "attribwrangle",
+        "sopimport",
+        "rasterizecurves",
+        "curlnoise",
+        "worleynoise",
+        "distort",
+        "sdfshape",
+        "sdftomono",
+        "glow",
+        "blur",
+        "rop_image"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.1317,
+          "std": 0.2808
+        },
+        "g": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.1425,
+          "std": 0.2812
+        },
+        "b": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.112,
+          "std": 0.2213
+        },
+        "a": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.1453,
+          "std": 0.2883
+        }
+      }
+    },
+    {
+      "id": "dugu_nine_break_slash",
+      "set": "w22_boss_dungeon_vfx",
+      "file": "dugu_nine_break_slash.png",
+      "width": 512,
+      "height": 512,
+      "cols": 1,
+      "rows": 1,
+      "vram_bytes": 1048576,
+      "disk_bytes": 152349,
+      "sha256": "f3a4252b4d09589b259a3954b215e51aa7623588ac42336da384d70b6a22abb2",
+      "houdini_nodes": [
+        "attribwrangle",
+        "sopimport",
+        "rasterizecurves",
+        "curlnoise",
+        "worleynoise",
+        "distort",
+        "streakblur",
+        "sdfshape",
+        "sdftomono",
+        "glow",
+        "heatdistort",
+        "blur",
+        "rop_image"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0382,
+          "std": 0.1461
+        },
+        "g": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0417,
+          "std": 0.1548
+        },
+        "b": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0441,
+          "std": 0.1604
+        },
+        "a": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0374,
+          "std": 0.1433
+        }
+      }
+    },
+    {
+      "id": "boss_domain_decals_atlas",
+      "set": "w22_boss_dungeon_vfx",
+      "file": "boss_domain_decals_atlas.png",
+      "width": 512,
+      "height": 512,
+      "cols": 2,
+      "rows": 2,
+      "vram_bytes": 1048576,
+      "disk_bytes": 246634,
+      "sha256": "bb94de3d6f45bbf8220edaffde646de28246659c8f5adb6d9a9e4ce49247ad31",
+      "houdini_nodes": [
+        "attribwrangle",
+        "sopimport",
+        "rasterizecurves",
+        "curlnoise",
+        "worleynoise",
+        "distort",
+        "glow",
+        "blur",
+        "rop_image"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0779,
+          "std": 0.2179
+        },
+        "g": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0704,
+          "std": 0.2016
+        },
+        "b": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0432,
+          "std": 0.1439
+        },
+        "a": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0738,
+          "std": 0.2209
+        }
+      }
+    },
+    {
+      "id": "secret_dungeon_runes_mist",
+      "set": "w22_boss_dungeon_vfx",
+      "file": "secret_dungeon_runes_mist.png",
+      "width": 512,
+      "height": 512,
+      "cols": 1,
+      "rows": 1,
+      "vram_bytes": 1048576,
+      "disk_bytes": 476941,
+      "sha256": "874346ed7900ba80163bf5bd905e594ad3fe78cd95a674c5de49bdd3642c64d2",
+      "houdini_nodes": [
+        "attribwrangle",
+        "sopimport",
+        "rasterizecurves",
+        "curlnoise",
+        "worleynoise",
+        "fractalnoise",
+        "distort",
+        "blur",
+        "rop_image"
+      ],
+      "channel_stats": {
+        "r": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0508,
+          "std": 0.1682
+        },
+        "g": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.1821,
+          "std": 0.23
+        },
+        "b": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.4845,
+          "std": 0.221
+        },
+        "a": {
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.1754,
+          "std": 0.2073
+        }
+      }
+    }
+  ]
+}

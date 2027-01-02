@@ -103,9 +103,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         return vec4(final_rgb, alpha);
     }
 
-    // Mode 7: Soft Fresnel Ink-Ribbon Translucent Qi Dome / Energy Shell
+    // Mode 7 (6.5..7.5): Soft Fresnel Ink-Ribbon Translucent Qi Dome / Energy Shell
     // Hollow translucent center keeps combatants & plaza ground crisp while rim sweeps sumi-ink ribbons!
-    if (mode >= 6.5) {
+    if (mode >= 6.5 && mode < 7.5) {
         let wn = normalize(in.world_normal);
         let v_dir = normalize(view.world_position - in.world_position.xyz);
         let ndotv = clamp(abs(dot(wn, v_dir)), 0.0, 1.0);
@@ -135,8 +135,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         return vec4(rgb, alpha);
     }
 
-    // Mode 6: Volumetric Domain-Warped Swirling Vortex / Flame Plume / Storm Tornado / Incense Smoke
-    if (mode >= 5.5) {
+    // Mode 6 (5.5..6.5): Volumetric Domain-Warped Swirling Vortex / Flame Plume / Storm Tornado / Incense Smoke
+    if (mode >= 5.5 && mode < 6.5) {
         let h = clamp(uv.y, 0.0, 1.0);
         let base_in = smoothstep(0.0, 0.12, h);
         let top_out = pow(clamp(1.0 - h, 0.0, 1.0), 1.45);
@@ -161,43 +161,186 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         return vec4(rgb, alpha);
     }
 
-    // Mode 3 (Circle) & Mode 4 (Cone sector): Deterministic filling raid boss danger telegraph
-    if (mode >= 2.5) {
+    // Wave-23 (`W23-5`) Anti-Slop Calligraphic & Tectonic Ground Telegraphs:
+    //   mode 3.0 = Legacy Circle (hollow ink-ring)       mode 4.0 = Legacy Cone (hollow ink-sector)
+    //   mode 8.0 = CalligraphyArc (dry-brush crescent)   mode 9.0 = EarthFissureLine (fault corridor)
+    //   mode 10.0 = VortexDrillCone (helical lance)      mode 11.0 = CrystalFanVolley (5-lane fan)
+    //   mode 12.0 = InkCrossFlank (Cross-X shadow cut)   mode 13.0 = VajraDomeWave (octagonal bell ring)
+    //   mode 14.0 = SonicCrescentWall (3-tier chords)    mode 15.0 = WhipSnareTether (sinuous S-lash)
+    //   mode 16.0 = MandalaVolleyRing (hollow Bagua rim)
+    // Strictly hollow interiors (stonework & character silhouettes stay crisp; zero neon floor discs!).
+    if (mode >= 2.5 && (mode < 4.5 || mode >= 7.5)) {
         let p = (uv - vec2(0.5)) * 2.0; // +X matches actor forward under sim_yaw_quat
         let r = length(p);
         if (r > 1.0) {
             discard;
         }
         let prog = clamp(fx.shape_params.x, 0.0, 1.0);
-        var edge_line = 0.0;
-        var arc_mask = 1.0;
-        if (mode >= 3.5) {
-            let half_arc = max(fx.shape_params.w, 0.12);
-            let ang = abs(atan2(p.y, p.x));
-            if (ang > half_arc + 0.025) {
+        let half_arc = max(fx.shape_params.w, 0.14);
+        let ang = atan2(p.y, p.x);
+        let abs_ang = abs(ang);
+        let n_brush = fbm(p * 7.5 + vec2(-t * 1.4, t * 0.8));
+        let dry_bristle = smoothstep(0.24, 0.78, fbm(vec2(ang * 9.0 + r * 6.0, r * 14.0 - t * 2.2)));
+        let urgent = smoothstep(0.74, 0.96, prog);
+
+        var ink_stroke = 0.0;
+        var crest_line = 0.0;
+        var dust_veil = 0.0;
+
+        if (mode >= 15.5) {
+            // Mode 16: MandalaVolleyRing — strictly hollow center (r < 0.66 clear!) + octagonal Bagua outer rim
+            let oct = 0.94 + 0.045 * cos(ang * 8.0);
+            let outer_band = (1.0 - smoothstep(0.012, 0.048, abs(r - 0.94 * oct))) * (0.65 + 0.35 * dry_bristle);
+            let inner_band = (1.0 - smoothstep(0.010, 0.036, abs(r - 0.74))) * 0.68;
+            let ticks = pow(clamp(cos(ang * 16.0 - t * 1.8) * 0.5 + 0.5, 0.0, 1.0), 8.0)
+                * smoothstep(0.72, 0.78, r) * (1.0 - smoothstep(0.90, 0.96, r));
+            let sweep_ang = clamp((ang + 3.14159265) / 6.2831853, 0.0, 1.0);
+            let lit_notches = ticks * (0.25 + 0.75 * smoothstep(sweep_ang - 0.08, sweep_ang + 0.02, prog));
+            let pulse_ring = (1.0 - smoothstep(0.010, 0.034, abs(r - mix(0.72, 0.96, prog)))) * step(0.04, prog);
+            ink_stroke = max(outer_band * 0.78, inner_band * 0.55);
+            crest_line = max(pulse_ring * 0.92, lit_notches * 0.85);
+            dust_veil = smoothstep(0.68, 0.84, r) * (1.0 - smoothstep(0.92, 1.0, r)) * 0.09 * n_brush;
+        } else if (mode >= 14.5) {
+            // Mode 15: WhipSnareTether — sinuous crimson S-curve lash corridor along +X + snare loop at tip
+            if (p.x < -0.10) {
                 discard;
             }
-            arc_mask = 1.0 - smoothstep(half_arc - 0.018, half_arc + 0.022, ang);
-            let side_dist = (half_arc - ang) * max(r, 0.12);
-            edge_line = 1.0 - smoothstep(0.012, 0.048, abs(side_dist));
+            let x_n = clamp(p.x, 0.0, 1.0);
+            let wave_y = sin(x_n * 9.4 - t * 5.2) * (0.12 + 0.07 * x_n);
+            let d_whip = abs(p.y - wave_y);
+            let corridor = (1.0 - smoothstep(0.022, 0.068, d_whip)) * smoothstep(-0.04, 0.06, p.x) * (1.0 - smoothstep(0.94, 1.0, x_n));
+            let active_tip = smoothstep(x_n - 0.12, x_n + 0.02, prog);
+            let snare_d = length(p - vec2(prog * 0.92, sin(prog * 8.6 - t * 5.2) * 0.14));
+            let snare_ring = (1.0 - smoothstep(0.014, 0.042, abs(snare_d - 0.13))) * step(0.08, prog);
+            ink_stroke = corridor * (0.55 + 0.45 * dry_bristle);
+            crest_line = max(corridor * active_tip * 0.85, snare_ring);
+            dust_veil = (1.0 - smoothstep(0.06, 0.22, d_whip)) * 0.09 * n_brush;
+        } else if (mode >= 13.5) {
+            // Mode 14: SonicCrescentWall — 3 nested Chladni harmonic bow-wave arcs sweeping forward
+            if (abs_ang > half_arc + 0.05) {
+                discard;
+            }
+            let arc_env = 1.0 - smoothstep(half_arc - 0.04, half_arc + 0.04, abs_ang);
+            let chord_w = sin(ang * 12.0 - t * 4.5) * 0.024;
+            let wave1 = 1.0 - smoothstep(0.012, 0.042, abs(r - (0.34 + prog * 0.56) + chord_w));
+            let wave2 = (1.0 - smoothstep(0.010, 0.036, abs(r - (0.20 + prog * 0.56) - chord_w))) * 0.72;
+            let wave3 = (1.0 - smoothstep(0.012, 0.042, abs(r - 0.93))) * 0.62;
+            ink_stroke = max(wave2, wave3) * arc_env * (0.62 + 0.38 * dry_bristle);
+            crest_line = wave1 * arc_env;
+            dust_veil = smoothstep(0.18, 0.92, r) * arc_env * 0.07 * n_brush;
+        } else if (mode >= 12.5) {
+            // Mode 13: VajraDomeWave — octagonal Song bronze temple-bell ring + 8 radial struts
+            let oct = 0.93 + 0.055 * cos(ang * 8.0);
+            let outer_rim = 1.0 - smoothstep(0.014, 0.046, abs(r - 0.93 * oct));
+            let mid_rim = (1.0 - smoothstep(0.010, 0.032, abs(r - 0.58))) * 0.48;
+            let spokes = pow(clamp(cos(ang * 4.0) * 0.5 + 0.5, 0.0, 1.0), 22.0) * smoothstep(0.32, 0.44, r) * (1.0 - smoothstep(0.88, 0.95, r));
+            let ripple = (1.0 - smoothstep(0.012, 0.038, abs(r - prog * 0.94))) * step(0.05, prog);
+            ink_stroke = max(outer_rim * 0.80, max(mid_rim, spokes * 0.55));
+            crest_line = ripple * 0.92;
+            dust_veil = smoothstep(0.55, 0.94, r) * 0.08 * n_brush;
+        } else if (mode >= 11.5) {
+            // Mode 12: InkCrossFlank — razor dual-axis Cross-X (+/-42 deg) shadow-dagger corridors
+            let ca = 0.7431;
+            let sa = 0.6691;
+            let d1 = abs(p.x * sa - p.y * ca);
+            let d2 = abs(p.x * sa + p.y * ca);
+            let arm_len = 1.0 - smoothstep(0.86, 0.98, r);
+            let cross_edge = max(
+                (1.0 - smoothstep(0.032, 0.075, d1)) * (0.62 + 0.38 * dry_bristle),
+                (1.0 - smoothstep(0.032, 0.075, d2)) * (0.62 + 0.38 * dry_bristle),
+            ) * arm_len;
+            let inner_cut = max(
+                1.0 - smoothstep(0.008, 0.026, d1),
+                1.0 - smoothstep(0.008, 0.026, d2),
+            ) * (1.0 - smoothstep(prog * 0.96 - 0.04, prog * 0.96 + 0.06, r)) * arm_len;
+            ink_stroke = cross_edge * 0.86;
+            crest_line = inner_cut;
+            dust_veil = max(1.0 - smoothstep(0.06, 0.16, d1), 1.0 - smoothstep(0.06, 0.16, d2)) * arm_len * 0.09 * n_brush;
+        } else if (mode >= 10.5) {
+            // Mode 11: CrystalFanVolley — 5 discrete faceted radial ice/arrow lanes across fan arc
+            if (abs_ang > half_arc + 0.04) {
+                discard;
+            }
+            let arc_env = 1.0 - smoothstep(half_arc - 0.03, half_arc + 0.03, abs_ang);
+            let lane_phase = (ang / max(half_arc, 0.2)) * 2.5;
+            let lane_d = abs(fract(lane_phase + 0.5) - 0.5) * max(r, 0.18);
+            let lane_line = (1.0 - smoothstep(0.014, 0.042, lane_d)) * smoothstep(0.14, 0.28, r);
+            let outer_arc = 1.0 - smoothstep(0.012, 0.038, abs(r - 0.94));
+            let chevron_tip = (1.0 - smoothstep(0.014, 0.045, abs(r - prog * 0.94))) * lane_line;
+            ink_stroke = max(lane_line * 0.62, outer_arc * 0.72) * arc_env;
+            crest_line = max(chevron_tip, outer_arc * urgent * 0.75) * arc_env;
+            dust_veil = smoothstep(0.22, 0.94, r) * arc_env * 0.06 * n_brush;
+        } else if (mode >= 9.5) {
+            // Mode 10: VortexDrillCone — narrow forward piercing lance + counter-spiraling wind lines
+            if (abs_ang > half_arc + 0.04) {
+                discard;
+            }
+            let arc_env = 1.0 - smoothstep(half_arc - 0.02, half_arc + 0.03, abs_ang);
+            let side_d = (half_arc - abs_ang) * max(r, 0.12);
+            let side_edge = 1.0 - smoothstep(0.010, 0.036, abs(side_d));
+            let spiral_a = pow(clamp(sin(r * 26.0 - t * 9.0 + ang * 6.0) * 0.5 + 0.5, 0.0, 1.0), 6.0);
+            let center_lance = (1.0 - smoothstep(0.010, 0.032, abs(p.y))) * smoothstep(0.05, 0.95, p.x);
+            let tip_pulse = (1.0 - smoothstep(0.015, 0.048, abs(r - prog * 0.95))) * arc_env;
+            ink_stroke = max(side_edge * 0.82, spiral_a * 0.44 * arc_env);
+            crest_line = max(center_lance * step(r, prog + 0.08) * 0.85, tip_pulse * 0.92);
+            dust_veil = arc_env * 0.08 * n_brush;
+        } else if (mode >= 8.5) {
+            // Mode 9: EarthFissureLine — narrow tectonic fault corridor + jagged magma fracture seam
+            if (p.x < -0.10 || abs(p.y) > 0.36) {
+                discard;
+            }
+            let jitter = (fbm(vec2(p.x * 9.5, 2.3)) - 0.5) * 0.13;
+            let main_crack = 1.0 - smoothstep(0.008, 0.032, abs(p.y - jitter));
+            let side_branch = 1.0 - smoothstep(0.008, 0.028, abs(abs(p.y - jitter * 0.6) - 0.14 - 0.06 * sin(p.x * 16.0)));
+            let len_mask = smoothstep(-0.06, 0.05, p.x) * (1.0 - smoothstep(0.92, 1.0, p.x));
+            let crawl = 1.0 - smoothstep(prog * 0.96 - 0.05, prog * 0.96 + 0.07, max(p.x, 0.0));
+            let edge_rails = (1.0 - smoothstep(0.010, 0.032, abs(abs(p.y) - 0.27))) * len_mask * 0.58;
+            ink_stroke = max(edge_rails, (main_crack * 0.65 + side_branch * 0.48) * len_mask);
+            crest_line = (main_crack * 0.95 + side_branch * 0.55) * crawl * len_mask;
+            dust_veil = (1.0 - smoothstep(0.10, 0.32, abs(p.y))) * len_mask * 0.10 * n_brush;
+        } else if (mode >= 7.5) {
+            // Mode 8: CalligraphyArc — asymmetric dry-brush `飞白` sweeping slash crescent
+            if (abs_ang > half_arc + 0.06) {
+                discard;
+            }
+            let arc_env = 1.0 - smoothstep(half_arc - 0.05, half_arc + 0.05, abs_ang);
+            let taper = pow(clamp(cos((ang / max(half_arc, 0.25)) * 1.5707963), 0.0, 1.0), 0.55);
+            let band_w = 0.075 * (0.45 + 0.55 * taper);
+            let outer_brush = (1.0 - smoothstep(band_w * 0.4, band_w, abs(r - 0.88 + 0.04 * (n_brush - 0.5))))
+                * (0.52 + 0.48 * dry_bristle);
+            let lead_r = mix(0.28, 0.90, prog);
+            let lead_sweep = (1.0 - smoothstep(0.012, 0.044, abs(r - lead_r))) * (0.55 + 0.45 * taper);
+            ink_stroke = outer_brush * arc_env * 0.86;
+            crest_line = lead_sweep * arc_env * 0.92;
+            dust_veil = smoothstep(0.54, 0.92, r) * arc_env * taper * 0.08 * n_brush;
+        } else {
+            // Mode 3 (Circle) & Mode 4 (Cone): Refined hollow ink-brush perimeter + advancing crest
+            var arc_mask = 1.0;
+            var edge_line = 0.0;
+            if (mode >= 3.5) {
+                if (abs_ang > half_arc + 0.025) {
+                    discard;
+                }
+                arc_mask = 1.0 - smoothstep(half_arc - 0.018, half_arc + 0.022, abs_ang);
+                let side_dist = (half_arc - abs_ang) * max(r, 0.12);
+                edge_line = 1.0 - smoothstep(0.010, 0.040, abs(side_dist));
+            }
+            let outer_rim = (1.0 - smoothstep(0.012, 0.046, abs(r - 0.94))) * (0.62 + 0.38 * dry_bristle);
+            let inner_ring = (1.0 - smoothstep(0.010, 0.036, abs(r - prog * 0.94))) * step(0.04, prog);
+            ink_stroke = max(outer_rim, edge_line) * arc_mask * 0.80;
+            crest_line = inner_ring * arc_mask * 0.88;
+            dust_veil = smoothstep(0.68, 0.96, r) * arc_mask * 0.08 * n_brush;
         }
-        let outer_rim = smoothstep(0.892, 0.958, r) * (1.0 - smoothstep(0.985, 1.0, r));
-        let inner_ring = (1.0 - smoothstep(0.012, 0.052, abs(r - prog))) * step(0.03, prog);
-        let filled = 1.0 - smoothstep(prog - 0.02, prog + 0.015, r);
-        let stripe = sin((r * 22.0 - t * 7.5) + fbm(p * 4.5) * 1.4) * 0.5 + 0.5;
-        let brush_grain = 0.80 + 0.20 * fbm(p * 6.0 - vec2(t * 1.6, t * 0.9));
-        let base_a = 0.25 + 0.09 * stripe;
-        let fill_a = filled * (0.34 + 0.26 * pow(clamp(r / max(prog, 0.05), 0.0, 1.0), 1.6));
-        let rim_a = max(outer_rim, max(edge_line, inner_ring)) * 0.96;
-        let alpha = clamp((base_a + fill_a) * brush_grain + rim_a, 0.0, 0.94) * arc_mask * fx.core_hdr.a;
+
+        // Strict anti-slop alpha & HDR ceiling: dark sumi-ink outer stroke + muted chromatic crest (zero neon floor disc!)
+        let alpha = clamp((ink_stroke * 0.52 + crest_line * 0.62 + dust_veil) * fx.core_hdr.a, 0.0, 0.62);
         if (alpha < 0.02) {
             discard;
         }
-        // Shift outer/leading rim brightly gold-white inside the final deflect timing window (>74%)
-        let urgent = smoothstep(0.70, 0.95, prog);
-        let floor_rgb = mix(fx.rim_color.rgb, fx.core_hdr.rgb, filled * 0.72 + stripe * 0.14);
-        let crest_rgb = mix(fx.core_hdr.rgb * 1.45, vec3(2.9, 2.25, 0.78), urgent * 0.78);
-        let final_rgb = mix(floor_rgb, crest_rgb, clamp(max(outer_rim * 0.92, max(edge_line * 0.85, inner_ring)), 0.0, 1.0));
+        let ink_rgb = mix(vec3(0.04, 0.045, 0.055), fx.rim_color.rgb, 0.55);
+        let core_clamped = min(fx.core_hdr.rgb, vec3(1.65, 1.65, 1.65));
+        let crest_rgb = mix(core_clamped, vec3(1.92, 1.52, 0.64), urgent * 0.45);
+        let final_rgb = mix(ink_rgb, crest_rgb, clamp(crest_line * 0.92 + dust_veil * 1.4, 0.0, 1.0));
         return vec4(final_rgb, alpha);
     }
 

@@ -1224,8 +1224,10 @@ pub struct MountainTrialBossRoot {
     pub idx: usize,
 }
 
-#[derive(Component)]
-pub struct MountainTrialBossAura {
+/// Wave-23 (`W23-5`): Links a Sacred Mountain Grandmaster's child `Hm08NpcRig` (`0..=2`) to its
+/// boss slot so all 3 Mountain Bosses run full 25-bone `BattleMotionGraph` poses!
+#[derive(Component, Clone, Copy, Debug)]
+pub struct MountainTrialBossRig {
     pub idx: usize,
 }
 
@@ -1237,27 +1239,49 @@ pub struct MountainTrialBossWeapon {
     pub idx: usize,
 }
 
-/// M80 Tiered Wuxia Legend Boss (`0..=5`: ShenTanhua, LiuGuyun, XiaoBeifeng, MurongQinglian, NieBuTwinTempest, XiongZhenShanhe).
+/// Relative asset path for Houdini 22 bespoke `Jiansheng` (`剑庐绝世宗师 · 剑圣`) 27-joint rig.
+pub const SONG_BOSS_JIANSHENG_RIG_REL_PATH: &str =
+    "models/m38_chars/song_boss_jiansheng_27j_fit.glb";
+/// Relative asset path for Houdini 22 bespoke `Dugu Jiujian` (`独孤求败`) 27-joint rig.
+pub const SONG_BOSS_DUGU_RIG_REL_PATH: &str = "models/m38_chars/song_boss_dugu_27j_fit.glb";
+
+/// M80 + W22-5 + W23-5 Tiered Wuxia Legend Boss (`0..=7`: ShenTanhua, LiuGuyun, XiaoBeifeng,
+/// MurongQinglian, NieBuTwinTempest, XiongZhenShanhe, DuguJiujian, Jiansheng).
 #[derive(Component)]
 pub struct WuxiaLegendBossRoot {
     pub idx: usize,
 }
 
-/// Wave-16 (`W16-5`): Links a Wuxia Legend Boss's child `Hm08NpcRig` to its boss slot `0..=5`
-/// without altering `pub struct Hm08NpcRig`, enabling full `BattleMotionGraph` 25-bone poses!
+/// Wave-16 (`W16-5`) + Wave-22 (`W22-5`): Links a Wuxia Legend Boss's child `Hm08NpcRig`
+/// to its boss slot `0..=7` without altering `pub struct Hm08NpcRig`, enabling full
+/// `BattleMotionGraph` 25-bone poses!
 #[derive(Component, Clone, Copy, Debug)]
 pub struct WuxiaLegendBossRig {
     pub idx: usize,
 }
 
 #[derive(Component)]
-pub struct WuxiaLegendBossHalo {
+#[require(Visibility)]
+pub struct WuxiaLegendBossWeapon {
+    pub idx: usize,
+}
+
+/// Wave-22 (`W22-5`) + Wave-23 (`W23-5`): Live 3D rig root for an M106 Outer Regional Frontier
+/// Boss (`R22–R31`, `0..10`) driven through `BattleMotionGraph` with bespoke forged weapons
+/// (zero cloned floating back-halo wheels!).
+#[derive(Component)]
+pub struct OuterRegionBossRoot {
+    pub idx: usize,
+}
+
+#[derive(Component, Clone, Copy, Debug)]
+pub struct OuterRegionBossRig {
     pub idx: usize,
 }
 
 #[derive(Component)]
 #[require(Visibility)]
-pub struct WuxiaLegendBossWeapon {
+pub struct OuterRegionBossWeapon {
     pub idx: usize,
 }
 
@@ -1606,8 +1630,8 @@ pub fn spawn_actors(
         ..default()
     });
     let telegraph_ring = materials.add(StandardMaterial {
-        base_color: Color::linear_rgba(0.58, 2.65, 2.25, 0.62),
-        alpha_mode: AlphaMode::Add,
+        base_color: Color::linear_rgba(0.32, 0.78, 0.72, 0.22),
+        alpha_mode: AlphaMode::Blend,
         unlit: true,
         cull_mode: None,
         ..default()
@@ -2605,50 +2629,36 @@ pub fn spawn_actors(
         ),
     ));
 
-    // M57/M59 — Permanent 27-Joint HM08 Articulated Sacred-Mountain Grandmasters (Huashan 32m, Emei 36m & Shaolin 26m)
-    // Note Bevy 0.20 Torus::new(inner_radius, outer_radius): 0.85..0.91 => gossamer 0.03m tube @ 0.88m radius
-    let mountain_boss_halo_mesh = meshes.add(Torus::new(0.85, 0.91));
+    // M57/M59 + W23-5 — Permanent 27-Joint HM08 Articulated Sacred-Mountain Grandmasters
+    // (Huashan 32m, Emei 36m & Shaolin 26m; zero cloned floating halo rings!).
     let mountain_boss_specs = [
         (
-            0usize, // 风清玄 · 华山剑圣 (27-joint HM08 Song Taoist Sword-Saint + Frost-Azure Sword Halo)
+            0usize, // 风清玄 · 华山剑圣 (27-joint HM08 Song Taoist Sword-Saint)
             1u8,
             tex.glb_m38_scholar_su.clone(),
             tex.glb_weapon_jian.clone(),
             1.10f32,
             Color::srgb(0.56, 0.86, 0.96),
-            LinearRgba::new(0.55, 2.25, 3.10, 1.0),
         ),
         (
-            1, // 灭绝静慧 · 峨眉宗师 (27-joint HM08 Song Emei Abbess + Incandescent Golden Buddhist Halo)
+            1, // 灭绝静慧 · 峨眉宗师 (27-joint HM08 Song Emei Abbess)
             0,
             tex.glb_m38_heroine_linwan.clone(),
             tex.glb_weapon_jian.clone(),
             1.14,
             Color::srgb(0.98, 0.84, 0.40),
-            LinearRgba::new(3.20, 2.15, 0.48, 1.0),
         ),
         (
-            2, // 玄慈方丈 · 少林金身 (27-joint HM08 Song Shaolin Vajra Abbot + Bronze Zen Staff + Vajra Halo)
+            2, // 玄慈方丈 · 少林金身 (27-joint HM08 Song Shaolin Vajra Abbot + Bronze Zen Staff)
             4,
             tex.glb_m38_warlord_hu.clone(),
             tex.glb_weapon_tiegon.clone(),
             1.06,
             Color::srgb(1.00, 0.68, 0.20),
-            LinearRgba::new(3.60, 1.85, 0.28, 1.0),
         ),
     ];
-    for (idx, archetype, hm08_glb, weapon_glb, hm08_scale, sash_col, aura_emissive) in
-        mountain_boss_specs
-    {
+    for (idx, archetype, hm08_glb, weapon_glb, hm08_scale, sash_col) in mountain_boss_specs {
         let b = &sim.mountain_trials.bosses[idx];
-        let aura_m = materials.add(StandardMaterial {
-            base_color: sash_col.with_alpha(0.72),
-            emissive: aura_emissive,
-            perceptual_roughness: 0.22,
-            alpha_mode: AlphaMode::Blend,
-            unlit: false,
-            ..default()
-        });
         commands
             .spawn((
                 MountainTrialBossRoot { idx },
@@ -2668,16 +2678,18 @@ pub fn spawn_actors(
                 boss.spawn((
                     PointLight {
                         color: sash_col,
-                        intensity: 4_800.0,
-                        range: 7.5,
+                        intensity: 4_400.0,
+                        range: 7.2,
                         radius: 0.28,
                         shadow_maps_enabled: false,
                         ..default()
                     },
                     Transform::from_xyz(0.0, 2.35, 0.0),
                 ));
-                // Full 27-joint + 10-FACS MakeHuman HM08 Northern Song Grandmaster character GLB!
+                // Full 27-joint + 10-FACS MakeHuman HM08 Northern Song Grandmaster character GLB
+                // bound directly to `BattleMotionGraph` via `MountainTrialBossRig`!
                 boss.spawn((
+                    MountainTrialBossRig { idx },
                     Hm08NpcRig {
                         sim_idx: usize::MAX,
                         archetype,
@@ -2730,29 +2742,14 @@ pub fn spawn_actors(
                                 .with_rotation(Quat::from_euler(EulerRot::XYZ, 0.0, 0.0, -0.58))
                                 .with_scale(Vec3::splat(1.36)),
                         ));
-                        wp.spawn((
-                            Mesh3d(cube.clone()),
-                            MeshMaterial3d(aura_m.clone()),
-                            Transform::from_xyz(0.72, 0.36, 0.0)
-                                .with_rotation(Quat::from_rotation_z(0.55))
-                                .with_scale(Vec3::new(1.12, 0.042, 0.075)),
-                        ));
                     }
                 });
-                // Orbiting Sacred-Summit Martial Qi Halo Ring
-                boss.spawn((
-                    MountainTrialBossAura { idx },
-                    Mesh3d(mountain_boss_halo_mesh.clone()),
-                    MeshMaterial3d(aura_m),
-                    Transform::from_xyz(-0.18, 1.56, 0.0)
-                        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
-                ));
             });
     }
 
-    // M80: Spawn all 6 Tiered Wuxia Legend Bosses (`T1` Gu Long -> `T5+ APEX` Fengyun Xiongba)
-    // with distinct 27-joint HM08 silhouettes, iconic martial weapons, and sculpted Blender 5.3.0
-    // Sovereign Back-Halo Wheels (`m80_boss_legend_crown_aura.glb`)! Hidden until actively dueling.
+    // M80 + W22-5 + W23-5: Spawn ALL 8 Tiered Wuxia Legend Bosses (`T1` Gu Long -> `T5+ APEX`
+    // Dugu Jiujian & `T6 SOVEREIGN` Elder White-Haired Taoist Jiansheng) with distinct 27-joint
+    // silhouettes & forged martial weapons (zero cloned back-halo wheels, zero primitive hair hacks!).
     let legend_boss_specs = [
         (
             0usize, // T1 飞刀浪子 · 沈探花 (Gu Long — scholar duelist with twin daggers)
@@ -2763,10 +2760,10 @@ pub fn spawn_actors(
             Color::srgb(0.92, 0.78, 0.42),
         ),
         (
-            1, // T2 踏雪剑神 · 柳孤云 (Gu Long — snow-white iaijutsu sword saint)
+            1, // T2 踏雪剑神 · 柳孤云 (Gu Long — snow-white frost fan / sword saint)
             1u8,
             tex.glb_m38_scholar_su.clone(),
-            tex.glb_weapon_jian.clone(),
+            tex.glb_weapon_tieshan.clone(),
             1.14,
             Color::srgb(0.76, 0.92, 1.00),
         ),
@@ -2779,15 +2776,15 @@ pub fn spawn_actors(
             Color::srgb(0.98, 0.62, 0.16),
         ),
         (
-            3, // T4 绣花红魅 · 慕容青莲 (Jin Yong — crimson sunflower phantom)
+            3, // T4 绣花红魅 · 慕容青莲 (Jin Yong — crimson sunflower soft-whip phantom)
             0u8,
             tex.glb_m38_heroine_linwan.clone(),
             tex.glb_weapon_tieshan.clone(),
             1.12,
-            Color::srgb(0.96, 0.22, 0.42),
+            Color::srgb(0.94, 0.28, 0.14),
         ),
         (
-            4, // T5 天霜风神 · 聂步双绝 (Fengyun — wind-cloud twin tempest master)
+            4, // T5 天霜风神 · 聂步双绝 (Fengyun — heavy overlord dadao tempest master)
             4u8,
             tex.glb_m38_warlord_hu.clone(),
             tex.glb_weapon_dadao.clone(),
@@ -2795,16 +2792,36 @@ pub fn spawn_actors(
             Color::srgb(0.24, 0.86, 0.88),
         ),
         (
-            5, // T5+ APEX 天下会主 · 雄镇山河 (Fengyun Xiongba — Tri-Element Sovereign!)
+            5, // T5+ APEX 天下会主 · 雄镇山河 (Fengyun Xiongba — Dragon-Phoenix Spear Sovereign!)
             4u8,
             tex.glb_m38_warlord_hu.clone(),
             tex.glb_weapon_qiang.clone(),
             1.24,
             Color::srgb(0.98, 0.72, 0.22),
         ),
+        (
+            6, // T5+ APEX 独孤剑传人 · 独孤求败 (Lone Nine-Swords Grandmaster — bespoke Houdini 22 rig!)
+            2u8,
+            tex.glb_m38_hero_xingzhe.clone(),
+            tex.glb_weapon_jian.clone(),
+            1.16,
+            Color::srgb(0.56, 0.78, 0.96),
+        ),
+        (
+            7, // T6 SOVEREIGN 剑庐绝世宗师 · 剑圣 (Elder White-Haired Taoist Sword Saint — bespoke Houdini 22 rig!)
+            1u8,
+            tex.glb_m38_scholar_su.clone(),
+            tex.glb_weapon_jian.clone(),
+            1.22,
+            Color::srgb(0.20, 0.92, 0.82),
+        ),
     ];
     for (idx, archetype, hm08_glb, weapon_glb, hm08_scale, rim_col) in legend_boss_specs {
-        let b = &sim.wuxia_gauntlet.bosses[idx];
+        let Some(b) = sim.wuxia_gauntlet.bosses.get(idx) else {
+            continue;
+        };
+        let is_jiansheng = idx == jianghu_sim::WuxiaLegendBossId::Jiansheng.index();
+        let is_dugu = idx == jianghu_sim::WuxiaLegendBossId::DuguJiujian.index();
         commands
             .spawn((
                 WuxiaLegendBossRoot { idx },
@@ -2822,8 +2839,8 @@ pub fn spawn_actors(
                 boss.spawn((
                     PointLight {
                         color: rim_col,
-                        intensity: 6_200.0,
-                        range: 8.5,
+                        intensity: 5_200.0,
+                        range: 8.2,
                         radius: 0.30,
                         shadow_maps_enabled: false,
                         ..default()
@@ -2846,15 +2863,20 @@ pub fn spawn_actors(
                         .with_scale(Vec3::splat(hm08_scale)),
                     Visibility::Inherited,
                 ));
-                boss.spawn((
-                    WorldAssetRoot(if idx >= 4 {
-                        tex.glb_tomb_boss_crest.clone()
-                    } else {
-                        tex.glb_hero_jade_crown.clone()
-                    }),
-                    Transform::from_xyz(0.0, 1.98 * (hm08_scale / 1.10), 0.0)
-                        .with_scale(Vec3::splat(if idx >= 4 { 0.42 } else { 1.12 })),
-                ));
+                // Bespoke Houdini 22 apex boss rigs (`song_boss_jiansheng_27j_fit.glb` &
+                // `song_boss_dugu_27j_fit.glb`) carry their own sculpted Dao-guan crown, Groom
+                // hair cards & beard — NEVER glue primitive spheres/cylinders or redundant crowns!
+                if !is_jiansheng && !is_dugu {
+                    boss.spawn((
+                        WorldAssetRoot(if idx >= 4 {
+                            tex.glb_tomb_boss_crest.clone()
+                        } else {
+                            tex.glb_hero_jade_crown.clone()
+                        }),
+                        Transform::from_xyz(0.0, 1.98 * (hm08_scale / 1.10), 0.0)
+                            .with_scale(Vec3::splat(if idx >= 4 { 0.42 } else { 1.12 })),
+                    ));
+                }
                 boss.spawn((
                     WuxiaLegendBossWeapon { idx },
                     Transform::from_xyz(0.24, 1.12, 0.26),
@@ -2867,13 +2889,85 @@ pub fn spawn_actors(
                             .with_scale(Vec3::splat(1.32)),
                     ));
                 });
-                // Sculpted Blender 5.3.0 Sovereign Floating Back-Halo Wheel (`m80_boss_legend_crown_aura.glb`)
+            });
+    }
+
+    // Wave-22/23 (`W22-5` / `W23-5`): Spawn live 3D rigs & forged martial weapons for all 10
+    // M106 Outer Wave 4–5B Frontier Bosses (`R22–R31`), wired into `BattleMotionGraph` with
+    // zero cloned back-halo wheels!
+    for (idx, ob) in sim.outer_bosses_crypts.bosses.iter().enumerate() {
+        let style =
+            jianghu_sim::wuxia_boss_gauntlet::BossMartialStyleId::for_outer_boss_region(ob.region);
+        let prof = style.profile();
+        let (arch, hm08_glb, wep_glb, body_scale) =
+            outer_boss_visual_handles(prof.weapon_visual, tex);
+        let rim = prof.palette.mid_hue;
+        commands
+            .spawn((
+                OuterRegionBossRoot { idx },
+                Transform::from_xyz(m(ob.x_mm), m(ob.elev_mm), m(ob.z_mm)),
+                Visibility::Hidden,
+            ))
+            .with_children(|boss| {
                 boss.spawn((
-                    WuxiaLegendBossHalo { idx },
-                    WorldAssetRoot(tex.glb_m80_boss_legend_crown_aura.clone()),
-                    Transform::from_xyz(0.0, 1.68, -0.34)
-                        .with_scale(Vec3::splat(0.72 + (idx as f32) * 0.075)),
+                    Mesh3d(shadow_disc.clone()),
+                    MeshMaterial3d(shadow_mat.clone()),
+                    NotShadowCaster,
+                    Transform::from_xyz(0.0, 0.013, 0.0).with_scale(Vec3::new(1.55, 1.0, 1.55)),
                 ));
+                boss.spawn((
+                    PointLight {
+                        color: Color::srgb(rim[0], rim[1], rim[2]),
+                        intensity: 4_800.0,
+                        range: 7.8,
+                        radius: 0.28,
+                        shadow_maps_enabled: false,
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 2.35, 0.42),
+                ));
+                boss.spawn((
+                    OuterRegionBossRig { idx },
+                    Hm08NpcRig {
+                        sim_idx: usize::MAX,
+                        archetype: arch,
+                        mood: 3,
+                        active_clip: 0,
+                        clip_time: idx as f32 * 0.65,
+                        seed_phase: 34.0 + idx as f32 * 1.7,
+                    },
+                    WorldAssetRoot(hm08_glb),
+                    Transform::from_xyz(0.0, 0.0, 0.0)
+                        .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2))
+                        .with_scale(Vec3::splat(body_scale)),
+                    Visibility::Inherited,
+                ));
+                boss.spawn((
+                    WorldAssetRoot(if prof.grants_poise_hyper_armor {
+                        tex.glb_tomb_boss_crest.clone()
+                    } else {
+                        tex.glb_hero_jade_crown.clone()
+                    }),
+                    Transform::from_xyz(0.0, 1.96 * (body_scale / 1.10), 0.0).with_scale(
+                        Vec3::splat(if prof.grants_poise_hyper_armor {
+                            0.40
+                        } else {
+                            1.08
+                        }),
+                    ),
+                ));
+                boss.spawn((
+                    OuterRegionBossWeapon { idx },
+                    Transform::from_xyz(0.24, 1.12, 0.26),
+                ))
+                .with_children(|wp| {
+                    wp.spawn((
+                        WorldAssetRoot(wep_glb),
+                        Transform::from_xyz(0.26, 0.04, 0.0)
+                            .with_rotation(Quat::from_euler(EulerRot::XYZ, 0.0, 0.0, -0.50))
+                            .with_scale(Vec3::splat(1.26)),
+                    ));
+                });
             });
     }
 
@@ -3070,6 +3164,108 @@ pub fn spawn_actors(
     });
 }
 
+/// Maps each of the 12 Pantheon `BossWeaponVisualKind` silhouettes onto its authentic HM08
+/// rig archetype, sculpted weapon GLB, and heroic boss scale (`W22-5`).
+fn outer_boss_visual_handles(
+    visual: jianghu_sim::wuxia_boss_gauntlet::BossWeaponVisualKind,
+    tex: &ProceduralTextures,
+) -> (u8, Handle<WorldAsset>, Handle<WorldAsset>, f32) {
+    use jianghu_sim::wuxia_boss_gauntlet::BossWeaponVisualKind as W;
+    match visual {
+        W::Jian => (
+            2,
+            tex.glb_m38_hero_xingzhe.clone(),
+            tex.glb_weapon_jian.clone(),
+            1.14,
+        ),
+        W::SanctumJianArray => (
+            1,
+            tex.glb_m38_scholar_su.clone(),
+            tex.glb_weapon_jian.clone(),
+            1.18,
+        ),
+        W::Dadao => (
+            4,
+            tex.glb_m38_warlord_hu.clone(),
+            tex.glb_weapon_dadao.clone(),
+            1.18,
+        ),
+        W::Qiang => (
+            3,
+            tex.glb_m38_constable_zhan.clone(),
+            tex.glb_weapon_qiang.clone(),
+            1.16,
+        ),
+        W::Tieshan => (
+            1,
+            tex.glb_m38_scholar_su.clone(),
+            tex.glb_weapon_tieshan.clone(),
+            1.12,
+        ),
+        W::Shuangbi => (
+            0,
+            tex.glb_m38_heroine_linwan.clone(),
+            tex.glb_weapon_shuangbi.clone(),
+            1.10,
+        ),
+        W::Tiegon => (
+            4,
+            tex.glb_m38_warlord_hu.clone(),
+            tex.glb_weapon_tiegon.clone(),
+            1.18,
+        ),
+        W::HeavyHammer => (
+            4,
+            tex.glb_m38_warlord_hu.clone(),
+            tex.glb_weapon_dadao.clone(),
+            1.22,
+        ),
+        W::UnarmedPalm => (
+            4,
+            tex.glb_m38_warlord_hu.clone(),
+            tex.glb_weapon_tiegon.clone(),
+            1.16,
+        ),
+        W::Longbow => (
+            3,
+            tex.glb_m38_constable_zhan.clone(),
+            tex.glb_weapon_qiang.clone(),
+            1.14,
+        ),
+        W::SoftWhip => (
+            0,
+            tex.glb_m38_heroine_linwan.clone(),
+            tex.glb_weapon_tieshan.clone(),
+            1.12,
+        ),
+        W::Guqin => (
+            1,
+            tex.glb_m38_scholar_su.clone(),
+            tex.glb_weapon_jian.clone(),
+            1.12,
+        ),
+    }
+}
+
+/// Wave-22 (`W22-5`): Crisp single `0.38s` (`360°`) aerial Qinggong tuck-twist strictly on
+/// `air_jumps_used >= 2`, killing the legacy continuous `t * 12.6` helicopter spin while preserving
+/// clean `PostUpdate` pose handoff for `W22-Q`.
+#[inline]
+#[must_use]
+pub fn compute_qinggong_tuck_twist_rad(
+    airborne: bool,
+    air_jumps_used: u8,
+    tuck_elapsed_s: f32,
+) -> f32 {
+    const TUCK_DURATION_S: f32 = 0.38;
+    if !airborne || air_jumps_used < 2 || !(0.0..TUCK_DURATION_S).contains(&tuck_elapsed_s) {
+        return 0.0;
+    }
+    let u = (tuck_elapsed_s / TUCK_DURATION_S).clamp(0.0, 1.0);
+    let smooth = u * u * (3.0 - 2.0 * u);
+    smooth * std::f32::consts::TAU
+}
+
 /// Permanently retires the legacy translucent yellow 14-sided `PlayerGuardBubble` debug dome
 /// across live play and ALL showcases (`W16 R2-2 P0-1`), keeping `guard_ticks` physics,
 /// martial guard stances, and parry refraction/sparks 100% readable without polygon clutter.
@@ -3183,26 +3379,43 @@ pub fn sync_player_and_telegraph(
 
     let c = active_skill.color_rgb;
     let h = active_skill.hdr_rgb;
+    let in_deflect_glint = p.guard_ticks > 0
+        || matches!(
+            p.combat_style_state.parry_phase,
+            jianghu_sim::ParryPhase::ActiveDeflect | jianghu_sim::ParryPhase::ParryRecoil
+        );
     let boost = (0.72 + charge * 0.78 + if stage >= 2 { 0.45 } else { 0.0 }).min(2.1);
     if let Some(mut bm) = mats.get_mut(&actor_res.blade_glow) {
-        bm.base_color = Color::linear_rgba(h[0] * boost, h[1] * boost, h[2] * boost, 1.0);
+        if in_deflect_glint {
+            // Diegetic forged-steel parry glint directly along the weapon edge (`#1308` replacement
+            // for flat white concentric ground parry-window indicator rings!).
+            let glint = 1.15 + (t * 18.0).sin().abs() * 0.42;
+            bm.base_color = Color::linear_rgba(1.62 * glint, 1.48 * glint, 1.12 * glint, 1.0);
+        } else {
+            bm.base_color = Color::linear_rgba(h[0] * boost, h[1] * boost, h[2] * boost, 1.0);
+        }
     }
     if let Some(mut fm) = mats.get_mut(&actor_res.telegraph_fill) {
         let a = if sim.deck.charging {
-            0.20 + charge * 0.24
+            0.12 + charge * 0.14
         } else {
-            0.09
+            0.0
         };
-        fm.base_color = Color::linear_rgba(c[0] * 1.4, c[1] * 1.4, c[2] * 1.4, a);
+        fm.base_color = Color::linear_rgba(c[0] * 0.85, c[1] * 0.85, c[2] * 0.85, a);
     }
     if let Some(mut rm) = mats.get_mut(&actor_res.telegraph_ring) {
-        let a = if sim.deck.charging {
-            0.52 + charge * 0.36
+        let a = if sim.deck.charging && charge > 0.18 {
+            (0.14 + charge * 0.14).min(0.26)
         } else {
-            0.22
+            0.0
         };
-        let rf = 0.55 + charge * 0.72;
-        rm.base_color = Color::linear_rgba(h[0] * rf, h[1] * rf, h[2] * rf, a);
+        let rf = (0.38 + charge * 0.36).min(0.76);
+        rm.base_color = Color::linear_rgba(
+            (h[0] * rf).min(0.85),
+            (h[1] * rf).min(0.85),
+            (h[2] * rf).min(0.85),
+            a,
+        );
     }
     if let Some(mut am) = mats.get_mut(&actor_res.telegraph_arrow) {
         am.base_color = Color::srgba(c[0], c[1], c[2], 0.85);
@@ -3409,11 +3622,11 @@ pub fn sync_player_and_telegraph(
         let base_y = resolve_player_render_base_y_m(sim);
         tr.translation = Vec3::new(px, base_y + if p.is_indoors { 0.12 } else { 0.09 }, pz);
         tr.rotation = sim_yaw_quat(p.yaw_u16);
-        // M34 root-cause fix: show combat focus aim telegraph ONLY while actively aiming, charging,
-        // attacking, guarding, or mid-combo — never cluttering peaceful exploration or town dialogue!
-        let combat_active =
-            sim.deck.charging || p.action_ticks > 0 || p.guard_ticks > 0 || p.combo_timer > 0;
-        *tvis = if p.active_activity == jianghu_core::ActivityKind::None && combat_active {
+        // Wave-22 (`#1308`): Retire flat white concentric ground parry/combo indicator rings under
+        // hero feet (`guard_ticks`, `action_ticks`, `combo_timer`)! Keep ground focus aim telegraph
+        // strictly for intentional sustained skill charges (`charging && charge > 0.18`).
+        let show_charge_telegraph = sim.deck.charging && charge > 0.18;
+        *tvis = if p.active_activity == jianghu_core::ActivityKind::None && show_charge_telegraph {
             Visibility::Visible
         } else {
             Visibility::Hidden
@@ -3660,6 +3873,7 @@ pub fn sync_hero_skinned_animation(
             With<PlayerWeaponPivot>,
         )>,
     >,
+    mut qinggong_tuck: Local<(u8, f32)>,
 ) {
     let Ok((rig_root, mut rig_tf)) = rig_root_q.single_mut() else {
         return;
@@ -3674,14 +3888,20 @@ pub fn sync_hero_skinned_animation(
     };
     let on_stair_slope = use_stair_gait(p.on_stairs);
     let airborne = p.vel_y_mm.abs() > 180;
+    if !airborne || p.air_jumps_used < 2 {
+        *qinggong_tuck = (p.air_jumps_used, 1.0);
+    } else {
+        if p.air_jumps_used != qinggong_tuck.0 {
+            *qinggong_tuck = (p.air_jumps_used, 0.0);
+        } else {
+            qinggong_tuck.1 = (qinggong_tuck.1 + dt_step.seconds.clamp(0.0, 0.05)).min(1.0);
+        }
+    }
     let extra_spin =
         if p.action_ticks > 0 && p.action_total > 0 && p.last_delivery == DeliveryKind::Whirlwind {
             whirlwind_angle(&sim_res.0)
-        } else if airborne && p.air_jumps_used >= 1 && p.vel_y_mm > 450 {
-            // Mid-air `轻功` `云龙三折` / `梯云纵` acrobatic spiral flip!
-            t * 12.6
         } else {
-            0.0
+            compute_qinggong_tuck_twist_rad(airborne, p.air_jumps_used, qinggong_tuck.1)
         };
     let target_pitch = if p.guard_ticks > 0 {
         -0.06
@@ -6516,19 +6736,13 @@ pub(crate) fn sync_hero_rim_light(
     }
 }
 
-/// M57: Sync the two Sacred Mountain Grandmasters and their weapons and auras.
+/// M57 + W23-5: Sync the three Sacred Mountain Grandmasters and their choreography-driven weapons
+/// (zero cloned halo rings; full `BattleMotionGraph` poses driven by `MountainTrialBossRig`).
 #[allow(clippy::type_complexity)]
 pub fn sync_mountain_trial_bosses(
     sim_res: Res<crate::SimRes>,
     mut boss_q: Query<(&MountainTrialBossRoot, &mut Transform, &mut Visibility)>,
     mut weapon_q: Query<(&MountainTrialBossWeapon, &mut Transform), Without<MountainTrialBossRoot>>,
-    mut aura_q: Query<
-        (&MountainTrialBossAura, &mut Transform),
-        (
-            Without<MountainTrialBossRoot>,
-            Without<MountainTrialBossWeapon>,
-        ),
-    >,
 ) {
     let sim = &sim_res.0;
     let t = sim.tick as f32 / 60.0;
@@ -6540,74 +6754,159 @@ pub fn sync_mountain_trial_bosses(
         }
         *bvis = Visibility::Visible;
         let b = &sim.mountain_trials.bosses[root.idx];
-        let ph = (f32::from(b.anim_phase_u16) / 65_536.0) * std::f32::consts::TAU;
-        let float_bob = if b.sparring_active {
-            0.12 + ph.sin().abs() * 0.14
-        } else {
-            0.03 + (t * 2.1 + root.idx as f32).sin() * 0.04
+        let boss_style = battle_motion::resolve_mountain_boss_combat_style(sim, root.idx);
+        let kf = battle_motion::evaluate_combatant_kinematics(
+            &boss_style,
+            sim_yaw_rad(b.yaw_u16) + std::f32::consts::FRAC_PI_2,
+            t * 24.0,
+        );
+        let choreo_pitch = match b.domain.choreo.beat {
+            jianghu_sim::wuxia_boss_gauntlet::BossChoreoBeat::GuardRecoil { .. } => 0.24,
+            jianghu_sim::wuxia_boss_gauntlet::BossChoreoBeat::ClashBind { .. } => -0.08,
+            _ if b.stagger_ticks > 0 => 0.22,
+            _ => kf.pelvis_euler.x * 0.42,
         };
-        let stagger_tilt = if b.stagger_ticks > 0 { 0.24 } else { 0.0 };
-        btf.translation = Vec3::new(m(b.x_mm), m(b.elevation_mm) + float_bob, m(b.z_mm));
-        btf.rotation = sim_yaw_quat(b.yaw_u16) * Quat::from_rotation_z(stagger_tilt);
-        let scale_pulse = if b.hit_flash_ticks > 0 {
-            1.14
-        } else if b.phase >= 2 && b.sparring_active {
-            1.16
+        let float_bob = if b.sparring_active {
+            kf.pelvis_offset_char.y * 0.30
         } else {
-            1.08
+            (t * 2.1 + root.idx as f32).sin() * 0.02
+        };
+        btf.translation = Vec3::new(m(b.x_mm), m(b.elevation_mm) + float_bob, m(b.z_mm));
+        btf.rotation = sim_yaw_quat(b.yaw_u16)
+            * Quat::from_euler(
+                EulerRot::YXZ,
+                kf.pelvis_euler.y * 0.38,
+                choreo_pitch,
+                kf.pelvis_euler.z * 0.42,
+            );
+        let scale_pulse = if b.hit_flash_ticks > 0 {
+            1.10
+        } else if b.phase >= 2 && b.sparring_active {
+            1.12
+        } else {
+            1.06
         };
         btf.scale = Vec3::splat(scale_pulse);
     }
 
     for (wep, mut wtf) in &mut weapon_q {
         let b = &sim.mountain_trials.bosses[wep.idx];
-        if b.cast_anim_ticks > 0 {
-            let u = 1.0 - (f32::from(b.cast_anim_ticks) / 42.0).clamp(0.0, 1.0);
-            wtf.rotation =
-                Quat::from_euler(EulerRot::YXZ, u * std::f32::consts::TAU * 1.5, 0.0, 0.55);
-        } else if b.sparring_active {
-            wtf.rotation = Quat::from_rotation_y((t * 4.8 + wep.idx as f32).sin() * 0.55);
+        let boss_style = battle_motion::resolve_mountain_boss_combat_style(sim, wep.idx);
+        if boss_style.strike_phase.is_active() || b.sparring_active {
+            let kf = battle_motion::evaluate_combatant_kinematics(
+                &boss_style,
+                sim_yaw_rad(b.yaw_u16) + std::f32::consts::FRAC_PI_2,
+                t * 26.0,
+            );
+            let dir = kf.blade_dir_char.normalize_or(Vec3::Z);
+            wtf.rotation = Quat::from_rotation_arc(Vec3::Y, dir);
         } else {
             wtf.rotation = Quat::from_rotation_y((t * 1.4 + wep.idx as f32).sin() * 0.08);
         }
     }
-
-    for (aura, mut atf) in &mut aura_q {
-        let b = &sim.mountain_trials.bosses[aura.idx];
-        let spin_speed = if b.sparring_active {
-            if b.phase >= 2 { 4.2 } else { 2.6 }
-        } else {
-            0.85
-        };
-        let scale = if b.sparring_active {
-            if b.phase >= 2 { 1.38 } else { 1.15 }
-        } else {
-            0.88
-        };
-        atf.scale = Vec3::splat(scale);
-        atf.rotation = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)
-            * Quat::from_rotation_y(t * spin_speed + aura.idx as f32 * 1.5);
-    }
 }
 
-/// M80 + W16-5 Synchronizes all 6 Tiered Wuxia Legend Boss 3D rigs, weapons, multi-tick
-/// `CollapseFall` trajectories, and sculpted sovereign back-halos (ZERO frozen A-pose bosses!).
-#[allow(clippy::type_complexity)]
+/// One-time clean-clone-safe upgrade state binding Houdini 22 bespoke apex boss character rigs
+/// (`song_boss_jiansheng_27j_fit.glb`, `song_boss_dugu_27j_fit.glb`) when present on disk.
+#[derive(Default)]
+pub struct ApexBossRigUpgradeState {
+    checked: bool,
+    jiansheng_scene: Option<Handle<WorldAsset>>,
+    dugu_scene: Option<Handle<WorldAsset>>,
+    applied_mask: u8,
+}
+
+/// M80 + W16-5 + W22-5 + W23-5: Synchronizes ALL 8 Tiered Wuxia Legend Bosses (incl. Houdini 22
+/// bespoke `DuguJiujian` & elder Taoist `Jiansheng` rigs) AND all 10 active `OuterBossCryptState`
+/// regional frontier bosses (`R22–R31`), weapons, `BossChoreoBeat` postures & `CollapseFall`
+/// trajectories (ZERO cloned back-halos, ZERO frozen A-pose bosses!).
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn sync_wuxia_legend_bosses(
     sim_res: Res<crate::SimRes>,
+    asset_server: Option<Res<AssetServer>>,
+    mut apex_rigs: Local<ApexBossRigUpgradeState>,
     mut collapse_tracker: Local<battle_motion::CollapseTracker>,
-    mut root_q: Query<(&WuxiaLegendBossRoot, &mut Transform, &mut Visibility)>,
-    mut weapon_q: Query<(&WuxiaLegendBossWeapon, &mut Transform), Without<WuxiaLegendBossRoot>>,
-    mut halo_q: Query<
-        (&WuxiaLegendBossHalo, &mut Transform),
-        (Without<WuxiaLegendBossRoot>, Without<WuxiaLegendBossWeapon>),
+    mut rig_scene_q: Query<(&WuxiaLegendBossRig, &mut WorldAssetRoot)>,
+    mut root_q: Query<
+        (&WuxiaLegendBossRoot, &mut Transform, &mut Visibility),
+        (
+            Without<OuterRegionBossRoot>,
+            Without<WuxiaLegendBossWeapon>,
+            Without<OuterRegionBossWeapon>,
+        ),
+    >,
+    mut weapon_q: Query<
+        (&WuxiaLegendBossWeapon, &mut Transform, &mut Visibility),
+        (
+            Without<WuxiaLegendBossRoot>,
+            Without<OuterRegionBossRoot>,
+            Without<OuterRegionBossWeapon>,
+        ),
+    >,
+    mut outer_root_q: Query<
+        (&OuterRegionBossRoot, &mut Transform, &mut Visibility),
+        (
+            Without<WuxiaLegendBossRoot>,
+            Without<WuxiaLegendBossWeapon>,
+            Without<OuterRegionBossWeapon>,
+        ),
+    >,
+    mut outer_weapon_q: Query<
+        (&OuterRegionBossWeapon, &mut Transform),
+        (
+            Without<WuxiaLegendBossRoot>,
+            Without<WuxiaLegendBossWeapon>,
+            Without<OuterRegionBossRoot>,
+        ),
     >,
 ) {
+    // Graceful disk-checked binding for Houdini 22 bespoke apex boss character GLBs
+    // (`0` `AssetLoadError`s on clean clones before `W23-3` merge!).
+    if !apex_rigs.checked
+        && let Some(server) = asset_server.as_deref()
+    {
+        apex_rigs.checked = true;
+        let root = crate::ktx2_runtime::active_asset_root();
+        if root.join(SONG_BOSS_JIANSHENG_RIG_REL_PATH).is_file() {
+            apex_rigs.jiansheng_scene = Some(
+                server.load(GltfAssetLabel::Scene(0).from_asset(SONG_BOSS_JIANSHENG_RIG_REL_PATH)),
+            );
+        }
+        if root.join(SONG_BOSS_DUGU_RIG_REL_PATH).is_file() {
+            apex_rigs.dugu_scene =
+                Some(server.load(GltfAssetLabel::Scene(0).from_asset(SONG_BOSS_DUGU_RIG_REL_PATH)));
+        }
+    }
+    if apex_rigs.applied_mask != 0b11
+        && (apex_rigs.jiansheng_scene.is_some() || apex_rigs.dugu_scene.is_some())
+    {
+        let j_idx = jianghu_sim::WuxiaLegendBossId::Jiansheng.index();
+        let d_idx = jianghu_sim::WuxiaLegendBossId::DuguJiujian.index();
+        for (rig, mut scene_root) in &mut rig_scene_q {
+            if rig.idx == j_idx
+                && (apex_rigs.applied_mask & 0b01) == 0
+                && let Some(ref h) = apex_rigs.jiansheng_scene
+            {
+                scene_root.0 = h.clone();
+                apex_rigs.applied_mask |= 0b01;
+            } else if rig.idx == d_idx
+                && (apex_rigs.applied_mask & 0b10) == 0
+                && let Some(ref h) = apex_rigs.dugu_scene
+            {
+                scene_root.0 = h.clone();
+                apex_rigs.applied_mask |= 0b10;
+            }
+        }
+    }
+
     let sim = &sim_res.0;
     let t = sim.tick as f32 / 60.0;
     let hide_overworld = crate::tomb_render::is_subterranean_active(sim);
     for (root, mut btf, mut bvis) in &mut root_q {
-        let b = &sim.wuxia_gauntlet.bosses[root.idx];
+        let Some(b) = sim.wuxia_gauntlet.bosses.get(root.idx) else {
+            *bvis = Visibility::Hidden;
+            continue;
+        };
         let boss_actor_id = jianghu_sim::combat_style::BOSS_ACTOR_LEGEND - root.idx as i32;
         let sim_boss_hit = sim
             .combat_style_for_boss(jianghu_sim::combat_style::BOSS_ACTOR_LEGEND)
@@ -6647,6 +6946,12 @@ pub fn sync_wuxia_legend_bosses(
         }
         collapse_tracker.clear(boss_actor_id);
         *bvis = Visibility::Visible;
+        if b.attack_cd_ticks >= crate::showcase::BOSS_PORTRAIT_POSE_CD_THRESHOLD {
+            btf.translation = Vec3::new(m(b.x_mm), m(b.elevation_mm), m(b.z_mm));
+            btf.rotation = legend_root_rotation(sim, b.yaw_u16);
+            btf.scale = Vec3::ONE;
+            continue;
+        }
         let boss_style = battle_motion::resolve_legend_boss_combat_style(sim, root.idx);
         let kf = battle_motion::evaluate_combatant_kinematics(
             &boss_style,
@@ -6655,15 +6960,26 @@ pub fn sync_wuxia_legend_bosses(
         );
         let stagger_pitch = if b.deathblow_window_ticks > 0 {
             0.34 // Dramatic knee-drop execution posture!
-        } else if b.stagger_ticks > 0 {
-            0.22
         } else {
-            kf.pelvis_euler.x * 0.45
+            match b.domain.choreo.beat {
+                jianghu_sim::wuxia_boss_gauntlet::BossChoreoBeat::GuardRecoil { .. } => 0.26,
+                jianghu_sim::wuxia_boss_gauntlet::BossChoreoBeat::ClashBind { .. } => -0.10,
+                jianghu_sim::wuxia_boss_gauntlet::BossChoreoBeat::PhaseShiftStance => -0.06,
+                _ if b.stagger_ticks > 0 => 0.22,
+                _ => kf.pelvis_euler.x * 0.45,
+            }
+        };
+        let mandala_hover = if b.kind == jianghu_sim::WuxiaLegendBossId::Jiansheng
+            && b.domain.mandala_stage.is_phase3_mandala()
+        {
+            0.16 + (t * 2.4).sin() * 0.05
+        } else {
+            0.0
         };
         let sink_y = if b.deathblow_window_ticks > 0 {
             -0.22
         } else {
-            kf.pelvis_offset_char.y * 0.35
+            kf.pelvis_offset_char.y * 0.35 + mandala_hover
         };
         btf.translation = Vec3::new(m(b.x_mm), m(b.elevation_mm) + sink_y, m(b.z_mm));
         btf.rotation = legend_root_rotation(sim, b.yaw_u16)
@@ -6674,19 +6990,29 @@ pub fn sync_wuxia_legend_bosses(
                 kf.pelvis_euler.z * 0.5,
             );
         let scale_pulse = if b.hit_flash > 0 {
-            1.06
+            1.05
         } else if b.phase >= 3 {
-            1.10
+            1.08
         } else {
             1.02
         };
         btf.scale = Vec3::splat(scale_pulse);
     }
 
-    for (wep, mut wtf) in &mut weapon_q {
-        let b = &sim.wuxia_gauntlet.bosses[wep.idx];
+    for (wep, mut wtf, mut wvis) in &mut weapon_q {
+        let Some(b) = sim.wuxia_gauntlet.bosses.get(wep.idx) else {
+            *wvis = Visibility::Hidden;
+            continue;
+        };
+        if b.attack_cd_ticks >= crate::showcase::BOSS_PORTRAIT_POSE_CD_THRESHOLD {
+            *wvis = Visibility::Hidden;
+            continue;
+        }
+        *wvis = Visibility::Inherited;
         let boss_style = battle_motion::resolve_legend_boss_combat_style(sim, wep.idx);
-        if boss_style.strike_phase.is_active() {
+        if boss_style.strike_phase.is_active()
+            || !matches!(boss_style.parry_phase, jianghu_sim::ParryPhase::None)
+        {
             let kf = battle_motion::evaluate_combatant_kinematics(
                 &boss_style,
                 sim_yaw_rad(b.yaw_u16) + std::f32::consts::FRAC_PI_2,
@@ -6694,28 +7020,86 @@ pub fn sync_wuxia_legend_bosses(
             );
             let dir = kf.blade_dir_char.normalize_or(Vec3::Z);
             wtf.rotation = Quat::from_rotation_arc(Vec3::Y, dir);
-        } else if b.active_windup_ticks > 0 {
-            let u = 1.0
-                - (f32::from(b.active_windup_ticks) / f32::from(b.active_windup_total.max(1)))
-                    .clamp(0.0, 1.0);
-            wtf.rotation = Quat::from_euler(EulerRot::YXZ, u * 2.2 - 0.8, 0.0, 0.45 + u * 0.55);
         } else {
             wtf.rotation = Quat::from_euler(
                 EulerRot::YXZ,
-                (t * 2.8 + wep.idx as f32).sin() * 0.28,
+                (t * 2.8 + wep.idx as f32).sin() * 0.24,
                 0.18,
-                0.32,
+                0.30,
             );
         }
     }
 
-    for (halo, mut htf) in &mut halo_q {
-        let b = &sim.wuxia_gauntlet.bosses[halo.idx];
-        let base_s = 0.72 + (halo.idx as f32) * 0.075;
-        let phase_boost = 1.0 + f32::from(b.phase.saturating_sub(1)) * 0.14;
-        htf.scale = Vec3::splat(base_s * phase_boost);
-        let spin = 0.8 + f32::from(b.phase) * 0.95;
-        htf.rotation = Quat::from_rotation_z(t * spin + halo.idx as f32 * 1.1);
+    // Wave-22/23 (`W22-5`/`W23-5`): Synchronize all 10 Outer Wave 4–5B Frontier Bosses (`R22–R31`)
+    // using live `BattleMotionGraph` kinematics & `ob.domain.choreo` (zero canned pivots!).
+    let hero_x = m(sim.player.x_mm);
+    let hero_z = m(sim.player.z_mm);
+    for (root, mut btf, mut bvis) in &mut outer_root_q {
+        let Some(ob) = sim.outer_bosses_crypts.bosses.get(root.idx) else {
+            *bvis = Visibility::Hidden;
+            continue;
+        };
+        let is_active = sim.outer_bosses_crypts.active_boss_idx == Some(ob.idx);
+        let in_region = sim.active_region == ob.region;
+        if hide_overworld || ob.defeated || ob.hp <= 0 || (!ob.engaged && !is_active && !in_region)
+        {
+            *bvis = Visibility::Hidden;
+            continue;
+        }
+        *bvis = Visibility::Visible;
+        let bx = m(ob.x_mm);
+        let bz = m(ob.z_mm);
+        let yaw = (hero_x - bx).atan2(hero_z - bz);
+        let boss_style = battle_motion::resolve_outer_boss_combat_style(sim, root.idx);
+        let kf = battle_motion::evaluate_combatant_kinematics(
+            &boss_style,
+            yaw + std::f32::consts::FRAC_PI_2,
+            t * 24.0,
+        );
+        let choreo_pitch = match ob.domain.choreo.beat {
+            jianghu_sim::wuxia_boss_gauntlet::BossChoreoBeat::GuardRecoil { .. } => 0.24,
+            jianghu_sim::wuxia_boss_gauntlet::BossChoreoBeat::ClashBind { .. } => -0.09,
+            _ => kf.pelvis_euler.x * 0.40,
+        };
+        let phase_scale = 1.02 + f32::from(ob.phase.saturating_sub(1)) * 0.05;
+        let breath_y =
+            kf.pelvis_offset_char.y * 0.30 + (t * 2.6 + root.idx as f32 * 0.9).sin() * 0.02;
+        btf.translation = Vec3::new(bx, m(ob.elev_mm) + breath_y, bz);
+        btf.rotation = Quat::from_rotation_y(yaw)
+            * Quat::from_euler(
+                EulerRot::YXZ,
+                kf.pelvis_euler.y * 0.38,
+                choreo_pitch,
+                kf.pelvis_euler.z * 0.44,
+            );
+        btf.scale = Vec3::splat(phase_scale);
+    }
+    for (wep, mut wtf) in &mut outer_weapon_q {
+        let Some(ob) = sim.outer_bosses_crypts.bosses.get(wep.idx) else {
+            continue;
+        };
+        let bx = m(ob.x_mm);
+        let bz = m(ob.z_mm);
+        let yaw = (hero_x - bx).atan2(hero_z - bz);
+        let boss_style = battle_motion::resolve_outer_boss_combat_style(sim, wep.idx);
+        if boss_style.strike_phase.is_active()
+            || !matches!(boss_style.parry_phase, jianghu_sim::ParryPhase::None)
+        {
+            let kf = battle_motion::evaluate_combatant_kinematics(
+                &boss_style,
+                yaw + std::f32::consts::FRAC_PI_2,
+                t * 26.0,
+            );
+            let dir = kf.blade_dir_char.normalize_or(Vec3::Z);
+            wtf.rotation = Quat::from_rotation_arc(Vec3::Y, dir);
+        } else {
+            wtf.rotation = Quat::from_euler(
+                EulerRot::YXZ,
+                (t * 2.4 + wep.idx as f32).sin() * 0.22,
+                0.16,
+                0.28,
+            );
+        }
     }
 }
 
@@ -6890,6 +7274,9 @@ pub fn sync_m85_biomech_v11_and_hand_props(
             Entity,
             &Hm08NpcRig,
             Option<&mut crate::biomech_v11::SongBiomechV11State>,
+            Has<WuxiaLegendBossRig>,
+            Has<OuterRegionBossRig>,
+            Has<MountainTrialBossRig>,
         ),
         Without<PlayerSkinnedRig>,
     >,
@@ -7017,7 +7404,7 @@ pub fn sync_m85_biomech_v11_and_hand_props(
     // 2. All live HM08 Northern Song NPCs (`v11/v12` solver + action-grounded single hand prop)
     npc_pendulum_by_idx.clear();
     npc_pendulum_by_idx.resize(sim.agents.tier0_count, (0.0, None));
-    for (root_ent, rig, maybe_bio) in &mut npc_q {
+    for (root_ent, rig, maybe_bio, is_legend_boss, is_outer_boss, is_mt_boss) in &mut npc_q {
         let (alive, attacking, spd_mps, resident) = if rig.sim_idx < sim.agents.tier0_count {
             let i = rig.sim_idx;
             let alive = sim.agents.ai_state[i] != AI_DEAD;
@@ -7069,7 +7456,10 @@ pub fn sync_m85_biomech_v11_and_hand_props(
                 || sim.agents.agent_is_indoors(rig.sim_idx));
         // Live residents own their carried item. Streamed festival extras
         // have no simulation goal and use the authored regional fallback.
-        let desired = if merchant == Some(rig.sim_idx)
+        let desired = if is_legend_boss
+            || is_outer_boss
+            || is_mt_boss
+            || merchant == Some(rig.sim_idx)
             || sim
                 .agents
                 .cold
@@ -9866,6 +10256,209 @@ mod w6_hero_biomech_tests {
         assert!(
             shin_angle <= 0.65,
             "ActivityKind::Relax knee bend must stay softened <= 0.65 rad (not 1.62 rad deep squat!), got {shin_angle:.2} rad"
+        );
+    }
+
+    #[test]
+    fn w22_boss_vfx_all_8_legend_and_10_outer_boss_rigs_sync_with_zero_b0001_and_no_heli_spin() {
+        use jianghu_sim::{LEGEND_BOSS_COUNT, WuxiaLegendBossId};
+
+        // 1. Verify Qinggong tuck-twist kills continuous `t * 12.6` helicopter spin.
+        assert_eq!(compute_qinggong_tuck_twist_rad(false, 2, 0.10), 0.0);
+        assert_eq!(compute_qinggong_tuck_twist_rad(true, 1, 0.10), 0.0);
+        let mid = compute_qinggong_tuck_twist_rad(true, 2, 0.19);
+        assert!(
+            (mid - std::f32::consts::PI).abs() < 0.05,
+            "tuck-twist midpoint must be half revolution (~PI), got {mid:.3}"
+        );
+        assert_eq!(
+            compute_qinggong_tuck_twist_rad(true, 2, 0.40),
+            0.0,
+            "tuck-twist must finish cleanly after 0.38s (zero continuous helicopter spin)"
+        );
+
+        // 2. Verify all 8 Legend Bosses (incl. DuguJiujian & Jiansheng) + all 10 Outer Bosses
+        //    initialize and sync cleanly in Bevy ECS with 0 B0001 conflicts.
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = SimWorld::new(42, 64, 8, &content);
+        assert_eq!(sim.wuxia_gauntlet.bosses.len(), LEGEND_BOSS_COUNT);
+        assert_eq!(sim.outer_bosses_crypts.bosses.len(), 10);
+        sim.step(jianghu_sim::PlayerIntent {
+            start_legend_duel: Some(WuxiaLegendBossId::Jiansheng as u8),
+            ..Default::default()
+        });
+        sim.outer_bosses_crypts.active_boss_idx = Some(4);
+        sim.outer_bosses_crypts.bosses[4].engaged = true;
+
+        let mut app = App::new();
+        app.insert_resource(crate::SimRes(sim));
+        let mut legend_ents = Vec::new();
+        for idx in 0..LEGEND_BOSS_COUNT {
+            legend_ents.push(
+                app.world_mut()
+                    .spawn((
+                        WuxiaLegendBossRoot { idx },
+                        Transform::default(),
+                        Visibility::Hidden,
+                    ))
+                    .id(),
+            );
+            app.world_mut()
+                .spawn((WuxiaLegendBossWeapon { idx }, Transform::default()));
+        }
+        let mut outer_ents = Vec::new();
+        for idx in 0..10 {
+            outer_ents.push(
+                app.world_mut()
+                    .spawn((
+                        OuterRegionBossRoot { idx },
+                        Transform::default(),
+                        Visibility::Hidden,
+                    ))
+                    .id(),
+            );
+            app.world_mut()
+                .spawn((OuterRegionBossWeapon { idx }, Transform::default()));
+        }
+        app.add_systems(Update, sync_wuxia_legend_bosses);
+        app.update();
+
+        assert_eq!(
+            *app.world()
+                .get::<Visibility>(legend_ents[WuxiaLegendBossId::Jiansheng.index()])
+                .unwrap(),
+            Visibility::Visible,
+            "Engaged Jiansheng 3D rig must become Visible"
+        );
+        assert_eq!(
+            *app.world().get::<Visibility>(outer_ents[4]).unwrap(),
+            Visibility::Visible,
+            "Engaged Outer Frontier Boss #4 3D rig must become Visible"
+        );
+        assert_eq!(
+            *app.world().get::<Visibility>(outer_ents[0]).unwrap(),
+            Visibility::Hidden,
+            "Unengaged distant Outer Frontier Boss #0 stays Hidden"
+        );
+
+        // 3. Wave-23 (`W23-5`): Verify both Houdini 22 apex boss GLBs exist on disk cleanly and
+        //    all 3 Sacred Mountain Grandmasters sync with zero `B0001` conflicts!
+        let asset_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        assert!(
+            asset_root.join(SONG_BOSS_JIANSHENG_RIG_REL_PATH).is_file(),
+            "Houdini 22 bespoke Jiansheng GLB must exist on disk"
+        );
+        assert!(
+            asset_root.join(SONG_BOSS_DUGU_RIG_REL_PATH).is_file(),
+            "Houdini 22 bespoke Dugu Jiujian GLB must exist on disk"
+        );
+        let mut mt_app = App::new();
+        mt_app.insert_resource(crate::SimRes(SimWorld::new(42, 64, 8, &content)));
+        for idx in 0..3 {
+            mt_app.world_mut().spawn((
+                MountainTrialBossRoot { idx },
+                Transform::default(),
+                Visibility::Hidden,
+            ));
+            mt_app
+                .world_mut()
+                .spawn((MountainTrialBossWeapon { idx }, Transform::default()));
+        }
+        mt_app.add_systems(Update, sync_mountain_trial_bosses);
+        mt_app.update();
+    }
+
+    #[test]
+    fn w22_boss_vfx_parry_window_hides_flat_white_ground_ring_under_hero_feet() {
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = SimWorld::new(42, 64, 8, &content);
+        sim.player.guard_ticks = 12;
+        sim.player.combo_timer = 18;
+        sim.player.combat_style_state.parry_phase = jianghu_sim::ParryPhase::ActiveDeflect;
+        sim.deck.charging = false;
+
+        let mut app = App::new();
+        app.init_resource::<Assets<StandardMaterial>>();
+        let dummy_mat = app
+            .world_mut()
+            .resource_mut::<Assets<StandardMaterial>>()
+            .add(StandardMaterial::default());
+        app.insert_resource(crate::SimRes(sim));
+        app.insert_resource(crate::FrameSimDelta {
+            seconds: 1.0 / 60.0,
+            move_requested: false,
+        });
+        app.insert_resource(HeroRigController {
+            graph: Handle::default(),
+            nodes: [AnimationNodeIndex::default(); 6],
+            upper_combat_node: AnimationNodeIndex::default(),
+            mask_targets_registered: false,
+            linked: false,
+            active_clip: RIG_CLIP_IDLE,
+            clip_time: 0.0,
+        });
+        app.insert_resource(HeroMotionSmoother::default());
+        app.insert_resource(ActorMaterials {
+            hero_coat_mat: Handle::default(),
+            hero_cloak_mat: Handle::default(),
+            hero_sash_mat: Handle::default(),
+            hero_trim_mat: Handle::default(),
+            outfit: None,
+            lake_robe: None,
+            feiyu: None,
+            carried: default(),
+            foodbox: None,
+            blade_glow: dummy_mat.clone(),
+            weapon_cube: Handle::default(),
+            weapon_cyl: Handle::default(),
+            weapon_sphere: Handle::default(),
+            weapon_glbs: std::array::from_fn(|_| Handle::default()),
+            armor_glbs: std::array::from_fn(|_| Handle::default()),
+            tomb_boss_crest_glb: Handle::default(),
+            prop_celadon_mat: Handle::default(),
+            prop_lacquer_mat: Handle::default(),
+            prop_peach_mat: Handle::default(),
+            prop_gold_mat: Handle::default(),
+            prop_shadow_mat: Handle::default(),
+            steel_mat: Handle::default(),
+            brass_mat: Handle::default(),
+            boss_fire_edge: Handle::default(),
+            boss_jade_edge: Handle::default(),
+            telegraph_fill: dummy_mat.clone(),
+            telegraph_ring: dummy_mat.clone(),
+            telegraph_arrow: dummy_mat,
+            hit_flash: Handle::default(),
+            chilled: Handle::default(),
+            burning: Handle::default(),
+            knife_mesh: Handle::default(),
+            knife_trail_mesh: Handle::default(),
+            knife_mat: Handle::default(),
+            net_mesh: Handle::default(),
+            net_mat: Handle::default(),
+            liumai_wave_mesh: Handle::default(),
+            liumai_wave_mat: Handle::default(),
+            liumai_core_mat: Handle::default(),
+            active_projectiles: FxHashMap::default(),
+            lod_counts: [0; 3],
+            npc_lod_tiers: Vec::new(),
+            rig_72j_scene: None,
+            rig_72j_checked: true,
+        });
+        let tele = app
+            .world_mut()
+            .spawn((
+                FocusTelegraphRoot,
+                Transform::default(),
+                Visibility::Visible,
+            ))
+            .id();
+        app.add_systems(Update, sync_player_and_telegraph);
+        app.update();
+
+        assert_eq!(
+            *app.world().get::<Visibility>(tele).unwrap(),
+            Visibility::Hidden,
+            "Flat ground focus/parry ring under hero feet must stay Hidden during guard/parry/combo (#1308)"
         );
     }
 }

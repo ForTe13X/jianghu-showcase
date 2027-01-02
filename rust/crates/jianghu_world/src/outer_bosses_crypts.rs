@@ -224,6 +224,17 @@ impl CryptDiscoveryTrigger {
             Self::BellResonance => "古钟共鸣",
         }
     }
+
+    /// Wave-22 (`W22-2`): Maps each M106 crypt discovery trigger onto its multi-step secret puzzle family.
+    pub const fn to_secret_puzzle_kind(self) -> crate::secret_dungeons::SecretPuzzleKind {
+        use crate::secret_dungeons::SecretPuzzleKind;
+        match self {
+            Self::OpticalMirror => SecretPuzzleKind::BaguaTrigramDial,
+            Self::MechanismLever => SecretPuzzleKind::WuXingBrazierSequence,
+            Self::PressurePlate => SecretPuzzleKind::WeightedStelePlates,
+            Self::BellResonance => SecretPuzzleKind::HarmonicBellChimes,
+        }
+    }
 }
 
 /// Functional progression role of a subterranean room inside an outer secret crypt.
@@ -314,6 +325,16 @@ impl SecretCryptEntranceSpec {
     #[inline]
     pub const fn floor_elev_mm(&self) -> i32 {
         self.surface_elev_mm - self.underground_depth_mm
+    }
+
+    /// Wave-22 (`W22-2`): Resolves any deeper Wave-22 hidden realm anchored in the same Song region.
+    pub const fn linked_secret_realm(&self) -> Option<crate::secret_dungeons::SecretRealmId> {
+        use crate::secret_dungeons::SecretRealmId;
+        match self.region {
+            WorldRegionId::JianmenPass => Some(SecretRealmId::TangCliffSwordSteleRuins),
+            WorldRegionId::BianheCanalLock => Some(SecretRealmId::BianjingLanternCisternCity),
+            _ => None,
+        }
     }
 }
 

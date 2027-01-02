@@ -1401,6 +1401,9 @@ impl LocoSotaController {
             sprint_elbow_flex_deg,
             palm_inward_dot,
             turn_head_lead_deg,
+            ankle_pitch_deg: leg.ankle_pitch_deg,
+            rear_hip_ext_deg: leg.rear_hip_ext_deg,
+            cadence_hz: upper.cadence_hz,
         };
         let recorded = self.recorder.record(raw_sample, events_emitted);
         self.last_pose = pose;
@@ -4063,6 +4066,531 @@ mod tests {
         println!(
             "[W20-1 PASS] stKnee_med={st_knee_med:.2}° knee_exc_p95={knee_exc_p95:.2}° flight_range={flight_range_mm:.1}mm py_apex_delta={:+.1}mm lift={max_foot_lift_cm:.2}cm lean={mean_lean_deg:.2}° pelv_p95={py_p95:.2}° thor_p95={ty_p95:.2}° idle_el_std={el_std:.2}° chest_breath={chest_pitch_range:.2}° idle_lat={lat_range_cm:.2}cm armed_dZ={armed_dz_cm:.2}cm armed_dY={armed_dy_cm:.2}cm dn_knee_med={dn_knee_med:.2}°",
             (py_max - idle_base_y) * 1000.0
+        );
+    }
+
+    #[test]
+    fn w22_biomech_01_sprint_cadence_stride_rear_hip_knee_peak_and_vel_asymmetry() {
+        let db = MotionDatabase::build();
+        let flat = FlatGroundSampler::default();
+
+        // 1. Steady 6.0 m/s Sprint (`R1` + `R2`)
+        let mut ctrl = LocoSotaController::for_hm08(1.0);
+        let mut pos = Vec3::ZERO;
+        let ctrl_ankle_h = ctrl.spec.ankle_height;
+        let mut cadences = Vec::new();
+        let mut rear_hips = Vec::new();
+        let mut swing_knee_maxes = Vec::new();
+        let mut l_knees = Vec::new();
+        let mut r_knees = Vec::new();
+        let mut max_heel_lift_cm = 0.0_f32;
+        for tick in 0..200u64 {
+            let spd = 6.0 * ((tick as f32) / 16.0).clamp(0.0, 1.0);
+            pos.z += spd * LOCO_SOTA_DT;
+            let inp = LocoInput {
+                tick,
+                dt_s: LOCO_SOTA_DT,
+                root_pos: pos,
+                vel_world: Vec3::new(0.0, 0.0, spd),
+                intent: LocoIntent::Sprint,
+                ..default()
+            };
+            let (pose, s) = ctrl.step(&inp, &db, &flat);
+            if tick >= 50 {
+                cadences.push(s.cadence_hz);
+                rear_hips.push(s.rear_hip_ext_deg);
+                swing_knee_maxes.push(s.l_knee_deg.max(s.r_knee_deg));
+                l_knees.push(s.l_knee_deg);
+                r_knees.push(s.r_knee_deg);
+                let lift_cm = (pose.bone_world_pos[LocoBoneId::LFoot.idx()]
+                    .y
+                    .max(pose.bone_world_pos[LocoBoneId::RFoot.idx()].y)
+                    - ctrl_ankle_h)
+                    * 100.0;
+                max_heel_lift_cm = max_heel_lift_cm.max(lift_cm);
+            }
+        }
+        cadences.sort_by(f32::total_cmp);
+        rear_hips.sort_by(f32::total_cmp);
+        swing_knee_maxes.sort_by(f32::total_cmp);
+        let cad_med = cadences[cadences.len() / 2];
+        let rear_hip_p90 = rear_hips[(rear_hips.len() * 9) / 10];
+        let swing_knee_p90 = swing_knee_maxes[(swing_knee_maxes.len() * 9) / 10];
+
+        let mut flex_vels = Vec::new();
+        let mut ext_vels = Vec::new();
+        for series in [&l_knees, &r_knees] {
+            for w in series.windows(2) {
+                let vel = (w[1] - w[0]) / LOCO_SOTA_DT;
+                if vel > 30.0 {
+                    flex_vels.push(vel);
+                } else if vel < -30.0 {
+                    ext_vels.push(-vel);
+                }
+            }
+        }
+        flex_vels.sort_by(f32::total_cmp);
+        ext_vels.sort_by(f32::total_cmp);
+        let flex_p95 = flex_vels[(flex_vels.len() * 95) / 100];
+        let ext_p95 = ext_vels[(ext_vels.len() * 95) / 100];
+        let vel_asym = flex_p95 / ext_p95.max(1.0);
+        let rep = ctrl.build_clinical_report();
+
+        // 2. Steady 4.0 m/s Jog cadence check (`R1`)
+        let mut jog_ctrl = LocoSotaController::for_hm08(1.0);
+        let mut jpos = Vec3::ZERO;
+        let mut jog_cads = Vec::new();
+        for tick in 0..150u64 {
+            let spd = 4.0 * ((tick as f32) / 14.0).clamp(0.0, 1.0);
+            jpos.z += spd * LOCO_SOTA_DT;
+            let inp = LocoInput {
+                tick,
+                dt_s: LOCO_SOTA_DT,
+                root_pos: jpos,
+                vel_world: Vec3::new(0.0, 0.0, spd),
+                intent: LocoIntent::Jog,
+                ..default()
+            };
+            let (_, s) = jog_ctrl.step(&inp, &db, &flat);
+            if tick >= 40 {
+                jog_cads.push(s.cadence_hz);
+            }
+        }
+        jog_cads.sort_by(f32::total_cmp);
+        let jog_cad_med = jog_cads[jog_cads.len() / 2];
+
+        assert!(
+            (1.55..=2.05).contains(&cad_med),
+            "W22 R1 Sprint cadence must be in [1.55, 2.05] Hz (killed 2.65 Hz Roadrunner!), got {cad_med:.3} Hz"
+        );
+        assert!(
+            (1.35..=1.80).contains(&jog_cad_med),
+            "W22 R1 Jog cadence must be in [1.35, 1.80] Hz, got {jog_cad_med:.3} Hz"
+        );
+        assert!(
+            rear_hip_p90 >= 18.0,
+            "W22 R1 Sprint rear hip extension P90 must be >= 18.0°, got {rear_hip_p90:.2}°"
+        );
+        assert!(
+            (92.0..=126.0).contains(&swing_knee_p90),
+            "W22 R2 Sprint swing knee peak P90 must be in [92°, 126°], got {swing_knee_p90:.2}°"
+        );
+        assert!(
+            max_heel_lift_cm >= 20.0,
+            "W22 R2 Sprint heel lift must be >= 20 cm, got {max_heel_lift_cm:.2} cm"
+        );
+        assert!(
+            vel_asym >= 0.78,
+            "W22 R2 Sprint knee |flex/ext| velocity asymmetry must be >= 0.78 (killed 0.57 marionette!), got {vel_asym:.3} (flex={flex_p95:.1}, ext={ext_p95:.1})"
+        );
+        assert_eq!(rep.joint_pops_gt45deg, 0);
+        assert!(rep.flat_foot_skate_mean_mm < 0.80);
+        println!(
+            "[W22-01 PASS] sprint_cad={cad_med:.3}Hz jog_cad={jog_cad_med:.3}Hz rear_hip_p90={rear_hip_p90:.2}° swing_knee_p90={swing_knee_p90:.2}° lift={max_heel_lift_cm:.2}cm vel_asym={vel_asym:.3}"
+        );
+    }
+
+    #[test]
+    fn w22_biomech_02_ankle_rocker3_plantarflexion_and_midfoot_sprint_strike() {
+        let db = MotionDatabase::build();
+        let flat = FlatGroundSampler::default();
+
+        // Sprint: real Rocker-3 plantarflexion (>= 22° P90), trailing swing hold (>= 16°), midfoot strike
+        let mut s_ctrl = LocoSotaController::for_hm08(1.0);
+        let mut spos = Vec3::ZERO;
+        let mut ankle_pitches = Vec::new();
+        let mut max_early_swing_pf_deg = 0.0_f32;
+        let mut sprint_land_pitches = Vec::new();
+        for tick in 0..200u64 {
+            let spd = 6.0 * ((tick as f32) / 16.0).clamp(0.0, 1.0);
+            spos.z += spd * LOCO_SOTA_DT;
+            let inp = LocoInput {
+                tick,
+                dt_s: LOCO_SOTA_DT,
+                root_pos: spos,
+                vel_world: Vec3::new(0.0, 0.0, spd),
+                intent: LocoIntent::Sprint,
+                ..default()
+            };
+            let (_, s) = s_ctrl.step(&inp, &db, &flat);
+            let evs: Vec<_> = s_ctrl.drain_step_events().collect();
+            if tick >= 50 {
+                ankle_pitches.push(s.ankle_pitch_deg);
+                for f in &s_ctrl.gait.feet {
+                    if !f.in_stance {
+                        max_early_swing_pf_deg =
+                            max_early_swing_pf_deg.max(f.curr_rocker_pitch.to_degrees());
+                    }
+                }
+                for ev in evs {
+                    if ev.kind == StepEventKind::HeelStrike {
+                        let f = &s_ctrl.gait.feet[ev.foot.idx()];
+                        sprint_land_pitches.push(f.curr_rocker_pitch.to_degrees());
+                    }
+                }
+            }
+        }
+        ankle_pitches.sort_by(f32::total_cmp);
+        let pf_p90 = ankle_pitches[(ankle_pitches.len() * 9) / 10];
+        let sprint_land_mean =
+            sprint_land_pitches.iter().sum::<f32>() / sprint_land_pitches.len().max(1) as f32;
+
+        // Walk: preserves heel-first Rocker-1 landing (`<= -4°`)
+        let mut w_ctrl = LocoSotaController::for_hm08(1.0);
+        let mut wpos = Vec3::ZERO;
+        let mut walk_land_pitches = Vec::new();
+        for tick in 0..180u64 {
+            let spd = 1.6 * ((tick as f32) / 14.0).clamp(0.0, 1.0);
+            wpos.z += spd * LOCO_SOTA_DT;
+            let inp = LocoInput {
+                tick,
+                dt_s: LOCO_SOTA_DT,
+                root_pos: wpos,
+                vel_world: Vec3::new(0.0, 0.0, spd),
+                intent: LocoIntent::Walk,
+                ..default()
+            };
+            let (_, _) = w_ctrl.step(&inp, &db, &flat);
+            let w_evs: Vec<_> = w_ctrl.drain_step_events().collect();
+            for ev in w_evs {
+                if tick >= 40 && ev.kind == StepEventKind::HeelStrike {
+                    let f = &w_ctrl.gait.feet[ev.foot.idx()];
+                    walk_land_pitches.push(f.curr_rocker_pitch.to_degrees());
+                }
+            }
+        }
+        let walk_land_mean =
+            walk_land_pitches.iter().sum::<f32>() / walk_land_pitches.len().max(1) as f32;
+
+        assert!(
+            pf_p90 >= 22.0,
+            "W22 R3 Sprint toe-off plantarflexion P90 must be >= 22.0°, got {pf_p90:.2}°"
+        );
+        assert!(
+            max_early_swing_pf_deg >= 16.0,
+            "W22 R3 Sprint early swing must hold trailing plantarflexion >= 16.0°, got {max_early_swing_pf_deg:.2}°"
+        );
+        assert!(
+            (-3.0..=4.0).contains(&sprint_land_mean),
+            "W22 R3 Sprint landing pitch must be midfoot [-3°, +4°], got {sprint_land_mean:.2}°"
+        );
+        assert!(
+            walk_land_mean <= -4.0,
+            "W22 R3 Walk must preserve heel-first Rocker-1 landing <= -4°, got {walk_land_mean:.2}°"
+        );
+        println!(
+            "[W22-02 PASS] sprint_pf_p90={pf_p90:.2}° early_swing_pf={max_early_swing_pf_deg:.2}° sprint_land={sprint_land_mean:+.2}° walk_land={walk_land_mean:+.2}°"
+        );
+    }
+
+    #[test]
+    fn w22_biomech_03_dynamic_sprint_elbow_pump_clavicle_wave_and_wrist_lag() {
+        let db = MotionDatabase::build();
+        let flat = FlatGroundSampler::default();
+        let mut ctrl = LocoSotaController::for_hm08(1.0);
+        let mut pos = Vec3::ZERO;
+        let mut elbows = Vec::new();
+        let mut palms = Vec::new();
+        let mut pelvis_yaws = Vec::new();
+        let mut thorax_yaws = Vec::new();
+        let mut wrist_angles_deg = Vec::new();
+        let mut max_clav_diff_deg = 0.0_f32;
+        let mut max_pelv_roll_deg = 0.0_f32;
+        let mut max_pelv_lat_cm = 0.0_f32;
+        let mut fwd_arm_peak_deg = 0.0_f32;
+        let mut back_arm_peak_deg = 0.0_f32;
+        let l_hand_bind = ctrl
+            .spec
+            .bone(LocoBoneId::LHand)
+            .map_or(Quat::IDENTITY, |b| b.bind_to_frame);
+        let l_fa_bind = ctrl
+            .spec
+            .bone(LocoBoneId::LForearm)
+            .map_or(Quat::IDENTITY, |b| b.bind_to_frame);
+        let l_sh_rest_inv = ctrl
+            .spec
+            .bone(LocoBoneId::LShoulder)
+            .map_or(Quat::IDENTITY, |b| b.rest_char_rot.inverse());
+        let r_sh_rest_inv = ctrl
+            .spec
+            .bone(LocoBoneId::RShoulder)
+            .map_or(Quat::IDENTITY, |b| b.rest_char_rot.inverse());
+
+        for tick in 0..220u64 {
+            let spd = 6.0 * ((tick as f32) / 16.0).clamp(0.0, 1.0);
+            pos.z += spd * LOCO_SOTA_DT;
+            let inp = LocoInput {
+                tick,
+                dt_s: LOCO_SOTA_DT,
+                root_pos: pos,
+                vel_world: Vec3::new(0.0, 0.0, spd),
+                intent: LocoIntent::Sprint,
+                ..default()
+            };
+            let (pose, s) = ctrl.step(&inp, &db, &flat);
+            if tick >= 55 {
+                elbows.push(s.sprint_elbow_flex_deg);
+                palms.push(s.palm_inward_dot);
+                pelvis_yaws.push(s.pelvis_yaw_deg);
+                thorax_yaws.push(s.thorax_yaw_deg);
+                max_pelv_roll_deg = max_pelv_roll_deg.max(s.pelvis_roll_deg.abs());
+                max_pelv_lat_cm = max_pelv_lat_cm.max(s.pelvis_lat_m.abs() * 100.0);
+                fwd_arm_peak_deg = fwd_arm_peak_deg.max(s.l_arm_swing_deg);
+                back_arm_peak_deg = back_arm_peak_deg.max(-s.l_arm_swing_deg);
+
+                let fa_y = (pose.bone_world_rot[LocoBoneId::LForearm.idx()]
+                    * l_fa_bind.inverse()
+                    * Vec3::Y)
+                    .normalize_or(Vec3::NEG_Y);
+                let hd_y = (pose.bone_world_rot[LocoBoneId::LHand.idx()]
+                    * l_hand_bind.inverse()
+                    * Vec3::Y)
+                    .normalize_or(Vec3::NEG_Y);
+                wrist_angles_deg.push(fa_y.angle_between(hd_y).to_degrees());
+
+                let lc = pose.root_rot.inverse()
+                    * pose.bone_world_rot[LocoBoneId::LShoulder.idx()]
+                    * l_sh_rest_inv;
+                let rc = pose.root_rot.inverse()
+                    * pose.bone_world_rot[LocoBoneId::RShoulder.idx()]
+                    * r_sh_rest_inv;
+                let c_diff = lc.angle_between(rc).to_degrees();
+                max_clav_diff_deg = max_clav_diff_deg.max(c_diff);
+            }
+        }
+        let mut el_sorted = elbows.clone();
+        el_sorted.sort_by(f32::total_cmp);
+        let el_p5 = el_sorted[(el_sorted.len() * 5) / 100];
+        let el_p95 = el_sorted[(el_sorted.len() * 95) / 100];
+        let el_exc = el_p95 - el_p5;
+        let el_mean = elbows.iter().sum::<f32>() / elbows.len() as f32;
+        let el_max = *el_sorted.last().unwrap();
+        let el_std = (elbows.iter().map(|v| (v - el_mean).powi(2)).sum::<f32>()
+            / elbows.len() as f32)
+            .sqrt();
+        let palm_mean = palms.iter().sum::<f32>() / palms.len() as f32;
+        let max_wrist_lag_deg = wrist_angles_deg.iter().copied().fold(0.0_f32, f32::max);
+
+        // Cross-correlation lag from `-pelvis_yaw` to `thorax_yaw` (ms)
+        let corr_at = |lag: isize| -> f32 {
+            let n = pelvis_yaws.len();
+            let (xs, ys): (&[f32], &[f32]) = if lag >= 0 {
+                let k = lag as usize;
+                (&pelvis_yaws[..n - k], &thorax_yaws[k..])
+            } else {
+                let k = (-lag) as usize;
+                (&pelvis_yaws[k..], &thorax_yaws[..n - k])
+            };
+            let mx = xs.iter().map(|v| -v).sum::<f32>() / xs.len() as f32;
+            let my = ys.iter().sum::<f32>() / ys.len() as f32;
+            let mut num = 0.0_f32;
+            let mut dx2 = 0.0_f32;
+            let mut dy2 = 0.0_f32;
+            for (&x, &y) in xs.iter().zip(ys.iter()) {
+                let a = -x - mx;
+                let b = y - my;
+                num += a * b;
+                dx2 += a * a;
+                dy2 += b * b;
+            }
+            num / (dx2 * dy2).sqrt().max(1e-6)
+        };
+        let mut best_k = 0isize;
+        let mut best_c = -1.0_f32;
+        for k in -8..=10isize {
+            let c = corr_at(k);
+            if c > best_c {
+                best_c = c;
+                best_k = k;
+            }
+        }
+        let cl = corr_at(best_k - 1);
+        let cm = best_c;
+        let cr = corr_at(best_k + 1);
+        let denom = cl - 2.0 * cm + cr;
+        let sub = if denom < -1e-6 {
+            (0.5 * (cl - cr) / denom).clamp(-0.5, 0.5)
+        } else {
+            0.0
+        };
+        let phase_lag_ms = (best_k as f32 + sub) * LOCO_SOTA_DT * 1000.0;
+        let rep = ctrl.build_clinical_report();
+
+        assert!(
+            el_exc >= 24.0 && el_std >= 6.5,
+            "W22 R4 Sprint elbow must pump dynamically (exc={el_exc:.2}° >= 24°, std={el_std:.2}° >= 6.5°)"
+        );
+        assert!(
+            (74.0..=100.0).contains(&el_mean) && el_max <= 104.0,
+            "W22 R4 Sprint elbow bounds violated (mean={el_mean:.2}°, max={el_max:.2}°)"
+        );
+        assert!(
+            max_wrist_lag_deg >= 4.0 && palm_mean >= 0.65,
+            "W22 R4 Wrist must exhibit live distal lag >= 4° with inward palms (wrist={max_wrist_lag_deg:.2}°, palm={palm_mean:.3})"
+        );
+        assert!(
+            (22.0..=75.0).contains(&phase_lag_ms) && rep.thorax_pelvis_yaw_corr <= -0.80,
+            "W22 R5 Spine phase lag must be in [22, 75] ms with anti-corr <= -0.80 (lag={phase_lag_ms:.1}ms, corr={:.3})",
+            rep.thorax_pelvis_yaw_corr
+        );
+        let arm_skew_ratio = back_arm_peak_deg / fwd_arm_peak_deg.max(1e-3);
+        assert!(
+            fwd_arm_peak_deg >= 24.0 && arm_skew_ratio <= 2.2,
+            "W22 R4 Sprint shoulder swing must drive forward symmetrically (fwd={fwd_arm_peak_deg:.2}° >= 24°, back={back_arm_peak_deg:.2}°, |back/fwd|={arm_skew_ratio:.2} <= 2.2)"
+        );
+        assert!(
+            max_clav_diff_deg >= 8.0 && max_pelv_roll_deg >= 4.2 && max_pelv_lat_cm >= 1.8,
+            "W22 R5 Live clavicles/pelvic list/lat CoM insufficient (clav={max_clav_diff_deg:.1}°, roll={max_pelv_roll_deg:.2}°, lat={max_pelv_lat_cm:.2}cm)"
+        );
+        println!(
+            "[W22-03 PASS] el_exc={el_exc:.2}° el_std={el_std:.2}° el_mean={el_mean:.2}° el_max={el_max:.2}° arm_fwd={fwd_arm_peak_deg:.2}° arm_back={back_arm_peak_deg:.2}° skew={arm_skew_ratio:.2} wrist_lag={max_wrist_lag_deg:.2}° pt_lag={phase_lag_ms:.1}ms pt_corr={:.3} clav={max_clav_diff_deg:.1}° pelv_roll={max_pelv_roll_deg:.2}° lat={max_pelv_lat_cm:.2}cm",
+            rep.thorax_pelvis_yaw_corr
+        );
+    }
+
+    #[test]
+    fn w22_biomech_04_slope_running_pivot_bank_armed_carriage_and_micro_bench() {
+        use crate::actors::battle_motion::kinetic_whip::{
+            eval_armed_run_carriage, eval_martial_ready_guard,
+        };
+        use jianghu_sim::combat_style::WeaponFamily;
+
+        // 1. Inertializer tau & Pivot180 inside bank (`R6`)
+        assert!(
+            (inertializer::C1_INERTIAL_TAU_S - 0.080).abs() < 1e-5,
+            "W22 R6 C1_INERTIAL_TAU_S must be 0.080 s"
+        );
+        let db = MotionDatabase::build();
+        let flat = FlatGroundSampler::default();
+        let bridge = SlopedBridgeSampler::rainbow_bridge_29_1_deg();
+        let mut p_ctrl = LocoSotaController::for_hm08(1.0);
+        let chest_rest_inv = p_ctrl
+            .spec
+            .bone(LocoBoneId::Chest)
+            .map_or(Quat::IDENTITY, |b| b.rest_char_rot.inverse());
+        let mut ppos = Vec3::ZERO;
+        let mut max_pivot_bank_deg = 0.0_f32;
+        for tick in 0..85u64 {
+            let pivoting = tick >= 55;
+            let spd = if pivoting {
+                (5.5 * (1.0 - (tick - 55) as f32 / 30.0)).max(0.0)
+            } else {
+                5.5
+            };
+            ppos.z += spd * LOCO_SOTA_DT;
+            let inp = LocoInput {
+                tick,
+                dt_s: LOCO_SOTA_DT,
+                root_pos: ppos,
+                vel_world: Vec3::new(0.0, 0.0, spd),
+                desired_facing_yaw: if pivoting { PI } else { 0.0 },
+                facing_omega: if pivoting { 3.2 } else { 0.0 },
+                intent: if pivoting {
+                    LocoIntent::Pivot180
+                } else {
+                    LocoIntent::Sprint
+                },
+                ..default()
+            };
+            let (pose, _) = p_ctrl.step(&inp, &db, &flat);
+            if pivoting {
+                let chest_up = pose.root_rot.inverse()
+                    * (pose.bone_world_rot[LocoBoneId::Chest.idx()] * chest_rest_inv * Vec3::Y);
+                let bank_deg = chest_up.x.atan2(chest_up.y.max(0.1)).to_degrees().abs();
+                max_pivot_bank_deg = max_pivot_bank_deg.max(bank_deg);
+            }
+        }
+        assert!(
+            max_pivot_bank_deg >= 5.0,
+            "W22 R6 Pivot180 must bank thorax inside the turn >= 5.0°, got {max_pivot_bank_deg:.2}°"
+        );
+        assert_eq!(p_ctrl.build_clinical_report().joint_pops_gt45deg, 0);
+
+        // 2. Slope running spring-mass bounce + heel recovery on 29.1° Rainbow Bridge (`R6`)
+        let mut s_ctrl = LocoSotaController::for_hm08(1.0);
+        let s_ankle_h = s_ctrl.spec.ankle_height;
+        let mut spos = Vec3::new(0.0, bridge.sample_ground(0.0, 0.0, 0.0).height_y, 0.0);
+        let mut slope_max_lift_cm = 0.0_f32;
+        for tick in 0..110u64 {
+            let spd = 4.8 * ((tick as f32) / 14.0).clamp(0.0, 1.0);
+            spos.z += spd * LOCO_SOTA_DT;
+            spos.y = bridge.sample_ground(spos.x, spos.z, spos.y).height_y;
+            let inp = LocoInput {
+                tick,
+                dt_s: LOCO_SOTA_DT,
+                root_pos: spos,
+                vel_world: Vec3::new(0.0, 0.0, spd),
+                intent: LocoIntent::Sprint,
+                ..default()
+            };
+            let (pose, s) = s_ctrl.step(&inp, &db, &bridge);
+            if tick >= 25 && s.real_slope_deg >= 18.0 {
+                let lf = pose.bone_world_pos[LocoBoneId::LFoot.idx()];
+                let rf = pose.bone_world_pos[LocoBoneId::RFoot.idx()];
+                let lg = bridge.sample_ground(lf.x, lf.z, spos.y).height_y + s_ankle_h;
+                let rg = bridge.sample_ground(rf.x, rf.z, spos.y).height_y + s_ankle_h;
+                slope_max_lift_cm = slope_max_lift_cm.max(((lf.y - lg).max(rf.y - rg)) * 100.0);
+            }
+        }
+        assert!(
+            slope_max_lift_cm >= 11.0,
+            "W22 R6 29.1° bridge running must retain >= 11 cm heel clearance, got {slope_max_lift_cm:.2} cm"
+        );
+        assert_eq!(s_ctrl.build_clinical_report().joint_pops_gt45deg, 0);
+
+        // 3. Armed-run gyro-stabilized polearm & sleek trailing Jian carry + decel ramp (`R7`)
+        for polearm in [WeaponFamily::Qiang, WeaponFamily::Tiegon] {
+            let mut min_p = f32::INFINITY;
+            let mut max_p = f32::NEG_INFINITY;
+            for i in 0..64 {
+                let f = eval_armed_run_carriage(polearm, 5.4, i as f32 / 64.0);
+                let pitch_deg = f.blade_dir_char.y.clamp(-1.0, 1.0).asin().to_degrees();
+                min_p = min_p.min(pitch_deg);
+                max_p = max_p.max(pitch_deg);
+            }
+            let jitter = max_p - min_p;
+            assert!(
+                jitter <= 6.0,
+                "W22 R7 {polearm:?} armed-run shaft pitch jitter must be <= 6.0° (killed 14° wiper bob!), got {jitter:.2}°"
+            );
+        }
+        let jian_run = eval_armed_run_carriage(WeaponFamily::Jian, 5.4, 0.25);
+        assert!(
+            jian_run.blade_dir_char.z < 0.0 && jian_run.blade_dir_char.y < 0.0,
+            "W22 R7 Jian sprint carriage must trail sleekly low-outer-aft, got {:?}",
+            jian_run.blade_dir_char
+        );
+        let jian_guard = eval_martial_ready_guard(WeaponFamily::Jian, 0.0);
+        let jian_decel = eval_armed_run_carriage(WeaponFamily::Jian, 1.45, 0.25);
+        assert!(
+            jian_decel.blade_dir_char.dot(jian_guard.blade_dir_char) > 0.99,
+            "W22 R7 Jian deceleration exit at 1.45 m/s must converge cleanly into ReadyGuard"
+        );
+
+        // 4. Zero-alloc hot-path micro-benchmark (`2,000` ticks Sprint)
+        let mut b_ctrl = LocoSotaController::for_hm08(1.0);
+        let mut bpos = Vec3::ZERO;
+        let t0 = std::time::Instant::now();
+        for tick in 0..2000u64 {
+            bpos.z += 5.8 * LOCO_SOTA_DT;
+            let inp = LocoInput {
+                tick,
+                dt_s: LOCO_SOTA_DT,
+                root_pos: bpos,
+                vel_world: Vec3::new(0.0, 0.0, 5.8),
+                intent: LocoIntent::Sprint,
+                ..default()
+            };
+            let _ = b_ctrl.step(&inp, &db, &flat);
+        }
+        let us_per_frame = (t0.elapsed().as_secs_f64() * 1e6) / 2000.0;
+        let budget_us = if cfg!(debug_assertions) { 350.0 } else { 35.0 };
+        assert!(
+            us_per_frame < budget_us,
+            "W22 hot-path step exceeded budget ({budget_us:.0} us/fr), got {us_per_frame:.2} us/fr"
+        );
+        println!(
+            "[W22-04 PASS] pivot_bank={max_pivot_bank_deg:.2}° slope_lift={slope_max_lift_cm:.2}cm hot_step={us_per_frame:.2}us/fr"
         );
     }
 }
