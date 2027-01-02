@@ -1099,6 +1099,18 @@ struct MeasuredPose {
     ankle_pitch_deg: f32,
     rear_hip_ext_deg: f32,
     cadence_hz: f32,
+    // Wave-24 (`M132`) Contract C full-body locomotion ROM fields
+    shoulder_pitch_deg: f32,
+    shoulder_abd_deg: f32,
+    clavicle_elev_deg: f32,
+    spine_pitch_deg: f32,
+    spine_roll_deg: f32,
+    pelvis_drop_m: f32,
+    hip_flex_deg: f32,
+    wrist_whip_deg: f32,
+    l_elbow_flex_deg: f32,
+    r_elbow_flex_deg: f32,
+    offhand_counter_deg: f32,
 }
 
 #[inline]
@@ -1684,6 +1696,17 @@ impl LifetimeTrackRecorder {
                     ankle_pitch_deg: s.ankle_pitch_deg,
                     rear_hip_ext_deg: s.rear_hip_ext_deg,
                     cadence_hz: s.cadence_hz,
+                    shoulder_pitch_deg: s.shoulder_pitch_deg,
+                    shoulder_abd_deg: s.shoulder_abd_deg,
+                    clavicle_elev_deg: s.clavicle_elev_deg,
+                    spine_pitch_deg: s.spine_pitch_deg,
+                    spine_roll_deg: s.spine_roll_deg,
+                    pelvis_drop_m: s.pelvis_drop_m,
+                    hip_flex_deg: s.hip_flex_deg,
+                    wrist_whip_deg: s.wrist_whip_deg,
+                    l_elbow_flex_deg: s.l_elbow_flex_deg,
+                    r_elbow_flex_deg: s.r_elbow_flex_deg,
+                    offhand_counter_deg: s.offhand_counter_deg,
                 }),
             };
             let loco_line = serde_json::to_string(&loco_rec).map_err(|e| e.to_string())?;

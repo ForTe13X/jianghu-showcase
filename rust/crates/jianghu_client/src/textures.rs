@@ -3096,9 +3096,9 @@ fn decal_thunder_px(x: u32, y: u32, s: u32) -> [u8; 4] {
     let burn = (1.0 - r / 0.72).clamp(0.0, 1.0) * 0.52;
     let rune = (outer + inner + spokes * 0.75).clamp(0.0, 1.0);
     rgba(
-        0.08 + rune * 0.58,
-        0.07 + rune * 0.48,
-        0.13 + rune * 0.85,
+        0.05 + rune * 0.24,
+        0.11 + rune * 0.66,
+        0.18 + rune * 0.92,
         (burn + rune * 0.78).min(0.92),
     )
 }

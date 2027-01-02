@@ -511,6 +511,8 @@ pub struct CompanionSquadState {
     last_step_origin_xz: [(i32, i32); COMPANION_COUNT],
     last_step_tick: u64,
     last_hero_xz: (i32, i32),
+    /// W25-2: Per-tick obstacle deflection counter forwarded to `SimWorld::clip_audit` (not hashed).
+    pub last_tick_obstacle_pushes: u32,
 }
 
 impl CompanionSquadState {
@@ -621,6 +623,7 @@ impl CompanionSquadState {
             ],
             last_step_tick: 0,
             last_hero_xz: (hero_x_mm, hero_z_mm),
+            last_tick_obstacle_pushes: 0,
             aegis_safe_steps: 0,
             active_combo_kind: None,
             active_combo_timer: 0,
@@ -1221,6 +1224,7 @@ impl CompanionSquadState {
     ) {
         let tick = self.last_step_tick;
         let (hero_x_mm, hero_z_mm) = self.last_hero_xz;
+        self.last_tick_obstacle_pushes = 0;
         for (idx, m) in self.members.iter_mut().enumerate() {
             if !m.recruited {
                 continue;
@@ -1306,6 +1310,9 @@ impl CompanionSquadState {
             };
             let outcome =
                 crate::character_kernel::step_character_body(&mut body, intent, scene, prev_xz);
+            if outcome.wall_blocked {
+                self.last_tick_obstacle_pushes = self.last_tick_obstacle_pushes.saturating_add(1);
+            }
             m.x_mm = body.x_mm;
             m.z_mm = body.z_mm;
             m.y_mm = body.elevation_mm;
@@ -1335,6 +1342,104 @@ impl CompanionSquadState {
                 }
             }
             self.last_step_origin_xz[idx] = (m.x_mm, m.z_mm);
+        }
+
+        // W25-1: Pure-integer post-step solid capsule separation outside `LinanWestLake` & `on_market`
+        // (Hero <-> Companion >= 740 mm, Companion <-> Companion >= 680 mm) so escorts never stack
+        // onto Hero or inside each other while keeping walls, bridges & water 100% respected!
+        if active_region != WorldRegionId::LinanWestLake {
+            let n = self.members.len();
+            for i in 0..n {
+                if !self.members[i].recruited
+                    || self.members[i].floor_level != player_floor_level
+                    || lake::SITE.contains(self.members[i].x_mm, self.members[i].z_mm)
+                    || jianghu_world::qinghe::on_market(self.members[i].x_mm, self.members[i].z_mm)
+                {
+                    continue;
+                }
+                let dx = self.members[i].x_mm - hero_x_mm;
+                let dz = self.members[i].z_mm - hero_z_mm;
+                let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
+                if d2 < 740 * 740 {
+                    let (mut nx, mut nz) = if d2 == 0 {
+                        (self.members[i].x_mm + 760, self.members[i].z_mm)
+                    } else {
+                        let dist = isqrt_u64(d2 as u64).max(1) as i64;
+                        let push = 760 - dist;
+                        (
+                            self.members[i].x_mm + (i64::from(dx) * push / dist) as i32,
+                            self.members[i].z_mm + (i64::from(dz) * push / dist) as i32,
+                        )
+                    };
+                    let bldg = scene.building_containing(nx, nz).map(|b| b.id);
+                    let _ = scene.resolve_circle_collision_at_floor(
+                        &mut nx,
+                        &mut nz,
+                        400,
+                        true,
+                        self.members[i].floor_level,
+                        bldg,
+                    );
+                    self.members[i].x_mm = nx;
+                    self.members[i].z_mm = nz;
+                    self.members[i].y_mm = scene
+                        .terrain_height_at(nx, nz, self.members[i].y_mm + 400)
+                        .0;
+                    self.last_step_origin_xz[i] = (nx, nz);
+                }
+            }
+            for i in 0..n {
+                if !self.members[i].recruited
+                    || lake::SITE.contains(self.members[i].x_mm, self.members[i].z_mm)
+                    || jianghu_world::qinghe::on_market(self.members[i].x_mm, self.members[i].z_mm)
+                {
+                    continue;
+                }
+                for j in (i + 1)..n {
+                    if !self.members[j].recruited
+                        || self.members[j].floor_level != self.members[i].floor_level
+                        || lake::SITE.contains(self.members[j].x_mm, self.members[j].z_mm)
+                        || jianghu_world::qinghe::on_market(
+                            self.members[j].x_mm,
+                            self.members[j].z_mm,
+                        )
+                    {
+                        continue;
+                    }
+                    let dx = self.members[j].x_mm - self.members[i].x_mm;
+                    let dz = self.members[j].z_mm - self.members[i].z_mm;
+                    let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
+                    if d2 < 680 * 680 {
+                        let (px, pz) = if d2 == 0 {
+                            (350, 0)
+                        } else {
+                            let dist = isqrt_u64(d2 as u64).max(1) as i64;
+                            let half = (690 - dist) / 2 + 2;
+                            (
+                                (i64::from(dx) * half / dist) as i32,
+                                (i64::from(dz) * half / dist) as i32,
+                            )
+                        };
+                        let fl = self.members[i].floor_level;
+                        let (mut ix, mut iz) =
+                            (self.members[i].x_mm - px, self.members[i].z_mm - pz);
+                        let (mut jx, mut jz) =
+                            (self.members[j].x_mm + px, self.members[j].z_mm + pz);
+                        let ib = scene.building_containing(ix, iz).map(|b| b.id);
+                        let jb = scene.building_containing(jx, jz).map(|b| b.id);
+                        let _ = scene
+                            .resolve_circle_collision_at_floor(&mut ix, &mut iz, 400, true, fl, ib);
+                        let _ = scene
+                            .resolve_circle_collision_at_floor(&mut jx, &mut jz, 400, true, fl, jb);
+                        self.members[i].x_mm = ix;
+                        self.members[i].z_mm = iz;
+                        self.members[j].x_mm = jx;
+                        self.members[j].z_mm = jz;
+                        self.last_step_origin_xz[i] = (ix, iz);
+                        self.last_step_origin_xz[j] = (jx, jz);
+                    }
+                }
+            }
         }
     }
 

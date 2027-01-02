@@ -745,7 +745,10 @@ const OUTER_MACRO_CITY_SEEDS: [MacroCitySeed; OUTER_MACRO_REGION_COUNT] = [
         base_elev_mm: 1_500,
         plateau_radius_mm: 96_000,
         building_offset_x_mm: 18_000,
-        building_offset_z_mm: 16_000,
+        // W25-1: Seat West Lake flagship hall strictly on the dry southern bank (`BANKS[1]`,
+        // `Z + 22_000..Z + 96_000`), clearing `CAUSEWAY`, `TERRACE`, `PAVILION` (`Z + 17_000`),
+        // `Roaster` (`Z + 15_800`), and shoreline willows with zero roof/stall interpenetration!
+        building_offset_z_mm: 32_500,
         floorplan: FloorplanKind::MetropolisGrandCourtyard,
         ceiling_mm: 4_000,
         floor_style_front: FloorStyle::CeladonParlorTile,
@@ -3076,8 +3079,10 @@ fn build_courtyard_planters_for_hall(
     const SOIL_HALF_W_MM: i32 = 720;
     const SOIL_HALF_D_MM: i32 = 720;
     const CURB_HEIGHT_MM: i32 = 320;
-    const WALL_GAP_MM: i32 = 750;
-    const DOOR_CLEAR_MM: i32 = 1_450;
+    // W25-1: Prioritized eave-safe clearance tiers (`>= 2.1 m` wall gap / `>= 2.3 m` doorway gap)
+    // so tall courtyard bamboo clumps (e.g. Jingdezhen Guild Hall `行会交子厅`) NEVER grow through
+    // front stone thresholds, doorways, or overhanging Song roof fascias!
+    const CLEARANCE_TIERS: [(i32, i32); 3] = [(2_100, 2_300), (1_550, 1_900), (750, 1_450)];
 
     let entry = doorways
         .iter()
@@ -3086,7 +3091,6 @@ fn build_courtyard_planters_for_hall(
     let (door_x, door_half_w) = entry.map_or(((fp_min_x + fp_max_x) / 2, 1_100), |d| {
         (d.center_x_mm, d.width_mm / 2)
     });
-    let flank_dx = door_half_w + DOOR_CLEAR_MM + CURB_HALF_W_MM;
     let annexes = build_macro_civic_annexes_for_region(seed.region);
 
     let aabb_gap = |a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)| -> i32 {
@@ -3095,20 +3099,20 @@ fn build_courtyard_planters_for_hall(
         gx.max(gz)
     };
 
-    let candidate_valid = |cx: i32, cz: i32| -> bool {
+    let candidate_valid = |cx: i32, cz: i32, min_wall_gap: i32, min_door_gap: i32| -> bool {
         let pb = (
             cx - CURB_HALF_W_MM,
             cx + CURB_HALF_W_MM,
             cz - CURB_HALF_D_MM,
             cz + CURB_HALF_D_MM,
         );
-        // Must clear outer hall footprint by >= 600 mm.
-        if aabb_gap(pb, (fp_min_x, fp_max_x, fp_min_z, fp_max_z)) < 600 {
+        // Must clear outer hall footprint & overhanging roof fascia.
+        if aabb_gap(pb, (fp_min_x, fp_max_x, fp_min_z, fp_max_z)) < min_wall_gap {
             return false;
         }
-        // Must clear exterior doorway opening by >= 1_400 mm horizontally if on south facade.
+        // Must clear exterior doorway opening horizontally & across front threshold apron.
         if let Some(d) = entry
-            && (cz - d.center_z_mm).abs() < 3_000
+            && (cz - d.center_z_mm).abs() < 4_500
         {
             let door_box = (
                 d.center_x_mm - d.width_mm / 2,
@@ -3116,7 +3120,7 @@ fn build_courtyard_planters_for_hall(
                 d.center_z_mm - 200,
                 d.center_z_mm + 200,
             );
-            if aabb_gap(pb, door_box) < 1_400 {
+            if aabb_gap(pb, door_box) < min_door_gap {
                 return false;
             }
         }
@@ -3149,32 +3153,42 @@ fn build_courtyard_planters_for_hall(
         true
     };
 
-    let south_z = fp_max_z + WALL_GAP_MM + CURB_HALF_D_MM;
-    let south_bank_z = south_z + 1_500;
-    let north_z = fp_min_z - WALL_GAP_MM - CURB_HALF_D_MM;
-    let south_pair = [(door_x - flank_dx, south_z), (door_x + flank_dx, south_z)];
-    let south_bank_pair = [
-        (door_x - flank_dx, south_bank_z),
-        (door_x + flank_dx, south_bank_z),
-    ];
-    let north_pair = [(door_x - flank_dx, north_z), (door_x + flank_dx, north_z)];
-    let chosen_pair = if south_pair.iter().all(|&(cx, cz)| candidate_valid(cx, cz)) {
-        south_pair
-    } else if south_bank_pair
-        .iter()
-        .all(|&(cx, cz)| candidate_valid(cx, cz))
-    {
-        south_bank_pair
-    } else if north_pair.iter().all(|&(cx, cz)| candidate_valid(cx, cz)) {
-        north_pair
-    } else {
-        // Fallback: flank East/West facades mid-depth.
+    let mut chosen_pair_opt: Option<[(i32, i32); 2]> = None;
+    for (wall_gap_mm, door_clear_mm) in CLEARANCE_TIERS {
+        let min_wall = wall_gap_mm.clamp(600, 1_850);
+        let min_door = door_clear_mm.clamp(1_400, 2_100);
+        let flank_dx = door_half_w + door_clear_mm + CURB_HALF_W_MM;
+        let south_z = fp_max_z + wall_gap_mm + CURB_HALF_D_MM;
+        let south_bank_z = south_z + 1_500;
+        let north_z = fp_min_z - wall_gap_mm - CURB_HALF_D_MM;
+        let mid_z = (fp_min_z + fp_max_z) / 2;
+        let candidates = [
+            [(door_x - flank_dx, south_z), (door_x + flank_dx, south_z)],
+            [
+                (door_x - flank_dx, south_bank_z),
+                (door_x + flank_dx, south_bank_z),
+            ],
+            [(door_x - flank_dx, north_z), (door_x + flank_dx, north_z)],
+            [
+                (fp_min_x - wall_gap_mm - CURB_HALF_W_MM, mid_z),
+                (fp_max_x + wall_gap_mm + CURB_HALF_W_MM, mid_z),
+            ],
+        ];
+        if let Some(pair) = candidates.into_iter().find(|pair| {
+            pair.iter()
+                .all(|&(cx, cz)| candidate_valid(cx, cz, min_wall, min_door))
+        }) {
+            chosen_pair_opt = Some(pair);
+            break;
+        }
+    }
+    let chosen_pair = chosen_pair_opt.unwrap_or_else(|| {
         let mid_z = (fp_min_z + fp_max_z) / 2;
         [
-            (fp_min_x - WALL_GAP_MM - CURB_HALF_W_MM, mid_z),
-            (fp_max_x + WALL_GAP_MM + CURB_HALF_W_MM, mid_z),
+            (fp_min_x - 1_550 - CURB_HALF_W_MM, mid_z),
+            (fp_max_x + 1_550 + CURB_HALF_W_MM, mid_z),
         ]
-    };
+    });
 
     let labels = [
         (
@@ -7859,5 +7873,98 @@ pub fn run_w20_tiered_clusters_audit() -> W20TieredClustersAuditReport {
         min_corridor_width_mm,
         city_audits,
         all_passed,
+    }
+}
+
+#[cfg(test)]
+mod w25_placement_tests {
+    use super::*;
+
+    #[test]
+    fn w25_jingdezhen_bamboo_and_linan_hall_clear_roofs_doorways_and_causeway() {
+        let interiors = build_all_macro_city_interiors();
+
+        // 1. Jingdezhen Guild Hall courtyard bamboo planters stay well clear of walls, eaves & doorway!
+        let jdz = interiors
+            .iter()
+            .find(|m| m.region == WorldRegionId::JingdezhenKiln)
+            .expect("Jingdezhen macro interior");
+        assert!(
+            !jdz.courtyard_planters.is_empty(),
+            "Jingdezhen Guild Hall must retain decorative courtyard planters"
+        );
+        let front_door = jdz
+            .doorways
+            .iter()
+            .find(|d| d.from_room_id.is_none())
+            .expect("Jingdezhen exterior doorway");
+        for pl in &jdz.courtyard_planters {
+            let min_x = pl.x_mm - pl.curb_half_w_mm;
+            let max_x = pl.x_mm + pl.curb_half_w_mm;
+            let min_z = pl.z_mm - pl.curb_half_d_mm;
+            let max_z = pl.z_mm + pl.curb_half_d_mm;
+            let out_x = if max_x <= jdz.footprint_min_x_mm {
+                jdz.footprint_min_x_mm - max_x
+            } else if min_x >= jdz.footprint_max_x_mm {
+                min_x - jdz.footprint_max_x_mm
+            } else {
+                0
+            };
+            let out_z = if max_z <= jdz.footprint_min_z_mm {
+                jdz.footprint_min_z_mm - max_z
+            } else if min_z >= jdz.footprint_max_z_mm {
+                min_z - jdz.footprint_max_z_mm
+            } else {
+                0
+            };
+            assert!(
+                out_x.max(out_z) >= 1_500,
+                "Jingdezhen planter {:?} too close to hall walls/eaves (clear_x={out_x}, clear_z={out_z})",
+                pl
+            );
+            let door_dx = (pl.x_mm - front_door.center_x_mm).abs();
+            let door_dz = (pl.z_mm - front_door.center_z_mm).abs();
+            assert!(
+                door_dx.max(door_dz) >= 1_900,
+                "Jingdezhen planter clipped front doorway (dx={door_dx}, dz={door_dz})"
+            );
+        }
+
+        // 2. Lin'an West Lake flagship hall sits strictly on dry south bank clearing CAUSEWAY, TERRACE, Pavilion & Roaster!
+        let linan_hall = interiors
+            .iter()
+            .find(|m| m.region == WorldRegionId::LinanWestLake)
+            .expect("Lin'an West Lake macro interior");
+        let south_bank = crate::linan::BANKS[1].rect;
+        assert!(
+            linan_hall.footprint_min_x_mm >= south_bank.left
+                && linan_hall.footprint_max_x_mm <= south_bank.right
+                && linan_hall.footprint_min_z_mm >= south_bank.north
+                && linan_hall.footprint_max_z_mm <= south_bank.south,
+            "Lin'an hall [{},{} x {},{}] must sit strictly on dry south bank {:?}",
+            linan_hall.footprint_min_x_mm,
+            linan_hall.footprint_max_x_mm,
+            linan_hall.footprint_min_z_mm,
+            linan_hall.footprint_max_z_mm,
+            south_bank
+        );
+        for (name, r) in [
+            ("CAUSEWAY", crate::linan::CAUSEWAY.rect),
+            ("TERRACE", crate::linan::TERRACE.rect),
+        ] {
+            let overlaps = linan_hall.footprint_max_x_mm > r.left
+                && linan_hall.footprint_min_x_mm < r.right
+                && linan_hall.footprint_max_z_mm > r.north
+                && linan_hall.footprint_min_z_mm < r.south;
+            assert!(
+                !overlaps,
+                "Lin'an flagship hall must not overlap {name} ({r:?})"
+            );
+        }
+        assert!(
+            linan_hall.footprint_min_z_mm >= crate::linan::Z + 22_000,
+            "Lin'an flagship hall must sit strictly south of shoreline pavilion/roaster (min_z={})",
+            linan_hall.footprint_min_z_mm
+        );
     }
 }

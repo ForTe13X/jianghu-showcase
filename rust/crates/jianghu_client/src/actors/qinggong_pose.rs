@@ -22,6 +22,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use crate::{
     FrameSimDelta, SimRes,
     actors::{HeroBoneJoint, PlayerSkinnedRig},
+    loco_sota::inertializer::{C1_INERTIAL_TAU_S, FixedJointInertializer},
 };
 
 /// Maximum single-twist duration (`23` ticks ≈ `0.383 s`) for Stage `2..=4` mid-air cloud-steps.
@@ -33,14 +34,51 @@ pub const CLOUD_TWIST_TOTAL_RAD: f32 = PI;
 /// Extra non-`HeroBoneJoint` HM08 shoulder & hand bones discovered lazily on `PlayerSkinnedRig`
 /// so total driven joints reach `17 + 4 = 21` (`>= 20` joints).
 const EXTRA_BONE_NAMES: [&str; 4] = ["L_Shoulder", "R_Shoulder", "L_Hand", "R_Hand"];
+/// Canonical 17 `HeroBoneJoint::bone` slot names ordered deterministically for the 21-joint
+/// analytical C1 inertializer (`0..17` canonical + `17..21` extra shoulders/hands).
+const CANONICAL_SLOT_NAMES: [&str; 17] = [
+    "pelvis",
+    "spine",
+    "chest",
+    "neck",
+    "head",
+    "upper_arm_l",
+    "forearm_l",
+    "thumb_l",
+    "upper_arm_r",
+    "forearm_r",
+    "thumb_r",
+    "thigh_l",
+    "shin_l",
+    "foot_l",
+    "thigh_r",
+    "shin_r",
+    "foot_r",
+];
 
-/// Plugin registering the Wave-22 Qinggong & Vertical Climbing `PostUpdate` pose solver.
+#[inline]
+fn canonical_slot_index(bone: &str) -> Option<usize> {
+    CANONICAL_SLOT_NAMES.iter().position(|&b| b == bone)
+}
+
+/// Plugin registering the Wave-22/Wave-24 Qinggong & Climbing `PostUpdate` pose solver,
+/// Contract C [`crate::loco_sota::NpcRomTelemetryBuffer`], and Tier-A Companion `LocoSota`!
 pub struct QinggongPosePlugin;
 
 impl Plugin for QinggongPosePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<QinggongPoseRuntime>()
             .init_resource::<QinggongPoseTelemetry>()
+            .init_resource::<crate::loco_sota::NpcRomTelemetryBuffer>()
+            .init_resource::<crate::companion_render::CompanionLocoRuntime>()
+            .add_systems(
+                PostUpdate,
+                crate::companion_render::sync_companion_loco_sota_post_anim
+                    .after(bevy::app::AnimationSystems)
+                    .before(crate::actors::footing::plant_lake_feet)
+                    .before(crate::actors::presence::pose_gaze)
+                    .before(bevy::transform::TransformSystems::Propagate),
+            )
             .add_systems(
                 PostUpdate,
                 sync_hero_qinggong_climb_pose_post_anim
@@ -52,8 +90,8 @@ impl Plugin for QinggongPosePlugin {
     }
 }
 
-/// Zero-alloc cached bone entities & smooth blend state for `QinggongPosePlugin`.
-#[derive(Resource, Default)]
+/// Zero-alloc cached bone entities, C1 inertializer (`21` joints), & smooth handoff state.
+#[derive(Resource)]
 pub struct QinggongPoseRuntime {
     cached_rig: Option<Entity>,
     extra_bones: [Option<(Entity, Quat)>; 4],
@@ -61,6 +99,26 @@ pub struct QinggongPoseRuntime {
     prev_effective_yaw_rad: Option<f32>,
     prev_world_pos_m: Option<Vec3>,
     last_active_mode: QinggongClimbMode,
+    prev_eval_mode: QinggongClimbMode,
+    was_active: bool,
+    /// Analytical C1 critically-damped 21-joint handoff inertializer (`<= 42°/tick`, `0` pops!).
+    pub inertializer: FixedJointInertializer<21>,
+}
+
+impl Default for QinggongPoseRuntime {
+    fn default() -> Self {
+        Self {
+            cached_rig: None,
+            extra_bones: [None; 4],
+            blend_weight: 0.0,
+            prev_effective_yaw_rad: None,
+            prev_world_pos_m: None,
+            last_active_mode: QinggongClimbMode::Grounded,
+            prev_eval_mode: QinggongClimbMode::Grounded,
+            was_active: false,
+            inertializer: FixedJointInertializer::new(C1_INERTIAL_TAU_S),
+        }
+    }
 }
 
 /// Live client telemetry published every frame for showcase logging & QA anti-spin auditing.
@@ -74,6 +132,7 @@ pub struct QinggongPoseTelemetry {
     pub max_ordinary_jump_yaw_rate_dps: f32,
     pub climb_hand_reach_delta_m: f32,
     pub rig_extra_yaw_rad: f32,
+    pub max_joint_step_deg: f32,
 }
 
 /// Evaluated 21-joint Qinggong / Climbing pose snapshot (pure function, headless-testable).
@@ -237,85 +296,101 @@ pub fn eval_qinggong_joint_offsets(
             let tuck = if rising {
                 (1.0 - (ticks_f / 26.0).clamp(0.0, 1.0)) * 0.85 + 0.15
             } else {
-                0.25
+                0.28
             };
-            pose.rig_pitch_rad = if rising { -0.10 } else { 0.14 };
-            pose.rig_roll_rad = (-yaw_rate_rad_s * 0.06).clamp(-0.18, 0.18);
-            pose.pelvis_pos = Vec3::new(0.0, if rising { 0.05 * tuck } else { -0.04 }, 0.0);
-            pose.spine = Vec3::new(0.16 + 0.10 * (1.0 - tuck), 0.12 * twist_sign * tuck, 0.0);
-            pose.chest = Vec3::new(0.12, 0.16 * twist_sign * tuck, pose.rig_roll_rad * 0.45);
-            pose.neck = Vec3::new(-0.10, -0.10 * twist_sign * tuck, 0.0);
-            pose.head = Vec3::new(-0.12, -0.12 * twist_sign * tuck, 0.0);
-            // Graceful crane-arm martial poise
-            pose.shoulder_l = Vec3::new(0.0, 0.0, -0.18);
-            pose.upper_arm_l = Vec3::new(-0.34, 0.0, -0.58 - 0.18 * tuck);
-            pose.forearm_l = Vec3::new(0.46, 0.0, -0.12);
-            pose.hand_l = Vec3::new(-0.18, 0.0, -0.14);
-            pose.shoulder_r = Vec3::new(0.0, 0.0, 0.18);
-            pose.upper_arm_r = Vec3::new(-0.24, 0.0, 0.56 + 0.18 * tuck);
-            pose.forearm_r = Vec3::new(0.52, 0.0, 0.12);
-            pose.hand_r = Vec3::new(-0.16, 0.0, 0.14);
-            // Lead knee tucked high, trailing leg swept cleanly behind (zero static scissor lock!)
-            pose.thigh_l = Vec3::new(-0.82 * tuck - 0.22, 0.0, -0.08);
-            pose.shin_l = Vec3::new(1.18 * tuck + 0.28, 0.0, 0.0);
-            pose.foot_l = Vec3::new(0.36, 0.0, 0.0);
-            pose.thigh_r = Vec3::new(0.28 - 0.16 * tuck, 0.0, 0.08);
-            pose.shin_r = Vec3::new(0.62 * tuck + 0.24, 0.0, 0.0);
-            pose.foot_r = Vec3::new(0.42, 0.0, 0.0);
+            pose.rig_pitch_rad = if rising { -0.14 } else { 0.18 };
+            pose.rig_roll_rad = (-yaw_rate_rad_s * 0.08).clamp(-0.26, 0.26);
+            pose.pelvis_pos = Vec3::new(0.0, if rising { 0.07 * tuck } else { -0.05 }, 0.0);
+            // Full 3-axis pelvis aerial tuck & counter-twist!
+            pose.pelvis_euler = Vec3::new(
+                -0.22 * tuck + 0.08 * (1.0 - tuck),
+                -0.20 * twist_sign * tuck,
+                pose.rig_roll_rad * 0.55 + 0.08 * twist_sign * tuck,
+            );
+            pose.spine = Vec3::new(
+                0.22 + 0.14 * (1.0 - tuck),
+                0.18 * twist_sign * tuck,
+                pose.rig_roll_rad * 0.35,
+            );
+            pose.chest = Vec3::new(0.18, 0.24 * twist_sign * tuck, pose.rig_roll_rad * 0.50);
+            // Horizon-locked head counter-stabilization during airborne tuck & spin!
+            pose.neck = Vec3::new(-0.18, -0.16 * twist_sign * tuck, -pose.rig_roll_rad * 0.45);
+            pose.head = Vec3::new(-0.18, -0.20 * twist_sign * tuck, -pose.rig_roll_rad * 0.55);
+            // Expressive asymmetric wuxia crane-arm aerial poise + active 3-axis clavicles & wrists
+            pose.shoulder_l = Vec3::new(-0.12 * tuck, -0.16 * twist_sign, -0.26);
+            pose.upper_arm_l = Vec3::new(-0.46, 0.14 * twist_sign, -0.72 - 0.22 * tuck);
+            pose.forearm_l = Vec3::new(0.58, 0.0, -0.16);
+            pose.hand_l = Vec3::new(-0.28 - 0.14 * tuck, 0.12 * twist_sign, -0.18);
+            pose.shoulder_r = Vec3::new(0.10 * tuck, 0.16 * twist_sign, 0.26);
+            pose.upper_arm_r = Vec3::new(-0.26, -0.14 * twist_sign, 0.68 + 0.22 * tuck);
+            pose.forearm_r = Vec3::new(0.62, 0.0, 0.16);
+            pose.hand_r = Vec3::new(-0.24 - 0.12 * tuck, -0.12 * twist_sign, 0.18);
+            // High-knee aerial tuck contrasted against trailing crane leg!
+            pose.thigh_l = Vec3::new(-1.08 * tuck - 0.24, 0.08 * twist_sign, -0.12);
+            pose.shin_l = Vec3::new(1.42 * tuck + 0.30, 0.0, 0.0);
+            pose.foot_l = Vec3::new(0.46 + 0.14 * tuck, 0.0, 0.0);
+            pose.thigh_r = Vec3::new(0.36 - 0.18 * tuck, -0.06 * twist_sign, 0.10);
+            pose.shin_r = Vec3::new(0.72 * tuck + 0.28, 0.0, 0.0);
+            pose.foot_r = Vec3::new(0.52, 0.0, 0.0);
         }
 
         QinggongClimbMode::AirDash => {
             let u = smoothstep(ticks_f / 11.0);
-            let surge = (1.0 - u * 0.25).clamp(0.5, 1.0);
-            pose.rig_pitch_rad = 0.26 * surge;
-            pose.rig_roll_rad = (-yaw_rate_rad_s * 0.08).clamp(-0.26, 0.26);
-            pose.pelvis_pos = Vec3::new(0.0, 0.03, 0.0);
-            pose.spine = Vec3::new(0.34 * surge, 0.16, 0.0);
-            pose.chest = Vec3::new(0.26 * surge, 0.18, pose.rig_roll_rad * 0.5);
-            pose.neck = Vec3::new(-0.24, -0.14, 0.0);
-            pose.head = Vec3::new(-0.26, -0.12, 0.0);
-            pose.shoulder_l = Vec3::new(0.0, 0.0, -0.14);
-            pose.upper_arm_l = Vec3::new(0.46, 0.0, -0.44);
-            pose.forearm_l = Vec3::new(0.28, 0.0, -0.10);
-            pose.hand_l = Vec3::new(-0.14, 0.0, -0.10);
-            pose.shoulder_r = Vec3::new(0.0, 0.0, 0.14);
-            pose.upper_arm_r = Vec3::new(0.52, 0.0, 0.44);
-            pose.forearm_r = Vec3::new(0.24, 0.0, 0.10);
-            pose.hand_r = Vec3::new(-0.14, 0.0, 0.10);
-            pose.thigh_l = Vec3::new(-0.78, 0.0, -0.06);
-            pose.shin_l = Vec3::new(1.12, 0.0, 0.0);
-            pose.foot_l = Vec3::new(0.38, 0.0, 0.0);
-            pose.thigh_r = Vec3::new(0.46, 0.0, 0.06);
-            pose.shin_r = Vec3::new(0.32, 0.0, 0.0);
-            pose.foot_r = Vec3::new(0.48, 0.0, 0.0);
+            let surge = (1.0 - u * 0.22).clamp(0.52, 1.0);
+            pose.rig_pitch_rad = 0.34 * surge;
+            pose.rig_roll_rad = (-yaw_rate_rad_s * 0.10).clamp(-0.34, 0.34);
+            pose.pelvis_pos = Vec3::new(0.0, -0.06 * surge, 0.04 * surge);
+            // Deep low-coil aerodynamic pelvis pitch/yaw/roll!
+            pose.pelvis_euler = Vec3::new(0.26 * surge, 0.22 * surge, pose.rig_roll_rad * 0.65);
+            pose.spine = Vec3::new(0.42 * surge, 0.20, pose.rig_roll_rad * 0.40);
+            pose.chest = Vec3::new(0.34 * surge, 0.24, pose.rig_roll_rad * 0.55);
+            // Rock-steady horizon-locked head & neck counter-extension!
+            pose.neck = Vec3::new(-0.34 * surge, -0.18, -pose.rig_roll_rad * 0.45);
+            pose.head = Vec3::new(-0.36 * surge, -0.16, -pose.rig_roll_rad * 0.55);
+            pose.shoulder_l = Vec3::new(0.14 * surge, -0.22 * surge, -0.22);
+            pose.upper_arm_l = Vec3::new(0.62 * surge, -0.16, -0.54);
+            pose.forearm_l = Vec3::new(0.34, 0.0, -0.14);
+            pose.hand_l = Vec3::new(-0.28, 0.0, -0.16);
+            pose.shoulder_r = Vec3::new(0.16 * surge, 0.22 * surge, 0.22);
+            pose.upper_arm_r = Vec3::new(0.68 * surge, 0.16, 0.54);
+            pose.forearm_r = Vec3::new(0.28, 0.0, 0.14);
+            pose.hand_r = Vec3::new(-0.26, 0.0, 0.16);
+            pose.thigh_l = Vec3::new(-0.96 * surge, 0.0, -0.08);
+            pose.shin_l = Vec3::new(1.32 * surge, 0.0, 0.0);
+            pose.foot_l = Vec3::new(0.48, 0.0, 0.0);
+            pose.thigh_r = Vec3::new(0.58 * surge, 0.0, 0.08);
+            pose.shin_r = Vec3::new(0.42, 0.0, 0.0);
+            pose.foot_r = Vec3::new(0.56, 0.0, 0.0);
         }
 
         QinggongClimbMode::RooftopGlide => {
             let flutter = (ticks_f * 0.18).sin();
-            let bank = (-yaw_rate_rad_s * 0.14).clamp(-0.34, 0.34);
-            pose.rig_pitch_rad = 0.22;
+            let bank = (-yaw_rate_rad_s * 0.16).clamp(-0.42, 0.42);
+            pose.rig_pitch_rad = 0.26;
             pose.rig_roll_rad = bank;
-            pose.pelvis_pos = Vec3::new(0.0, 0.04 + flutter * 0.015, 0.0);
-            pose.spine = Vec3::new(0.20, 0.0, bank * 0.35);
-            pose.chest = Vec3::new(0.18, 0.0, bank * 0.40);
-            pose.neck = Vec3::new(-0.18, 0.0, -bank * 0.30);
-            pose.head = Vec3::new(-0.16, 0.0, -bank * 0.30);
-            // Iconic wide crane-wing sleeve glide!
-            pose.shoulder_l = Vec3::new(0.0, 0.0, -0.26);
-            pose.upper_arm_l = Vec3::new(-0.12 + flutter * 0.05, 0.0, -1.16 + bank * 0.22);
-            pose.forearm_l = Vec3::new(0.22, 0.0, -0.18 + flutter * 0.04);
-            pose.hand_l = Vec3::new(-0.22, 0.0, -0.16);
-            pose.shoulder_r = Vec3::new(0.0, 0.0, 0.26);
-            pose.upper_arm_r = Vec3::new(-0.12 - flutter * 0.05, 0.0, 1.16 + bank * 0.22);
-            pose.forearm_r = Vec3::new(0.22, 0.0, 0.18 - flutter * 0.04);
-            pose.hand_r = Vec3::new(-0.22, 0.0, 0.16);
-            // Graceful swept crane legs
-            pose.thigh_l = Vec3::new(0.26 + flutter * 0.04, 0.0, -0.08);
-            pose.shin_l = Vec3::new(0.54, 0.0, 0.0);
-            pose.foot_l = Vec3::new(0.46, 0.0, 0.0);
-            pose.thigh_r = Vec3::new(0.38 - flutter * 0.04, 0.0, 0.08);
-            pose.shin_r = Vec3::new(0.76, 0.0, 0.0);
-            pose.foot_r = Vec3::new(0.50, 0.0, 0.0);
+            pose.pelvis_pos = Vec3::new(0.0, 0.04 + flutter * 0.020, 0.0);
+            // Banking 3-axis pelvis glide poise
+            pose.pelvis_euler = Vec3::new(0.16, bank * 0.26, bank * 0.62 + flutter * 0.04);
+            pose.spine = Vec3::new(0.24, -bank * 0.14, bank * 0.42);
+            pose.chest = Vec3::new(0.22, -bank * 0.18, bank * 0.48);
+            pose.neck = Vec3::new(-0.22, bank * 0.12, -bank * 0.42);
+            pose.head = Vec3::new(-0.22, bank * 0.14, -bank * 0.52);
+            // Iconic wide crane-wing sleeve glide with active wrist feathering!
+            pose.shoulder_l = Vec3::new(0.08, -0.14, -0.32 + bank * 0.14);
+            pose.upper_arm_l = Vec3::new(-0.14 + flutter * 0.07, 0.10, -1.24 + bank * 0.26);
+            pose.forearm_l = Vec3::new(0.24, 0.0, -0.22 + flutter * 0.06);
+            pose.hand_l = Vec3::new(-0.28 + flutter * 0.12, 0.08, -0.22);
+            pose.shoulder_r = Vec3::new(0.08, 0.14, 0.32 + bank * 0.14);
+            pose.upper_arm_r = Vec3::new(-0.14 - flutter * 0.07, -0.10, 1.24 + bank * 0.26);
+            pose.forearm_r = Vec3::new(0.24, 0.0, 0.22 - flutter * 0.06);
+            pose.hand_r = Vec3::new(-0.28 - flutter * 0.12, -0.08, 0.22);
+            // Graceful swept crane legs with pointed plantarflexed ankles
+            pose.thigh_l = Vec3::new(0.32 + flutter * 0.06, 0.0, -0.10);
+            pose.shin_l = Vec3::new(0.62, 0.0, 0.0);
+            pose.foot_l = Vec3::new(0.54 + flutter * 0.08, 0.0, 0.0);
+            pose.thigh_r = Vec3::new(0.44 - flutter * 0.06, 0.0, 0.10);
+            pose.shin_r = Vec3::new(0.84, 0.0, 0.0);
+            pose.foot_r = Vec3::new(0.58 - flutter * 0.08, 0.0, 0.0);
         }
 
         QinggongClimbMode::WaterSkim => {
@@ -323,59 +398,76 @@ pub fn eval_qinggong_joint_offsets(
             let s = phase.sin();
             let c = phase.cos();
             let stride_amp = (speed_mps / 6.0).clamp(0.45, 1.0);
-            let bank = (-yaw_rate_rad_s * 0.09).clamp(-0.22, 0.22);
-            pose.rig_y_offset_m = 0.03 + s.abs() * 0.045;
-            pose.rig_pitch_rad = 0.24;
+            let bank = (-yaw_rate_rad_s * 0.11).clamp(-0.30, 0.30);
+            pose.rig_y_offset_m = 0.03 + s.abs() * 0.052;
+            pose.rig_pitch_rad = 0.28;
             pose.rig_roll_rad = bank;
-            pose.pelvis_pos = Vec3::new(0.0, -0.10 + c.abs() * 0.03, 0.0);
-            pose.spine = Vec3::new(0.28, -s * 0.14 * stride_amp, bank * 0.3);
-            pose.chest = Vec3::new(0.22, -s * 0.16 * stride_amp, bank * 0.35);
-            pose.neck = Vec3::new(-0.22, s * 0.12 * stride_amp, 0.0);
-            pose.head = Vec3::new(-0.22, s * 0.10 * stride_amp, 0.0);
-            // Low sweeping balance arms
-            pose.shoulder_l = Vec3::new(0.0, 0.0, -0.16);
-            pose.upper_arm_l = Vec3::new(0.36 + s * 0.36 * stride_amp, 0.0, -0.62);
-            pose.forearm_l = Vec3::new(0.44, 0.0, -0.10);
-            pose.hand_l = Vec3::new(-0.18, 0.0, -0.12);
-            pose.shoulder_r = Vec3::new(0.0, 0.0, 0.16);
-            pose.upper_arm_r = Vec3::new(0.36 - s * 0.36 * stride_amp, 0.0, 0.62);
-            pose.forearm_r = Vec3::new(0.44, 0.0, 0.10);
-            pose.hand_r = Vec3::new(-0.18, 0.0, 0.12);
+            pose.pelvis_pos = Vec3::new(c * 0.025 * stride_amp, -0.12 + c.abs() * 0.038, 0.0);
+            // Phase-locked pelvic obliquity & axial counter-yaw!
+            pose.pelvis_euler = Vec3::new(
+                0.20,
+                s * 0.24 * stride_amp,
+                c * 0.14 * stride_amp + bank * 0.50,
+            );
+            pose.spine = Vec3::new(
+                0.32,
+                -s * 0.18 * stride_amp,
+                bank * 0.35 - c * 0.08 * stride_amp,
+            );
+            pose.chest = Vec3::new(
+                0.26,
+                -s * 0.22 * stride_amp,
+                bank * 0.42 - c * 0.10 * stride_amp,
+            );
+            pose.neck = Vec3::new(-0.28, s * 0.16 * stride_amp, -bank * 0.40);
+            pose.head = Vec3::new(-0.28, s * 0.14 * stride_amp, -bank * 0.48);
+            // Sweeping low wuxia balance arms + live clavicles & wrist whip
+            pose.shoulder_l = Vec3::new(0.08 * s * stride_amp, -s * 0.18 * stride_amp, -0.22);
+            pose.upper_arm_l = Vec3::new(0.42 + s * 0.46 * stride_amp, 0.0, -0.72);
+            pose.forearm_l = Vec3::new(0.52 + s * 0.14 * stride_amp, 0.0, -0.12);
+            pose.hand_l = Vec3::new(-0.22 - c * 0.20 * stride_amp, 0.0, -0.14);
+            pose.shoulder_r = Vec3::new(-0.08 * s * stride_amp, s * 0.18 * stride_amp, 0.22);
+            pose.upper_arm_r = Vec3::new(0.42 - s * 0.46 * stride_amp, 0.0, 0.72);
+            pose.forearm_r = Vec3::new(0.52 - s * 0.14 * stride_amp, 0.0, 0.12);
+            pose.hand_r = Vec3::new(-0.22 + c * 0.20 * stride_amp, 0.0, 0.14);
             // Crisp alternating toe-tap stride locked strictly to water_skim_phase_u16
-            pose.thigh_l = Vec3::new(-0.32 - s * 0.62 * stride_amp, 0.0, -0.06);
-            pose.shin_l = Vec3::new(0.68 + (-s).max(0.0) * 0.56 * stride_amp, 0.0, 0.0);
-            pose.foot_l = Vec3::new(0.36 + s * 0.22, 0.0, 0.0);
-            pose.thigh_r = Vec3::new(-0.32 + s * 0.62 * stride_amp, 0.0, 0.06);
-            pose.shin_r = Vec3::new(0.68 + s.max(0.0) * 0.56 * stride_amp, 0.0, 0.0);
-            pose.foot_r = Vec3::new(0.36 - s * 0.22, 0.0, 0.0);
+            pose.thigh_l = Vec3::new(-0.38 - s * 0.72 * stride_amp, 0.0, -0.08);
+            pose.shin_l = Vec3::new(0.76 + (-s).max(0.0) * 0.64 * stride_amp, 0.0, 0.0);
+            pose.foot_l = Vec3::new(0.42 + s * 0.30 * stride_amp, 0.0, 0.0);
+            pose.thigh_r = Vec3::new(-0.38 + s * 0.72 * stride_amp, 0.0, 0.08);
+            pose.shin_r = Vec3::new(0.76 + s.max(0.0) * 0.64 * stride_amp, 0.0, 0.0);
+            pose.foot_r = Vec3::new(0.42 - s * 0.30 * stride_amp, 0.0, 0.0);
         }
 
         QinggongClimbMode::WallRun => {
             let phase = (f32::from(climb_phase_u16) / 65_536.0) * TAU;
             let s = phase.sin();
-            pose.rig_pitch_rad = -0.22; // Lean forward into vertical wall face!
-            pose.pelvis_pos = Vec3::new(0.0, -0.04, 0.06);
-            pose.spine = Vec3::new(-0.12, s * 0.12, 0.0);
-            pose.chest = Vec3::new(-0.10, s * 0.14, 0.0);
-            pose.neck = Vec3::new(-0.18, -s * 0.08, 0.0);
-            pose.head = Vec3::new(-0.22, -s * 0.08, 0.0);
-            // Energetic vertical wall-sprint arm drive locked strictly to climb_phase_u16
-            pose.shoulder_l = Vec3::new(-0.18 - s * 0.12, 0.0, -0.10);
-            pose.upper_arm_l = Vec3::new(-1.12 - s * 0.48, 0.0, -0.22);
-            pose.forearm_l = Vec3::new(0.95 + s * 0.20, 0.0, 0.0);
-            pose.hand_l = Vec3::new(-0.26, 0.0, 0.0);
-            pose.shoulder_r = Vec3::new(-0.18 + s * 0.12, 0.0, 0.10);
-            pose.upper_arm_r = Vec3::new(-1.12 + s * 0.48, 0.0, 0.22);
-            pose.forearm_r = Vec3::new(0.95 - s * 0.20, 0.0, 0.0);
-            pose.hand_r = Vec3::new(-0.26, 0.0, 0.0);
-            // High rapid vertical stepping knees
-            pose.thigh_l = Vec3::new(-0.88 + s * 0.56, 0.0, -0.08);
-            pose.shin_l = Vec3::new(1.18 - s * 0.40, 0.0, 0.0);
-            pose.foot_l = Vec3::new(-0.34, 0.0, 0.0);
-            pose.thigh_r = Vec3::new(-0.88 - s * 0.56, 0.0, 0.08);
-            pose.shin_r = Vec3::new(1.18 + s * 0.40, 0.0, 0.0);
-            pose.foot_r = Vec3::new(-0.34, 0.0, 0.0);
-            pose.climb_hand_reach_delta_m = (s * 0.28).abs();
+            let c = phase.cos();
+            pose.rig_pitch_rad = -0.24; // Lean forward into vertical wall face!
+            pose.pelvis_pos = Vec3::new(c * 0.032, -0.04, 0.06);
+            // Full 3-axis wall-sprint pelvic drive locked strictly to climb_phase_u16!
+            pose.pelvis_euler = Vec3::new(-0.14, -s * 0.20, c * 0.12);
+            pose.spine = Vec3::new(-0.14, s * 0.16, -c * 0.08);
+            pose.chest = Vec3::new(-0.12, s * 0.20, -c * 0.10);
+            pose.neck = Vec3::new(-0.20, -s * 0.12, 0.0);
+            pose.head = Vec3::new(-0.24, -s * 0.12, 0.0);
+            // Energetic vertical wall-sprint arm drive + phase-coupled wrist grip (`0` idle drift!)
+            pose.shoulder_l = Vec3::new(-0.22 - s * 0.16, -s * 0.18, -0.14 - s * 0.08);
+            pose.upper_arm_l = Vec3::new(-1.18 - s * 0.56, 0.0, -0.26);
+            pose.forearm_l = Vec3::new(1.02 + s * 0.26, 0.0, 0.0);
+            pose.hand_l = Vec3::new(-0.28 - s * 0.28, s * 0.14, -0.10 * c);
+            pose.shoulder_r = Vec3::new(-0.22 + s * 0.16, s * 0.18, 0.14 - s * 0.08);
+            pose.upper_arm_r = Vec3::new(-1.18 + s * 0.56, 0.0, 0.26);
+            pose.forearm_r = Vec3::new(1.02 - s * 0.26, 0.0, 0.0);
+            pose.hand_r = Vec3::new(-0.28 + s * 0.28, -s * 0.14, 0.10 * c);
+            // High rapid vertical stepping knees + phase-coupled ankle push-off!
+            pose.thigh_l = Vec3::new(-0.94 + s * 0.62, 0.0, -0.10);
+            pose.shin_l = Vec3::new(1.24 - s * 0.46, 0.0, 0.0);
+            pose.foot_l = Vec3::new(-0.22 + s * 0.44, 0.0, 0.0);
+            pose.thigh_r = Vec3::new(-0.94 - s * 0.62, 0.0, 0.10);
+            pose.shin_r = Vec3::new(1.24 + s * 0.46, 0.0, 0.0);
+            pose.foot_r = Vec3::new(-0.22 - s * 0.44, 0.0, 0.0);
+            pose.climb_hand_reach_delta_m = (s * 0.32).abs();
         }
 
         QinggongClimbMode::FreeClimb => {
@@ -383,60 +475,64 @@ pub fn eval_qinggong_joint_offsets(
             let phase = (f32::from(climb_phase_u16) / 65_536.0) * TAU;
             let s = phase.sin();
             let c = phase.cos();
-            pose.rig_pitch_rad = -0.08;
-            pose.pelvis_pos = Vec3::new(c * 0.04, -0.02, 0.10);
-            pose.pelvis_euler = Vec3::new(0.0, s * 0.10, -c * 0.06);
-            pose.spine = Vec3::new(0.06, -s * 0.08, c * 0.05);
-            pose.chest = Vec3::new(0.06, -s * 0.12, c * 0.06);
-            pose.neck = Vec3::new(-0.20, 0.0, 0.0);
-            pose.head = Vec3::new(-0.28, s * 0.06, 0.0); // Looking up toward the next handhold!
-            // Contralateral hand reach: L_Arm up when s > 0, R_Arm pulls down!
-            pose.shoulder_l = Vec3::new(-0.24 - s * 0.18, 0.0, -0.14);
-            pose.upper_arm_l = Vec3::new(-1.55 - s * 0.52, 0.0, -0.34);
-            pose.forearm_l = Vec3::new(0.88 + s * 0.36, 0.0, 0.14);
-            pose.hand_l = Vec3::new(-0.42, 0.0, 0.0);
-            pose.thumb_l = Vec3::new(0.32, 0.0, 0.0);
-            pose.shoulder_r = Vec3::new(-0.24 + s * 0.18, 0.0, 0.14);
-            pose.upper_arm_r = Vec3::new(-1.55 + s * 0.52, 0.0, 0.34);
-            pose.forearm_r = Vec3::new(0.88 - s * 0.36, 0.0, -0.14);
-            pose.hand_r = Vec3::new(-0.42, 0.0, 0.0);
-            pose.thumb_r = Vec3::new(0.32, 0.0, 0.0);
-            // Contralateral foothold push: R_Leg drives up while L_Arm reaches!
-            pose.thigh_l = Vec3::new(-0.76 + s * 0.44, 0.0, -0.16);
-            pose.shin_l = Vec3::new(1.06 - s * 0.38, 0.0, 0.0);
-            pose.foot_l = Vec3::new(-0.30, 0.0, 0.0);
-            pose.thigh_r = Vec3::new(-0.76 - s * 0.44, 0.0, 0.16);
-            pose.shin_r = Vec3::new(1.06 + s * 0.38, 0.0, 0.0);
-            pose.foot_r = Vec3::new(-0.30, 0.0, 0.0);
-            pose.climb_hand_reach_delta_m = (s * 0.34).abs();
+            pose.rig_pitch_rad = -0.10;
+            pose.pelvis_pos = Vec3::new(c * 0.055, -0.02, 0.10);
+            // Rich 3-axis climbing pelvis shift/counter-twist locked strictly to climb_phase_u16!
+            pose.pelvis_euler = Vec3::new(0.08 * c, s * 0.22, -c * 0.14);
+            pose.spine = Vec3::new(0.08, -s * 0.14, c * 0.10);
+            pose.chest = Vec3::new(0.08, -s * 0.20, c * 0.12);
+            pose.neck = Vec3::new(-0.22, 0.0, 0.0);
+            pose.head = Vec3::new(-0.30, s * 0.10, 0.0); // Looking up toward the next handhold!
+            // Contralateral hand reach + phase-coupled wrist grip/pronation!
+            pose.shoulder_l = Vec3::new(-0.28 - s * 0.22, -s * 0.20, -0.18 - s * 0.10);
+            pose.upper_arm_l = Vec3::new(-1.60 - s * 0.56, 0.0, -0.36);
+            pose.forearm_l = Vec3::new(0.92 + s * 0.40, 0.0, 0.16);
+            pose.hand_l = Vec3::new(-0.38 - s * 0.26, s * 0.18, -0.12 * c);
+            pose.thumb_l = Vec3::new(0.36 + s * 0.14, 0.0, 0.0);
+            pose.shoulder_r = Vec3::new(-0.28 + s * 0.22, s * 0.20, 0.18 - s * 0.10);
+            pose.upper_arm_r = Vec3::new(-1.60 + s * 0.56, 0.0, 0.36);
+            pose.forearm_r = Vec3::new(0.92 - s * 0.40, 0.0, -0.16);
+            pose.hand_r = Vec3::new(-0.38 + s * 0.26, -s * 0.18, 0.12 * c);
+            pose.thumb_r = Vec3::new(0.36 - s * 0.14, 0.0, 0.0);
+            // Contralateral foothold push + phase-coupled ankle plantar/dorsiflexion!
+            pose.thigh_l = Vec3::new(-0.82 + s * 0.50, 0.0, -0.18);
+            pose.shin_l = Vec3::new(1.12 - s * 0.44, 0.0, 0.0);
+            pose.foot_l = Vec3::new(-0.18 + s * 0.38, 0.0, 0.0);
+            pose.thigh_r = Vec3::new(-0.82 - s * 0.50, 0.0, 0.18);
+            pose.shin_r = Vec3::new(1.12 + s * 0.44, 0.0, 0.0);
+            pose.foot_r = Vec3::new(-0.18 - s * 0.38, 0.0, 0.0);
+            pose.climb_hand_reach_delta_m = (s * 0.38).abs();
         }
 
         QinggongClimbMode::LedgeMantle => {
             let u = (ticks_f / f32::from(LEDGE_MANTLE_TICKS)).clamp(0.0, 1.0);
             let press = (u * PI).sin();
-            let knee_up = smoothstep((u - 0.20) / 0.50) * (1.0 - smoothstep((u - 0.72) / 0.28));
-            pose.rig_pitch_rad = 0.26 * press;
-            pose.pelvis_pos = Vec3::new(0.0, -0.08 * (1.0 - u), 0.04 * press);
-            pose.spine = Vec3::new(0.36 * press, 0.0, 0.0);
-            pose.chest = Vec3::new(0.28 * press, 0.0, 0.0);
-            pose.neck = Vec3::new(-0.18 * press, 0.0, 0.0);
-            pose.head = Vec3::new(-0.16 * press, 0.0, 0.0);
-            // Press down strongly on eaves/balcony lip then release to upright stance
+            let knee_up = smoothstep((u - 0.18) / 0.50) * (1.0 - smoothstep((u - 0.72) / 0.28));
+            pose.rig_pitch_rad = 0.30 * press;
+            pose.pelvis_pos = Vec3::new(0.03 * knee_up, -0.10 * (1.0 - u), 0.06 * press);
+            // Full 3-axis vaulting pelvis twist & roll!
+            pose.pelvis_euler = Vec3::new(0.26 * press, 0.20 * knee_up, -0.14 * knee_up);
+            pose.spine = Vec3::new(0.40 * press, -0.12 * knee_up, 0.08 * knee_up);
+            pose.chest = Vec3::new(0.32 * press, -0.16 * knee_up, 0.10 * knee_up);
+            pose.neck = Vec3::new(-0.24 * press, 0.08 * knee_up, -0.06 * knee_up);
+            pose.head = Vec3::new(-0.22 * press, 0.10 * knee_up, -0.08 * knee_up);
+            // Strong ledge palm-press + phase-coupled wrist extension!
             let arm_push = 1.0 - u;
-            pose.shoulder_l = Vec3::new(-0.16 * press, 0.0, -0.14 * press);
-            pose.upper_arm_l = Vec3::new(-1.15 * arm_push + 0.25 * press, 0.0, -0.28 * press);
-            pose.forearm_l = Vec3::new(0.82 * press, 0.0, 0.0);
-            pose.hand_l = Vec3::new(-0.55 * press, 0.0, 0.0);
-            pose.shoulder_r = Vec3::new(-0.16 * press, 0.0, 0.14 * press);
-            pose.upper_arm_r = Vec3::new(-1.15 * arm_push + 0.25 * press, 0.0, 0.28 * press);
-            pose.forearm_r = Vec3::new(0.82 * press, 0.0, 0.0);
-            pose.hand_r = Vec3::new(-0.55 * press, 0.0, 0.0);
-            // Vault lead knee up cleanly onto rooftop/balcony
-            pose.thigh_l = Vec3::new(-1.18 * knee_up, 0.0, -0.10 * knee_up);
-            pose.shin_l = Vec3::new(1.36 * knee_up, 0.0, 0.0);
-            pose.foot_l = Vec3::new(-0.22 * knee_up, 0.0, 0.0);
-            pose.thigh_r = Vec3::new(-0.42 * press, 0.0, 0.08 * press);
-            pose.shin_r = Vec3::new(0.74 * press, 0.0, 0.0);
+            pose.shoulder_l = Vec3::new(-0.22 * press, -0.14 * press, -0.20 * press);
+            pose.upper_arm_l = Vec3::new(-1.24 * arm_push + 0.32 * press, 0.0, -0.32 * press);
+            pose.forearm_l = Vec3::new(0.88 * press, 0.0, 0.0);
+            pose.hand_l = Vec3::new(-0.72 * press, 0.0, -0.12 * press);
+            pose.shoulder_r = Vec3::new(-0.22 * press, 0.14 * press, 0.20 * press);
+            pose.upper_arm_r = Vec3::new(-1.24 * arm_push + 0.32 * press, 0.0, 0.32 * press);
+            pose.forearm_r = Vec3::new(0.88 * press, 0.0, 0.0);
+            pose.hand_r = Vec3::new(-0.72 * press, 0.0, 0.12 * press);
+            // Vault lead knee up cleanly + trailing push-off ankle plantarflexion!
+            pose.thigh_l = Vec3::new(-1.26 * knee_up, 0.0, -0.12 * knee_up);
+            pose.shin_l = Vec3::new(1.44 * knee_up, 0.0, 0.0);
+            pose.foot_l = Vec3::new(-0.28 * knee_up, 0.0, 0.0);
+            pose.thigh_r = Vec3::new(-0.46 * press, 0.0, 0.10 * press);
+            pose.shin_r = Vec3::new(0.80 * press, 0.0, 0.0);
+            pose.foot_r = Vec3::new(0.40 * press, 0.0, 0.0);
         }
 
         QinggongClimbMode::FeatherRollLand => {
@@ -445,22 +541,32 @@ pub fn eval_qinggong_joint_offsets(
             // Smooth tucked forward shoulder somersault (full 360° pitch roll in 14 ticks)
             pose.rig_y_offset_m = -0.34 * tuck_env;
             pose.rig_pitch_rad = smoothstep(u) * TAU;
-            pose.rig_roll_rad = 0.22 * tuck_env;
-            pose.pelvis_pos = Vec3::new(0.0, -0.18 * tuck_env, 0.0);
-            pose.spine = Vec3::new(0.54 * tuck_env, 0.16 * tuck_env, 0.12 * tuck_env);
-            pose.chest = Vec3::new(0.46 * tuck_env, 0.14 * tuck_env, 0.10 * tuck_env);
-            pose.neck = Vec3::new(0.32 * tuck_env, 0.0, 0.0);
-            pose.head = Vec3::new(0.38 * tuck_env, 0.0, 0.0);
-            // Arms tucked across shoulder for wuxia ukemi roll
-            pose.upper_arm_l = Vec3::new(-0.92 * tuck_env, 0.0, 0.24 * tuck_env);
-            pose.forearm_l = Vec3::new(1.32 * tuck_env, 0.0, 0.18 * tuck_env);
-            pose.upper_arm_r = Vec3::new(-0.84 * tuck_env, 0.0, -0.24 * tuck_env);
-            pose.forearm_r = Vec3::new(1.26 * tuck_env, 0.0, -0.18 * tuck_env);
-            // Knees tucked cleanly to chest
-            pose.thigh_l = Vec3::new(-1.38 * tuck_env, 0.0, -0.06 * tuck_env);
-            pose.shin_l = Vec3::new(1.78 * tuck_env, 0.0, 0.0);
-            pose.thigh_r = Vec3::new(-1.32 * tuck_env, 0.0, 0.06 * tuck_env);
-            pose.shin_r = Vec3::new(1.72 * tuck_env, 0.0, 0.0);
+            pose.rig_roll_rad = 0.24 * tuck_env;
+            pose.pelvis_pos = Vec3::new(0.0, -0.20 * tuck_env, 0.0);
+            // Full 3-axis tucked ukemi pelvis!
+            pose.pelvis_euler = Vec3::new(0.34 * tuck_env, 0.22 * tuck_env, 0.18 * tuck_env);
+            pose.spine = Vec3::new(0.58 * tuck_env, 0.18 * tuck_env, 0.14 * tuck_env);
+            pose.chest = Vec3::new(0.50 * tuck_env, 0.16 * tuck_env, 0.12 * tuck_env);
+            pose.neck = Vec3::new(0.34 * tuck_env, -0.10 * tuck_env, 0.0);
+            pose.head = Vec3::new(0.40 * tuck_env, -0.12 * tuck_env, 0.0);
+            // Full clavicles, arms & protective ukemi hands tucked across shoulder!
+            pose.shoulder_l = Vec3::new(0.22 * tuck_env, 0.24 * tuck_env, -0.26 * tuck_env);
+            pose.upper_arm_l = Vec3::new(-0.98 * tuck_env, 0.0, 0.28 * tuck_env);
+            pose.forearm_l = Vec3::new(1.38 * tuck_env, 0.0, 0.20 * tuck_env);
+            pose.hand_l = Vec3::new(-0.46 * tuck_env, 0.0, 0.24 * tuck_env);
+            pose.thumb_l = Vec3::new(0.32 * tuck_env, 0.0, 0.0);
+            pose.shoulder_r = Vec3::new(0.22 * tuck_env, -0.24 * tuck_env, 0.26 * tuck_env);
+            pose.upper_arm_r = Vec3::new(-0.90 * tuck_env, 0.0, -0.28 * tuck_env);
+            pose.forearm_r = Vec3::new(1.32 * tuck_env, 0.0, -0.20 * tuck_env);
+            pose.hand_r = Vec3::new(-0.42 * tuck_env, 0.0, -0.24 * tuck_env);
+            pose.thumb_r = Vec3::new(0.32 * tuck_env, 0.0, 0.0);
+            // Knees tucked cleanly to chest + plantarflexed tucked ankles!
+            pose.thigh_l = Vec3::new(-1.42 * tuck_env, 0.0, -0.08 * tuck_env);
+            pose.shin_l = Vec3::new(1.82 * tuck_env, 0.0, 0.0);
+            pose.foot_l = Vec3::new(0.48 * tuck_env, 0.0, 0.0);
+            pose.thigh_r = Vec3::new(-1.36 * tuck_env, 0.0, 0.08 * tuck_env);
+            pose.shin_r = Vec3::new(1.76 * tuck_env, 0.0, 0.0);
+            pose.foot_r = Vec3::new(0.46 * tuck_env, 0.0, 0.0);
         }
     }
 
@@ -590,6 +696,12 @@ pub fn sync_hero_qinggong_climb_pose_post_anim(
 
     if runtime.blend_weight <= 0.01 {
         telemetry.active_joints_driven = 0;
+        telemetry.max_joint_step_deg = 0.0;
+        if runtime.was_active {
+            runtime.was_active = false;
+            runtime.prev_eval_mode = QinggongClimbMode::Grounded;
+            runtime.inertializer.initialized = false;
+        }
         return;
     }
 
@@ -615,34 +727,74 @@ pub fn sync_hero_qinggong_climb_pose_post_anim(
         }
     }
 
-    // 2. Drive all 17 canonical `HeroBoneJoint` bones
+    // 2. Gather current + target rotations for all 21 joints so `FixedJointInertializer<21>`
+    //    delivers C1 critically-damped mode handoffs (`<= 42°/tick`, `0` pops `> 45°/tick`)!
+    let mut cur_rots = [Quat::IDENTITY; 21];
+    let mut tgt_rots = [Quat::IDENTITY; 21];
     for (ent, jb) in &hero_bones_q {
-        let Ok(mut tf) = transforms.get_mut(ent) else {
+        let Some(slot_i) = canonical_slot_index(jb.bone) else {
             continue;
         };
-        let (d_pos, d_euler) = pose.canonical_slot_delta(jb.bone);
-        let target_pos = jb.rest_pos + d_pos;
-        let target_rot = (jb.rest_rot
+        let Ok(tf) = transforms.get(ent) else {
+            continue;
+        };
+        let (_, d_euler) = pose.canonical_slot_delta(jb.bone);
+        let raw_tgt = (jb.rest_rot
             * Quat::from_euler(EulerRot::XYZ, d_euler.x, d_euler.y, d_euler.z))
         .normalize();
-        tf.translation = tf.translation.lerp(target_pos, w);
-        tf.rotation = tf.rotation.slerp(target_rot, w);
-        driven = driven.saturating_add(1);
+        cur_rots[slot_i] = tf.rotation.normalize();
+        tgt_rots[slot_i] = tf.rotation.slerp(raw_tgt, w).normalize();
     }
-
-    // 3. Drive 4 extra shoulder/hand bones (`L_Shoulder`, `R_Shoulder`, `L_Hand`, `R_Hand`) -> 21 joints!
     for (idx, slot) in runtime.extra_bones.iter().enumerate() {
         let Some((ent, rest_rot)) = *slot else {
             continue;
         };
-        let Ok(mut tf) = transforms.get_mut(ent) else {
+        let Ok(tf) = transforms.get(ent) else {
             continue;
         };
         let d_euler = pose.extra_bone_euler(idx);
-        let target_rot = (rest_rot
-            * Quat::from_euler(EulerRot::XYZ, d_euler.x, d_euler.y, d_euler.z))
-        .normalize();
-        tf.rotation = tf.rotation.slerp(target_rot, w);
+        let raw_tgt = (rest_rot * Quat::from_euler(EulerRot::XYZ, d_euler.x, d_euler.y, d_euler.z))
+            .normalize();
+        cur_rots[17 + idx] = tf.rotation.normalize();
+        tgt_rots[17 + idx] = tf.rotation.slerp(raw_tgt, w).normalize();
+    }
+
+    let mode_switched = runtime.prev_eval_mode != eval_mode;
+    if !runtime.was_active || teleported || !runtime.inertializer.initialized {
+        // Seed analytical C1 spring directly from the live incoming `loco_sota` pose!
+        runtime.inertializer.reset(&cur_rots);
+        runtime.inertializer.trigger_transition(&tgt_rots, dt);
+    } else if mode_switched {
+        runtime.inertializer.trigger_transition(&tgt_rots, dt);
+    }
+    let max_step_deg = runtime.inertializer.apply(&mut tgt_rots, dt);
+    runtime.was_active = true;
+    runtime.prev_eval_mode = eval_mode;
+    telemetry.max_joint_step_deg = max_step_deg;
+
+    // 3. Apply all 17 canonical `HeroBoneJoint` bones
+    for (ent, jb) in &hero_bones_q {
+        let Ok(mut tf) = transforms.get_mut(ent) else {
+            continue;
+        };
+        let (d_pos, _) = pose.canonical_slot_delta(jb.bone);
+        let target_pos = jb.rest_pos + d_pos;
+        tf.translation = tf.translation.lerp(target_pos, w);
+        if let Some(slot_i) = canonical_slot_index(jb.bone) {
+            tf.rotation = tgt_rots[slot_i];
+        }
+        driven = driven.saturating_add(1);
+    }
+
+    // 4. Apply 4 extra shoulder/hand bones (`L_Shoulder`, `R_Shoulder`, `L_Hand`, `R_Hand`) -> 21 joints!
+    for (idx, slot) in runtime.extra_bones.iter().enumerate() {
+        let Some((ent, _)) = *slot else {
+            continue;
+        };
+        let Ok(mut tf) = transforms.get_mut(ent) else {
+            continue;
+        };
+        tf.rotation = tgt_rots[17 + idx];
         driven = driven.saturating_add(1);
     }
 
@@ -774,5 +926,84 @@ mod tests {
             0.6,
         );
         assert!(g.upper_arm_l.z < -0.9 && g.upper_arm_r.z > 0.9);
+    }
+
+    #[test]
+    fn w24_qinggong_rom_all_8_modes_pelvis_climb_wrists_ankles_feather_roll_and_c1_handoff() {
+        let modes = [
+            QinggongClimbMode::CloudLeap,
+            QinggongClimbMode::AirDash,
+            QinggongClimbMode::RooftopGlide,
+            QinggongClimbMode::WaterSkim,
+            QinggongClimbMode::WallRun,
+            QinggongClimbMode::FreeClimb,
+            QinggongClimbMode::LedgeMantle,
+            QinggongClimbMode::FeatherRollLand,
+        ];
+        // 1. Every single one of the 8 modes must drive non-zero 3-axis pelvis articulation!
+        for m in modes {
+            let p = eval_qinggong_joint_offsets(m, 2, 7, 2.5, 5.8, 16_384, 16_384, 1.2);
+            assert!(
+                p.pelvis_euler.length() > 0.08,
+                "W24-2 mode {m:?} must drive 3-axis pelvis_euler > 0.08 rad, got {:?}",
+                p.pelvis_euler
+            );
+        }
+
+        // 2. WallRun & FreeClimb wrists AND ankles must vary strictly with climb_phase_u16 (`0` drift idle)!
+        for m in [QinggongClimbMode::WallRun, QinggongClimbMode::FreeClimb] {
+            let p0 = eval_qinggong_joint_offsets(m, 0, 8, 0.0, 0.0, 16_384, 0, 0.0);
+            let p0_idle = eval_qinggong_joint_offsets(m, 0, 40, 0.0, 0.0, 16_384, 0, 0.0);
+            assert_eq!(
+                p0.hand_l, p0_idle.hand_l,
+                "{m:?} idle wrist must have 0 drift"
+            );
+            assert_eq!(
+                p0.foot_l, p0_idle.foot_l,
+                "{m:?} idle ankle must have 0 drift"
+            );
+
+            let p1 = eval_qinggong_joint_offsets(m, 0, 8, 2.0, 0.0, 49_152, 0, 0.0);
+            assert!(
+                (p0.hand_l - p1.hand_l).length() > 0.30,
+                "{m:?} wrist grip must articulate with climb_phase_u16"
+            );
+            assert!(
+                (p0.foot_l - p1.foot_l).length() > 0.40,
+                "{m:?} ankle push-off must articulate with climb_phase_u16"
+            );
+        }
+
+        // 3. FeatherRollLand must drive full clavicles, hands, AND feet!
+        let fr = eval_qinggong_joint_offsets(
+            QinggongClimbMode::FeatherRollLand,
+            0,
+            7,
+            -1.0,
+            4.0,
+            0,
+            0,
+            0.0,
+        );
+        assert!(fr.shoulder_l.length() > 0.25 && fr.shoulder_r.length() > 0.25);
+        assert!(fr.hand_l.length() > 0.35 && fr.hand_r.length() > 0.35);
+        assert!(fr.foot_l.length() > 0.35 && fr.foot_r.length() > 0.35);
+
+        // 4. Analytical C1 FixedJointInertializer<21> across harsh mode flips stays <= 42°/tick!
+        let mut handoff = FixedJointInertializer::<21>::new(C1_INERTIAL_TAU_S);
+        let init = [Quat::IDENTITY; 21];
+        handoff.reset(&init);
+        let flip = [Quat::from_rotation_x(1.65); 21];
+        handoff.trigger_transition(&flip, 1.0 / 60.0);
+        let mut max_step = 0.0_f32;
+        for _ in 0..24 {
+            let mut target = flip;
+            let step = handoff.apply(&mut target, 1.0 / 60.0);
+            max_step = max_step.max(step);
+        }
+        assert!(
+            max_step <= 42.1 && handoff.pop_spikes_gt45deg == 0,
+            "W24-2 Qinggong C1 handoff must stay <= 42°/tick with 0 pops (got {max_step:.2}°)"
+        );
     }
 }

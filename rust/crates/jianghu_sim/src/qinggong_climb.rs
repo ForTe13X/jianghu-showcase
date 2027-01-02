@@ -10,7 +10,8 @@
 
 use jianghu_core::{QinggongStats, StateHasher, atan2_u16, cos_bps, isqrt_u64, sin_bps};
 use jianghu_world::{
-    ClimbSurfaceKind, ClimbWallHit, SettlementScene, query_climb_wall, water_surface_y_at,
+    ClimbSurfaceKind, ClimbWallHit, SettlementScene, query_climb_wall,
+    resolve_qinggong_swept_collision, water_surface_y_at,
 };
 
 use crate::combat_style::smoothstep_bps;
@@ -147,6 +148,13 @@ pub struct QinggongClimbState {
     pub wall_base_y_mm: i32,
     pub wall_top_y_mm: i32,
     pub wall_run_start_y_mm: i32,
+    /// W25-1/W25-2: Song roof eave / cornice / cliff-lip overhang clearance (`mm`) for 2-stage `LedgeMantle`.
+    pub wall_eave_overhang_mm: i32,
+    /// W25-2: Authoritative baseline cling `(x, z)` before outward eave-avoidance flare (`0` bytes on `AgentStore`).
+    pub wall_cling_origin_mm: [i32; 2],
+    /// W25-2: Elevation (`mm`) of the overhanging roof eave soffit underside so climbers swing outward
+    /// clear of the overhang BEFORE head/shoulders reach the soffit!
+    pub wall_eave_soffit_y_mm: i32,
     /// Exact start & target coordinates `(x, y, z)` in mm for 16-tick `LedgeMantle` vault.
     pub mantle_start_mm: [i32; 3],
     pub mantle_target_mm: [i32; 3],
@@ -183,6 +191,9 @@ impl QinggongClimbState {
             wall_base_y_mm: 0,
             wall_top_y_mm: 0,
             wall_run_start_y_mm: 0,
+            wall_eave_overhang_mm: 0,
+            wall_cling_origin_mm: [0, 0],
+            wall_eave_soffit_y_mm: 0,
             mantle_start_mm: [0, 0, 0],
             mantle_target_mm: [0, 0, 0],
             mantle_duration_ticks: LEDGE_MANTLE_TICKS,
@@ -289,6 +300,9 @@ impl QinggongClimbState {
         self.wall_base_y_mm = hit.base_y_mm;
         self.wall_top_y_mm = hit.top_y_mm;
         self.wall_run_start_y_mm = cur_y_mm;
+        self.wall_eave_overhang_mm = hit.eave_overhang_mm;
+        self.wall_cling_origin_mm = [hit.wall_x_mm, hit.wall_z_mm];
+        self.wall_eave_soffit_y_mm = hit.eave_soffit_y_mm;
         self.mantle_target_mm = [hit.ledge_stand_x_mm, hit.top_y_mm, hit.ledge_stand_z_mm];
         self.surface_label_zh = hit.label_zh;
         self.air_dash_used = false;
@@ -394,7 +408,43 @@ pub struct QinggongStepOutcome {
     pub took_exclusive_motion: bool,
     pub consumed_jump: bool,
     pub consumed_dash: bool,
+    /// W25-1: Set when swept Qinggong collision prevented a roof/eave/tier penetration this tick.
+    pub roof_clipped: bool,
     pub log_zh: Option<&'static str>,
+}
+
+/// W25-2: Pure-integer outward eave-avoidance flare during `WallRun` & `FreeClimb` so the climber
+/// arcs smoothly OUT past overhanging Song roof eaves (`+1.275..+1.425 m`) BEFORE head/shoulders
+/// reach `wall_eave_soffit_y_mm` — zero `0.33s` building-eave soffit hits and zero Watchtower roof burial!
+#[inline]
+fn eave_flare_xz_mm(state: &QinggongClimbState, cur_y_mm: i32) -> Option<(i32, i32)> {
+    if !matches!(
+        state.wall_kind,
+        ClimbSurfaceKind::BuildingWall | ClimbSurfaceKind::RoofEave | ClimbSurfaceKind::TowerTier
+    ) || state.wall_eave_overhang_mm <= 0
+    {
+        return None;
+    }
+    let head_y = cur_y_mm + 1_820;
+    let flare_start = state.wall_eave_soffit_y_mm - 1_450;
+    let flare_end = state.wall_eave_soffit_y_mm - 140;
+    let off = if head_y <= flare_start {
+        0
+    } else if head_y >= flare_end {
+        state.wall_eave_overhang_mm
+    } else {
+        let u_bps = ((i64::from(head_y - flare_start) * 10_000)
+            / i64::from((flare_end - flare_start).max(1)))
+        .clamp(0, 10_000);
+        let su = smoothstep_bps(u_bps);
+        ((i64::from(state.wall_eave_overhang_mm) * su) / 10_000) as i32
+    };
+    Some((
+        state.wall_cling_origin_mm[0]
+            + (i64::from(state.wall_nx_bps) * i64::from(off) / 10_000) as i32,
+        state.wall_cling_origin_mm[1]
+            + (i64::from(state.wall_nz_bps) * i64::from(off) / 10_000) as i32,
+    ))
 }
 
 /// Evaluates exclusive Qinggong / Climbing kinematics (`LedgeMantle`, `WallRun`, `FreeClimb`,
@@ -430,19 +480,53 @@ pub fn step_qinggong_climb_pre_motion(
         *actor.yaw_u16
     };
 
-    // --- 1. Active `LedgeMantle` (`翻檐上顶`, 16-tick smooth S-curve vault onto roof/tier/rim) ---
+    // --- 1. Active `LedgeMantle` (`翻檐上顶`, 2-stage OUT-AROUND-EAVE -> UP -> OVER-ROOF arc) ---
+    // W25-2: Stage 1 swings strictly OUTWARD past `wall_cling_origin + (eave_overhang + 120) * normal`
+    // (never pulling backward if the climber already flared outward!) while rising `+280 mm` ABOVE the
+    // sloped roof crest (`peak_y`). Stage 2 sweeps cleanly horizontally OVER the eave onto `mantle_target_mm`!
     if actor.state.mode == QinggongClimbMode::LedgeMantle {
         actor.state.mode_ticks = actor.state.mode_ticks.saturating_add(1);
         let dur = u32::from(actor.state.mantle_duration_ticks.max(1));
         let u_bps = ((u32::from(actor.state.mode_ticks) * 10_000) / dur).min(10_000) as i64;
-        // Lift over the lip swiftly in Y (`1.55x` lead) then sweep XZ smoothly onto the walkable top!
-        let uy = smoothstep_bps((u_bps * 155 / 100).min(10_000));
-        let uxz = smoothstep_bps(u_bps);
         let s = actor.state.mantle_start_mm;
         let t = actor.state.mantle_target_mm;
-        *actor.x_mm = s[0] + ((i64::from(t[0] - s[0]) * uxz) / 10_000) as i32;
-        *actor.elevation_mm = s[1] + ((i64::from(t[1] - s[1]) * uy) / 10_000) as i32;
-        *actor.z_mm = s[2] + ((i64::from(t[2] - s[2]) * uxz) / 10_000) as i32;
+        let eave_out = if actor.state.wall_eave_overhang_mm > 0 {
+            actor.state.wall_eave_overhang_mm
+        } else {
+            actor.state.wall_kind.eave_overhang_mm()
+        };
+        let nx = i64::from(actor.state.wall_nx_bps);
+        let nz = i64::from(actor.state.wall_nz_bps);
+        let origin = if actor.state.wall_cling_origin_mm == [0, 0] {
+            [s[0], s[2]]
+        } else {
+            actor.state.wall_cling_origin_mm
+        };
+        let base_clear_x = origin[0] + ((nx * i64::from(eave_out + 120)) / 10_000) as i32;
+        let base_clear_z = origin[1] + ((nz * i64::from(eave_out + 120)) / 10_000) as i32;
+        // Guarantee Stage 1 never pulls inward relative to `s` along the outward normal!
+        let s_proj =
+            (i64::from(s[0] - base_clear_x) * nx + i64::from(s[2] - base_clear_z) * nz) / 10_000;
+        let extra_out = s_proj.max(0);
+        let clear_x = base_clear_x + ((nx * extra_out) / 10_000) as i32;
+        let clear_z = base_clear_z + ((nz * extra_out) / 10_000) as i32;
+        let peak_y = t[1].max(s[1]) + 280;
+
+        if u_bps <= 5_600 {
+            // Stage 1: Push OUT around overhanging eave/lip while climbing UP above the roof edge!
+            let u1 = (u_bps * 10_000) / 5_600;
+            let su1 = smoothstep_bps(u1);
+            *actor.x_mm = s[0] + ((i64::from(clear_x - s[0]) * su1) / 10_000) as i32;
+            *actor.z_mm = s[2] + ((i64::from(clear_z - s[2]) * su1) / 10_000) as i32;
+            *actor.elevation_mm = s[1] + ((i64::from(peak_y - s[1]) * su1) / 10_000) as i32;
+        } else {
+            // Stage 2: Sweep cleanly OVER the cleared eave/cliff lip onto the walkable roof/rim!
+            let u2 = ((u_bps - 5_600) * 10_000) / 4_400;
+            let su2 = smoothstep_bps(u2);
+            *actor.x_mm = clear_x + ((i64::from(t[0] - clear_x) * su2) / 10_000) as i32;
+            *actor.z_mm = clear_z + ((i64::from(t[2] - clear_z) * su2) / 10_000) as i32;
+            *actor.elevation_mm = peak_y + ((i64::from(t[1] - peak_y) * su2) / 10_000) as i32;
+        }
         *actor.vel_x_mm = 0;
         *actor.vel_z_mm = 0;
         *actor.vel_y_mm = 0;
@@ -452,7 +536,10 @@ pub fn step_qinggong_climb_pre_motion(
         *actor.room_name_zh = "翻檐上顶";
         if u32::from(actor.state.mode_ticks) >= dur {
             *actor.x_mm = t[0];
-            *actor.elevation_mm = t[1];
+            let settled_y =
+                jianghu_world::extended_rooftop_surface_at(scene, t[0], t[2], t[1] + 750)
+                    .map_or(t[1], |h| h.y_mm.max(t[1]));
+            *actor.elevation_mm = settled_y;
             *actor.z_mm = t[2];
             *actor.air_jumps_used = 0;
             *actor.jumped_from_ground = false;
@@ -460,7 +547,7 @@ pub fn step_qinggong_climb_pre_motion(
                 actor.state.wall_kind,
                 ClimbSurfaceKind::MountainCliff | ClimbSurfaceKind::TerrainRockFace
             );
-            actor.state.peak_fall_y_mm = t[1];
+            actor.state.peak_fall_y_mm = settled_y;
             actor.state.reset_to_grounded();
             out.log_zh = Some("【轻功 · 翻檐】稳落高处！");
         }
@@ -496,6 +583,10 @@ pub fn step_qinggong_climb_pre_motion(
         let next_y = (*actor.elevation_mm + dy_mm).min(actor.state.wall_top_y_mm);
         let actual_dy = (next_y - *actor.elevation_mm).abs();
         *actor.elevation_mm = next_y;
+        if let Some((fx, fz)) = eave_flare_xz_mm(actor.state, next_y) {
+            *actor.x_mm = fx;
+            *actor.z_mm = fz;
+        }
         *actor.vel_x_mm = 0;
         *actor.vel_z_mm = 0;
         *actor.vel_y_mm = WALL_RUN_SPEED_MM_S;
@@ -512,7 +603,12 @@ pub fn step_qinggong_climb_pre_motion(
         *actor.room_name_zh = "踏墙纵";
 
         // Auto-mantle upon reaching ledge rim!
-        if *actor.elevation_mm >= actor.state.wall_top_y_mm - LEDGE_MANTLE_REACH_MM {
+        let mantle_reach = match actor.state.wall_kind {
+            ClimbSurfaceKind::TowerTier | ClimbSurfaceKind::PagodaEave => 1_800,
+            ClimbSurfaceKind::BuildingWall | ClimbSurfaceKind::RoofEave => 1_750,
+            _ => LEDGE_MANTLE_REACH_MM,
+        };
+        if *actor.elevation_mm >= actor.state.wall_top_y_mm - mantle_reach {
             let t = actor.state.mantle_target_mm;
             let kind = actor.state.wall_kind;
             let lbl = actor.state.surface_label_zh;
@@ -627,6 +723,9 @@ pub fn step_qinggong_climb_pre_motion(
                 actor.state.wall_nz_bps = rehit.normal_z_bps;
                 actor.state.wall_base_y_mm = rehit.base_y_mm;
                 actor.state.wall_top_y_mm = rehit.top_y_mm;
+                actor.state.wall_eave_overhang_mm = rehit.eave_overhang_mm;
+                actor.state.wall_cling_origin_mm = [rehit.wall_x_mm, rehit.wall_z_mm];
+                actor.state.wall_eave_soffit_y_mm = rehit.eave_soffit_y_mm;
                 actor.state.mantle_target_mm = [
                     rehit.ledge_stand_x_mm,
                     rehit.top_y_mm,
@@ -636,15 +735,52 @@ pub fn step_qinggong_climb_pre_motion(
             }
         }
 
-        // For sloped `TerrainRockFace`, advance subtly uphill as we climb upward
-        if actor.state.wall_kind == ClimbSurfaceKind::TerrainRockFace && dy_mm > 0 {
-            *actor.x_mm += (i64::from(-nx) * i64::from(dy_mm) / 14_000) as i32;
-            *actor.z_mm += (i64::from(-nz) * i64::from(dy_mm) / 14_000) as i32;
+        // W25-1: For sloped `TerrainRockFace`, advance uphill proportional to ACTUAL local terrain
+        // slope and enforce rock-surface outward clearance so knees/shins/sword never clip granite!
+        let pre_climb_pos = [*actor.x_mm, *actor.elevation_mm, *actor.z_mm];
+        if actor.state.wall_kind == ClimbSurfaceKind::TerrainRockFace && dy_mm != 0 {
+            let g_here = scene.ground_height_mm(*actor.x_mm, *actor.z_mm);
+            let g_up = scene.ground_height_mm(*actor.x_mm - nx / 10, *actor.z_mm - nz / 10);
+            let slope_bps = (g_up - g_here).max(6_500);
+            let run_mm = ((i64::from(dy_mm) * 1_000) / i64::from(slope_bps))
+                .clamp(-i64::from(dy_mm.abs()), i64::from(dy_mm.abs()))
+                as i32;
+            *actor.x_mm += (i64::from(-nx) * i64::from(run_mm) / 10_000) as i32;
+            *actor.z_mm += (i64::from(-nz) * i64::from(run_mm) / 10_000) as i32;
         }
 
         let prev_y = *actor.elevation_mm;
         *actor.elevation_mm = (*actor.elevation_mm + dy_mm)
             .clamp(actor.state.wall_base_y_mm, actor.state.wall_top_y_mm);
+        if let Some((fx, fz)) = eave_flare_xz_mm(actor.state, *actor.elevation_mm) {
+            *actor.x_mm = fx;
+            *actor.z_mm = fz;
+        }
+        if actor.state.wall_kind == ClimbSurfaceKind::TerrainRockFace {
+            let g_now = scene.ground_height_mm(*actor.x_mm, *actor.z_mm);
+            if *actor.elevation_mm < g_now + 140 {
+                *actor.x_mm += (i64::from(nx) * 240 / 10_000) as i32;
+                *actor.z_mm += (i64::from(nz) * 240 / 10_000) as i32;
+                *actor.elevation_mm = (*actor.elevation_mm).max(g_now + 140);
+            }
+        } else if matches!(
+            actor.state.wall_kind,
+            ClimbSurfaceKind::TowerTier | ClimbSurfaceKind::PagodaEave
+        ) {
+            // Keep climbing strictly outside protruding watchtower/pagoda tier roof frustums!
+            let swept = resolve_qinggong_swept_collision(
+                scene,
+                pre_climb_pos,
+                [*actor.x_mm, *actor.elevation_mm, *actor.z_mm],
+                360,
+                1_760,
+            );
+            if swept.deflected_horizontally {
+                *actor.x_mm = swept.x_mm;
+                *actor.z_mm = swept.z_mm;
+                out.roof_clipped = true;
+            }
+        }
         let actual_dy = (*actor.elevation_mm - prev_y).abs();
         let total_travel = actual_dy + ds_mm;
 
@@ -678,7 +814,12 @@ pub fn step_qinggong_climb_pre_motion(
         *actor.room_name_zh = "飞檐攀爬";
 
         // Auto-mantle when reaching ledge top while pushing up or leaping!
-        if *actor.elevation_mm >= actor.state.wall_top_y_mm - LEDGE_MANTLE_REACH_MM
+        let mantle_reach = match actor.state.wall_kind {
+            ClimbSurfaceKind::TowerTier | ClimbSurfaceKind::PagodaEave => 1_800,
+            ClimbSurfaceKind::BuildingWall | ClimbSurfaceKind::RoofEave => 1_750,
+            _ => LEDGE_MANTLE_REACH_MM,
+        };
+        if *actor.elevation_mm >= actor.state.wall_top_y_mm - mantle_reach
             && (climb_up_axis > 120 || inp.jump_pressed)
         {
             let t = actor.state.mantle_target_mm;
@@ -723,16 +864,45 @@ pub fn step_qinggong_climb_pre_motion(
         let roll_speed = ((4_200 * rem) / u32::from(FEATHER_ROLL_TICKS)) as i32;
         let vx = (i64::from(cos_bps(*actor.yaw_u16)) * i64::from(roll_speed) / 10_000) as i32;
         let vz = (i64::from(sin_bps(*actor.yaw_u16)) * i64::from(roll_speed) / 10_000) as i32;
-        let nx = *actor.x_mm + ((vx * DT_60HZ_Q16) >> 16);
-        let nz = *actor.z_mm + ((vz * DT_60HZ_Q16) >> 16);
+        let mut nx = *actor.x_mm + ((vx * DT_60HZ_Q16) >> 16);
+        let mut nz = *actor.z_mm + ((vz * DT_60HZ_Q16) >> 16);
+        // W25-1: Enforce solid ground & swept roof/tier collision during `FeatherRollLand`!
+        let swept = resolve_qinggong_swept_collision(
+            scene,
+            [*actor.x_mm, *actor.elevation_mm, *actor.z_mm],
+            [nx, *actor.elevation_mm, nz],
+            360,
+            1_760,
+        );
+        nx = swept.x_mm;
+        nz = swept.z_mm;
+        if swept.roof_clipped {
+            out.roof_clipped = true;
+        }
+        if !*actor.on_rooftop {
+            let _ = scene.resolve_circle_collision(&mut nx, &mut nz, 360, false);
+        }
         let (ty, _) = scene.terrain_height_at(nx, nz, *actor.elevation_mm + 400);
         *actor.x_mm = nx;
         *actor.z_mm = nz;
         *actor.vel_x_mm = vx;
         *actor.vel_z_mm = vz;
         *actor.vel_y_mm = 0;
-        if !*actor.on_rooftop && (ty - *actor.elevation_mm).abs() <= 450 {
+        if *actor.on_rooftop {
+            if let Some(rh) =
+                jianghu_world::extended_rooftop_surface_at(scene, nx, nz, *actor.elevation_mm + 450)
+            {
+                *actor.elevation_mm = rh.y_mm;
+            } else if swept.landed_on_roof {
+                *actor.elevation_mm = swept.y_mm;
+            } else {
+                *actor.on_rooftop = false;
+            }
+        } else if (ty - *actor.elevation_mm).abs() <= 450 {
             *actor.elevation_mm = ty;
+        } else if swept.landed_on_roof {
+            *actor.elevation_mm = swept.y_mm;
+            *actor.on_rooftop = true;
         }
         *actor.room_name_zh = "轻身卸力";
         if actor.state.mode_ticks >= u16::from(FEATHER_ROLL_TICKS) {
@@ -909,15 +1079,20 @@ pub fn step_qinggong_climb_pre_motion(
             move_yaw,
             probe_mm,
         ) {
-            *actor.x_mm = hit.wall_x_mm;
-            *actor.z_mm = hit.wall_z_mm;
-            let into_yaw = atan2_u16(-hit.normal_z_bps, -hit.normal_x_bps);
-            *actor.yaw_u16 = into_yaw;
-            *actor.desired_yaw_u16 = into_yaw;
             let start_wall_run = *actor.qi_x10 >= 15;
             actor
                 .state
                 .attach_wall(hit, *actor.elevation_mm, start_wall_run);
+            if let Some((fx, fz)) = eave_flare_xz_mm(actor.state, *actor.elevation_mm) {
+                *actor.x_mm = fx;
+                *actor.z_mm = fz;
+            } else {
+                *actor.x_mm = hit.wall_x_mm;
+                *actor.z_mm = hit.wall_z_mm;
+            }
+            let into_yaw = atan2_u16(-hit.normal_z_bps, -hit.normal_x_bps);
+            *actor.yaw_u16 = into_yaw;
+            *actor.desired_yaw_u16 = into_yaw;
             *actor.vel_x_mm = 0;
             *actor.vel_z_mm = 0;
             *actor.vel_y_mm = if start_wall_run {
@@ -1483,6 +1658,305 @@ mod tests {
         assert!(
             skim_ticks >= 25,
             "expected sustained WaterSkim, got {skim_ticks}"
+        );
+    }
+
+    #[test]
+    fn w25_twostage_ledge_mantle_arcs_out_around_eave_and_swept_watchtower_descent_lands_cleanly() {
+        let mut sim = SimWorld::new(25_303, 512, 64, &ContentRegistry::default());
+
+        // 1. 2-stage `LedgeMantle` arcs OUTWARD around Song roof eave while rising above `top_y_mm`
+        //    during Stage 1 before sweeping horizontally OVER onto `mantle_target_mm` in Stage 2!
+        let start = [-4_400, 6_100, 1_040];
+        let target = [-4_400, 6_790, -220];
+        sim.player.x_mm = start[0];
+        sim.player.elevation_mm = start[1];
+        sim.player.z_mm = start[2];
+        sim.player.active_building = None;
+        sim.player.floor_level = 0;
+        sim.player.qinggong_climb.wall_nx_bps = 0;
+        sim.player.qinggong_climb.wall_nz_bps = 10_000; // South-facing (+Z) outward normal
+        sim.player.qinggong_climb.wall_eave_overhang_mm =
+            ClimbSurfaceKind::BuildingWall.eave_overhang_mm();
+        sim.player.qinggong_climb.begin_ledge_mantle(
+            start,
+            target,
+            ClimbSurfaceKind::BuildingWall,
+            "清河酒楼",
+        );
+
+        let mut max_outward_z = start[2];
+        let mut peak_y = start[1];
+        for _ in 0..(LEDGE_MANTLE_TICKS + 2) {
+            sim.step(PlayerIntent::default());
+            max_outward_z = max_outward_z.max(sim.player.z_mm);
+            peak_y = peak_y.max(sim.player.elevation_mm);
+        }
+        assert!(
+            max_outward_z >= start[2] + 450,
+            "Stage 1 of LedgeMantle must arc outward clear of overhanging eave (max_z={max_outward_z}, start_z={})",
+            start[2]
+        );
+        assert!(
+            peak_y >= target[1] + 150,
+            "LedgeMantle must lift above roof crest before sweeping inward (peak_y={peak_y}, target_y={})",
+            target[1]
+        );
+        assert!(
+            sim.player.on_rooftop && (sim.player.z_mm - target[2]).abs() <= 40,
+            "LedgeMantle must land cleanly atop rooftop target, got pos=({},{},{}) roof={}",
+            sim.player.x_mm,
+            sim.player.elevation_mm,
+            sim.player.z_mm,
+            sim.player.on_rooftop
+        );
+
+        // 2. Fast airborne dive into Watchtower Tier 1 eave triggers swept anti-clip & increments telemetry!
+        let wt = sim.scene.watchtowers[0].clone();
+        let base_y = sim.scene.ground_height_mm(wt.x_mm, wt.z_mm).max(0);
+        let hs1 = (wt.half_span_mm * 825) / 1_000;
+        let clips_before = sim.clip_audit_counters().qinggong_roof_clips;
+        sim.player.x_mm = wt.x_mm;
+        sim.player.elevation_mm = base_y + 5_400;
+        sim.player.z_mm = wt.z_mm + hs1 + 1_850;
+        sim.player.vel_x_mm = 0;
+        sim.player.vel_y_mm = 200;
+        sim.player.vel_z_mm = -9_000;
+        sim.player.on_rooftop = false;
+        sim.player.active_building = None;
+        sim.player.qinggong_climb.mode = QinggongClimbMode::CloudLeap;
+        sim.player.qinggong_climb.wall_detach_cd_ticks = 6;
+        sim.step(PlayerIntent {
+            move_z: -1_000,
+            ..Default::default()
+        });
+        assert!(
+            sim.player.z_mm >= wt.z_mm + hs1 + 1_275,
+            "Watchtower swept anti-clip must keep Hero strictly outside +1.275m tier eave, got z={}",
+            sim.player.z_mm
+        );
+        assert!(
+            sim.clip_audit_counters().qinggong_roof_clips > clips_before,
+            "qinggong_roof_clips telemetry must record Watchtower eave deflection"
+        );
+    }
+
+    #[test]
+    fn w25p2_watchtower_pagoda_and_building_climbs_have_zero_ticks_inside_roof_or_eave_solids() {
+        use jianghu_world::{
+            building_roof_metrics_mm, building_roof_surface_y_mm, watchtower_roof_surface_y_mm,
+            watchtower_tier_roof_envelopes_mm,
+        };
+
+        let mut sim = make_world(42);
+        let place = |s: &mut SimWorld, x: i32, y: i32, z: i32| {
+            s.player.x_mm = x;
+            s.player.elevation_mm = y;
+            s.player.z_mm = z;
+            s.player.vel_x_mm = 0;
+            s.player.vel_y_mm = 0;
+            s.player.vel_z_mm = 0;
+            s.player.active_building = None;
+            s.player.floor_level = 0;
+            s.player.is_indoors = false;
+            s.player.on_rooftop = false;
+            s.player.qinggong_climb.reset_to_grounded();
+        };
+
+        // 1. Beat 0: Core Building Climb (`0.33s` eave soffit guard) + RooftopGlide
+        let b = sim
+            .scene
+            .buildings
+            .iter()
+            .find(|b| b.wall_height_mm >= 3_600 && (b.max_x - b.min_x) >= 6_000)
+            .expect("Beat-0 multi-storey building")
+            .clone();
+        let bx0 = (b.min_x + b.max_x) / 2;
+        let bz0 = b.max_z + 650;
+        let by0 = sim.scene.ground_height_mm(bx0, bz0);
+        place(&mut sim, bx0, by0, bz0);
+        let (_, b_eaves_y, _, b_ovh) = building_roof_metrics_mm(&sim.scene, &b);
+        let mut bldg_roof_burial_ticks = 0u32;
+        let mut bldg_max_y = by0;
+        for local in 0..240u32 {
+            sim.player.qi_x10 = sim.player.max_qi_x10;
+            sim.player.grip_stamina_bps = 10_000;
+            let intent = if local < 140 {
+                PlayerIntent {
+                    move_z: -1000,
+                    jump_pressed: local == 2,
+                    jump_held: local < 30,
+                    pace_gear: Some(LocomotionPaceGear::Sprint),
+                    ..Default::default()
+                }
+            } else {
+                PlayerIntent {
+                    move_z: 1000,
+                    jump_pressed: local == 140 || local == 158,
+                    jump_held: true,
+                    pace_gear: Some(LocomotionPaceGear::Sprint),
+                    ..Default::default()
+                }
+            };
+            sim.step(intent);
+            bldg_max_y = bldg_max_y.max(sim.player.elevation_mm);
+            let px = sim.player.x_mm;
+            let py = sim.player.elevation_mm;
+            let pz = sim.player.z_mm;
+            if px >= b.min_x - b_ovh
+                && px <= b.max_x + b_ovh
+                && pz >= b.min_z - b_ovh
+                && pz <= b.max_z + b_ovh
+            {
+                let roof_top = building_roof_surface_y_mm(&sim.scene, &b, px, pz);
+                if py >= b_eaves_y - 160 && py < roof_top - 220 {
+                    bldg_roof_burial_ticks += 1;
+                }
+            }
+        }
+        assert!(
+            bldg_max_y - by0 >= 3_500,
+            "Beat 0 building climb must gain >= 3.5 m, got {} mm",
+            bldg_max_y - by0
+        );
+        assert_eq!(
+            bldg_roof_burial_ticks, 0,
+            "Beat 0 building climb/glide must spend 0 ticks buried inside rendered curved roof/eave"
+        );
+
+        // 2. Beat 1: 4-Tier Watchtower Climb (`4.85/5.5/6.0s`) + Summit East Descent (`8.50s` roof check!)
+        let wt = sim.scene.watchtowers[0].clone();
+        let wt_base = sim.scene.ground_height_mm(wt.x_mm, wt.z_mm).max(0);
+        place(&mut sim, wt.x_mm, wt_base, wt.z_mm + wt.half_span_mm + 650);
+        let wt_envs = watchtower_tier_roof_envelopes_mm(wt.half_span_mm);
+        let mut wt_roof_burial_ticks = 0u32;
+        let mut compound_descent_burial_ticks = 0u32;
+        let mut wt_max_y = wt_base;
+        for local in 0..300u32 {
+            sim.player.qi_x10 = sim.player.max_qi_x10;
+            sim.player.grip_stamina_bps = 10_000;
+            let on_wall = sim.player.qinggong_climb.is_climbing_or_mantling();
+            let intent = if local < 195 {
+                PlayerIntent {
+                    move_z: -1000,
+                    jump_pressed: !on_wall && local.is_multiple_of(22),
+                    jump_held: true,
+                    pace_gear: Some(LocomotionPaceGear::Sprint),
+                    ..Default::default()
+                }
+            } else if local < 215 {
+                PlayerIntent {
+                    move_x: 1000,
+                    jump_pressed: local == 195,
+                    pace_gear: Some(LocomotionPaceGear::Sprint),
+                    ..Default::default()
+                }
+            } else {
+                PlayerIntent {
+                    move_x: 800,
+                    ..Default::default()
+                }
+            };
+            sim.step(intent);
+            wt_max_y = wt_max_y.max(sim.player.elevation_mm);
+            let px = sim.player.x_mm;
+            let py = sim.player.elevation_mm;
+            let pz = sim.player.z_mm;
+            // Verify ZERO ticks buried inside ANY of Watchtower's 3 rendered curved tier roofs!
+            for (ti, &(_, roof_base_y, _, _, eave_hs)) in wt_envs.iter().enumerate().skip(1) {
+                if (px - wt.x_mm).abs() < eave_hs - 40 && (pz - wt.z_mm).abs() < eave_hs - 40 {
+                    let roof_top = watchtower_roof_surface_y_mm(
+                        wt_base,
+                        ti,
+                        px - wt.x_mm,
+                        pz - wt.z_mm,
+                        wt.half_span_mm,
+                    );
+                    if py >= wt_base + roof_base_y - 100 && py < roof_top - 200 {
+                        wt_roof_burial_ticks += 1;
+                    }
+                }
+            }
+            // Verify ZERO ticks buried inside ANY Qinghe building/compound roof during east descent!
+            for bldg in &sim.scene.buildings {
+                let (_, eaves_y, _, ovh) = building_roof_metrics_mm(&sim.scene, bldg);
+                if px >= bldg.min_x - ovh
+                    && px <= bldg.max_x + ovh
+                    && pz >= bldg.min_z - ovh
+                    && pz <= bldg.max_z + ovh
+                {
+                    let roof_top = building_roof_surface_y_mm(&sim.scene, bldg, px, pz);
+                    if py >= eaves_y - 160 && py < roof_top - 220 {
+                        compound_descent_burial_ticks += 1;
+                    }
+                }
+            }
+        }
+        assert!(
+            wt_max_y - wt_base >= 8_000,
+            "Watchtower climb must gain >= 8.0 m (and clear summit roof), got {} mm",
+            wt_max_y - wt_base
+        );
+        assert_eq!(
+            wt_roof_burial_ticks, 0,
+            "Watchtower climb must spend 0 ticks buried inside rendered Tier 1/2/3 curved roofs"
+        );
+        assert_eq!(
+            compound_descent_burial_ticks, 0,
+            "Watchtower east descent must spend 0 ticks buried waist-deep in compound roofs"
+        );
+
+        // 3. Beat 2: Lin'an Leifeng Pagoda (`m69_leifeng_pagoda.glb * 1.18`, `11.17-12.67s`)
+        sim.travel_to_region(WorldRegionId::LinanWestLake);
+        let leifeng = CANONICAL_PAGODA_LANDMARKS[0];
+        place(
+            &mut sim,
+            leifeng.center_x_mm,
+            leifeng.base_y_mm,
+            leifeng.center_z_mm + leifeng.tiers[0].1 + 600,
+        );
+        // Exact per-tier solid eave bands measured from `m69_leifeng_pagoda.glb * 1.18`:
+        // `(y_lo_rel, y_hi_rel, outer_r_mm)` for all 5 eaves + `雷峰夕照` plaque (`4.0..5.1 m, r=5.35 m`).
+        const LEIFENG_SOLIDS: [(i32, i32, i32); 6] = [
+            (4_000, 5_080, 5_350),
+            (5_000, 7_000, 6_260),
+            (8_000, 10_000, 5_770),
+            (12_000, 13_200, 5_270),
+            (15_000, 17_000, 4_780),
+            (18_000, 20_000, 4_290),
+        ];
+        let mut pag_burial_ticks = 0u32;
+        let mut pag_max_y = leifeng.base_y_mm;
+        for local in 0..145u32 {
+            sim.player.qi_x10 = sim.player.max_qi_x10;
+            sim.player.grip_stamina_bps = 10_000;
+            let on_wall = sim.player.qinggong_climb.is_climbing_or_mantling();
+            sim.step(PlayerIntent {
+                move_z: -1000,
+                jump_pressed: !on_wall && local.is_multiple_of(22),
+                jump_held: true,
+                pace_gear: Some(LocomotionPaceGear::Sprint),
+                ..Default::default()
+            });
+            pag_max_y = pag_max_y.max(sim.player.elevation_mm);
+            let rel_y = sim.player.elevation_mm - leifeng.base_y_mm;
+            let dx = (sim.player.x_mm - leifeng.center_x_mm).abs();
+            let dz = (sim.player.z_mm - leifeng.center_z_mm).abs();
+            let r = dx.max(dz);
+            for &(ylo, yhi, solid_r) in &LEIFENG_SOLIDS {
+                if r < solid_r - 80 && rel_y >= ylo - 100 && rel_y < yhi - 120 {
+                    pag_burial_ticks += 1;
+                }
+            }
+        }
+        assert!(
+            pag_max_y - leifeng.base_y_mm >= 8_000,
+            "Leifeng Pagoda 145-tick climb must gain >= 8.0 m, got {} mm",
+            pag_max_y - leifeng.base_y_mm
+        );
+        assert_eq!(
+            pag_burial_ticks, 0,
+            "Leifeng Pagoda climb must spend 0 ticks buried inside rendered 1.18x eaves or plaque"
         );
     }
 }

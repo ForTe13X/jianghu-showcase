@@ -2423,6 +2423,15 @@ struct WorldTemplate {
     items_loaded_count: usize,
 }
 
+/// Wave-25 (`W25-1`): Cumulative pure-integer anti-clipping enforcement telemetry.
+/// Stored directly on `SimWorld` (`0` bytes added to 100k `AgentStore`, excluded from `state_hash`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SimClipAuditCounters {
+    pub actor_actor_overlaps: u32,
+    pub actor_obstacle_clips: u32,
+    pub qinggong_roof_clips: u32,
+}
+
 pub struct SimWorld {
     template: Arc<WorldTemplate>,
     world_loads: u64,
@@ -2622,6 +2631,8 @@ pub struct SimWorld {
     acoustic_combat_events_v2: Vec<SimAcousticCombatEvent>,
     elevation_datum_receipts_v2: Vec<ElevationDatumReceipt>,
     pending_validated_cmd: Option<ValidatedCombatCommand>,
+    /// Wave-25 (`W25-1`): Cumulative anti-clipping enforcement counters (`0` bytes on `AgentStore`).
+    clip_audit: SimClipAuditCounters,
 }
 
 impl SimWorld {
@@ -2657,10 +2668,13 @@ impl SimWorld {
         let seed = rng.root_seed();
         let atlas = template.atlas.clone();
         let scene = template.scene.clone();
-        let aegis_wall_boxes: Vec<crate::aegis_crowd::SolidBox2dMm> = scene
+        // W25-1: Include bridge stone/wood parapets (incl. central Hongqiao balustrades) AND all
+        // single-source floor-0 extra solid obstacles (columns, non-market stall posts, trees,
+        // lamps, Hongqiao deck lamp posts, unconditional tavern hearth/vault & hero street props)!
+        let mut aegis_wall_boxes: Vec<crate::aegis_crowd::SolidBox2dMm> = scene
             .walls
             .iter()
-            .filter(|w| w.floor_level == 0 && !w.is_stone_parapet)
+            .filter(|w| w.floor_level == 0)
             .map(|w| crate::aegis_crowd::SolidBox2dMm {
                 min_x_mm: w.min_x,
                 max_x_mm: w.max_x,
@@ -2668,6 +2682,14 @@ impl SimWorld {
                 max_z_mm: w.max_z,
             })
             .collect();
+        scene.for_each_extra_solid_box_floor0(|min_x_mm, max_x_mm, min_z_mm, max_z_mm| {
+            aegis_wall_boxes.push(crate::aegis_crowd::SolidBox2dMm {
+                min_x_mm,
+                max_x_mm,
+                min_z_mm,
+                max_z_mm,
+            });
+        });
         let mut agents =
             AgentStore::generate(population, visible_crowd_target, &atlas, &scene, &mut rng);
         let mut npc_nav = template.npc_nav.clone();
@@ -3078,6 +3100,7 @@ impl SimWorld {
             acoustic_combat_events_v2: Vec::new(),
             elevation_datum_receipts_v2: Vec::new(),
             pending_validated_cmd: None,
+            clip_audit: SimClipAuditCounters::default(),
         };
         world.open_road.sync_ground_elevations(&world.scene);
         world.place_market_residents();
@@ -3094,6 +3117,12 @@ impl SimWorld {
 
     pub fn is_porter(&self, agent_idx: usize) -> bool {
         self.supply_porters.iter().any(|&(idx, _)| idx == agent_idx)
+    }
+
+    /// Wave-25 (`W25-1`): Read-only snapshot of cumulative anti-clipping enforcement counters.
+    #[inline]
+    pub fn clip_audit_counters(&self) -> SimClipAuditCounters {
+        self.clip_audit
     }
 
     /// Wave `U2`: Toggle deterministic Layer-A AVBD melee physics, lazy 192-prop destructibles,
@@ -4444,16 +4473,24 @@ impl SimWorld {
                 self.player.floor_level,
                 self.player.elevation_mm,
             );
-            if self.combat_physics_v2_enabled && self.active_region == WorldRegionId::QingheTown {
+            self.clip_audit.actor_obstacle_clips = self
+                .clip_audit
+                .actor_obstacle_clips
+                .saturating_add(self.companion_squad.last_tick_obstacle_pushes);
+            if self.active_region == WorldRegionId::QingheTown {
                 for m in &mut self.companion_squad.members {
-                    if m.recruited && m.floor_level == 0 {
-                        resolve_v2_qinghe_tavern_fixtures(
+                    if m.recruited
+                        && m.floor_level == 0
+                        && resolve_v2_qinghe_tavern_fixtures(
                             &mut m.x_mm,
                             &mut m.z_mm,
                             &mut m.vx_mm,
                             &mut m.vz_mm,
                             AGENT_RADIUS_MM + 60,
-                        );
+                        )
+                    {
+                        self.clip_audit.actor_obstacle_clips =
+                            self.clip_audit.actor_obstacle_clips.saturating_add(1);
                     }
                 }
             }
@@ -5137,6 +5174,10 @@ impl SimWorld {
             }
             crate::qinggong_climb::QinggongStepOutcome::default()
         };
+        if qg_out.roof_clipped {
+            self.clip_audit.qinggong_roof_clips =
+                self.clip_audit.qinggong_roof_clips.saturating_add(1);
+        }
         if let Some(msg) = qg_out.log_zh {
             self.push_log(msg, qg.trait_kind.vfx_rgb());
         }
@@ -6140,6 +6181,10 @@ impl SimWorld {
                     &self.scene,
                     (prev_x_mm, prev_z_mm),
                 );
+                if outcome.wall_blocked {
+                    self.clip_audit.actor_obstacle_clips =
+                        self.clip_audit.actor_obstacle_clips.saturating_add(1);
+                }
                 on_stair = outcome.on_stair;
                 terr_lbl = outcome.terrain_label;
                 self.player.x_mm = body.x_mm;
@@ -6244,12 +6289,55 @@ impl SimWorld {
                     (prev_x_mm, prev_z_mm) = (self.player.x_mm, self.player.z_mm);
                     approach_velocity = (0, 0);
                 } else {
+                    let air_pre = (self.player.x_mm, self.player.z_mm);
                     self.scene.resolve_airborne_collision(
                         &mut self.player.x_mm,
                         &mut self.player.z_mm,
                         PLAYER_RADIUS_MM,
                         self.player.elevation_mm,
                     );
+                    if (self.player.x_mm, self.player.z_mm) != air_pre {
+                        self.clip_audit.actor_obstacle_clips =
+                            self.clip_audit.actor_obstacle_clips.saturating_add(1);
+                    }
+                }
+
+                // W25-1: Continuous pure-integer 3D swept collision across `CloudLeap`, `AirDash`,
+                // `RooftopGlide`, `WaterSkim`, and airborne descents against ALL solid roofs,
+                // Watchtower 4-tier frustums, Pagoda eaves & mountain cliffs (zero 95-100% burial,
+                // zero descent roof pass-through!).
+                let mut swept_roof_land_y: Option<i32> = None;
+                if !recovered
+                    && self.player.qinggong_climb.mode
+                        != crate::qinggong_climb::QinggongClimbMode::LedgeMantle
+                    && (airborne_now
+                        || self.player.on_rooftop
+                        || self.player.qinggong_climb.is_non_grounded())
+                {
+                    let swept = jianghu_world::resolve_qinggong_swept_collision(
+                        &self.scene,
+                        [prev_x_mm, prev_elev_mm, prev_z_mm],
+                        [self.player.x_mm, self.player.elevation_mm, self.player.z_mm],
+                        PLAYER_RADIUS_MM,
+                        1_760,
+                    );
+                    self.player.x_mm = swept.x_mm;
+                    self.player.elevation_mm = swept.y_mm;
+                    self.player.z_mm = swept.z_mm;
+                    if swept.roof_clipped {
+                        self.clip_audit.qinggong_roof_clips =
+                            self.clip_audit.qinggong_roof_clips.saturating_add(1);
+                    }
+                    if swept.capped_under_soffit {
+                        self.player.vel_y_mm = self.player.vel_y_mm.min(0);
+                    }
+                    if swept.deflected_horizontally {
+                        self.player.vel_x_mm = 0;
+                        self.player.vel_z_mm = 0;
+                    }
+                    if swept.landed_on_roof {
+                        swept_roof_land_y = Some(swept.y_mm);
+                    }
                 }
 
                 // --- Vertical Surface & Rooftop Landing Resolution ---
@@ -6285,7 +6373,10 @@ impl SimWorld {
                 {
                     (Some(a), Some(b)) => Some(a.max(b)),
                     (a, b) => a.or(b),
-                };
+                }
+                .map_or(swept_roof_land_y, |r| {
+                    Some(swept_roof_land_y.map_or(r, |s| r.max(s)))
+                });
                 let inside_low_bldg = !self.player.on_rooftop
                     && self.player.vel_y_mm == 0
                     && !airborne_now
@@ -6571,22 +6662,24 @@ impl SimWorld {
                 }
             }
         }
-        if self.combat_physics_v2_enabled
-            && self.active_region == WorldRegionId::QingheTown
+        // W25-1: Unconditional Qinghe Tavern 1F brick hearth & Viceroy vault clearance (NEVER gated on V2!)
+        if self.active_region == WorldRegionId::QingheTown
             && self.player.floor_level == 0
             && !self.player.on_rooftop
             && !self.player.qinggong_climb.is_non_grounded()
             && !self.active_tomb.active_inside
             && self.outer_bosses_crypts.active_crypt_idx.is_none()
             && !self.secret_dungeons.is_inside()
-        {
-            resolve_v2_qinghe_tavern_fixtures(
+            && resolve_v2_qinghe_tavern_fixtures(
                 &mut self.player.x_mm,
                 &mut self.player.z_mm,
                 &mut self.player.vel_x_mm,
                 &mut self.player.vel_z_mm,
                 PLAYER_RADIUS_MM + 40,
-            );
+            )
+        {
+            self.clip_audit.actor_obstacle_clips =
+                self.clip_audit.actor_obstacle_clips.saturating_add(1);
         }
         // Wave-15 (`W15-1`): Authoritative `on_stairs`, `pace_gear`, `foot_surface`, and 12-state
         // `LocomotionIntentState` resolution (strictly pure-integer, `0` floats).
@@ -7441,6 +7534,10 @@ impl SimWorld {
         // Wave-16 (`W16-1`): Advance universal 4-phase strikes, 3-phase directional evades,
         // multi-tick NPC/Boss hit reactions & collapse falls, and typed `BattleCueRing` events.
         self.sync_universal_combat_styles_tick();
+
+        // Wave-25 (`W25-1`): Enforce systemic Hero <-> all 21 Bosses (`>= 980 mm`), Boss/Guard
+        // obstacle clearance + ground-Y resampling, and active Boss-arena `>= 8.5 m` civilian exclusion!
+        self.enforce_w25_anti_clip_pass();
 
         // The state hash and diagnostics describe the velocities that
         // survived this step, including shoves and same-step deflections.
@@ -13928,26 +14025,33 @@ impl SimWorld {
         }
     }
 
-    /// Perf-R7 (`combat_physics_v2_enabled == true` ONLY — 0% legacy impact!):
-    /// Enforces pure-integer solid Hero-vs-Hostile melee separation (`>= 960 mm` center-to-center)
-    /// with wall/brick-hearth/bridge-safe tangential sandwich escape so standing duelists NEVER
-    /// overlap knees or stack behind Hero when backed into a wall or tavern hearth!
-    fn separate_v2_melee_duelist_from_hero(&mut self, i: usize, wanted: u8) {
-        const MIN_V2_MELEE_SEP_MM: i32 = 960;
-        const TANGENT_TRY_SEP_MM: i32 = 1_020;
-
+    /// W25-1: Unconditional pure-integer solid Hero-vs-Tier0 capsule separation (`>= 960 mm` for
+    /// hostile melee duelists, `>= 740 mm` for peaceful townsfolk/shopkeepers/constables outside
+    /// `on_market`!) with wall/brick-hearth/bridge-safe tangential escape so neither duelists nor
+    /// tavern shopkeepers/citizens ever merge chests with the Hero!
+    fn separate_tier0_actor_from_hero(&mut self, i: usize, wanted: u8, is_market_walker: bool) {
         if self.player.on_rooftop
             || self.active_tomb.active_inside
             || self.outer_bosses_crypts.active_crypt_idx.is_some()
             || self.agents.floor_level[i] != self.player.floor_level
+            || self.life_sim.resident_is_sleeping_on_bed(i)
         {
             return;
         }
         let fac = Faction::from_u8(self.agents.faction[i]);
         let is_hostile = engagement::hostile(fac, wanted);
-        if !is_hostile {
+        if !is_hostile
+            && (is_market_walker
+                || self.active_region == WorldRegionId::LinanWestLake
+                || jianghu_world::qinghe::on_market(
+                    self.agents.rel_x_mm[i],
+                    self.agents.rel_z_mm[i],
+                ))
+        {
             return;
         }
+        let min_sep_mm: i32 = if is_hostile { 960 } else { 740 };
+        let tangent_try_mm: i32 = if is_hostile { 1_020 } else { 790 };
 
         let px = self.player.x_mm;
         let pz = self.player.z_mm;
@@ -13956,7 +14060,7 @@ impl SimWorld {
         let dx = ax - px;
         let dz = az - pz;
         let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
-        let min_r2 = i64::from(MIN_V2_MELEE_SEP_MM) * i64::from(MIN_V2_MELEE_SEP_MM);
+        let min_r2 = i64::from(min_sep_mm) * i64::from(min_sep_mm);
         if d2 >= min_r2 {
             return;
         }
@@ -13991,7 +14095,7 @@ impl SimWorld {
                     &mut dvz,
                     AGENT_RADIUS_MM + 60,
                 );
-                // Never eject a bridge duelist off `清河虹桥` into canal water!
+                // Never eject a bridge actor off `清河虹桥` into canal water!
                 let on_bridge =
                     self.scene.bridges.iter().any(|br| {
                         cx >= br.min_x + AGENT_RADIUS_MM && cx <= br.max_x - AGENT_RADIUS_MM
@@ -14006,11 +14110,9 @@ impl SimWorld {
             Some((cx, cz, nd2))
         };
 
-        // Try direct radial separation first; if sandwiched against a wall or brick hearth
-        // (`nd2 < 880^2`), fan tangentially (`±45°`, `±90°`, `±135°`, `180°`) and pick the clearest
-        // side-by-side dueling spot (breaking ties toward `+X` open east grand aisle!).
-        let mut best: Option<(i32, i32, i64)> = try_candidate(base_yaw, MIN_V2_MELEE_SEP_MM + 4);
-        if best.is_none_or(|(_, _, nd2)| nd2 < 880i64 * 880) {
+        let mut best: Option<(i32, i32, i64)> = try_candidate(base_yaw, min_sep_mm + 4);
+        let fallback_thresh = i64::from(min_sep_mm - 60) * i64::from(min_sep_mm - 60);
+        if best.is_none_or(|(_, _, nd2)| nd2 < fallback_thresh) {
             const FAN_OFFSETS: [u16; 7] = [
                 16_384,
                 65_536u32.wrapping_sub(16_384) as u16,
@@ -14021,7 +14123,7 @@ impl SimWorld {
                 32_768,
             ];
             for off in FAN_OFFSETS {
-                if let Some(cand) = try_candidate(base_yaw.wrapping_add(off), TANGENT_TRY_SEP_MM) {
+                if let Some(cand) = try_candidate(base_yaw.wrapping_add(off), tangent_try_mm) {
                     let beats = match best {
                         None => true,
                         Some((bx, _, bd2)) => {
@@ -14043,7 +14145,6 @@ impl SimWorld {
             if my_floor == 0 {
                 self.agents.elevation_mm[i] = self.scene.terrain_height_at(nx, nz, 5_000).0;
             }
-            // Remove inward velocity component toward Hero so fighters stay cleanly separated!
             let sdx = i64::from(nx - px);
             let sdz = i64::from(nz - pz);
             let sd2 = (sdx * sdx + sdz * sdz).max(1);
@@ -14052,6 +14153,589 @@ impl SimWorld {
             if vn < 0 {
                 self.agents.vel_x_mm[i] -= ((vn * sdx) / sd2) as i32;
                 self.agents.vel_z_mm[i] -= ((vn * sdz) / sd2) as i32;
+            }
+            self.clip_audit.actor_actor_overlaps =
+                self.clip_audit.actor_actor_overlaps.saturating_add(1);
+        }
+    }
+
+    /// W25-1: Deterministic pure-integer positional Tier-0 NPC <-> NPC de-overlap (`>= 680 mm`)
+    /// outside `on_market` and `LinanWestLake`, clamped cleanly against walls, pillars & bridges.
+    fn resolve_w25_tier0_peer_deoverlap(&mut self) {
+        if self.active_region == WorldRegionId::LinanWestLake || self.active_tomb.active_inside {
+            return;
+        }
+        const MIN_PEER_MM: i32 = 680;
+        const MIN_PEER_SQ: i64 = (MIN_PEER_MM as i64) * (MIN_PEER_MM as i64);
+        let t0 = self.agents.tier0_count;
+        let mut moved_any = false;
+
+        for i in 0..t0 {
+            if self.agents.ai_state[i] == AI_DEAD || self.life_sim.resident_is_sleeping_on_bed(i) {
+                continue;
+            }
+            let ax = self.agents.rel_x_mm[i];
+            let az = self.agents.rel_z_mm[i];
+            let fl = self.agents.floor_level[i];
+            if fl == 0 && jianghu_world::qinghe::on_market(ax, az) {
+                continue;
+            }
+            self.query_scratch.clear();
+            self.agents
+                .spatial
+                .query_rect(ax, az, MIN_PEER_MM + 40, |j_u32| {
+                    let j = j_u32 as usize;
+                    if j > i && j < t0 {
+                        self.query_scratch.push(j_u32);
+                    }
+                });
+            for idx in 0..self.query_scratch.len() {
+                let j = self.query_scratch[idx] as usize;
+                if self.agents.ai_state[j] == AI_DEAD
+                    || self.agents.floor_level[j] != fl
+                    || self.life_sim.resident_is_sleeping_on_bed(j)
+                {
+                    continue;
+                }
+                let bx = self.agents.rel_x_mm[j];
+                let bz = self.agents.rel_z_mm[j];
+                if fl == 0 && jianghu_world::qinghe::on_market(bx, bz) {
+                    continue;
+                }
+                let cur_ax = self.agents.rel_x_mm[i];
+                let cur_az = self.agents.rel_z_mm[i];
+                let dx = bx - cur_ax;
+                let dz = bz - cur_az;
+                let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
+                if d2 >= MIN_PEER_SQ {
+                    continue;
+                }
+                let (px, pz) = if d2 == 0 {
+                    (346, 0)
+                } else {
+                    let dist = isqrt_u64(d2 as u64).max(1) as i64;
+                    let half = (i64::from(MIN_PEER_MM) + 12 - dist) / 2 + 2;
+                    let vdot = i64::from(self.agents.vel_x_mm[i])
+                        * i64::from(self.agents.vel_x_mm[j])
+                        + i64::from(self.agents.vel_z_mm[i]) * i64::from(self.agents.vel_z_mm[j]);
+                    // Right-hand passing bias when two residents meet head-on in narrow alleys (`1.38 m`):
+                    // blend a perpendicular `(-dz, dx)` sidestep so they pass right-shoulder-to-right-shoulder
+                    // cleanly instead of bouncing nose-to-nose!
+                    let (rx, rz) = (
+                        (i64::from(dx) * half / dist) as i32,
+                        (i64::from(dz) * half / dist) as i32,
+                    );
+                    if vdot < -250_000 {
+                        let lat = (half * 3) / 4;
+                        (
+                            rx + (i64::from(-dz) * lat / dist) as i32,
+                            rz + (i64::from(dx) * lat / dist) as i32,
+                        )
+                    } else {
+                        (rx, rz)
+                    }
+                };
+                let (mut ix, mut iz) = (cur_ax - px, cur_az - pz);
+                let (mut jx, mut jz) = (bx + px, bz + pz);
+                let ib = self.agents.active_building[i].map(|b| b as u8);
+                let jb = self.agents.active_building[j].map(|b| b as u8);
+                // Match `NpcNavSystem::step_npc_character_physics` 320 mm resident radius so 1.38 m
+                // alleys keep `740 mm > 680 mm` clear side-by-side passing width!
+                const PEER_WALL_RAD_MM: i32 = 320;
+                let _ = self.scene.resolve_circle_collision_at_floor(
+                    &mut ix,
+                    &mut iz,
+                    PEER_WALL_RAD_MM,
+                    false,
+                    fl,
+                    ib,
+                );
+                let _ = self.scene.resolve_circle_collision_at_floor(
+                    &mut jx,
+                    &mut jz,
+                    PEER_WALL_RAD_MM,
+                    false,
+                    fl,
+                    jb,
+                );
+                let safe_bridge = |x: i32, z: i32| -> bool {
+                    if fl != 0 || self.active_region != WorldRegionId::QingheTown {
+                        return true;
+                    }
+                    if !(11_200..=20_200).contains(&z) {
+                        return true;
+                    }
+                    self.scene.bridges.iter().any(|br| {
+                        x >= br.min_x + AGENT_RADIUS_MM && x <= br.max_x - AGENT_RADIUS_MM
+                    })
+                };
+                if safe_bridge(ix, iz) {
+                    self.agents.rel_x_mm[i] = ix;
+                    self.agents.rel_z_mm[i] = iz;
+                    if fl == 0 {
+                        self.agents.elevation_mm[i] = self.scene.terrain_height_at(ix, iz, 5_000).0;
+                    }
+                }
+                if safe_bridge(jx, jz) {
+                    self.agents.rel_x_mm[j] = jx;
+                    self.agents.rel_z_mm[j] = jz;
+                    if fl == 0 {
+                        self.agents.elevation_mm[j] = self.scene.terrain_height_at(jx, jz, 5_000).0;
+                    }
+                }
+                self.clip_audit.actor_actor_overlaps =
+                    self.clip_audit.actor_actor_overlaps.saturating_add(1);
+                moved_any = true;
+            }
+        }
+        if moved_any {
+            self.agents.rebuild_tier0_spatial();
+        }
+    }
+
+    /// W25-1/W25-2: Post-step enforcement of Hero <-> all 21 Bosses (`>= 980 mm`), Boss/Guard
+    /// obstacle collision (`LairCoverProp` + Chengdu/outer arena braziers & scene obstacles) &
+    /// ground-Y re-sampling (preserving staged Beat-6 plazas without teleport clamping!), plus
+    /// active Boss-arena `>= 10.0 m` civilian exclusion across BOTH Qinghe `tier0` and outer
+    /// `life_sim.regional_citizens` for ALL Legend, Mountain & Outer boss duels!
+    fn enforce_w25_anti_clip_pass(&mut self) {
+        let mut px = self.player.x_mm;
+        let mut pz = self.player.z_mm;
+        let pe = self.player.elevation_mm;
+        let mut hero_pushed = false;
+        let mut active_duel_centers: [(i32, i32, i32); 24] = [(0, 0, 0); 24];
+        let mut duel_count = 0usize;
+
+        // 1. All 8 Legend Bosses (`wuxia_gauntlet`): Hero separation (`>= 980 mm`), cover/obstacle
+        //    separation (killing Niefu inside bronze brazier!), arena clamp, and ground-Y resample!
+        for b in &mut self.wuxia_gauntlet.bosses {
+            if b.hp <= 0 {
+                continue;
+            }
+            let near_hero = (b.x_mm - px).abs() <= 18_000
+                && (b.z_mm - pz).abs() <= 18_000
+                && (b.elevation_mm - pe).abs() <= 6_000;
+            if (b.engaged || near_hero) && duel_count < active_duel_centers.len() {
+                active_duel_centers[duel_count] = (b.x_mm, b.z_mm, b.elevation_mm);
+                duel_count += 1;
+            }
+            if !b.engaged && !near_hero {
+                continue;
+            }
+            let default_bounds = b.kind.arena_bounds_mm();
+            let in_default = b.x_mm >= default_bounds.0
+                && b.x_mm <= default_bounds.1
+                && b.z_mm >= default_bounds.2
+                && b.z_mm <= default_bounds.3;
+            let bounds = if in_default {
+                default_bounds
+            } else {
+                (
+                    b.x_mm - 12_000,
+                    b.x_mm + 12_000,
+                    b.z_mm - 12_000,
+                    b.z_mm + 12_000,
+                )
+            };
+            if b.domain.choreo.beat.is_active_strike() {
+                // On a boss lunge strike beat, knock the Hero back cleanly to `>= 980 mm` so the
+                // telegraphed strike center `(b.x_mm, b.z_mm)` stays exact without actor overlap!
+                if crate::wuxia_boss_gauntlet::separate_boss_from_hero_clamped(
+                    &mut px, &mut pz, b.x_mm, b.z_mm, 980, bounds,
+                ) {
+                    hero_pushed = true;
+                    self.clip_audit.actor_actor_overlaps =
+                        self.clip_audit.actor_actor_overlaps.saturating_add(1);
+                }
+            } else if crate::wuxia_boss_gauntlet::separate_boss_from_hero_clamped(
+                &mut b.x_mm,
+                &mut b.z_mm,
+                px,
+                pz,
+                980,
+                bounds,
+            ) {
+                self.clip_audit.actor_actor_overlaps =
+                    self.clip_audit.actor_actor_overlaps.saturating_add(1);
+            }
+            let lair_idx = b.kind as u8;
+            let pre_obs = (b.x_mm, b.z_mm);
+            for cov in &self.squads_lairs.cover {
+                if cov.lair_idx != lair_idx || cov.broken {
+                    continue;
+                }
+                let cov_r = match cov.kind {
+                    crate::enemy_squads_lairs::LairCoverKind::DragonStonePillar => 800,
+                    crate::enemy_squads_lairs::LairCoverKind::IronWarBrazier => 760,
+                };
+                jianghu_world::push_circle_out_of_disc(
+                    &mut b.x_mm,
+                    &mut b.z_mm,
+                    520,
+                    cov.x_mm,
+                    cov.z_mm,
+                    cov_r,
+                );
+            }
+            let _ = self.scene.resolve_scene_extra_obstacles_floor0(
+                &mut b.x_mm,
+                &mut b.z_mm,
+                520,
+                b.elevation_mm,
+            );
+            b.x_mm = b.x_mm.clamp(bounds.0, bounds.1);
+            b.z_mm = b.z_mm.clamp(bounds.2, bounds.3);
+            if (b.x_mm, b.z_mm) != pre_obs {
+                self.clip_audit.actor_obstacle_clips =
+                    self.clip_audit.actor_obstacle_clips.saturating_add(1);
+            }
+            let sampled_y = self
+                .scene
+                .terrain_height_at(b.x_mm, b.z_mm, b.elevation_mm + 400)
+                .0;
+            if (sampled_y - b.elevation_mm).abs() <= 1_800 {
+                b.elevation_mm = sampled_y;
+            }
+        }
+        if hero_pushed {
+            let _ = self.scene.resolve_circle_collision_at_floor(
+                &mut px,
+                &mut pz,
+                PLAYER_RADIUS_MM,
+                false,
+                self.player.floor_level,
+                self.player.active_building,
+            );
+            self.player.x_mm = px;
+            self.player.z_mm = pz;
+            if self.player.floor_level == 0 && !self.player.on_rooftop {
+                self.player.elevation_mm = self.scene.terrain_height_at(px, pz, 5_000).0;
+            }
+        }
+
+        // 2. All 3 Mountain Bosses (`mountain_trials`): Hero separation (`>= 980 mm`) + ground-Y resample
+        for b in &mut self.mountain_trials.bosses {
+            if b.hp <= 0 {
+                continue;
+            }
+            let near_hero = (b.x_mm - px).abs() <= 18_000
+                && (b.z_mm - pz).abs() <= 18_000
+                && (b.elevation_mm - pe).abs() <= 6_000;
+            if (b.sparring_active || near_hero) && duel_count < active_duel_centers.len() {
+                active_duel_centers[duel_count] = (b.x_mm, b.z_mm, b.elevation_mm);
+                duel_count += 1;
+            }
+            if !b.sparring_active && !near_hero {
+                continue;
+            }
+            let default_bounds = b.kind.arena_bounds_mm();
+            let in_default = b.x_mm >= default_bounds.0
+                && b.x_mm <= default_bounds.1
+                && b.z_mm >= default_bounds.2
+                && b.z_mm <= default_bounds.3;
+            let bounds = if in_default {
+                default_bounds
+            } else {
+                (
+                    b.x_mm - 12_000,
+                    b.x_mm + 12_000,
+                    b.z_mm - 12_000,
+                    b.z_mm + 12_000,
+                )
+            };
+            if crate::wuxia_boss_gauntlet::separate_boss_from_hero_clamped(
+                &mut b.x_mm,
+                &mut b.z_mm,
+                px,
+                pz,
+                980,
+                bounds,
+            ) {
+                self.clip_audit.actor_actor_overlaps =
+                    self.clip_audit.actor_actor_overlaps.saturating_add(1);
+            }
+            let sampled_y = self
+                .scene
+                .terrain_height_at(b.x_mm, b.z_mm, b.elevation_mm + 400)
+                .0;
+            if (sampled_y - b.elevation_mm).abs() <= 1_800 {
+                b.elevation_mm = sampled_y;
+            }
+        }
+
+        // 3. All 10 Outer Bosses (`outer_bosses_crypts`): Hero separation (`>= 980 mm`), obstacle
+        //    clearance & ground-Y resample — W25-2 (`P2-1`): NEVER clamp a plaza-staged boss back to
+        //    `outer_specs[idx].arena_center` when it started outside `default_bounds` (fixes missing
+        //    `Shi Canghai` & `Wuchang` outer bosses teleported 18-22m off-screen on tick 1!).
+        let outer_specs = outer_boss_crypt_specs();
+        for b in &mut self.outer_bosses_crypts.bosses {
+            if b.defeated || b.hp <= 0 {
+                continue;
+            }
+            let near_hero = (b.x_mm - px).abs() <= 18_000
+                && (b.z_mm - pz).abs() <= 18_000
+                && (b.elev_mm - pe).abs() <= 6_000;
+            if (b.engaged || near_hero) && duel_count < active_duel_centers.len() {
+                active_duel_centers[duel_count] = (b.x_mm, b.z_mm, b.elev_mm);
+                duel_count += 1;
+            }
+            if !b.engaged && !near_hero {
+                continue;
+            }
+            let r = b.arena_radius_mm.max(6_000);
+            let (acx, acz) = outer_specs
+                .get(usize::from(b.idx))
+                .map_or((b.x_mm, b.z_mm), |s| {
+                    (s.boss.arena_center_x_mm, s.boss.arena_center_z_mm)
+                });
+            let default_bounds = (acx - r, acx + r, acz - r, acz + r);
+            let in_default = b.x_mm >= default_bounds.0
+                && b.x_mm <= default_bounds.1
+                && b.z_mm >= default_bounds.2
+                && b.z_mm <= default_bounds.3;
+            let bounds = if in_default {
+                default_bounds
+            } else {
+                (b.x_mm - r, b.x_mm + r, b.z_mm - r, b.z_mm + r)
+            };
+            if crate::wuxia_boss_gauntlet::separate_boss_from_hero_clamped(
+                &mut b.x_mm,
+                &mut b.z_mm,
+                px,
+                pz,
+                980,
+                bounds,
+            ) {
+                self.clip_audit.actor_actor_overlaps =
+                    self.clip_audit.actor_actor_overlaps.saturating_add(1);
+            }
+            let pre_obs = (b.x_mm, b.z_mm);
+            let _ = self.scene.resolve_scene_extra_obstacles_floor0(
+                &mut b.x_mm,
+                &mut b.z_mm,
+                520,
+                b.elev_mm,
+            );
+            b.x_mm = b.x_mm.clamp(bounds.0, bounds.1);
+            b.z_mm = b.z_mm.clamp(bounds.2, bounds.3);
+            if (b.x_mm, b.z_mm) != pre_obs {
+                self.clip_audit.actor_obstacle_clips =
+                    self.clip_audit.actor_obstacle_clips.saturating_add(1);
+            }
+            let sampled_y = self
+                .scene
+                .terrain_height_at(b.x_mm, b.z_mm, b.elev_mm + 400)
+                .0;
+            if (sampled_y - b.elev_mm).abs() <= 1_800 {
+                b.elev_mm = sampled_y;
+            }
+        }
+
+        // 4. Active Tomb Boss & Citadel Iron Pagoda Boss Hero separation (`>= 980 mm`)
+        if self.active_tomb.active_inside && self.active_tomb.boss.alive {
+            let bx0 = self.active_tomb.boss.x_mm;
+            let bz0 = self.active_tomb.boss.z_mm;
+            let mut bx = bx0;
+            let mut bz = bz0;
+            if crate::wuxia_boss_gauntlet::separate_boss_from_hero_clamped(
+                &mut bx,
+                &mut bz,
+                px,
+                pz,
+                980,
+                (bx0 - 12_000, bx0 + 12_000, bz0 - 12_000, bz0 + 12_000),
+            ) && self.active_tomb.layout.is_walkable(bx, bz)
+            {
+                self.active_tomb.boss.x_mm = bx;
+                self.active_tomb.boss.z_mm = bz;
+                self.clip_audit.actor_actor_overlaps =
+                    self.clip_audit.actor_actor_overlaps.saturating_add(1);
+            }
+        }
+        if !self.citadel_raid.iron_pagoda_boss.defeated
+            && self.citadel_raid.iron_pagoda_boss.hp > 0
+            && (self.citadel_raid.iron_pagoda_boss.x_mm - px).abs() <= 12_000
+            && (self.citadel_raid.iron_pagoda_boss.z_mm - pz).abs() <= 12_000
+            && (self.citadel_raid.iron_pagoda_boss.y_mm - pe).abs() <= 3_500
+        {
+            let bx0 = self.citadel_raid.iron_pagoda_boss.x_mm;
+            let bz0 = self.citadel_raid.iron_pagoda_boss.z_mm;
+            if crate::wuxia_boss_gauntlet::separate_boss_from_hero_clamped(
+                &mut self.citadel_raid.iron_pagoda_boss.x_mm,
+                &mut self.citadel_raid.iron_pagoda_boss.z_mm,
+                px,
+                pz,
+                980,
+                (bx0 - 8_000, bx0 + 8_000, bz0 - 8_000, bz0 + 8_000),
+            ) {
+                self.clip_audit.actor_actor_overlaps =
+                    self.clip_audit.actor_actor_overlaps.saturating_add(1);
+            }
+        }
+
+        // 5. Awake M81 Squad Guards: ground-Y re-sample & scene obstacle clearance
+        for g in &mut self.squads_lairs.guards {
+            if !g.awake || !g.alive() {
+                continue;
+            }
+            let pre = (g.x_mm, g.z_mm);
+            let _ = self.scene.resolve_scene_extra_obstacles_floor0(
+                &mut g.x_mm,
+                &mut g.z_mm,
+                380,
+                g.elevation_mm,
+            );
+            if (g.x_mm, g.z_mm) != pre {
+                self.clip_audit.actor_obstacle_clips =
+                    self.clip_audit.actor_obstacle_clips.saturating_add(1);
+            }
+            let sampled_y = self
+                .scene
+                .terrain_height_at(g.x_mm, g.z_mm, g.elevation_mm + 400)
+                .0;
+            if (sampled_y - g.elevation_mm).abs() <= 1_800 {
+                g.elevation_mm = sampled_y;
+            }
+        }
+
+        // 6. Active Boss-Arena Civilian Exclusion (`>= 10.4 m` from EVERY active/nearby duel center!)
+        //    W25-2 (`P2-5`): Excludes BOTH Qinghe `tier0` AND outer `life_sim.regional_citizens`
+        //    with 8-direction water-safe fallback so Shaolin Abbot, Liu Guyan & Taishan duels stay clear!
+        if duel_count > 0 {
+            const EXCLUSION_MM: i32 = 10_400;
+            const EXCLUSION_TARGET_MM: i64 = 11_000;
+            const EXCLUSION_SQ: i64 = (EXCLUSION_MM as i64) * (EXCLUSION_MM as i64);
+            // 8 pure-integer unit rotation basis pairs `(cos_bps, sin_bps)` around radial direction
+            const ROT_DIRS_BPS: [(i64, i64); 8] = [
+                (10_000, 0),
+                (7_071, 7_071),
+                (7_071, -7_071),
+                (0, 10_000),
+                (0, -10_000),
+                (-7_071, 7_071),
+                (-7_071, -7_071),
+                (-10_000, 0),
+            ];
+            let wanted = self.wanted_stars();
+            let t0 = self.agents.tier0_count;
+            let mut evicted_t0 = false;
+            for &(dcx, dcz, dce) in &active_duel_centers[..duel_count] {
+                for i in 0..t0 {
+                    if self.agents.ai_state[i] == AI_DEAD
+                        || self.agents.floor_level[i] != 0
+                        || self.life_sim.resident_is_sleeping_on_bed(i)
+                        || (self.agents.elevation_mm[i] - dce).abs() > 8_500
+                    {
+                        continue;
+                    }
+                    let fac = Faction::from_u8(self.agents.faction[i]);
+                    if engagement::hostile(fac, wanted) {
+                        continue;
+                    }
+                    let dx = self.agents.rel_x_mm[i] - dcx;
+                    let dz = self.agents.rel_z_mm[i] - dcz;
+                    let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
+                    if d2 >= EXCLUSION_SQ {
+                        continue;
+                    }
+                    let (mut nx, mut nz) = if d2 == 0 {
+                        (dcx + EXCLUSION_TARGET_MM as i32, dcz)
+                    } else {
+                        let dist = isqrt_u64(d2 as u64).max(1) as i64;
+                        (
+                            dcx + (i64::from(dx) * EXCLUSION_TARGET_MM / dist) as i32,
+                            dcz + (i64::from(dz) * EXCLUSION_TARGET_MM / dist) as i32,
+                        )
+                    };
+                    let _ = self.scene.resolve_circle_collision(
+                        &mut nx,
+                        &mut nz,
+                        AGENT_RADIUS_MM,
+                        false,
+                    );
+                    self.agents.rel_x_mm[i] = nx;
+                    self.agents.rel_z_mm[i] = nz;
+                    self.agents.vel_x_mm[i] = 0;
+                    self.agents.vel_z_mm[i] = 0;
+                    self.agents.elevation_mm[i] = self.scene.terrain_height_at(nx, nz, dce + 400).0;
+                    self.clip_audit.actor_actor_overlaps =
+                        self.clip_audit.actor_actor_overlaps.saturating_add(1);
+                    evicted_t0 = true;
+                }
+                for c in &mut self.life_sim.regional_citizens {
+                    if (c.y_mm - dce).abs() > 9_000 {
+                        continue;
+                    }
+                    let dx = c.x_mm - dcx;
+                    let dz = c.z_mm - dcz;
+                    let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
+                    if d2 >= EXCLUSION_SQ {
+                        continue;
+                    }
+                    let (ux_bps, uz_bps) = if d2 == 0 {
+                        (10_000i64, 0i64)
+                    } else {
+                        let dist = isqrt_u64(d2 as u64).max(1) as i64;
+                        (i64::from(dx) * 10_000 / dist, i64::from(dz) * 10_000 / dist)
+                    };
+                    let mut placed = false;
+                    for &(rc, rs) in &ROT_DIRS_BPS {
+                        let rx_bps = (ux_bps * rc - uz_bps * rs) / 10_000;
+                        let rz_bps = (ux_bps * rs + uz_bps * rc) / 10_000;
+                        let mut nx = dcx + (rx_bps * EXCLUSION_TARGET_MM / 10_000) as i32;
+                        let mut nz = dcz + (rz_bps * EXCLUSION_TARGET_MM / 10_000) as i32;
+                        if c.region == WorldRegionId::LinanWestLake {
+                            if jianghu_world::linan::walkable(nx, nz, jianghu_world::linan::BODY) {
+                                c.x_mm = nx;
+                                c.z_mm = nz;
+                                c.speed_mm_s = 0;
+                                c.dwell_ticks = c.dwell_ticks.max(90);
+                                self.clip_audit.actor_actor_overlaps =
+                                    self.clip_audit.actor_actor_overlaps.saturating_add(1);
+                                placed = true;
+                                break;
+                            }
+                        } else {
+                            let _ = self
+                                .scene
+                                .resolve_circle_collision(&mut nx, &mut nz, 360, false);
+                            let ndx = i64::from(nx - dcx);
+                            let ndz = i64::from(nz - dcz);
+                            if ndx * ndx + ndz * ndz >= EXCLUSION_SQ
+                                && !crate::character_kernel::point_in_outer_water(
+                                    nx,
+                                    nz,
+                                    crate::character_kernel::OUTER_WATER_CLEARANCE_MM,
+                                )
+                            {
+                                c.x_mm = nx;
+                                c.z_mm = nz;
+                                c.y_mm = self.scene.terrain_height_at(nx, nz, dce + 400).0;
+                                c.speed_mm_s = 0;
+                                c.dwell_ticks = c.dwell_ticks.max(90);
+                                self.clip_audit.actor_actor_overlaps =
+                                    self.clip_audit.actor_actor_overlaps.saturating_add(1);
+                                placed = true;
+                                break;
+                            }
+                        }
+                    }
+                    if !placed && c.region != WorldRegionId::LinanWestLake {
+                        // Guaranteed fallback strictly outside `11.0 m` ring so no bystander ever lingers!
+                        let nx = dcx + (ux_bps * EXCLUSION_TARGET_MM / 10_000) as i32;
+                        let nz = dcz + (uz_bps * EXCLUSION_TARGET_MM / 10_000) as i32;
+                        c.x_mm = nx;
+                        c.z_mm = nz;
+                        c.y_mm = self.scene.terrain_height_at(nx, nz, dce + 400).0;
+                        c.speed_mm_s = 0;
+                        c.dwell_ticks = c.dwell_ticks.max(90);
+                        self.clip_audit.actor_actor_overlaps =
+                            self.clip_audit.actor_actor_overlaps.saturating_add(1);
+                    }
+                }
+            }
+            if evicted_t0 {
+                self.agents.rebuild_tier0_spatial();
             }
         }
     }
@@ -14667,8 +15351,7 @@ impl SimWorld {
                 &self.aegis_wall_boxes,
                 &mut near_walls,
             );
-            if self.combat_physics_v2_enabled
-                && self.active_region == WorldRegionId::QingheTown
+            if self.active_region == WorldRegionId::QingheTown
                 && my_floor == 0
                 && self.agents.is_indoors[i]
             {
@@ -15142,6 +15825,10 @@ impl SimWorld {
                         &self.scene,
                         (px0, pz0),
                     );
+                    if outcome.wall_blocked {
+                        self.clip_audit.actor_obstacle_clips =
+                            self.clip_audit.actor_obstacle_clips.saturating_add(1);
+                    }
                     if allow_smooth_door
                         && (outcome.bumped_door.is_some()
                             || (!outcome.stair_floor_changed
@@ -15195,19 +15882,86 @@ impl SimWorld {
                         }
                     }
                 }
+            } else {
+                // W25-2/W25-3 (`P2-6` + `P3-4`): Supine fallen corpse (`AI_DEAD`) head-end +
+                // foot-end (`±1_020 mm` along fall vector + `+260 mm` masonry/pillar margin!)
+                // obstacle clamp — keeps head, shoulders & boots strictly clear of `清河酒楼`
+                // brick stoves (`sota_vfx 13.75-15.0s`), red wooden stall/tavern pillars
+                // (`sota_vfx 8.5-10.5s`, `battle_style_stress 16.0s`), walls, stalls & market props!
+                let mut cx = self.agents.rel_x_mm[i];
+                let mut cz = self.agents.rel_z_mm[i];
+                let pre = (cx, cz);
+                let fl = self.agents.floor_level[i];
+                let bldg = self.agents.active_building[i].map(|b| b as u8);
+                let yaw = self.agents.yaw_u16[i];
+                let fx = (i64::from(cos_bps(yaw)) * 1_020 / 10_000) as i32;
+                let fz = (i64::from(sin_bps(yaw)) * 1_020 / 10_000) as i32;
+                let mut dummy_vx = 0i32;
+                let mut dummy_vz = 0i32;
+                for _ in 0..3 {
+                    // 1. Head-end (`+1_020 mm`) & foot-end (`-1_020 mm`) probes against walls,
+                    //    columns (`560 mm`), tavern brick stove (`600 mm`), stalls & market posts!
+                    for (ex_off, ez_off) in [(fx, fz), (-fx, -fz)] {
+                        let mut ex = cx + ex_off;
+                        let mut ez = cz + ez_off;
+                        let orig_e = (ex, ez);
+                        let _ = self.scene.resolve_circle_collision_at_floor(
+                            &mut ex, &mut ez, 560, false, fl, bldg,
+                        );
+                        cx += ex - orig_e.0;
+                        cz += ez - orig_e.1;
+                        if self.active_region == WorldRegionId::QingheTown && fl == 0 {
+                            let mut sx = cx + ex_off;
+                            let mut sz = cz + ez_off;
+                            let orig_s = (sx, sz);
+                            if resolve_v2_qinghe_tavern_fixtures(
+                                &mut sx,
+                                &mut sz,
+                                &mut dummy_vx,
+                                &mut dummy_vz,
+                                600,
+                            ) {
+                                cx += sx - orig_s.0;
+                                cz += sz - orig_s.1;
+                            }
+                        }
+                    }
+                    // 2. Torso center clamp (ensures center & shoulders stay strictly outside fixtures)
+                    let _ = self.scene.resolve_circle_collision_at_floor(
+                        &mut cx,
+                        &mut cz,
+                        AGENT_RADIUS_MM + 220,
+                        false,
+                        fl,
+                        bldg,
+                    );
+                    if self.active_region == WorldRegionId::QingheTown && fl == 0 {
+                        let _ = resolve_v2_qinghe_tavern_fixtures(
+                            &mut cx,
+                            &mut cz,
+                            &mut dummy_vx,
+                            &mut dummy_vz,
+                            720,
+                        );
+                    }
+                }
+                if (cx, cz) != pre {
+                    self.agents.rel_x_mm[i] = cx;
+                    self.agents.rel_z_mm[i] = cz;
+                    self.agents.vel_x_mm[i] = 0;
+                    self.agents.vel_z_mm[i] = 0;
+                    self.clip_audit.actor_obstacle_clips =
+                        self.clip_audit.actor_obstacle_clips.saturating_add(1);
+                }
             }
-            // Perf-R7 (V2-only): Enforce clean pure-integer solid Hero-vs-Hostile melee separation
-            // (`>= 960 mm` center-to-center) so standing sword duelists never stack onto the same
-            // pixel column or overlap knees even when sandwiched against walls or the brick hearth!
-            if self.combat_physics_v2_enabled && self.agents.ai_state[i] != AI_DEAD {
-                self.separate_v2_melee_duelist_from_hero(i, wanted);
+            // W25-1: Unconditional solid Hero-vs-Tier0 separation (`>= 960 mm` hostiles, `>= 740 mm`
+            // peaceful townsfolk/shopkeepers outside `on_market`!) — never gated on `combat_v2`!
+            if self.agents.ai_state[i] != AI_DEAD {
+                self.separate_tier0_actor_from_hero(i, wanted, is_market_walker);
             }
-            // Perf-R6: Enforce Qinghe Tavern 1F brick hearth & vault clearance for BOTH living
-            // and fallen Tier-0 actors (strictly V2-gated so legacy determinism is 100% untouched!).
-            if self.combat_physics_v2_enabled
-                && self.active_region == WorldRegionId::QingheTown
-                && self.agents.floor_level[i] == 0
-            {
+            // W25-1: Unconditional Qinghe Tavern 1F brick hearth & vault clearance for BOTH living
+            // and fallen (`AI_DEAD`) Tier-0 actors!
+            if self.active_region == WorldRegionId::QingheTown && self.agents.floor_level[i] == 0 {
                 let mut hx = self.agents.rel_x_mm[i];
                 let mut hz = self.agents.rel_z_mm[i];
                 let mut hvx = self.agents.vel_x_mm[i];
@@ -15223,10 +15977,13 @@ impl SimWorld {
                     self.agents.rel_z_mm[i] = hz;
                     self.agents.vel_x_mm[i] = hvx;
                     self.agents.vel_z_mm[i] = hvz;
+                    self.clip_audit.actor_obstacle_clips =
+                        self.clip_audit.actor_obstacle_clips.saturating_add(1);
                 }
             }
         }
         self.agents.rebuild_tier0_spatial();
+        self.resolve_w25_tier0_peer_deoverlap();
         incoming.after_agents(self)
     }
 
@@ -17147,19 +17904,20 @@ fn fac_is_human(raw: u8) -> bool {
 /// Vault) so V2 indoor combat actors & blade sweeps never interpenetrate solid masonry/cabinetry.
 pub(super) const QINGHE_TAVERN_1F_SOLID_FIXTURES: [crate::aegis_crowd::SolidBox2dMm; 2] = [
     // `御膳双灶铁釜` Imperial Dual-Wok Brick Hearth: world (-5.6, 0.0, -6.9), scale 0.88,
-    // GLB BrickBody ±0.96×±0.45 m + Grate/Chimney ±0.48 m -> padded half-extents 900×500 mm.
+    // exact core box synchronized with `SettlementScene::static_obstacles`!
     crate::aegis_crowd::SolidBox2dMm {
-        min_x_mm: -6_500,
-        max_x_mm: -4_700,
-        min_z_mm: -7_400,
-        max_z_mm: -6_400,
+        min_x_mm: -6_260,
+        max_x_mm: -5_000,
+        min_z_mm: -7_300,
+        max_z_mm: -6_500,
     },
-    // `总督秘库珍器柜` Viceroy Treasure Vault: world (1.0, 0.0, -7.4), scale 0.86, ~780×440 mm.
+    // `总督秘库珍器柜` Viceroy Treasure Vault: world (1.0, 0.0, -7.4), scale 0.86,
+    // synchronized with `SettlementScene::static_obstacles`!
     crate::aegis_crowd::SolidBox2dMm {
-        min_x_mm: 220,
-        max_x_mm: 1_780,
-        min_z_mm: -7_840,
-        max_z_mm: -6_960,
+        min_x_mm: 620,
+        max_x_mm: 1_460,
+        min_z_mm: -7_920,
+        max_z_mm: -7_460,
     },
 ];
 
@@ -17241,7 +17999,7 @@ fn resolve_v2_qinghe_tavern_fixtures(
     vz: &mut i32,
     radius_mm: i32,
 ) -> bool {
-    if !(-7_600..=2_800).contains(x) || !(-8_800..=-5_400).contains(z) {
+    if !(-8_200..=3_200).contains(x) || !(-9_200..=-4_400).contains(z) {
         return false;
     }
     let mut pushed = false;
@@ -26607,5 +27365,400 @@ mod tests {
                 "v2={v2_mode}: +Z EarthFissureLine must NOT hit behind boss along -Z (yaw={yaw_u16})"
             );
         }
+    }
+
+    #[test]
+    fn w25_solid_actor_separation_corpse_clamp_boss_arena_exclusion_and_clip_audit_counters() {
+        use crate::wuxia_boss_gauntlet::WuxiaLegendBossId;
+
+        let mut w = cached_default_sim(25_404, 512, 64);
+        // Disable combat_physics_v2 to prove W25-1 hearth, corpse clamp & actor separation are UNCONDITIONAL!
+        w.set_combat_physics_v2_enabled(false);
+
+        // 1. Unconditional `AI_DEAD` corpse clamp against Qinghe Tavern 1F brick hearth (`[-6260..-5000, -7300..-6500]`)
+        let dead_idx = (0..w.agents.tier0_count)
+            .find(|&i| w.agents.faction[i] != Faction::Civilian as u8)
+            .unwrap_or(1);
+        w.agents.ai_state[dead_idx] = AI_DEAD;
+        w.agents.floor_level[dead_idx] = 0;
+        w.agents.active_building[dead_idx] = Some(0);
+        w.agents.is_indoors[dead_idx] = true;
+        w.agents.rel_x_mm[dead_idx] = -5_600;
+        w.agents.rel_z_mm[dead_idx] = -6_850;
+        w.agents.rebuild_tier0_spatial();
+        w.step(PlayerIntent::default());
+        let (dx_c, dz_c) = (w.agents.rel_x_mm[dead_idx], w.agents.rel_z_mm[dead_idx]);
+        assert!(
+            !(-6_260..=-5_000).contains(&dx_c) || !(-7_300..=-6_500).contains(&dz_c),
+            "AI_DEAD corpse must be clamped strictly outside tavern hearth even with v2=false, got ({dx_c},{dz_c})"
+        );
+        assert!(
+            w.clip_audit_counters().actor_obstacle_clips > 0,
+            "actor_obstacle_clips counter must increment on corpse hearth clamp"
+        );
+
+        // 2. Hero <-> peaceful Tier-0 NPC (`>= 740 mm`) AND Tier-0 NPC <-> NPC peer de-overlap (`>= 680 mm`)
+        let civs: Vec<usize> = (0..w.agents.tier0_count)
+            .filter(|&i| {
+                i != dead_idx
+                    && w.agents.ai_state[i] != AI_DEAD
+                    && w.agents.faction[i] == Faction::Civilian as u8
+                    && w.life_sim.resident_for_agent(i).is_none()
+            })
+            .take(3)
+            .collect();
+        assert!(civs.len() >= 3);
+        w.player.x_mm = -4_400;
+        w.player.z_mm = 32_000;
+        w.player.elevation_mm = w.scene.ground_height_mm(-4_400, 32_000);
+        w.player.floor_level = 0;
+        w.player.active_building = None;
+        // Place civ[0] overlapping Hero at +150 mm, and stack civ[1] & civ[2] at same point!
+        w.agents.rel_x_mm[civs[0]] = -4_250;
+        w.agents.rel_z_mm[civs[0]] = 32_000;
+        w.agents.home_x_mm[civs[0]] = -4_250;
+        w.agents.home_z_mm[civs[0]] = 32_000;
+        w.agents.floor_level[civs[0]] = 0;
+        w.agents.active_building[civs[0]] = None;
+
+        w.agents.rel_x_mm[civs[1]] = -16_000;
+        w.agents.rel_z_mm[civs[1]] = 32_000;
+        w.agents.home_x_mm[civs[1]] = -16_000;
+        w.agents.home_z_mm[civs[1]] = 32_000;
+        w.agents.floor_level[civs[1]] = 0;
+        w.agents.active_building[civs[1]] = None;
+        w.agents.rel_x_mm[civs[2]] = -15_950;
+        w.agents.rel_z_mm[civs[2]] = 32_000;
+        w.agents.home_x_mm[civs[2]] = -15_950;
+        w.agents.home_z_mm[civs[2]] = 32_000;
+        w.agents.floor_level[civs[2]] = 0;
+        w.agents.active_building[civs[2]] = None;
+        w.agents.rebuild_tier0_spatial();
+        for _ in 0..3 {
+            w.step(PlayerIntent::default());
+        }
+        let d_hero_civ = isqrt_u64(
+            (i64::from(w.agents.rel_x_mm[civs[0]] - w.player.x_mm).pow(2)
+                + i64::from(w.agents.rel_z_mm[civs[0]] - w.player.z_mm).pow(2)) as u64,
+        ) as i32;
+        assert!(
+            d_hero_civ >= 720,
+            "Hero <-> peaceful Tier-0 civilian must separate >= 720 mm, got {d_hero_civ} mm"
+        );
+        let d_civ_peer = isqrt_u64(
+            (i64::from(w.agents.rel_x_mm[civs[1]] - w.agents.rel_x_mm[civs[2]]).pow(2)
+                + i64::from(w.agents.rel_z_mm[civs[1]] - w.agents.rel_z_mm[civs[2]]).pow(2))
+                as u64,
+        ) as i32;
+        assert!(
+            d_civ_peer >= 680,
+            "Tier-0 NPC <-> NPC peers must separate >= 680 mm, got {d_civ_peer} mm"
+        );
+        assert!(
+            w.clip_audit_counters().actor_actor_overlaps > 0,
+            "actor_actor_overlaps telemetry must increment on actor separation"
+        );
+
+        // 3. Legend Boss Hero separation (`>= 980 mm`), cover-prop separation & active boss-arena civilian exclusion (`>= 8.5 m`)!
+        w.wuxia_gauntlet.start_duel(WuxiaLegendBossId::ShenTanhua);
+        let (bx0, bz0, be0) = {
+            let b = w.wuxia_gauntlet.active_boss_mut().unwrap();
+            b.attack_cd_ticks = 60;
+            (b.x_mm, b.z_mm, b.elevation_mm)
+        };
+        // Overlap Hero with Boss (`200 mm`) AND place peaceful civ[0] inside the duel arena (`2.0 m` away)!
+        w.player.x_mm = bx0;
+        w.player.z_mm = bz0 + 200;
+        w.player.elevation_mm = be0;
+        w.agents.rel_x_mm[civs[0]] = bx0 + 2_000;
+        w.agents.rel_z_mm[civs[0]] = bz0;
+        w.agents.elevation_mm[civs[0]] = be0;
+        w.agents.rebuild_tier0_spatial();
+        w.step(PlayerIntent::default());
+        let b_after = w.wuxia_gauntlet.active_boss().unwrap();
+        let d_hero_boss = isqrt_u64(
+            (i64::from(b_after.x_mm - w.player.x_mm).pow(2)
+                + i64::from(b_after.z_mm - w.player.z_mm).pow(2)) as u64,
+        ) as i32;
+        assert!(
+            d_hero_boss >= 980,
+            "Hero <-> Legend Boss must separate >= 980 mm, got {d_hero_boss} mm"
+        );
+        let d_civ_arena = isqrt_u64(
+            (i64::from(w.agents.rel_x_mm[civs[0]] - b_after.x_mm).pow(2)
+                + i64::from(w.agents.rel_z_mm[civs[0]] - b_after.z_mm).pow(2)) as u64,
+        ) as i32;
+        assert!(
+            d_civ_arena >= 8_400,
+            "Active boss duel must clear peaceful civilians >= 8.5 m outside arena, got {d_civ_arena} mm"
+        );
+
+        // 4. Boss <-> intact `LairCoverProp` clearance (kills boss standing inside bronze war-brazier!)
+        let cov = w
+            .squads_lairs
+            .cover
+            .iter()
+            .find(|c| c.lair_idx == (WuxiaLegendBossId::ShenTanhua as u8) && !c.broken)
+            .cloned()
+            .expect("ShenTanhua intact cover prop");
+        {
+            let b = w.wuxia_gauntlet.active_boss_mut().unwrap();
+            b.x_mm = cov.x_mm + 40;
+            b.z_mm = cov.z_mm + 40;
+            b.attack_cd_ticks = 60;
+        }
+        w.player.x_mm = cov.x_mm;
+        w.player.z_mm = cov.z_mm + 5_000;
+        w.step(PlayerIntent::default());
+        let b_cov = w.wuxia_gauntlet.active_boss().unwrap();
+        let d_boss_cov = isqrt_u64(
+            (i64::from(b_cov.x_mm - cov.x_mm).pow(2) + i64::from(b_cov.z_mm - cov.z_mm).pow(2))
+                as u64,
+        ) as i32;
+        assert!(
+            d_boss_cov >= 1_000,
+            "Legend Boss must be pushed strictly outside intact LairCoverProp, got {d_boss_cov} mm"
+        );
+
+        // 5. Squad Guard <-> Hero (`>= 760 mm`) & Guard <-> Guard (`>= 760 mm`) separation!
+        let (g0, g1) = (0usize, 1usize);
+        w.squads_lairs.guards[g0].awake = true;
+        w.squads_lairs.guards[g0].hp = 400;
+        w.squads_lairs.guards[g0].x_mm = w.player.x_mm + 120;
+        w.squads_lairs.guards[g0].z_mm = w.player.z_mm;
+        w.squads_lairs.guards[g0].elevation_mm = w.player.elevation_mm;
+        w.squads_lairs.guards[g1].awake = true;
+        w.squads_lairs.guards[g1].hp = 400;
+        w.squads_lairs.guards[g1].x_mm = w.player.x_mm + 180;
+        w.squads_lairs.guards[g1].z_mm = w.player.z_mm + 20;
+        w.squads_lairs.guards[g1].elevation_mm = w.player.elevation_mm;
+        w.step(PlayerIntent::default());
+        let d_g0_hero = isqrt_u64(
+            (i64::from(w.squads_lairs.guards[g0].x_mm - w.player.x_mm).pow(2)
+                + i64::from(w.squads_lairs.guards[g0].z_mm - w.player.z_mm).pow(2))
+                as u64,
+        ) as i32;
+        let d_g0_g1 = isqrt_u64(
+            (i64::from(w.squads_lairs.guards[g0].x_mm - w.squads_lairs.guards[g1].x_mm).pow(2)
+                + i64::from(w.squads_lairs.guards[g0].z_mm - w.squads_lairs.guards[g1].z_mm).pow(2))
+                as u64,
+        ) as i32;
+        assert!(
+            d_g0_hero >= 750,
+            "Hero <-> Squad Guard must separate >= 760 mm, got {d_g0_hero} mm"
+        );
+        assert!(
+            d_g0_g1 >= 750,
+            "Guard <-> Guard must separate >= 760 mm, got {d_g0_g1} mm"
+        );
+    }
+
+    #[test]
+    fn w25p2_outer_bosses_shi_canghai_and_wuchang_stay_on_plaza_without_clamp_teleport() {
+        let mut w = SimWorld::new(25_201, 512, 64, &ContentRegistry::default());
+
+        // 1. Cangzhou Salt Granary (`bosses[7]` Shi Canghai) staged at Beat-6 plaza `(1_550_000, -3_740_000, 3_200)`
+        w.travel_to_region(WorldRegionId::CangzhouSaltGranary);
+        w.outer_bosses_crypts.bosses[7].x_mm = 1_550_000;
+        w.outer_bosses_crypts.bosses[7].z_mm = -3_740_000;
+        w.outer_bosses_crypts.bosses[7].elev_mm = 3_200;
+        w.outer_bosses_crypts.bosses[7].engaged = true;
+        w.outer_bosses_crypts.active_boss_idx = Some(7);
+        w.player.x_mm = 1_550_000;
+        w.player.z_mm = -3_735_800;
+        w.player.elevation_mm = 3_200;
+        for _ in 0..60 {
+            w.step(PlayerIntent::default());
+        }
+        let shi = &w.outer_bosses_crypts.bosses[7];
+        assert!(
+            (shi.x_mm - 1_550_000).abs() <= 1_000 && (shi.z_mm - (-3_740_000)).abs() <= 1_000,
+            "Shi Canghai must stay on Beat-6 Granary Plaza (no 22m clamp teleport!), got ({}, {}, {})",
+            shi.x_mm,
+            shi.z_mm,
+            shi.elev_mm
+        );
+
+        // 2. Wuchang Yellow Crane (`bosses[4]`) staged at Beat-6 plaza `(-398_000, 1_755_000, 8_400)`
+        w.travel_to_region(WorldRegionId::WuchangYellowCrane);
+        w.outer_bosses_crypts.bosses[4].x_mm = -398_000;
+        w.outer_bosses_crypts.bosses[4].z_mm = 1_755_000;
+        w.outer_bosses_crypts.bosses[4].elev_mm = 8_400;
+        w.outer_bosses_crypts.bosses[4].engaged = true;
+        w.outer_bosses_crypts.active_boss_idx = Some(4);
+        w.player.x_mm = -398_000;
+        w.player.z_mm = 1_759_200;
+        w.player.elevation_mm = 8_400;
+        for _ in 0..60 {
+            w.step(PlayerIntent::default());
+        }
+        let wc = &w.outer_bosses_crypts.bosses[4];
+        assert!(
+            (wc.x_mm - (-398_000)).abs() <= 1_000 && (wc.z_mm - 1_755_000).abs() <= 1_000,
+            "Wuchang Outer Boss must stay on Beat-6 Yellow Crane Plaza (no 18m clamp teleport!), got ({}, {}, {})",
+            wc.x_mm,
+            wc.z_mm,
+            wc.elev_mm
+        );
+    }
+
+    #[test]
+    fn w25p2_regional_citizens_excluded_10m_from_all_active_bosses_and_niefu_clears_chengdu_brazier()
+     {
+        use crate::WuxiaLegendBossId;
+        let mut w = SimWorld::new(25_205, 512, 64, &ContentRegistry::default());
+        assert!(w.life_sim.regional_citizens.len() >= 6);
+
+        // Engage 4+ bosses simultaneously (proving old 3-slot `active_duel_centers` cap is eliminated!)
+        for id in [
+            WuxiaLegendBossId::DuguJiujian,
+            WuxiaLegendBossId::Jiansheng,
+            WuxiaLegendBossId::NieBuTwinTempest,
+            WuxiaLegendBossId::XiongZhenShanhe,
+            WuxiaLegendBossId::LiuGuyun,
+        ] {
+            w.wuxia_gauntlet.bosses[id.index()].engaged = true;
+            w.wuxia_gauntlet.bosses[id.index()].attack_cd_ticks = 60;
+        }
+        let shaolin_idx = crate::mountain_trials::MountainBossKind::ShaolinVajraAbbot.index();
+        w.mountain_trials.bosses[shaolin_idx].sparring_active = true;
+        w.mountain_trials.bosses[shaolin_idx].attack_cd_ticks = 60;
+
+        // Place `regional_citizens` directly inside Taishan, Luoyang (`LiuGuyun`), and Shaolin arenas!
+        let taishan_c = WuxiaLegendBossId::XiongZhenShanhe.arena_center_mm();
+        let luoyang_c = WuxiaLegendBossId::LiuGuyun.arena_center_mm();
+        let shaolin_c = (
+            w.mountain_trials.bosses[shaolin_idx].x_mm,
+            w.mountain_trials.bosses[shaolin_idx].z_mm,
+            w.mountain_trials.bosses[shaolin_idx].elevation_mm,
+        );
+        for (slot, (cx, cz, cy)) in [(0usize, taishan_c), (1, luoyang_c), (2, shaolin_c)] {
+            w.life_sim.regional_citizens[slot].x_mm = cx + 1_800;
+            w.life_sim.regional_citizens[slot].z_mm = cz + 1_200;
+            w.life_sim.regional_citizens[slot].y_mm = cy;
+            w.life_sim.regional_citizens[slot].region = WorldRegionId::SongshanShaolin;
+        }
+
+        // Place `NieBuTwinTempest` directly on top of Chengdu bronze incense brazier `(-3_200_000, 1_651_200)`!
+        let niebu_idx = WuxiaLegendBossId::NieBuTwinTempest.index();
+        w.wuxia_gauntlet.bosses[niebu_idx].x_mm = -3_200_000;
+        w.wuxia_gauntlet.bosses[niebu_idx].z_mm = 1_651_250;
+        w.wuxia_gauntlet.bosses[niebu_idx].elevation_mm = 3_200;
+        w.player.x_mm = -3_200_000;
+        w.player.z_mm = 1_656_000;
+        w.player.elevation_mm = 3_200;
+
+        w.step(PlayerIntent::default());
+
+        // 1. Every regional citizen inside Taishan, Liu Guyan & Shaolin duels is pushed >= 10.0 m outside!
+        for (slot, label, (cx, cz, _)) in [
+            (0usize, "Taishan Xiongba", taishan_c),
+            (1, "Luoyang LiuGuyun", luoyang_c),
+            (2, "Shaolin Abbot", shaolin_c),
+        ] {
+            let rc = &w.life_sim.regional_citizens[slot];
+            let dist =
+                isqrt_u64((i64::from(rc.x_mm - cx).pow(2) + i64::from(rc.z_mm - cz).pow(2)) as u64)
+                    as i32;
+            assert!(
+                dist >= 10_000,
+                "{label} regional citizen must be evicted >= 10.0 m outside duel center, got {dist} mm"
+            );
+        }
+
+        // 2. `NieBuTwinTempest` pushed strictly clear of Chengdu bronze incense brazier `(-3_200_000, 1_651_200)`!
+        let nb = &w.wuxia_gauntlet.bosses[niebu_idx];
+        let dx_br = (nb.x_mm - (-3_200_000)).abs();
+        let dz_br = (nb.z_mm - 1_651_200).abs();
+        assert!(
+            dx_br.max(dz_br) >= 1_140,
+            "NieBu must be pushed strictly outside Chengdu bronze brazier (half=640 + r=520), got ({}, {})",
+            nb.x_mm,
+            nb.z_mm
+        );
+    }
+
+    #[test]
+    fn w25p2_supine_dead_corpses_clear_tavern_stove_and_pillars_and_obstacle_pushes_increment() {
+        let mut w = SimWorld::new(25_206, 512, 64, &ContentRegistry::default());
+
+        // 1. Fallen supine bandit (`AI_DEAD`) beside Qinghe Tavern 1F brick stove with yaw facing north
+        //    straight INTO the stove (`[-6_260..-5_000, -7_300..-6_500]`): head-end (`+860 mm`) must clear!
+        let stove = QINGHE_TAVERN_1F_SOLID_FIXTURES[0];
+        let corpse_a = 0usize;
+        w.agents.ai_state[corpse_a] = AI_DEAD;
+        w.agents.hp[corpse_a] = 0;
+        w.agents.floor_level[corpse_a] = 0;
+        w.agents.active_building[corpse_a] = Some(0);
+        w.agents.yaw_u16[corpse_a] = 49_152; // -Z north: head projects to `z - 860`!
+        w.agents.rel_x_mm[corpse_a] = -5_630;
+        w.agents.rel_z_mm[corpse_a] = -5_950; // center clear by 550 mm, but head at `-6_810` was INSIDE stove!
+
+        // 2. Fallen supine bandit (`AI_DEAD`) beside a solid floor-0 red tavern column with head aimed into it!
+        let col = w
+            .scene
+            .columns
+            .iter()
+            .find(|c| c.floor_level == 0)
+            .cloned()
+            .expect("floor-0 structural column");
+        let corpse_b = 1usize;
+        w.agents.ai_state[corpse_b] = AI_DEAD;
+        w.agents.hp[corpse_b] = 0;
+        w.agents.floor_level[corpse_b] = 0;
+        w.agents.yaw_u16[corpse_b] = 0; // +X east: head projects to `x + 860`!
+        w.agents.rel_x_mm[corpse_b] = col.x_mm - 750;
+        w.agents.rel_z_mm[corpse_b] = col.z_mm;
+        w.agents.rebuild_tier0_spatial();
+
+        w.step(PlayerIntent::default());
+
+        // Head-end (`z - 860`) and foot-end (`z + 860`) of corpse_a must BOTH stay strictly outside stove!
+        let ca_z = w.agents.rel_z_mm[corpse_a];
+        let ca_head_z = ca_z - 860;
+        assert!(
+            ca_head_z >= stove.max_z_mm + 260 || ca_z + 860 <= stove.min_z_mm - 260,
+            "Supine corpse head-end must clear tavern brick stove (center_z={ca_z}, head_z={ca_head_z}, stove_max_z={})",
+            stove.max_z_mm
+        );
+        // Head-end (`x + 860`) of corpse_b must stay strictly outside the red structural column!
+        let cb_x = w.agents.rel_x_mm[corpse_b];
+        let cb_z = w.agents.rel_z_mm[corpse_b];
+        let head_col_d = isqrt_u64(
+            (i64::from(cb_x + 860 - col.x_mm).pow(2) + i64::from(cb_z - col.z_mm).pow(2)) as u64,
+        ) as i32;
+        assert!(
+            head_col_d >= col.radius_mm + 240,
+            "Supine corpse head-end must stay strictly outside structural column, got {head_col_d} mm"
+        );
+
+        // 3. Hero walking into Qinghe Tavern south-doorway bronze cauldron (`WaterCistern (-2_525, 4_945)`)
+        //    and `TEA_FLAG` signboard (`(16_910, 5_725)`) triggers live obstacle push (`actor_obstacle_clips > 0`)!
+        let before_pushes = w.clip_audit_counters().actor_obstacle_clips;
+        w.player.x_mm = -2_525;
+        w.player.z_mm = 6_250;
+        w.player.elevation_mm = 0;
+        w.player.floor_level = 0;
+        w.player.active_building = None;
+        w.player.is_indoors = false;
+        for _ in 0..35 {
+            w.step(PlayerIntent {
+                move_z: -1_000,
+                pace_gear: Some(LocomotionPaceGear::Jog),
+                ..Default::default()
+            });
+        }
+        let d_cauldron = isqrt_u64(
+            (i64::from(w.player.x_mm - (-2_525)).pow(2) + i64::from(w.player.z_mm - 4_945).pow(2))
+                as u64,
+        ) as i32;
+        assert!(
+            d_cauldron >= 1_150,
+            "Hero must stay strictly clear of Qinghe brass cauldron (r=810 + hero=400), got {d_cauldron} mm"
+        );
+        assert!(
+            w.clip_audit_counters().actor_obstacle_clips > before_pushes,
+            "enforced_obstacle_pushes (actor_obstacle_clips) must increment on live prop collision"
+        );
     }
 }

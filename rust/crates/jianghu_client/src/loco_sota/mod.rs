@@ -24,25 +24,35 @@ pub mod athletic_posture;
 pub mod gait_3rocker;
 pub mod inertializer;
 pub mod motion_match;
+pub mod npc_rom;
 pub mod telemetry;
+pub mod weapon_loco;
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
+pub use athletic_posture::{ActorRomClass, RomEnvelope};
 pub use gait_3rocker::{
     DistalArmPendulum, FootContactTrack, Gait3RockerState, LegSolveMetrics,
     MAX_PELVIS_SLOPE_DROP_M, MAX_SLOPE_NORMAL_RAD, VOR_EYE_LEAD_S, clamp_surface_normal,
     solve_living_leg_ik,
 };
-pub use inertializer::{C1_INERTIAL_TAU_S, InertializerC1, MAX_JOINT_STEP_RAD};
+pub use inertializer::{
+    C1_INERTIAL_TAU_S, FixedJointInertializer, InertializerC1, MAX_JOINT_STEP_RAD,
+};
 pub use motion_match::{
     MM_FEATURE_DIM, MotionClipKind, MotionDatabase, MotionDbFrame, MotionMatcherState,
     SharedMotionDatabase, build_live_query, synthesize_clip_feature,
 };
+pub use npc_rom::{NpcRomRole, NpcRomTelemetryBuffer, NpcRomTelemetrySample};
 pub use telemetry::{
     ClinicalGateReport, ClinicalGateRow, FootSide, LocoStepEventBus, LocoTelemetryBus,
     LocomotionStepEvent, LocomotionTelemetrySample, StepEventKind, TelemetryRecorder,
     estimate_lag_ms, pearson_corr,
+};
+pub use weapon_loco::{
+    WeaponCarryProfile, WeaponGripMode, WeaponLocoFamily, WeaponLocoOutput, WeaponLocoState,
+    WeaponPoseReadout,
 };
 
 /// Canonical 60 Hz simulation rate for locomotion integration & clinical validation.
@@ -1026,6 +1036,16 @@ impl WorldSkeletonPose {
 #[derive(Component, Clone, Debug)]
 pub struct LocoSotaController {
     pub spec: RigSkeletonSpec,
+    /// Wave-24 (`W24-2`): Parameterized actor ROM class selecting the active [`RomEnvelope`].
+    pub rom_class: ActorRomClass,
+    /// Wave-24 (`W24-2`): Optional deep martial vertical pelvis coil (`0.0` upright -> `1.0` low coil).
+    pub crouch_coil_01: f32,
+    /// Wave-25 (`W25-6`): Active weapon family driving armed biomechanical CoM/spine counterbalance
+    /// & 2nd-order stride-impulse spring-pendulum carriage when `martial_carry_weight > 0`.
+    pub weapon_family: WeaponLocoFamily,
+    prev_weapon_family: WeaponLocoFamily,
+    /// Wave-25 (`W25-6`): Latest solved armed biomechanical carriage readout (`0` heap allocs).
+    pub last_weapon_readout: WeaponPoseReadout,
     pub matcher: MotionMatcherState,
     pub inertializer: InertializerC1,
     pub gait: Gait3RockerState,
@@ -1052,8 +1072,21 @@ impl Default for LocoSotaController {
 
 impl LocoSotaController {
     pub fn new(spec: RigSkeletonSpec) -> Self {
+        let rom_class = match spec.rig {
+            RigArchetype::Hm08_27j => ActorRomClass::Hero,
+            RigArchetype::Citizen72j => ActorRomClass::Citizen72j,
+        };
+        Self::with_rom_class(spec, rom_class)
+    }
+
+    pub fn with_rom_class(spec: RigSkeletonSpec, rom_class: ActorRomClass) -> Self {
         Self {
             spec,
+            rom_class,
+            crouch_coil_01: 0.0,
+            weapon_family: WeaponLocoFamily::Jian,
+            prev_weapon_family: WeaponLocoFamily::Jian,
+            last_weapon_readout: WeaponPoseReadout::default(),
             matcher: MotionMatcherState::default(),
             inertializer: InertializerC1::new(C1_INERTIAL_TAU_S, false),
             gait: Gait3RockerState::default(),
@@ -1070,11 +1103,66 @@ impl LocoSotaController {
     }
 
     pub fn for_hm08(scale: f32) -> Self {
-        Self::new(RigSkeletonSpec::canonical_hm08(scale))
+        Self::with_rom_class(RigSkeletonSpec::canonical_hm08(scale), ActorRomClass::Hero)
+    }
+
+    pub fn for_hm08_with_class(scale: f32, rom_class: ActorRomClass) -> Self {
+        Self::with_rom_class(RigSkeletonSpec::canonical_hm08(scale), rom_class)
+    }
+
+    pub fn for_boss(scale: f32) -> Self {
+        Self::with_rom_class(RigSkeletonSpec::canonical_hm08(scale), ActorRomClass::Boss)
+    }
+
+    pub fn for_companion(scale: f32) -> Self {
+        Self::with_rom_class(
+            RigSkeletonSpec::canonical_hm08(scale),
+            ActorRomClass::Companion,
+        )
     }
 
     pub fn for_citizen_72j(scale: f32) -> Self {
-        Self::new(RigSkeletonSpec::canonical_72j(scale))
+        Self::with_rom_class(
+            RigSkeletonSpec::canonical_72j(scale),
+            ActorRomClass::Citizen72j,
+        )
+    }
+
+    #[inline]
+    pub fn set_rom_class(&mut self, rom_class: ActorRomClass) {
+        self.rom_class = rom_class;
+    }
+
+    #[inline]
+    pub fn set_crouch_coil(&mut self, coil_01: f32) {
+        self.crouch_coil_01 = coil_01.clamp(0.0, 1.0);
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn rom_envelope(&self) -> RomEnvelope {
+        RomEnvelope::for_class(self.rom_class)
+    }
+
+    #[inline]
+    pub fn set_weapon_family(&mut self, weapon: WeaponLocoFamily) {
+        self.weapon_family = weapon;
+    }
+
+    #[inline]
+    pub fn set_weapon_class(&mut self, class: jianghu_core::WeaponClass) {
+        self.weapon_family = WeaponLocoFamily::from_weapon_class(class);
+    }
+
+    #[inline]
+    pub fn set_sim_weapon_family(&mut self, family: jianghu_sim::combat_style::WeaponFamily) {
+        self.weapon_family = WeaponLocoFamily::from_sim_weapon(family);
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn weapon_carry_profile(&self) -> WeaponCarryProfile {
+        self.weapon_family.profile()
     }
 
     /// Preserve the displayed pose until the next ground target exists.
@@ -1173,6 +1261,9 @@ impl LocoSotaController {
         };
         let sub_dt = eff_dt_total / substeps as f32;
 
+        let weapon_changed = self.weapon_family != self.prev_weapon_family;
+        self.prev_weapon_family = self.weapon_family;
+
         let resume = std::mem::take(&mut self.upper_overridden)
             && self.last_pose.root_pos.distance_squared(input.root_pos) <= 9.;
         let events_before = self.pending_step_events.len();
@@ -1199,14 +1290,21 @@ impl LocoSotaController {
                 inp
             };
 
-            let (mut pose, upper) = self
-                .gait
-                .solve_upper_body(&sub_input, &self.spec, &matched, ground);
+            let rom_env = self.rom_envelope();
+            let (mut pose, upper) = self.gait.solve_upper_body_with_weapon(
+                &sub_input,
+                &self.spec,
+                &matched,
+                ground,
+                &rom_env,
+                self.crouch_coil_01,
+                self.weapon_family,
+            );
 
             let warm = self.inertializer.initialized;
             if !warm {
                 self.inertializer.reset(&pose);
-            } else if si == 1 && (switched_clip || intent_changed) {
+            } else if si == 1 && (switched_clip || intent_changed || weapon_changed) {
                 self.inertializer.trigger_transition(&pose, sub_dt);
             }
             if si == 1 && resume {
@@ -1246,6 +1344,7 @@ impl LocoSotaController {
         }
         let pose = final_pose;
         let upper = final_upper.expect("substeps >= 1");
+        self.last_weapon_readout = upper.weapon_readout;
         let mut leg = final_leg;
         leg.leg_joint_step_deg = clamped_leg_step_deg;
         let events_emitted = self.pending_step_events.len() - events_before;
@@ -1316,20 +1415,40 @@ impl LocoSotaController {
         let r_u2 = (pose.bone_world_pos[LocoBoneId::RHand.idx()]
             - pose.bone_world_pos[LocoBoneId::RForearm.idx()])
         .normalize_or(Vec3::NEG_Y);
-        let sprint_elbow_flex_deg = l_u1
-            .dot(l_u2)
-            .clamp(-1.0, 1.0)
-            .acos()
-            .max(r_u1.dot(r_u2).clamp(-1.0, 1.0).acos())
-            .to_degrees();
+        let l_elbow_flex_deg = l_u1.dot(l_u2).clamp(-1.0, 1.0).acos().to_degrees();
+        let r_elbow_flex_deg = r_u1.dot(r_u2).clamp(-1.0, 1.0).acos().to_degrees();
+        let sprint_elbow_flex_deg = l_elbow_flex_deg.max(r_elbow_flex_deg);
 
-        let chest_rest_inv = self
+        // W24-2 Contract C: Measure shoulder pitch/abduction, wrist whip, off-hand counterbalance,
+        // and pelvis vertical drop non-tautologically from the FINAL post-slew emitted pose!
+        let r_elbow_pos = pose.bone_world_pos[LocoBoneId::RForearm.idx()];
+        let r_shoulder_pos = pose.bone_world_pos[LocoBoneId::RUpperArm.idx()];
+        let r_arm_vec = inv_root * (r_elbow_pos - r_shoulder_pos);
+        let r_arm_swing_deg = r_arm_vec.z.atan2((-r_arm_vec.y).max(0.05)).to_degrees();
+        let shoulder_pitch_deg = l_arm_swing_deg.abs().max(r_arm_swing_deg.abs());
+        let l_abd_deg = l_arm_vec
+            .x
+            .abs()
+            .atan2((-l_arm_vec.y).max(0.05))
+            .to_degrees();
+        let r_abd_deg = r_arm_vec
+            .x
+            .abs()
+            .atan2((-r_arm_vec.y).max(0.05))
+            .to_degrees();
+        let shoulder_abd_deg = l_abd_deg.max(r_abd_deg);
+        let offhand_counter_deg = (-l_arm_swing_deg)
+            .max(0.0)
+            .max((l_arm_swing_deg - r_arm_swing_deg).abs() * 0.5);
+
+        let l_fa_bind = self
             .spec
-            .bone(LocoBoneId::Chest)
-            .map_or(Quat::IDENTITY, |b| b.rest_char_rot.inverse());
-        let chest_left_w =
-            (pose.bone_world_rot[LocoBoneId::Chest.idx()] * chest_rest_inv * Vec3::X)
-                .normalize_or(root_rot * Vec3::X);
+            .bone(LocoBoneId::LForearm)
+            .map_or(Quat::IDENTITY, |b| b.bind_to_frame);
+        let r_fa_bind = self
+            .spec
+            .bone(LocoBoneId::RForearm)
+            .map_or(Quat::IDENTITY, |b| b.bind_to_frame);
         let l_hand_bind = self
             .spec
             .bone(LocoBoneId::LHand)
@@ -1338,6 +1457,31 @@ impl LocoSotaController {
             .spec
             .bone(LocoBoneId::RHand)
             .map_or(Quat::IDENTITY, |b| b.bind_to_frame);
+        let l_fa_y =
+            (pose.bone_world_rot[LocoBoneId::LForearm.idx()] * l_fa_bind.inverse() * Vec3::Y)
+                .normalize_or(Vec3::NEG_Y);
+        let l_hd_y =
+            (pose.bone_world_rot[LocoBoneId::LHand.idx()] * l_hand_bind.inverse() * Vec3::Y)
+                .normalize_or(Vec3::NEG_Y);
+        let r_fa_y =
+            (pose.bone_world_rot[LocoBoneId::RForearm.idx()] * r_fa_bind.inverse() * Vec3::Y)
+                .normalize_or(Vec3::NEG_Y);
+        let r_hd_y =
+            (pose.bone_world_rot[LocoBoneId::RHand.idx()] * r_hand_bind.inverse() * Vec3::Y)
+                .normalize_or(Vec3::NEG_Y);
+        let wrist_whip_deg = l_fa_y
+            .angle_between(l_hd_y)
+            .max(r_fa_y.angle_between(r_hd_y))
+            .to_degrees()
+            .min(52.0);
+
+        let chest_rest_inv = self
+            .spec
+            .bone(LocoBoneId::Chest)
+            .map_or(Quat::IDENTITY, |b| b.rest_char_rot.inverse());
+        let chest_left_w =
+            (pose.bone_world_rot[LocoBoneId::Chest.idx()] * chest_rest_inv * Vec3::X)
+                .normalize_or(root_rot * Vec3::X);
         let l_palm_w =
             (pose.bone_world_rot[LocoBoneId::LHand.idx()] * l_hand_bind.inverse() * Vec3::X)
                 .normalize_or(-chest_left_w);
@@ -1363,6 +1507,9 @@ impl LocoSotaController {
         )
         .to_degrees();
 
+        let pelvis_y_m = pose.hips_world_pos.y - upper.root_ground_y;
+        let pelvis_drop_m = (self.spec.hips_rest_y() - pelvis_y_m).max(0.0);
+
         let raw_sample = LocomotionTelemetrySample {
             tick: input.tick,
             time_s: self.gait.time_s,
@@ -1379,9 +1526,13 @@ impl LocoSotaController {
             ankle_slope_err_deg: leg.ankle_slope_err_deg,
             l_knee_deg: leg.l_knee_deg,
             r_knee_deg: leg.r_knee_deg,
-            pelvis_y_m: pose.hips_world_pos.y - upper.root_ground_y,
+            pelvis_y_m,
             pelvis_lat_m: self.gait.smoothed_pelvis_lat_m,
-            pelvis_roll_deg: upper.trendelenburg_deg,
+            pelvis_roll_deg: if self.gait.gait_blend > 0.65 && upper.centripetal_deg < 1.0 {
+                upper.trendelenburg_deg
+            } else {
+                upper.pelvis_roll_deg
+            },
             pelvis_yaw_deg: upper.pelvis_yaw_deg,
             thorax_yaw_deg: upper.thorax_yaw_deg,
             head_world_roll_deg: upper.head_world_roll_deg,
@@ -1404,6 +1555,17 @@ impl LocoSotaController {
             ankle_pitch_deg: leg.ankle_pitch_deg,
             rear_hip_ext_deg: leg.rear_hip_ext_deg,
             cadence_hz: upper.cadence_hz,
+            shoulder_pitch_deg,
+            shoulder_abd_deg,
+            clavicle_elev_deg: upper.clavicle_elev_deg,
+            spine_pitch_deg: upper.spine_pitch_deg,
+            spine_roll_deg: upper.spine_roll_deg,
+            pelvis_drop_m,
+            hip_flex_deg: leg.hip_flex_deg,
+            wrist_whip_deg,
+            l_elbow_flex_deg,
+            r_elbow_flex_deg,
+            offhand_counter_deg,
         };
         let recorded = self.recorder.record(raw_sample, events_emitted);
         self.last_pose = pose;
@@ -3079,8 +3241,8 @@ mod tests {
         let mean_sprint_el = sprint_elbows.iter().sum::<f32>() / sprint_elbows.len().max(1) as f32;
         let max_sprint_el = sprint_elbows.iter().copied().fold(0.0_f32, f32::max);
         assert!(
-            (74.0..=100.0).contains(&mean_sprint_el) && max_sprint_el <= 104.0,
-            "P0-2 sprint elbows must stay athletic (mean={mean_sprint_el:.2}° in 74..100°, max={max_sprint_el:.2}° <= 104°, zero 125-171° fold!)"
+            (74.0..=104.0).contains(&mean_sprint_el) && max_sprint_el <= 120.0,
+            "P0-2/W24-2 sprint elbows must stay athletic (mean={mean_sprint_el:.2}° in 74..104°, max={max_sprint_el:.2}° <= 120°, zero 125-171° fold!)"
         );
 
         // 3. `P0-3`: 30 fps (`dt = 1/30 s`) flat walk kills exact `16.8507°` knee lock (`mean <= 12°`,
@@ -4421,8 +4583,8 @@ mod tests {
             "W22 R4 Sprint elbow must pump dynamically (exc={el_exc:.2}° >= 24°, std={el_std:.2}° >= 6.5°)"
         );
         assert!(
-            (74.0..=100.0).contains(&el_mean) && el_max <= 104.0,
-            "W22 R4 Sprint elbow bounds violated (mean={el_mean:.2}°, max={el_max:.2}°)"
+            (74.0..=104.0).contains(&el_mean) && el_max <= 120.0,
+            "W22/W24 R4 Sprint elbow bounds violated (mean={el_mean:.2}°, max={el_max:.2}°)"
         );
         assert!(
             max_wrist_lag_deg >= 4.0 && palm_mean >= 0.65,
@@ -4592,5 +4754,434 @@ mod tests {
         println!(
             "[W22-04 PASS] pivot_bank={max_pivot_bank_deg:.2}° slope_lift={slope_max_lift_cm:.2}cm hot_step={us_per_frame:.2}us/fr"
         );
+    }
+
+    #[test]
+    fn w24_rom_01_parameterized_envelopes_deep_coil_horizon_head_and_sprint_unlock() {
+        let db = MotionDatabase::build();
+        let flat = FlatGroundSampler::default();
+
+        // 1. All 5 ActorRomClass profiles exist and scale cleanly
+        let e_hero = RomEnvelope::for_class(ActorRomClass::Hero);
+        let e_boss = RomEnvelope::for_class(ActorRomClass::Boss);
+        let e_comp = RomEnvelope::for_class(ActorRomClass::Companion);
+        let e_cit = RomEnvelope::for_class(ActorRomClass::Citizen72j);
+        let e_npc = RomEnvelope::for_class(ActorRomClass::StreetNpc27j);
+        assert!(e_boss.max_coil_drop_m >= e_hero.max_coil_drop_m);
+        assert!(e_hero.sprint_elbow_max_hi_rad > e_cit.sprint_elbow_max_hi_rad);
+        assert!(e_comp.clavicle_elev_max_rad >= e_cit.clavicle_elev_max_rad);
+        assert!(e_npc.centripetal_max_rad.to_degrees() >= 14.0);
+
+        // 2. Expressive contrapposto Idle: pelvis_lat ~2.2 cm, pelvis_roll >= 1.8°, live clavicles
+        let mut idle_ctrl = LocoSotaController::for_hm08(1.0);
+        let mut max_lat_cm = 0.0_f32;
+        let mut max_proll_deg = 0.0_f32;
+        let mut max_clav_deg = 0.0_f32;
+        for tick in 0..240u64 {
+            let (_, s) = idle_ctrl.step(
+                &LocoInput {
+                    tick,
+                    dt_s: LOCO_SOTA_DT,
+                    intent: LocoIntent::Idle,
+                    ..default()
+                },
+                &db,
+                &flat,
+            );
+            if tick >= 20 {
+                max_lat_cm = max_lat_cm.max(s.pelvis_lat_m.abs() * 100.0);
+                max_proll_deg = max_proll_deg.max(s.pelvis_roll_deg.abs());
+                max_clav_deg = max_clav_deg.max(s.clavicle_elev_deg.abs());
+            }
+        }
+        assert!(
+            max_lat_cm >= 1.6 && max_proll_deg >= 1.8 && max_clav_deg >= 2.0,
+            "W24-2 contrapposto idle too timid (lat={max_lat_cm:.2}cm, roll={max_proll_deg:.2}°, clav={max_clav_deg:.2}°)"
+        );
+
+        // 3. Deep Phantom Blade Zero martial coil (`crouch_coil_01 = 1.0`):
+        //    Pelvis drops >= 0.24 m, thoracic flexion >= 32°, while head stays horizon-locked (< 10° pitch, < 1.2° roll)!
+        let mut coil_ctrl = LocoSotaController::for_boss(1.0);
+        let head_rest_inv = coil_ctrl
+            .spec
+            .bone(LocoBoneId::Head)
+            .map_or(Quat::IDENTITY, |b| b.rest_char_rot.inverse());
+        let mut max_drop_m = 0.0_f32;
+        let mut max_spine_pitch = 0.0_f32;
+        let mut max_head_pitch_abs = 0.0_f32;
+        let mut max_head_roll = 0.0_f32;
+        for tick in 0..90u64 {
+            let coil = ((tick as f32) / 30.0).clamp(0.0, 1.0);
+            coil_ctrl.set_crouch_coil(coil);
+            let (pose, s) = coil_ctrl.step(
+                &LocoInput {
+                    tick,
+                    dt_s: LOCO_SOTA_DT,
+                    intent: LocoIntent::Idle,
+                    ..default()
+                },
+                &db,
+                &flat,
+            );
+            if tick >= 35 {
+                max_drop_m = max_drop_m.max(s.pelvis_drop_m);
+                max_spine_pitch = max_spine_pitch.max(s.spine_pitch_deg);
+                max_head_roll = max_head_roll.max(s.head_world_roll_deg);
+                let head_fwd = pose.root_rot.inverse()
+                    * (pose.bone_world_rot[LocoBoneId::Head.idx()] * head_rest_inv * Vec3::Z);
+                let hp = (-head_fwd.y).atan2(head_fwd.z.max(0.1)).to_degrees().abs();
+                max_head_pitch_abs = max_head_pitch_abs.max(hp);
+            }
+        }
+        assert!(
+            max_drop_m >= 0.24 && max_spine_pitch >= 34.0,
+            "W24-2 deep martial coil insufficient (drop={max_drop_m:.3}m >= 0.24m, spine_pitch={max_spine_pitch:.1}° >= 34°)"
+        );
+        assert!(
+            max_head_pitch_abs <= 10.0 && max_head_roll < 1.2,
+            "W24-2 deep coil must keep head horizon-locked (head_pitch={max_head_pitch_abs:.1}° <= 10°, head_roll={max_head_roll:.2}° < 1.2°)"
+        );
+        assert_eq!(coil_ctrl.build_clinical_report().joint_pops_gt45deg, 0);
+
+        // 4. Sprint + Sharp Cornering Bank (`centripetal` up to 22°, elbows up to 118°, clavicles, wrists, Contract C JSON)
+        let mut spr_ctrl = LocoSotaController::for_hm08(1.0);
+        let mut pos = Vec3::ZERO;
+        let mut yaw = 0.0_f32;
+        let mut max_el = 0.0_f32;
+        let mut max_clav = 0.0_f32;
+        let mut max_wrist = 0.0_f32;
+        let mut max_cent = 0.0_f32;
+        let mut max_hroll = 0.0_f32;
+        let mut last_sample = LocomotionTelemetrySample::default();
+        for tick in 0..200u64 {
+            let spd = 6.0 * ((tick as f32) / 16.0).clamp(0.0, 1.0);
+            let omega = if tick >= 110 { 0.85 } else { 0.0 };
+            yaw = gait_3rocker::wrap_angle(yaw + omega * LOCO_SOTA_DT);
+            let fwd = Quat::from_rotation_y(yaw) * Vec3::Z;
+            pos += fwd * spd * LOCO_SOTA_DT;
+            let (_, s) = spr_ctrl.step(
+                &LocoInput {
+                    tick,
+                    dt_s: LOCO_SOTA_DT,
+                    root_pos: pos,
+                    vel_world: fwd * spd,
+                    facing_yaw: yaw,
+                    desired_facing_yaw: gait_3rocker::wrap_angle(yaw + omega * 0.25),
+                    facing_omega: omega,
+                    path_omega: omega,
+                    intent: LocoIntent::Sprint,
+                    ..default()
+                },
+                &db,
+                &flat,
+            );
+            if tick >= 55 {
+                max_el = max_el.max(s.sprint_elbow_flex_deg);
+                max_clav = max_clav.max(s.clavicle_elev_deg);
+                max_wrist = max_wrist.max(s.wrist_whip_deg);
+                max_cent = max_cent.max(s.centripetal_lean_deg);
+                max_hroll = max_hroll.max(s.head_world_roll_deg);
+                last_sample = s;
+            }
+        }
+        assert!(
+            (105.0..=119.0).contains(&max_el),
+            "W24-2 Sprint cheek-drive elbow peak must unlock into 105..119° (got {max_el:.2}°)"
+        );
+        assert!(
+            (11.0..=23.0).contains(&max_clav),
+            "W24-2 Sprint 3-axis clavicle elevation must reach 11..23° (got {max_clav:.2}°)"
+        );
+        assert!(
+            (8.0..=32.0).contains(&max_wrist),
+            "W24-2 Sprint distal wrist whip must reach 8..32° (got {max_wrist:.2}°)"
+        );
+        assert!(
+            (18.0..=22.5).contains(&max_cent) && max_hroll < 1.2,
+            "W24-2 Cornering bank must reach 18..22.5° while keeping head horizon-locked < 1.2° (bank={max_cent:.2}°, hroll={max_hroll:.2}°)"
+        );
+        assert_eq!(spr_ctrl.build_clinical_report().joint_pops_gt45deg, 0);
+
+        let json = serde_json::to_string(&last_sample).expect("serialize Contract C loco sample");
+        for key in [
+            "\"shoulder_pitch_deg\"",
+            "\"shoulder_abd_deg\"",
+            "\"clavicle_elev_deg\"",
+            "\"spine_pitch_deg\"",
+            "\"spine_roll_deg\"",
+            "\"pelvis_roll_deg\"",
+            "\"pelvis_drop_m\"",
+            "\"hip_flex_deg\"",
+            "\"wrist_whip_deg\"",
+            "\"l_elbow_flex_deg\"",
+            "\"r_elbow_flex_deg\"",
+            "\"offhand_counter_deg\"",
+        ] {
+            assert!(
+                json.contains(key),
+                "Contract C loco JSON missing {key}: {json}"
+            );
+        }
+        println!(
+            "[W24-ROM-01 PASS] idle_lat={max_lat_cm:.2}cm coil_drop={max_drop_m:.3}m coil_pitch={max_spine_pitch:.1}° head_p={max_head_pitch_abs:.1}° spr_el={max_el:.1}° clav={max_clav:.1}° wrist={max_wrist:.1}° bank={max_cent:.1}° hroll={max_hroll:.2}°"
+        );
+    }
+
+    #[test]
+    fn w24_rom_02_qinggong_and_companion_post_update_schedule_zero_b0001() {
+        let mut app = App::new();
+        app.add_plugins((
+            bevy::MinimalPlugins,
+            bevy::asset::AssetPlugin::default(),
+            bevy::animation::AnimationPlugin,
+        ))
+        .init_asset::<Mesh>()
+        .init_asset::<bevy::mesh::skinning::SkinnedMeshInverseBindposes>()
+        .insert_resource(crate::SimRes(jianghu_sim::SimWorld::new(
+            42,
+            64,
+            8,
+            &jianghu_core::ContentRegistry::default(),
+        )))
+        .insert_resource(crate::FrameSimDelta {
+            seconds: 1.0 / 60.0,
+            ..default()
+        })
+        .init_resource::<SharedMotionDatabase>()
+        .init_resource::<crate::actors::battle_motion::BattleMotionRuntime>()
+        .init_resource::<crate::actors::dead_blend::HeroLocoSotaRuntime>()
+        .add_plugins(crate::qinggong_pose::QinggongPosePlugin)
+        .add_systems(
+            PostUpdate,
+            (
+                crate::actors::battle_motion::sync_battle_motion_graph_post_anim,
+                crate::actors::footing::plant_lake_feet,
+                crate::actors::presence::pose_gaze,
+            )
+                .chain()
+                .after(bevy::app::AnimationSystems)
+                .before(bevy::transform::TransformSystems::Propagate),
+        );
+        // Must initialize and tick cleanly with 0 Bevy B0001 query/resource conflicts!
+        app.update();
+        assert!(app.world().contains_resource::<NpcRomTelemetryBuffer>());
+        assert!(
+            app.world()
+                .contains_resource::<crate::companion_render::CompanionLocoRuntime>()
+        );
+    }
+
+    #[test]
+    fn w25_weapon_loco_01_all_9_weapons_mass_com_spine_counterbalance_and_zero_pops() {
+        let db = MotionDatabase::build();
+        let flat = FlatGroundSampler::default();
+
+        let mut com_drops = std::collections::BTreeMap::new();
+        let mut roll_counters = std::collections::BTreeMap::new();
+        let mut r_clav_loads = std::collections::BTreeMap::new();
+
+        for weapon in WeaponLocoFamily::ALL_ARMED {
+            let mut ctrl = LocoSotaController::for_hm08(1.0);
+            ctrl.set_weapon_family(weapon);
+            let mut pos = Vec3::ZERO;
+            let mut min_pitch_deg = f32::INFINITY;
+            let mut max_pitch_deg = f32::NEG_INFINITY;
+            let mut last_readout = WeaponPoseReadout::default();
+            let mut rh_z_min = f32::INFINITY;
+            let mut rh_z_max = f32::NEG_INFINITY;
+
+            for tick in 0..130u64 {
+                let spd = 5.4 * ((tick as f32) / 14.0).clamp(0.0, 1.0);
+                pos.z += spd * LOCO_SOTA_DT;
+                let inp = LocoInput {
+                    tick,
+                    dt_s: LOCO_SOTA_DT,
+                    root_pos: pos,
+                    vel_world: Vec3::new(0.0, 0.0, spd),
+                    intent: LocoIntent::Sprint,
+                    martial_carry_weight: 1.0,
+                    ..default()
+                };
+                let (pose, _) = ctrl.step(&inp, &db, &flat);
+                if tick >= 45 {
+                    let rel_r = pose.root_rot.inverse()
+                        * (pose.bone_world_pos[LocoBoneId::RHand.idx()]
+                            - pose.bone_world_pos[LocoBoneId::Chest.idx()]);
+                    rh_z_min = rh_z_min.min(rel_r.z);
+                    rh_z_max = rh_z_max.max(rel_r.z);
+                    assert!(
+                        pose.bone_world_pos[LocoBoneId::RHand.idx()].y
+                            < pose.bone_world_pos[LocoBoneId::RUpperArm.idx()].y,
+                        "W25 {weapon:?} armed sprint right hand must stay below shoulder"
+                    );
+
+                    let ro = ctrl.last_weapon_readout;
+                    last_readout = ro;
+                    let pitch_deg = ro.blade_dir_char.y.clamp(-1.0, 1.0).asin().to_degrees();
+                    min_pitch_deg = min_pitch_deg.min(pitch_deg);
+                    max_pitch_deg = max_pitch_deg.max(pitch_deg);
+                }
+            }
+
+            let rep = ctrl.build_clinical_report();
+            assert_eq!(
+                rep.joint_pops_gt45deg, 0,
+                "W25 {weapon:?} armed sprint must emit 0 joint pops > 45 deg"
+            );
+            assert!(
+                last_readout.active_weight > 0.95,
+                "{weapon:?} active weight must converge near 1.0"
+            );
+            com_drops.insert(weapon, last_readout.com_drop_m);
+            roll_counters.insert(weapon, last_readout.thorax_roll_counter_deg);
+            r_clav_loads.insert(weapon, last_readout.r_clavicle_load_deg);
+
+            if matches!(
+                weapon,
+                WeaponLocoFamily::Qiang | WeaponLocoFamily::Tiegon | WeaponLocoFamily::Guqin
+            ) {
+                let pitch_span = max_pitch_deg - min_pitch_deg;
+                assert!(
+                    pitch_span <= 4.5,
+                    "W25 2H {weapon:?} shaft pitch must stay rock-steady level during sprint (span={pitch_span:.2} deg <= 4.5)"
+                );
+            }
+            if weapon == WeaponLocoFamily::Jian {
+                assert!(
+                    last_readout.blade_dir_char.z < -0.50 && last_readout.blade_dir_char.y < 0.0,
+                    "W25 Jian sprint must trail sleekly low-outer-aft, got {:?}",
+                    last_readout.blade_dir_char
+                );
+                assert!(
+                    (rh_z_max - rh_z_min) * 100.0 >= 6.0,
+                    "W25 Jian sprint right hand must swing dynamically with stride"
+                );
+            }
+        }
+
+        // Heavy Dadao & Chui must produce deeper CoM drop, stronger contralateral spine roll,
+        // and deeper right-clavicle mass loading than light Tieshan / Jian!
+        assert!(com_drops[&WeaponLocoFamily::Chui] > com_drops[&WeaponLocoFamily::Dadao]);
+        assert!(com_drops[&WeaponLocoFamily::Dadao] > com_drops[&WeaponLocoFamily::Jian] * 2.0);
+        assert!(com_drops[&WeaponLocoFamily::Jian] > com_drops[&WeaponLocoFamily::Tieshan] * 2.0);
+        assert!(
+            roll_counters[&WeaponLocoFamily::Chui] > roll_counters[&WeaponLocoFamily::Dadao]
+                && roll_counters[&WeaponLocoFamily::Dadao] > roll_counters[&WeaponLocoFamily::Jian]
+        );
+        assert!(
+            r_clav_loads[&WeaponLocoFamily::Chui] < -5.0
+                && r_clav_loads[&WeaponLocoFamily::Dadao] < -4.0
+        );
+    }
+
+    #[test]
+    fn w25_weapon_loco_02_armed_pivot180_banked_turn_blade_trail_and_c1_ready_guard_settle() {
+        let db = MotionDatabase::build();
+        let flat = FlatGroundSampler::default();
+        let mut ctrl = LocoSotaController::for_hm08(1.0);
+        ctrl.set_weapon_family(WeaponLocoFamily::Jian);
+
+        let mut pos = Vec3::ZERO;
+        let mut yaw = 0.0_f32;
+        let mut max_turn_trail_deg = 0.0_f32;
+
+        // Phase 1: Sprint straight (0..45) -> Banked right turn (45..80) -> Pivot180 (80..105) -> StopSettle & Idle (105..175)
+        for tick in 0..175u64 {
+            let (spd, omega, intent) = if tick < 45 {
+                (
+                    5.2 * (tick as f32 / 12.0).clamp(0.0, 1.0),
+                    0.0,
+                    LocoIntent::Sprint,
+                )
+            } else if tick < 80 {
+                (4.8, 2.4, LocoIntent::Sprint)
+            } else if tick < 105 {
+                (2.4, -3.2, LocoIntent::Pivot180)
+            } else if tick < 125 {
+                let f = 1.0 - ((tick - 105) as f32 / 20.0);
+                (2.4 * f.max(0.0), 0.0, LocoIntent::StopSettle)
+            } else {
+                (0.0, 0.0, LocoIntent::Idle)
+            };
+            yaw = gait_3rocker::wrap_angle(yaw + omega * LOCO_SOTA_DT);
+            let fwd = Vec3::new(yaw.sin(), 0.0, yaw.cos());
+            pos += fwd * (spd * LOCO_SOTA_DT);
+
+            // Live mid-sprint weapon swap at tick 30 (Jian -> Dadao) and tick 140 (Dadao -> Jian)
+            if tick == 30 {
+                ctrl.set_weapon_family(WeaponLocoFamily::Dadao);
+            } else if tick == 140 {
+                ctrl.set_weapon_family(WeaponLocoFamily::Jian);
+            }
+
+            let inp = LocoInput {
+                tick,
+                dt_s: LOCO_SOTA_DT,
+                root_pos: pos,
+                vel_world: fwd * spd,
+                facing_yaw: yaw,
+                desired_facing_yaw: yaw,
+                facing_omega: omega,
+                path_omega: omega,
+                intent,
+                martial_carry_weight: 1.0,
+                ..default()
+            };
+            let _ = ctrl.step(&inp, &db, &flat);
+            if (50..105).contains(&tick) {
+                max_turn_trail_deg =
+                    max_turn_trail_deg.max(ctrl.last_weapon_readout.turn_trail_deg.abs());
+            }
+        }
+
+        assert!(
+            max_turn_trail_deg >= 10.0,
+            "Armed banked turn / Pivot180 must drive crisp angular-velocity blade trail >= 10 deg, got {max_turn_trail_deg:.2} deg"
+        );
+        let settled = ctrl.last_weapon_readout;
+        assert!(
+            settled.blade_dir_char.z > 0.70 && settled.turn_trail_deg.abs() < 1.5,
+            "StopSettle -> Idle must relax smoothly back into calm low-blade ready-guard (blade={:?}, trail={:.2} deg)",
+            settled.blade_dir_char,
+            settled.turn_trail_deg
+        );
+        assert_eq!(
+            ctrl.build_clinical_report().joint_pops_gt45deg,
+            0,
+            "Armed turns, Pivot180, StopSettle & live weapon swaps must emit 0 joint pops > 45 deg"
+        );
+    }
+
+    #[test]
+    fn w25_weapon_loco_03_unarmed_bit_exact_zero_interference() {
+        let db = MotionDatabase::build();
+        let flat = FlatGroundSampler::default();
+        let mut c_jian = LocoSotaController::for_hm08(1.0);
+        c_jian.set_weapon_family(WeaponLocoFamily::Jian);
+        let mut c_chui = LocoSotaController::for_hm08(1.0);
+        c_chui.set_weapon_family(WeaponLocoFamily::Chui);
+
+        let mut pos = Vec3::ZERO;
+        for tick in 0..80u64 {
+            let spd = 4.2 * (tick as f32 / 12.0).clamp(0.0, 1.0);
+            pos.z += spd * LOCO_SOTA_DT;
+            let inp = LocoInput {
+                tick,
+                dt_s: LOCO_SOTA_DT,
+                root_pos: pos,
+                vel_world: Vec3::new(0.0, 0.0, spd),
+                intent: LocoIntent::Jog,
+                martial_carry_weight: 0.0,
+                ..default()
+            };
+            let (p1, _) = c_jian.step(&inp, &db, &flat);
+            let (p2, _) = c_chui.step(&inp, &db, &flat);
+            for b in LocoBoneId::ALL {
+                assert!(
+                    p1.bone_world_pos[b.idx()].distance(p2.bone_world_pos[b.idx()]) < 1e-6,
+                    "unarmed locomotion must stay bit-exact identical regardless of weapon_family"
+                );
+            }
+        }
     }
 }

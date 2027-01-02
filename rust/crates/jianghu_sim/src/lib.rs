@@ -216,9 +216,9 @@ pub use sim::{
     FOOT_SPEED_SPRINT_MM_S, FOOT_SPEED_STROLL_MM_S, FOOT_SPEED_WALK_MM_S, FloorDecal,
     FootSurfaceKind, LocomotionIntentState, LocomotionPaceGear, PlayerIntent, PlayerState,
     Projectile, ProjectileKind, RAGE_MAX_BPS, SimAudioEvent, SimAudioKind, SimBoat,
-    SimBossTelegraph, SimDamagePopup, SimHorseMount, SimMetrics, SimSkillField, SimSubstancePool,
-    SimTombLootDrop, SimVfxEvent, SimVfxKind, SimWorld, SkillFieldKind, SubstancePoolKind,
-    TOMB_BOSS_CASTER_ID, TombBossLiveState, TombGuardLive,
+    SimBossTelegraph, SimClipAuditCounters, SimDamagePopup, SimHorseMount, SimMetrics,
+    SimSkillField, SimSubstancePool, SimTombLootDrop, SimVfxEvent, SimVfxKind, SimWorld,
+    SkillFieldKind, SubstancePoolKind, TOMB_BOSS_CASTER_ID, TombBossLiveState, TombGuardLive,
 };
 pub use sku_fx::{
     SKU_FX_RING_CAP, SkuFxActorKind, SkuFxEventsSince, SkuInteractionFxEvent, SkuInteractionFxRing,

@@ -29,17 +29,43 @@ fn identify(node: &str) -> Option<(Part, Head)> {
     let (head, name) = Head::part(node)?;
     let part = match name {
         "BodyMesh" => Part::Skin,
-        "SongHairCap" | "HairCards" | "GroomHair" | "TempleLocks" | "HairStrands" => Part::Hair,
-        "MaidenBun" if head == Head::Lin => Part::Hair,
+        "SongHairCap" | "HairCards" | "GroomHair" | "TempleLocks" | "HairStrands"
+        | "GroomLocks" => Part::Hair,
+        "MaidenBun" if matches!(head, Head::Lin | Head::CrimsonLady) => Part::Hair,
         "MaidenBackHair" => Part::Fall,
         // The coil and the scalp share one material. Classifying the
         // coil as bronze made the result depend on mesh arrival order.
-        "Topknot" if matches!(head, Head::Xingzhe | Head::Jiansheng | Head::Dugu) => Part::Hair,
-        "CrownBand" if matches!(head, Head::Xingzhe | Head::Dugu) => Part::Knot,
-        "RuanjiaoFutou" | "DongpoJin" | "FutouCrown" => Part::Hat,
+        "Topknot"
+            if matches!(
+                head,
+                Head::Xingzhe | Head::Jiansheng | Head::Dugu | Head::Xiongba
+            ) =>
+        {
+            Part::Hair
+        }
+        "CrownBand"
+            if matches!(
+                head,
+                Head::Xingzhe | Head::Dugu | Head::Xiongba | Head::CrimsonLady
+            ) =>
+        {
+            Part::Knot
+        }
+        "RuanjiaoFutou" | "DongpoJin" | "FutouCrown" | "OutlawHeadwrap" | "BanditHeadwrap" => {
+            Part::Hat
+        }
         "FutouWings" => Part::Wing,
-        "SongFacialHair" if matches!(head, Head::Zhang | Head::Hu | Head::Jiansheng) => Part::Beard,
-        "FacialStubbleMesh" if head == Head::Hu => Part::Beard,
+        "SongFacialHair"
+            if matches!(
+                head,
+                Head::Zhang | Head::Hu | Head::Jiansheng | Head::Xiongba
+            ) =>
+        {
+            Part::Beard
+        }
+        "FacialStubbleMesh" if matches!(head, Head::Hu | Head::Xiongba | Head::BanditRaider) => {
+            Part::Beard
+        }
         "Eyes" => Part::Eyes,
         "Trousers" if matches!(head, Head::Xingzhe | Head::Dugu) => Part::Pants,
         "SongXingteng_L" | "SongXingteng_R" if matches!(head, Head::Xingzhe | Head::Dugu) => {
@@ -493,5 +519,53 @@ mod tests {
         assert_eq!(orm_eyes.perceptual_roughness, 1.0);
         assert_eq!(orm_eyes.base_color, original_eye_color);
         assert!(orm_eyes.clearcoat >= 0.40 && orm_eyes.clearcoat_perceptual_roughness <= 0.10);
+    }
+
+    #[test]
+    fn w24_contract_b_headwear_identifies_xiongba_abbot_crimson_lady_and_bandit_raider() {
+        assert_eq!(
+            identify("song_boss_xiongba_27j_BodyMesh"),
+            Some((Part::Skin, Head::Xiongba))
+        );
+        assert_eq!(
+            identify("song_boss_xiongba_27j_SongFacialHair"),
+            Some((Part::Beard, Head::Xiongba))
+        );
+        assert_eq!(
+            identify("song_boss_xiongba_27j_Topknot"),
+            Some((Part::Hair, Head::Xiongba))
+        );
+        assert_eq!(
+            identify("song_boss_shaolin_abbot_27j_BodyMesh"),
+            Some((Part::Skin, Head::ShaolinAbbot))
+        );
+        // Clean-shaven Shaolin Abbot has no beard classification.
+        assert!(identify("song_boss_shaolin_abbot_27j_SongFacialHair").is_none());
+        assert_eq!(
+            identify("song_boss_crimson_lady_27j_MaidenBun"),
+            Some((Part::Hair, Head::CrimsonLady))
+        );
+        assert_eq!(
+            identify("song_boss_crimson_lady_27j_GroomLocks"),
+            Some((Part::Hair, Head::CrimsonLady))
+        );
+        assert_eq!(
+            identify("song_npc_bandit_raider_27j_OutlawHeadwrap"),
+            Some((Part::Hat, Head::BanditRaider))
+        );
+        assert_eq!(
+            identify("song_npc_bandit_raider_27j_FacialStubbleMesh"),
+            Some((Part::Beard, Head::BanditRaider))
+        );
+        // All 4 Contract B Houdini 22 tailored rigs leave vertex positions untouched.
+        for head in [
+            Head::Xiongba,
+            Head::ShaolinAbbot,
+            Head::CrimsonLady,
+            Head::BanditRaider,
+        ] {
+            assert!(Fit::for_part(head, Part::Hair).is_none());
+            assert!(Fit::for_part(head, Part::Hat).is_none());
+        }
     }
 }

@@ -22,12 +22,12 @@
   <text x="454" y="194" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#8b949e">Pyro/Copernicus · 11 RBD · 192 AVBD</text>
   <line x1="32" y1="211" x2="454" y2="211" stroke="#21262d" stroke-width="1"/>
   <circle cx="38" cy="228" r="3.5" fill="#3fb950"/>
-  <text x="50" y="232" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">Biomechanical Motion</text>
-  <text x="454" y="232" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#8b949e">Running · BVH foot · wet OGC cloth</text>
+  <text x="50" y="232" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">9-Weapon Fluid Motion</text>
+  <text x="454" y="232" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#8b949e">Full-body ROM · BVH foot · OGC cloth</text>
   <line x1="32" y1="249" x2="454" y2="249" stroke="#21262d" stroke-width="1"/>
   <circle cx="38" cy="266" r="3.5" fill="#d29922"/>
   <text x="50" y="270" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">Tactile PBR &amp; Style</text>
-  <text x="454" y="270" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#8b949e">Houdini 22 cast · Ink ↔ Photoreal</text>
+  <text x="454" y="270" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#8b949e">Houdini 22 NPC kit · Ink ↔ Photoreal</text>
   <line x1="32" y1="287" x2="454" y2="287" stroke="#21262d" stroke-width="1"/>
   <circle cx="38" cy="304" r="3.5" fill="#d29922"/>
   <text x="50" y="308" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">Ecology &amp; Acoustics</text>
@@ -68,5 +68,5 @@
   <line x1="506" y1="288" x2="928" y2="288" stroke="#21262d" stroke-width="1"/>
   <circle cx="512" cy="305" r="3.5" fill="#d29922"/>
   <text x="524" y="309" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">Automated Rust Test Suite</text>
-  <text x="928" y="309" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#e6edf3">1,695 tests · 8 crates · 0 warn</text>
+  <text x="928" y="309" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#e6edf3">1,754 tests · 8 crates · 0 warn</text>
 </svg>

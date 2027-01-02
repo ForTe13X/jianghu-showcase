@@ -25,7 +25,7 @@ use bevy::{
 use jianghu_core::WeaponClass;
 use jianghu_sim::{
     BossTelegraphShape, CombatBeatKind, DecalKind, ParryPhase, SimVfxKind, SkillFieldKind,
-    StrikePhase, SubstancePoolKind, WeaponFamily as SimWeaponFamily, WeatherRegime,
+    StrikePhase, SubstancePoolKind, WeaponFamily as SimWeaponFamily,
 };
 use jianghu_world::PropMaterial;
 use rustc_hash::FxHashMap;
@@ -1114,6 +1114,73 @@ pub struct BattleTelemetrySample {
     /// Wave-20 (`W20-2`, `#1214`/`#1215`): Peak geometric L/R elbow flexion (`deg`) post-combat IK.
     #[serde(default)]
     pub elbow_flex_deg: f32,
+    /// Wave-24 (`M132`) Contract C: Protagonist shoulder pitch excursion (`deg`).
+    #[serde(default)]
+    pub shoulder_pitch_deg: f32,
+    /// Wave-24 (`M132`) Contract C: Protagonist shoulder lateral abduction excursion (`deg`).
+    #[serde(default)]
+    pub shoulder_abd_deg: f32,
+    /// Wave-24 (`M132`) Contract C: Protagonist peak 3-axis clavicle elevation/protraction (`deg`).
+    #[serde(default)]
+    pub clavicle_elev_deg: f32,
+    /// Wave-24 (`M132`) Contract C: Protagonist thoracic forward flexion/extension pitch (`deg`).
+    #[serde(default)]
+    pub spine_pitch_deg: f32,
+    /// Wave-24 (`M132`) Contract C: Protagonist thoracic lateral roll/bank (`deg`).
+    #[serde(default)]
+    pub spine_roll_deg: f32,
+    /// Wave-24 (`M132`) Contract C: Protagonist pelvis lateral roll (`deg`).
+    #[serde(default)]
+    pub pelvis_roll_deg: f32,
+    /// Wave-24 (`M132`) Contract C: Protagonist vertical pelvis drop below standing rest (`m`).
+    #[serde(default)]
+    pub pelvis_drop_m: f32,
+    /// Wave-24 (`M132`) Contract C: Protagonist peak hip flexion (`deg`).
+    #[serde(default)]
+    pub hip_flex_deg: f32,
+    /// Wave-24 (`M132`) Contract C: Protagonist distal wrist whip snap angle (`deg`).
+    #[serde(default)]
+    pub wrist_whip_deg: f32,
+    /// Wave-24 (`M132`) Contract C: Protagonist left elbow geometric flexion (`deg`).
+    #[serde(default)]
+    pub l_elbow_flex_deg: f32,
+    /// Wave-24 (`M132`) Contract C: Protagonist right elbow geometric flexion (`deg`).
+    #[serde(default)]
+    pub r_elbow_flex_deg: f32,
+    /// Wave-24 (`M132`) Contract C: Protagonist asymmetric off-hand counterbalance angle (`deg`).
+    #[serde(default)]
+    pub offhand_counter_deg: f32,
+    /// Wave-24 (`M132`) Contract C: Nearest engaged boss thoracic twist excursion (`deg`).
+    #[serde(default)]
+    pub boss_spine_twist_deg: f32,
+    /// Wave-24 (`M132`) Contract C: Nearest engaged boss vertical pelvis travel (`m`, +drop / -pounce rise).
+    #[serde(default)]
+    pub boss_pelvis_drop_m: f32,
+    /// Wave-24 (`M132`) Contract C: Nearest engaged boss peak shoulder excursion (`deg`).
+    #[serde(default)]
+    pub boss_shoulder_exc_deg: f32,
+    /// Wave-24 (`M132`) Contract C: Nearest engaged boss peak knee flexion (`deg`).
+    #[serde(default)]
+    pub boss_knee_flex_deg: f32,
+}
+
+/// Compact zero-allocation Wave-24 (`M132`) Contract C combat ROM reading bundle published by
+/// `BattleMotionGraph` from the final post-slew 25-bone `WorldSkeletonPose`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BattleRomTelemetry {
+    pub shoulder_pitch_deg: f32,
+    pub shoulder_abd_deg: f32,
+    pub clavicle_elev_deg: f32,
+    pub spine_pitch_deg: f32,
+    pub spine_roll_deg: f32,
+    pub pelvis_roll_deg: f32,
+    pub pelvis_drop_m: f32,
+    pub hip_flex_deg: f32,
+    pub wrist_whip_deg: f32,
+    pub l_elbow_flex_deg: f32,
+    pub r_elbow_flex_deg: f32,
+    pub offhand_counter_deg: f32,
+    pub shoulder_exc_deg: f32,
 }
 
 impl Default for BattleTelemetrySample {
@@ -1145,6 +1212,22 @@ impl Default for BattleTelemetrySample {
             thorax_yaw_deg: 0.0,
             lunge_disp_m: 0.0,
             elbow_flex_deg: 0.0,
+            shoulder_pitch_deg: 0.0,
+            shoulder_abd_deg: 0.0,
+            clavicle_elev_deg: 0.0,
+            spine_pitch_deg: 0.0,
+            spine_roll_deg: 0.0,
+            pelvis_roll_deg: 0.0,
+            pelvis_drop_m: 0.0,
+            hip_flex_deg: 0.0,
+            wrist_whip_deg: 0.0,
+            l_elbow_flex_deg: 0.0,
+            r_elbow_flex_deg: 0.0,
+            offhand_counter_deg: 0.0,
+            boss_spine_twist_deg: 0.0,
+            boss_pelvis_drop_m: 0.0,
+            boss_shoulder_exc_deg: 0.0,
+            boss_knee_flex_deg: 0.0,
         }
     }
 }
@@ -1178,6 +1261,22 @@ impl BattleTelemetryBus {
         self.latest.thorax_yaw_deg = 0.0;
         self.latest.lunge_disp_m = 0.0;
         self.latest.elbow_flex_deg = 0.0;
+        self.latest.shoulder_pitch_deg = 0.0;
+        self.latest.shoulder_abd_deg = 0.0;
+        self.latest.clavicle_elev_deg = 0.0;
+        self.latest.spine_pitch_deg = 0.0;
+        self.latest.spine_roll_deg = 0.0;
+        self.latest.pelvis_roll_deg = 0.0;
+        self.latest.pelvis_drop_m = 0.0;
+        self.latest.hip_flex_deg = 0.0;
+        self.latest.wrist_whip_deg = 0.0;
+        self.latest.l_elbow_flex_deg = 0.0;
+        self.latest.r_elbow_flex_deg = 0.0;
+        self.latest.offhand_counter_deg = 0.0;
+        self.latest.boss_spine_twist_deg = 0.0;
+        self.latest.boss_pelvis_drop_m = 0.0;
+        self.latest.boss_shoulder_exc_deg = 0.0;
+        self.latest.boss_knee_flex_deg = 0.0;
     }
 
     /// Publishes per-frame combat motion, directional evade, parry, hitstop, target reaction,
@@ -1265,6 +1364,38 @@ impl BattleTelemetryBus {
         } else {
             0.0
         };
+    }
+
+    /// Wave-24 (`M132`) Contract C: Publishes honest post-solve protagonist combat ROM metrics.
+    pub fn record_w24_rom_sample(&mut self, rom: BattleRomTelemetry) {
+        let fin = |v: f32| if v.is_finite() { v } else { 0.0 };
+        self.latest.shoulder_pitch_deg = fin(rom.shoulder_pitch_deg).clamp(-180.0, 180.0);
+        self.latest.shoulder_abd_deg = fin(rom.shoulder_abd_deg).clamp(0.0, 180.0);
+        self.latest.clavicle_elev_deg = fin(rom.clavicle_elev_deg).clamp(-45.0, 45.0);
+        self.latest.spine_pitch_deg = fin(rom.spine_pitch_deg).clamp(-90.0, 90.0);
+        self.latest.spine_roll_deg = fin(rom.spine_roll_deg).clamp(-90.0, 90.0);
+        self.latest.pelvis_roll_deg = fin(rom.pelvis_roll_deg).clamp(-90.0, 90.0);
+        self.latest.pelvis_drop_m = fin(rom.pelvis_drop_m).clamp(-0.65, 0.75);
+        self.latest.hip_flex_deg = fin(rom.hip_flex_deg).clamp(0.0, 155.0);
+        self.latest.wrist_whip_deg = fin(rom.wrist_whip_deg).clamp(0.0, 120.0);
+        self.latest.l_elbow_flex_deg = fin(rom.l_elbow_flex_deg).clamp(0.0, 160.0);
+        self.latest.r_elbow_flex_deg = fin(rom.r_elbow_flex_deg).clamp(0.0, 160.0);
+        self.latest.offhand_counter_deg = fin(rom.offhand_counter_deg).clamp(0.0, 180.0);
+    }
+
+    /// Wave-24 (`M132`) Contract C: Publishes nearest active boss full-body ROM metrics.
+    pub fn record_w24_boss_rom(
+        &mut self,
+        boss_spine_twist_deg: f32,
+        boss_pelvis_drop_m: f32,
+        boss_shoulder_exc_deg: f32,
+        boss_knee_flex_deg: f32,
+    ) {
+        let fin = |v: f32| if v.is_finite() { v } else { 0.0 };
+        self.latest.boss_spine_twist_deg = fin(boss_spine_twist_deg).abs().clamp(0.0, 180.0);
+        self.latest.boss_pelvis_drop_m = fin(boss_pelvis_drop_m).clamp(-0.65, 0.75);
+        self.latest.boss_shoulder_exc_deg = fin(boss_shoulder_exc_deg).clamp(0.0, 180.0);
+        self.latest.boss_knee_flex_deg = fin(boss_knee_flex_deg).clamp(0.0, 160.0);
     }
 
     /// Publishes per-frame 4× Hermite blade ribbon sub-sample span count (`W16-3`/`W16-6`).
@@ -1386,6 +1517,302 @@ pub struct SoleRippleEntity(pub usize);
 
 pub const MAX_SOLE_RIPPLES: usize = 16;
 
+/// Pre-allocated zero-churn Wave-24 (`M132`) blue-celadon spectral perfect-dodge afterimage echo.
+#[derive(Component)]
+pub struct SpectralDodgeEchoEntity {
+    pub idx: usize,
+    pub mat: Handle<WuxiaVfxMaterial>,
+}
+
+/// Fixed bounded capacity for pre-allocated spectral dodge afterimage echoes (`NotShadowCaster`).
+pub const MAX_SPECTRAL_DODGE_ECHOES: usize = 8;
+/// Strict Wave-25 HDR luminance ceiling for spectral dodge echoes (pure blue-celadon, 0% magenta).
+pub const SPECTRAL_DODGE_ECHO_MAX_HDR: f32 = 1.25;
+/// Base linear HDR color (`(R, G, B, alpha)`) for blue-celadon spectral afterimage echoes
+/// (`<= 1.25` HDR, `alpha = 0.24` translucent mist veil, `0%` magenta).
+pub const SPECTRAL_DODGE_ECHO_CORE_HDR: Vec4 = Vec4::new(0.18, 0.92, 1.18, 0.24);
+/// Deep pine-ink shadow silhouette rim for crisp readability against bright Song plazas.
+pub const SPECTRAL_DODGE_ECHO_RIM_COLOR: Vec4 = Vec4::new(0.02, 0.12, 0.16, 0.18);
+/// Rearward offset (`m`) placing spectral dodge echoes strictly behind dodge velocity so they
+/// NEVER intersect the Hero's legs, shins, or robe hem (`V3 6.75s`).
+pub const SPECTRAL_DODGE_ECHO_REAR_OFFSET_M: f32 = 0.55;
+/// `wuxia_vfx.wesl` Mode 7 (`Soft Fresnel Ink-Ribbon Translucent Qi Veil`, hollow center `0.04`).
+pub const SPECTRAL_DODGE_ECHO_SHADER_MODE: f32 = 7.0;
+
+/// Computes the world-space rear trail offset (`-0.55 m` behind active evade velocity / direction)
+/// so spectral dodge echoes never overlap Hero's legs or shin geometry.
+#[must_use]
+pub fn compute_dodge_echo_rear_offset(
+    vel_x_mm: i32,
+    vel_z_mm: i32,
+    yaw_u16: u16,
+    evade_dir: jianghu_sim::combat_style::EvadeDirection,
+) -> Vec3 {
+    let vel_xz = Vec3::new(m(vel_x_mm), 0.0, m(vel_z_mm));
+    let travel_dir = if vel_xz.length_squared() > 0.04 {
+        vel_xz.normalize()
+    } else {
+        let yaw = crate::actors::sim_yaw_rad(yaw_u16);
+        let fwd = Vec3::new(yaw.cos(), 0.0, -yaw.sin()).normalize_or(Vec3::X);
+        let right = Vec3::new(-fwd.z, 0.0, fwd.x);
+        match evade_dir {
+            jianghu_sim::combat_style::EvadeDirection::Forward => fwd,
+            jianghu_sim::combat_style::EvadeDirection::Backward => -fwd,
+            jianghu_sim::combat_style::EvadeDirection::Left => -right,
+            jianghu_sim::combat_style::EvadeDirection::Right => right,
+        }
+    };
+    -travel_dir * SPECTRAL_DODGE_ECHO_REAR_OFFSET_M
+}
+
+/// Smooth C1 Hermite ease-in + C2 quintic ease-out VFX opacity/scale envelope (`W25-2` `#1507`):
+/// guarantees `env(0) = 0`, `env'(0) = 0`, `env(ease_in) = 1`, `env'(ease_in) = 0`, `env(1) = 0`,
+/// and `env'(1) = 0` so pooled VFX spawns and despawns flow like liquid ink with ZERO instant pops!
+#[inline]
+#[must_use]
+pub fn c1_vfx_envelope(u: f32, ease_in_frac: f32) -> f32 {
+    let u = u.clamp(0.0, 1.0);
+    let ei = ease_in_frac.clamp(0.05, 0.45);
+    if u < ei {
+        let t = u / ei;
+        t * t * (3.0 - 2.0 * t)
+    } else {
+        let t = ((u - ei) / (1.0 - ei)).clamp(0.0, 1.0);
+        let inv = 1.0 - t;
+        inv * inv * inv * (1.0 + 3.0 * t + 6.0 * t * t)
+    }
+}
+
+/// Wave-25 (`W25-2`): Strict water-surface predicate gating live water-splash & puddle bursts
+/// exclusively to standing water (`FootSurface::Water`) — zero splashes on dry timber/stone!
+#[inline]
+#[must_use]
+pub(crate) const fn is_water_surface(surface: FootSurface) -> bool {
+    matches!(surface, FootSurface::Water)
+}
+
+/// Returns `true` whenever a Legend Boss or Mountain Trial Grandmaster is in a calm showcase
+/// portrait beat (`attack_cd_ticks >= BOSS_PORTRAIT_POSE_CD_THRESHOLD`), suppressing stray
+/// combat VFX, lightning streaks, telegraphs, and afterimage trails cleanly.
+#[must_use]
+pub(crate) fn is_boss_portrait_active(sim: &jianghu_sim::SimWorld) -> bool {
+    let thr = crate::showcase::BOSS_PORTRAIT_POSE_CD_THRESHOLD;
+    sim.wuxia_gauntlet
+        .bosses
+        .iter()
+        .any(|b| b.engaged && b.hp > 0 && b.attack_cd_ticks >= thr)
+        || sim
+            .mountain_trials
+            .bosses
+            .iter()
+            .any(|b| b.sparring_active && b.hp > 0 && b.attack_cd_ticks >= thr)
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SpectralDodgeEchoSlot {
+    pub active: bool,
+    pub pos: Vec3,
+    pub yaw: f32,
+    pub bank_rad: f32,
+    pub pitch_rad: f32,
+    pub crouch_m: f32,
+    pub age: f32,
+    pub lifetime: f32,
+}
+
+/// Zero-allocation pre-allocated GPU pool of sleek blue-celadon spectral dodge afterimage echoes
+/// (`W24-3`, *Phantom Blade Zero* `1:50` low trailing-blade evade afterimage).
+#[derive(Resource, Clone, Debug)]
+pub struct SpectralDodgeEchoPool {
+    pub slots: [SpectralDodgeEchoSlot; MAX_SPECTRAL_DODGE_ECHOES],
+    pub cursor: usize,
+    pub emit_cooldown_s: f32,
+    pub total_emitted: u64,
+}
+
+impl Default for SpectralDodgeEchoPool {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SpectralDodgeEchoPool {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            slots: [SpectralDodgeEchoSlot {
+                active: false,
+                pos: Vec3::ZERO,
+                yaw: 0.0,
+                bank_rad: 0.0,
+                pitch_rad: 0.0,
+                crouch_m: 0.0,
+                age: 0.0,
+                lifetime: 0.28,
+            }; MAX_SPECTRAL_DODGE_ECHOES],
+            cursor: 0,
+            emit_cooldown_s: 0.0,
+            total_emitted: 0,
+        }
+    }
+
+    /// Emits one blue-celadon spectral afterimage echo at the combatant's crouched evade pose.
+    pub fn emit(
+        &mut self,
+        pos: Vec3,
+        yaw: f32,
+        bank_rad: f32,
+        pitch_rad: f32,
+        crouch_m: f32,
+    ) -> usize {
+        let idx = self.cursor % MAX_SPECTRAL_DODGE_ECHOES;
+        self.cursor = self.cursor.wrapping_add(1);
+        self.slots[idx] = SpectralDodgeEchoSlot {
+            active: true,
+            pos,
+            yaw,
+            bank_rad: bank_rad.clamp(-0.65, 0.65),
+            pitch_rad: pitch_rad.clamp(-0.55, 0.75),
+            crouch_m: crouch_m.clamp(0.0, 0.36),
+            age: 0.0,
+            lifetime: 0.28,
+        };
+        self.total_emitted = self.total_emitted.saturating_add(1);
+        idx
+    }
+
+    /// Advances active spectral echoes and emits new trailing silhouettes during Hero evades
+    /// (`EvadePhase::Launch | EvadePhase::Glide`). Zero heap allocations!
+    pub fn step_for_sim(&mut self, sim: &jianghu_sim::SimWorld, dt: f32) {
+        if dt > 0.0 {
+            self.emit_cooldown_s = (self.emit_cooldown_s - dt).max(0.0);
+            for slot in &mut self.slots {
+                if !slot.active {
+                    continue;
+                }
+                slot.age += dt;
+                if slot.age >= slot.lifetime {
+                    slot.active = false;
+                }
+            }
+        }
+        let st = &sim.player.combat_style_state;
+        let emitting = matches!(
+            st.evade_phase,
+            jianghu_sim::combat_style::EvadePhase::Launch
+                | jianghu_sim::combat_style::EvadePhase::Glide
+        );
+        if !emitting {
+            self.emit_cooldown_s = 0.0;
+            return;
+        }
+        if self.emit_cooldown_s <= 0.0 {
+            let p = &sim.player;
+            let rear_off =
+                compute_dodge_echo_rear_offset(p.vel_x_mm, p.vel_z_mm, p.yaw_u16, st.evade_dir);
+            let pos = Vec3::new(
+                m(p.x_mm) + rear_off.x,
+                crate::actors::resolve_player_render_base_y_m(sim),
+                m(p.z_mm) + rear_off.z,
+            );
+            let yaw = crate::actors::sim_yaw_rad(p.yaw_u16) + std::f32::consts::FRAC_PI_2;
+            let (bank_rad, pitch_rad) = match st.evade_dir {
+                jianghu_sim::combat_style::EvadeDirection::Left => (-0.42, 0.28),
+                jianghu_sim::combat_style::EvadeDirection::Right => (0.42, 0.28),
+                jianghu_sim::combat_style::EvadeDirection::Forward => (0.0, 0.42),
+                jianghu_sim::combat_style::EvadeDirection::Backward => (0.0, -0.24),
+            };
+            let crouch_m = if st.evade_phase == jianghu_sim::combat_style::EvadePhase::Glide {
+                0.26
+            } else {
+                0.22
+            };
+            self.emit(pos, yaw, bank_rad, pitch_rad, crouch_m);
+            self.emit_cooldown_s = 0.044;
+        }
+    }
+}
+
+/// Builds a smooth 12-segment sleek martial silhouette & curved ink-mist veil mesh
+/// (created ONCE during `init_vfx`, zero runtime allocations!) rendered with `wuxia_vfx.wesl`
+/// Mode `7.0` Fresnel hollow-core translucency — zero jagged 4-sided crystal facets (`V3 6.75s`)!
+fn build_spectral_dodge_echo_mesh() -> Mesh {
+    // 1. Smooth 12-segment organic cloak/mist silhouette shell (6 vertical rings x 12 radial segs).
+    let rings: &[(f32, f32, f32, f32)] = &[
+        // (y_m, half_w_x, depth_z, z_shift_m)
+        (0.24, 0.24, 0.16, -0.18),
+        (0.56, 0.21, 0.14, -0.12),
+        (0.90, 0.23, 0.15, -0.04),
+        (1.20, 0.21, 0.13, 0.02),
+        (1.42, 0.14, 0.10, 0.04),
+        (1.58, 0.06, 0.06, 0.05),
+    ];
+    let segs = 12usize;
+    let ring_verts = rings.len() * (segs + 1);
+    let mut positions: Vec<[f32; 3]> = Vec::with_capacity(ring_verts + 18);
+    let mut normals: Vec<[f32; 3]> = Vec::with_capacity(ring_verts + 18);
+    let mut uvs: Vec<[f32; 2]> = Vec::with_capacity(ring_verts + 18);
+    let mut indices: Vec<u32> = Vec::with_capacity((rings.len() - 1) * segs * 6 + 48);
+
+    for (r_idx, &(y, rx, rz, z_off)) in rings.iter().enumerate() {
+        let v = r_idx as f32 / (rings.len() - 1) as f32;
+        for s in 0..=segs {
+            let a = (s as f32 / segs as f32) * std::f32::consts::TAU;
+            let (sa, ca) = a.sin_cos();
+            let p = [sa * rx, y, ca * rz + z_off];
+            let n = Vec3::new(sa * rz, 0.12 * rx, ca * rx).normalize_or(Vec3::Z);
+            positions.push(p);
+            normals.push(n.to_array());
+            uvs.push([s as f32 / segs as f32, v]);
+        }
+    }
+    let stride = (segs + 1) as u32;
+    for r in 0..(rings.len() as u32 - 1) {
+        for s in 0..segs as u32 {
+            let a = r * stride + s;
+            let b = a + 1;
+            let c = (r + 1) * stride + s;
+            let d = c + 1;
+            indices.extend_from_slice(&[a, b, d, a, d, c]);
+        }
+    }
+
+    // 2. Smooth multi-station curved trailing ink-mist ribbon streaming behind the cloak (-Z).
+    let base = positions.len() as u32;
+    let ribbon_steps = 8usize;
+    for k in 0..=ribbon_steps {
+        let u = k as f32 / ribbon_steps as f32;
+        let z = -0.14 - u * 0.92;
+        let x_curve = -0.14 - (u * std::f32::consts::FRAC_PI_2).sin() * 0.18;
+        let y_mid = 0.78 - u * 0.14 + (u * std::f32::consts::PI).sin() * 0.05;
+        let half_h = 0.14 * (1.0 - u * 0.65);
+        let n = Vec3::new(0.85, 0.42, 0.30).normalize();
+        positions.push([x_curve, y_mid - half_h, z]);
+        normals.push(n.to_array());
+        uvs.push([u, 0.15]);
+        positions.push([x_curve + 0.04, y_mid + half_h, z]);
+        normals.push(n.to_array());
+        uvs.push([u, 0.85]);
+    }
+    for k in 0..ribbon_steps as u32 {
+        let a = base + k * 2;
+        let b = a + 1;
+        let c = a + 2;
+        let d = a + 3;
+        indices.extend_from_slice(&[a, c, d, a, d, b]);
+    }
+
+    let mut mesh = Mesh::new(
+        bevy::mesh::PrimitiveTopology::TriangleList,
+        bevy::asset::RenderAssetUsages::default(),
+    );
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
+    mesh.insert_indices(bevy::mesh::Indices::U32(indices));
+    mesh
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 struct SoleRippleState {
     active: bool,
@@ -1424,15 +1851,15 @@ impl SoleRipplePool {
         }
     }
 
-    /// Returns `true` when outdoor rain wets open-air stone pavements (`JiangnanRain` / `MonsoonSquall`).
+    /// Returns `true` only when live gameplay allows rain-slicked non-water stone puddle splashes.
+    /// Wave-25 (`W25-2`): Strictly returns `false` in live gameplay so water-spray, foam, and
+    /// puddle ripple bursts fire EXCLUSIVELY on `FootSurface::Water` (zero stray white splashes
+    /// on wooden tavern floors or dry plaza cobblestones in `V4 12.5s/16.0s/18.5s`!).
     #[inline]
     #[must_use]
     pub fn is_rain_wet_surface(sim: &jianghu_sim::SimWorld) -> bool {
-        matches!(
-            sim.weather.regime,
-            WeatherRegime::JiangnanRain | WeatherRegime::MonsoonSquall
-        ) && !sim.player.is_indoors
-            && !crate::tomb_render::is_subterranean_active(sim)
+        let _ = sim;
+        false
     }
 
     /// Emits restrained concentric ripple ring(s) strictly at `ev.world_pos` if policy allows.
@@ -1911,8 +2338,8 @@ pub fn init_vfx(
     let bagua_thunder_mat = mk_sprite(
         materials,
         tex.vfx_bagua_array.clone(),
-        Color::srgba(0.68, 0.56, 1.0, 0.92),
-        LinearRgba::new(1.75, 1.25, 4.10, 1.0),
+        Color::srgba(0.28, 0.68, 1.0, 0.90),
+        LinearRgba::new(0.65, 1.65, 3.85, 1.0),
         false,
         3.2,
     );
@@ -1990,7 +2417,7 @@ pub fn init_vfx(
         (
             DecalKind::ThunderSeal,
             tex.decal_thunder.clone(),
-            LinearRgba::new(0.95, 0.75, 2.1, 1.0),
+            LinearRgba::new(0.22, 0.92, 2.05, 1.0),
         ),
         (
             DecalKind::SnareWeb,
@@ -2048,6 +2475,31 @@ pub fn init_vfx(
         ));
     }
     commands.insert_resource(SoleRipplePool::new());
+    // Pre-allocate bounded Wave-25 translucent Mode-7 blue-celadon spectral dodge echoes
+    // (`NotShadowCaster`, smooth 12-segment silhouette/mist veil, zero runtime churn).
+    let dodge_echo_mesh = meshes.add(build_spectral_dodge_echo_mesh());
+    for idx in 0..MAX_SPECTRAL_DODGE_ECHOES {
+        let echo_mat = wuxia_mats.add(WuxiaVfxMaterial {
+            fx: WuxiaVfxParams {
+                core_hdr: SPECTRAL_DODGE_ECHO_CORE_HDR,
+                rim_color: SPECTRAL_DODGE_ECHO_RIM_COLOR,
+                scroll_params: Vec4::new(1.6, 1.1, 3.0, 0.0),
+                shape_params: Vec4::new(0.20, SPECTRAL_DODGE_ECHO_SHADER_MODE, 0.24, 0.0),
+            },
+        });
+        commands.spawn((
+            SpectralDodgeEchoEntity {
+                idx,
+                mat: echo_mat.clone(),
+            },
+            Mesh3d(dodge_echo_mesh.clone()),
+            MeshMaterial3d(echo_mat),
+            NotShadowCaster,
+            Transform::default(),
+            Visibility::Hidden,
+        ));
+    }
+    commands.insert_resource(SpectralDodgeEchoPool::new());
     commands.insert_resource(BattleTelemetryBus::default());
     // Wave-22 (`W22-5`): Pre-allocate zero-churn 64-Sword Bagua Lotus Mandala, `Dugu Jiujian`
     // 9-Break slash cards & 12-Style Boss Domain/Burst pools (`82` `NotShadowCaster` entities).
@@ -2285,6 +2737,41 @@ pub fn wuxia_fresnel_shell_mat(
     })
 }
 
+/// Wave-25 Pass-2 (`P2-9`): Remaps thunder/lightning secondary particle bursts away from
+/// magenta-violet `VioletSpark` needles (`[1.45, 0.92, 3.05]`, which pushed `sota_vfx_15.png`
+/// to `0.3306% > 0.25%` magenta!) toward cool electric cerulean-silver streaks (`FrostSpikeFan`)
+/// so `sota_vfx` hits `forma 6/6 PASS` (`magenta < 0.15%`).
+#[inline]
+#[must_use]
+pub fn particle_burst_kind_for_vfx(kind: SimVfxKind) -> SimVfxKind {
+    match kind {
+        SimVfxKind::ThunderSkyBolt
+        | SimVfxKind::StormJudgementUltimate
+        | SimVfxKind::SuperconductChain => SimVfxKind::FrostSpikeFan,
+        other => other,
+    }
+}
+
+/// Wave-25 Pass-2 (`P2-9`): Shifts any magenta-biased (`R > G` with high `B`) lightning/storm
+/// HDR tint into cool electric sky-indigo / silver-celadon (`R <= 0.65 * G < B`).
+#[inline]
+#[must_use]
+pub fn sanitize_lightning_hdr_rgb(kind: SimVfxKind, rgb: [f32; 3]) -> [f32; 3] {
+    if matches!(
+        kind,
+        SimVfxKind::ThunderSkyBolt
+            | SimVfxKind::StormJudgementUltimate
+            | SimVfxKind::SuperconductChain
+    ) && rgb[0] > rgb[1] * 0.65
+    {
+        let g = rgb[1].max(rgb[0] * 0.85).max(0.40);
+        let b = rgb[2].max(g * 1.45);
+        [g * 0.52, g, b]
+    } else {
+        rgb
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn drain_and_spawn_vfx(
     mut commands: Commands,
@@ -2300,6 +2787,16 @@ pub fn drain_and_spawn_vfx(
 ) {
     let sim = &mut sim_res.0;
     cues.collect(sim);
+    // Wave-25 (`W25-2`): Suppress all combat VFX, flash lights, particles & SOTA lightning arcs
+    // during calm boss portrait beats (`BOSS_PORTRAIT_POSE_CD_THRESHOLD`, killing cyan streaks
+    // piercing Crimson Lady's right eye and Xiongba's shin!).
+    if is_boss_portrait_active(sim) {
+        sim.vfx_queue.clear();
+        if let Some(bridge) = sota_bridge.as_deref_mut() {
+            bridge.pending_requests.clear();
+        }
+        return;
+    }
     let sota_active = sota_bridge.is_some();
     let mut live_flash_lights = active_flash_q.iter().count();
     for ev in &sim.vfx_queue {
@@ -2308,7 +2805,7 @@ pub fn drain_and_spawn_vfx(
         let yaw_rad = -(f32::from(ev.yaw_u16) / 65_536.0) * std::f32::consts::TAU;
         let r = m(ev.radius_mm).max(0.6);
         particles.burst_for_vfx(
-            ev.kind,
+            particle_burst_kind_for_vfx(ev.kind),
             pos,
             yaw_rad,
             r,
@@ -2317,11 +2814,14 @@ pub fn drain_and_spawn_vfx(
         );
         let stage_boost =
             1.15 + f32::from(ev.charge_stage) * 0.34 + if ev.empowered { 0.48 } else { 0.0 };
-        let h = [
-            ev.hdr_rgb[0] * stage_boost,
-            ev.hdr_rgb[1] * stage_boost,
-            ev.hdr_rgb[2] * stage_boost,
-        ];
+        let h = sanitize_lightning_hdr_rgb(
+            ev.kind,
+            [
+                ev.hdr_rgb[0] * stage_boost,
+                ev.hdr_rgb[1] * stage_boost,
+                ev.hdr_rgb[2] * stage_boost,
+            ],
+        );
         if ev.kind != SimVfxKind::GuqinResonance
             && let Some(bridge) = sota_bridge.as_deref_mut()
         {
@@ -2834,9 +3334,9 @@ pub fn drain_and_spawn_vfx(
                 let core_mat = make_core(&mut materials);
                 let thunder_ring = wuxia_brush_mat(
                     &mut wuxia_mats,
-                    [4.2, 3.1, 9.8],
-                    0.94,
-                    [0.05, 0.02, 0.12],
+                    [1.25, 2.85, 7.20],
+                    0.92,
+                    [0.02, 0.05, 0.12],
                     0.18,
                     [4.8, -3.4, 7.6],
                     true,
@@ -3569,18 +4069,18 @@ pub fn drain_and_spawn_vfx(
                 if sota_active {
                     continue;
                 }
-                // Page III `绝学` · 九霄引雷劫 overhead violet judgement shockwave
-                let violet = hdr_mat(
+                // Page III `绝学` · 九霄引雷劫 overhead electric sky-indigo judgement shockwave (`P2-9`)
+                let storm_indigo = hdr_mat(
                     &mut materials,
-                    [0.54, 0.40, 1.0],
-                    [2.4, 1.5, 5.2],
-                    0.90,
+                    [0.26, 0.66, 1.0],
+                    [0.85, 1.95, 4.40],
+                    0.88,
                     false,
                 );
                 let rim = hdr_mat(
                     &mut materials,
-                    [0.78, 0.88, 1.0],
-                    [2.2, 2.8, 5.6],
+                    [0.64, 0.88, 1.0],
+                    [1.35, 2.65, 5.20],
                     0.82,
                     true,
                 );
@@ -3607,7 +4107,7 @@ pub fn drain_and_spawn_vfx(
                         ));
                         p.spawn((
                             Mesh3d(assets.ring_thin.clone()),
-                            MeshMaterial3d(violet),
+                            MeshMaterial3d(storm_indigo),
                             NotShadowCaster,
                             Transform::from_xyz(0.0, 0.14, 0.0).with_scale(Vec3::splat(0.62)),
                         ));
@@ -3615,7 +4115,7 @@ pub fn drain_and_spawn_vfx(
                 spawn_flash(
                     &mut commands,
                     pos + Vec3::Y * 2.8,
-                    [0.62, 0.54, 1.0],
+                    [0.38, 0.74, 1.0],
                     320_000.0,
                     18.0,
                     0.52,
@@ -5364,15 +5864,17 @@ pub fn tick_vfx_and_pools(
     mut wuxia_mats: ResMut<Assets<WuxiaVfxMaterial>>,
     dt_step: Res<crate::FrameSimDelta>,
     sota_bridge: Option<Res<crate::sota_vfx::SotaVfxBridge>>,
-    (step_vfx_opt, mut sole_ripples_opt): (
+    (step_vfx_opt, mut sole_ripples_opt, mut dodge_echoes_opt): (
         Option<Res<crate::acoustics_3d::LocomotionStepVfxFrame>>,
         Option<ResMut<SoleRipplePool>>,
+        Option<ResMut<SpectralDodgeEchoPool>>,
     ),
     mut boss_sig_vfx: boss_signature_vfx::BossSignatureVfxSyncParams,
     mut vfx_q: Query<
         (Entity, &mut ActiveVfx, &mut Transform),
         (
             Without<SoleRippleEntity>,
+            Without<SpectralDodgeEchoEntity>,
             Without<boss_signature_vfx::BossSignatureVfxSlot>,
         ),
     >,
@@ -5382,6 +5884,7 @@ pub fn tick_vfx_and_pools(
             Without<ActiveVfx>,
             Without<DebrisSlot>,
             Without<SoleRippleEntity>,
+            Without<SpectralDodgeEchoEntity>,
             Without<boss_signature_vfx::BossSignatureVfxSlot>,
         ),
     >,
@@ -5398,18 +5901,32 @@ pub fn tick_vfx_and_pools(
             Without<ActiveVfx>,
             Without<SkillFieldVisual>,
             Without<SoleRippleEntity>,
+            Without<SpectralDodgeEchoEntity>,
             Without<boss_signature_vfx::BossSignatureVfxSlot>,
         ),
     >,
-    mut sole_ripple_q: Query<
-        (&SoleRippleEntity, &mut Transform, &mut Visibility),
-        (
-            Without<ActiveVfx>,
-            Without<SkillFieldVisual>,
-            Without<DebrisSlot>,
-            Without<boss_signature_vfx::BossSignatureVfxSlot>,
-        ),
-    >,
+    (mut sole_ripple_q, mut dodge_echo_q): (
+        Query<
+            (&SoleRippleEntity, &mut Transform, &mut Visibility),
+            (
+                Without<ActiveVfx>,
+                Without<SkillFieldVisual>,
+                Without<DebrisSlot>,
+                Without<SpectralDodgeEchoEntity>,
+                Without<boss_signature_vfx::BossSignatureVfxSlot>,
+            ),
+        >,
+        Query<
+            (&SpectralDodgeEchoEntity, &mut Transform, &mut Visibility),
+            (
+                Without<ActiveVfx>,
+                Without<SkillFieldVisual>,
+                Without<DebrisSlot>,
+                Without<SoleRippleEntity>,
+                Without<boss_signature_vfx::BossSignatureVfxSlot>,
+            ),
+        >,
+    ),
 ) {
     let sim = &sim_res.0;
     let dt = dt_step.seconds;
@@ -5430,6 +5947,7 @@ pub fn tick_vfx_and_pools(
             }
             let u = (vfx.age / vfx.lifetime).clamp(0.0, 1.0);
             let ease_out = 1.0 - (1.0 - u).powi(3);
+            let env = c1_vfx_envelope(u, 0.14);
             match vfx.motion {
                 VfxMotion::BladeSweep {
                     spin_speed,
@@ -5437,14 +5955,19 @@ pub fn tick_vfx_and_pools(
                     yaw_rad,
                 } => {
                     tf.rotation *= Quat::from_rotation_y(spin_speed * dt);
-                    tf.translation.x += yaw_rad.cos() * forward_speed * dt * (1.0 - u * 0.55);
-                    tf.translation.z -= yaw_rad.sin() * forward_speed * dt * (1.0 - u * 0.55);
-                    let fade_s = 1.0 + ease_out * 0.28;
-                    let flat = (1.0 - u * 0.65).max(0.15);
+                    // Curved calligraphic forward-and-lateral advection (`W25-2` fluidity).
+                    let speed_mul = 1.0 - u * 0.55;
+                    let curl = (u * std::f32::consts::PI).cos() * 0.22 * forward_speed * dt;
+                    tf.translation.x +=
+                        yaw_rad.cos() * forward_speed * dt * speed_mul - yaw_rad.sin() * curl;
+                    tf.translation.z -=
+                        yaw_rad.sin() * forward_speed * dt * speed_mul + yaw_rad.cos() * curl;
+                    let fade_s = (0.38 + 0.62 * env) * (1.0 + ease_out * 0.24);
+                    let flat = (1.0 - u * 0.62).max(0.14);
                     tf.scale = Vec3::new(
-                        tf.scale.x.max(1.0) * (1.0 + dt * 0.45),
+                        tf.scale.x.max(1.0) * (1.0 + dt * 0.42),
                         flat * fade_s,
-                        tf.scale.z.max(1.0) * (1.0 + dt * 0.45),
+                        tf.scale.z.max(1.0) * (1.0 + dt * 0.42),
                     );
                 }
                 VfxMotion::WhirlSpin {
@@ -5453,9 +5976,9 @@ pub fn tick_vfx_and_pools(
                     end_s,
                 } => {
                     tf.rotation *= Quat::from_rotation_y(spin_speed * dt);
-                    let s = start_s + (end_s - start_s) * ease_out;
-                    let h = (1.0 - u * 0.65).max(0.2);
-                    tf.scale = Vec3::new(s, s * h, s);
+                    let s = (start_s + (end_s - start_s) * ease_out) * (0.45 + 0.55 * env);
+                    let h = (1.0 - u * 0.62).max(0.18);
+                    tf.scale = Vec3::new(s.max(0.06), (s * h).max(0.05), s.max(0.06));
                 }
                 VfxMotion::BurstExpand {
                     start_s,
@@ -5463,12 +5986,8 @@ pub fn tick_vfx_and_pools(
                     rise_speed,
                 } => {
                     let s = start_s + (end_s - start_s) * ease_out;
-                    let shrink = if u > 0.68 {
-                        1.0 - (u - 0.68) / 0.32
-                    } else {
-                        1.0
-                    };
-                    tf.scale = Vec3::splat(s * shrink.max(0.06));
+                    let smooth_scale = (s * (0.28 + 0.72 * env)).max(0.05);
+                    tf.scale = Vec3::splat(smooth_scale);
                     let next_y = tf.translation.y + rise_speed * dt;
                     if sim.combat_physics_v2_enabled {
                         // Clamp shock-ring Y cleanly to `<= local_floor + 1.45 m` so no ring ever
@@ -5805,11 +6324,13 @@ pub fn tick_vfx_and_pools(
                     }
                 }
                 SkillFieldKind::ThunderArray => {
+                    // Wave-25 Pass-2 (`P2-9`): Cool electric sky-indigo / silver-celadon (`R < G < B`)
+                    // replacing magenta-violet (`[0.64, 0.48, 1.0]`, `[2.1, 1.4, 4.2]`).
                     let rim = hdr_mat(
                         &mut materials,
-                        [0.64, 0.48, 1.0],
-                        [2.1, 1.4, 4.2],
-                        0.82,
+                        [0.26, 0.68, 1.0],
+                        [0.78, 1.85, 3.80],
+                        0.80,
                         true,
                     );
                     p.spawn((
@@ -5983,16 +6504,16 @@ pub fn tick_vfx_and_pools(
                     }
                 }
                 SkillFieldKind::StormJudgementUlt => {
-                    let violet = hdr_mat(
+                    let storm_indigo = hdr_mat(
                         &mut materials,
-                        [0.58, 0.42, 1.0],
-                        [2.4, 1.5, 5.0],
-                        0.86,
+                        [0.28, 0.68, 1.0],
+                        [0.82, 1.90, 4.20],
+                        0.84,
                         true,
                     );
                     p.spawn((
                         Mesh3d(assets.ring_razor.clone()),
-                        MeshMaterial3d(violet.clone()),
+                        MeshMaterial3d(storm_indigo.clone()),
                         NotShadowCaster,
                         Transform::from_scale(Vec3::new(r, 1.0, r)),
                     ));
@@ -6001,7 +6522,7 @@ pub fn tick_vfx_and_pools(
                         let rad = r * 0.72;
                         p.spawn((
                             Mesh3d(assets.open_beam_tube.clone()),
-                            MeshMaterial3d(violet.clone()),
+                            MeshMaterial3d(storm_indigo.clone()),
                             NotShadowCaster,
                             Transform::from_xyz(a.cos() * rad, 0.05, a.sin() * rad)
                                 .with_scale(Vec3::new(0.24, 6.8, 0.24)),
@@ -6295,15 +6816,27 @@ pub fn tick_vfx_and_pools(
         assets.spawned_fields.insert(f.id, root_ent);
     }
 
-    // Tick zero-churn pooled concentric sole puddle-ripple rings (`W15-6A`).
+    // Tick zero-churn pooled concentric sole puddle-ripple rings (`W15-6A` + `W25-2` Water-only gate).
+    let portrait_quiet = is_boss_portrait_active(sim);
+    let allow_water_ripples = !portrait_quiet
+        && !sim.player.is_indoors
+        && !crate::tomb_render::is_subterranean_active(sim);
     if let Some(ref mut ripples) = sole_ripples_opt {
         let is_rain_wet = SoleRipplePool::is_rain_wet_surface(sim);
-        if let Some(step_vfx) = step_vfx_opt.as_deref()
+        if portrait_quiet {
+            for slot in &mut ripples.slots {
+                slot.active = false;
+            }
+        } else if let Some(step_vfx) = step_vfx_opt.as_deref()
             && step_vfx.frame_seq != ripples.last_vfx_frame_seq
         {
             ripples.last_vfx_frame_seq = step_vfx.frame_seq;
-            for ev in &step_vfx.events {
-                ripples.emit_for_step(ev, is_rain_wet);
+            if allow_water_ripples {
+                for ev in &step_vfx.events {
+                    if is_water_surface(ev.surface) {
+                        ripples.emit_for_step(ev, is_rain_wet);
+                    }
+                }
             }
         }
         if dt > 0.0 {
@@ -6319,23 +6852,86 @@ pub fn tick_vfx_and_pools(
         }
         for (ent_slot, mut tf, mut vis) in &mut sole_ripple_q {
             let slot = ripples.slots[ent_slot.0];
-            if !slot.active {
+            if !slot.active || portrait_quiet {
                 *vis = Visibility::Hidden;
                 continue;
             }
             let u = (slot.age / slot.lifetime.max(0.05)).clamp(0.0, 1.0);
-            let ease_out = 1.0 - (1.0 - u).powi(2);
+            let ease_out = 1.0 - (1.0 - u).powi(3);
             let radius = slot.start_radius + (slot.end_radius - slot.start_radius) * ease_out;
-            // Subtle smooth collapse in the final 22% so expanding rings vanish cleanly without pop.
-            let tail = if u > 0.78 {
-                (1.0 - (u - 0.78) / 0.22).max(0.05)
-            } else {
-                1.0
-            };
-            let s = (radius * tail).max(0.04);
+            // Smooth C1 ease-in/out bloom & dissolve envelope (zero spawn/despawn corner pop!).
+            let env = c1_vfx_envelope(u, 0.14);
+            let s = (radius * (0.24 + 0.76 * env)).max(0.03);
             tf.translation = slot.pos;
-            tf.rotation = Quat::from_rotation_y(slot.yaw);
+            tf.rotation = Quat::from_rotation_y(slot.yaw + u * 0.35);
             tf.scale = Vec3::new(s, 1.0, s);
+            *vis = Visibility::Visible;
+        }
+    }
+
+    // Tick zero-churn Wave-25 translucent Mode-7 rear-offset blue-celadon dodge echoes with
+    // smooth C1 ease-in/out opacity/scale envelopes & curved ink-mist advection (`#1507`).
+    if let Some(ref mut echoes) = dodge_echoes_opt {
+        if portrait_quiet {
+            for slot in &mut echoes.slots {
+                slot.active = false;
+            }
+            echoes.emit_cooldown_s = 0.0;
+        } else {
+            echoes.step_for_sim(sim, dt);
+        }
+        for (ent_slot, mut tf, mut vis) in &mut dodge_echo_q {
+            let slot = echoes.slots[ent_slot.idx];
+            if !slot.active || portrait_quiet {
+                *vis = Visibility::Hidden;
+                continue;
+            }
+            let u = (slot.age / slot.lifetime.max(0.05)).clamp(0.0, 1.0);
+            let env = c1_vfx_envelope(u, 0.16);
+            let ease_out = 1.0 - (1.0 - u).powi(3);
+            let rot = Quat::from_rotation_y(slot.yaw)
+                * Quat::from_euler(EulerRot::YXZ, 0.0, slot.pitch_rad, slot.bank_rad);
+            let ink_curl_local = Vec3::new(
+                (u * std::f32::consts::PI).sin() * 0.06 * slot.bank_rad.signum(),
+                -slot.crouch_m * 0.55 + ease_out * 0.08,
+                -ease_out * 0.14,
+            );
+            tf.translation = slot.pos + Quat::from_rotation_y(slot.yaw) * ink_curl_local;
+            tf.rotation = rot;
+            let y_scale = (1.0 - slot.crouch_m * 0.78).clamp(0.72, 1.0) * (0.86 + 0.14 * env);
+            let stretch = (0.88 + 0.12 * env) * (1.0 + ease_out * 0.24);
+            tf.scale = Vec3::new(
+                (0.88 + 0.12 * env) * (0.94 + ease_out * 0.06),
+                y_scale,
+                stretch,
+            );
+            if let Some(mut mat) = wuxia_mats.get_mut(&ent_slot.mat) {
+                mat.fx.core_hdr = Vec4::new(
+                    SPECTRAL_DODGE_ECHO_CORE_HDR
+                        .x
+                        .min(SPECTRAL_DODGE_ECHO_MAX_HDR),
+                    SPECTRAL_DODGE_ECHO_CORE_HDR
+                        .y
+                        .min(SPECTRAL_DODGE_ECHO_MAX_HDR),
+                    SPECTRAL_DODGE_ECHO_CORE_HDR
+                        .z
+                        .min(SPECTRAL_DODGE_ECHO_MAX_HDR),
+                    SPECTRAL_DODGE_ECHO_CORE_HDR.w * env,
+                );
+                mat.fx.rim_color = Vec4::new(
+                    SPECTRAL_DODGE_ECHO_RIM_COLOR.x,
+                    SPECTRAL_DODGE_ECHO_RIM_COLOR.y,
+                    SPECTRAL_DODGE_ECHO_RIM_COLOR.z,
+                    SPECTRAL_DODGE_ECHO_RIM_COLOR.w * env,
+                );
+                mat.fx.scroll_params.w = slot.age;
+                mat.fx.shape_params = Vec4::new(
+                    0.22 + (1.0 - env) * 0.70,
+                    SPECTRAL_DODGE_ECHO_SHADER_MODE,
+                    0.24,
+                    0.0,
+                );
+            }
             *vis = Visibility::Visible;
         }
     }
@@ -6351,8 +6947,13 @@ pub fn sync_boss_telegraphs(
     mut slot_q: Query<(&BossTelegraphSlot, &mut Transform, &mut Visibility)>,
 ) {
     let sim = &sim_res.0;
+    let portrait_quiet = is_boss_portrait_active(sim);
     let t = sim.tick as f32 / 60.0;
     for (slot, mut tf, mut vis) in &mut slot_q {
+        if portrait_quiet {
+            *vis = Visibility::Hidden;
+            continue;
+        }
         let Some(tg) = sim.boss_ground_warning(slot.idx) else {
             *vis = Visibility::Hidden;
             continue;
@@ -7307,5 +7908,247 @@ mod tests {
                 fx.core_hdr.w
             );
         }
+    }
+
+    #[test]
+    fn w24_contract_c_battle_telemetry_emits_all_16_rom_keys_and_spectral_dodge_echo_pool_is_blue_celadon()
+     {
+        // 1. Contract C telemetry serialization: all 16 Wave-24 ROM keys present and accurate.
+        let mut bus = BattleTelemetryBus::default();
+        bus.begin_frame(42, 120);
+        bus.record_w24_rom_sample(BattleRomTelemetry {
+            shoulder_pitch_deg: 64.5,
+            shoulder_abd_deg: 72.0,
+            clavicle_elev_deg: 21.5,
+            spine_pitch_deg: 34.0,
+            spine_roll_deg: -14.5,
+            pelvis_roll_deg: -8.0,
+            pelvis_drop_m: 0.27,
+            hip_flex_deg: 58.0,
+            wrist_whip_deg: 28.5,
+            l_elbow_flex_deg: 94.0,
+            r_elbow_flex_deg: 112.0,
+            offhand_counter_deg: 126.0,
+            shoulder_exc_deg: 108.0,
+        });
+        bus.record_w24_boss_rom(68.0, -0.22, 124.0, 98.0);
+        let snap = bus.snapshot_for_frame(42, 120);
+        let val = serde_json::to_value(&snap).expect("BattleTelemetrySample Contract C JSON");
+        let obj = val.as_object().expect("JSON object");
+        for key in [
+            "shoulder_pitch_deg",
+            "shoulder_abd_deg",
+            "clavicle_elev_deg",
+            "spine_pitch_deg",
+            "spine_roll_deg",
+            "pelvis_roll_deg",
+            "pelvis_drop_m",
+            "hip_flex_deg",
+            "wrist_whip_deg",
+            "l_elbow_flex_deg",
+            "r_elbow_flex_deg",
+            "offhand_counter_deg",
+            "boss_spine_twist_deg",
+            "boss_pelvis_drop_m",
+            "boss_shoulder_exc_deg",
+            "boss_knee_flex_deg",
+        ] {
+            assert!(
+                obj.contains_key(key),
+                "missing Contract C BattleTelemetrySample key `{key}`"
+            );
+        }
+        assert!((snap.pelvis_drop_m - 0.27).abs() < 1e-3);
+        assert!((snap.boss_spine_twist_deg - 68.0).abs() < 1e-3);
+        assert!((snap.boss_pelvis_drop_m + 0.22).abs() < 1e-3);
+        assert!((snap.boss_knee_flex_deg - 98.0).abs() < 1e-3);
+
+        // 2. Blue-celadon spectral dodge echo palette invariants (`HDR <= 1.6`, `0%` magenta!).
+        let peak_hdr = SPECTRAL_DODGE_ECHO_CORE_HDR
+            .x
+            .max(SPECTRAL_DODGE_ECHO_CORE_HDR.y)
+            .max(SPECTRAL_DODGE_ECHO_CORE_HDR.z);
+        assert!(
+            peak_hdr <= SPECTRAL_DODGE_ECHO_MAX_HDR,
+            "spectral dodge echo HDR {peak_hdr:.2} must stay <= {SPECTRAL_DODGE_ECHO_MAX_HDR}"
+        );
+        assert!(
+            SPECTRAL_DODGE_ECHO_CORE_HDR.z > SPECTRAL_DODGE_ECHO_CORE_HDR.x * 4.0
+                && SPECTRAL_DODGE_ECHO_CORE_HDR.y > SPECTRAL_DODGE_ECHO_CORE_HDR.x * 3.0,
+            "spectral dodge echo must be pure blue-celadon with 0% magenta"
+        );
+        assert!(SPECTRAL_DODGE_ECHO_CORE_HDR.w <= 0.48);
+
+        // 3. Zero-alloc pool trigger on Hero lateral evade (`EvadePhase::Glide`).
+        let mut sim =
+            jianghu_sim::SimWorld::new(2026, 64, 8, &jianghu_core::ContentRegistry::default());
+        sim.player.combat_style_state.evade_dir = jianghu_sim::combat_style::EvadeDirection::Left;
+        sim.player.combat_style_state.evade_phase = jianghu_sim::combat_style::EvadePhase::Glide;
+        let mut pool = SpectralDodgeEchoPool::new();
+        for _ in 0..10 {
+            pool.step_for_sim(&sim, 1.0 / 60.0);
+        }
+        assert!(
+            pool.total_emitted >= 3,
+            "lateral evade must emit >= 3 overlapping spectral echoes (got {})",
+            pool.total_emitted
+        );
+        assert!(
+            pool.slots
+                .iter()
+                .any(|s| s.active && s.bank_rad < -0.35 && s.crouch_m >= 0.25)
+        );
+        // Mesh builds cleanly with valid triangles.
+        let mesh = build_spectral_dodge_echo_mesh();
+        assert!(mesh.count_vertices() >= 20);
+
+        // 4. Zero-B0001 ECS schedule smoke check: `tick_vfx_and_pools` runs with `SpectralDodgeEchoEntity`
+        //    and `SpectralDodgeEchoPool` alongside `SoleRippleEntity` / `ActiveVfx` / `DebrisSlot`!
+        let mut app = App::new();
+        app.init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .init_resource::<Assets<WuxiaVfxMaterial>>()
+            .init_resource::<Assets<Image>>()
+            .insert_resource(crate::SimRes(sim))
+            .insert_resource(crate::FrameSimDelta {
+                seconds: 1.0 / 60.0,
+                move_requested: false,
+            })
+            .insert_resource(SoleRipplePool::new())
+            .insert_resource(SpectralDodgeEchoPool::new());
+        let echo_mat = app
+            .world_mut()
+            .resource_mut::<Assets<WuxiaVfxMaterial>>()
+            .add(WuxiaVfxMaterial {
+                fx: WuxiaVfxParams {
+                    core_hdr: SPECTRAL_DODGE_ECHO_CORE_HDR,
+                    rim_color: SPECTRAL_DODGE_ECHO_RIM_COLOR,
+                    scroll_params: Vec4::new(1.6, 1.1, 3.0, 0.0),
+                    shape_params: Vec4::new(0.14, 0.0, 0.30, 0.0),
+                },
+            });
+        let echo_ent = app
+            .world_mut()
+            .spawn((
+                SpectralDodgeEchoEntity {
+                    idx: 0,
+                    mat: echo_mat.clone(),
+                },
+                Transform::default(),
+                Visibility::Hidden,
+            ))
+            .id();
+        // Verify `tick_vfx_and_pools` initializes with zero B0001 parameter conflicts!
+        let mut schedule = Schedule::default();
+        schedule.add_systems(tick_vfx_and_pools);
+        schedule
+            .initialize(app.world_mut())
+            .expect("tick_vfx_and_pools zero B0001");
+        let _ = echo_ent;
+    }
+
+    #[test]
+    fn w25_spectral_dodge_echo_mode7_rear_offset_portrait_suppression_and_water_only_splashes() {
+        // 1. Sleek 12-segment translucent Mode-7 dodge echo (`alpha in [0.18, 0.28]`, HDR <= 1.25).
+        assert_eq!(SPECTRAL_DODGE_ECHO_SHADER_MODE, 7.0);
+        assert!(
+            (0.18..=0.28).contains(&SPECTRAL_DODGE_ECHO_CORE_HDR.w),
+            "echo alpha must be softly translucent in [0.18, 0.28], got {}",
+            SPECTRAL_DODGE_ECHO_CORE_HDR.w
+        );
+        const {
+            assert!(SPECTRAL_DODGE_ECHO_MAX_HDR <= 1.25);
+        }
+        let mesh = build_spectral_dodge_echo_mesh();
+        assert!(
+            mesh.count_vertices() >= 80,
+            "smooth 12-segment cloak + curved mist veil must have >= 80 vertices (no 4-sided crystal!)"
+        );
+
+        // 2. Rearward offset `-0.55 m` behind dodge velocity prevents leg/shin overlap!
+        let mut sim =
+            jianghu_sim::SimWorld::new(2027, 64, 8, &jianghu_core::ContentRegistry::default());
+        sim.player.x_mm = 10_000;
+        sim.player.z_mm = 4_000;
+        sim.player.vel_x_mm = 6_000; // dodging along +X
+        sim.player.vel_z_mm = 0;
+        sim.player.combat_style_state.evade_dir =
+            jianghu_sim::combat_style::EvadeDirection::Forward;
+        sim.player.combat_style_state.evade_phase = jianghu_sim::combat_style::EvadePhase::Glide;
+        let mut echoes = SpectralDodgeEchoPool::new();
+        echoes.step_for_sim(&sim, 1.0 / 60.0);
+        let first = echoes
+            .slots
+            .iter()
+            .find(|s| s.active)
+            .expect("expected active dodge echo");
+        let hero_xz = Vec2::new(m(sim.player.x_mm), m(sim.player.z_mm));
+        let echo_xz = Vec2::new(first.pos.x, first.pos.z);
+        assert!(
+            (hero_xz.x - echo_xz.x - SPECTRAL_DODGE_ECHO_REAR_OFFSET_M).abs() < 0.02,
+            "echo must trail -{SPECTRAL_DODGE_ECHO_REAR_OFFSET_M} m behind +X dodge velocity (hero={hero_xz:?}, echo={echo_xz:?})"
+        );
+
+        // 3. Dry-floor & indoor water-splash gate: `is_rain_wet_surface` returns `false` even in rain!
+        sim.weather.regime = jianghu_sim::WeatherRegime::JiangnanRain;
+        sim.player.is_indoors = false;
+        assert!(
+            !SoleRipplePool::is_rain_wet_surface(&sim),
+            "live gameplay must gate water splashes strictly to FootSurface::Water (no dry-floor splashes)"
+        );
+
+        // 4. Smooth C1 VFX spawn/despawn envelope (`#1507` fluidity — zero pop-in/pop-out!).
+        assert_eq!(c1_vfx_envelope(0.0, 0.16), 0.0);
+        assert!((c1_vfx_envelope(0.16, 0.16) - 1.0).abs() < 1e-5);
+        assert_eq!(c1_vfx_envelope(1.0, 0.16), 0.0);
+        let mut prev = 0.0_f32;
+        for step in 1..=100 {
+            let v = c1_vfx_envelope(step as f32 / 100.0, 0.16);
+            assert!(
+                (v - prev).abs() < 0.14,
+                "C1 VFX envelope must be smooth without step pops"
+            );
+            prev = v;
+        }
+
+        // 5. Portrait beat VFX suppression (`is_boss_portrait_active`) triggers cleanly for Legend & Mountain portraits.
+        assert!(!is_boss_portrait_active(&sim));
+        sim.wuxia_gauntlet.bosses[0].engaged = true;
+        sim.wuxia_gauntlet.bosses[0].hp = 1_000;
+        sim.wuxia_gauntlet.bosses[0].attack_cd_ticks =
+            crate::showcase::BOSS_PORTRAIT_POSE_CD_THRESHOLD;
+        assert!(is_boss_portrait_active(&sim));
+        sim.wuxia_gauntlet.bosses[0].engaged = false;
+        assert!(!is_boss_portrait_active(&sim));
+        sim.mountain_trials.bosses[2].sparring_active = true;
+        sim.mountain_trials.bosses[2].hp = 1_000;
+        sim.mountain_trials.bosses[2].attack_cd_ticks =
+            crate::showcase::BOSS_PORTRAIT_POSE_CD_THRESHOLD;
+        assert!(is_boss_portrait_active(&sim));
+    }
+
+    #[test]
+    fn w25p2_thunder_and_storm_vfx_stay_cool_indigo_zero_magenta_spike() {
+        // 1. Secondary particle burst for thunder/storm/superconduct never spawns magenta VioletSpark.
+        for kind in [
+            SimVfxKind::ThunderSkyBolt,
+            SimVfxKind::StormJudgementUltimate,
+            SimVfxKind::SuperconductChain,
+        ] {
+            let mapped = particle_burst_kind_for_vfx(kind);
+            assert_eq!(
+                mapped,
+                SimVfxKind::FrostSpikeFan,
+                "{kind:?} must remap away from magenta VioletSpark bursts"
+            );
+            let clean = sanitize_lightning_hdr_rgb(kind, [4.2, 3.1, 9.8]);
+            assert!(
+                clean[0] < clean[1] * 0.70 && clean[1] < clean[2],
+                "{kind:?} sanitized HDR must stay cool electric indigo-blue (R < 0.7*G < B), got {clean:?}"
+            );
+        }
+        // Non-thunder VFX (e.g. fire lotus) remain completely untouched!
+        let fire = sanitize_lightning_hdr_rgb(SimVfxKind::FireMeteorLotus, [4.0, 1.4, 0.2]);
+        assert_eq!(fire, [4.0, 1.4, 0.2]);
     }
 }

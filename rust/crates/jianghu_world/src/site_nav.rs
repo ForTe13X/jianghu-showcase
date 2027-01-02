@@ -1224,6 +1224,18 @@ impl LocalWalkGrid {
                 })
                 .map(|w| (w.min_x, w.max_x, w.min_z, w.max_z))
                 .collect();
+            if floor_level == 0 {
+                for obs in &scene.static_obstacles {
+                    if obs.base_y_mm <= 400
+                        && obs.max_x >= min_x - pad
+                        && obs.min_x <= max_x + pad
+                        && obs.max_z >= min_z - pad
+                        && obs.min_z <= max_z + pad
+                    {
+                        local_walls.push((obs.min_x, obs.max_x, obs.min_z, obs.max_z));
+                    }
+                }
+            }
             local_props = scene
                 .props
                 .iter()
@@ -1237,6 +1249,16 @@ impl LocalWalkGrid {
                 })
                 .map(|p| (p.x_mm, p.z_mm, p.kind.radius_mm()))
                 .collect();
+            for col in &scene.columns {
+                if col.floor_level == floor_level
+                    && col.x_mm >= min_x - pad
+                    && col.x_mm <= max_x + pad
+                    && col.z_mm >= min_z - pad
+                    && col.z_mm <= max_z + pad
+                {
+                    local_props.push((col.x_mm, col.z_mm, col.radius_mm.max(140)));
+                }
+            }
             for iz in 0..nz {
                 let z = min_z + (iz as i32) * cell_mm;
                 for ix in 0..nx {

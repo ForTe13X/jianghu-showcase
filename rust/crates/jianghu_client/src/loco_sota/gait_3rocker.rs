@@ -9,9 +9,12 @@ use std::f32::consts::{PI, TAU};
 
 use super::{
     BONE_COUNT, GroundSample, GroundSampler, LocoBoneId, LocoInput, LocoIntent, RigSkeletonSpec,
-    WorldSkeletonPose, athletic_posture, basis_from_y_and_z_hint,
+    WorldSkeletonPose,
+    athletic_posture::{self, RomEnvelope},
+    basis_from_y_and_z_hint,
     motion_match::MotionDbFrame,
     telemetry::{FootSide, LocomotionStepEvent, StepEventKind},
+    weapon_loco::{WeaponLocoFamily, WeaponLocoState, WeaponPoseReadout},
 };
 
 /// VOR eye-lead-head anticipation lookahead (`125 ms`).
@@ -71,7 +74,14 @@ pub struct DistalArmPendulum {
 /// Guarantees `|lambda| < 1` for ALL `wn > 0, zeta > 0, dt > 0` — eliminating the `30 fps`
 /// (`dt = 1/30s`, `2*zeta*wn*dt = 2.112 > 2.0`) exponential blowup in `Living Day` (`living_01.png`)!
 #[inline]
-fn step_implicit_spring(x: &mut f32, v: &mut f32, target: f32, wn: f32, zeta: f32, dt: f32) {
+pub(crate) fn step_implicit_spring(
+    x: &mut f32,
+    v: &mut f32,
+    target: f32,
+    wn: f32,
+    zeta: f32,
+    dt: f32,
+) {
     let wn2 = wn * wn;
     let denom = 1.0 + 2.0 * zeta * wn * dt + wn2 * dt * dt;
     let v_next = (*v + wn2 * dt * (target - *x)) / denom;
@@ -221,6 +231,9 @@ pub struct Gait3RockerState {
     pub gait_phase: f32,
     pub gait_blend: f32,
     pub time_s: f32,
+    /// Wave-24 (`W24-2`): Continuous stationary Idle dwell clock (`s`) for natural post-halt
+    /// contrapposto melt-in (feet plant squared & tall first, then weight relaxes onto one hip!).
+    pub idle_dwell_s: f32,
     pub prev_root_pos: Option<Vec3>,
     pub prev_vel_world: Vec3,
     pub smoothed_accel_fwd: f32,
@@ -261,6 +274,8 @@ pub struct Gait3RockerState {
     pub prev_was_pivoting: bool,
     pub l_arm: DistalArmPendulum,
     pub r_arm: DistalArmPendulum,
+    /// Wave-25 (`W25-6`): Zero-alloc 2nd-order spring-pendulum & spine counterbalance solver for armed locomotion.
+    pub weapon_loco: WeaponLocoState,
     pub prev_arm_swivel: [f32; 2],
     pub feet: [FootContactTrack; 2],
     pub prev_leg_rot: [Quat; BONE_COUNT],
@@ -273,6 +288,7 @@ impl Default for Gait3RockerState {
             gait_phase: 0.02,
             gait_blend: 0.0,
             time_s: 0.0,
+            idle_dwell_s: 0.0,
             prev_root_pos: None,
             prev_vel_world: Vec3::ZERO,
             smoothed_accel_fwd: 0.0,
@@ -299,6 +315,7 @@ impl Default for Gait3RockerState {
             prev_was_pivoting: false,
             l_arm: DistalArmPendulum::default(),
             r_arm: DistalArmPendulum::default(),
+            weapon_loco: WeaponLocoState::default(),
             prev_arm_swivel: [0.0, 0.0],
             feet: [FootContactTrack::default(); 2],
             prev_leg_rot: [Quat::IDENTITY; BONE_COUNT],
@@ -315,13 +332,18 @@ pub struct UpperBodySolveResult {
     pub slope_pitch_rad: f32,
     pub pelvis_delta_char: Quat,
     pub pelvis_yaw_deg: f32,
+    pub pelvis_roll_deg: f32,
     pub thorax_yaw_deg: f32,
+    pub spine_pitch_deg: f32,
+    pub spine_roll_deg: f32,
+    pub clavicle_elev_deg: f32,
     pub trendelenburg_deg: f32,
     pub centripetal_deg: f32,
     pub head_world_roll_deg: f32,
     pub l_shoulder_pos: Vec3,
     pub l_wrist_pos: Vec3,
     pub root_ground_y: f32,
+    pub weapon_readout: WeaponPoseReadout,
 }
 
 /// Post-IK lower-body solve diagnostics.
@@ -345,6 +367,8 @@ pub struct LegSolveMetrics {
     pub ankle_pitch_deg: f32,
     /// W22-1 (`R1`): Peak trailing hip extension angle behind vertical (`deg`).
     pub rear_hip_ext_deg: f32,
+    /// W24-2 Contract C: Peak forward hip flexion angle ahead of vertical (`deg`).
+    pub hip_flex_deg: f32,
 }
 
 impl Gait3RockerState {
@@ -385,13 +409,51 @@ impl Gait3RockerState {
     /// builds the upper-body Perry-Winter living pose (Pelvis Lissajous, Trendelenburg, Thoracic
     /// Counter-Rotation, Forward/Slope/Accel/Centripetal Lean, `+75 ms` Arm Pendulums, `125 ms`
     /// VOR Gaze & `< 1.2°` Horizon-Stabilized Head).
-    #[allow(clippy::too_many_lines)]
     pub fn solve_upper_body(
         &mut self,
         input: &LocoInput,
         spec: &RigSkeletonSpec,
         matched: &MotionDbFrame,
         ground: &dyn GroundSampler,
+    ) -> (WorldSkeletonPose, UpperBodySolveResult) {
+        self.solve_upper_body_with_rom(input, spec, matched, ground, &RomEnvelope::hero(), 0.0)
+    }
+
+    /// Wave-24 parameterized Stage A upper-body solver honoring [`RomEnvelope`] & optional deep
+    /// martial vertical pelvis coil (`crouch_coil_01 in 0..=1`) with horizon-locked head stabilization!
+    pub fn solve_upper_body_with_rom(
+        &mut self,
+        input: &LocoInput,
+        spec: &RigSkeletonSpec,
+        matched: &MotionDbFrame,
+        ground: &dyn GroundSampler,
+        env: &RomEnvelope,
+        crouch_coil_01: f32,
+    ) -> (WorldSkeletonPose, UpperBodySolveResult) {
+        self.solve_upper_body_with_weapon(
+            input,
+            spec,
+            matched,
+            ground,
+            env,
+            crouch_coil_01,
+            WeaponLocoFamily::Jian,
+        )
+    }
+
+    /// Wave-25 (`W25-6`) weaponized Stage A upper-body solver coupling [`WeaponLocoFamily`]
+    /// CoM/spine counterbalance, stride-impulse 2nd-order damped spring-pendulums, 1H/2H/DualWield
+    /// carriage, and rotational turn/pivot blade trails cleanly into [`RomEnvelope`] locomotion.
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+    pub fn solve_upper_body_with_weapon(
+        &mut self,
+        input: &LocoInput,
+        spec: &RigSkeletonSpec,
+        matched: &MotionDbFrame,
+        ground: &dyn GroundSampler,
+        env: &RomEnvelope,
+        crouch_coil_01: f32,
+        weapon_family: WeaponLocoFamily,
     ) -> (WorldSkeletonPose, UpperBodySolveResult) {
         let dt = input.dt_s.clamp(1.0 / 240.0, 1.0 / 15.0);
         self.time_s += dt;
@@ -488,6 +550,11 @@ impl Gait3RockerState {
             self.gait_blend = 0.0;
         }
         let gb = self.gait_blend;
+        if is_moving || gb > 0.15 {
+            self.idle_dwell_s = 0.0;
+        } else {
+            self.idle_dwell_s = (self.idle_dwell_s + dt).min(10.0);
+        }
 
         // W16-5 (`L3`): On crisp `Idle -> Start`, nudge gait phase cleanly to the lead-foot
         // push-off threshold (`0.075`) so the first step opens 3-4 frames sooner with zero skate!
@@ -580,7 +647,7 @@ impl Gait3RockerState {
             derived_path_omega
         };
         let raw_centripetal = (-((speed * eff_omega) / GRAVITY_M_S2).atan())
-            .clamp(-16.0_f32.to_radians(), 16.0_f32.to_radians());
+            .clamp(-env.centripetal_max_rad, env.centripetal_max_rad);
         self.smoothed_centripetal_rad +=
             (raw_centripetal - self.smoothed_centripetal_rad) * (1.0 - (-9.5 * dt).exp());
 
@@ -710,9 +777,16 @@ impl Gait3RockerState {
             0.0
         };
 
+        let coil = crouch_coil_01.clamp(0.0, 1.0);
         let leg_scale = ((spec.thigh_len + spec.shin_len) / 0.872).clamp(0.80, 1.20);
-        let idle_org =
-            athletic_posture::eval_idle_organic(t_s, gb, turning_in_place, real_slope_deg);
+        let idle_org = athletic_posture::eval_idle_organic_with_env(
+            t_s,
+            gb,
+            turning_in_place,
+            real_slope_deg,
+            self.idle_dwell_s,
+            env,
+        );
         let com_spring = athletic_posture::eval_spring_mass_com(
             phi,
             speed,
@@ -726,7 +800,7 @@ impl Gait3RockerState {
             self.smoothed_slope_pitch_rad,
             real_slope_deg,
         );
-        let spine_ath = athletic_posture::eval_athletic_spine(
+        let mut spine_ath = athletic_posture::eval_athletic_spine_with_env(
             phi,
             speed,
             gb,
@@ -742,6 +816,46 @@ impl Gait3RockerState {
             self.smoothed_centripetal_rad,
             self.smoothed_vor_yaw_rad,
             idle_org,
+            coil,
+            env,
+        );
+
+        // Wave-25 (`W25-6`): Step C1 martial carry weight & zero-alloc Weaponized Biomechanical
+        // Locomotion Solver BEFORE spine/pelvis/clavicle/arm placement so weapon-mass CoM drop,
+        // asymmetric thoracic counterweight, clavicle load, and 2nd-order stride-impulse springs
+        // couple organically through the entire upper-body kinetic chain!
+        let target_martial = input.martial_carry_weight.clamp(0.0, 1.0);
+        step_implicit_spring(
+            &mut self.smoothed_martial_carry,
+            &mut self.smoothed_martial_carry_vel,
+            target_martial,
+            14.0,
+            0.96,
+            dt,
+        );
+        self.smoothed_martial_carry = self.smoothed_martial_carry.clamp(0.0, 1.0);
+        let martial_w = self.smoothed_martial_carry;
+        let raw_arm_sin = ((phi - 0.040 - 0.045 * run_ratio) * TAU).sin();
+        let weapon_out = self.weapon_loco.step(
+            weapon_family,
+            martial_w,
+            phi,
+            raw_arm_sin,
+            gb,
+            run_ratio,
+            pivot_w,
+            input.facing_omega,
+            self.smoothed_accel_fwd,
+            idle_org.breath_wave,
+            dt,
+        );
+        athletic_posture::apply_weapon_spine_counterbalance(
+            &mut spine_ath,
+            weapon_out.pelvis_pitch_add_rad,
+            weapon_out.thorax_pitch_add_rad,
+            weapon_out.thorax_roll_add_rad,
+            weapon_out.thorax_yaw_add_rad,
+            env,
         );
 
         // Restrained lateral stance weight-shift + dynamic running transfer + living Idle contrapposto!
@@ -761,9 +875,11 @@ impl Gait3RockerState {
         let thorax_roll = spine_ath.thorax_roll;
         let thorax_pitch = spine_ath.thorax_pitch;
 
-        // Head horizon stabilization (`< 1.0°` world roll!) + anatomically capped head-first turn
-        // lead (`|head - pelvis| <= 48°`, killing `65°–88°` owl-neck overshoot permanently!).
-        let head_world_roll = self.smoothed_centripetal_rad * 0.07 + trendelenburg_rad * 0.05;
+        // Horizon-locked head stabilization (`< 1.0°` world roll even at `±22°` bank!) +
+        // anatomically capped head-first turn lead (`|head - pelvis| <= 48°`, zero owl-neck!).
+        let head_world_roll = (self.smoothed_centripetal_rad * env.head_roll_leak_gain
+            + trendelenburg_rad * env.head_roll_leak_gain)
+            .clamp(-1.05_f32.to_radians(), 1.05_f32.to_radians());
         let raw_head_yaw_char = if turning_in_place {
             self.smoothed_vor_yaw_rad * 0.96
         } else {
@@ -772,11 +888,13 @@ impl Gait3RockerState {
         let head_yaw_char = pelvis_yaw
             + wrap_angle(raw_head_yaw_char - pelvis_yaw)
                 .clamp(-48.0_f32.to_radians(), 48.0_f32.to_radians());
-        let head_pitch_char =
-            (-0.015 + self.smoothed_slope_pitch_rad * 0.14 + idle_org.head_pitch_rad)
-                .clamp(-14.0_f32.to_radians(), 14.0_f32.to_radians());
+        // Decouple deep martial coil (`coil -> 1`) from head pitch so gaze stays rock-steady on horizon!
+        let head_pitch_char = (-0.012
+            + self.smoothed_slope_pitch_rad * 0.14 * (1.0 - 0.65 * coil)
+            + idle_org.head_pitch_rad * (1.0 - 0.70 * coil))
+            .clamp(-14.0_f32.to_radians(), 14.0_f32.to_radians());
 
-        // 7. Compute Pelvis World Position (tall spring-mass running bounce & organic Idle breath!)
+        // 7. Compute Pelvis World Position (tall spring-mass running bounce + deep martial coil travel!)
         let hips_rest_rot = spec
             .bone(LocoBoneId::Hips)
             .map(|b| b.rest_char_rot)
@@ -791,16 +909,20 @@ impl Gait3RockerState {
             .y;
         let turn_crouch = if turning_in_place { 0.014 * gb } else { 0.0 };
         let crouch_bias_term = matched.crouch_bias_m * com_spring.crouch_bias_scale;
+        let coil_drop_m = env.max_coil_drop_m * coil
+            + env.stalk_crouch_bias_m * gb * (1.0 - coil)
+            + weapon_out.com_drop_m;
         let mid_hips_y = (spec.ankle_height + leg_total - hip_socket_y_off - 0.0004)
             - crouch_bias_term
             - com_spring.run_crouch_m
             - turn_crouch
             - com_spring.slope_crouch_m
             - com_spring.pivot_crouch_m
+            - coil_drop_m
             - 0.012 * stair_w
             - 0.002 * self.smoothed_com_settle.clamp(-0.2, 0.2)
             + idle_org.hips_lift_m;
-        let hips_y_local = (mid_hips_y + com_spring.com_vert_offset_m).max(0.55);
+        let hips_y_local = (mid_hips_y + com_spring.com_vert_offset_m).max(0.48);
 
         // Smooth discrete stair-riser / curb vertical steps (`0.000 mm` lag on continuous slopes,
         // zero 1-frame 50° knee snaps when descending 16 cm discrete stair treads!).
@@ -843,11 +965,14 @@ impl Gait3RockerState {
             spine_ath.spine_roll,
         );
         let chest_delta = Quat::from_euler(EulerRot::YXZ, thorax_yaw, thorax_pitch, thorax_roll);
+        let neck_pitch_char =
+            (thorax_pitch * 0.36 + head_pitch_char * 0.54 + spine_ath.neck_pitch_comp * 0.45)
+                .clamp(-10.0_f32.to_radians(), 18.0_f32.to_radians());
         let neck_delta = Quat::from_euler(
             EulerRot::YXZ,
             thorax_yaw * 0.40 + head_yaw_char * 0.60,
-            head_pitch_char * 0.45 + spine_ath.neck_pitch_comp,
-            thorax_roll * 0.30 + head_world_roll * 0.70,
+            neck_pitch_char,
+            thorax_roll * 0.26 + head_world_roll * 0.74,
         );
         let head_delta = Quat::from_euler(
             EulerRot::YXZ,
@@ -860,20 +985,8 @@ impl Gait3RockerState {
         write_chain_bone(&mut pose, spec, LocoBoneId::Neck, root_rot, neck_delta);
         write_chain_bone(&mut pose, spec, LocoBoneId::Head, root_rot, head_delta);
 
-        // 9. W20-1: Symmetric Athletic Arm Pump, Retained Distal Forearm Elasticity, Living
-        //    Idle Breathing/Clavicles & Stride-Coupled Weapon-Arm Carriage!
-        let target_martial = input.martial_carry_weight.clamp(0.0, 1.0);
-        step_implicit_spring(
-            &mut self.smoothed_martial_carry,
-            &mut self.smoothed_martial_carry_vel,
-            target_martial,
-            14.0,
-            0.96,
-            dt,
-        );
-        self.smoothed_martial_carry = self.smoothed_martial_carry.clamp(0.0, 1.0);
-        let martial_w = self.smoothed_martial_carry;
-
+        // 9. W20-1 + W25-6: Symmetric Athletic Arm Pump, Retained Distal Forearm Elasticity, Living
+        //    Idle Breathing/Clavicles & Weaponized Biomechanical Arm Carriage!
         // Each elbow has its own damped response to the speed envelope.
         // Lead the first stride by up to half the settling interval
         // during acceleration. Do not predict past the measured speed
@@ -888,7 +1001,7 @@ impl Gait3RockerState {
         let arm_mod = (1.0 - 0.55 * input.carry_load.clamp(0.0, 1.0))
             * if turning_in_place { 0.22 } else { 1.0 };
         let active_arm_w = ((smooth_spd - 1.95) / 1.15).clamp(0.0, 1.0);
-        let arm_ath = athletic_posture::eval_athletic_arm_params(
+        let arm_ath = athletic_posture::eval_athletic_arm_params_with_env(
             walk_w,
             jog_blend,
             sprint_blend,
@@ -896,6 +1009,7 @@ impl Gait3RockerState {
             arm_mod,
             active_arm_w,
             pivot_w,
+            env,
         );
         let asym_swing = |raw_sin: f32| -> f32 {
             if raw_sin >= 0.0 {
@@ -904,35 +1018,56 @@ impl Gait3RockerState {
                 raw_sin * arm_ath.back_max_rad
             }
         };
-        let raw_arm_sin = ((phi - 0.040 - 0.045 * run_ratio) * TAU).sin();
-        let target_l_swing = asym_swing(raw_arm_sin) + idle_org.shoulder_sway_rad[0];
+        let target_l_swing = (asym_swing(raw_arm_sin) * weapon_out.offhand_swing_scale)
+            .clamp(-env.shoulder_back_max_rad, env.shoulder_fwd_max_rad)
+            + idle_org.shoulder_sway_rad[0];
         let target_r_swing =
             asym_swing(-raw_arm_sin) * (1.0 - 0.35 * martial_w) + idle_org.shoulder_sway_rad[1];
-        let target_abd = -self.smoothed_centripetal_rad * 0.25;
+        let target_abd = -self.smoothed_centripetal_rad * 0.34;
         self.l_arm.step(target_l_swing, target_abd, dt);
         self.r_arm.step(target_r_swing, -target_abd, dt);
 
-        // LIVE Clavicles: dynamic protraction/retraction & elevation coupled to shoulder pump & breath!
+        // W24-2 + W25-6 LIVE 3-axis Clavicles (`up to ±22°`): dynamic protraction/retraction,
+        // thoracic pitch roll-in, weapon-mass shoulder loading, and organic breath!
         let l_sh_ang = self.l_arm.shoulder_swing;
         let r_sh_ang = self.r_arm.shoulder_swing;
-        let l_clav_elev =
-            (-0.025 + 0.180 * l_sh_ang.max(0.0) + 0.060 * run_ratio + idle_org.clavicle_elev_rad)
-                .clamp(-0.08, 0.20);
-        let r_clav_elev =
-            (-0.025 + 0.180 * r_sh_ang.max(0.0) + 0.060 * run_ratio + idle_org.clavicle_elev_rad)
-                .clamp(-0.08, 0.20);
+        let l_clav_elev = (-0.020
+            + 0.310 * l_sh_ang.max(0.0)
+            + 0.085 * run_ratio
+            + 0.110 * coil
+            + weapon_out.l_clavicle_elev_add_rad
+            + idle_org.clavicle_elev_rad)
+            .clamp(env.clavicle_elev_min_rad, env.clavicle_elev_max_rad);
+        let r_clav_elev = (-0.020
+            + 0.310 * r_sh_ang.max(0.0)
+            + 0.085 * run_ratio
+            + 0.110 * coil
+            + weapon_out.r_clavicle_elev_add_rad
+            + idle_org.clavicle_elev_rad)
+            .clamp(env.clavicle_elev_min_rad, env.clavicle_elev_max_rad);
+        let l_clav_protract = (-l_sh_ang * env.clavicle_protract_gain)
+            .clamp(-env.clavicle_elev_max_rad, env.clavicle_elev_max_rad);
+        let r_clav_protract = (r_sh_ang * env.clavicle_protract_gain)
+            .clamp(-env.clavicle_elev_max_rad, env.clavicle_elev_max_rad);
+        let clav_pitch = (thorax_pitch * 0.44 + 0.020 + 0.08 * coil)
+            .clamp(-env.clavicle_elev_max_rad, env.clavicle_elev_max_rad);
         let l_sh_delta = Quat::from_euler(
             EulerRot::YXZ,
-            thorax_yaw * 0.85 - l_sh_ang * 0.28,
-            thorax_pitch * 0.35 + 0.015,
-            thorax_roll * 0.45 + l_clav_elev,
+            thorax_yaw * 0.85 + l_clav_protract,
+            clav_pitch,
+            thorax_roll * 0.48 + l_clav_elev,
         );
         let r_sh_delta = Quat::from_euler(
             EulerRot::YXZ,
-            thorax_yaw * 0.85 + r_sh_ang * 0.28,
-            thorax_pitch * 0.35 + 0.015,
-            thorax_roll * 0.45 - r_clav_elev,
+            thorax_yaw * 0.85 + r_clav_protract,
+            clav_pitch,
+            thorax_roll * 0.48 - r_clav_elev,
         );
+        let clavicle_elev_deg = l_clav_elev
+            .abs()
+            .max(r_clav_elev.abs())
+            .max(l_clav_protract.abs().max(r_clav_protract.abs()) * 0.85)
+            .to_degrees();
         write_chain_bone(&mut pose, spec, LocoBoneId::LShoulder, root_rot, l_sh_delta);
         write_chain_bone(&mut pose, spec, LocoBoneId::RShoulder, root_rot, r_sh_delta);
 
@@ -980,7 +1115,7 @@ impl Gait3RockerState {
             .lerp(l_sh_ang, arm_ath.active_elbow_lag_blend)
             / 0.34;
         let l_el_phase = l_el_legacy.lerp(sym_el_wave, active_arm_w);
-        let l_el_target = athletic_posture::eval_athletic_elbow_bend(
+        let l_el_target = athletic_posture::eval_athletic_elbow_bend_with_env(
             l_el_phase,
             walk_gb,
             jog_blend,
@@ -989,6 +1124,7 @@ impl Gait3RockerState {
             uphill_drive,
             pivot_w,
             idle_org.elbow_relax_rad[0],
+            env,
         );
         step_implicit_spring(
             &mut self.smoothed_el_bend[0],
@@ -998,10 +1134,16 @@ impl Gait3RockerState {
             0.98,
             dt,
         );
-        let l_el_bend =
-            self.smoothed_el_bend[0].clamp(4.5_f32.to_radians(), 103.8_f32.to_radians());
-        let l_abd =
-            7.4_f32.to_radians() + 0.08 * pivot_w + self.l_arm.abduction_sway.clamp(-0.025, 0.055);
+        let el_max_cap = env.sprint_elbow_max_hi_rad;
+        let l_el_bend = self.smoothed_el_bend[0].clamp(4.5_f32.to_radians(), el_max_cap);
+        let l_abd = 7.4_f32.to_radians()
+            + 0.11 * pivot_w
+            + 0.06 * coil
+            + weapon_out.offhand_abd_add_rad
+            + self
+                .l_arm
+                .abduction_sway
+                .clamp(env.arm_abd_sway_min_rad, env.arm_abd_sway_max_rad);
         let l_ua_dir = (arm_fwd_basis * l_sh_ang.sin()
             + Vec3::NEG_Y * (l_sh_ang.cos() * l_abd.cos())
             + arm_left_basis * l_abd.sin())
@@ -1010,30 +1152,39 @@ impl Gait3RockerState {
             self.l_arm.wrist_lag_swing,
             1.0 - arm_ath.active_wrist_lag_blend,
         );
-        let l_el_eff =
-            (l_sh_ref - l_sh_ang + l_el_bend).clamp(4.5_f32.to_radians(), 103.8_f32.to_radians());
+        let l_el_eff = (l_sh_ref - l_sh_ang + l_el_bend).clamp(4.5_f32.to_radians(), el_max_cap);
         // Textbook running biomechanics: humeral internal rotation strictly around `l_ua_dir`
-        // angles the forward-pumping forearm smoothly toward the sternum (`∂elbow_angle/∂hum_in = 0`,
-        // zero elbow-jerk distortion!) while keeping backswing clear of the hip!
+        // angles the forward-pumping forearm smoothly across the sternum so `115°–118°` cheek-drive
+        // flexion stays strictly below shoulder height (`∂elbow_angle/∂hum_in = 0`)!
         let l_sag_fwd = l_ua_dir.cross(arm_left_basis).normalize_or(arm_fwd_basis);
         let l_in_perp = l_ua_dir.cross(l_sag_fwd).normalize_or(-arm_left_basis);
-        let l_hum_in = (0.26 + 0.80 * smoothstep((l_sh_ang + 0.35) / 0.75))
-            * (0.35 * jog_blend + 0.65 * sprint_blend)
-            * (1.0 - 0.70 * pivot_w);
+        let l_hum_in = (0.36 + 0.98 * smoothstep((l_sh_ang + 0.30) / 0.72))
+            * (0.38 * jog_blend + 0.62 * sprint_blend)
+            * (1.0 - 0.88 * pivot_w);
         let l_bend_axis = l_sag_fwd * l_hum_in.cos() + l_in_perp * l_hum_in.sin();
         let l_fa_dir = (l_ua_dir * l_el_eff.cos() + l_bend_axis * l_el_eff.sin()).normalize();
-        let l_hand_target =
+        let relaxed_l_hand =
             l_shoulder_pos + l_ua_dir * spec.upper_arm_len + l_fa_dir * spec.forearm_len;
+        let chest_pos_w = pose.bone_world_pos[LocoBoneId::Chest.idx()];
+        let armed_l_hand = chest_pos_w
+            + chest_right * weapon_out.l_hand_target_chest_rfu.x
+            + chest_fwd * weapon_out.l_hand_target_chest_rfu.y
+            + chest_up * weapon_out.l_hand_target_chest_rfu.z;
+        let l_hand_target = relaxed_l_hand.lerp(armed_l_hand, weapon_out.l_hand_blend);
         let l_base_pole =
             (-arm_fwd_basis * 0.92 + arm_left_basis * 0.14 + Vec3::NEG_Y * 0.36).normalize();
         let l_geom_pole = (l_ua_dir - l_fa_dir).normalize_or(l_base_pole);
         let l_elbow_pole = l_base_pole
-            .lerp(l_geom_pole, active_arm_w)
+            .lerp(l_geom_pole, active_arm_w * (1.0 - weapon_out.l_hand_blend))
             .normalize_or(l_base_pole);
-        let l_finger_curl = (0.46 + 0.22 * jog_blend + 0.18 * sprint_blend).clamp(0.44, 0.88);
-        let l_wrist_lag_pitch = ((self.l_arm.wrist_lag_swing - self.l_arm.elbow_lag_swing)
-            * (0.45 + 0.55 * run_ratio))
-            .clamp(-0.20, 0.20);
+        let l_finger_curl =
+            (0.46 + 0.22 * jog_blend + 0.18 * sprint_blend + weapon_out.l_finger_curl_add)
+                .clamp(0.44, 0.90);
+        let l_wrist_lag_pitch = (((self.l_arm.wrist_lag_swing - self.l_arm.elbow_lag_swing)
+            * (env.wrist_whip_gain + 0.95 * run_ratio)
+            * (1.0 - 0.65 * weapon_out.l_hand_blend))
+            + weapon_out.l_wrist_pitch_add_rad)
+            .clamp(-env.wrist_whip_max_rad, env.wrist_whip_max_rad);
         let l_wrist_pos = solve_loco_arm_ik(
             &mut pose,
             spec,
@@ -1063,7 +1214,7 @@ impl Gait3RockerState {
             .lerp(r_sh_ang, arm_ath.active_elbow_lag_blend)
             / 0.34;
         let r_el_phase = r_el_legacy.lerp(-sym_el_wave, active_arm_w);
-        let r_el_target = athletic_posture::eval_athletic_elbow_bend(
+        let r_el_target = athletic_posture::eval_athletic_elbow_bend_with_env(
             r_el_phase,
             walk_gb,
             jog_blend,
@@ -1072,6 +1223,7 @@ impl Gait3RockerState {
             uphill_drive,
             pivot_w,
             idle_org.elbow_relax_rad[1],
+            env,
         );
         step_implicit_spring(
             &mut self.smoothed_el_bend[1],
@@ -1081,10 +1233,14 @@ impl Gait3RockerState {
             0.98,
             dt,
         );
-        let r_el_bend =
-            self.smoothed_el_bend[1].clamp(4.5_f32.to_radians(), 103.8_f32.to_radians());
-        let r_abd =
-            7.6_f32.to_radians() + 0.08 * pivot_w + self.r_arm.abduction_sway.clamp(-0.025, 0.055);
+        let r_el_bend = self.smoothed_el_bend[1].clamp(4.5_f32.to_radians(), el_max_cap);
+        let r_abd = 7.6_f32.to_radians()
+            + 0.11 * pivot_w
+            + 0.06 * coil
+            + self
+                .r_arm
+                .abduction_sway
+                .clamp(env.arm_abd_sway_min_rad, env.arm_abd_sway_max_rad);
         let r_ua_dir = (arm_fwd_basis * r_sh_ang.sin()
             + Vec3::NEG_Y * (r_sh_ang.cos() * r_abd.cos())
             + arm_right_basis * r_abd.sin())
@@ -1093,41 +1249,36 @@ impl Gait3RockerState {
             self.r_arm.wrist_lag_swing,
             1.0 - arm_ath.active_wrist_lag_blend,
         );
-        let r_el_eff =
-            (r_sh_ref - r_sh_ang + r_el_bend).clamp(4.5_f32.to_radians(), 103.8_f32.to_radians());
+        let r_el_eff = (r_sh_ref - r_sh_ang + r_el_bend).clamp(4.5_f32.to_radians(), el_max_cap);
         let r_sag_fwd = arm_right_basis.cross(r_ua_dir).normalize_or(arm_fwd_basis);
         let r_in_perp = r_sag_fwd.cross(r_ua_dir).normalize_or(-arm_right_basis);
-        let r_hum_in = (0.26 + 0.80 * smoothstep((r_sh_ang + 0.35) / 0.75))
-            * (0.35 * jog_blend + 0.65 * sprint_blend)
-            * (1.0 - 0.70 * pivot_w);
+        let r_hum_in = (0.36 + 0.98 * smoothstep((r_sh_ang + 0.30) / 0.72))
+            * (0.38 * jog_blend + 0.62 * sprint_blend)
+            * (1.0 - 0.88 * pivot_w);
         let r_bend_axis = r_sag_fwd * r_hum_in.cos() + r_in_perp * r_hum_in.sin();
         let r_fa_dir = (r_ua_dir * r_el_eff.cos() + r_bend_axis * r_el_eff.sin()).normalize();
         let relaxed_r_hand =
             r_shoulder_pos + r_ua_dir * spec.upper_arm_len + r_fa_dir * spec.forearm_len;
-        let ready_r_hand = athletic_posture::eval_armed_run_carry_target(
-            pose.bone_world_pos[LocoBoneId::Chest.idx()],
-            chest_fwd,
-            chest_right,
-            chest_up,
-            phi,
-            raw_arm_sin,
-            gb,
-            run_ratio,
-            idle_org.breath_wave,
-        );
-        let r_hand_target = relaxed_r_hand.lerp(ready_r_hand, martial_w * 0.85);
+        let ready_r_hand = chest_pos_w
+            + chest_right * weapon_out.r_hand_target_chest_rfu.x
+            + chest_fwd * weapon_out.r_hand_target_chest_rfu.y
+            + chest_up * weapon_out.r_hand_target_chest_rfu.z;
+        let r_hand_target = relaxed_r_hand.lerp(ready_r_hand, weapon_out.r_hand_blend);
         let r_base_pole =
             (-arm_fwd_basis * 0.92 + arm_right_basis * 0.14 + Vec3::NEG_Y * 0.36).normalize();
         let r_geom_pole = (r_ua_dir - r_fa_dir).normalize_or(r_base_pole);
         let r_elbow_pole = r_base_pole
-            .lerp(r_geom_pole, active_arm_w * (1.0 - martial_w))
+            .lerp(r_geom_pole, active_arm_w * (1.0 - weapon_out.r_hand_blend))
             .normalize_or(r_base_pole);
         let r_finger_curl =
-            (0.49 + 0.22 * jog_blend + 0.18 * sprint_blend + 0.35 * martial_w).clamp(0.46, 0.90);
-        let r_wrist_lag_pitch = ((self.r_arm.wrist_lag_swing - self.r_arm.elbow_lag_swing)
-            * (0.45 + 0.55 * run_ratio)
-            * (1.0 - 0.70 * martial_w))
-            .clamp(-0.20, 0.20);
+            (0.49 + 0.22 * jog_blend + 0.18 * sprint_blend + weapon_out.r_finger_curl_add)
+                .clamp(0.46, 0.92);
+        let r_wrist_rom_scale = (env.wrist_whip_max_rad / 29.0_f32.to_radians()).clamp(0.65, 1.0);
+        let r_wrist_lag_pitch = (((self.r_arm.wrist_lag_swing - self.r_arm.elbow_lag_swing)
+            * (env.wrist_whip_gain + 0.95 * run_ratio)
+            * (1.0 - 0.68 * martial_w))
+            + weapon_out.r_wrist_pitch_add_rad * r_wrist_rom_scale)
+            .clamp(-env.wrist_whip_max_rad, env.wrist_whip_max_rad);
         let _r_wrist_pos = solve_loco_arm_ik(
             &mut pose,
             spec,
@@ -1172,13 +1323,18 @@ impl Gait3RockerState {
                 slope_pitch_rad: self.smoothed_slope_pitch_rad,
                 pelvis_delta_char,
                 pelvis_yaw_deg: pelvis_yaw.to_degrees(),
+                pelvis_roll_deg: pelvis_roll.to_degrees(),
                 thorax_yaw_deg: thorax_yaw.to_degrees(),
+                spine_pitch_deg: thorax_pitch.to_degrees(),
+                spine_roll_deg: thorax_roll.to_degrees(),
+                clavicle_elev_deg,
                 trendelenburg_deg: trendelenburg_rad.to_degrees(),
                 centripetal_deg: self.smoothed_centripetal_rad.to_degrees().abs(),
                 head_world_roll_deg,
                 l_shoulder_pos,
                 l_wrist_pos,
                 root_ground_y,
+                weapon_readout: weapon_out.readout,
             },
         )
     }
@@ -2587,6 +2743,7 @@ impl Gait3RockerState {
             .max(self.feet[1].curr_rocker_pitch)
             .to_degrees();
         metrics.rear_hip_ext_deg = max_back_thigh_rad.to_degrees();
+        metrics.hip_flex_deg = max_fwd_thigh_rad.to_degrees();
         pose.skirt_flare_front_rad = metrics.skirt_flare_front_rad;
         pose.skirt_flare_back_rad = metrics.skirt_flare_back_rad;
         metrics

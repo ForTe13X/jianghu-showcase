@@ -2059,10 +2059,13 @@ pub fn spawn_settlement(
                         d / steps as f32 + 0.06,
                     ),
                 };
+                // Wave-25 (`W25-3`): Seat each stair tread so its top face sits flush at `ty`
+                // (`ty - step_h * 0.50` center + `step_h * 0.50` half-height == `ty`), matching
+                // `sample_stair_and_elevation` with 0 mm systematic shin/ankle burial!
                 p.spawn((
                     Mesh3d(cube_m.clone()),
                     MeshMaterial3d(mat_oak.clone()),
-                    Transform::from_xyz(tx, ty - step_h * 0.35, tz)
+                    Transform::from_xyz(tx, ty - step_h * 0.50, tz)
                         .with_scale(Vec3::new(sw, step_h, sd)),
                 ));
                 // Handrail post along the south/open banister edge
@@ -6749,8 +6752,12 @@ pub fn spawn_settlement(
     }
 
     // --- 20. M18 Rising Hearth/Smithy Chimney Smoke Wisps & Drifting Autumn Maple/Blossom Petals ---
+    // Wave-25 (`W25-3`): Replace stacked vertical white spheres with soft alpha-feathered
+    // crossed-quad smoke wisps (`alpha = 0.10`, gentler rise & organic lateral drift) so no hard
+    // white vertical steam/smoke tube clips tavern rafters or sky!
+    let smoke_wisp_card_m = meshes.add(build_crossed_flame_quad_mesh(1.0, 1.0));
     let smoke_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.84, 0.80, 0.74, 0.22),
+        base_color: Color::srgba(0.84, 0.80, 0.74, 0.10),
         base_color_texture: Some(tex.vfx_smoke_wisp.clone()),
         alpha_mode: AlphaMode::Blend,
         double_sided: true,
@@ -6759,22 +6766,23 @@ pub fn spawn_settlement(
         ..default()
     });
     for &(sx, sy, sz, rise) in &[
-        (38.0, 4.9, -9.8, 3.6f32),  // `玄铁打铁铺` brick furnace chimney
-        (-8.6, 7.6, -11.4, 3.2f32), // `清河酒楼` kitchen hearth
-        (30.4, 4.4, -9.6, 2.8f32),  // `回春堂药坊` herbal decoction stove
+        (38.0, 4.9, -9.8, 2.5f32),  // `玄铁打铁铺` brick furnace chimney
+        (-8.6, 7.6, -11.4, 2.2f32), // `清河酒楼` kitchen hearth
+        (30.4, 4.4, -9.6, 2.0f32),  // `回春堂药坊` herbal decoction stove
     ] {
-        for k in 0..6 {
+        for k in 0..5 {
             commands.spawn((
                 ChimneySmokeWisp {
                     origin: Vec3::new(sx, sy, sz),
-                    phase: k as f32 / 6.0,
+                    phase: k as f32 / 5.0,
                     rise_m: rise,
-                    speed: 0.22 + (k % 3) as f32 * 0.03,
+                    speed: 0.18 + (k % 3) as f32 * 0.025,
                 },
-                Mesh3d(sphere_m.clone()),
+                Mesh3d(smoke_wisp_card_m.clone()),
                 MeshMaterial3d(smoke_mat.clone()),
                 bevy::light::NotShadowCaster,
-                Transform::from_xyz(sx, sy, sz).with_scale(Vec3::splat(0.32)),
+                bevy::light::NotShadowReceiver,
+                Transform::from_xyz(sx, sy, sz).with_scale(Vec3::splat(0.28)),
             ));
         }
     }
@@ -7721,12 +7729,13 @@ pub fn sync_m18_ambient_vfx(
     let t = sim_res.0.tick as f32 / 60.0;
     for (sm, mut tf) in &mut smoke_q {
         let u = (t * sm.speed + sm.phase).fract();
-        let drift_x = u * 1.15 + (t * 1.4 + sm.phase * TAU).sin() * 0.24 * u;
-        let drift_z = (t * 1.1 + sm.phase * TAU).cos() * 0.22 * u;
+        let drift_x = u * 1.35 + (t * 1.2 + sm.phase * TAU).sin() * 0.34 * u;
+        let drift_z = (t * 0.95 + sm.phase * TAU).cos() * 0.30 * u;
         tf.translation = sm.origin + Vec3::new(drift_x, u * sm.rise_m, drift_z);
         let bell = (u * std::f32::consts::PI).sin();
-        let sc = 0.24 + u * 0.68 * bell.max(0.25);
-        tf.scale = Vec3::new(sc, sc * 0.72, sc);
+        let sc = (0.18 + u * 0.56) * bell;
+        tf.scale = Vec3::new(sc, sc * 0.65, sc);
+        tf.rotation = Quat::from_rotation_y(t * 0.35 + sm.phase * TAU);
     }
     for (pt, mut tf) in &mut petal_q {
         let u = (t * 0.14 + pt.phase).fract();
@@ -8292,12 +8301,11 @@ impl CivicFixtureAssets {
                 alpha_mode: AlphaMode::Blend,
                 ..default()
             }),
-            // Wave-11 (`V4` / `P4.2`): Soft alpha-feathered rising steam mist cards using
-            // `tex.vfx_smoke_wisp` (replacing 5 stacked solid translucent snowman spheres!)
+            // Wave-11 (`V4` / `P4.2`) + Wave-25 (`W25-3`): Soft low-alpha feathered rising steam mist cards
             steam_wisp: materials.add(StandardMaterial {
-                base_color: Color::srgba(0.94, 0.96, 0.98, 0.14),
+                base_color: Color::srgba(0.94, 0.96, 0.98, 0.08),
                 base_color_texture: Some(tex.vfx_smoke_wisp.clone()),
-                emissive: LinearRgba::new(0.02, 0.025, 0.03, 1.0),
+                emissive: LinearRgba::new(0.012, 0.015, 0.018, 1.0),
                 perceptual_roughness: 0.98,
                 alpha_mode: AlphaMode::Blend,
                 double_sided: true,

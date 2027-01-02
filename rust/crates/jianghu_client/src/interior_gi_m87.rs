@@ -673,7 +673,9 @@ pub fn spawn_m87_afterlight_gi_and_shafts(
     ];
     let braziers: [(Vec3, f32, SongGiZone); 5] = [
         (
-            Vec3::new(-4.35, 0.0, 5.15),
+            // W25-P3 (`P3-2`): Flanks Qinghe Tavern west veranda beside wine-flag mast `(-7.10, 1.98)`,
+            // cleanly off the `-4.40 m` doorway avenue & sidewalk (matching `StaticWorldObstacle` at `(-7_450, 2_850)`)!
+            Vec3::new(-7.45, 0.0, 2.85),
             0.20,
             SongGiZone::QingheWinehouse1F,
         ),

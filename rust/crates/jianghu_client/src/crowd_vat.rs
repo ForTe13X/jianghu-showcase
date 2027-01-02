@@ -1950,6 +1950,74 @@ fn vat_citizen_blocked_by_continent_terrain_or_structures_inner(
     false
 }
 
+/// Wave-25 Pass-3 (`P3-3`): Collects active or near-focus boss arena centers `(x_mm, z_mm, y_mm)`
+/// across ALL 3 boss arrays (`wuxia_gauntlet`, `mountain_trials`, `outer_bosses_crypts`) so
+/// Tier-1 GPU VAT crowds never spawn inside active Shaolin Abbot, Liu Guyan, or Legend boss duels!
+#[must_use]
+pub fn collect_active_boss_vat_exclusion_centers(
+    sim: &jianghu_sim::SimWorld,
+    focus_x_mm: i32,
+    focus_z_mm: i32,
+) -> Vec<(i32, i32, i32)> {
+    const NEAR_FOCUS_MM: i32 = 32_000;
+    let mut centers = Vec::new();
+    for b in &sim.wuxia_gauntlet.bosses {
+        if b.hp > 0
+            && (b.engaged
+                || ((b.x_mm - focus_x_mm).abs() <= NEAR_FOCUS_MM
+                    && (b.z_mm - focus_z_mm).abs() <= NEAR_FOCUS_MM))
+        {
+            centers.push((b.x_mm, b.z_mm, b.elevation_mm));
+        }
+    }
+    for b in &sim.mountain_trials.bosses {
+        if b.hp > 0
+            && (b.sparring_active
+                || b.attack_cd_ticks > 0
+                || ((b.x_mm - focus_x_mm).abs() <= NEAR_FOCUS_MM
+                    && (b.z_mm - focus_z_mm).abs() <= NEAR_FOCUS_MM))
+        {
+            centers.push((b.x_mm, b.z_mm, b.elevation_mm));
+        }
+    }
+    for b in &sim.outer_bosses_crypts.bosses {
+        if !b.defeated
+            && b.hp > 0
+            && (b.engaged
+                || ((b.x_mm - focus_x_mm).abs() <= NEAR_FOCUS_MM
+                    && (b.z_mm - focus_z_mm).abs() <= NEAR_FOCUS_MM))
+        {
+            centers.push((b.x_mm, b.z_mm, b.elev_mm));
+        }
+    }
+    centers
+}
+
+/// Wave-25 Pass-3 (`P3-3`): Returns `true` when a Tier-1 GPU VAT citizen falls within `12.5 m`
+/// horizontally (and `<= 10.0 m` vertically) of any active/nearby boss duel center.
+#[inline]
+#[must_use]
+pub fn vat_citizen_blocked_by_active_boss_arena(
+    x_mm: i32,
+    z_mm: i32,
+    y_mm: i32,
+    duel_centers: &[(i32, i32, i32)],
+) -> bool {
+    const BOSS_VAT_EXCLUSION_MM: i64 = 12_500;
+    const BOSS_VAT_EXCLUSION_SQ: i64 = BOSS_VAT_EXCLUSION_MM * BOSS_VAT_EXCLUSION_MM;
+    for &(bx, bz, by) in duel_centers {
+        if (y_mm - by).abs() > 10_000 {
+            continue;
+        }
+        let dx = i64::from(x_mm - bx);
+        let dz = i64::from(z_mm - bz);
+        if dx * dx + dz * dz < BOSS_VAT_EXCLUSION_SQ {
+            return true;
+        }
+    }
+    false
+}
+
 fn compute_batch_aabb(list: &[CrowdInstance]) -> Aabb {
     let mut min_v = Vec3::splat(f32::MAX);
     let mut max_v = Vec3::splat(f32::MIN);
@@ -2241,6 +2309,13 @@ pub fn sync_song_crowd_vat(
         };
         state.last_integrated_tick = Some(sim.tick);
 
+        // Wave-25 Pass-3 (`P3-3`): Exclude Tier-1 GPU VAT crowd instances from active/nearby boss
+        // duel circles (`12.5 m` horizontal, `10.0 m` vertical) across ALL 3 boss arrays
+        // (`wuxia_gauntlet`, `mountain_trials`, `outer_bosses_crypts`) so low-poly VAT monks &
+        // civilians never crowd inside Shaolin Abbot (`17.0-17.8s`) or Liu Guyan (`15.3-15.7s`) duels!
+        let boss_duel_centers =
+            collect_active_boss_vat_exclusion_centers(sim, focus_x_mm, focus_z_mm);
+
         instances.reserve((end.saturating_sub(start)).min(MAX_GPU_VAT_CITIZENS));
         let mut chunk_struct_cache: FxHashMap<(i32, i32), Vec<[i32; 4]>> = FxHashMap::default();
         let frames_per_clip = (state.vat_params.tex_info.y as usize / VAT_CLIP_COUNT).max(1);
@@ -2282,6 +2357,17 @@ pub fn sync_song_crowd_vat(
                 continue;
             }
             let y = sample_vat_ground_height_m(&sim.scene, hub_half_mm, x_mm, z_mm);
+            if !boss_duel_centers.is_empty()
+                && vat_citizen_blocked_by_active_boss_arena(
+                    x_mm,
+                    z_mm,
+                    (y * 1_000.0) as i32,
+                    &boss_duel_centers,
+                )
+            {
+                culled_water_foliage += 1;
+                continue;
+            }
             let world_pos = Vec3::new(x, y, z);
             let Some(near_cam_scale) =
                 vat_near_camera_scale_factor(world_pos, cam_pos, is_perspective)
@@ -3169,5 +3255,44 @@ mod tests {
             "VAT mesh must stay grounded near y=0, got bbox_min.y={}",
             params.bbox_min.y
         );
+    }
+
+    #[test]
+    fn w25p3_vat_crowd_excludes_shaolin_and_longmen_boss_arenas() {
+        let mut sim =
+            jianghu_sim::SimWorld::new(25_303, 512, 64, &jianghu_core::ContentRegistry::default());
+        let liu_idx = jianghu_sim::wuxia_boss_gauntlet::WuxiaLegendBossId::LiuGuyun.index();
+        sim.wuxia_gauntlet.bosses[liu_idx].engaged = true;
+        let liu = (
+            sim.wuxia_gauntlet.bosses[liu_idx].x_mm,
+            sim.wuxia_gauntlet.bosses[liu_idx].z_mm,
+            sim.wuxia_gauntlet.bosses[liu_idx].elevation_mm,
+        );
+        let abbot_idx = jianghu_sim::mountain_trials::MountainBossKind::ShaolinVajraAbbot.index();
+        sim.mountain_trials.bosses[abbot_idx].sparring_active = true;
+        let abbot = (
+            sim.mountain_trials.bosses[abbot_idx].x_mm,
+            sim.mountain_trials.bosses[abbot_idx].z_mm,
+            sim.mountain_trials.bosses[abbot_idx].elevation_mm,
+        );
+        let centers = collect_active_boss_vat_exclusion_centers(&sim, abbot.0, abbot.1);
+        assert!(vat_citizen_blocked_by_active_boss_arena(
+            abbot.0 + 1_800,
+            abbot.1 - 1_200,
+            abbot.2,
+            &centers
+        ));
+        assert!(vat_citizen_blocked_by_active_boss_arena(
+            liu.0 + 2_200,
+            liu.1 + 1_500,
+            liu.2,
+            &centers
+        ));
+        assert!(!vat_citizen_blocked_by_active_boss_arena(
+            abbot.0 + 14_000,
+            abbot.1,
+            abbot.2,
+            &centers
+        ));
     }
 }

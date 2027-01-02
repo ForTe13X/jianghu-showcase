@@ -294,6 +294,10 @@ impl SimWorld {
             (p.x_mm, p.z_mm) = at;
             (p.vel_x_mm, p.vel_z_mm) = (0, 0);
             (p.elevation_mm, p.vel_y_mm) = (0, 0);
+            if at != from {
+                self.clip_audit.actor_obstacle_clips =
+                    self.clip_audit.actor_obstacle_clips.saturating_add(1);
+            }
             return true;
         }
         let feet = prev_height.min(p.elevation_mm);
@@ -326,6 +330,8 @@ impl SimWorld {
             } else {
                 (step.0 * 60, step.1 * 60)
             };
+            self.clip_audit.actor_obstacle_clips =
+                self.clip_audit.actor_obstacle_clips.saturating_add(1);
         }
         false
     }
@@ -432,6 +438,10 @@ impl SimWorld {
                     .scene
                     .market_reentry(start, radius, vacant)
                     .unwrap_or(start);
+                if at != start {
+                    self.clip_audit.actor_obstacle_clips =
+                        self.clip_audit.actor_obstacle_clips.saturating_add(1);
+                }
                 walkers[j] = Walk {
                     slot: i,
                     start: at,
@@ -526,6 +536,10 @@ impl SimWorld {
                 }
             };
             let mut to = constrain(target);
+            if to != target {
+                self.clip_audit.actor_obstacle_clips =
+                    self.clip_audit.actor_obstacle_clips.saturating_add(1);
+            }
             if !safe(to) {
                 let (dx, dz) = delta(target, start);
                 to = start;

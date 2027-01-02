@@ -216,15 +216,111 @@
       "Joyful_Celebrate"
     ],
     "vat_stats": {},
-    "glb_kb": 6530.1,
-    "fit_glb_kb": 6530.1,
-    "fit_sha256": "696c7d36f522551e648b7a7829d92ca107aaafe6ee3e16aab21814942b53dc2e",
+    "glb_kb": 6545.0,
+    "fit_glb_kb": 6545.0,
+    "fit_sha256": "d3d6883dea5860f7e4c449e089f3781db2af79b491628d58b8352f180f98f32b",
     "houdini22_upgrade": {
       "houdini_version": "22.0.508",
       "license_category": "Indie",
       "pbr_materials_full_orm": 17,
-      "vellum_drape_rms_mm": 1.697,
-      "groom_hair_card_tris": 1032
+      "vellum_drape_rms_mm": 1.698,
+      "groom_hair_card_tris": 1128
     }
+  },
+  {
+    "stem": "song_boss_xiongba_27j",
+    "archetype": "boss_xiongba_sovereign",
+    "stature_m": 1.91,
+    "base_rig_parity": "Hu",
+    "glb": "song_boss_xiongba_27j_fit.glb",
+    "bytes": 7798644,
+    "fitted_bytes": 7798644,
+    "total_verts": 73419,
+    "total_tris": 120576,
+    "joints": 27,
+    "clips": [
+      "Idle_Breathing_LookAround",
+      "Swagger_Strut",
+      "Martial_TaiChi_Flow",
+      "ArmsCrossed_Skeptical"
+    ],
+    "morph_target_count": 10,
+    "materials": 18,
+    "houdini_22_upgraded": true,
+    "houdini_version": "22.0.508",
+    "vellum_draped": true,
+    "groom_hair_cards": true
+  },
+  {
+    "stem": "song_boss_shaolin_abbot_27j",
+    "archetype": "boss_shaolin_abbot",
+    "stature_m": 1.76,
+    "base_rig_parity": "Su",
+    "glb": "song_boss_shaolin_abbot_27j_fit.glb",
+    "bytes": 7215656,
+    "fitted_bytes": 7215656,
+    "total_verts": 63716,
+    "total_tris": 91870,
+    "joints": 27,
+    "clips": [
+      "Idle_Breathing_LookAround",
+      "Walk_Personality",
+      "Thoughtful_Inspect",
+      "Warm_Bow_Greeting"
+    ],
+    "morph_target_count": 10,
+    "materials": 15,
+    "houdini_22_upgraded": true,
+    "houdini_version": "22.0.508",
+    "vellum_draped": true,
+    "groom_hair_cards": false
+  },
+  {
+    "stem": "song_boss_crimson_lady_27j",
+    "archetype": "boss_crimson_lady",
+    "stature_m": 1.625,
+    "base_rig_parity": "Linwan",
+    "glb": "song_boss_crimson_lady_27j_fit.glb",
+    "bytes": 7537216,
+    "fitted_bytes": 7537216,
+    "total_verts": 73272,
+    "total_tris": 124432,
+    "joints": 27,
+    "clips": [
+      "Idle_Breathing_LookAround",
+      "Walk_Personality",
+      "Warm_Bow_Greeting",
+      "Talk_And_Wave"
+    ],
+    "morph_target_count": 10,
+    "materials": 15,
+    "houdini_22_upgraded": true,
+    "houdini_version": "22.0.508",
+    "vellum_draped": true,
+    "groom_hair_cards": true
+  },
+  {
+    "stem": "song_npc_bandit_raider_27j",
+    "archetype": "npc_bandit_raider",
+    "stature_m": 1.83,
+    "base_rig_parity": "Zhan",
+    "glb": "song_npc_bandit_raider_27j_fit.glb",
+    "bytes": 6251680,
+    "fitted_bytes": 6251680,
+    "total_verts": 56047,
+    "total_tris": 79366,
+    "joints": 27,
+    "clips": [
+      "Idle_Breathing_LookAround",
+      "Walk_Personality",
+      "Swagger_Strut",
+      "Martial_TaiChi_Flow"
+    ],
+    "morph_target_count": 10,
+    "materials": 16,
+    "houdini_22_upgraded": true,
+    "houdini_version": "22.0.508",
+    "vellum_draped": true,
+    "groom_hair_cards": true
   }
 ]

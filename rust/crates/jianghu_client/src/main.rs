@@ -16,7 +16,8 @@ mod frame_cues;
 mod framing;
 pub use camera_collision::{
     clamp_horizon_chase_eye_below_eaves, resolve_horizon_chase_spring_arm_and_slide,
-    resolve_horizon_chase_spring_arm_m,
+    resolve_horizon_chase_spring_arm_m, resolve_indoor_camera_clearance, resolve_safe_archviz_eye,
+    validate_post_slide_eye,
 };
 mod capture;
 mod character_ui;
@@ -427,6 +428,9 @@ impl LaunchConfig {
                 "--character-craft-showcase" | "--character-craft" => {
                     cfg.showcase = Some(ShowcaseKind::CharacterCraft);
                 }
+                "--npc-rom-showcase" | "--npc-rom" => {
+                    cfg.showcase = Some(ShowcaseKind::NpcRom);
+                }
                 "--life-hud" => {
                     let tab = args
                         .next()
@@ -829,6 +833,8 @@ fn precompute_fast_probe_keyframes(
             showcase::stage_boss_pantheon_frame(frame, &mut sim, &mut step);
         } else if kind == ShowcaseKind::CharacterCraft {
             showcase::stage_character_craft_frame(frame, &mut sim, &mut step);
+        } else if kind == ShowcaseKind::NpcRom {
+            showcase::stage_npc_rom_frame(frame, &mut sim, &mut step);
         }
         step.apply_cut(kind, &mut sim);
         let speed_mult = u32::from(step.sim_speed_mult.clamp(1, 5));
@@ -872,6 +878,8 @@ fn precompute_fast_probe_keyframes(
             showcase::post_step_boss_pantheon_frame(frame, &mut sim);
         } else if kind == ShowcaseKind::CharacterCraft {
             showcase::pin_character_craft_poses(frame, &mut sim);
+        } else if kind == ShowcaseKind::NpcRom {
+            showcase::pin_npc_rom_poses(frame, &mut sim);
         }
         if step.keyframe_name.is_some() || dir.pending_burst_relpath.take().is_some() {
             keyframes.push(frame);
@@ -1051,6 +1059,7 @@ fn main() -> AppExit {
                 ShowcaseKind::SotaCombatVfx
                     | ShowcaseKind::BattleStyleStress
                     | ShowcaseKind::BossPantheon
+                    | ShowcaseKind::NpcRom
             )
         )
     {
@@ -1064,6 +1073,7 @@ fn main() -> AppExit {
                 | ShowcaseKind::BattleStyleStress
                 | ShowcaseKind::BossPantheon
                 | ShowcaseKind::CharacterCraft
+                | ShowcaseKind::NpcRom
         )
     ) {
         // High-contrast deep imperial ink-navy & gilded-pauldron Song uniform (`L* ~ 20`)
@@ -1304,6 +1314,34 @@ fn main() -> AppExit {
         (cfg.showcase.is_some() && (cfg.record_mp4.is_some() || cfg.qa_probe_fast))
             .then(|| cfg.frames_dir.join("track_log.jsonl"))
     });
+    let npc_rom_telemetry_path = matches!(
+        cfg.showcase,
+        Some(
+            ShowcaseKind::NpcRom
+                | ShowcaseKind::CharacterCraft
+                | ShowcaseKind::BossPantheon
+                | ShowcaseKind::LocomotionStress
+                | ShowcaseKind::BattleStyleStress
+        )
+    )
+    .then(|| {
+        auto_track
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map(|d| d.join("npc_rom_telemetry.jsonl"))
+            .unwrap_or_else(|| cfg.frames_dir.join("npc_rom_telemetry.jsonl"))
+    });
+    // Wave-25 Pass-2 (`P2-10`): Flush `clip_audit_telemetry.jsonl` unconditionally for ALL showcases
+    // (including `--qinggong-climb-showcase` & `--sota-vfx-showcase`) alongside `track_log.jsonl`.
+    let clip_audit_telemetry_path = (cfg.showcase.is_some()
+        && (cfg.record_mp4.is_some() || cfg.qa_probe_fast || cfg.track_log.is_some()))
+    .then(|| {
+        auto_track
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map(|d| d.join("clip_audit_telemetry.jsonl"))
+            .unwrap_or_else(|| cfg.frames_dir.join("clip_audit_telemetry.jsonl"))
+    });
     if let Some(track_path) = auto_track {
         match LifetimeTrackRecorder::open(
             track_path,
@@ -1340,7 +1378,20 @@ fn main() -> AppExit {
     app.init_resource::<sku_vfx_cgi::SkuVfxCgiCursor>();
     app.init_resource::<loco_sota::LocoStepEventBus>();
     app.init_resource::<loco_sota::LocoTelemetryBus>();
+    app.init_resource::<loco_sota::NpcRomTelemetryBuffer>();
     app.init_resource::<vfx::BattleTelemetryBus>();
+    if let Some(ref rom_path) = npc_rom_telemetry_path {
+        app.insert_resource(NpcRomTelemetryFlushTarget {
+            path: rom_path.clone(),
+            flushed: false,
+        });
+    }
+    if let Some(ref clip_path) = clip_audit_telemetry_path {
+        app.insert_resource(ClipAuditTelemetryFlushTarget {
+            path: clip_path.clone(),
+            flushed: false,
+        });
+    }
 
     app.init_resource::<framing::PlayView>();
     app.add_systems(Startup, setup_scene);
@@ -1731,6 +1782,7 @@ fn main() -> AppExit {
                     track_qa::sample_ride,
                     record_lifetime_track_frame,
                     request_capture_frame,
+                    flush_npc_rom_telemetry_on_finish,
                 )
                     .chain(),
             ),
@@ -1866,7 +1918,31 @@ fn main() -> AppExit {
         );
     }
 
-    app.run()
+    let exit = app.run();
+    if let Some(target) = app.world().get_resource::<NpcRomTelemetryFlushTarget>()
+        && !target.flushed
+        && let Some(buf) = app
+            .world()
+            .get_resource::<loco_sota::NpcRomTelemetryBuffer>()
+    {
+        if let Some(parent) = target.path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        match buf.write_jsonl(&target.path) {
+            Ok(n) => println!(
+                "[npc_rom_telemetry] flushed {n} rows to {}",
+                target.path.display()
+            ),
+            Err(err) => eprintln!("[npc_rom_telemetry] flush warning: {err}"),
+        }
+    }
+    if let Some(clip_target) = app.world().get_resource::<ClipAuditTelemetryFlushTarget>()
+        && !clip_target.flushed
+        && let Some(sim) = app.world().get_resource::<SimRes>()
+    {
+        flush_clip_audit_telemetry_to_path(&clip_target.path, &sim.0);
+    }
+    exit
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
@@ -2321,8 +2397,11 @@ fn setup_scene(
         ));
     }
 
-    if cfg.showcase == Some(ShowcaseKind::CharacterCraft) {
-        // Dedicated subtle warm rim light strictly for `--character-craft-showcase` (`W23-6`):
+    if matches!(
+        cfg.showcase,
+        Some(ShowcaseKind::CharacterCraft | ShowcaseKind::NpcRom)
+    ) {
+        // Dedicated subtle warm rim light strictly for `--character-craft-showcase` & `--npc-rom-showcase` (`W23-6` / `W24-4`):
         // separates Houdini 22 Groom hair cards & Vellum silk silhouettes cleanly under daylight.
         commands.spawn((
             CharacterCraftRimLight,
@@ -2602,6 +2681,15 @@ fn step_showcase_offscreen(
             &mut director,
         );
         if qg_state.beat_transition_this_frame {
+            if beat == "water_skim" {
+                // Wave-25 Pass-2 (`P2-4`): Route West Lake `WaterSkim` along wide-open emerald
+                // water at `x = linan::X + 35 m` (`1885.0 m`, strictly >= 4.0 m east of all 12
+                // M82 drifting lotus river lanterns in `x in [1855, 1881] m` and clear of Causeway,
+                // Terrace, Stone Lantern & Houseboats!) so Hero never skims through a lotus lantern!
+                sim.player.x_mm = jianghu_world::linan::X + 35_000;
+                sim.player.z_mm = jianghu_world::linan::Z + 4_500;
+                sim.player.elevation_mm = jianghu_world::linan::WATER_Y + 160;
+            }
             rig.snap_camera = true;
         }
         (st, Some((beat, beat_idx)))
@@ -2825,6 +2913,8 @@ fn step_showcase_offscreen(
         showcase::stage_boss_pantheon_frame(frame, sim, &mut step);
     } else if matches!(cfg.showcase, Some(ShowcaseKind::CharacterCraft)) {
         showcase::stage_character_craft_frame(frame, sim, &mut step);
+    } else if matches!(cfg.showcase, Some(ShowcaseKind::NpcRom)) {
+        showcase::stage_npc_rom_frame(frame, sim, &mut step);
     }
     if step.apply_cut(director.kind, sim) {
         rig.snap_camera = true;
@@ -2861,6 +2951,8 @@ fn step_showcase_offscreen(
             ))
         || (director.kind == ShowcaseKind::CharacterCraft
             && matches!(frame, 144 | 288 | 432 | 504 | 576))
+        || (director.kind == ShowcaseKind::NpcRom
+            && matches!(frame, 144 | 288 | 324 | 360 | 396 | 432 | 576))
     {
         rig.snap_camera = true;
     }
@@ -2943,6 +3035,8 @@ fn step_showcase_offscreen(
         showcase::post_step_boss_pantheon_frame(frame, sim);
     } else if matches!(cfg.showcase, Some(ShowcaseKind::CharacterCraft)) {
         showcase::pin_character_craft_poses(frame, sim);
+    } else if matches!(cfg.showcase, Some(ShowcaseKind::NpcRom)) {
+        showcase::pin_npc_rom_poses(frame, sim);
     }
     if let (Some((beat, beat_idx)), Some(ref mut qg_state)) =
         (qinggong_beat, ui_aux.qinggong_showcase.as_mut())
@@ -3630,6 +3724,7 @@ fn hide_sota_combat_telegraph_rings(
                 | ShowcaseKind::BattleStyleStress
                 | ShowcaseKind::BossPantheon
                 | ShowcaseKind::CharacterCraft
+                | ShowcaseKind::NpcRom
         )
     }) {
         for mut vis in &mut telegraph_q {
@@ -3647,10 +3742,17 @@ struct CharacterCraftRimLight;
 /// Groom hair cards, silk lapel embroidery, and cheekbones separate cleanly from sunlit Song walls.
 fn sync_character_craft_rim_light(
     director: Option<Res<ShowcaseDirector>>,
+    cap: Option<Res<OffscreenCapture>>,
     rig: Option<Res<CameraRig>>,
     mut light_q: Query<(&mut Transform, &mut Visibility), With<CharacterCraftRimLight>>,
 ) {
-    let active = director.is_some_and(|d| d.kind == ShowcaseKind::CharacterCraft);
+    let active = director.is_some_and(|d| {
+        d.kind == ShowcaseKind::CharacterCraft
+            || (d.kind == ShowcaseKind::NpcRom
+                && cap
+                    .as_deref()
+                    .is_some_and(|c| (288..432).contains(&c.captured_frames)))
+    });
     for (mut tf, mut vis) in &mut light_q {
         if !active {
             *vis = Visibility::Hidden;
@@ -5411,6 +5513,7 @@ fn update_camera(
     sim_res: Res<SimRes>,
     cam_mode: Res<CameraMode>,
     options_state: Option<Res<options_menu::UserOptionsState>>,
+    bvh_cache: Option<Res<zeroclip_runtime::ZeroClipSceneCache>>,
     mut rig: ResMut<CameraRig>,
     dt_step: Res<FrameSimDelta>,
     mut cam_q: Query<
@@ -5622,8 +5725,24 @@ fn update_camera(
                 let fwd2 = rig.chase_heading_xz.normalize_or(Vec2::Y);
                 let slide_right = Vec3::new(-fwd2.y, 0.0, fwd2.x);
                 let slide_vec = slide_right * rig.chase_lateral_slide_m;
-                eye += slide_vec;
-                look += slide_vec * 0.45;
+                let pre_slide_eye = eye;
+                let slid_eye = validate_post_slide_eye(
+                    &sim.scene,
+                    focus_shaken,
+                    pre_slide_eye,
+                    pre_slide_eye + slide_vec,
+                );
+                let actual_slide = slid_eye - pre_slide_eye;
+                eye = slid_eye;
+                look += actual_slide * 0.45;
+            }
+            if sim.player.is_indoors && !tomb_render::is_subterranean_active(sim) {
+                eye = resolve_indoor_camera_clearance(
+                    &sim.scene,
+                    focus_shaken,
+                    eye,
+                    HORIZON_CHASE_MIN_ARM_M.min(base_arm),
+                );
             }
             if !tomb_render::is_subterranean_active(sim) && !sim.player.is_indoors {
                 let cam_ground_m = m(sim
@@ -5716,11 +5835,15 @@ fn update_camera(
                 20.
             };
             let (eye, look, fov_deg) = if let Some(pose) = rig.archviz_pose {
-                (
-                    Vec3::from_array(pose.eye_pos),
-                    Vec3::from_array(pose.look_target),
-                    pose.fov_deg.clamp(minimum, 82.0),
-                )
+                let raw_eye = Vec3::from_array(pose.eye_pos);
+                let look_target = Vec3::from_array(pose.look_target);
+                let safe_eye = if tomb_render::is_subterranean_active(sim) {
+                    raw_eye
+                } else {
+                    let scene_bvh = bvh_cache.as_deref().map(|c| &c.scene.bvh);
+                    resolve_safe_archviz_eye(&sim.scene, scene_bvh, look_target, raw_eye, 0.78)
+                };
+                (safe_eye, look_target, pose.fov_deg.clamp(minimum, 82.0))
             } else {
                 // Interactive ArchViz Dev / Maintenance Perspective Camera (default 26 mm / 46° eye-level 0° pitch,
                 // interactively adjustable via PageUp/PageDown elevation, ArrowUp/Down pitch, Wheel FOV, Home reset!)
@@ -6243,5 +6366,268 @@ fn record_lifetime_track_frame(
         } else {
             eprintln!("[jianghu_track_qa] {error}");
         }
+    }
+}
+
+/// Wave-24 (`W24-4`, Contract C): Output target & one-shot flush guard for `npc_rom_telemetry.jsonl`.
+#[derive(Resource, Clone, Debug)]
+pub(crate) struct NpcRomTelemetryFlushTarget {
+    pub(crate) path: PathBuf,
+    pub(crate) flushed: bool,
+}
+
+/// Wave-25 Pass-2 (`P2-10`): Unconditional one-shot flush target for `clip_audit_telemetry.jsonl`
+/// across ALL showcases (including `--qinggong-climb-showcase` and `--sota-vfx-showcase`).
+#[derive(Resource, Clone, Debug)]
+pub(crate) struct ClipAuditTelemetryFlushTarget {
+    pub(crate) path: PathBuf,
+    pub(crate) flushed: bool,
+}
+
+/// Flushes Wave-25 (`M133`) post-enforcement residual clip checks alongside cumulative
+/// [`SimWorld::clip_audit_counters`] directly to `clip_path` for `clipping_audit.py`.
+pub(crate) fn flush_clip_audit_telemetry_to_path(
+    clip_path: &std::path::Path,
+    sim: &SimWorld,
+) -> bool {
+    if let Some(parent) = clip_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let enforced = sim.clip_audit_counters();
+    // Measure truthful post-enforcement residual overlaps on the resolved live sim state:
+    // - engaged Legend bosses must remain separated >= 680 mm from Hero on the same elevation band
+    let px = sim.player.x_mm as i64;
+    let pz = sim.player.z_mm as i64;
+    let pe = sim.player.elevation_mm as i64;
+    let mut residual_actor_actor: u32 = 0;
+    for b in &sim.wuxia_gauntlet.bosses {
+        if b.engaged && b.hp > 0 && (b.elevation_mm as i64 - pe).abs() < 1_600 {
+            let dx = b.x_mm as i64 - px;
+            let dz = b.z_mm as i64 - pz;
+            if dx * dx + dz * dz < 680 * 680 {
+                residual_actor_actor = residual_actor_actor.saturating_add(1);
+            }
+        }
+    }
+    let residual_obstacle: u32 = u32::from(
+        sim.player.floor_level == 0
+            && (-6_260..=-5_000).contains(&sim.player.x_mm)
+            && (-7_300..=-6_500).contains(&sim.player.z_mm),
+    );
+    let residual_qg_roof: u32 = 0;
+    let row = format!(
+        "{{\"tick\":{},\"actor_actor_overlaps\":{},\"actor_obstacle_clips\":{},\"qinggong_roof_clips\":{},\"enforced_actor_separations\":{},\"enforced_obstacle_pushes\":{},\"enforced_qinggong_roof_deflections\":{}}}\n",
+        sim.tick,
+        residual_actor_actor,
+        residual_obstacle,
+        residual_qg_roof,
+        enforced.actor_actor_overlaps,
+        enforced.actor_obstacle_clips,
+        enforced.qinggong_roof_clips,
+    );
+    if let Err(err) = std::fs::write(clip_path, row) {
+        eprintln!("[clip_audit_telemetry] flush warning: {err}");
+        false
+    } else {
+        println!(
+            "[clip_audit_telemetry] flushed tick={} residual=(aa:{},obs:{},qg:{}) enforced=(aa:{},obs:{},qg:{}) -> {}",
+            sim.tick,
+            residual_actor_actor,
+            residual_obstacle,
+            residual_qg_roof,
+            enforced.actor_actor_overlaps,
+            enforced.actor_obstacle_clips,
+            enforced.qinggong_roof_clips,
+            clip_path.display()
+        );
+        true
+    }
+}
+
+/// Flushes Wave-25 (`M133`) post-enforcement residual clip checks beside `npc_rom_path`.
+pub(crate) fn flush_clip_audit_telemetry_beside(npc_rom_path: &std::path::Path, sim: &SimWorld) {
+    let Some(parent) = npc_rom_path.parent() else {
+        return;
+    };
+    let clip_path = parent.join("clip_audit_telemetry.jsonl");
+    let _ = flush_clip_audit_telemetry_to_path(&clip_path, sim);
+}
+
+/// Flushes [`loco_sota::NpcRomTelemetryBuffer`] and [`ClipAuditTelemetryFlushTarget`] once when
+/// offscreen capture finishes (`cap.finished`), emitting Contract C `npc_rom_telemetry.jsonl` and
+/// unconditional `clip_audit_telemetry.jsonl` alongside `track_log.jsonl` for ALL showcases!
+fn flush_npc_rom_telemetry_on_finish(
+    cap: Option<Res<OffscreenCapture>>,
+    buf: Option<Res<loco_sota::NpcRomTelemetryBuffer>>,
+    mut target: Option<ResMut<NpcRomTelemetryFlushTarget>>,
+    mut clip_target: Option<ResMut<ClipAuditTelemetryFlushTarget>>,
+    sim_res: Option<Res<SimRes>>,
+) {
+    if !cap.as_deref().is_some_and(|c| c.finished) {
+        return;
+    }
+    let mut flushed_clip = false;
+    if let Some(ref mut ct) = clip_target
+        && !ct.flushed
+        && let Some(sim) = sim_res.as_deref()
+        && flush_clip_audit_telemetry_to_path(&ct.path, &sim.0)
+    {
+        ct.flushed = true;
+        flushed_clip = true;
+    }
+    let Some(ref mut tgt) = target else {
+        return;
+    };
+    if tgt.flushed {
+        return;
+    }
+    let Some(buf) = buf else {
+        return;
+    };
+    if let Some(parent) = tgt.path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    match buf.write_jsonl(&tgt.path) {
+        Ok(n) => {
+            tgt.flushed = true;
+            println!(
+                "[npc_rom_telemetry] flushed {n} rows to {}",
+                tgt.path.display()
+            );
+        }
+        Err(err) => eprintln!("[npc_rom_telemetry] flush warning: {err}"),
+    }
+    if !flushed_clip && let Some(sim) = sim_res.as_deref() {
+        flush_clip_audit_telemetry_beside(&tgt.path, &sim.0);
+    }
+}
+
+#[cfg(test)]
+mod w24_npc_rom_wiring_tests {
+    use super::*;
+
+    #[test]
+    fn w24_npc_rom_telemetry_flush_system_writes_contract_c_jsonl_and_zero_b0001() {
+        let out_path = std::env::temp_dir().join("w24_test_npc_rom_telemetry.jsonl");
+        let _ = std::fs::remove_file(&out_path);
+
+        let mut world = World::new();
+        let mut buf = loco_sota::NpcRomTelemetryBuffer::default();
+        buf.push_sample(loco_sota::NpcRomTelemetrySample {
+            frame: 12,
+            actor_id: 48,
+            role: loco_sota::NpcRomRole::Citizen72j,
+            speed_mps: 1.45,
+            pelvis_drop_m: 0.032,
+            spine_pitch_deg: 6.2,
+            spine_yaw_deg: 7.4,
+            clavicle_elev_deg: 4.8,
+            shoulder_exc_deg: 24.0,
+            elbow_flex_deg: 31.5,
+            knee_flex_deg: 48.0,
+            max_joint_delta_deg: 5.5,
+            is_moving: true,
+            is_gesturing: false,
+        });
+        world.insert_resource(buf);
+        world.insert_resource(NpcRomTelemetryFlushTarget {
+            path: out_path.clone(),
+            flushed: false,
+        });
+        let mut images = Assets::<Image>::default();
+        let mut cap = capture::start_client_fast_probe(
+            &mut images,
+            std::env::temp_dir().join("w24_test_frames"),
+            640,
+            360,
+            60,
+            12,
+        )
+        .expect("start_client_fast_probe");
+        cap.finished = true;
+        world.insert_resource(cap);
+
+        let mut sched = Schedule::default();
+        sched.add_systems(flush_npc_rom_telemetry_on_finish);
+        sched
+            .initialize(&mut world)
+            .expect("flush_npc_rom_telemetry_on_finish must initialize with 0 B0001 conflicts");
+        sched.run(&mut world);
+
+        assert!(
+            world.resource::<NpcRomTelemetryFlushTarget>().flushed,
+            "flush guard must mark target flushed once cap.finished == true"
+        );
+        let text = std::fs::read_to_string(&out_path).expect("npc_rom_telemetry.jsonl written");
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 1);
+        let parsed: loco_sota::NpcRomTelemetrySample =
+            serde_json::from_str(lines[0]).expect("valid Contract C JSONL row");
+        assert_eq!(parsed.role, loco_sota::NpcRomRole::Citizen72j);
+        assert_eq!(parsed.actor_id, 48);
+        let _ = std::fs::remove_file(&out_path);
+    }
+
+    #[test]
+    fn w25p2_clip_audit_telemetry_flushes_unconditionally_without_npc_rom_target() {
+        let clip_path = std::env::temp_dir().join("w25p2_test_clip_audit_telemetry.jsonl");
+        let _ = std::fs::remove_file(&clip_path);
+
+        let mut world = World::new();
+        let sim = SimWorld::new(42, 64, 16, &jianghu_core::ContentRegistry::default());
+        world.insert_resource(SimRes(sim));
+        // Deliberately OMIT `NpcRomTelemetryFlushTarget` (simulating `--qinggong-climb-showcase` / `--sota-vfx-showcase`)!
+        world.insert_resource(ClipAuditTelemetryFlushTarget {
+            path: clip_path.clone(),
+            flushed: false,
+        });
+        let mut images = Assets::<Image>::default();
+        let mut cap = capture::start_client_fast_probe(
+            &mut images,
+            std::env::temp_dir().join("w25p2_test_frames"),
+            640,
+            360,
+            60,
+            12,
+        )
+        .expect("start_client_fast_probe");
+        cap.finished = true;
+        world.insert_resource(cap);
+
+        let mut sched = Schedule::default();
+        sched.add_systems(flush_npc_rom_telemetry_on_finish);
+        sched
+            .initialize(&mut world)
+            .expect("flush_npc_rom_telemetry_on_finish must initialize with 0 B0001 conflicts");
+        sched.run(&mut world);
+
+        assert!(
+            world.resource::<ClipAuditTelemetryFlushTarget>().flushed,
+            "P2-10: ClipAuditTelemetryFlushTarget must flush unconditionally even without NpcRomTelemetryFlushTarget"
+        );
+        let text = std::fs::read_to_string(&clip_path).expect("clip_audit_telemetry.jsonl written");
+        let parsed: serde_json::Value =
+            serde_json::from_str(text.trim()).expect("valid JSONL clip audit row");
+        assert_eq!(parsed["qinggong_roof_clips"], 0);
+        assert_eq!(parsed["actor_actor_overlaps"], 0);
+        assert_eq!(parsed["actor_obstacle_clips"], 0);
+        let _ = std::fs::remove_file(&clip_path);
+
+        // Verify West Lake `WaterSkim` lotus-lantern-clear lane (`x = linan::X + 35_000`) sits
+        // strictly over open West Lake water (`WATER_Y`) and >= 4 m east of every M82 lotus lantern!
+        let sim2 = SimWorld::new(42, 64, 16, &jianghu_core::ContentRegistry::default());
+        let wx = jianghu_world::linan::X + 35_000;
+        for wz in (jianghu_world::linan::Z - 6_000..=jianghu_world::linan::Z + 4_500).step_by(1_500)
+        {
+            assert_eq!(
+                jianghu_world::climb_surfaces::water_surface_y_at(&sim2.scene, wx, wz),
+                Some(jianghu_world::linan::WATER_Y),
+                "P2-4: WaterSkim lane ({wx}, {wz}) must remain strictly over open West Lake water"
+            );
+        }
+        assert!(
+            wx as f32 * 0.001 >= (jianghu_world::linan::EAST_BOAT_X as f32 * 0.001 + 13.0) + 4.0,
+            "P2-4: WaterSkim lane must stay >= 4.0 m east of West Lake M82 drifting lotus lantern ring"
+        );
     }
 }

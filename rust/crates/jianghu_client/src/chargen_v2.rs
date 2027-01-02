@@ -124,6 +124,30 @@ pub const fn resolve_effective_72j_activity_goal(
     }
 }
 
+/// Wave-25 Pass-2 (`P2-3`): Prevents outdoor street citizens from dropping `-0.26..-0.34 m`
+/// into seated/kneeling/squatting postures (`SeatedDiningEat`, `LatrinePrivacyUse`,
+/// `ChessStudyPlay`, `LaundryScrubWell`) on open cobblestones when they are neither indoors nor
+/// adjacent to a real table, well, cistern, or latrine fixture (`loco 25.25–29.75s` knee-sink fix!).
+#[inline]
+#[must_use]
+pub const fn resolve_outdoor_safe_72j_activity_goal(
+    raw_goal: LiveActivityGoal,
+    can_recline_on_bed: bool,
+    indoors_or_at_fixture: bool,
+) -> LiveActivityGoal {
+    let g = resolve_effective_72j_activity_goal(raw_goal, can_recline_on_bed);
+    if indoors_or_at_fixture {
+        return g;
+    }
+    match Song72JGestureClass::from_activity_goal(g) {
+        Song72JGestureClass::SeatedDiningEat
+        | Song72JGestureClass::ChessStudyPlay
+        | Song72JGestureClass::LaundryScrubWell => LiveActivityGoal::GreetingNeighbor,
+        Song72JGestureClass::LatrinePrivacyUse => LiveActivityGoal::Commuting,
+        _ => g,
+    }
+}
+
 /// Wave-12 (`M120`): Resolves an actor's authoritative world-space position so child `Hm08NpcRig`
 /// entities (whose local `Transform` is `(0, 0, 0)` relative to `NpcRoot` or
 /// `MountainTrialBossRoot`) never measure distance from the world origin `(0, 0, 0)`!
@@ -711,6 +735,9 @@ pub struct Live72JFullPose {
     pub head_rot: Quat,
     pub clavicle_l_z: f32,
     pub clavicle_r_z: f32,
+    /// Wave-24 (`W24-4`): Full 3-axis clavicle quaternion (`eval_72j_expressive_clavicle_quat`).
+    pub clavicle_l_rot: Quat,
+    pub clavicle_r_rot: Quat,
     pub arm_l_rot: Quat,
     pub arm_r_rot: Quat,
     pub fore_l_rot: Quat,
@@ -767,7 +794,9 @@ pub fn eval_full_72j_biomech_pose(
     let (delta_mrad, deltoid_bps) = a_pose.compute_shoulder_corrective_mrad(1_326);
     let deltoid_k = (f32::from(deltoid_bps) * 0.0001).clamp(0.0, 1.0);
     let clav_base_z = (f32::from(a_pose.clavicle_lift_mrad) * 0.001) * (0.28 + 0.16 * deltoid_k);
-    let arm_adduct_z = (f32::from(delta_mrad).max(0.0) * 0.001) * 0.30;
+    // Wave-25 (`W25-3` + Pass-2 `P2-7`): Full anatomical shoulder adduction (`0.90`) dropping
+    // 45° bind A-pose arms naturally down to relaxed Song sleeves (kills 36–45° standing A-pose!).
+    let arm_adduct_z = (f32::from(delta_mrad).max(0.0) * 0.001) * 0.90;
     let fore_rest_x = -(f32::from(a_pose.elbow_bend_mrad) * 0.001);
     // W15-3: Zero outward bow-legged hip abduction (`0.0 rad`) — straight anatomical vertical legs!
     let hip_abduct_z = 0.0_f32;
@@ -801,21 +830,23 @@ pub fn eval_full_72j_biomech_pose(
     let foot_ball_l_pitch_x = gait_foot_ball_pitch_rad(phi_l, env);
     let foot_ball_r_pitch_x = gait_foot_ball_pitch_rad(phi_r, env);
 
-    // 2. Pelvis 2*omega vertical double-bounce (>= 0 while walking to preserve sole clearance!),
+    // 2. Pelvis 2*omega vertical double-bounce, expressive contrapposto idle sway (`W24-4`),
     //    lateral stance weight-shift, frontal hip drop, and Spine02 opposite counter-twist!
-    let double_bounce_y = (0.5 + 0.5 * (2.0 * phi_l).cos()) * 0.022 * bounce_age * env;
-    let lateral_shift_x = -phi_l.cos() * 0.018 * env;
-    let idle_sway_x = (t * 0.85 + phase_seed).sin() * 0.005 * (1.0 - env);
+    let double_bounce_y = (0.5 + 0.5 * (2.0 * phi_l).cos()) * 0.024 * bounce_age * env;
+    let lateral_shift_x = -phi_l.cos() * 0.022 * env;
+    let idle_sway_wave = (t * 0.85 + phase_seed).sin();
+    let idle_sway_x = idle_sway_wave * 0.015 * (1.0 - env);
 
-    let pelvis_roll_z = phi_l.cos() * 0.032 * env;
-    let pelvis_yaw_y = phi_l.sin() * 0.065 * env;
+    let pelvis_roll_z = phi_l.cos() * 0.044 * env + idle_sway_wave * 0.036 * (1.0 - env);
+    let pelvis_yaw_y = phi_l.sin() * 0.088 * env;
 
-    let breath_x = (t * 1.45 + phase_seed).sin() * 0.016;
-    let load_lean_x = 0.08 * load;
-    let walk_lean_x = 0.045 * env;
-    let spine_counter_yaw_y = -phi_l.sin() * 0.095 * env;
+    let breath_wave = (t * 1.45 + phase_seed).sin();
+    let breath_x = breath_wave * 0.042;
+    let load_lean_x = 0.095 * load;
+    let walk_lean_x = 0.055 * env;
+    let spine_counter_yaw_y = -phi_l.sin() * 0.135 * env;
 
-    // 3. Twelve distinct `LiveActivityGoal` stationary/working/resting gesture loops (`MOT-06` + `W4`)
+    // 3. Twelve distinct `LiveActivityGoal` stationary/working/resting gesture loops (`MOT-06` + `W24-4` 2x-2.5x ROM)
     let gesture = Song72JGestureClass::from_activity_goal(goal);
     let stat_w = 1.0 - env;
     let wt = t + phase_seed;
@@ -830,126 +861,143 @@ pub fn eval_full_72j_biomech_pose(
     let mut gest_spine_x = 0.0f32;
     let mut gest_spine_y = 0.0f32;
     let mut gest_head_yaw = 0.0f32;
-    let mut gest_head_pitch = 0.0f32;
+    let gest_head_pitch;
     let gest_arm_l;
     let gest_arm_r;
-    let mut gest_fore_l_x = fore_rest_x;
-    let mut gest_fore_r_x = fore_rest_x;
+    let gest_fore_l_x;
+    let gest_fore_r_x;
     let mut gest_hand_l = Quat::IDENTITY;
     let mut gest_hand_r = Quat::IDENTITY;
     let carry_while_walking = load > 0.35 || gesture.occupies_both_hands();
 
     match gesture {
         Song72JGestureClass::NeutralIdle => {
-            let drift = (wt * 0.9).sin() * 0.03;
+            // Wave-24 (`W24-4`): Organic contrapposto idle vitality (breathing torso rise,
+            // relaxed asymmetric arm sway, subtle head glance & weight shift — zero statue freeze!).
+            let drift = (wt * 0.95).sin() * 0.11;
+            let glance = (wt * 0.52).sin() * 0.16;
+            gest_spine_y = (wt * 0.65).cos() * 0.045;
+            gest_head_yaw = glance;
+            gest_head_pitch = breath_wave * 0.045;
             gest_arm_l = Quat::from_rotation_z(-arm_adduct_z) * Quat::from_rotation_x(drift);
             gest_arm_r = Quat::from_rotation_z(arm_adduct_z) * Quat::from_rotation_x(-drift);
+            gest_fore_l_x = fore_rest_x - 0.08 * drift.abs();
+            gest_fore_r_x = fore_rest_x - 0.08 * drift.abs();
+            gest_hand_l = Quat::from_rotation_x(0.10 * drift);
+            gest_hand_r = Quat::from_rotation_x(-0.10 * drift);
         }
         Song72JGestureClass::PairedBowConverse => {
-            // Song *chashou* (`叉手礼`) courteous bow + alternating conversational gesture
+            // Song *chashou* (`叉手礼`) expressive courteous bow + lively conversational cadence (`2x` ROM)
             let bow_wave = ((wt * 1.15).sin() * 0.5 + 0.5).powi(2);
             let talk_wave = (wt * 2.7).sin();
-            gest_spine_x = 0.20 * bow_wave + 0.08;
-            gest_head_pitch = 0.12 * bow_wave + 0.04 * talk_wave;
-            gest_head_yaw = 0.16 + (wt * 1.3).cos() * 0.12;
+            gest_pelvis_y_offset = -0.028 * bow_wave;
+            gest_spine_x = 0.34 * bow_wave + 0.12;
+            gest_spine_y = 0.11 * talk_wave;
+            gest_head_pitch = 0.18 * bow_wave + 0.07 * talk_wave;
+            gest_head_yaw = 0.24 + (wt * 1.3).cos() * 0.18;
             gest_arm_l = Quat::from_euler(
                 EulerRot::YXZ,
-                0.30,
-                -0.46 - 0.06 * bow_wave,
-                -arm_adduct_z * 0.65,
+                0.36,
+                -0.58 - 0.12 * bow_wave,
+                -arm_adduct_z * 0.82,
             );
             gest_arm_r = Quat::from_euler(
                 EulerRot::YXZ,
-                -0.32,
-                -0.48 + 0.10 * talk_wave,
-                arm_adduct_z * 0.65,
+                -0.38,
+                -0.60 + 0.22 * talk_wave,
+                arm_adduct_z * 0.82,
             );
-            gest_fore_l_x = -1.04;
-            gest_fore_r_x = -0.96 + 0.16 * talk_wave;
-            gest_hand_r = Quat::from_rotation_z(0.18 * talk_wave);
+            gest_fore_l_x = -1.16;
+            gest_fore_r_x = -1.04 + 0.28 * talk_wave;
+            gest_hand_l = Quat::from_rotation_x(-0.16 * bow_wave);
+            gest_hand_r = Quat::from_rotation_z(0.32 * talk_wave);
         }
         Song72JGestureClass::ArtisanStallCraft => {
-            // Workbench / wok crafting: braced left hand, active rhythmic right-hand tool work
+            // Workbench / wok crafting: braced left hand, dynamic rhythmic right-hand tool work (`2.2x` ROM)
             let stroke = (wt * 3.1).sin();
             let stir = (wt * 3.1).cos();
-            gest_spine_x = 0.12;
-            gest_spine_y = 0.08 * stroke;
-            gest_head_pitch = 0.19;
-            gest_head_yaw = -0.10 + 0.08 * stir;
-            gest_arm_l = Quat::from_euler(EulerRot::YXZ, 0.22, -0.46, -arm_adduct_z * 0.8);
+            gest_pelvis_y_offset = -0.030;
+            gest_spine_x = 0.26 + 0.05 * stroke.abs();
+            gest_spine_y = 0.18 * stroke;
+            gest_head_pitch = 0.26;
+            gest_head_yaw = -0.14 + 0.14 * stir;
+            gest_arm_l = Quat::from_euler(EulerRot::YXZ, 0.28, -0.58, -arm_adduct_z * 0.86);
             gest_arm_r = Quat::from_euler(
                 EulerRot::YXZ,
-                -0.18 + 0.16 * stir,
-                -0.68 + 0.22 * stroke,
-                arm_adduct_z * 0.75,
+                -0.24 + 0.28 * stir,
+                -0.84 + 0.34 * stroke,
+                arm_adduct_z * 0.84,
             );
-            gest_fore_l_x = -0.88;
-            gest_fore_r_x = -0.96 - 0.24 * stroke.abs();
-            gest_hand_r = Quat::from_rotation_x(0.25 * stroke);
+            gest_fore_l_x = -1.04;
+            gest_fore_r_x = -1.08 - 0.34 * stroke.abs();
+            gest_hand_r = Quat::from_rotation_x(0.42 * stroke);
         }
         Song72JGestureClass::StevedoreLoadCarry => {
-            // Two-hand wide crate/food-box brace at waist/chest (persists smoothly while walking!)
-            let settle = (wt * 1.6).sin() * 0.025;
-            gest_pelvis_y_offset = -0.04;
-            gest_thigh_l_x = -0.10;
-            gest_thigh_r_x = -0.10;
-            gest_shin_l_x = 0.12;
-            gest_shin_r_x = 0.12;
-            gest_spine_x = 0.10 + settle;
-            gest_head_pitch = -0.06;
-            gest_arm_l = Quat::from_euler(EulerRot::YXZ, 0.08, -0.44, -arm_adduct_z * 0.48);
-            gest_arm_r = Quat::from_euler(EulerRot::YXZ, -0.08, -0.44, arm_adduct_z * 0.48);
-            gest_fore_l_x = -1.36;
-            gest_fore_r_x = -1.36;
-            gest_hand_l = Quat::from_rotation_z(-0.24);
-            gest_hand_r = Quat::from_rotation_z(0.24);
+            // Two-hand wide crate/food-box brace at waist/chest (deeper stance cushion, persists while walking!)
+            let settle = (wt * 1.6).sin() * 0.04;
+            gest_pelvis_y_offset = -0.062;
+            gest_thigh_l_x = -0.15;
+            gest_thigh_r_x = -0.15;
+            gest_shin_l_x = 0.18;
+            gest_shin_r_x = 0.18;
+            gest_spine_x = 0.16 + settle;
+            gest_head_pitch = -0.10;
+            gest_arm_l = Quat::from_euler(EulerRot::YXZ, 0.12, -0.52, -arm_adduct_z * 0.78);
+            gest_arm_r = Quat::from_euler(EulerRot::YXZ, -0.12, -0.52, arm_adduct_z * 0.78);
+            gest_fore_l_x = -1.42;
+            gest_fore_r_x = -1.42;
+            gest_hand_l = Quat::from_rotation_z(-0.28);
+            gest_hand_r = Quat::from_rotation_z(0.28);
         }
         Song72JGestureClass::TeaWhiskSip => {
-            // Song *diancha* (`七汤点茶`): left hand cradles bowl high, right hand whisks rapidly & sips
+            // Song *diancha* (`七汤点茶`): deeper attentive lean, crisp rapid bamboo-whisk wrist whip
             let cycle = (wt * 0.55).fract();
             let sipping = SmoothSip::eval(cycle);
             let whisk = (wt * 8.4).sin() * (1.0 - sipping);
-            gest_spine_x = 0.06 + 0.04 * sipping;
-            gest_head_pitch = 0.24 - 0.10 * sipping;
+            gest_spine_x = 0.15 + 0.09 * sipping;
+            gest_spine_y = 0.08 * whisk;
+            gest_head_pitch = 0.30 - 0.16 * sipping;
             gest_arm_l = Quat::from_euler(
                 EulerRot::YXZ,
-                0.46,
-                -0.66 - 0.22 * sipping,
-                -arm_adduct_z * 0.65,
+                0.52,
+                -0.76 - 0.28 * sipping,
+                -arm_adduct_z * 0.60,
             );
             gest_arm_r = Quat::from_euler(
                 EulerRot::YXZ,
-                -0.22 + 0.10 * whisk,
-                -0.74 - 0.16 * sipping,
-                arm_adduct_z * 0.70,
+                -0.28 + 0.18 * whisk,
+                -0.84 - 0.22 * sipping,
+                arm_adduct_z * 0.65,
             );
-            gest_fore_l_x = -1.36 - 0.16 * sipping;
-            gest_fore_r_x = -1.24 + 0.12 * whisk;
-            gest_hand_r = Quat::from_rotation_y(0.28 * whisk);
+            gest_fore_l_x = -1.42 - 0.18 * sipping;
+            gest_fore_r_x = -1.28 + 0.22 * whisk;
+            gest_hand_r = Quat::from_rotation_y(0.46 * whisk);
         }
         Song72JGestureClass::MonasticPrayerClasp => {
-            // Serene *heshi* (`合十`) prayer clasp before heart with slow meditative bow
+            // Serene *heshi* (`合十`) prayer clasp before heart with deeper reverent meditative bow
             let pray_breath = (wt * 0.95).sin() * 0.5 + 0.5;
-            gest_spine_x = 0.06 + 0.05 * pray_breath;
-            gest_head_pitch = 0.16 + 0.05 * pray_breath;
-            gest_arm_l = Quat::from_euler(EulerRot::YXZ, 0.52, -0.48, -arm_adduct_z * 0.50);
-            gest_arm_r = Quat::from_euler(EulerRot::YXZ, -0.52, -0.48, arm_adduct_z * 0.50);
-            gest_fore_l_x = -1.38;
-            gest_fore_r_x = -1.38;
-            gest_hand_l = Quat::from_rotation_y(0.24);
-            gest_hand_r = Quat::from_rotation_y(-0.24);
+            gest_pelvis_y_offset = -0.022 * pray_breath;
+            gest_spine_x = 0.14 + 0.14 * pray_breath;
+            gest_head_pitch = 0.22 + 0.10 * pray_breath;
+            gest_arm_l = Quat::from_euler(EulerRot::YXZ, 0.58, -0.58, -arm_adduct_z * 0.78);
+            gest_arm_r = Quat::from_euler(EulerRot::YXZ, -0.58, -0.58, arm_adduct_z * 0.78);
+            gest_fore_l_x = -1.44;
+            gest_fore_r_x = -1.44;
+            gest_hand_l = Quat::from_rotation_y(0.28);
+            gest_hand_r = Quat::from_rotation_y(-0.28);
         }
         Song72JGestureClass::GuardPatrolScan => {
-            // Alert watchman stance: left hand poised at waist/hilt, sweeping lookout head-scan
+            // Alert watchman stance: proud chest, sweeping lookout torso counter-twist & head-scan
+            // with naturally adducted arms (no stiff 45° wide A-pose arms on standing market guards!).
             let scan = (wt * 1.15).sin();
-            gest_spine_x = -0.035;
-            gest_spine_y = scan * 0.09;
-            gest_head_yaw = scan * 0.46;
-            gest_head_pitch = -0.03;
-            gest_arm_l = Quat::from_euler(EulerRot::YXZ, -0.18, 0.12, -arm_adduct_z * 0.45);
-            gest_arm_r = Quat::from_euler(EulerRot::YXZ, 0.08, -0.18, arm_adduct_z * 0.85);
-            gest_fore_l_x = -0.94;
-            gest_fore_r_x = -0.42;
+            gest_spine_x = -0.05;
+            gest_spine_y = scan * 0.22;
+            gest_head_yaw = scan * 0.58;
+            gest_head_pitch = -0.05;
+            gest_arm_l = Quat::from_euler(EulerRot::YXZ, -0.10, -0.18, -arm_adduct_z * 0.92);
+            gest_arm_r = Quat::from_euler(EulerRot::YXZ, 0.10, -0.22, arm_adduct_z * 0.92);
+            gest_fore_l_x = -0.82;
+            gest_fore_r_x = -0.52;
         }
         Song72JGestureClass::SleepRestRecline => {
             // Genuine reclined supine sleep on `InnBed` (`-1.46 rad` X pitch tilts torso horizontal,
@@ -1206,11 +1254,11 @@ pub fn eval_full_72j_biomech_pose(
 
     // 4. Blend bipedal counter-arm swing with stationary/carrying upper-body gesture!
     // When Left thigh swings forward (phi_l.sin() > 0), Right arm swings forward (-X) and Left arm aft (+X).
-    let arm_swing = phi_l.sin() * 0.30 * env;
+    let arm_swing = phi_l.sin() * 0.46 * env;
     let walk_arm_l = Quat::from_rotation_z(-arm_adduct_z) * Quat::from_rotation_x(arm_swing);
     let walk_arm_r = Quat::from_rotation_z(arm_adduct_z) * Quat::from_rotation_x(-arm_swing);
-    let walk_fore_l_x = fore_rest_x - (-arm_swing).max(0.0) * 0.32;
-    let walk_fore_r_x = fore_rest_x - arm_swing.max(0.0) * 0.32;
+    let walk_fore_l_x = fore_rest_x - (-arm_swing).max(0.0) * 0.42;
+    let walk_fore_r_x = fore_rest_x - arm_swing.max(0.0) * 0.42;
 
     let arm_gest_blend = if carry_while_walking {
         (0.72 + 0.28 * stat_w).clamp(0.0, 1.0)
@@ -1263,10 +1311,40 @@ pub fn eval_full_72j_biomech_pose(
     let sleeve_r_x = -breeze - arm_swing * 0.38;
     let fwd_knee_kick = (-thigh_l_pitch_x).max(-thigh_r_pitch_x).max(0.0);
     let aft_leg_trail = thigh_l_pitch_x.max(thigh_r_pitch_x).max(0.0);
-    let robe_hem_front_x = -fwd_knee_kick * 0.55 - breeze.abs() * 0.4;
-    let robe_hem_back_x = aft_leg_trail * 0.48 + breeze * 0.5;
+    // Wave-25 (`W25-3`): Match front/back robe-hem clearance to full thigh swing (`0.95x`/`0.85x`)
+    // so knees & thighs clear the 72J skirt hem instead of clipping through!
+    let robe_hem_front_x = -(fwd_knee_kick * 0.95 + 0.03 * env) - breeze.abs() * 0.35;
+    let robe_hem_back_x = aft_leg_trail * 0.85 + 0.02 * env + breeze * 0.40;
     let sash_x = breeze * 0.8 + phi_l.sin() * 0.09 * env;
     let topknot_hair_x = breeze * 0.65 - target_pitch * 0.35;
+
+    // Wave-24 (`W24-4`): Full 3-axis expressive clavicle quaternions driven by breathing, arm swing,
+    // and working/social gesture weight (`eval_72j_expressive_clavicle_quat`).
+    let citizen_rom_env =
+        crate::loco_sota::RomEnvelope::for_class(crate::loco_sota::ActorRomClass::Citizen72j);
+    let (_, arm_l_pitch, _) = arm_l_rot.to_euler(EulerRot::YXZ);
+    let (_, arm_r_pitch, _) = arm_r_rot.to_euler(EulerRot::YXZ);
+    let gesture_clav_w = if gesture == Song72JGestureClass::NeutralIdle {
+        0.18 * stat_w
+    } else {
+        (0.85 * stat_w + 0.25 * env).clamp(0.0, 1.0)
+    };
+    let clavicle_l_rot = Quat::from_rotation_z(clav_base_z)
+        * crate::loco_sota::npc_rom::eval_72j_expressive_clavicle_quat(
+            false,
+            arm_l_pitch,
+            breath_wave,
+            gesture_clav_w,
+            &citizen_rom_env,
+        );
+    let clavicle_r_rot = Quat::from_rotation_z(-clav_base_z)
+        * crate::loco_sota::npc_rom::eval_72j_expressive_clavicle_quat(
+            true,
+            arm_r_pitch,
+            breath_wave,
+            gesture_clav_w,
+            &citizen_rom_env,
+        );
 
     Live72JFullPose {
         pelvis_offset,
@@ -1278,6 +1356,8 @@ pub fn eval_full_72j_biomech_pose(
         head_rot,
         clavicle_l_z: clav_base_z,
         clavicle_r_z: -clav_base_z,
+        clavicle_l_rot,
+        clavicle_r_rot,
         arm_l_rot,
         arm_r_rot,
         fore_l_rot,
@@ -1344,8 +1424,8 @@ pub fn eval_apose45_72j_pose(
     let (delta_mrad, deltoid_bps) = a_pose.compute_shoulder_corrective_mrad(1_326);
     let deltoid_k = (f32::from(deltoid_bps) * 0.0001).clamp(0.0, 1.0);
     let clavicle_z = (f32::from(a_pose.clavicle_lift_mrad) * 0.001) * (0.28 + 0.16 * deltoid_k);
-    // Gentle inward arm adduction from bind A-pose to natural relaxed Song stance
-    let arm_adduct_z = (f32::from(delta_mrad).max(0.0) * 0.001) * 0.30;
+    // Wave-25 (`W25-3`): Relaxed Song arm adduction (`0.85`) matching `eval_full_72j_biomech_pose`
+    let arm_adduct_z = (f32::from(delta_mrad).max(0.0) * 0.001) * 0.85;
     let forearm_bend_x = -(f32::from(a_pose.elbow_bend_mrad) * 0.001);
     // W15-3: Zero outward bow-legged hip abduction (`0.0 rad`) — straight anatomical vertical legs!
     let hip_abduct_z = 0.0_f32;
@@ -1481,9 +1561,12 @@ pub struct ResidentDnaComponent {
     /// Wave-12 (`M120`): Tracks whether `NotShadowCaster` has been applied to descendant meshes
     /// (`> 58 m` hide / `< 52 m` restore) with zero per-frame command churn.
     pub shadow_culled: bool,
-    /// Wave-12 (`M120`): Cached modular `CharGenHeadgearAccent` entity so hats hide cleanly when
-    /// a resident reclines in `SleepRestRecline`.
+    /// Wave-12 (`M120`) + Wave-24 (`W24-4`): Cached modular `CharGenHeadgearAccent` entity so hats
+    /// hide cleanly when a resident reclines in `SleepRestRecline`.
     pub headgear_entity: Option<Entity>,
+    /// Wave-24 (`W24-4`): Cached GPU-instanced Houdini 22 occupation/gender/winter torso or collar
+    /// kit attachment (`Spine03` or `Pelvis` bone, zero per-citizen material leaks!).
+    pub kit_body_entity: Option<Entity>,
     last_window: Option<u64>,
 }
 
@@ -1512,6 +1595,7 @@ impl ResidentDnaComponent {
             seasonal_attire: SeasonalAttireMode::Standard,
             shadow_culled: false,
             headgear_entity: None,
+            kit_body_entity: None,
             last_window: None,
         }
     }
@@ -1787,26 +1871,6 @@ impl HeadgearKind {
             14 => Self::PearlCourtBun,
             _ => Self::ReedBoatmanHat,
         }
-    }
-
-    /// Returns `true` for headwear classes that spawn a lightweight modular Song accent mesh.
-    #[inline]
-    pub const fn has_accent_mesh(self) -> bool {
-        matches!(
-            self,
-            Self::DongpojinCap
-                | Self::ZhanjiaoFutou
-                | Self::BambooDouli
-                | Self::JadeHairpinCrown
-                | Self::ArtisanKerchief
-                | Self::FeltCaravanHat
-                | Self::LotusDaoistCoronet
-                | Self::SilkRibbonChignon
-                | Self::SifangjinCap
-                | Self::LacqueredBambooCap
-                | Self::IronKettleHelmet
-                | Self::ReedBoatmanHat
-        )
     }
 }
 
@@ -2088,16 +2152,6 @@ pub struct CharGenHeadgearAccent {
     pub headgear_id: u8,
 }
 
-/// Shared primitive meshes for lightweight modular Song headgear accents (zero per-citizen mesh alloc).
-#[derive(Clone)]
-pub struct CharGenHeadgearMeshCache {
-    pub douli_brim: Handle<Mesh>,
-    weave: Handle<Image>,
-    pub scholar_cap: Handle<Mesh>,
-    pub jade_pin: Handle<Mesh>,
-    pub headband_ring: Handle<Mesh>,
-}
-
 /// Live `CharGen-ECS v2.0` runtime diversity, rig, morph, FACS & wardrobe telemetry resource
 /// (read by HUD / QA critics / showcase logs).
 #[derive(Resource, Clone, Debug)]
@@ -2274,6 +2328,7 @@ pub fn headgear_local_crown_y(comp: &ResidentDnaComponent) -> f32 {
 /// Builds the hollow silk headband `Torus(0.068, 0.082)` mesh (`ODY-V15`) translated `-0.031 m`
 /// below the crown anchor so `ArtisanKerchief` (`0.146 m`) encircles the temples/brow at `y = 0.115 m`
 /// with a completely open center (zero flat pink solid cylinder disc covering the scalp!).
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn build_headband_ring_mesh() -> Mesh {
     let mut mesh: Mesh = Torus::new(0.068, 0.082).into();
     if let Some(bevy::mesh::VertexAttributeValues::Float32x3(positions)) =
@@ -2632,6 +2687,58 @@ pub const fn infer_social_class_for_faction(faction: Faction, is_boss: bool) -> 
     }
 }
 
+/// Wave-25 (`W25-3`): Deterministic social-class diversification for `Faction::Civilian` Qinghe
+/// Tier-0 72J citizens so sunlit street crowds span scholars, merchants, artisans, performers,
+/// monks, peasants & gentry instead of uniform charcoal clones.
+#[inline]
+#[must_use]
+pub(crate) fn tier0_citizen_social_class(
+    faction: Faction,
+    is_boss: bool,
+    idx: usize,
+    seed: u64,
+) -> SongSocialClass {
+    if is_boss || faction != Faction::Civilian {
+        return infer_social_class_for_faction(faction, is_boss);
+    }
+    const CLASSES: [SongSocialClass; 7] = [
+        SongSocialClass::Scholar,
+        SongSocialClass::Merchant,
+        SongSocialClass::Artisan,
+        SongSocialClass::Performer,
+        SongSocialClass::Monk,
+        SongSocialClass::Peasant,
+        SongSocialClass::Noble,
+    ];
+    let h = mix_u64(seed ^ (idx as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    CLASSES[(idx + ((h >> 16) as usize)) % CLASSES.len()]
+}
+
+/// Wave-25 (`W25-3`): Pure deterministic preview of a Tier-0 72J citizen's `ResidentDNA`
+/// matching `sync_chargen_v2_residents` so showcase galleries select genuinely diverse Song outfits.
+#[inline]
+#[must_use]
+pub(crate) fn preview_tier0_citizen_dna(
+    seed: u64,
+    idx: usize,
+    faction: Faction,
+    is_boss: bool,
+) -> ResidentDNA {
+    let social_class = tier0_citizen_social_class(faction, is_boss, idx, seed);
+    let h = mix_u64(seed ^ (idx as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    let gender = GenderPresentation::from_u8((h & 0xFF) as u8);
+    let age_years = (18 + ((h >> 8) % 58)) as u8;
+    ResidentDNA::from_seed_with_options(
+        seed,
+        idx as u32,
+        0,
+        social_class,
+        gender,
+        age_years,
+        jianghu_core::resident_dna::SynthesisOptions::historical_song_strict(),
+    )
+}
+
 /// Deterministically derives `ResidentDNA` for one of the 132 regional citizens across the 31 regions.
 pub fn derive_dna_for_regional_citizen(
     seed: u64,
@@ -2781,7 +2888,9 @@ pub type StyledMaterialCache = rustc_hash::FxHashMap<
 /// Per-system cached resources for `sync_chargen_v2_residents` (keeps system params <= 16).
 #[derive(Default)]
 pub struct CharGenSyncCache {
-    pub headgear_meshes: Option<CharGenHeadgearMeshCache>,
+    /// Wave-24 (`W24-4`): GPU-instanced 10-piece Houdini 22 modular NPC kit + shared woven douli
+    /// material bank (`0` per-citizen `materials.add` leaks, `0` untextured Cylinder/Cuboid primitives!).
+    pub npc_kit: Option<crate::actors::npc_kit::NpcKitAssetCache>,
     pub regional_132_unique: Option<u32>,
     pub rig_glb_verified: Option<bool>,
     pub rig_72j_scene: Option<Handle<WorldAsset>>,
@@ -2824,6 +2933,9 @@ pub struct Citizen72JLocoTrack {
     pub last_intent: crate::loco_sota::LocoIntent,
     pub intent_dwell_ticks: u8,
     pub smoothed_carry_load: f32,
+    /// Wave-25 (`W25-3`): Post-spawn / post-teleport settle counter (`0..16` ticks) damping
+    /// startup yaw-slew & acceleration spikes so citizens never lean `~25°` on frames `0–12`!
+    pub settle_ticks: u16,
 }
 
 impl Citizen72JLocoTrack {
@@ -2838,6 +2950,7 @@ impl Citizen72JLocoTrack {
             last_intent: crate::loco_sota::LocoIntent::Idle,
             intent_dwell_ticks: 0,
             smoothed_carry_load: 0.0,
+            settle_ticks: 0,
         }
     }
 
@@ -2916,7 +3029,8 @@ impl Citizen72JLocoTrack {
         ground: &dyn crate::loco_sota::GroundSampler,
     ) -> crate::loco_sota::Citizen72JLocalPose {
         let first_init = !self.initialized;
-        if first_init || pos.distance_squared(self.prev_pos) > 3.5 * 3.5 {
+        let teleported = pos.distance_squared(self.prev_pos) > 2.0 * 2.0;
+        if first_init || teleported {
             self.prev_pos = pos;
             self.prev_yaw = yaw;
             self.prev_tick = sim_tick;
@@ -2925,6 +3039,7 @@ impl Citizen72JLocoTrack {
             self.last_intent = crate::loco_sota::LocoIntent::Idle;
             self.intent_dwell_ticks = 0;
             self.smoothed_carry_load = carry_load.clamp(0.0, 1.0);
+            self.settle_ticks = 0;
             for ft in &mut self.controller.gait.feet {
                 ft.initialized = false;
             }
@@ -2957,7 +3072,23 @@ impl Citizen72JLocoTrack {
         while dyaw < -std::f32::consts::PI {
             dyaw += std::f32::consts::TAU;
         }
-        let omega = (dyaw / dt_s).clamp(-4.5, 4.5);
+        // Wave-25 (`W25-3` + Pass-2 `P2-7`): Detect discrete showcase/teleport yaw snaps
+        // (`> 0.22 rad/step`, catching `NpcMotionSmoother`'s exponential startup slew!) and keep
+        // `omega` & `accel_world` damped across world startup (`sim_tick <= 18`) and the first 20
+        // settle ticks so citizens NEVER flash a `~25°` bank tilt on frames `0.00–0.25s`!
+        let yaw_snapped = dyaw.abs() > 0.22;
+        if yaw_snapped || sim_tick <= 18 {
+            self.settle_ticks = 0;
+        } else {
+            self.settle_ticks = self.settle_ticks.saturating_add(1);
+        }
+        let settle_w = ((f32::from(self.settle_ticks) - 4.0) / 16.0).clamp(0.0, 1.0);
+        let raw_omega = if yaw_snapped || first_init || teleported || sim_tick <= 18 {
+            0.0
+        } else {
+            (dyaw / dt_s).clamp(-3.2, 3.2)
+        };
+        let omega = raw_omega * settle_w * settle_w;
 
         self.prev_pos = pos;
         self.prev_yaw = yaw;
@@ -2968,12 +3099,13 @@ impl Citizen72JLocoTrack {
         self.smoothed_carry_load +=
             (carry_load.clamp(0.0, 1.0) - self.smoothed_carry_load) * load_alpha;
 
+        let accel_world = (((self.smoothed_vel - prev_v) / dt_s).clamp_length_max(12.0)) * settle_w;
         let input = crate::loco_sota::LocoInput {
             tick: sim_tick,
             dt_s,
             root_pos: pos,
             vel_world: self.smoothed_vel,
-            accel_world: ((self.smoothed_vel - prev_v) / dt_s).clamp_length_max(16.0),
+            accel_world,
             facing_yaw: yaw,
             desired_facing_yaw: yaw + omega * 0.125,
             facing_omega: omega,
@@ -3047,6 +3179,7 @@ pub fn sync_chargen_v2_residents(
         Option<Res<crate::actors::fabric::WeaveQueue>>,
         Option<Res<crate::zeroclip_runtime::ZeroClipSceneCache>>,
         Option<ResMut<crate::loco_sota::LocoStepEventBus>>,
+        Option<ResMut<crate::loco_sota::NpcRomTelemetryBuffer>>,
     ),
     mut regional_unbound_q: Query<
         (
@@ -3116,6 +3249,7 @@ pub fn sync_chargen_v2_residents(
             Option<&CharGenGarmentSlot>,
             Option<&MeshMorphWeights>,
             Has<CharGenHeadgearAccent>,
+            Has<crate::actors::skin::Source>,
         )>,
         Query<
             Entity,
@@ -3140,6 +3274,19 @@ pub fn sync_chargen_v2_residents(
                 Without<Hm08NpcRig>,
             ),
         >,
+        Query<
+            (&crate::actors::npc_kit::NpcKitAttachment, &mut Transform),
+            (
+                Without<Live72JBonePart>,
+                Without<PreservedActorPropChild>,
+                Without<ResidentDnaComponent>,
+                Without<Wave1RegionalCitizenVis>,
+                Without<crate::open_road_render::RoadTravelerVis>,
+                Without<Hm08NpcRig>,
+                Without<NpcRoot>,
+                Without<Camera3d>,
+            ),
+        >,
     ),
     mut mat_q: Query<&mut MeshMaterial3d<StandardMaterial>>,
     mut morph_q: Query<(Entity, &mut MorphWeights, Option<&Name>)>,
@@ -3158,11 +3305,25 @@ pub fn sync_chargen_v2_residents(
     >,
 ) {
     let (mut meshes, mut materials, mut images) = assets;
-    let (asset_server, override_72j_handle, cam_q, sku_anim, weave, bvh_cache, mut step_bus) =
-        runtime_env;
+    let (
+        asset_server,
+        override_72j_handle,
+        cam_q,
+        sku_anim,
+        weave,
+        bvh_cache,
+        mut step_bus,
+        mut npc_rom_buf,
+    ) = runtime_env;
     let (children_q, name_q, parents, world_asset_q, residents) = hierarchy;
-    let (tinted_q, new_garments, mut removed_links, preserved_prop_q, mut headgear_vis_q) =
-        tinted_q;
+    let (
+        tinted_q,
+        new_garments,
+        mut removed_links,
+        preserved_prop_q,
+        mut headgear_vis_q,
+        mut kit_tf_q,
+    ) = tinted_q;
     let sim = &sim_res.0;
     let seed = sim.rng.root_seed();
     let t = sim.tick as f32 / 60.0;
@@ -3192,15 +3353,17 @@ pub fn sync_chargen_v2_residents(
     });
 
     let sync_cache = &mut *sync_cache;
-    let cache = sync_cache
-        .headgear_meshes
-        .get_or_insert_with(|| CharGenHeadgearMeshCache {
-            douli_brim: meshes.add(crate::actors::wicker::brim()),
-            weave: images.add(crate::actors::wicker::weave()),
-            scholar_cap: meshes.add(Cylinder::new(0.082, 0.072)),
-            jade_pin: meshes.add(Cuboid::new(0.145, 0.018, 0.018)),
-            headband_ring: meshes.add(build_headband_ring_mesh()),
-        });
+    let npc_kit = sync_cache.npc_kit.get_or_insert_with(|| {
+        crate::actors::npc_kit::NpcKitAssetCache::init(
+            &mut meshes,
+            &mut materials,
+            &mut images,
+            asset_server.as_deref(),
+        )
+    });
+    if let Some(server) = asset_server.as_deref() {
+        npc_kit.ensure_kit_glbs_loaded(server);
+    }
     let styled_materials = &mut sync_cache.styled_materials;
     let loco_db = sync_cache
         .loco_db
@@ -3351,19 +3514,7 @@ pub fn sync_chargen_v2_residents(
             .cold
             .get(&(npc.idx as u32))
             .is_some_and(|c| c.is_boss);
-        let social_class = infer_social_class_for_faction(fac, is_boss);
-        let h = mix_u64(seed ^ (npc.idx as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
-        let gender = GenderPresentation::from_u8((h & 0xFF) as u8);
-        let age_years = (18 + ((h >> 8) % 58)) as u8;
-        let dna = ResidentDNA::from_seed_with_options(
-            seed,
-            npc.idx as u32,
-            0,
-            social_class,
-            gender,
-            age_years,
-            jianghu_core::resident_dna::SynthesisOptions::historical_song_strict(),
-        );
+        let dna = preview_tier0_citizen_dna(seed, npc.idx, fac, is_boss);
         // Promotion can occur after this binding. Keep the canonical
         // rig size ready without rescaling a proxy or its children.
         let comp = ResidentDnaComponent::from_dna(dna, Vec3::ONE);
@@ -3493,16 +3644,19 @@ pub fn sync_chargen_v2_residents(
             active_dnas.push(comp.dna);
         }
 
-        // Resolve live seasonal / utilitarian Song attire mode (`VAR-4`) for this citizen.
-        let desired_attire = if let Some(reg) = maybe_regional {
+        // Resolve live seasonal / utilitarian Song attire mode (`VAR-4`) + winter cloak flag.
+        let (desired_attire, has_winter_cloak) = if let Some(reg) = maybe_regional {
             sim.life_sim.regional_citizens.get(reg.citizen_idx).map_or(
-                SeasonalAttireMode::Standard,
+                (SeasonalAttireMode::Standard, false),
                 |rc| {
-                    resolve_seasonal_attire_mode(
+                    (
+                        resolve_seasonal_attire_mode(
+                            rc.has_winter_cloak,
+                            rc.has_summer_gauze,
+                            sim.life_sim.weather,
+                            rc.goal,
+                        ),
                         rc.has_winter_cloak,
-                        rc.has_summer_gauze,
-                        sim.life_sim.weather,
-                        rc.goal,
                     )
                 },
             )
@@ -3511,36 +3665,51 @@ pub fn sync_chargen_v2_residents(
             .or_else(|| maybe_npc_root.map(|n| n.idx))
         {
             if let Some(res) = sim.life_sim.resident_for_agent(agent_idx) {
-                resolve_seasonal_attire_mode(
+                (
+                    resolve_seasonal_attire_mode(
+                        res.has_winter_cloak,
+                        res.has_summer_gauze,
+                        sim.life_sim.weather,
+                        res.goal,
+                    ),
                     res.has_winter_cloak,
-                    res.has_summer_gauze,
-                    sim.life_sim.weather,
-                    res.goal,
                 )
             } else {
-                resolve_seasonal_attire_mode(
+                (
+                    resolve_seasonal_attire_mode(
+                        false,
+                        false,
+                        sim.life_sim.weather,
+                        sim.agents.agent_activity_goal(agent_idx),
+                    ),
                     false,
-                    false,
-                    sim.life_sim.weather,
-                    sim.agents.agent_activity_goal(agent_idx),
                 )
             }
         } else if let Some(tr_vis) = maybe_traveler {
-            resolve_seasonal_attire_mode(
-                matches!(
-                    sim.life_sim.weather,
-                    jianghu_sim::life_sim::AmbientWeather::CrispColdWind
-                ),
-                matches!(
-                    sim.life_sim.weather,
-                    jianghu_sim::life_sim::AmbientWeather::SummerHeat
-                ),
+            let cold = matches!(
                 sim.life_sim.weather,
-                activity_goal_for_road_role(tr_vis.role),
+                jianghu_sim::life_sim::AmbientWeather::CrispColdWind
+            );
+            (
+                resolve_seasonal_attire_mode(
+                    cold,
+                    matches!(
+                        sim.life_sim.weather,
+                        jianghu_sim::life_sim::AmbientWeather::SummerHeat
+                    ),
+                    sim.life_sim.weather,
+                    activity_goal_for_road_role(tr_vis.role),
+                ),
+                cold,
             )
         } else {
-            SeasonalAttireMode::Standard
+            (SeasonalAttireMode::Standard, false)
         };
+        let is_hostile_bandit = maybe_npc_root.is_some_and(|n| {
+            n.idx < sim.agents.tier0_count
+                && jianghu_core::Faction::from_u8(sim.agents.faction[n.idx])
+                    == jianghu_core::Faction::BlackwindBandit
+        });
 
         let seller = maybe_rig.is_some_and(|r| Some(r.sim_idx) == confectioner);
         // One-time modular garment pigment + micro-PBR weave tinting + far-only GPU VisibilityRange + calibrated headgear accent
@@ -3567,6 +3736,9 @@ pub fn sync_chargen_v2_residents(
             let mut has_builtin_hat = false;
             let mut slot_idx = 0usize;
             let mut head_bone: Option<Entity> = None;
+            let mut spine03_bone: Option<Entity> = None;
+            let mut pelvis_bone: Option<Entity> = None;
+            let mut clav_l_bone: Option<Entity> = None;
             let mut stack = vec![(root_ent, false, None)];
             while let Some((desc, parent_organic, parent_cloth)) = stack.pop() {
                 if desc != root_ent && preserved_prop_q.get(desc).unwrap_or(false) {
@@ -3580,6 +3752,12 @@ pub fn sync_chargen_v2_residents(
                 };
                 if head_bone.is_none() && desc_name.is_some_and(|n| n == "Head" || n == "head") {
                     head_bone = Some(desc);
+                } else if spine03_bone.is_none() && desc_name == Some("Spine03") {
+                    spine03_bone = Some(desc);
+                } else if pelvis_bone.is_none() && desc_name == Some("Pelvis") {
+                    pelvis_bone = Some(desc);
+                } else if clav_l_bone.is_none() && desc_name == Some("ClavicleL") {
+                    clav_l_bone = Some(desc);
                 }
                 if !has_builtin_hat && desc_name.is_some_and(is_builtin_hm08_headgear_mesh_name) {
                     has_builtin_hat = true;
@@ -3675,72 +3853,102 @@ pub fn sync_chargen_v2_residents(
                 if let Some(old_hg) = comp.headgear_entity.take() {
                     commands.entity(old_hg).try_despawn();
                 }
-                // Spawn calibrated modular Song headgear locked squarely onto the live `Head` bone
-                // ONLY when the base HM08 rig does not already carry a sculpted woven Song hat
-                // (prevents double-hat clipping through `RuanjiaoFutou` / `DongpoJin` / `FutouCrown`).
+                if let Some(old_body) = comp.kit_body_entity.take() {
+                    commands.entity(old_body).try_despawn();
+                }
+                // Wave-24 (`W24-4`): Mount GPU-instanced 10-piece Houdini 22 modular NPC kit
+                // (`actors/npc_kit.rs`) onto exact `Head` / `Spine03` / `Pelvis` bones with
+                // ZERO untextured Cylinder/Cuboid primitives and ZERO per-citizen material leaks!
                 let hg = comp.wardrobe.headgear_id;
-                let hg_kind = HeadgearKind::from_headgear_id(hg);
-                if hg_kind.has_accent_mesh() && !has_builtin_hat {
-                    let trim_rgb = comp.wardrobe.trim_pigment.srgb;
-                    let tint = Color::srgb_u8(trim_rgb[0], trim_rgb[1], trim_rgb[2]);
-                    let reed = matches!(
-                        hg_kind,
-                        HeadgearKind::BambooDouli | HeadgearKind::ReedBoatmanHat
-                    );
-                    let hg_mat = materials.add(StandardMaterial {
-                        base_color: if reed {
-                            Color::WHITE.mix(&tint, 0.18)
+                let kit_loadout = crate::actors::npc_kit::resolve_72j_npc_kit_loadout(
+                    &comp.dna,
+                    hg,
+                    has_winter_cloak,
+                    is_hostile_bandit,
+                );
+                if !has_builtin_hat {
+                    let attach_ent = head_bone.unwrap_or(root_ent);
+                    if kit_loadout.use_douli_brim {
+                        let local_tf = if head_bone.is_some() {
+                            fitted_headgear(hg, is_live_72j)
                         } else {
-                            tint
-                        },
-                        base_color_texture: reed.then(|| cache.weave.clone()),
-                        perceptual_roughness: if reed { 0.85 } else { 0.72 },
-                        ..default()
-                    });
-                    let mesh_h = match hg_kind {
-                        HeadgearKind::BambooDouli | HeadgearKind::ReedBoatmanHat => {
-                            cache.douli_brim.clone()
-                        }
-                        HeadgearKind::JadeHairpinCrown | HeadgearKind::LotusDaoistCoronet => {
-                            cache.jade_pin.clone()
-                        }
-                        HeadgearKind::ArtisanKerchief | HeadgearKind::SilkRibbonChignon => {
-                            cache.headband_ring.clone()
-                        }
-                        _ => cache.scholar_cap.clone(),
-                    };
-                    let (attach_ent, local_tf) = if let Some(hb) = head_bone {
-                        (hb, fitted_headgear(hg, is_live_72j))
-                    } else {
-                        let crown_y = headgear_local_crown_y(&comp);
-                        let fallback_tf = match hg_kind {
-                            HeadgearKind::BambooDouli | HeadgearKind::ReedBoatmanHat => {
-                                Transform::from_xyz(0.0, crown_y + 0.04, 0.0)
-                            }
-                            HeadgearKind::JadeHairpinCrown | HeadgearKind::LotusDaoistCoronet => {
-                                Transform::from_xyz(0.0, crown_y + 0.02, 0.0)
-                            }
-                            _ => Transform::from_xyz(0.0, crown_y, 0.0),
+                            Transform::from_xyz(0.0, headgear_local_crown_y(&comp) + 0.04, 0.0)
                         };
-                        (root_ent, fallback_tf)
+                        let mut spawned_hg: Option<Entity> = None;
+                        commands.entity(attach_ent).with_children(|parent| {
+                            let mut hg_cmd = parent.spawn((
+                                CharGenHeadgearAccent { headgear_id: hg },
+                                CharGenWardrobeTinted,
+                                actor_far_visibility_range(),
+                                Mesh3d(npc_kit.douli_brim_mesh.clone()),
+                                MeshMaterial3d(npc_kit.douli_reed_mat.clone()),
+                                local_tf,
+                                Visibility::Inherited,
+                            ));
+                            if want_shadow_cull {
+                                hg_cmd.insert(bevy::light::NotShadowCaster);
+                            }
+                            spawned_hg = Some(hg_cmd.id());
+                        });
+                        comp.headgear_entity = spawned_hg;
+                    } else if let Some(hg_piece) = kit_loadout.headgear
+                        && let Some(scene_h) = npc_kit.scene_handle(hg_piece)
+                    {
+                        let local_tf = if head_bone.is_some() {
+                            hg_piece.bone_local_transform()
+                        } else {
+                            Transform::from_xyz(0.0, headgear_local_crown_y(&comp), 0.0)
+                        };
+                        let mut spawned_hg: Option<Entity> = None;
+                        commands.entity(attach_ent).with_children(|parent| {
+                            let mut hg_cmd = parent.spawn((
+                                CharGenHeadgearAccent { headgear_id: hg },
+                                crate::actors::npc_kit::NpcKitAttachment { piece: hg_piece },
+                                CharGenWardrobeTinted,
+                                actor_far_visibility_range(),
+                                WorldAssetRoot(scene_h),
+                                local_tf,
+                                Visibility::Inherited,
+                            ));
+                            if want_shadow_cull {
+                                hg_cmd.insert(bevy::light::NotShadowCaster);
+                            }
+                            spawned_hg = Some(hg_cmd.id());
+                        });
+                        comp.headgear_entity = spawned_hg;
+                    }
+                }
+                if is_live_72j
+                    && let Some(body_piece) = kit_loadout.body_piece
+                    && let Some(scene_h) = npc_kit.scene_handle(body_piece)
+                {
+                    // Wave-25 (`W25-3`): Mount `SongBanditPauldron` directly onto `ClavicleL`
+                    // (falling back to `Spine03`) so left-arm motion carries the iron pauldron!
+                    let body_bone = match body_piece.runtime_mount_bone_name() {
+                        "ClavicleL" => clav_l_bone.or(spine03_bone),
+                        "Spine03" => spine03_bone,
+                        "Pelvis" => pelvis_bone,
+                        "Head" => head_bone,
+                        _ => spine03_bone,
                     };
-                    let mut spawned_hg: Option<Entity> = None;
-                    commands.entity(attach_ent).with_children(|parent| {
-                        let mut hg_cmd = parent.spawn((
-                            CharGenHeadgearAccent { headgear_id: hg },
-                            CharGenWardrobeTinted,
-                            actor_far_visibility_range(),
-                            Mesh3d(mesh_h),
-                            MeshMaterial3d(hg_mat),
-                            local_tf,
-                            Visibility::Inherited,
-                        ));
-                        if want_shadow_cull {
-                            hg_cmd.insert(bevy::light::NotShadowCaster);
-                        }
-                        spawned_hg = Some(hg_cmd.id());
-                    });
-                    comp.headgear_entity = spawned_hg;
+                    if let Some(attach_ent) = body_bone {
+                        let mut spawned_body: Option<Entity> = None;
+                        commands.entity(attach_ent).with_children(|parent| {
+                            let mut b_cmd = parent.spawn((
+                                crate::actors::npc_kit::NpcKitAttachment { piece: body_piece },
+                                CharGenWardrobeTinted,
+                                actor_far_visibility_range(),
+                                WorldAssetRoot(scene_h),
+                                body_piece.runtime_local_transform(),
+                                Visibility::Inherited,
+                            ));
+                            if want_shadow_cull {
+                                b_cmd.insert(bevy::light::NotShadowCaster);
+                            }
+                            spawned_body = Some(b_cmd.id());
+                        });
+                        comp.kit_body_entity = spawned_body;
+                    }
                 }
             } else if saw_any_tinted && (!is_live_72j || maybe_72j_bones.is_some()) {
                 // All meshes under this bound actor were already tinted on an earlier pass
@@ -3755,7 +3963,7 @@ pub fn sync_chargen_v2_residents(
                     if preserved_prop_q.get(desc).unwrap_or(false) {
                         continue;
                     }
-                    if mat_q.contains(desc) {
+                    if mat_q.contains(desc) || tinted_q.get(desc).is_ok_and(|t| t.4) {
                         if want_shadow_cull {
                             commands.entity(desc).insert(bevy::light::NotShadowCaster);
                         } else {
@@ -3906,14 +4114,18 @@ pub fn sync_chargen_v2_residents(
                                             && rc.z_mm >= mi.footprint_min_z_mm
                                             && rc.z_mm <= mi.footprint_max_z_mm
                                     });
-                            let eff_goal =
-                                resolve_effective_72j_activity_goal(rc.goal, is_indoors_rc);
+                            let eff_goal = resolve_outdoor_safe_72j_activity_goal(
+                                rc.goal,
+                                is_indoors_rc,
+                                is_indoors_rc,
+                            );
                             (eff_goal, load)
                         },
                     )
                 } else if let Some(tr_vis) = maybe_traveler {
-                    let g = resolve_effective_72j_activity_goal(
+                    let g = resolve_outdoor_safe_72j_activity_goal(
                         activity_goal_for_road_role(tr_vis.role),
+                        false,
                         false,
                     );
                     let has_visible_pole = matches!(tr_vis.role, RoadRole::Peddler)
@@ -3927,9 +4139,39 @@ pub fn sync_chargen_v2_residents(
                     );
                     (g, load)
                 } else if let Some(npc) = maybe_npc_root {
-                    let raw_g = sim.agents.agent_activity_goal(npc.idx);
+                    let is_fleeing_npc = npc.idx < sim.agents.tier0_count
+                        && sim.agents.ai_state[npc.idx] == jianghu_sim::AI_FLEE;
+                    let raw_g = if is_fleeing_npc {
+                        LiveActivityGoal::Commuting
+                    } else {
+                        sim.agents.agent_activity_goal(npc.idx)
+                    };
                     let on_bed = sim.life_sim.resident_is_sleeping_on_bed(npc.idx);
-                    let g = resolve_effective_72j_activity_goal(raw_g, on_bed);
+                    let is_indoors_npc =
+                        npc.idx < sim.agents.tier0_count && sim.agents.agent_is_indoors(npc.idx);
+                    let at_outdoor_fixture =
+                        !is_indoors_npc && npc.idx < sim.agents.tier0_count && {
+                            let ax = sim.agents.rel_x_mm[npc.idx];
+                            let az = sim.agents.rel_z_mm[npc.idx];
+                            sim.scene.props.iter().any(|pr| {
+                                !pr.is_destroyed
+                                    && matches!(
+                                        pr.kind,
+                                        jianghu_world::PropKind::BanquetTable
+                                            | jianghu_world::PropKind::TeaTable
+                                            | jianghu_world::PropKind::StoneWell
+                                            | jianghu_world::PropKind::WaterCistern
+                                            | jianghu_world::PropKind::TimberLatrineStall
+                                    )
+                                    && (pr.x_mm - ax).abs() <= 1_850
+                                    && (pr.z_mm - az).abs() <= 1_850
+                            })
+                        };
+                    let g = resolve_outdoor_safe_72j_activity_goal(
+                        raw_g,
+                        on_bed,
+                        is_indoors_npc || at_outdoor_fixture,
+                    );
                     let p = crate::actors::rendered_agent_prop(sim, npc.idx);
                     let load = compute_72j_visible_carry_load(p, false);
                     (g, load)
@@ -4031,12 +4273,21 @@ pub fn sync_chargen_v2_residents(
                         let _ = track.controller.drain_step_events().count();
                     }
                     let loco_w = track.controller.gait.gait_blend.clamp(0.0, 1.0);
-                    let upper_w = (0.35 + 0.65 * loco_w).clamp(0.0, 1.0);
+                    let is_active_gesture = gesture_class != Song72JGestureClass::NeutralIdle;
+                    // Wave-24 (`W24-4`): Preserve 100% of stationary social/craft gestures instead
+                    // of overwriting 35% back toward neutral idle, while blending smoothly on walk!
+                    let upper_w = if is_active_gesture {
+                        loco_w
+                    } else {
+                        (0.18 + 0.82 * loco_w).clamp(0.0, 1.0)
+                    };
                     let mut sota_pelvis_off = sota.pelvis_offset;
-                    // On flat ground, preserve bind pelvis height (`>= 0.90 m`) so soles never sink;
-                    // on slopes/stairs (`>= 3 deg`), allow full `-0.45 m` smooth pelvis drop!
+                    // Wave-24 (`W24-4`): Lift the flat-ground `max(0.0)` pelvis clamp so 72J
+                    // citizens express natural vertical stance weight compression while the sole-
+                    // clearance guard (`>= -0.085 m` flat, full `-0.45 m` on slopes/stairs >= 3 deg)
+                    // keeps feet strictly above ground!
                     if track.controller.last_sample.real_slope_deg < 3.0 {
-                        sota_pelvis_off.y = sota_pelvis_off.y.max(0.0);
+                        sota_pelvis_off.y = sota_pelvis_off.y.max(-0.085);
                     }
                     pose.pelvis_offset = pose.pelvis_offset.lerp(sota_pelvis_off, upper_w);
                     pose.pelvis_rot = pose.pelvis_rot.slerp(sota.pelvis_rot, upper_w);
@@ -4048,18 +4299,87 @@ pub fn sync_chargen_v2_residents(
                     // Carry gestures already mix in stride motion. Feeding
                     // gait back into the hands would erase the working pose
                     // entirely at cruising speed.
+                    // Wave-25 (`W25-3` + Pass-2 `P2-7`): On `NeutralIdle` and standing `GuardPatrolScan`,
+                    // keep arms naturally adducted via `loco_sota` so idle market/sidewalk citizens
+                    // NEVER flare out into stiff 40–45° wide A-pose arms when `loco_w -> 0`!
                     if !gesture_class.occupies_both_hands() {
-                        pose.arm_l_rot = pose.arm_l_rot.slerp(sota.arm_l_rot, loco_w);
-                        pose.arm_r_rot = pose.arm_r_rot.slerp(sota.arm_r_rot, loco_w);
-                        pose.fore_l_rot = pose.fore_l_rot.slerp(sota.fore_l_rot, loco_w);
-                        pose.fore_r_rot = pose.fore_r_rot.slerp(sota.fore_r_rot, loco_w);
-                        pose.hand_l_rot = pose.hand_l_rot.slerp(sota.hand_l_rot, loco_w);
-                        pose.hand_r_rot = pose.hand_r_rot.slerp(sota.hand_r_rot, loco_w);
+                        let arm_w = if !is_active_gesture {
+                            loco_w.max(0.76)
+                        } else if gesture_class == Song72JGestureClass::GuardPatrolScan {
+                            loco_w.max(0.45)
+                        } else {
+                            loco_w
+                        };
+                        pose.arm_l_rot = pose.arm_l_rot.slerp(sota.arm_l_rot, arm_w);
+                        pose.arm_r_rot = pose.arm_r_rot.slerp(sota.arm_r_rot, arm_w);
+                        pose.fore_l_rot = pose.fore_l_rot.slerp(sota.fore_l_rot, arm_w);
+                        pose.fore_r_rot = pose.fore_r_rot.slerp(sota.fore_r_rot, arm_w);
+                        pose.hand_l_rot = pose.hand_l_rot.slerp(sota.hand_l_rot, arm_w);
+                        pose.hand_r_rot = pose.hand_r_rot.slerp(sota.hand_r_rot, arm_w);
+                    }
+                    // Wave-25 (`W25-3` + Pass-2 `P2-7`): Ramp torso/pelvis rotation smoothly from
+                    // upright across world startup (`sim.tick <= 18`) and the first 20 post-spawn /
+                    // post-teleport ticks so citizens NEVER flash a `~25°` tilt on `0.00–0.25s`!
+                    if track.settle_ticks < 20 || sim.tick <= 18 {
+                        let sw = if sim.tick <= 12 {
+                            0.0
+                        } else {
+                            (f32::from(track.settle_ticks.saturating_sub(2)) / 18.0).clamp(0.0, 1.0)
+                        };
+                        pose.pelvis_rot = Quat::IDENTITY.slerp(pose.pelvis_rot, sw);
+                        pose.spine01_rot = Quat::IDENTITY.slerp(pose.spine01_rot, sw);
+                        pose.spine02_rot = Quat::IDENTITY.slerp(pose.spine02_rot, sw);
+                        pose.spine03_rot = Quat::IDENTITY.slerp(pose.spine03_rot, sw);
                     }
                     pose.robe_hem_front_x = sota.robe_hem_front_x;
                     pose.robe_hem_back_x = sota.robe_hem_back_x;
                     pose.sash_x = sota.sash_x;
                     sota_72j_pose = Some(sota);
+
+                    // Wave-24 (`W24-4`, Contract C): Emit zero-alloc 72J citizen ROM telemetry
+                    // into `NpcRomTelemetryBuffer` for nearby visible citizens (`<= 32 m`).
+                    if dist_to_player_m <= 32.0
+                        && let Some(ref mut rom_buf) = npc_rom_buf
+                    {
+                        let actor_id = maybe_regional
+                            .map(|r| 20_000 + r.citizen_idx as i32)
+                            .or_else(|| maybe_npc_root.map(|n| n.idx as i32))
+                            .unwrap_or_else(|| (comp.dna.citizen_id & 0x7FFF) as i32);
+                        let mut sample = crate::loco_sota::npc_rom::sample_72j_citizen_rom(
+                            sim.tick,
+                            actor_id,
+                            &track.controller,
+                            is_active_gesture || active_sku.is_some(),
+                        );
+                        // Enrich with actual live blended 72J upper-body & stance excursion so
+                        // stationary breathing/gesturing citizens report truthful organic ROM.
+                        let (sp_y, sp_p, _) =
+                            (pose.spine01_rot * pose.spine02_rot * pose.spine03_rot)
+                                .to_euler(EulerRot::YXZ);
+                        let (_, _, cl_z) = pose.clavicle_l_rot.to_euler(EulerRot::YXZ);
+                        let (_, _, cr_z) = pose.clavicle_r_rot.to_euler(EulerRot::YXZ);
+                        let (_, al_p, _) = pose.arm_l_rot.to_euler(EulerRot::YXZ);
+                        let (_, ar_p, _) = pose.arm_r_rot.to_euler(EulerRot::YXZ);
+                        let (_, fl_p, _) = pose.fore_l_rot.to_euler(EulerRot::YXZ);
+                        let (_, fr_p, _) = pose.fore_r_rot.to_euler(EulerRot::YXZ);
+                        let live_sp_p = sp_p.to_degrees();
+                        let live_sp_y = sp_y.to_degrees();
+                        let live_clav = cl_z.abs().max(cr_z.abs()).to_degrees();
+                        let live_sh = al_p.abs().max(ar_p.abs()).to_degrees();
+                        let live_el = fl_p.abs().max(fr_p.abs()).to_degrees();
+                        let live_drop = (-pose.pelvis_offset.y).max(0.0);
+                        if sample.spine_pitch_deg.abs() < live_sp_p.abs() {
+                            sample.spine_pitch_deg = live_sp_p;
+                        }
+                        if sample.spine_yaw_deg.abs() < live_sp_y.abs() {
+                            sample.spine_yaw_deg = live_sp_y;
+                        }
+                        sample.clavicle_elev_deg = sample.clavicle_elev_deg.max(live_clav);
+                        sample.shoulder_exc_deg = sample.shoulder_exc_deg.max(live_sh);
+                        sample.elbow_flex_deg = sample.elbow_flex_deg.max(live_el);
+                        sample.pelvis_drop_m = sample.pelvis_drop_m.max(live_drop);
+                        rom_buf.push_sample(sample);
+                    }
                 }
 
                 // Wave `U3`: Shared 8-Pose 6-Weapon `CombatPoseLib` on live 0-clip 72J combatants!
@@ -4101,6 +4421,8 @@ pub fn sync_chargen_v2_residents(
                     pose.spine03_rot = ov.spine03_rot;
                     pose.clavicle_l_z = ov.clavicle_l_z;
                     pose.clavicle_r_z = ov.clavicle_r_z;
+                    pose.clavicle_l_rot = Quat::from_rotation_z(ov.clavicle_l_z);
+                    pose.clavicle_r_rot = Quat::from_rotation_z(ov.clavicle_r_z);
                     pose.arm_l_rot = ov.arm_l_rot;
                     pose.arm_r_rot = ov.arm_r_rot;
                     pose.fore_l_rot = ov.fore_l_rot;
@@ -4135,6 +4457,8 @@ pub fn sync_chargen_v2_residents(
                     pose.spine03_rot = pose.spine03_rot.slerp(ov.spine03_rot, 0.85);
                     pose.clavicle_l_z = ov.clavicle_l_z;
                     pose.clavicle_r_z = ov.clavicle_r_z;
+                    pose.clavicle_l_rot = Quat::from_rotation_z(ov.clavicle_l_z);
+                    pose.clavicle_r_rot = Quat::from_rotation_z(ov.clavicle_r_z);
                     pose.arm_l_rot = ov.arm_l_rot;
                     pose.arm_r_rot = ov.arm_r_rot;
                     pose.fore_l_rot = ov.fore_l_rot;
@@ -4142,6 +4466,84 @@ pub fn sync_chargen_v2_residents(
                     pose.hand_l_rot = ov.hand_l_rot;
                     pose.hand_r_rot = ov.hand_r_rot;
                     pose.topknot_hair_x = ov.topknot_hair_x;
+                }
+                // Wave-24 (`W24-4`): Feed `BattleMotionGraph` directional hit-reacts & staggers
+                // directly into active 72J duelists so hits produce full-body recoil & stumble!
+                if let Some(npc) = maybe_npc_root
+                    && npc.idx < sim.agents.tier0_count
+                    && let Some(cs) = sim.combat_style_for_agent(npc.idx)
+                    && cs.hit_react.ticks_remaining > 0
+                {
+                    let facing_yaw = crate::actors::sim_yaw_rad(sim.agents.yaw_u16[npc.idx])
+                        + std::f32::consts::FRAC_PI_2;
+                    let kf = crate::actors::battle_motion::eval_hit_react_kinematics(
+                        &cs.hit_react,
+                        facing_yaw,
+                    );
+                    let hr_w = 0.85_f32;
+                    pose.pelvis_offset = pose.pelvis_offset.lerp(
+                        kf.pelvis_offset_char
+                            .clamp(Vec3::splat(-0.32), Vec3::splat(0.18)),
+                        hr_w,
+                    );
+                    pose.pelvis_rot = pose.pelvis_rot.slerp(
+                        Quat::from_euler(
+                            EulerRot::YXZ,
+                            kf.pelvis_euler.y,
+                            kf.pelvis_euler.x,
+                            kf.pelvis_euler.z,
+                        ),
+                        hr_w,
+                    );
+                    pose.spine01_rot = pose.spine01_rot.slerp(
+                        Quat::from_euler(
+                            EulerRot::YXZ,
+                            kf.spine_euler.y * 0.55,
+                            kf.spine_euler.x * 0.55,
+                            kf.spine_euler.z * 0.55,
+                        ),
+                        hr_w,
+                    );
+                    pose.spine02_rot = pose.spine02_rot.slerp(
+                        Quat::from_euler(
+                            EulerRot::YXZ,
+                            kf.chest_euler.y * 0.65,
+                            kf.chest_euler.x * 0.65,
+                            kf.chest_euler.z * 0.65,
+                        ),
+                        hr_w,
+                    );
+                    pose.spine03_rot = pose.spine03_rot.slerp(
+                        Quat::from_euler(
+                            EulerRot::YXZ,
+                            kf.chest_euler.y * 0.35,
+                            kf.chest_euler.x * 0.35,
+                            kf.chest_euler.z * 0.35,
+                        ),
+                        hr_w,
+                    );
+                    pose.clavicle_l_rot = pose.clavicle_l_rot.slerp(
+                        Quat::from_euler(
+                            EulerRot::YXZ,
+                            kf.l_clavicle_euler.y,
+                            kf.l_clavicle_euler.x,
+                            kf.l_clavicle_euler.z,
+                        ),
+                        hr_w,
+                    );
+                    pose.clavicle_r_rot = pose.clavicle_r_rot.slerp(
+                        Quat::from_euler(
+                            EulerRot::YXZ,
+                            kf.r_clavicle_euler.y,
+                            kf.r_clavicle_euler.x,
+                            kf.r_clavicle_euler.z,
+                        ),
+                        hr_w,
+                    );
+                    pose.thigh_l_pitch_x -= kf.l_foot_lift_m * 1.4;
+                    pose.thigh_r_pitch_x -= kf.r_foot_lift_m * 1.4;
+                    pose.shin_l_bend_x += kf.l_foot_lift_m * 2.2;
+                    pose.shin_r_bend_x += kf.r_foot_lift_m * 2.2;
                 }
                 if let Some((sku_act, sku_prog, sku_env)) = active_sku {
                     // Wave-10 (`M118`) Per-SKU 72J upper-body kinematic blend (pelvis & legs untouched!).
@@ -4260,12 +4662,12 @@ pub fn sync_chargen_v2_residents(
                 if let Some(e) = b.clav_l
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
                 {
-                    btf.rotation = Quat::from_rotation_z(pose.clavicle_l_z);
+                    btf.rotation = pose.clavicle_l_rot;
                 }
                 if let Some(e) = b.clav_r
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
                 {
-                    btf.rotation = Quat::from_rotation_z(pose.clavicle_r_z);
+                    btf.rotation = pose.clavicle_r_rot;
                 }
                 if let Some(e) = b.arm_l
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
@@ -4447,6 +4849,41 @@ pub fn sync_chargen_v2_residents(
                     && let Ok(mut btf) = bone_tf_q.get_mut(e)
                 {
                     btf.rotation = Quat::from_rotation_x(pose.topknot_hair_x);
+                    // Wave-25 (`W25-3`): Tuck built-in `TopknotHair` cleanly inside crown-enclosing
+                    // caps (`SongDongpoJin`, `SongFutouWinged`, bamboo `douli`) so hair never pokes through!
+                    let kit_loadout_live = crate::actors::npc_kit::resolve_72j_npc_kit_loadout(
+                        &comp.dna,
+                        comp.wardrobe.headgear_id,
+                        has_winter_cloak,
+                        is_hostile_bandit,
+                    );
+                    let hide_bun = kit_loadout_live.use_douli_brim
+                        || kit_loadout_live
+                            .headgear
+                            .is_some_and(crate::actors::npc_kit::NpcKitPiece::encloses_crown);
+                    btf.scale = if hide_bun {
+                        Vec3::splat(0.001)
+                    } else {
+                        Vec3::ONE
+                    };
+                }
+                // Wave-25 (`W25-3`): Drive dynamic anti-clipping hinge tilts & somatotype scaling on
+                // modular `npc_kit` torso/pelvis attachments (`SongArtisanApron`, `SongWinterCloak`,
+                // `SongMaidenBeiziShawl`, `SongMonkMalaCollar`, `SongBanditPauldron`)!
+                if let Some(kit_ent) = comp.kit_body_entity
+                    && let Ok((kit_att, mut ktf)) = kit_tf_q.get_mut(kit_ent)
+                {
+                    let fwd_thigh = (-pose.robe_hem_front_x).max(0.0);
+                    let (_, al_p, _) = pose.arm_l_rot.to_euler(EulerRot::YXZ);
+                    let (_, ar_p, _) = pose.arm_r_rot.to_euler(EulerRot::YXZ);
+                    let arm_back = al_p.max(ar_p).max(0.0);
+                    let (_, sp_p, _) =
+                        (pose.spine01_rot * pose.spine02_rot).to_euler(EulerRot::YXZ);
+                    let sh_scale = (f32::from(comp.dna.shoulder_bps) * 0.0001).clamp(0.88, 1.14);
+                    let wa_scale = (f32::from(comp.dna.waist_bps) * 0.0001).clamp(0.88, 1.14);
+                    *ktf = kit_att.piece.eval_anti_clip_hinge_transform(
+                        fwd_thigh, arm_back, sp_p, sh_scale, wa_scale,
+                    );
                 }
             }
         }
@@ -4524,7 +4961,7 @@ pub fn sync_chargen_v2_residents(
                     continue;
                 }
                 // The calibrated hat attaches to Head and needs no torso morph.
-                if let Ok((true, _, link, false)) = tinted_q.get(desc) {
+                if let Ok((true, _, link, false, _)) = tinted_q.get(desc) {
                     garments.push(match link {
                         Some(MeshMorphWeights::Reference(entity)) => Some(*entity),
                         // Static values do not follow the actor's live body.
@@ -5804,8 +6241,8 @@ mod tests {
                 .translation
                 .y;
             assert!(
-                (0.90..=0.95).contains(&pelvis_y),
-                "Pelvis must preserve 0.90 m bind height + positive bounce (got {pelvis_y})"
+                (0.84..=0.95).contains(&pelvis_y),
+                "Pelvis must preserve 0.90 m bind height with unlocked natural bipedal loading dip & bounce (got {pelvis_y})"
             );
             let shin_l_rot = world
                 .entity(joint_ents["ShinL"])
@@ -6981,5 +7418,224 @@ mod tests {
             transitions, 0,
             "Walk <-> Jog boundary jitter (2.45..2.75 m/s) must produce 0 gait flickers!"
         );
+    }
+
+    #[test]
+    fn w24_72j_expressive_rom_clavicles_gestures_and_flat_pelvis_unlock() {
+        let dna = ResidentDNA::from_seed_with_options(
+            42,
+            7,
+            0,
+            jianghu_core::resident_dna::SongSocialClass::Scholar,
+            jianghu_core::resident_dna::GenderPresentation::Masculine,
+            29,
+            jianghu_core::resident_dna::SynthesisOptions::historical_song_strict(),
+        );
+        let a_pose = APoseCalibration45::canonical();
+        let idle_gait = Live72JGaitState::default();
+
+        // 1. Verify full 3-axis clavicles (`clavicle_l_rot` / `clavicle_r_rot`) & organic idle
+        //    breathing/weight-shift vitality (`NeutralIdle` non-mannequin micro-sway).
+        let mut spine_y_samples = Vec::new();
+        let mut max_clav_deg = 0.0f32;
+        for step in 0..60u32 {
+            let t = step as f32 * 0.10;
+            let p = eval_full_72j_biomech_pose(
+                &a_pose,
+                &dna,
+                &idle_gait,
+                LiveActivityGoal::Commuting,
+                t,
+            );
+            assert!(p.clavicle_l_rot.is_finite() && p.clavicle_r_rot.is_finite());
+            max_clav_deg = max_clav_deg
+                .max(p.clavicle_l_rot.angle_between(Quat::IDENTITY).to_degrees())
+                .max(p.clavicle_r_rot.angle_between(Quat::IDENTITY).to_degrees());
+            let (yaw, _, _) = p.spine02_rot.to_euler(EulerRot::YXZ);
+            spine_y_samples.push(yaw.to_degrees());
+        }
+        let mean_y = spine_y_samples.iter().sum::<f32>() / spine_y_samples.len() as f32;
+        let var_y = spine_y_samples
+            .iter()
+            .map(|v| (v - mean_y) * (v - mean_y))
+            .sum::<f32>()
+            / spine_y_samples.len() as f32;
+        assert!(
+            var_y.sqrt() >= 0.35,
+            "NeutralIdle organic spine yaw vitality std must be >= 0.35 deg, got {:.3}",
+            var_y.sqrt()
+        );
+        assert!(
+            max_clav_deg >= 2.0,
+            "3-axis 72J clavicles must articulate cleanly during idle/gestures (max={max_clav_deg:.2} deg)"
+        );
+
+        // 2. Verify amplified `PairedBowConverse` & `ArtisanStallCraft` gestures produce rich
+        //    spine & upper-arm ROM while `SleepRestRecline` stays safely preserved.
+        let mut max_bow_spine_deg = 0.0f32;
+        let mut max_craft_arm_deg = 0.0f32;
+        for step in 0..32u32 {
+            let t = step as f32 * 0.12;
+            let bow = eval_full_72j_biomech_pose(
+                &a_pose,
+                &dna,
+                &idle_gait,
+                LiveActivityGoal::GreetingNeighbor,
+                t,
+            );
+            let craft = eval_full_72j_biomech_pose(
+                &a_pose,
+                &dna,
+                &idle_gait,
+                LiveActivityGoal::WorkingCraft,
+                t,
+            );
+            let bow_total = bow.spine01_rot.angle_between(Quat::IDENTITY).to_degrees()
+                + bow.spine02_rot.angle_between(Quat::IDENTITY).to_degrees()
+                + bow.spine03_rot.angle_between(Quat::IDENTITY).to_degrees();
+            max_bow_spine_deg = max_bow_spine_deg.max(bow_total);
+            max_craft_arm_deg = max_craft_arm_deg
+                .max(craft.arm_r_rot.angle_between(Quat::IDENTITY).to_degrees())
+                .max(craft.arm_l_rot.angle_between(Quat::IDENTITY).to_degrees());
+        }
+        assert!(
+            max_bow_spine_deg >= 18.0 && max_craft_arm_deg >= 28.0,
+            "Amplified 72J gestures must yield expressive torso/arm ROM (bow={max_bow_spine_deg:.1}°, craft={max_craft_arm_deg:.1}°)"
+        );
+        let recline = eval_full_72j_biomech_pose(
+            &a_pose,
+            &dna,
+            &idle_gait,
+            LiveActivityGoal::SleepingIndoors,
+            1.2,
+        );
+        assert!(
+            recline
+                .pelvis_rot
+                .angle_between(Quat::IDENTITY)
+                .to_degrees()
+                >= 80.0,
+            "SleepRestRecline supine posture must stay preserved"
+        );
+    }
+
+    #[test]
+    fn w25_72j_idle_arm_adduction_teleport_settle_and_citizen_class_diversity() {
+        let dna = ResidentDNA::from_seed_with_options(
+            42,
+            7,
+            0,
+            SongSocialClass::Scholar,
+            GenderPresentation::Masculine,
+            30,
+            jianghu_core::resident_dna::SynthesisOptions::historical_song_strict(),
+        );
+        let a_pose = APoseCalibration45::canonical();
+        let idle_gait = Live72JGaitState::default();
+        let pose =
+            eval_full_72j_biomech_pose(&a_pose, &dna, &idle_gait, LiveActivityGoal::Commuting, 0.5);
+        // 1. Relaxed idle arm adduction (`>= 0.70` of 45° A-pose) drops arm down near side (`> 26°` adduction)
+        let arm_l_deg = pose.arm_l_rot.angle_between(Quat::IDENTITY).to_degrees();
+        let arm_r_deg = pose.arm_r_rot.angle_between(Quat::IDENTITY).to_degrees();
+        assert!(
+            arm_l_deg >= 26.0 && arm_r_deg >= 26.0,
+            "72J idle arms must adduct past stiff A-pose (L={arm_l_deg:.1}°, R={arm_r_deg:.1}°)"
+        );
+
+        // 2. Teleport/yaw-snap settle damping suppresses startup tilt (`npc_rom` frames 0..12)
+        let db = crate::loco_sota::MotionDatabase::build();
+        let flat = crate::loco_sota::FlatGroundSampler::default();
+        let mut track = Citizen72JLocoTrack::new(1.0, Vec3::ZERO, 0.0, 0);
+        let _ = track.step_live(Vec3::ZERO, 0.0, 1, 0.0, &db, &flat);
+        // Simulate showcase stage teleport (`> 2.0 m` jump + yaw snap)
+        let after_tp = track.step_live(Vec3::new(12.0, 0.0, 7.4), 1.57, 2, 0.0, &db, &flat);
+        assert!(
+            track.settle_ticks <= 2,
+            "teleport/yaw snap must reset settle_ticks to damp 25° startup tilt, got {}",
+            track.settle_ticks
+        );
+        let spine_tilt_deg = after_tp
+            .spine01_rot
+            .angle_between(Quat::IDENTITY)
+            .to_degrees()
+            + after_tp
+                .spine02_rot
+                .angle_between(Quat::IDENTITY)
+                .to_degrees();
+        assert!(
+            spine_tilt_deg < 4.5,
+            "post-teleport startup spine tilt must stay damped < 4.5°, got {spine_tilt_deg:.2}°"
+        );
+
+        // 3. `tier0_citizen_social_class` spans all 7 Song social classes across civilian slots
+        let mut classes = std::collections::BTreeSet::new();
+        for idx in 48..96 {
+            classes.insert(tier0_citizen_social_class(Faction::Civilian, false, idx, 42) as u8);
+        }
+        assert_eq!(
+            classes.len(),
+            7,
+            "Qinghe 72J civilians must span all 7 Song social classes instead of uniform Artisan clones"
+        );
+    }
+
+    #[test]
+    fn w25p2_72j_standing_market_adduction_startup_upright_and_outdoor_street_sink_guard() {
+        let dna = ResidentDNA::from_seed_with_options(
+            42,
+            19,
+            0,
+            SongSocialClass::Merchant,
+            GenderPresentation::Masculine,
+            34,
+            jianghu_core::resident_dna::SynthesisOptions::historical_song_strict(),
+        );
+        let a_pose = APoseCalibration45::canonical();
+        let idle_gait = Live72JGaitState::default();
+
+        // 1. Standing market watchman (`StreetPatrol` -> `GuardPatrolScan`) & neutral idle
+        //    must both adduct arms cleanly past stiff 45° A-pose (`>= 24°` shoulder adduction).
+        for goal in [LiveActivityGoal::Commuting, LiveActivityGoal::StreetPatrol] {
+            let pose = eval_full_72j_biomech_pose(&a_pose, &dna, &idle_gait, goal, 0.8);
+            let arm_l_deg = pose.arm_l_rot.angle_between(Quat::IDENTITY).to_degrees();
+            let arm_r_deg = pose.arm_r_rot.angle_between(Quat::IDENTITY).to_degrees();
+            assert!(
+                arm_l_deg >= 24.0 && arm_r_deg >= 24.0,
+                "P2-7: standing {goal:?} arms must adduct past 45° A-pose (L={arm_l_deg:.1}°, R={arm_r_deg:.1}°)"
+            );
+        }
+
+        // 2. Startup yaw slew (`0.25 rad/tick` over frames 0..15) stays strictly upright (< 4° tilt)
+        let db = crate::loco_sota::MotionDatabase::build();
+        let flat = crate::loco_sota::FlatGroundSampler::default();
+        let mut track = Citizen72JLocoTrack::new(1.0, Vec3::ZERO, 0.0, 0);
+        for tick in 1..=15u64 {
+            let pose = track.step_live(Vec3::ZERO, tick as f32 * 0.25, tick, 0.0, &db, &flat);
+            let tilt_deg = pose.pelvis_rot.angle_between(Quat::IDENTITY).to_degrees()
+                + pose.spine01_rot.angle_between(Quat::IDENTITY).to_degrees();
+            assert!(
+                tilt_deg < 4.5,
+                "P2-7: startup tick {tick} yaw slew must not cause 25° tilt, got {tilt_deg:.2}°"
+            );
+        }
+
+        // 3. `P2-3`: Outdoor street citizens away from tables/wells/latrines must NEVER enter
+        //    floor-sinking seated/kneeling/squatting postures (`pelvis_offset.y >= -0.05 m`)!
+        for raw in [
+            LiveActivityGoal::DawnBreakfast,
+            LiveActivityGoal::MiddayDining,
+            LiveActivityGoal::ToiletryRelief,
+        ] {
+            let safe_outdoor = resolve_outdoor_safe_72j_activity_goal(raw, false, false);
+            let pose = eval_full_72j_biomech_pose(&a_pose, &dna, &idle_gait, safe_outdoor, 0.5);
+            assert!(
+                pose.pelvis_offset.y >= -0.05,
+                "P2-3: outdoor street {raw:?} -> {safe_outdoor:?} must stay standing upright (pelvis_y={:.3} m)",
+                pose.pelvis_offset.y
+            );
+            // Indoors / at real fixture preserves authentic seated posture!
+            let indoor = resolve_outdoor_safe_72j_activity_goal(raw, false, true);
+            assert_eq!(indoor, raw);
+        }
     }
 }

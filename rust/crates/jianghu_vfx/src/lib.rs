@@ -9,6 +9,7 @@ use std::{
 pub mod battle_catalog;
 pub mod pyro;
 pub mod rbd;
+pub mod ribbon_spline;
 pub mod surface;
 
 #[cfg(test)]

@@ -115,6 +115,39 @@ pub struct LocomotionTelemetrySample {
     /// W22-1 (`R1`): Active full-stride gait cadence (`Hz`, target `1.55..2.05 Hz` at sprint).
     #[serde(default)]
     pub cadence_hz: f32,
+    /// W24-2 Contract C: Peak L/R shoulder sagittal pitch excursion (`deg`).
+    #[serde(default)]
+    pub shoulder_pitch_deg: f32,
+    /// W24-2 Contract C: Peak L/R shoulder lateral abduction angle (`deg`).
+    #[serde(default)]
+    pub shoulder_abd_deg: f32,
+    /// W24-2 Contract C: Peak L/R clavicle elevation/protraction angle (`deg`).
+    #[serde(default)]
+    pub clavicle_elev_deg: f32,
+    /// W24-2 Contract C: Signed thoracic forward spine pitch (`deg`).
+    #[serde(default)]
+    pub spine_pitch_deg: f32,
+    /// W24-2 Contract C: Signed thoracic lateral spine roll (`deg`).
+    #[serde(default)]
+    pub spine_roll_deg: f32,
+    /// W24-2 Contract C: Vertical pelvis drop below standing rest height (`m`, non-negative).
+    #[serde(default)]
+    pub pelvis_drop_m: f32,
+    /// W24-2 Contract C: Peak forward thigh hip flexion ahead of vertical (`deg`).
+    #[serde(default)]
+    pub hip_flex_deg: f32,
+    /// W24-2 Contract C: Peak L/R distal wrist whip angle relative to forearm (`deg`).
+    #[serde(default)]
+    pub wrist_whip_deg: f32,
+    /// W24-2 Contract C: Geometric left elbow flexion angle (`deg`).
+    #[serde(default)]
+    pub l_elbow_flex_deg: f32,
+    /// W24-2 Contract C: Geometric right elbow flexion angle (`deg`).
+    #[serde(default)]
+    pub r_elbow_flex_deg: f32,
+    /// W24-2 Contract C: Asymmetric off-hand counterbalance sweep behind hip / opposite arm (`deg`).
+    #[serde(default)]
+    pub offhand_counter_deg: f32,
 }
 
 /// One named clinical acceptance check row.

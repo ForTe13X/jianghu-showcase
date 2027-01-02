@@ -1,24 +1,332 @@
-//! **Wave-20 (`M128`, Track `W20-1`) Athletic Spring-Mass Running, Fluid Posture & Organic Idle**
+//! **Wave-20 (`M128`) + Wave-24 (`M132`, Track `W24-2`) Parameterized Full-Body ROM Posture Engine**
 //!
 //! Isolated biomechanical parameter & wave curves cleanly delegated from `gait_3rocker.rs`
 //! (zero heap allocations, 100% deterministic, minimal conflict footprint):
-//! 1. **Spring-Mass Running Bounce & Anti-Groucho Push-Off**: replaces flat `1.3 cm` dip-only
-//!    CoM (`-5.6 cm` permanent crouch) with tall spring-mass oscillation (`+2.4 cm` flight apex
-//!    after toe-off / `-2.5 cm` mid-stance absorption) and inverted high heel-recovery swing arc
-//!    (`14–17 cm` Sprint clearance, widened stride bounds, controlled downhill slope stepping).
-//! 2. **Athletic Trunk Lean, Phase-Lagged Spine Wave & Living Organic Idle**: `12°` Jog /
-//!    `17.5°–18.5°` Sprint lean, `16°–20°` lumbar-to-thoracic axial phase lag, fuller counter-
-//!    twist (`±7.4°` pelvis / `±12.4°` thorax), grounded `TurnInPlace` weight shift, and calm
-//!    multi-harmonic Idle breathing (`0.22 Hz`) + contrapposto sway (`0.15 Hz`) + living elbow
-//!    relaxation variance (`std >= 1.0°`).
-//! 3. **Symmetric Athletic Arm Pump, Tapered Waist/Skirt Clearance & Stride-Coupled Armed Carry**:
-//!    `+40° / -53°` Sprint arm pump with preserved distal forearm elasticity (`25–32%`), plus
-//!    cadence-coupled wuxia weapon-arm carriage so armed running never welds the sword arm rigid.
+//! 1. **Parameterized `ActorRomClass` & `RomEnvelope`**: unlocks distinct, anatomically grounded
+//!    full-body Range-of-Motion envelopes across `Hero`, `Boss`, `Companion`, `Citizen72j`, and
+//!    `StreetNpc27j` (*Phantom Blade Zero* vertical pelvis travel, contrapposto idle, aggressive
+//!    turn banking, 3-axis clavicles, `118°` sprint cheek-drive elbows, `±30°` wrist whip, and
+//!    horizon-locked head stabilization).
+//! 2. **Spring-Mass Running Bounce, Deep Martial Coil & Living Organic Idle**: tall spring-mass
+//!    oscillation (`+2.4 cm` flight apex / `-2.5 cm` mid-stance), optional deep coil crouch
+//!    (`-0.24..-0.34 m`, `40–45°` thoracic pitch with horizon-locked neck counter-pitch), bold
+//!    contrapposto Idle (`pelvis_lat 2.2 cm`, `pelvis_roll ±2.4°`, breath clavicle wave, organic
+//!    gaze), and crisp `TurnInPlace`/`Pivot180` inside banking (`up to ±22°`).
+//! 3. **Forward-Balanced Athletic Arm Pump & Distal Whip**: `[-42°, +58°]` shoulder ROM envelope,
+//!    cheek-drive elbow flexion up to `118°`, dynamic 3-axis clavicles (`±22°`), and distal wrist
+//!    follow-through (`±30°`) while keeping hands strictly below shoulder height & zero pops.
 
 use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
 use std::f32::consts::TAU;
 
 use super::gait_3rocker::smoothstep;
+
+/// Parameterized actor ROM class driving distinct anatomical range-of-motion envelopes across
+/// protagonists, bosses, companions, 72J regional citizens, and 27J street NPCs (`W24-2`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActorRomClass {
+    #[default]
+    Hero,
+    Boss,
+    Companion,
+    Citizen72j,
+    StreetNpc27j,
+}
+
+/// Complete anatomically grounded Range-of-Motion envelope for one [`ActorRomClass`].
+/// Zero-alloc `Copy` POD evaluated directly inside `gait_3rocker` & `npc_rom`.
+#[derive(Clone, Copy, Debug)]
+pub struct RomEnvelope {
+    pub class: ActorRomClass,
+    // Expressive contrapposto idle amplitudes
+    pub idle_pelvis_lat_m: f32,
+    pub idle_pelvis_roll_rad: f32,
+    pub idle_thorax_roll_rad: f32,
+    pub idle_pelvis_pitch_rad: f32,
+    pub idle_thorax_pitch_rad: f32,
+    pub idle_clavicle_elev_rad: f32,
+    pub idle_head_yaw_rad: f32,
+    pub idle_head_pitch_rad: f32,
+    // Deep vertical pelvis coil & stalking crouch
+    pub max_coil_drop_m: f32,
+    pub max_coil_thorax_pitch_rad: f32,
+    pub stalk_crouch_bias_m: f32,
+    // Spine, pelvic list, turn & centripetal banking
+    pub walk_pelvis_roll_rad: f32,
+    pub run_pelvis_roll_add_rad: f32,
+    pub turn_roll_rad: f32,
+    pub turn_lat_shift_m: f32,
+    pub centripetal_max_rad: f32,
+    pub pivot_bank_max_rad: f32,
+    pub pelvis_yaw_walk_rad: f32,
+    pub pelvis_yaw_run_add_rad: f32,
+    pub thorax_yaw_walk_rad: f32,
+    pub thorax_yaw_run_add_rad: f32,
+    pub head_roll_leak_gain: f32,
+    // Shoulder, elbow, clavicle & wrist full-body ROM ceilings
+    pub shoulder_fwd_walk_rad: f32,
+    pub shoulder_fwd_jog_add_rad: f32,
+    pub shoulder_fwd_sprint_add_rad: f32,
+    pub shoulder_fwd_uphill_add_rad: f32,
+    pub shoulder_fwd_max_rad: f32,
+    pub shoulder_back_walk_rad: f32,
+    pub shoulder_back_jog_add_rad: f32,
+    pub shoulder_back_sprint_add_rad: f32,
+    pub shoulder_back_uphill_add_rad: f32,
+    pub shoulder_back_max_rad: f32,
+    pub sprint_elbow_soft_hi_rad: f32,
+    pub sprint_elbow_max_hi_rad: f32,
+    pub clavicle_elev_min_rad: f32,
+    pub clavicle_elev_max_rad: f32,
+    pub clavicle_protract_gain: f32,
+    pub wrist_whip_max_rad: f32,
+    pub wrist_whip_gain: f32,
+    pub arm_abd_sway_min_rad: f32,
+    pub arm_abd_sway_max_rad: f32,
+}
+
+impl Default for RomEnvelope {
+    fn default() -> Self {
+        Self::for_class(ActorRomClass::Hero)
+    }
+}
+
+impl RomEnvelope {
+    #[inline]
+    #[must_use]
+    pub fn hero() -> Self {
+        Self::for_class(ActorRomClass::Hero)
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn for_class(class: ActorRomClass) -> Self {
+        match class {
+            ActorRomClass::Hero => Self {
+                class,
+                idle_pelvis_lat_m: 0.022,
+                idle_pelvis_roll_rad: 2.4_f32.to_radians(),
+                idle_thorax_roll_rad: -1.85_f32.to_radians(),
+                idle_pelvis_pitch_rad: 0.95_f32.to_radians(),
+                idle_thorax_pitch_rad: 2.85_f32.to_radians(),
+                idle_clavicle_elev_rad: 3.4_f32.to_radians(),
+                idle_head_yaw_rad: 3.4_f32.to_radians(),
+                idle_head_pitch_rad: 1.75_f32.to_radians(),
+                max_coil_drop_m: 0.32,
+                max_coil_thorax_pitch_rad: 44.0_f32.to_radians(),
+                stalk_crouch_bias_m: 0.0,
+                walk_pelvis_roll_rad: 4.15_f32.to_radians(),
+                run_pelvis_roll_add_rad: 2.15_f32.to_radians(),
+                turn_roll_rad: 3.6_f32.to_radians(),
+                turn_lat_shift_m: 0.024,
+                centripetal_max_rad: 22.0_f32.to_radians(),
+                pivot_bank_max_rad: 16.0_f32.to_radians(),
+                pelvis_yaw_walk_rad: 4.5_f32.to_radians(),
+                pelvis_yaw_run_add_rad: 3.3_f32.to_radians(),
+                thorax_yaw_walk_rad: 6.9_f32.to_radians(),
+                thorax_yaw_run_add_rad: 8.4_f32.to_radians(),
+                head_roll_leak_gain: 0.032,
+                shoulder_fwd_walk_rad: 19.5_f32.to_radians(),
+                shoulder_fwd_jog_add_rad: 11.5_f32.to_radians(),
+                shoulder_fwd_sprint_add_rad: 9.0_f32.to_radians(),
+                shoulder_fwd_uphill_add_rad: 12.0_f32.to_radians(),
+                shoulder_fwd_max_rad: 58.0_f32.to_radians(),
+                shoulder_back_walk_rad: 37.5_f32.to_radians(),
+                shoulder_back_jog_add_rad: 7.5_f32.to_radians(),
+                shoulder_back_sprint_add_rad: 9.0_f32.to_radians(),
+                shoulder_back_uphill_add_rad: 4.0_f32.to_radians(),
+                shoulder_back_max_rad: 58.0_f32.to_radians(),
+                sprint_elbow_soft_hi_rad: 113.5_f32.to_radians(),
+                sprint_elbow_max_hi_rad: 118.0_f32.to_radians(),
+                clavicle_elev_min_rad: -10.0_f32.to_radians(),
+                clavicle_elev_max_rad: 22.0_f32.to_radians(),
+                clavicle_protract_gain: 0.42,
+                wrist_whip_max_rad: 29.0_f32.to_radians(),
+                wrist_whip_gain: 0.92,
+                arm_abd_sway_min_rad: -0.020,
+                arm_abd_sway_max_rad: 0.16,
+            },
+            ActorRomClass::Boss => Self {
+                class,
+                idle_pelvis_lat_m: 0.024,
+                idle_pelvis_roll_rad: 2.6_f32.to_radians(),
+                idle_thorax_roll_rad: -2.0_f32.to_radians(),
+                idle_pelvis_pitch_rad: 1.15_f32.to_radians(),
+                idle_thorax_pitch_rad: 3.4_f32.to_radians(),
+                idle_clavicle_elev_rad: 4.0_f32.to_radians(),
+                idle_head_yaw_rad: 2.6_f32.to_radians(),
+                idle_head_pitch_rad: 1.4_f32.to_radians(),
+                max_coil_drop_m: 0.36,
+                max_coil_thorax_pitch_rad: 48.0_f32.to_radians(),
+                stalk_crouch_bias_m: 0.09,
+                walk_pelvis_roll_rad: 4.6_f32.to_radians(),
+                run_pelvis_roll_add_rad: 2.4_f32.to_radians(),
+                turn_roll_rad: 4.2_f32.to_radians(),
+                turn_lat_shift_m: 0.028,
+                centripetal_max_rad: 22.0_f32.to_radians(),
+                pivot_bank_max_rad: 21.0_f32.to_radians(),
+                pelvis_yaw_walk_rad: 5.4_f32.to_radians(),
+                pelvis_yaw_run_add_rad: 5.2_f32.to_radians(),
+                thorax_yaw_walk_rad: 7.8_f32.to_radians(),
+                thorax_yaw_run_add_rad: 9.8_f32.to_radians(),
+                head_roll_leak_gain: 0.026,
+                shoulder_fwd_walk_rad: 21.0_f32.to_radians(),
+                shoulder_fwd_jog_add_rad: 12.5_f32.to_radians(),
+                shoulder_fwd_sprint_add_rad: 10.5_f32.to_radians(),
+                shoulder_fwd_uphill_add_rad: 12.0_f32.to_radians(),
+                shoulder_fwd_max_rad: 58.0_f32.to_radians(),
+                shoulder_back_walk_rad: 39.0_f32.to_radians(),
+                shoulder_back_jog_add_rad: 8.5_f32.to_radians(),
+                shoulder_back_sprint_add_rad: 9.5_f32.to_radians(),
+                shoulder_back_uphill_add_rad: 4.0_f32.to_radians(),
+                shoulder_back_max_rad: 60.0_f32.to_radians(),
+                sprint_elbow_soft_hi_rad: 114.0_f32.to_radians(),
+                sprint_elbow_max_hi_rad: 118.0_f32.to_radians(),
+                clavicle_elev_min_rad: -11.0_f32.to_radians(),
+                clavicle_elev_max_rad: 22.0_f32.to_radians(),
+                clavicle_protract_gain: 0.46,
+                wrist_whip_max_rad: 29.0_f32.to_radians(),
+                wrist_whip_gain: 0.96,
+                arm_abd_sway_min_rad: -0.020,
+                arm_abd_sway_max_rad: 0.18,
+            },
+            ActorRomClass::Companion => Self {
+                class,
+                idle_pelvis_lat_m: 0.020,
+                idle_pelvis_roll_rad: 2.2_f32.to_radians(),
+                idle_thorax_roll_rad: -1.7_f32.to_radians(),
+                idle_pelvis_pitch_rad: 0.90_f32.to_radians(),
+                idle_thorax_pitch_rad: 2.6_f32.to_radians(),
+                idle_clavicle_elev_rad: 3.0_f32.to_radians(),
+                idle_head_yaw_rad: 3.6_f32.to_radians(),
+                idle_head_pitch_rad: 1.6_f32.to_radians(),
+                max_coil_drop_m: 0.28,
+                max_coil_thorax_pitch_rad: 40.0_f32.to_radians(),
+                stalk_crouch_bias_m: 0.0,
+                walk_pelvis_roll_rad: 4.0_f32.to_radians(),
+                run_pelvis_roll_add_rad: 2.0_f32.to_radians(),
+                turn_roll_rad: 3.2_f32.to_radians(),
+                turn_lat_shift_m: 0.022,
+                centripetal_max_rad: 20.0_f32.to_radians(),
+                pivot_bank_max_rad: 17.0_f32.to_radians(),
+                pelvis_yaw_walk_rad: 4.6_f32.to_radians(),
+                pelvis_yaw_run_add_rad: 4.0_f32.to_radians(),
+                thorax_yaw_walk_rad: 6.6_f32.to_radians(),
+                thorax_yaw_run_add_rad: 7.8_f32.to_radians(),
+                head_roll_leak_gain: 0.034,
+                shoulder_fwd_walk_rad: 19.0_f32.to_radians(),
+                shoulder_fwd_jog_add_rad: 11.0_f32.to_radians(),
+                shoulder_fwd_sprint_add_rad: 8.5_f32.to_radians(),
+                shoulder_fwd_uphill_add_rad: 10.0_f32.to_radians(),
+                shoulder_fwd_max_rad: 54.0_f32.to_radians(),
+                shoulder_back_walk_rad: 37.0_f32.to_radians(),
+                shoulder_back_jog_add_rad: 7.5_f32.to_radians(),
+                shoulder_back_sprint_add_rad: 8.5_f32.to_radians(),
+                shoulder_back_uphill_add_rad: 3.5_f32.to_radians(),
+                shoulder_back_max_rad: 54.0_f32.to_radians(),
+                sprint_elbow_soft_hi_rad: 109.0_f32.to_radians(),
+                sprint_elbow_max_hi_rad: 115.0_f32.to_radians(),
+                clavicle_elev_min_rad: -9.0_f32.to_radians(),
+                clavicle_elev_max_rad: 20.0_f32.to_radians(),
+                clavicle_protract_gain: 0.40,
+                wrist_whip_max_rad: 26.0_f32.to_radians(),
+                wrist_whip_gain: 0.86,
+                arm_abd_sway_min_rad: -0.020,
+                arm_abd_sway_max_rad: 0.14,
+            },
+            ActorRomClass::Citizen72j => Self {
+                class,
+                idle_pelvis_lat_m: 0.020,
+                idle_pelvis_roll_rad: 2.2_f32.to_radians(),
+                idle_thorax_roll_rad: -1.65_f32.to_radians(),
+                idle_pelvis_pitch_rad: 0.85_f32.to_radians(),
+                idle_thorax_pitch_rad: 2.5_f32.to_radians(),
+                idle_clavicle_elev_rad: 2.8_f32.to_radians(),
+                idle_head_yaw_rad: 3.8_f32.to_radians(),
+                idle_head_pitch_rad: 1.8_f32.to_radians(),
+                max_coil_drop_m: 0.22,
+                max_coil_thorax_pitch_rad: 34.0_f32.to_radians(),
+                stalk_crouch_bias_m: 0.0,
+                walk_pelvis_roll_rad: 4.1_f32.to_radians(),
+                run_pelvis_roll_add_rad: 1.7_f32.to_radians(),
+                turn_roll_rad: 3.0_f32.to_radians(),
+                turn_lat_shift_m: 0.020,
+                centripetal_max_rad: 16.0_f32.to_radians(),
+                pivot_bank_max_rad: 14.0_f32.to_radians(),
+                pelvis_yaw_walk_rad: 4.6_f32.to_radians(),
+                pelvis_yaw_run_add_rad: 3.4_f32.to_radians(),
+                thorax_yaw_walk_rad: 6.6_f32.to_radians(),
+                thorax_yaw_run_add_rad: 6.8_f32.to_radians(),
+                head_roll_leak_gain: 0.036,
+                shoulder_fwd_walk_rad: 18.5_f32.to_radians(),
+                shoulder_fwd_jog_add_rad: 9.5_f32.to_radians(),
+                shoulder_fwd_sprint_add_rad: 6.5_f32.to_radians(),
+                shoulder_fwd_uphill_add_rad: 6.0_f32.to_radians(),
+                shoulder_fwd_max_rad: 48.0_f32.to_radians(),
+                shoulder_back_walk_rad: 36.5_f32.to_radians(),
+                shoulder_back_jog_add_rad: 7.0_f32.to_radians(),
+                shoulder_back_sprint_add_rad: 7.5_f32.to_radians(),
+                shoulder_back_uphill_add_rad: 3.0_f32.to_radians(),
+                shoulder_back_max_rad: 50.0_f32.to_radians(),
+                sprint_elbow_soft_hi_rad: 103.5_f32.to_radians(),
+                sprint_elbow_max_hi_rad: 108.0_f32.to_radians(),
+                clavicle_elev_min_rad: -8.0_f32.to_radians(),
+                clavicle_elev_max_rad: 18.0_f32.to_radians(),
+                clavicle_protract_gain: 0.36,
+                wrist_whip_max_rad: 22.0_f32.to_radians(),
+                wrist_whip_gain: 0.78,
+                arm_abd_sway_min_rad: -0.020,
+                arm_abd_sway_max_rad: 0.11,
+            },
+            ActorRomClass::StreetNpc27j => Self {
+                class,
+                idle_pelvis_lat_m: 0.018,
+                idle_pelvis_roll_rad: 2.1_f32.to_radians(),
+                idle_thorax_roll_rad: -1.6_f32.to_radians(),
+                idle_pelvis_pitch_rad: 0.85_f32.to_radians(),
+                idle_thorax_pitch_rad: 2.4_f32.to_radians(),
+                idle_clavicle_elev_rad: 2.8_f32.to_radians(),
+                idle_head_yaw_rad: 4.0_f32.to_radians(),
+                idle_head_pitch_rad: 1.8_f32.to_radians(),
+                max_coil_drop_m: 0.20,
+                max_coil_thorax_pitch_rad: 32.0_f32.to_radians(),
+                stalk_crouch_bias_m: 0.0,
+                walk_pelvis_roll_rad: 4.0_f32.to_radians(),
+                run_pelvis_roll_add_rad: 1.6_f32.to_radians(),
+                turn_roll_rad: 2.8_f32.to_radians(),
+                turn_lat_shift_m: 0.018,
+                centripetal_max_rad: 14.0_f32.to_radians(),
+                pivot_bank_max_rad: 14.0_f32.to_radians(),
+                pelvis_yaw_walk_rad: 4.5_f32.to_radians(),
+                pelvis_yaw_run_add_rad: 3.2_f32.to_radians(),
+                thorax_yaw_walk_rad: 6.4_f32.to_radians(),
+                thorax_yaw_run_add_rad: 6.4_f32.to_radians(),
+                head_roll_leak_gain: 0.038,
+                shoulder_fwd_walk_rad: 18.0_f32.to_radians(),
+                shoulder_fwd_jog_add_rad: 9.0_f32.to_radians(),
+                shoulder_fwd_sprint_add_rad: 6.0_f32.to_radians(),
+                shoulder_fwd_uphill_add_rad: 6.0_f32.to_radians(),
+                shoulder_fwd_max_rad: 46.0_f32.to_radians(),
+                shoulder_back_walk_rad: 36.0_f32.to_radians(),
+                shoulder_back_jog_add_rad: 7.0_f32.to_radians(),
+                shoulder_back_sprint_add_rad: 7.0_f32.to_radians(),
+                shoulder_back_uphill_add_rad: 3.0_f32.to_radians(),
+                shoulder_back_max_rad: 48.0_f32.to_radians(),
+                sprint_elbow_soft_hi_rad: 102.0_f32.to_radians(),
+                sprint_elbow_max_hi_rad: 106.0_f32.to_radians(),
+                clavicle_elev_min_rad: -8.0_f32.to_radians(),
+                clavicle_elev_max_rad: 16.0_f32.to_radians(),
+                clavicle_protract_gain: 0.34,
+                wrist_whip_max_rad: 20.0_f32.to_radians(),
+                wrist_whip_gain: 0.72,
+                arm_abd_sway_min_rad: -0.020,
+                arm_abd_sway_max_rad: 0.10,
+            },
+        }
+    }
+}
 
 /// Organic multi-harmonic Idle breathing, contrapposto weight shift, and living limb relaxation.
 #[derive(Clone, Copy, Debug)]
@@ -46,49 +354,79 @@ pub fn eval_idle_organic(
     turning_in_place: bool,
     real_slope_deg: f32,
 ) -> IdleOrganicSample {
+    eval_idle_organic_with_env(
+        t_s,
+        gb,
+        turning_in_place,
+        real_slope_deg,
+        2.5,
+        &RomEnvelope::hero(),
+    )
+}
+
+/// Parameterized Wave-24 contrapposto idle evaluator (`pelvis_lat 2.2 cm`, `pelvis_roll ±2.4°`,
+/// breath clavicle wave, organic gaze) scaled cleanly by [`RomEnvelope`].
+///
+/// `idle_dwell_s` melts lateral hip contrapposto smoothly in after feet finish planting (`1.0..1.85 s`),
+/// so abrupt stops and turns settle BOTH knees rock-solid tall (`<= 13°`) first before relaxing
+/// into a natural full contrapposto stance!
+#[inline]
+pub fn eval_idle_organic_with_env(
+    t_s: f32,
+    gb: f32,
+    turning_in_place: bool,
+    real_slope_deg: f32,
+    idle_dwell_s: f32,
+    env: &RomEnvelope,
+) -> IdleOrganicSample {
     let idle_w = if turning_in_place {
         0.0
     } else {
         (1.0 - smoothstep(gb / 0.35)).clamp(0.0, 1.0)
     };
     let flat_w = 1.0 - smoothstep((real_slope_deg - 6.0) / 10.0);
+    // Smoothly melt full contrapposto hip shift/tilt in after stopping (`0.38` immediate poise ->
+    // `1.00` full `2.2 cm / ±2.4°` contrapposto over `1.05..1.85 s` of settled Idle!).
+    let contrapposto_w = 0.35 + 0.65 * smoothstep((idle_dwell_s - 1.05) / 0.80);
     // Calm ~4.5 s thoracic breath (gentle inhale peak, soft exhale settle) + ~6.7 s weight shift.
     let breath = (t_s * TAU * 0.22).sin() + 0.20 * (t_s * TAU * 0.44 - 0.55).sin();
     let sway = (t_s * TAU * 0.15 + 0.35).sin();
     let micro = (t_s * TAU * 0.33 + 1.10).sin();
 
     // Fade lateral contrapposto roll/shift smoothly on steep slopes so sloped Idle settles both
-    // knees evenly tall (`<= 12°` on 20.5° bridge) while flat Idle shows rich weight transfer!
-    let pelvis_lat_m = (-0.006 + 0.010 * sway) * idle_w * flat_w;
-    let pelvis_roll_rad = (0.95_f32.to_radians() * sway) * idle_w * flat_w;
-    let thorax_roll_rad = (-0.70_f32.to_radians() * sway) * idle_w * flat_w;
-    let pelvis_pitch_rad =
-        0.55_f32.to_radians() * breath * idle_w + 0.25_f32.to_radians() * breath * (1.0 - idle_w);
-    let thorax_pitch_rad =
-        1.85_f32.to_radians() * breath * idle_w + 0.45_f32.to_radians() * breath * (1.0 - idle_w);
+    // knees evenly tall (`<= 12°` on 20.5° bridge) while flat Idle shows rich `2.2 cm` contrapposto!
+    let pelvis_lat_m = (-0.004 + env.idle_pelvis_lat_m * contrapposto_w * sway) * idle_w * flat_w;
+    let pelvis_roll_rad = (env.idle_pelvis_roll_rad * contrapposto_w * sway) * idle_w * flat_w;
+    let thorax_roll_rad = (env.idle_thorax_roll_rad * contrapposto_w * sway) * idle_w * flat_w;
+    let pelvis_pitch_rad = env.idle_pelvis_pitch_rad * breath * idle_w
+        + 0.30_f32.to_radians() * breath * (1.0 - idle_w);
+    let thorax_pitch_rad = env.idle_thorax_pitch_rad * breath * idle_w
+        + 0.55_f32.to_radians() * breath * (1.0 - idle_w);
     // Strictly positive-centered micro-lift at Idle so settled knees stay tall (`<= 12.5°`).
     let hips_lift_m =
-        (0.0020 + 0.0028 * (0.5 + 0.5 * breath)) * idle_w + 0.0018 * breath * (1.0 - idle_w);
+        (0.0022 + 0.0036 * (0.5 + 0.5 * breath)) * idle_w + 0.0020 * breath * (1.0 - idle_w);
     let clavicle_elev_rad =
-        (1.15_f32.to_radians() * breath) * idle_w + 0.010 * breath * (1.0 - idle_w);
-    let head_pitch_rad =
-        (1.15_f32.to_radians() * breath) * idle_w + 0.012 * breath * (1.0 - idle_w);
-    let head_yaw_rad = (1.45_f32.to_radians() * sway) * idle_w;
+        (env.idle_clavicle_elev_rad * breath + 0.65_f32.to_radians() * sway * flat_w) * idle_w
+            + 0.014 * breath * (1.0 - idle_w);
+    let head_pitch_rad = (env.idle_head_pitch_rad * breath + 0.45_f32.to_radians() * micro)
+        * idle_w
+        + 0.014 * breath * (1.0 - idle_w);
+    let head_yaw_rad = (env.idle_head_yaw_rad * (0.78 * sway + 0.22 * micro)) * idle_w;
 
-    // Gentle shoulder poise (`<= 0.022 rad`, safely under `0.05 rad` idle settle ceiling).
-    let l_sh_sway = (0.014 * breath + 0.006 * sway) * idle_w;
-    let r_sh_sway = (0.016 * breath - 0.006 * sway) * idle_w;
+    // Gentle expressive shoulder poise (`<= 0.036 rad`, safely under `0.05 rad` idle settle ceiling).
+    let l_sh_sway = (0.022 * breath + 0.012 * sway) * idle_w;
+    let r_sh_sway = (0.024 * breath - 0.012 * sway) * idle_w;
 
-    // Shared breath core + subtle contrapposto asymmetry centered around `+14°` (`~22°` total
-    // idle elbow flex, comfortably below `d_soft = 0.975 * l_sum` so `solve_loco_swivel_arm_pose`
-    // NEVER clamps idle elbows onto the frozen `18.7°` M127 wall!) -> `std ≈ 1.3–1.8°`!
+    // Shared breath core + subtle contrapposto asymmetry centered around `+15°` (`~23°` total
+    // idle elbow flex, comfortably below `d_soft = 0.975 * l_sum`) -> `std ≈ 1.8–2.6°` unarmed
+    // and `>= 0.55°` armed (`P2-9`)!
     let l_el_relax =
-        (13.5_f32.to_radians() + 2.8_f32.to_radians() * breath + 0.8_f32.to_radians() * micro)
+        (14.0_f32.to_radians() + 4.4_f32.to_radians() * breath + 1.3_f32.to_radians() * micro)
             * idle_w;
-    let r_el_relax = (14.5_f32.to_radians()
-        + 3.1_f32.to_radians() * breath
-        + 0.9_f32.to_radians() * sway
-        + 0.7_f32.to_radians() * micro)
+    let r_el_relax = (15.4_f32.to_radians()
+        + 5.0_f32.to_radians() * breath
+        + 1.7_f32.to_radians() * sway
+        + 1.1_f32.to_radians() * micro)
         * idle_w;
 
     IdleOrganicSample {
@@ -244,71 +582,114 @@ pub fn eval_athletic_spine(
     smoothed_vor_yaw_rad: f32,
     idle: IdleOrganicSample,
 ) -> AthleticSpineSample {
-    // 1. Dynamic running pelvic list (`W22-1` `R5`): grows cleanly from `3.85°` Walk to `5.0°`
-    //    Sprint (`4.5°–5.5°` target) counter-balanced by `-0.75×` thoracic tilt, plus inside-banked
-    //    athletic `Pivot180` roll (`R6`) and grounded TurnInPlace weight transfer!
+    eval_athletic_spine_with_env(
+        phi,
+        speed,
+        gb,
+        speed_amp,
+        run_ratio,
+        turning_in_place,
+        is_starting,
+        is_pivoting,
+        pivot_w,
+        carry_load,
+        smoothed_slope_pitch_rad,
+        smoothed_accel_fwd,
+        smoothed_centripetal_rad,
+        smoothed_vor_yaw_rad,
+        idle,
+        0.0,
+        &RomEnvelope::hero(),
+    )
+}
+
+/// Parameterized Wave-24 spine solver supporting full [`RomEnvelope`] amplitudes, deep martial
+/// `crouch_coil_01` thoracic flexion (up to `44–48°`), aggressive inside-banked `Pivot180` /
+/// cornering roll (`up to ±22°`), rich `TurnInPlace` weight transfer, and horizon-locked neck
+/// pitch compensation!
+#[allow(clippy::too_many_arguments)]
+#[inline]
+pub fn eval_athletic_spine_with_env(
+    phi: f32,
+    speed: f32,
+    gb: f32,
+    speed_amp: f32,
+    run_ratio: f32,
+    turning_in_place: bool,
+    is_starting: bool,
+    is_pivoting: bool,
+    pivot_w: f32,
+    carry_load: f32,
+    smoothed_slope_pitch_rad: f32,
+    smoothed_accel_fwd: f32,
+    smoothed_centripetal_rad: f32,
+    smoothed_vor_yaw_rad: f32,
+    idle: IdleOrganicSample,
+    crouch_coil_01: f32,
+    env: &RomEnvelope,
+) -> AthleticSpineSample {
+    let coil = crouch_coil_01.clamp(0.0, 1.0);
+    // 1. Dynamic running pelvic list scaled by `RomEnvelope` (kept cleanly inside clinical
+    //    `3.0..=7.5°` Trendelenburg range on flat Walk/Sprint while delivering bold athletic drive!),
+    //    plus expressive `TurnInPlace` weight shift & inside-banked `Pivot180` lean (`up to ±21°`)!
     let trendelenburg_rad = ((phi - 0.04) * TAU).sin()
-        * (3.85_f32.to_radians() + 1.15_f32.to_radians() * run_ratio)
+        * (env.walk_pelvis_roll_rad + env.run_pelvis_roll_add_rad * run_ratio)
         * gb;
     let turn_weight_wave = if turning_in_place {
         (phi * TAU).sin() * gb
     } else {
         0.0
     };
-    let turn_lat_shift_m = 0.012 * turn_weight_wave;
-    let turn_roll_rad = 1.2_f32.to_radians() * turn_weight_wave;
-    // Athletic inside-banked `Pivot180` lean driven cleanly by VOR turn direction (`R6`).
+    let turn_lat_shift_m = env.turn_lat_shift_m * turn_weight_wave;
+    let turn_roll_rad = env.turn_roll_rad * turn_weight_wave;
     let pivot_bank_sign = if is_pivoting && smoothed_vor_yaw_rad.abs() > 0.04 {
         smoothed_vor_yaw_rad.signum()
     } else {
         0.0
     };
-    let pivot_bank_rad = -pivot_bank_sign * 9.5_f32.to_radians() * pivot_w;
+    let pivot_bank_rad = -pivot_bank_sign * env.pivot_bank_max_rad * pivot_w;
+    // Blend centripetal lean into pivot bank so Pivot180 reaches crisp ~20–22° total inside bank
+    // instead of double-stacking centripetal + pivot_bank to ~38°!
+    let eff_centripetal = smoothed_centripetal_rad * (1.0 - 0.65 * pivot_w);
     let pelvis_roll = trendelenburg_rad
-        + smoothed_centripetal_rad * 0.50
-        + pivot_bank_rad * 0.55
+        + eff_centripetal * 0.54
+        + pivot_bank_rad * 0.56
         + idle.pelvis_roll_rad
         + turn_roll_rad;
 
-    // 2. Proximal-to-distal spinal wave (`W22-1` `R5`):
-    //    Pelvis (`0 ms`) -> Lumbar Spine (`+0.042` cyc ≈ `+24 ms`) -> Thorax (`+0.082` cyc ≈ `+46 ms`
-    //    at `1.78 Hz` Sprint!) while preserving strong anti-correlation (`cos(29.5°) = -0.87 <= -0.80`)!
+    // 2. Proximal-to-distal spinal wave (`Hips -> Spine -> Chest`):
+    //    Expanded athletic counter-twist while preserving strong anti-correlation (`<= -0.80`)!
     let turn_pelvis_lag = if turning_in_place {
-        -smoothed_vor_yaw_rad * 0.15
+        -smoothed_vor_yaw_rad * 0.18
     } else {
         0.0
     };
     let pelvis_yaw = -(phi * TAU).cos()
-        * (4.4_f32.to_radians() + 3.2_f32.to_radians() * run_ratio)
-        * speed_amp.min(1.12)
+        * (env.pelvis_yaw_walk_rad + env.pelvis_yaw_run_add_rad * run_ratio)
+        * speed_amp.min(1.14)
         + turn_pelvis_lag;
 
     let thorax_vor_gain = if turning_in_place {
-        0.46
+        0.48
     } else if is_pivoting {
-        0.36
+        0.42
     } else {
-        0.12
+        0.14
     };
     let thorax_phase_lag = 0.048 + 0.034 * run_ratio;
     let thorax_yaw = ((phi - thorax_phase_lag) * TAU).cos()
-        * (6.3_f32.to_radians() + 6.4_f32.to_radians() * run_ratio)
-        * speed_amp.min(1.14)
+        * (env.thorax_yaw_walk_rad + env.thorax_yaw_run_add_rad * run_ratio)
+        * speed_amp.min(1.16)
         + smoothed_vor_yaw_rad * thorax_vor_gain;
 
-    // 3. Athletic forward trunk lean ladder:
-    //    - Stroll/Walk (`<= 2.5 m/s`): dignified upright Song posture (`1.0° -> 2.8°`)
-    //    - Jog (`~3.6–4.2 m/s`): athletic `11.5°–13.0°` forward drive
-    //    - Sprint (`~5.5–6.0 m/s`): committed `17.0°–18.5°` sprint lean
-    //    - Braking / Pivot180: crisp athletic upright-recoil (`-7.8° * pivot_w`, zero Limbo-Lean!)
+    // 3. Athletic forward trunk lean ladder + deep Phantom Blade Zero martial coil (`crouch_coil_01`):
     let slope_lean_rad = if smoothed_slope_pitch_rad >= 0.0 {
         smoothed_slope_pitch_rad * 0.24
     } else {
-        // Gentle upright athletic control on steep downhill (prevents nose-dive or limbo-lean).
         smoothed_slope_pitch_rad * 0.14
     };
     let accel_lean_rad =
-        (smoothed_accel_fwd * 0.011).clamp(-5.0_f32.to_radians(), 5.0_f32.to_radians());
+        (smoothed_accel_fwd * 0.013).clamp(-6.5_f32.to_radians(), 7.5_f32.to_radians());
     let stroll_t = (speed / 1.55).clamp(0.0, 1.0);
     let walk_t = ((speed - 1.55) / 0.95).clamp(0.0, 1.0);
     let jog_t = smoothstep((speed - 2.40) / 1.65);
@@ -316,20 +697,22 @@ pub fn eval_athletic_spine(
     let speed_lean_rad = if turning_in_place {
         0.0
     } else {
-        (0.9_f32.to_radians() * stroll_t
-            + 1.8_f32.to_radians() * walk_t
-            + 8.8_f32.to_radians() * jog_t
-            + 4.8_f32.to_radians() * sprint_t)
+        (1.0_f32.to_radians() * stroll_t
+            + 2.0_f32.to_radians() * walk_t
+            + 9.5_f32.to_radians() * jog_t
+            + 6.5_f32.to_radians() * sprint_t)
             * gb
             * (1.0 - pivot_w)
     };
     let load_lean_rad = 3.5_f32.to_radians() * carry_load.clamp(0.0, 1.0);
-    let pivot_lean_back_rad = -7.8_f32.to_radians() * pivot_w;
+    let pivot_lean_back_rad = -8.2_f32.to_radians() * pivot_w;
     let start_lean_fwd_rad = if is_starting {
-        3.2_f32.to_radians() * gb
+        4.6_f32.to_radians() * gb
     } else {
         0.0
     };
+    let coil_thorax_rad = env.max_coil_thorax_pitch_rad * coil;
+    let coil_pelvis_rad = coil_thorax_rad * 0.42;
 
     let pelvis_pitch = (speed_lean_rad * 0.46
         + slope_lean_rad * 0.42
@@ -337,8 +720,9 @@ pub fn eval_athletic_spine(
         + load_lean_rad * 0.42
         + pivot_lean_back_rad * 0.48
         + start_lean_fwd_rad * 0.46
-        + idle.pelvis_pitch_rad)
-        .clamp(-9.5_f32.to_radians(), 13.0_f32.to_radians());
+        + idle.pelvis_pitch_rad
+        + coil_pelvis_rad)
+        .clamp(-10.5_f32.to_radians(), 24.0_f32.to_radians());
 
     let thorax_pitch = (speed_lean_rad * 0.98
         + slope_lean_rad * 0.78
@@ -346,28 +730,35 @@ pub fn eval_athletic_spine(
         + load_lean_rad
         + pivot_lean_back_rad
         + start_lean_fwd_rad
-        + idle.thorax_pitch_rad)
-        .clamp(-11.0_f32.to_radians(), 21.0_f32.to_radians());
+        + idle.thorax_pitch_rad
+        + coil_thorax_rad)
+        .clamp(
+            -12.0_f32.to_radians(),
+            env.max_coil_thorax_pitch_rad.max(24.0_f32.to_radians()),
+        );
 
-    let thorax_roll = -trendelenburg_rad * 0.75
-        + smoothed_centripetal_rad * 0.85
-        + pivot_bank_rad * 0.90
+    let thorax_roll = -trendelenburg_rad * 0.72
+        + eff_centripetal * 0.92
+        + pivot_bank_rad * 0.92
         + idle.thorax_roll_rad
-        - turn_roll_rad * 0.65;
+        - turn_roll_rad * 0.62;
 
-    // 4. Proximal-to-distal lumbar->thoracic spine wave (`Hips -> Spine +25ms -> Chest +46ms`, `R5`):
+    // 4. Proximal-to-distal lumbar->thoracic spine wave:
     let lumbar_phase_lag = 0.025 + 0.022 * run_ratio;
     let spine_wave_yaw = ((phi - lumbar_phase_lag) * TAU).cos()
-        * (2.0_f32.to_radians() + 3.0_f32.to_radians() * run_ratio)
-        * speed_amp.min(1.12);
+        * (2.4_f32.to_radians() + 3.6_f32.to_radians() * run_ratio)
+        * speed_amp.min(1.14);
     let spine_yaw = pelvis_yaw * 0.20 + thorax_yaw * 0.44 + spine_wave_yaw * 0.40;
     let spine_bounce_pitch =
-        (2.0 * TAU * (phi - 0.24)).sin() * 1.4_f32.to_radians() * run_ratio * gb * (1.0 - pivot_w);
+        (2.0 * TAU * (phi - 0.24)).sin() * 1.9_f32.to_radians() * run_ratio * gb * (1.0 - pivot_w);
     let spine_pitch = pelvis_pitch * 0.48 + thorax_pitch * 0.52 + spine_bounce_pitch;
-    let spine_roll = pelvis_roll * 0.34 + thorax_roll * 0.44;
+    let spine_roll = pelvis_roll * 0.36 + thorax_roll * 0.46;
 
-    // Counter-pitch neck slightly under deep sprint lean so the hero sights ahead down the road.
-    let neck_pitch_comp = (-thorax_pitch * 0.20 * run_ratio).clamp(-0.08, 0.04);
+    // Horizon-locked neck counter-pitch: decouples deep 44-48° martial coil & sprint forward lean
+    // from neck/head aim so the character locks eyes level on the horizon/opponent!
+    let comp_gain = (0.28 + 0.30 * run_ratio + 0.42 * coil).clamp(0.24, 0.86);
+    let neck_pitch_comp =
+        (-thorax_pitch * comp_gain).clamp(-34.0_f32.to_radians(), 10.0_f32.to_radians());
 
     AthleticSpineSample {
         pelvis_yaw,
@@ -383,6 +774,45 @@ pub fn eval_athletic_spine(
         trendelenburg_rad,
         turn_lat_shift_m,
     }
+}
+
+/// Applies Wave-25 (`W25-6`) weapon-mass spinal counterbalance (pelvis/thorax forward pitch,
+/// contralateral thoracic roll, martial quarter-turn yaw, and compensating neck stabilization)
+/// cleanly onto an evaluated [`AthleticSpineSample`] while respecting [`RomEnvelope`] bounds.
+#[inline]
+pub fn apply_weapon_spine_counterbalance(
+    spine: &mut AthleticSpineSample,
+    pelvis_pitch_add: f32,
+    thorax_pitch_add: f32,
+    thorax_roll_add: f32,
+    thorax_yaw_add: f32,
+    env: &RomEnvelope,
+) {
+    if pelvis_pitch_add.abs() <= 1e-6
+        && thorax_pitch_add.abs() <= 1e-6
+        && thorax_roll_add.abs() <= 1e-6
+        && thorax_yaw_add.abs() <= 1e-6
+    {
+        return;
+    }
+    let pitch_hi = env.max_coil_thorax_pitch_rad.max(24.0_f32.to_radians());
+    spine.pelvis_pitch = (spine.pelvis_pitch + pelvis_pitch_add)
+        .clamp(-10.5_f32.to_radians(), 24.0_f32.to_radians());
+    spine.thorax_pitch =
+        (spine.thorax_pitch + thorax_pitch_add).clamp(-12.0_f32.to_radians(), pitch_hi);
+    spine.thorax_roll =
+        (spine.thorax_roll + thorax_roll_add).clamp(-24.0_f32.to_radians(), 24.0_f32.to_radians());
+    spine.thorax_yaw =
+        (spine.thorax_yaw + thorax_yaw_add).clamp(-28.0_f32.to_radians(), 28.0_f32.to_radians());
+    spine.spine_pitch = (spine.spine_pitch + (pelvis_pitch_add * 0.45 + thorax_pitch_add * 0.55))
+        .clamp(-12.0_f32.to_radians(), pitch_hi);
+    spine.spine_roll = (spine.spine_roll + thorax_roll_add * 0.48)
+        .clamp(-18.0_f32.to_radians(), 18.0_f32.to_radians());
+    spine.spine_yaw = (spine.spine_yaw + thorax_yaw_add * 0.44)
+        .clamp(-22.0_f32.to_radians(), 22.0_f32.to_radians());
+    // Decouple extra weapon forward lean from horizon-locked neck gaze!
+    spine.neck_pitch_comp = (spine.neck_pitch_comp - thorax_pitch_add * 0.62)
+        .clamp(-36.0_f32.to_radians(), 12.0_f32.to_radians());
 }
 
 /// Symmetric athletic arm swing amplitudes & preserved distal forearm elasticity.
@@ -405,33 +835,49 @@ pub fn eval_athletic_arm_params(
     active_arm_w: f32,
     pivot_w: f32,
 ) -> AthleticArmParams {
-    // `W22-1` `R4` Forward-balanced athletic shoulder pump (killing M129's `3.4:1` backward-skewed
-    // `[+19.5°, -66°]` arms!):
-    // - Walk: dignified `[+16.5°, -37.0°]` pendulum swing (preserves Walk `hand_rel.z <= -0.14`!)
-    // - Jog: athletic `[+26.0°, -45.0°]` chest-to-hip drive (`1.73:1`)
-    // - Sprint: committed `[+30.5°, -53.5°]` forward-balanced sprint pump (`1.75:1` input,
-    //   evaluated in exact orthonormal `(horiz_fwd, -Y)` basis with humeral internal rotation
-    //   strictly around `ua_dir` and geometric `(ua - fa)` pole so post-IK `l_arm_swing_deg`
-    //   reaches `>= +24°` forward / `~-45°` back (`|back/fwd| <= 2.2`), `min hand_rel.z <= -0.14 m`,
-    //   `max hand_rel.z <= 0.41 m`, hands strictly below shoulder, and `ejerk <= 2.2M`!)
-    let fwd_max_rad = (16.5_f32.to_radians() * walk_w
-        + 9.5_f32.to_radians() * jog_blend
-        + 4.5_f32.to_radians() * sprint_blend
-        + 1.5_f32.to_radians() * uphill_drive)
-        * arm_mod;
-    let back_max_rad = (37.0_f32.to_radians() * walk_w
-        + 8.0_f32.to_radians() * jog_blend
-        + 8.5_f32.to_radians() * sprint_blend
-        + 3.0_f32.to_radians() * uphill_drive)
-        * arm_mod;
+    eval_athletic_arm_params_with_env(
+        walk_w,
+        jog_blend,
+        sprint_blend,
+        uphill_drive,
+        arm_mod,
+        active_arm_w,
+        pivot_w,
+        &RomEnvelope::hero(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline]
+pub fn eval_athletic_arm_params_with_env(
+    walk_w: f32,
+    jog_blend: f32,
+    sprint_blend: f32,
+    uphill_drive: f32,
+    arm_mod: f32,
+    active_arm_w: f32,
+    pivot_w: f32,
+    env: &RomEnvelope,
+) -> AthleticArmParams {
+    // Wave-24 full athletic shoulder ROM envelope (`[-42°, +58°]` forward-balanced drive):
+    let fwd_max_rad = ((env.shoulder_fwd_walk_rad * walk_w
+        + env.shoulder_fwd_jog_add_rad * jog_blend
+        + env.shoulder_fwd_sprint_add_rad * sprint_blend
+        + env.shoulder_fwd_uphill_add_rad * uphill_drive)
+        * arm_mod)
+        .min(env.shoulder_fwd_max_rad);
+    let back_max_rad = ((env.shoulder_back_walk_rad * walk_w
+        + env.shoulder_back_jog_add_rad * jog_blend
+        + env.shoulder_back_sprint_add_rad * sprint_blend
+        + env.shoulder_back_uphill_add_rad * uphill_drive)
+        * arm_mod)
+        .min(env.shoulder_back_max_rad);
 
     // Retain passive distal elbow lag (`38%`) & clean running forearm coupling (`6%`, paired with
-    // live `±11.5°` distal wrist follow-through in `solve_loco_arm_ik`) so peak forward cheek-drive
-    // holds full `~101°` athletic elbow flexion without unbending outward!
+    // live `±30°` distal wrist follow-through in `solve_loco_arm_ik`).
     let active_elbow_lag_blend = 0.62 * active_arm_w;
     let active_wrist_lag_blend = 0.94 * active_arm_w;
-    let el_wn =
-        (40.0 - 12.0 * active_arm_w + 2.0 * sprint_blend) * (1.0 - pivot_w) + 14.0 * pivot_w;
+    let el_wn = (35.0 - 11.0 * active_arm_w) * (1.0 - pivot_w) + 12.0 * pivot_w;
 
     AthleticArmParams {
         fwd_max_rad,
@@ -442,13 +888,7 @@ pub fn eval_athletic_arm_params(
     }
 }
 
-/// Dynamic athletic pendulum elbow-flexion curve (`W22-1` `R4`):
-/// - Kills M129's `9.0°` cast-iron L-bracket lock (`base = 108°` flat-clamped against `93°`!):
-/// - Idle: organic breathing around `~22°` (`std >= 1.2°`)
-/// - Walk: soft `12°` base
-/// - Jog: `~42°` backswing -> `~54°` hip pass -> `~88°` forward drive
-/// - Sprint: `~49°` backswing -> `~67°` hip pass -> `~102°` cheek-drive (`53°` individual arm arc,
-///   `~34°` `max(L, R)` excursion `>= 24°`, `std >= 8°`, `mean ≈ 85° ∈ [78°, 96°]`, `max <= 103.5°`!).
+/// Dynamic athletic pendulum elbow-flexion curve (`W22-1` `R4` + `W24-2` full cheek-drive up to `118°`).
 #[allow(clippy::too_many_arguments)]
 #[inline]
 pub fn eval_athletic_elbow_bend(
@@ -461,31 +901,58 @@ pub fn eval_athletic_elbow_bend(
     pivot_w: f32,
     idle_elbow_rad: f32,
 ) -> f32 {
+    eval_athletic_elbow_bend_with_env(
+        phase_sig,
+        walk_gb,
+        jog_blend,
+        sprint_blend,
+        run_ratio,
+        uphill_drive,
+        pivot_w,
+        idle_elbow_rad,
+        &RomEnvelope::hero(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline]
+pub fn eval_athletic_elbow_bend_with_env(
+    phase_sig: f32,
+    walk_gb: f32,
+    jog_blend: f32,
+    sprint_blend: f32,
+    run_ratio: f32,
+    uphill_drive: f32,
+    pivot_w: f32,
+    idle_elbow_rad: f32,
+    env: &RomEnvelope,
+) -> f32 {
     // Symmetric zero-DC-bias `phase_sig in [-1, 1]` with C2 flat-slope `u^2` crossover so
-    // `max(L, R)` swings boldly `~66° <-> ~101°` (`exc >= 28°`, `std >= 8.5°`, `mean ≈ 84°`,
-    // `max <= 103.5°`) with ZERO V-cusp elbow-jerk spike (`ejerk <= 1.6M <= 2.2M`)!
+    // Sprint `max(L, R)` swings boldly `~64° <-> ~116°` (`mean ≈ 90–96°`, `max <= 118°`,
+    // `exc >= 36°`, `std >= 10°`) with ZERO V-cusp elbow-jerk spike (`ejerk <= 2.2M`)!
     let fwd_drive = phase_sig.clamp(-1.0, 1.0);
     let base = 8.0_f32.to_radians()
         + idle_elbow_rad
         + 4.0_f32.to_radians() * walk_gb
+        + 30.0_f32.to_radians() * jog_blend
+        + 26.5_f32.to_radians() * sprint_blend
+        + 6.0_f32.to_radians() * uphill_drive;
+    let pos_gain = 12.5_f32.to_radians() * walk_gb
         + 28.0_f32.to_radians() * jog_blend
-        + 21.0_f32.to_radians() * sprint_blend
-        + 5.0_f32.to_radians() * uphill_drive;
-    let pos_gain = 12.0_f32.to_radians() * walk_gb
-        + 28.0_f32.to_radians() * jog_blend
-        + 36.0_f32.to_radians() * sprint_blend;
+        + 42.5_f32.to_radians() * sprint_blend;
     let neg_gain = 8.5_f32.to_radians() * walk_gb
-        + 8.0_f32.to_radians() * jog_blend
+        + 8.5_f32.to_radians() * jog_blend
         + 12.0_f32.to_radians() * sprint_blend;
-    // Blend from linear Walk pendulum (`run_ratio = 0`) to quadratic `u^2` Sprint drive (zero slope at crossover!).
     let pos_curve = fwd_drive.max(0.0);
     let neg_curve = (-fwd_drive).max(0.0);
     let pos_shaped = pos_curve.lerp(pos_curve * pos_curve, run_ratio);
     let neg_shaped = neg_curve.lerp(neg_curve * neg_curve, run_ratio);
     let mod_ang = pos_gain * pos_shaped - neg_gain * neg_shaped;
     let raw = (base + mod_ang).max(4.5_f32.to_radians());
-    let soft_hi = (100.5 - 2.0 * pivot_w).to_radians();
-    let max_hi = (103.8 - 2.5 * pivot_w).to_radians();
+    let soft_hi =
+        (env.sprint_elbow_soft_hi_rad - 2.0_f32.to_radians() * pivot_w).max(60.0_f32.to_radians());
+    let max_hi = (env.sprint_elbow_max_hi_rad - 2.5_f32.to_radians() * pivot_w)
+        .max(soft_hi + 2.0_f32.to_radians());
     if raw <= soft_hi {
         raw
     } else {
@@ -580,7 +1047,7 @@ pub fn eval_athletic_stride(
 
     let slope_reach_shrink = (1.0 - (real_slope_deg / 46.0).clamp(0.0, 0.40)).max(0.58);
     let downhill_stance_trim = 1.0 - 0.22 * downhill_w - 0.22 * downhill_run_w;
-    let flat_stance_h = 0.31 + 0.032 * jog_leg_t + 0.096 * sprint_leg_t;
+    let flat_stance_h = 0.31 + 0.032 * jog_leg_t + 0.116 * sprint_leg_t;
     let slope_stance_h = 0.26 - 0.02 * jog_leg_t - 0.02 * sprint_leg_t;
     let max_stance_h_m = flat_stance_h.lerp(slope_stance_h, 1.0 - slope_flat_w)
         * slope_reach_shrink

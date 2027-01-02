@@ -1065,10 +1065,64 @@ pub fn init_boss_signature_vfx_pools(
     });
 }
 
+/// Minimum horizontal clearance (`m`) keeping boss 3D VFX (slash ribbons, ice lances,
+/// whip coils, fissure ridges, spear helixes) cleanly outside boss & hero actor capsules (`W25-2`/`P2-8`).
+pub const BOSS_VFX_ACTOR_CLEARANCE_M: f32 = 1.22;
+/// Maximum translucent alpha for non-solid boss 3D VFX meshes (`CalligraphicSlashRibbon`,
+/// `SpearVortexHelix`, `MoltenFissureRidge`, `WhipDragonCoil`, `FrostCrystalLance`) so silhouettes
+/// stay crisp and never produce opaque cream slabs or cardboard cones (`W25-P2`, `P2-8`).
+pub const BOSS_VFX_MAX_TRANSLUCENT_ALPHA: f32 = 0.34;
+/// Minimum horizontal radial clearance (`m`) keeping all 64 of Jiansheng's `MandalaSword`s
+/// outside his own head/shoulders/torso cylinder (`W25-2`).
+pub const MANDALA_BOSS_TORSO_CLEARANCE_M: f32 = 1.05;
+/// Minimum horizontal radial clearance (`m`) keeping incoming volley swords clear of Hero's body.
+pub const MANDALA_TARGET_CLEARANCE_M: f32 = 0.95;
+
+/// Pushes a 3D boss VFX anchor horizontally outside both `boss_pos` and `target_pos` actor
+/// capsules (`r >= min_clearance_m`), preventing slash ribbons, frost lances, and whip coils
+/// from slicing through actor chests, faces, or legs (`W25-2`).
+#[must_use]
+pub fn push_vfx_clear_of_actor_capsules(
+    mut pos: Vec3,
+    boss_pos: Vec3,
+    target_pos: Vec3,
+    min_clearance_m: f32,
+) -> Vec3 {
+    let min_r = min_clearance_m.max(0.5);
+    let forward_fallback =
+        Vec2::new(target_pos.x - boss_pos.x, target_pos.z - boss_pos.z).normalize_or(Vec2::Y);
+    for (i, center) in [boss_pos, target_pos].iter().enumerate() {
+        let delta = Vec2::new(pos.x - center.x, pos.z - center.z);
+        let dist = delta.length();
+        if dist < min_r {
+            let dir = if dist > 1e-4 {
+                delta / dist
+            } else if i == 0 {
+                forward_fallback
+            } else {
+                Vec2::new(-forward_fallback.y, forward_fallback.x)
+            };
+            let pushed = Vec2::new(center.x, center.z) + dir * (min_r + 0.04);
+            pos.x = pushed.x;
+            pos.z = pushed.y;
+        }
+    }
+    let db = Vec2::new(pos.x - boss_pos.x, pos.z - boss_pos.z);
+    if db.length() < min_r {
+        let side = Vec2::new(-forward_fallback.y, forward_fallback.x);
+        let dir = if db.dot(side) >= 0.0 { side } else { -side };
+        let pushed = Vec2::new(boss_pos.x, boss_pos.z) + dir * (min_r + 0.05);
+        pos.x = pushed.x;
+        pos.z = pushed.y;
+    }
+    pos
+}
+
 /// Pure deterministic world-space pose solver for one of `Jiansheng`'s 64 floating Jian blades.
 /// Strictly enforces:
 /// - 3 concentric counter-rotating `296°` horseshoe-wheel rings (`16 + 20 + 28 = 64`)
 /// - Height floor `world_pos.y >= boss_pos.y + 1.24 m` (`JIANSHENG_MIN_BLADE_Y_MM`)
+/// - Strict radial boss torso/head (`>= 1.05 m`) & target (`>= 0.95 m`) clearance (`W25-2`)
 /// - Camera clearance `>= 2.80 m` (`JIANSHENG_CAMERA_CLEARANCE_MM`) to guarantee zero lens clipping.
 #[must_use]
 #[allow(clippy::too_many_arguments)]
@@ -1207,6 +1261,37 @@ pub fn compute_mandala_sword_pose(
     // Strict hard height floor (`>= boss_pos.y + 1.24 m`)
     world_pos.y = world_pos.y.max(boss_pos.y + MANDALA_MIN_BLADE_Y_M);
 
+    // Wave-25 (`W25-2`): Strict radial torso/head clearance on ALL 64 Mandala swords so neither
+    // halo orbits NOR Phase-3 launched volleys can pierce Jiansheng's own head/shoulders/torso
+    // or Hero's body capsule!
+    if world_pos.y < boss_pos.y + 2.45 {
+        let delta_b = Vec2::new(world_pos.x - boss_pos.x, world_pos.z - boss_pos.z);
+        let dist_b = delta_b.length();
+        if dist_b < MANDALA_BOSS_TORSO_CLEARANCE_M {
+            let fallback = basis * Vec3::new(theta.cos(), 0.0, -0.85);
+            let dir = if dist_b > 1e-4 {
+                delta_b / dist_b
+            } else {
+                Vec2::new(fallback.x, fallback.z).normalize_or(Vec2::X)
+            };
+            world_pos.x = boss_pos.x + dir.x * (MANDALA_BOSS_TORSO_CLEARANCE_M + 0.04);
+            world_pos.z = boss_pos.z + dir.y * (MANDALA_BOSS_TORSO_CLEARANCE_M + 0.04);
+        }
+    }
+    if volley_active && world_pos.y < target_pos.y + 2.25 {
+        let delta_t = Vec2::new(world_pos.x - target_pos.x, world_pos.z - target_pos.z);
+        let dist_t = delta_t.length();
+        if dist_t < MANDALA_TARGET_CLEARANCE_M {
+            let dir = if dist_t > 1e-4 {
+                delta_t / dist_t
+            } else {
+                Vec2::new(theta.cos(), theta.sin()).normalize_or(Vec2::X)
+            };
+            world_pos.x = target_pos.x + dir.x * (MANDALA_TARGET_CLEARANCE_M + 0.04);
+            world_pos.z = target_pos.z + dir.y * (MANDALA_TARGET_CLEARANCE_M + 0.04);
+        }
+    }
+
     // Strict camera clearance guard (`>= 2.80 m`) preventing near-lens blade occlusion.
     if let Some(eye) = cam_pos {
         let to_blade = world_pos - eye;
@@ -1219,11 +1304,22 @@ pub fn compute_mandala_sword_pose(
             };
             world_pos = eye + push_dir * (MANDALA_CAMERA_CLEARANCE_M + 0.06);
             world_pos.y = world_pos.y.max(boss_pos.y + MANDALA_MIN_BLADE_Y_M);
+            if world_pos.y < boss_pos.y + 2.45 {
+                let db = Vec2::new(world_pos.x - boss_pos.x, world_pos.z - boss_pos.z);
+                if db.length() < MANDALA_BOSS_TORSO_CLEARANCE_M {
+                    let dir =
+                        db.normalize_or(Vec2::new(theta.cos(), theta.sin()).normalize_or(Vec2::X));
+                    world_pos.x = boss_pos.x + dir.x * (MANDALA_BOSS_TORSO_CLEARANCE_M + 0.04);
+                    world_pos.z = boss_pos.z + dir.y * (MANDALA_BOSS_TORSO_CLEARANCE_M + 0.04);
+                }
+            }
             if world_pos.distance(eye) < MANDALA_CAMERA_CLEARANCE_M - 1e-3 {
                 return None;
             }
         }
     }
+
+    world_pos.y = world_pos.y.max(boss_pos.y + MANDALA_MIN_BLADE_Y_M);
 
     // Blade orientation:
     // - Launched volley / `SpiralConvergencePoJian`: tips lock razor-sharp onto `target_pos`
@@ -1251,6 +1347,10 @@ pub fn compute_mandala_sword_pose(
 /// Resolves the highest-priority active boss encounter (Legend Boss > Mountain Trial > Outer Boss)
 /// strictly read-only from `SimWorld`.
 fn resolve_live_boss_vfx_focus(sim: &SimWorld) -> Option<LiveBossVfxFocus> {
+    // Wave-25 (`W25-2`): Never emit boss combat VFX, ribbons, crystals, or whips during portraits!
+    if super::is_boss_portrait_active(sim) {
+        return None;
+    }
     let hero_pos = Vec3::new(
         m(sim.player.x_mm),
         m(sim.player.elevation_mm),
@@ -1280,12 +1380,11 @@ fn resolve_live_boss_vfx_focus(sim: &SimWorld) -> Option<LiveBossVfxFocus> {
             domain: b.domain_state(),
         });
     }
-    if let Some(tb) = sim
-        .mountain_trials
-        .bosses
-        .iter()
-        .find(|b| b.sparring_active && b.hp > 0)
-    {
+    if let Some(tb) = sim.mountain_trials.bosses.iter().find(|b| {
+        b.sparring_active
+            && b.hp > 0
+            && b.attack_cd_ticks < crate::showcase::BOSS_PORTRAIT_POSE_CD_THRESHOLD
+    }) {
         // `mountain_trials.rs:449,511-512` uses `atan2_u16(dz, dx)` with forward `(cos, 0, sin)`
         // (`0 = +X`, `16384 = +Z`), so `FRAC_PI_2 - theta` aligns `Quat::from_rotation_y(yaw_rad) * Vec3::Z`!
         let yaw_rad = FRAC_PI_2 - (f32::from(tb.yaw_u16) / 65_536.0) * TAU;
@@ -1459,29 +1558,36 @@ fn emit_choreo_3d_props_for_focus(
 
     match mesh_kind {
         Boss3dMeshKind::CalligraphicSlashRibbon => {
-            // Keep Dugu Jiujian's silver-celadon ink ribbon crisp & restrained over crimson robes
-            // (eliminating cool-blue + crimson magenta fringing on `boss_pantheon_00_dugu.png`).
+            // Wave-25 (`W25-2`/`P2-8`): Push slash ribbon radially past BOTH actor capsules
+            // (`r >= 1.22 m`) and cap alpha `<= 0.30` with sleeker scale so calligraphic ink-jade
+            // arcs NEVER look like solid white bananas or cardboard cutouts!
             let (rib_tint, rib_em, rib_alpha) = if f.style_id == BossMartialStyleId::DuguJiujian {
-                ([0.88, 0.95, 0.94], [0.72, 0.82, 0.80], 0.46)
+                ([0.78, 0.90, 0.88], [0.50, 0.64, 0.60], 0.30)
             } else {
-                (tint, em, 0.86)
+                (tint, [em[0] * 0.64, em[1] * 0.64, em[2] * 0.64], 0.30)
             };
+            let origin = push_vfx_clear_of_actor_capsules(
+                f.pos + fwd * 1.32 + Vec3::Y * (1.20 + sign * 0.14),
+                f.pos,
+                f.target_pos,
+                BOSS_VFX_ACTOR_CLEARANCE_M,
+            );
             push_3d_prop(
                 pool,
                 ActiveBoss3dPropSlot {
                     active: true,
                     mesh_kind,
                     spawn_time_s: sim_time,
-                    lifetime_s: 0.46,
-                    origin: f.pos + fwd * 0.55 + Vec3::Y * (1.18 + sign * 0.14),
-                    velocity: fwd * 2.2,
+                    lifetime_s: 0.42,
+                    origin,
+                    velocity: fwd * 2.0,
                     yaw_rad: f.yaw_rad - sign * 0.45,
-                    pitch_rad: sign * 0.24,
-                    roll_rad: sign * 0.32,
-                    spin_yaw_rad_s: sign * 4.4,
+                    pitch_rad: sign * 0.22,
+                    roll_rad: sign * 0.30,
+                    spin_yaw_rad_s: sign * 4.0,
                     spin_roll_rad_s: 0.0,
-                    start_scale: Vec3::splat(0.75),
-                    end_scale: Vec3::splat(1.38),
+                    start_scale: Vec3::splat(0.56),
+                    end_scale: Vec3::splat(0.96),
                     tint_rgb: rib_tint,
                     emissive_hdr: rib_em,
                     max_alpha: rib_alpha,
@@ -1515,93 +1621,67 @@ fn emit_choreo_3d_props_for_focus(
             }
         }
         Boss3dMeshKind::MoltenFissureRidge => {
-            // Jagged cleaved basalt fissure slabs erupting cleanly from ground `Y=0` along `+Z`!
+            // Wave-25 Pass-2 (`P2-8`, `bp 14.2-14.5s`): Push cleaved fissure wave strictly outside
+            // BOTH boss & hero actor capsules (`r >= 1.22 m`) and render as a low, mineral-tinted
+            // translucent shock ridge (`alpha <= 0.32`, `AlphaMode::Blend`) instead of an opaque
+            // cream-white slab swallowing Niefu's legs!
             let fan_angles: &[f32] = if matches!(mv, BossSkillMoveId::LeitingLeapQuake) {
                 &[-0.55, 0.0, 0.55]
             } else {
                 &[0.0]
             };
+            let ridge_tint = [
+                (0.24 + desc.palette.mid_hue[0] * 0.38).clamp(0.18, 0.68),
+                (0.26 + desc.palette.mid_hue[1] * 0.40).clamp(0.18, 0.72),
+                (0.28 + desc.palette.mid_hue[2] * 0.40).clamp(0.18, 0.76),
+            ];
             for &ang in fan_angles {
                 let yaw = f.yaw_rad + ang;
                 let dir = Quat::from_rotation_y(yaw) * Vec3::Z;
+                let origin = push_vfx_clear_of_actor_capsules(
+                    f.pos + dir * 1.48 + Vec3::Y * 0.02,
+                    f.pos,
+                    f.target_pos,
+                    BOSS_VFX_ACTOR_CLEARANCE_M,
+                );
                 push_3d_prop(
                     pool,
                     ActiveBoss3dPropSlot {
                         active: true,
                         mesh_kind,
                         spawn_time_s: sim_time,
-                        lifetime_s: 0.82,
-                        origin: f.pos + dir * 0.65 + Vec3::Y * 0.02,
+                        lifetime_s: 0.68,
+                        origin,
                         velocity: Vec3::ZERO,
                         yaw_rad: yaw,
                         pitch_rad: 0.0,
                         roll_rad: 0.0,
                         spin_yaw_rad_s: 0.0,
                         spin_roll_rad_s: 0.0,
-                        start_scale: Vec3::new(0.85, 0.15, 0.38),
-                        end_scale: Vec3::new(1.18, 1.08, 1.32),
-                        tint_rgb: [1.0, 0.96, 0.92],
-                        emissive_hdr: [em[0] * 0.85, em[1] * 0.65, em[2] * 0.45],
-                        max_alpha: 0.98,
+                        start_scale: Vec3::new(0.62, 0.12, 0.32),
+                        end_scale: Vec3::new(0.86, 0.56, 0.92),
+                        tint_rgb: ridge_tint,
+                        emissive_hdr: [em[0] * 0.52, em[1] * 0.44, em[2] * 0.34],
+                        max_alpha: 0.32,
                     },
                 );
             }
         }
         Boss3dMeshKind::SpearVortexHelix => {
-            // 3-strand helical wind-qi spear drill shooting forward along `+Z`
-            push_3d_prop(
-                pool,
-                ActiveBoss3dPropSlot {
-                    active: true,
-                    mesh_kind,
-                    spawn_time_s: sim_time,
-                    lifetime_s: 0.52,
-                    origin: f.pos + fwd * 0.55 + Vec3::Y * 1.18,
-                    velocity: fwd * 4.8,
-                    yaw_rad: f.yaw_rad + sign * 0.08,
-                    pitch_rad: 0.0,
-                    roll_rad: f32::from(strike_idx) * 0.72,
-                    spin_yaw_rad_s: 0.0,
-                    spin_roll_rad_s: 9.5 * sign,
-                    start_scale: Vec3::new(0.72, 0.72, 0.58),
-                    end_scale: Vec3::new(1.12, 1.12, 1.48),
-                    tint_rgb: tint,
-                    emissive_hdr: em,
-                    max_alpha: 0.84,
-                },
+            // Wave-25 Pass-2 (`P2-8`, `npc_rom 9.6-10.4s, 11.62s`): Sleek translucent bronze-gold
+            // spear vortex (`alpha = 0.28`, compact scale, clamped velocity inside arena walls)
+            // replacing the oversized pale-cream spiral cone!
+            let origin = push_vfx_clear_of_actor_capsules(
+                f.pos + fwd * 1.38 + Vec3::Y * 1.14,
+                f.pos,
+                f.target_pos,
+                BOSS_VFX_ACTOR_CLEARANCE_M,
             );
-        }
-        Boss3dMeshKind::FrostCrystalLance => {
-            // 3 faceted glacial frost-crystal clusters erupting in a forward curved fan curtain!
-            for (k, &ang) in [-0.46_f32, 0.0, 0.46].iter().enumerate() {
-                let yaw = f.yaw_rad + ang;
-                let dir = Quat::from_rotation_y(yaw) * Vec3::Z;
-                let dist = 1.65 + (k as f32) * 0.45;
-                push_3d_prop(
-                    pool,
-                    ActiveBoss3dPropSlot {
-                        active: true,
-                        mesh_kind,
-                        spawn_time_s: sim_time,
-                        lifetime_s: 0.78,
-                        origin: f.pos + dir * dist + Vec3::Y * 0.02,
-                        velocity: Vec3::ZERO,
-                        yaw_rad: yaw,
-                        pitch_rad: 0.16,
-                        roll_rad: ang * 0.25,
-                        spin_yaw_rad_s: 0.0,
-                        spin_roll_rad_s: 0.0,
-                        start_scale: Vec3::new(0.55, 0.12, 0.55),
-                        end_scale: Vec3::new(0.96, 1.14, 0.96),
-                        tint_rgb: [0.92, 0.98, 1.0],
-                        emissive_hdr: [em[0] * 0.55, em[1] * 0.72, em[2] * 0.85],
-                        max_alpha: 0.95,
-                    },
-                );
-            }
-        }
-        Boss3dMeshKind::TwinDaggerInkCross => {
-            // Razor 3D cambered Cross-X obsidian-jade slash snapping cleanly at clash range
+            let vortex_tint = [
+                (0.42 + desc.palette.mid_hue[0] * 0.42).clamp(0.24, 0.84),
+                (0.36 + desc.palette.mid_hue[1] * 0.40).clamp(0.22, 0.78),
+                (0.26 + desc.palette.mid_hue[2] * 0.36).clamp(0.18, 0.72),
+            ];
             push_3d_prop(
                 pool,
                 ActiveBoss3dPropSlot {
@@ -1609,18 +1689,84 @@ fn emit_choreo_3d_props_for_focus(
                     mesh_kind,
                     spawn_time_s: sim_time,
                     lifetime_s: 0.44,
-                    origin: f.pos.lerp(f.target_pos, 0.52) + Vec3::Y * 1.24,
+                    origin,
+                    velocity: fwd * 2.1,
+                    yaw_rad: f.yaw_rad + sign * 0.08,
+                    pitch_rad: 0.0,
+                    roll_rad: f32::from(strike_idx) * 0.72,
+                    spin_yaw_rad_s: 0.0,
+                    spin_roll_rad_s: 8.5 * sign,
+                    start_scale: Vec3::new(0.42, 0.42, 0.36),
+                    end_scale: Vec3::new(0.68, 0.68, 0.80),
+                    tint_rgb: vortex_tint,
+                    emissive_hdr: [em[0] * 0.60, em[1] * 0.56, em[2] * 0.48],
+                    max_alpha: 0.28,
+                },
+            );
+        }
+        Boss3dMeshKind::FrostCrystalLance => {
+            // Wave-25 (`W25-2`): 3 translucent faceted glacial crystal clusters erupting strictly
+            // outside BOTH boss & hero actor capsules (`r >= 1.22 m`, `alpha = 0.32`, `Blend`!)
+            // — eliminating opaque white pyramids clipping Liu Guyan's legs (`V2 2.5s`)!
+            for (k, &ang) in [-0.52_f32, 0.0, 0.52].iter().enumerate() {
+                let yaw = f.yaw_rad + ang;
+                let dir = Quat::from_rotation_y(yaw) * Vec3::Z;
+                let dist = 1.90 + (k as f32) * 0.52;
+                let origin = push_vfx_clear_of_actor_capsules(
+                    f.pos + dir * dist + Vec3::Y * 0.02,
+                    f.pos,
+                    f.target_pos,
+                    BOSS_VFX_ACTOR_CLEARANCE_M,
+                );
+                push_3d_prop(
+                    pool,
+                    ActiveBoss3dPropSlot {
+                        active: true,
+                        mesh_kind,
+                        spawn_time_s: sim_time,
+                        lifetime_s: 0.76,
+                        origin,
+                        velocity: Vec3::ZERO,
+                        yaw_rad: yaw,
+                        pitch_rad: 0.14,
+                        roll_rad: ang * 0.22,
+                        spin_yaw_rad_s: 0.0,
+                        spin_roll_rad_s: 0.0,
+                        start_scale: Vec3::new(0.46, 0.12, 0.46),
+                        end_scale: Vec3::new(0.78, 0.96, 0.78),
+                        tint_rgb: [0.58, 0.86, 0.98],
+                        emissive_hdr: [em[0] * 0.36, em[1] * 0.56, em[2] * 0.72],
+                        max_alpha: 0.32,
+                    },
+                );
+            }
+        }
+        Boss3dMeshKind::TwinDaggerInkCross => {
+            let origin = push_vfx_clear_of_actor_capsules(
+                f.pos.lerp(f.target_pos, 0.52) + Vec3::Y * 1.24,
+                f.pos,
+                f.target_pos,
+                BOSS_VFX_ACTOR_CLEARANCE_M,
+            );
+            push_3d_prop(
+                pool,
+                ActiveBoss3dPropSlot {
+                    active: true,
+                    mesh_kind,
+                    spawn_time_s: sim_time,
+                    lifetime_s: 0.44,
+                    origin,
                     velocity: fwd * 1.8,
                     yaw_rad: f.yaw_rad,
                     pitch_rad: 0.0,
                     roll_rad: sign * 0.22,
                     spin_yaw_rad_s: 0.0,
                     spin_roll_rad_s: sign * 1.4,
-                    start_scale: Vec3::splat(0.62),
-                    end_scale: Vec3::splat(1.36),
+                    start_scale: Vec3::splat(0.60),
+                    end_scale: Vec3::splat(1.16),
                     tint_rgb: tint,
-                    emissive_hdr: em,
-                    max_alpha: 0.88,
+                    emissive_hdr: [em[0] * 0.72, em[1] * 0.72, em[2] * 0.72],
+                    max_alpha: 0.32,
                 },
             );
         }
@@ -1649,76 +1795,91 @@ fn emit_choreo_3d_props_for_focus(
             );
         }
         Boss3dMeshKind::PalmDragonSpiral => {
-            // Twin ascending imperial-gold dragon-qi vortex helixes spiraling cleanly upward
+            let origin = push_vfx_clear_of_actor_capsules(
+                f.pos + fwd * 1.25 + Vec3::Y * 0.08,
+                f.pos,
+                f.target_pos,
+                BOSS_VFX_ACTOR_CLEARANCE_M,
+            );
             push_3d_prop(
                 pool,
                 ActiveBoss3dPropSlot {
                     active: true,
                     mesh_kind,
                     spawn_time_s: sim_time,
-                    lifetime_s: 0.68,
-                    origin: f.pos + fwd * 0.95 + Vec3::Y * 0.08,
+                    lifetime_s: 0.66,
+                    origin,
                     velocity: fwd * 2.4 + Vec3::Y * 0.45,
                     yaw_rad: f.yaw_rad,
                     pitch_rad: 0.0,
                     roll_rad: 0.0,
                     spin_yaw_rad_s: 5.2 * sign,
                     spin_roll_rad_s: 0.0,
-                    start_scale: Vec3::new(0.68, 0.55, 0.68),
-                    end_scale: Vec3::new(1.24, 1.18, 1.24),
+                    start_scale: Vec3::new(0.64, 0.55, 0.64),
+                    end_scale: Vec3::new(1.06, 1.02, 1.06),
                     tint_rgb: tint,
-                    emissive_hdr: em,
-                    max_alpha: 0.84,
+                    emissive_hdr: [em[0] * 0.72, em[1] * 0.72, em[2] * 0.72],
+                    max_alpha: 0.32,
                 },
             );
         }
         Boss3dMeshKind::WhipDragonCoil => {
-            // Sinuous cinnabar-oxblood whip-lash S-helix unfurling forward along `+Z`
+            // Wave-25 (`W25-2`): Sleek translucent cinnabar-oxblood whip-lash S-helix unfurling
+            // strictly clear of Crimson Lady's face/torso (`r >= 1.22 m`, `alpha = 0.32`)!
+            let origin = push_vfx_clear_of_actor_capsules(
+                f.pos + fwd * 1.32 + Vec3::Y * 1.16,
+                f.pos,
+                f.target_pos,
+                BOSS_VFX_ACTOR_CLEARANCE_M,
+            );
             push_3d_prop(
                 pool,
                 ActiveBoss3dPropSlot {
                     active: true,
                     mesh_kind,
                     spawn_time_s: sim_time,
-                    lifetime_s: 0.56,
-                    origin: f.pos + fwd * 0.35 + Vec3::Y * 1.05,
-                    velocity: fwd * 2.8,
-                    yaw_rad: f.yaw_rad + sign * 0.18,
+                    lifetime_s: 0.50,
+                    origin,
+                    velocity: fwd * 2.4,
+                    yaw_rad: f.yaw_rad + sign * 0.16,
                     pitch_rad: 0.0,
-                    roll_rad: sign * 0.38,
-                    spin_yaw_rad_s: sign * 1.6,
-                    spin_roll_rad_s: sign * 2.4,
-                    start_scale: Vec3::new(0.76, 0.76, 0.45),
-                    end_scale: Vec3::new(1.16, 1.12, 1.48),
-                    tint_rgb: tint,
-                    emissive_hdr: em,
-                    max_alpha: 0.88,
+                    roll_rad: sign * 0.32,
+                    spin_yaw_rad_s: sign * 1.5,
+                    spin_roll_rad_s: sign * 2.2,
+                    start_scale: Vec3::new(0.56, 0.56, 0.42),
+                    end_scale: Vec3::new(0.88, 0.86, 1.24),
+                    tint_rgb: [0.88, 0.24, 0.22],
+                    emissive_hdr: [em[0] * 0.64, em[1] * 0.42, em[2] * 0.34],
+                    max_alpha: 0.32,
                 },
             );
         }
         Boss3dMeshKind::GuqinSonicCrescent => {
-            // 3-tier nested harmonic ink-gold Chladni acoustic crescent traveling along `+Z`
+            let origin = push_vfx_clear_of_actor_capsules(
+                f.pos + fwd * 1.32 + Vec3::Y * (1.12 + f32::from(strike_idx % 3) * 0.16),
+                f.pos,
+                f.target_pos,
+                BOSS_VFX_ACTOR_CLEARANCE_M,
+            );
             push_3d_prop(
                 pool,
                 ActiveBoss3dPropSlot {
                     active: true,
                     mesh_kind,
                     spawn_time_s: sim_time,
-                    lifetime_s: 0.64,
-                    origin: f.pos
-                        + fwd * 0.85
-                        + Vec3::Y * (1.12 + f32::from(strike_idx % 3) * 0.16),
-                    velocity: fwd * 6.2,
+                    lifetime_s: 0.58,
+                    origin,
+                    velocity: fwd * 5.2,
                     yaw_rad: f.yaw_rad,
                     pitch_rad: 0.0,
                     roll_rad: sign * 0.16,
                     spin_yaw_rad_s: 0.0,
                     spin_roll_rad_s: 0.0,
-                    start_scale: Vec3::new(0.78, 0.82, 0.78),
-                    end_scale: Vec3::new(1.62, 1.10, 1.38),
+                    start_scale: Vec3::new(0.70, 0.72, 0.70),
+                    end_scale: Vec3::new(1.36, 0.98, 1.18),
                     tint_rgb: tint,
-                    emissive_hdr: em,
-                    max_alpha: 0.86,
+                    emissive_hdr: [em[0] * 0.72, em[1] * 0.72, em[2] * 0.72],
+                    max_alpha: 0.32,
                 },
             );
         }
@@ -1804,11 +1965,23 @@ pub fn sync_boss_signature_vfx(
     }
 
     let hide_overworld = crate::tomb_render::is_subterranean_active(sim);
-    let focus = if hide_overworld {
+    let portrait_quiet = super::is_boss_portrait_active(sim);
+    let focus = if hide_overworld || portrait_quiet {
         None
     } else {
         resolve_live_boss_vfx_focus(sim)
     };
+    if portrait_quiet {
+        for slot in &mut pool.dugu_slots {
+            slot.active = false;
+        }
+        for slot in &mut pool.burst_slots {
+            slot.active = false;
+        }
+        for slot in &mut pool.prop_3d_slots {
+            slot.active = false;
+        }
+    }
     let cam_pos = params.view.as_deref().map(PlayView::camera_position);
 
     // Emit style-authentic 3D Houdini VFX geometry & transient bursts driven by `BossChoreoBeat`,
@@ -1835,7 +2008,12 @@ pub fn sync_boss_signature_vfx(
 
         // 1. Physical `ClashBind` weapon-lock spark flash (Deflect / Mikiri / 9-Break payoff!)
         if clash_triggered {
-            let clash_mid = f.pos.lerp(f.target_pos, 0.46) + Vec3::Y * 1.28;
+            let clash_mid = push_vfx_clear_of_actor_capsules(
+                f.pos.lerp(f.target_pos, 0.48) + Vec3::Y * 1.28,
+                f.pos,
+                f.target_pos,
+                BOSS_VFX_ACTOR_CLEARANCE_M,
+            );
             let idx = pool.dugu_cursor % DUGU_NINE_BREAK_POOL_CAP;
             pool.dugu_cursor = pool.dugu_cursor.wrapping_add(1);
             pool.dugu_slots[idx] = ActiveBossBurstSlot {
@@ -1848,7 +2026,7 @@ pub fn sync_boss_signature_vfx(
                 start_scale: 0.65,
                 end_scale: 2.35,
                 vertical_card: true,
-                tint_hdr: [1.55, 1.38, 0.88],
+                tint_hdr: [1.35, 1.18, 0.78],
                 source: Some(BossDecalTextureSource::NineBreakSlash),
             };
             pool.total_nine_break_flashes = pool.total_nine_break_flashes.saturating_add(1);
@@ -1858,19 +2036,19 @@ pub fn sync_boss_signature_vfx(
                     active: true,
                     mesh_kind: Boss3dMeshKind::CalligraphicSlashRibbon,
                     spawn_time_s: sim_time,
-                    lifetime_s: 0.36,
+                    lifetime_s: 0.34,
                     origin: clash_mid,
                     velocity: Vec3::ZERO,
                     yaw_rad: f.yaw_rad + 0.32,
-                    pitch_rad: 0.28,
-                    roll_rad: -0.45,
-                    spin_yaw_rad_s: 6.2,
+                    pitch_rad: 0.26,
+                    roll_rad: -0.42,
+                    spin_yaw_rad_s: 5.8,
                     spin_roll_rad_s: 0.0,
-                    start_scale: Vec3::splat(0.52),
-                    end_scale: Vec3::splat(1.12),
-                    tint_rgb: [1.0, 0.94, 0.78],
-                    emissive_hdr: [1.38, 1.12, 0.58],
-                    max_alpha: 0.88,
+                    start_scale: Vec3::splat(0.48),
+                    end_scale: Vec3::splat(0.92),
+                    tint_rgb: [0.92, 0.88, 0.78],
+                    emissive_hdr: [0.95, 0.80, 0.42],
+                    max_alpha: 0.30,
                 },
             );
             pool.last_trigger_tick = sim.tick;
@@ -2091,14 +2269,18 @@ pub fn sync_boss_signature_vfx(
                     continue;
                 }
                 let u = (age / s.lifetime_s.max(0.05)).clamp(0.0, 1.0);
-                let ease = 1.0 - (1.0 - u).powi(2);
-                let sc = s.start_scale + (s.end_scale - s.start_scale) * ease;
-                let alpha = ((1.0 - u).powf(1.35) * 0.52).clamp(0.0, 0.52);
-                tf.translation = s.origin;
+                let ease = 1.0 - (1.0 - u).powi(3);
+                let env = super::c1_vfx_envelope(u, 0.16);
+                let sc =
+                    (s.start_scale + (s.end_scale - s.start_scale) * ease) * (0.42 + 0.58 * env);
+                let alpha = (env * 0.44).clamp(0.0, 0.44);
+                let arc_curl = Quat::from_rotation_y(s.yaw_rad)
+                    * Vec3::new((u * PI).sin() * 0.10, (u * PI).sin() * 0.08, ease * 0.16);
+                tf.translation = s.origin + arc_curl;
                 tf.rotation = Quat::from_rotation_y(s.yaw_rad)
                     * Quat::from_rotation_x(FRAC_PI_2)
-                    * Quat::from_rotation_z(s.roll_rad);
-                tf.scale = Vec3::new(sc, 1.0, sc * 0.78);
+                    * Quat::from_rotation_z(s.roll_rad + u * 0.24);
+                tf.scale = Vec3::new(sc.max(0.05), 1.0, (sc * 0.78).max(0.05));
                 if let Some(mut mat) = materials.get_mut(&pool.dugu_mats[usize::from(idx)]) {
                     mat.base_color =
                         Color::linear_rgba(s.tint_hdr[0], s.tint_hdr[1], s.tint_hdr[2], alpha);
@@ -2168,18 +2350,21 @@ pub fn sync_boss_signature_vfx(
                     continue;
                 }
                 let u = (age / s.lifetime_s.max(0.05)).clamp(0.0, 1.0);
-                let ease = 1.0 - (1.0 - u).powi(2);
-                let sc = s.start_scale + (s.end_scale - s.start_scale) * ease;
-                let alpha = ((1.0 - u).powf(1.35) * 0.56).clamp(0.0, 0.56);
-                tf.translation = s.origin + Vec3::Y * (u * 0.22);
+                let ease = 1.0 - (1.0 - u).powi(3);
+                let env = super::c1_vfx_envelope(u, 0.15);
+                let sc =
+                    (s.start_scale + (s.end_scale - s.start_scale) * ease) * (0.45 + 0.55 * env);
+                let alpha = (env * 0.46).clamp(0.0, 0.46);
+                let arc_lift = (u * PI).sin() * 0.14 + ease * 0.18;
+                tf.translation = s.origin + Vec3::Y * arc_lift;
                 tf.rotation = if s.vertical_card {
                     Quat::from_rotation_y(s.yaw_rad)
                         * Quat::from_rotation_x(FRAC_PI_2 - 0.18)
-                        * Quat::from_rotation_z(s.roll_rad)
+                        * Quat::from_rotation_z(s.roll_rad + u * 0.18)
                 } else {
-                    Quat::from_rotation_y(s.yaw_rad + u * PI * 0.55)
+                    Quat::from_rotation_y(s.yaw_rad + ease * PI * 0.58)
                 };
-                tf.scale = Vec3::new(sc, 1.0, sc);
+                tf.scale = Vec3::new(sc.max(0.05), 1.0, sc.max(0.05));
                 if let Some(mut mat) = materials.get_mut(&pool.burst_mats[usize::from(idx)]) {
                     if let Some(btex) = btex_ref
                         && let Some(src) = s.source
@@ -2206,23 +2391,34 @@ pub fn sync_boss_signature_vfx(
                     continue;
                 }
                 let u = (age / s.lifetime_s.max(0.05)).clamp(0.0, 1.0);
-                let ease = 1.0 - (1.0 - u).powi(2);
-                let fade = if u < 0.12 {
-                    (u / 0.12).clamp(0.0, 1.0)
-                } else {
-                    (1.0 - ((u - 0.12) / 0.88)).powf(1.25).clamp(0.0, 1.0)
-                };
+                let ease = 1.0 - (1.0 - u).powi(3);
+                // Smooth C1 ease-in/out opacity & scale envelope (`#1507` — zero instant spawn/despawn pop!).
+                let fade = super::c1_vfx_envelope(u, 0.15);
                 let target_mesh = pool.mesh_3d_handles[s.mesh_kind.index()].clone();
                 if mesh3d.0 != target_mesh {
                     mesh3d.0 = target_mesh;
                 }
-                tf.translation = s.origin + s.velocity * age;
-                tf.rotation = Quat::from_rotation_y(s.yaw_rad + s.spin_yaw_rad_s * age)
+                // Curved calligraphic advection on traveling ribbons/whips/helixes/crescents!
+                let curve_offset = if s.velocity.length_squared() > 0.25 {
+                    let sign = if s.roll_rad >= 0.0 { 1.0_f32 } else { -1.0_f32 };
+                    Quat::from_rotation_y(s.yaw_rad)
+                        * Vec3::new((u * PI).sin() * 0.14 * sign, (u * PI).sin() * 0.10, 0.0)
+                } else {
+                    Vec3::ZERO
+                };
+                let travel_age = s.lifetime_s * (u * 0.65 + ease * 0.35);
+                tf.translation = s.origin + s.velocity * travel_age + curve_offset;
+                tf.rotation = Quat::from_rotation_y(s.yaw_rad + s.spin_yaw_rad_s * travel_age)
                     * Quat::from_rotation_x(s.pitch_rad)
-                    * Quat::from_rotation_z(s.roll_rad + s.spin_roll_rad_s * age);
-                tf.scale = s.start_scale.lerp(s.end_scale, ease);
+                    * Quat::from_rotation_z(s.roll_rad + s.spin_roll_rad_s * travel_age);
+                let scale_env = 0.35 + 0.65 * fade;
+                tf.scale = s.start_scale.lerp(s.end_scale, ease) * scale_env;
                 if let Some(mut mat) = materials.get_mut(&pool.prop_3d_mats[usize::from(idx)]) {
-                    let is_solid = s.mesh_kind.is_physical_solid();
+                    let is_solid = s.mesh_kind.is_physical_solid()
+                        && !matches!(
+                            s.mesh_kind,
+                            Boss3dMeshKind::FrostCrystalLance | Boss3dMeshKind::MoltenFissureRidge
+                        );
                     mat.metallic = if s.mesh_kind.is_metallic_forged() {
                         0.85
                     } else {
@@ -2230,13 +2426,17 @@ pub fn sync_boss_signature_vfx(
                     };
                     mat.perceptual_roughness = match s.mesh_kind {
                         Boss3dMeshKind::MoltenFissureRidge => 0.76,
-                        Boss3dMeshKind::FrostCrystalLance => 0.18,
+                        Boss3dMeshKind::FrostCrystalLance => 0.14,
                         Boss3dMeshKind::SculptedSongJian
                         | Boss3dMeshKind::VajraBronzeBellLattice => 0.28,
                         _ => 0.38,
                     };
-                    let eff_alpha =
-                        (s.max_alpha * fade).clamp(0.02, if is_solid { 0.98 } else { 0.88 });
+                    let max_cap = if is_solid {
+                        0.98
+                    } else {
+                        BOSS_VFX_MAX_TRANSLUCENT_ALPHA
+                    };
+                    let eff_alpha = (s.max_alpha * fade).clamp(0.02, max_cap);
                     mat.alpha_mode = if is_solid && eff_alpha > 0.85 {
                         AlphaMode::Opaque
                     } else {
@@ -2790,6 +2990,158 @@ mod tests {
         assert!(
             pool.total_nine_break_flashes >= 1,
             "ClashBind must fire immediate clash-spark feedback"
+        );
+    }
+
+    #[test]
+    fn w25_boss_3d_vfx_and_mandala_swords_clear_actor_capsules_and_suppress_during_portraits() {
+        let boss_pos = Vec3::new(0.0, 1.0, 0.0);
+        let target_pos = Vec3::new(0.0, 1.0, 2.2);
+
+        // 1. SlashRibbon, FrostCrystalLance, and WhipDragonCoil strictly clear boss & target (`r >= 1.15 m`) and alpha <= 0.42!
+        let mut pool = BossSignatureVfxPool {
+            mandala_tier_mats: std::array::from_fn(|_| Handle::default()),
+            bagua_altar_mat: Handle::default(),
+            domain_ring_mat: Handle::default(),
+            domain_decal_mats: std::array::from_fn(|_| Handle::default()),
+            dugu_mats: std::array::from_fn(|_| Handle::default()),
+            burst_mats: std::array::from_fn(|_| Handle::default()),
+            prop_3d_mats: std::array::from_fn(|_| Handle::default()),
+            mesh_3d_handles: std::array::from_fn(|_| Handle::default()),
+            boss_3d_meshes_checked: true,
+            using_baked_boss_3d_meshes: false,
+            dugu_slots: [ActiveBossBurstSlot::default(); DUGU_NINE_BREAK_POOL_CAP],
+            dugu_cursor: 0,
+            burst_slots: [ActiveBossBurstSlot::default(); BOSS_SIGNATURE_BURST_POOL_CAP],
+            burst_cursor: 0,
+            prop_3d_slots: [ActiveBoss3dPropSlot::default(); BOSS_3D_PROP_POOL_CAP],
+            prop_3d_cursor: 0,
+            last_skill_id: u16::MAX,
+            last_cancel_mult: 1,
+            last_shatter_ticks: 0,
+            last_trigger_tick: 0,
+            last_choreo_transitions: 0,
+            last_clash_sparks: 0,
+            textures_bound: true,
+            active_mandala_swords_rendered: 0,
+            active_3d_props_rendered: 0,
+            total_nine_break_flashes: 0,
+            total_style_bursts_triggered: 0,
+            total_3d_props_triggered: 0,
+        };
+        for (style, mv, expect_kind) in [
+            (
+                BossMartialStyleId::DuguJiujian,
+                BossSkillMoveId::DuguFeintPoJian,
+                Boss3dMeshKind::CalligraphicSlashRibbon,
+            ),
+            (
+                WuxiaLegendBossId::LiuGuyun.martial_style(),
+                BossSkillMoveId::HanshuangIceLanceFan,
+                Boss3dMeshKind::FrostCrystalLance,
+            ),
+            (
+                WuxiaLegendBossId::MurongQinglian.martial_style(),
+                BossSkillMoveId::ChilianCoiledLashArc,
+                Boss3dMeshKind::WhipDragonCoil,
+            ),
+            (
+                WuxiaLegendBossId::NieBuTwinTempest.martial_style(),
+                BossSkillMoveId::BawangMoltenFissure,
+                Boss3dMeshKind::MoltenFissureRidge,
+            ),
+            (
+                WuxiaLegendBossId::XiongZhenShanhe.martial_style(),
+                BossSkillMoveId::BainiaoSpiralDrill,
+                Boss3dMeshKind::SpearVortexHelix,
+            ),
+        ] {
+            pool.prop_3d_slots = [ActiveBoss3dPropSlot::default(); BOSS_3D_PROP_POOL_CAP];
+            let mut domain = BossPhaseDomainState::new_for_style(style, 3);
+            domain.choreo.active_move = mv;
+            domain.choreo.beat = BossChoreoBeat::ActiveStrikeBeat { idx: 0, total: 12 };
+            let focus = LiveBossVfxFocus {
+                style_id: style,
+                pos: boss_pos,
+                yaw_rad: 0.0,
+                target_pos,
+                phase: 2,
+                windup_active: false,
+                windup_progress: 0.0,
+                domain,
+            };
+            emit_choreo_3d_props_for_focus(&mut pool, focus, descriptor_for_style(style), 1.0);
+            let emitted: Vec<_> = pool
+                .prop_3d_slots
+                .iter()
+                .filter(|s| s.active && s.mesh_kind == expect_kind)
+                .collect();
+            assert!(!emitted.is_empty(), "expected emitted {expect_kind:?}");
+            for s in emitted {
+                let d_boss = Vec2::new(s.origin.x - boss_pos.x, s.origin.z - boss_pos.z).length();
+                assert!(
+                    d_boss >= BOSS_VFX_ACTOR_CLEARANCE_M - 1e-3,
+                    "{expect_kind:?} must clear boss capsule >= {BOSS_VFX_ACTOR_CLEARANCE_M} m (got {d_boss:.3} m)"
+                );
+                assert!(
+                    s.max_alpha <= BOSS_VFX_MAX_TRANSLUCENT_ALPHA + 1e-4,
+                    "{expect_kind:?} alpha must stay <= {BOSS_VFX_MAX_TRANSLUCENT_ALPHA} (got {:.2})",
+                    s.max_alpha
+                );
+            }
+        }
+
+        // 2. All 64 Jiansheng Mandala swords clear boss torso/head (`>= 1.05 m`) and floor (`>= 1.24 m`)
+        //    even during active Phase-3 SpiralConvergencePoJian volleys!
+        let mut js_dom = BossPhaseDomainState::new_for_style(BossMartialStyleId::Jiansheng, 3);
+        js_dom.on_phase_shift(3);
+        js_dom.mandala_stage = MandalaStage::SpiralConvergencePoJian;
+        js_dom.mandala_active_swords = 64;
+        js_dom.choreo.beat = BossChoreoBeat::ActiveStrikeBeat { idx: 1, total: 8 };
+        for wave in 1..=4u8 {
+            js_dom.choreo.volley_wave_index = wave;
+            let mut flat = 0u8;
+            for (tier, spec) in jiansheng_mandala_ring_specs().iter().enumerate() {
+                for ti in 0..spec.sword_count {
+                    let (wpos, _, _) = compute_mandala_sword_pose(
+                        flat,
+                        tier as u8,
+                        ti,
+                        boss_pos,
+                        0.0,
+                        target_pos,
+                        Some(Vec3::new(0.0, 2.2, 6.5)),
+                        js_dom,
+                        2.4,
+                    )
+                    .expect("mandala sword visible");
+                    assert!(
+                        wpos.y >= boss_pos.y + MANDALA_MIN_BLADE_Y_M - 1e-4,
+                        "Mandala sword #{flat} (wave {wave}) dipped below floor clearance: y={:.3}",
+                        wpos.y
+                    );
+                    if wpos.y < boss_pos.y + 2.45 {
+                        let d_boss = Vec2::new(wpos.x - boss_pos.x, wpos.z - boss_pos.z).length();
+                        assert!(
+                            d_boss >= MANDALA_BOSS_TORSO_CLEARANCE_M - 1e-3,
+                            "Mandala sword #{flat} (wave {wave}) pierced Jiansheng torso: d={d_boss:.3} m"
+                        );
+                    }
+                    flat += 1;
+                }
+            }
+        }
+
+        // 3. Portrait beat suppresses live boss VFX focus completely!
+        let mut sim = SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+        let js_idx = WuxiaLegendBossId::Jiansheng.index();
+        sim.wuxia_gauntlet.bosses[js_idx].engaged = true;
+        sim.wuxia_gauntlet.bosses[js_idx].hp = 1_500;
+        sim.wuxia_gauntlet.bosses[js_idx].attack_cd_ticks =
+            crate::showcase::BOSS_PORTRAIT_POSE_CD_THRESHOLD;
+        assert!(
+            resolve_live_boss_vfx_focus(&sim).is_none(),
+            "Portrait boss beat must suppress all live boss VFX focus"
         );
     }
 }

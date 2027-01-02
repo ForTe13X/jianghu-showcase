@@ -14,9 +14,19 @@ enum Cut {
     Divided,
 }
 
-const TRAVEL: [&str; 2] = [
+const TRAVEL: [&str; 12] = [
     "song_hero_xingzhe_27j_OuterGarment",
     "song_hero_xingzhe_27j_Trousers",
+    "song_boss_dugu_27j_OuterGarment",
+    "song_boss_xiongba_27j_OuterGarment",
+    "song_boss_crimson_lady_27j_OuterGarment",
+    "song_boss_jiansheng_27j_OuterGarment",
+    "song_boss_shaolin_abbot_27j_OuterGarment",
+    "song_npc_bandit_raider_27j_OuterGarment",
+    "song_scholar_su_27j_OuterGarment",
+    "song_constable_zhan_27j_OuterGarment",
+    "song_heroine_linwan_27j_OuterGarment",
+    "song_warlord_hu_27j_OuterGarment",
 ];
 
 pub(crate) fn travel_layer(name: &str) -> Option<usize> {
@@ -93,6 +103,28 @@ impl Pleats {
         })
     }
 
+    /// Wave-25 (`W25-3`): High-ROM divided-coat clearance extending [`Self::lift`] to deep
+    /// rear-hip sprint extension (`> 0.24 m`), deep crouched evades (`knee.y > -0.34 m`),
+    /// and lateral leg sweeps (`|knee.x| > 0.20 m`) while remaining bit-identical on ordinary
+    /// forward/neutral strides!
+    pub(crate) fn lift_high_rom([left, shin_l, right, shin_r]: [&Transform; 4]) -> [f32; 2] {
+        let base = Self::lift([left, shin_l, right, shin_r]);
+        let along = Quat::from_rotation_x(-0.345631);
+        [(left, shin_l, base[0]), (right, shin_r, base[1])].map(|(thigh, shin, fwd)| {
+            let knee = along * thigh.transform_point(shin.translation);
+            if !knee.is_finite() {
+                return 0.0;
+            }
+            // Extreme rear-hip sprint push-off (`21.8°+`) & martial kicks behind vertical
+            let rear = ((-knee.z - 0.24) / 0.22).clamp(0.0, 1.0) * 0.72;
+            // Deep crouch / low trailing-blade evade (`-0.30 m` pelvis drop lifts knee toward waist)
+            let crouch = ((knee.y + 0.34) / 0.20).clamp(0.0, 1.0) * 0.68;
+            // Wide lateral pivot / martial side-sweep clearing flared hem
+            let lateral = ((knee.x.abs() - 0.20) / 0.22).clamp(0.0, 1.0) * 0.58;
+            fwd.max(rear).max(crouch).max(lateral).clamp(0.0, 1.0)
+        })
+    }
+
     pub(super) fn fit(&self, dst: &mut MorphWeights, limbs: &Query<&mut Transform>) {
         fn assign<const N: usize>(dst: &mut MorphWeights, values: [f32; N]) {
             if dst.weights().len() == N && dst.weights() != values {
@@ -102,7 +134,7 @@ impl Pleats {
         let joints = limbs.get_many(self.joints);
         match self.cut {
             Cut::Apron => assign(dst, joints.map(Self::weights).unwrap_or_default()),
-            Cut::Divided => assign(dst, joints.map(Self::lift).unwrap_or_default()),
+            Cut::Divided => assign(dst, joints.map(Self::lift_high_rom).unwrap_or_default()),
         }
     }
 }
@@ -228,5 +260,42 @@ mod tests {
                 [0.; 2]
             );
         }
+    }
+
+    #[test]
+    fn w25_pleats_travel_covers_all_12_models_and_high_rom_clears_deep_sprint_and_evade() {
+        assert_eq!(
+            TRAVEL.len(),
+            12,
+            "TRAVEL must cover all 12 cast & boss outer garments"
+        );
+        let hip = Transform::IDENTITY;
+        let bind_knee = |x: f32, y: f32, z: f32| {
+            Transform::from_translation(Quat::from_rotation_x(0.345631) * Vec3::new(x, y, z))
+        };
+        let idle = bind_knee(0.158, -0.440, 0.024883);
+        // Idle bind knee stays exact (`[0.0, 0.0]`, zero spurious lift)
+        assert_eq!(Pleats::lift_high_rom([&hip, &idle, &hip, &idle]), [0.; 2]);
+        // Deep rear-hip sprint extension (`-knee.z > 0.24`) adds clearance
+        let rear = bind_knee(0.158, -0.440, -0.34);
+        let rear_lift = Pleats::lift_high_rom([&hip, &rear, &hip, &idle]);
+        assert!(
+            rear_lift[0] > 0.10,
+            "deep rear-hip stride must clear outer robe hem: {rear_lift:?}"
+        );
+        // Deep crouched evade (`knee.y > -0.34`) adds clearance
+        let crouch = bind_knee(0.158, -0.22, 0.024883);
+        let crouch_lift = Pleats::lift_high_rom([&hip, &crouch, &hip, &idle]);
+        assert!(
+            crouch_lift[0] > 0.15,
+            "deep crouch/evade knee raise must clear outer robe hem: {crouch_lift:?}"
+        );
+        // Wide lateral sweep (`|knee.x| > 0.20`) adds clearance
+        let lateral = bind_knee(0.34, -0.440, 0.024883);
+        let lat_lift = Pleats::lift_high_rom([&hip, &lateral, &hip, &idle]);
+        assert!(
+            lat_lift[0] > 0.15,
+            "wide lateral martial sweep must clear outer robe hem: {lat_lift:?}"
+        );
     }
 }

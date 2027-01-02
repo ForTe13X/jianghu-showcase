@@ -512,6 +512,15 @@ impl MountainTrialState {
         let nz = b.z_mm + (sin_bps(move_angle) * speed_mm_tick) / 10_000;
         b.x_mm = nx.clamp(min_x, max_x);
         b.z_mm = nz.clamp(min_z, max_z);
+        // W25-1: Solid Hero <-> Mountain Boss capsule separation (`>= 980 mm`) inside arena bounds!
+        crate::wuxia_boss_gauntlet::separate_boss_from_hero_clamped(
+            &mut b.x_mm,
+            &mut b.z_mm,
+            px_mm,
+            pz_mm,
+            980,
+            (min_x, max_x, min_z, max_z),
+        );
 
         // Telegraph attack cadence (mildly brisker in Phase 2 or mountain gusts)
         b.attack_cd_ticks = b.attack_cd_ticks.saturating_sub(1);

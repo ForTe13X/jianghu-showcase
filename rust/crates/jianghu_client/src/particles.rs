@@ -2781,11 +2781,11 @@ pub fn init_particle_pool(
             [0.22, 0.72, 1.18, 0.48],
             false,
         ),
-        // 8: VioletSpark — crisp electric thunder needle fork
+        // 8: VioletSpark — crisp cool electric sky-indigo thunder needle fork (`P3-5` zero magenta!)
         mk(
             materials,
             tex.vfx_spark_streak.clone(),
-            [1.45, 0.92, 3.05, 0.94],
+            [0.34, 1.38, 3.15, 0.92],
             true,
         ),
         // 9: GoldFlare — crisp forged-steel hot cinder streak (zero 4-point RPG star sticker!)

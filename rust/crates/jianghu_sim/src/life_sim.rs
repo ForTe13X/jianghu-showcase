@@ -3762,12 +3762,12 @@ impl LivingWorldRoutineState {
         }
 
         for (ci, c) in self.regional_citizens.iter_mut().enumerate() {
-            if c.region == WorldRegionId::LinanWestLake {
-                continue;
-            }
-            // 1. Peer-to-peer separation + Y-up right-hand passing bias (water-guarded!)
+            let is_linan = c.region == WorldRegionId::LinanWestLake;
+            // 1. Peer-to-peer positional separation + Y-up right-hand passing bias (water/walkable-guarded!)
             let mut sep_x = 0i32;
             let mut sep_z = 0i32;
+            let mut hard_sep_x = 0i32;
+            let mut hard_sep_z = 0i32;
             for (oj, &(oreg, ox, oz)) in peer_snap.iter().take(peer_len).enumerate() {
                 if oj == ci || oreg != c.region {
                     continue;
@@ -3775,7 +3775,17 @@ impl LivingWorldRoutineState {
                 let rx = c.x_mm - ox;
                 let rz = c.z_mm - oz;
                 let d2 = i64::from(rx) * i64::from(rx) + i64::from(rz) * i64::from(rz);
-                if d2 > 0 && d2 < 780 * 780 {
+                if d2 < 680 * 680 {
+                    if d2 == 0 {
+                        let sign = if ci < oj { -1 } else { 1 };
+                        hard_sep_x += sign * 350;
+                    } else {
+                        let dist = crate::aegis_crowd::isqrt_u64(d2 as u64).max(1) as i64;
+                        let need = (690 - dist) / 2 + 2;
+                        hard_sep_x += (i64::from(rx) * need / dist) as i32;
+                        hard_sep_z += (i64::from(rz) * need / dist) as i32;
+                    }
+                } else if !is_linan && d2 < 780 * 780 {
                     let dist = crate::aegis_crowd::isqrt_u64(d2 as u64).max(1) as i64;
                     let push = ((780 - dist) * 26 / 780).clamp(4, 24);
                     // Radial separation + gentle Y-up right-hand tangent `(+rz, -rx) * 0.35`
@@ -3785,25 +3795,66 @@ impl LivingWorldRoutineState {
                         ((i64::from(rz) * push - (i64::from(rx) * push * 35) / 100) / dist) as i32;
                 }
             }
-            if sep_x != 0 || sep_z != 0 {
-                let cx = c.x_mm + sep_x.clamp(-26, 26);
-                let cz = c.z_mm + sep_z.clamp(-26, 26);
-                if !segment_hits_outer_water(c.x_mm, c.z_mm, cx, cz, OUTER_WATER_CLEARANCE_MM) {
+            let total_dx = if hard_sep_x != 0 || hard_sep_z != 0 {
+                hard_sep_x.clamp(-360, 360)
+            } else {
+                sep_x.clamp(-26, 26)
+            };
+            let total_dz = if hard_sep_x != 0 || hard_sep_z != 0 {
+                hard_sep_z.clamp(-360, 360)
+            } else {
+                sep_z.clamp(-26, 26)
+            };
+            if total_dx != 0 || total_dz != 0 {
+                let cx = c.x_mm + total_dx;
+                let cz = c.z_mm + total_dz;
+                let safe = if is_linan {
+                    jianghu_world::linan::walkable(cx, cz, jianghu_world::linan::BODY)
+                } else {
+                    !segment_hits_outer_water(c.x_mm, c.z_mm, cx, cz, OUTER_WATER_CLEARANCE_MM)
+                };
+                if safe {
                     c.x_mm = cx;
                     c.z_mm = cz;
                     self.nav_rvo_yields = self.nav_rvo_yields.saturating_add(1);
                 }
             }
-            // 2. Hero / warhorse lateral parting with strict outer-water flank safety clamp!
-            if c.region == hero_region && (hero_mounted || hero_spd >= 3_200) {
+            if is_linan {
+                // Hard Hero-vs-Lin'an-citizen capsule separation (`>= 740 mm`) strictly validated
+                // against `linan::walkable` so West Lake citizens NEVER overlap Hero or enter water!
+                if c.region == hero_region {
+                    let rx = c.x_mm - hero_x_mm;
+                    let rz = c.z_mm - hero_z_mm;
+                    let d2 = i64::from(rx) * i64::from(rx) + i64::from(rz) * i64::from(rz);
+                    if d2 < 740 * 740 {
+                        let (nx, nz) = if d2 == 0 {
+                            (c.x_mm + 760, c.z_mm)
+                        } else {
+                            let dist = crate::aegis_crowd::isqrt_u64(d2 as u64).max(1) as i64;
+                            let need = 760 - dist;
+                            (
+                                c.x_mm + (i64::from(rx) * need / dist) as i32,
+                                c.z_mm + (i64::from(rz) * need / dist) as i32,
+                            )
+                        };
+                        if jianghu_world::linan::walkable(nx, nz, jianghu_world::linan::BODY) {
+                            c.x_mm = nx;
+                            c.z_mm = nz;
+                        }
+                    }
+                }
+                continue;
+            }
+            // 2. Hero / warhorse lateral parting (walking, jogging, sprinting & mounted!) + hard 740 mm separation!
+            if c.region == hero_region && (hero_mounted || hero_spd >= 150) {
                 let rx = c.x_mm - hero_x_mm;
                 let rz = c.z_mm - hero_z_mm;
                 let d2 = i64::from(rx) * i64::from(rx) + i64::from(rz) * i64::from(rz);
                 if d2 > 0 && d2 <= i64::from(detect_r) * i64::from(detect_r) {
-                    let (fx_bps, fz_bps) = if hero_spd >= 500 {
+                    let (fx_bps, fz_bps) = if hero_spd >= 150 {
                         (
-                            (hero_vx_mm * 10_000) / hero_spd,
-                            (hero_vz_mm * 10_000) / hero_spd,
+                            (hero_vx_mm * 10_000) / hero_spd.max(1),
+                            (hero_vz_mm * 10_000) / hero_spd.max(1),
                         )
                     } else {
                         (0, 10_000)
@@ -3818,7 +3869,7 @@ impl LivingWorldRoutineState {
                         / 10_000) as i32;
                     if ahead >= -800 && lat.abs() < safe_lat {
                         let pref_side = if lat >= 0 { 1 } else { -1 };
-                        let step = if hero_mounted { 48 } else { 30 };
+                        let step = if hero_mounted { 48 } else { 32 };
                         let try_flank = |s: i32| -> Option<(i32, i32)> {
                             let nx = c.x_mm + (px_bps * s * step) / 10_000;
                             let nz = c.z_mm + (pz_bps * s * step) / 10_000;
@@ -3842,6 +3893,28 @@ impl LivingWorldRoutineState {
                             c.x_mm = nx;
                             c.z_mm = nz;
                         }
+                    }
+                }
+            }
+            // Hard Hero-vs-RegionalCitizen solid capsule separation (`>= 740 mm`) even when Hero stands still!
+            if c.region == hero_region {
+                let rx = c.x_mm - hero_x_mm;
+                let rz = c.z_mm - hero_z_mm;
+                let d2 = i64::from(rx) * i64::from(rx) + i64::from(rz) * i64::from(rz);
+                if d2 < 740 * 740 {
+                    let (nx, nz) = if d2 == 0 {
+                        (c.x_mm + 760, c.z_mm)
+                    } else {
+                        let dist = crate::aegis_crowd::isqrt_u64(d2 as u64).max(1) as i64;
+                        let need = 760 - dist;
+                        (
+                            c.x_mm + (i64::from(rx) * need / dist) as i32,
+                            c.z_mm + (i64::from(rz) * need / dist) as i32,
+                        )
+                    };
+                    if !segment_hits_outer_water(c.x_mm, c.z_mm, nx, nz, OUTER_WATER_CLEARANCE_MM) {
+                        c.x_mm = nx;
+                        c.z_mm = nz;
                     }
                 }
             }

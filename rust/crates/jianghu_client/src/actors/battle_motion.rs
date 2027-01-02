@@ -50,8 +50,8 @@ pub const MAX_ACTIVE_COMBATANT_SLOTS: usize = 32;
 pub const MAX_COLLAPSE_TRACK_SLOTS: usize = 64;
 /// Minimum multi-tick collapse duration (`24` ticks = `0.40 s` @ 60 Hz, strictly `>= 22` ticks).
 pub const MIN_VISUAL_COLLAPSE_TICKS: u16 = 24;
-/// Maximum allowed rear/planted foot yaw divergence from facing (`±28°`, fixes `#905 B5`).
-pub const MAX_FOOT_YAW_TWIST_RAD: f32 = 28.0 * PI / 180.0;
+/// Maximum allowed rear/planted foot yaw divergence from facing (`±40°` martial pivot turnout, `W24-3`).
+pub const MAX_FOOT_YAW_TWIST_RAD: f32 = 40.0 * PI / 180.0;
 /// Post-solve per-bone slew ceiling (`38°/tick`, strictly `< 45°/tick` -> `0` joint pops).
 pub const MAX_BATTLE_JOINT_STEP_RAD: f32 = 38.0 * PI / 180.0;
 /// Canonical 60 Hz fixed dt fallback for headless / micro-benchmark solves.
@@ -235,6 +235,10 @@ pub fn hero_battle_keeps_loco_lower_body(sim: &jianghu_sim::SimWorld) -> bool {
             st.hit_react.kind,
             HitReactKind::Stagger | HitReactKind::KnockbackArc
         )
+        || matches!(
+            st.parry_phase,
+            ParryPhase::ActiveDeflect | ParryPhase::ParryRecoil | ParryPhase::RiposteWindow
+        )
     {
         return false;
     }
@@ -243,7 +247,7 @@ pub fn hero_battle_keeps_loco_lower_body(sim: &jianghu_sim::SimWorld) -> bool {
             .strike(st.beat)
             .upper_body_only_capable;
     }
-    // Guard / Parry / light Flinch keep `loco_sota` lower-body zero-skate Foot-IK active!
+    // Walking `GuardRaise` & light Flinch keep `loco_sota` lower-body zero-skate Foot-IK active!
     true
 }
 
@@ -402,23 +406,24 @@ pub fn eval_evade_kinematics(state: &CombatStyleState) -> BattleKinematicsFrame 
     let prog = (f32::from(state.evade_progress_bps) / 10_000.0).clamp(0.0, 1.0);
     let s = smoothstep(prog);
 
-    // Continuous 3-phase athletic envelope (zero static scissor freeze!):
-    // - `Launch`: deep explosive crouch push-off (`pelvis -0.14..-0.18 m`, knee `+25°`, lead foot drives).
-    // - `Glide`: low athletic skimming stride (`-0.15..-0.175 m` crouch, `18-22°` directional torso lean).
+    // Continuous 3-phase *Phantom Blade Zero* (`1:50`) low trailing-blade evade envelope:
+    // - `Launch`: deep explosive crouch push-off (`-0.21..-0.28 m` drop, lead foot drives).
+    // - `Glide`: near-knee-level crouched skim (`-0.28..-0.30 m` drop, `28°` directional bank,
+    //   near-horizontal trailing blade arm behind hip!).
     // - `BrakeSettle`: planted braking stride absorbing momentum smoothly back into ready guard.
     let (crouch_m, lean_gain, stride_phase, foot_lift) = match state.evade_phase {
-        EvadePhase::Launch => (0.145 + 0.04 * s, 0.62 + 0.38 * s, 0.18 + 0.38 * s, 0.06 * s),
+        EvadePhase::Launch => (0.21 + 0.07 * s, 0.65 + 0.35 * s, 0.20 + 0.38 * s, 0.07 * s),
         EvadePhase::Glide => (
-            0.182 - 0.024 * (s * PI).sin(),
+            0.296 - 0.022 * (s * PI).sin(),
             1.0,
-            0.56 + 0.42 * s,
-            0.120 * (s * PI).sin().max(0.28),
+            0.58 + 0.42 * s,
+            0.135 * (s * PI).sin().max(0.30),
         ),
         EvadePhase::BrakeSettle => (
-            0.175 - 0.095 * s,
-            1.0 - 0.76 * s,
+            0.285 - 0.165 * s,
+            1.0 - 0.78 * s,
             0.98 - 0.56 * s,
-            0.032 * (1.0 - s),
+            0.036 * (1.0 - s),
         ),
         EvadePhase::None => (0.04, 0.0, 0.0, 0.0),
     };
@@ -427,21 +432,21 @@ pub fn eval_evade_kinematics(state: &CombatStyleState) -> BattleKinematicsFrame 
         match state.evade_dir {
             EvadeDirection::Forward => {
                 let p = if state.evade_phase == EvadePhase::BrakeSettle {
-                    0.50 * (1.0 - s) + 0.12 * s
+                    0.66 * (1.0 - s) + 0.14 * s
                 } else {
-                    0.52 * lean_gain
+                    0.68 * lean_gain
                 };
-                let split = 0.28 * (0.45 + 0.55 * stride_phase);
+                let split = 0.31 * (0.45 + 0.55 * stride_phase);
                 (
                     p,
-                    -0.22 * lean_gain,
-                    -0.07 * lean_gain,
+                    -0.28 * lean_gain,
+                    -0.09 * lean_gain,
                     0.0,
-                    0.12 * lean_gain,
-                    Vec3::new(0.15, 0.0, split),
-                    Vec3::new(-0.15, 0.0, -split * 0.95),
+                    0.15 * lean_gain,
+                    Vec3::new(0.16, 0.0, split),
+                    Vec3::new(-0.16, 0.0, -split * 0.95),
                     if state.evade_phase == EvadePhase::Glide {
-                        foot_lift * 0.40
+                        foot_lift * 0.42
                     } else {
                         0.0
                     },
@@ -450,19 +455,19 @@ pub fn eval_evade_kinematics(state: &CombatStyleState) -> BattleKinematicsFrame 
             }
             EvadeDirection::Backward => {
                 let p = if state.evade_phase == EvadePhase::BrakeSettle {
-                    -0.31 * (1.0 - s) + 0.10 * s
+                    -0.34 * (1.0 - s) + 0.12 * s
                 } else {
-                    -0.36 * lean_gain
+                    -0.40 * lean_gain
                 };
-                let split = 0.27 * (0.45 + 0.55 * stride_phase);
+                let split = 0.30 * (0.45 + 0.55 * stride_phase);
                 (
                     p,
-                    0.20 * lean_gain,
-                    0.07 * lean_gain,
+                    0.24 * lean_gain,
+                    0.08 * lean_gain,
                     0.0,
-                    -0.12 * lean_gain,
-                    Vec3::new(0.15, 0.0, split * 0.92),
-                    Vec3::new(-0.15, 0.0, -split),
+                    -0.14 * lean_gain,
+                    Vec3::new(0.16, 0.0, split * 0.92),
+                    Vec3::new(-0.16, 0.0, -split),
                     foot_lift,
                     if state.evade_phase == EvadePhase::BrakeSettle {
                         0.0
@@ -472,40 +477,40 @@ pub fn eval_evade_kinematics(state: &CombatStyleState) -> BattleKinematicsFrame 
                 )
             }
             EvadeDirection::Left => {
-                // Sharp leftward slip: low-CoM athletic glide with deep directional bank (`-22°`)!
-                let bank = -0.39 * lean_gain;
-                let slip_yaw = 0.38 * lean_gain;
-                let step = 0.25 * (0.38 + 0.62 * stride_phase);
+                // Sharp leftward slip: low-CoM crouched glide with deep directional bank (`-29°`)!
+                let bank = -0.50 * lean_gain;
+                let slip_yaw = 0.46 * lean_gain;
+                let step = 0.28 * (0.38 + 0.62 * stride_phase);
                 (
-                    0.24 * lean_gain,
+                    0.42 * lean_gain,
                     slip_yaw,
                     bank,
-                    0.10 * lean_gain,
-                    0.04 * lean_gain,
-                    Vec3::new(0.15 + step, 0.0, 0.10),
-                    Vec3::new(-0.11 + step * 0.35, 0.0, -0.12),
+                    0.13 * lean_gain,
+                    0.05 * lean_gain,
+                    Vec3::new(0.16 + step, 0.0, 0.12),
+                    Vec3::new(-0.12 + step * 0.35, 0.0, -0.14),
                     if state.evade_phase == EvadePhase::BrakeSettle {
                         0.0
                     } else {
                         foot_lift
                     },
-                    foot_lift * 0.32,
+                    foot_lift * 0.34,
                 )
             }
             EvadeDirection::Right => {
-                // Sharp rightward slip: low-CoM athletic glide with deep directional bank (`+22°`)!
-                let bank = 0.39 * lean_gain;
-                let slip_yaw = -0.38 * lean_gain;
-                let step = 0.25 * (0.38 + 0.62 * stride_phase);
+                // Sharp rightward slip: low-CoM crouched glide with deep directional bank (`+29°`)!
+                let bank = 0.50 * lean_gain;
+                let slip_yaw = -0.46 * lean_gain;
+                let step = 0.28 * (0.38 + 0.62 * stride_phase);
                 (
-                    0.24 * lean_gain,
+                    0.42 * lean_gain,
                     slip_yaw,
                     bank,
-                    -0.10 * lean_gain,
-                    0.04 * lean_gain,
-                    Vec3::new(0.11 - step * 0.35, 0.0, -0.12),
-                    Vec3::new(-0.15 - step, 0.0, 0.10),
-                    foot_lift * 0.32,
+                    -0.13 * lean_gain,
+                    0.05 * lean_gain,
+                    Vec3::new(0.12 - step * 0.35, 0.0, -0.14),
+                    Vec3::new(-0.16 - step, 0.0, 0.12),
+                    foot_lift * 0.34,
                     if state.evade_phase == EvadePhase::BrakeSettle {
                         0.0
                     } else {
@@ -515,7 +520,7 @@ pub fn eval_evade_kinematics(state: &CombatStyleState) -> BattleKinematicsFrame 
             }
         };
 
-    // Weapon-aware compact athletic carry during evade (clear of torso & ground!).
+    // Weapon-aware low trailing-blade athletic carry during evade (`1:50` silhouette!).
     let r_sh = Vec3::new(-0.19, 1.35 - crouch_m, 0.02);
     let l_sh = Vec3::new(0.19, 1.35 - crouch_m, 0.02);
     let two_handed = matches!(
@@ -524,56 +529,65 @@ pub fn eval_evade_kinematics(state: &CombatStyleState) -> BattleKinematicsFrame 
     );
     let (r_hand_char, l_hand_char, blade_dir_char, grip_curl) = match state.weapon {
         WeaponFamily::Dadao | WeaponFamily::Qiang | WeaponFamily::Tiegon => {
-            let rh = r_sh + Vec3::new(-0.12, -0.22, 0.28 - 0.12 * lean_gain);
-            let bdir = Vec3::new(-0.18, 0.26, 0.948).normalize();
+            let rh = r_sh + Vec3::new(-0.14, -0.26, 0.24 - 0.18 * lean_gain);
+            let bdir = Vec3::new(-0.24, 0.12, 0.963).normalize();
             let sep = if state.weapon == WeaponFamily::Dadao {
                 -0.16
             } else {
                 0.44
             };
             let lh = (rh + bdir * sep).clamp(
-                l_sh + Vec3::new(-0.28, -0.38, 0.10),
+                l_sh + Vec3::new(-0.28, -0.40, 0.08),
                 l_sh + Vec3::new(0.28, 0.25, 0.44),
             );
             (rh, lh, bdir, [0.90, 0.94])
         }
         WeaponFamily::Shuangbi => (
-            r_sh + Vec3::new(-0.16, -0.22, 0.14 + 0.14 * (1.0 - lean_gain)),
-            l_sh + Vec3::new(0.16, -0.18, 0.22 + 0.10 * (1.0 - lean_gain)),
-            Vec3::new(-0.35, -0.15, -0.92).normalize(),
+            r_sh + Vec3::new(-0.22, -0.28, -0.24 * lean_gain + 0.06),
+            l_sh + Vec3::new(0.22, -0.18, 0.28 * lean_gain + 0.10),
+            Vec3::new(-0.34, -0.10, -0.935).normalize(),
             [0.90, 0.90],
         ),
         _ => {
-            let back_sweep = if state.evade_dir == EvadeDirection::Backward {
-                0.32
+            let is_back = state.evade_dir == EvadeDirection::Backward;
+            let rh = if is_back {
+                r_sh + Vec3::new(-0.16, -0.22, 0.30)
             } else {
-                0.08 - 0.22 * lean_gain
+                // Near-horizontal trailing blade arm swept low behind the right hip!
+                r_sh + Vec3::new(-0.22, -0.30, -0.04 - 0.28 * lean_gain)
             };
-            let rh = r_sh + Vec3::new(-0.16, -0.22, back_sweep);
-            let lh = l_sh + Vec3::new(0.18, -0.12, 0.26 * lean_gain + 0.12);
-            let bdir = if state.evade_dir == EvadeDirection::Backward {
+            // Asymmetric off-hand counterbalance extended forward-low opposite the trailing blade!
+            let lh = l_sh + Vec3::new(0.24, -0.16, 0.32 * lean_gain + 0.10);
+            let bdir = if is_back {
                 Vec3::new(0.24, 0.34, 0.91).normalize()
             } else {
-                Vec3::new(-0.24, -0.22, -0.945).normalize()
+                Vec3::new(-0.34, -0.10, -0.935).normalize()
             };
             (rh, lh, bdir, [0.28, 0.88])
         }
     };
 
-    let [chest_euler, neck_euler, head_euler] = forward_gaze(
-        Vec3::new(pitch, yaw, roll),
-        Vec3::new(-pitch * 0.45, -yaw * 0.48, -roll * 0.55),
-        Vec3::new(-pitch * 0.65, -yaw * 0.58, -roll * 0.65),
-    );
+    // Horizon-locked head/neck stabilization (`98%` counter-rotation across pitch/yaw/roll!).
+    let chest_target = Vec3::new(pitch, yaw, roll);
+    let [chest_euler, neck_euler, head_euler] =
+        forward_gaze(chest_target, -chest_target * 0.44, -chest_target * 0.54);
     BattleKinematicsFrame {
         pelvis_offset_char: Vec3::new(shift_lat, -crouch_m, shift_fwd),
-        pelvis_euler: Vec3::new(pitch * 0.45, yaw * 0.45, roll * 0.55),
-        spine_euler: Vec3::new(pitch * 0.78, yaw * 0.72, roll * 0.80),
+        pelvis_euler: Vec3::new(pitch * 0.46, yaw * 0.48, roll * 0.58),
+        spine_euler: Vec3::new(pitch * 0.78, yaw * 0.74, roll * 0.82),
         chest_euler,
         neck_euler,
         head_euler,
-        l_clavicle_euler: Vec3::new(0.06, yaw * 0.75, -0.05 + roll * 0.25),
-        r_clavicle_euler: Vec3::new(0.06, yaw * 0.75, 0.05 + roll * 0.25),
+        l_clavicle_euler: Vec3::new(
+            0.10 * lean_gain,
+            yaw * 0.78 + 0.18 * lean_gain,
+            -0.10 + roll * 0.34,
+        ),
+        r_clavicle_euler: Vec3::new(
+            -0.08 * lean_gain,
+            yaw * 0.78 - 0.22 * lean_gain,
+            0.08 + roll * 0.34,
+        ),
         r_hand_char,
         l_hand_char,
         blade_dir_char,
@@ -584,8 +598,8 @@ pub fn eval_evade_kinematics(state: &CombatStyleState) -> BattleKinematicsFrame 
         l_elbow_pole_char: Vec3::new(0.78, -0.50, -0.34).normalize(),
         l_foot_char: l_foot,
         r_foot_char: r_foot,
-        l_foot_yaw_delta: (0.14_f32).clamp(-MAX_FOOT_YAW_TWIST_RAD, MAX_FOOT_YAW_TWIST_RAD),
-        r_foot_yaw_delta: (-0.20_f32).clamp(-MAX_FOOT_YAW_TWIST_RAD, MAX_FOOT_YAW_TWIST_RAD),
+        l_foot_yaw_delta: (0.24_f32).clamp(-MAX_FOOT_YAW_TWIST_RAD, MAX_FOOT_YAW_TWIST_RAD),
+        r_foot_yaw_delta: (-0.34_f32).clamp(-MAX_FOOT_YAW_TWIST_RAD, MAX_FOOT_YAW_TWIST_RAD),
         l_foot_lift_m: l_lift,
         r_foot_lift_m: r_lift,
         grip_curl,
@@ -596,25 +610,28 @@ pub fn eval_evade_kinematics(state: &CombatStyleState) -> BattleKinematicsFrame 
 }
 
 /// Evaluates parry / guard kinematics (`GuardRaise`, `ActiveDeflect`, `ParryRecoil`, `RiposteWindow`).
+/// Wave-24 (`3:15`): `ActiveDeflect`, `ParryRecoil`, and `RiposteWindow` drop into full-body
+/// lower-leg braced stances (`upper_body_only = false`) absorbing heavy blade shock!
 #[must_use]
 pub fn eval_parry_kinematics(state: &CombatStyleState, vib_phase: f32) -> BattleKinematicsFrame {
-    let (coil_yaw, brace_pitch, lift_y, vib) = match state.parry_phase {
-        ParryPhase::GuardRaise => (-0.22, 0.10, 0.0, 0.0),
-        ParryPhase::ActiveDeflect => (-0.34, 0.14, 0.07, 0.0),
-        ParryPhase::ParryRecoil => {
-            let osc = if state.hitstop_ticks > 0 {
-                vib_phase.sin() * 0.045
-            } else {
-                0.0
-            };
-            (0.24 + osc, -0.14, 0.04, osc)
-        }
-        ParryPhase::RiposteWindow => (-0.44, 0.16, -0.02, 0.0),
-        ParryPhase::None => (0.0, 0.0, 0.0, 0.0),
-    };
+    let (coil_yaw, brace_pitch, lift_y, vib, crouch_m, brace_z, stance_w, upper_only) =
+        match state.parry_phase {
+            ParryPhase::GuardRaise => (-0.26, 0.12, 0.0, 0.0, 0.12, 0.0, 0.16, true),
+            ParryPhase::ActiveDeflect => (-0.44, 0.20, 0.08, 0.0, 0.185, -0.04, 0.20, false),
+            ParryPhase::ParryRecoil => {
+                let osc = if state.hitstop_ticks > 0 {
+                    vib_phase.sin() * 0.055
+                } else {
+                    0.0
+                };
+                (0.42 + osc, -0.24, 0.05, osc, 0.235, -0.10, 0.22, false)
+            }
+            ParryPhase::RiposteWindow => (-0.58, 0.24, -0.03, 0.0, 0.205, 0.04, 0.20, false),
+            ParryPhase::None => (0.0, 0.0, 0.0, 0.0, 0.08, 0.0, 0.16, true),
+        };
 
-    let r_sh = Vec3::new(-0.19, 1.32, 0.02);
-    let l_sh = Vec3::new(0.19, 1.32, 0.02);
+    let r_sh = Vec3::new(-0.19, 1.35 - crouch_m, 0.02 + brace_z * 0.4);
+    let l_sh = Vec3::new(0.19, 1.35 - crouch_m, 0.02 + brace_z * 0.4);
     let two_handed = matches!(
         state.weapon,
         WeaponFamily::Dadao | WeaponFamily::Qiang | WeaponFamily::Tiegon
@@ -630,24 +647,33 @@ pub fn eval_parry_kinematics(state: &CombatStyleState, vib_phase: f32) -> Battle
         r_hand_char + blade_dir_char * sep
     } else if matches!(state.weapon, WeaponFamily::Shuangbi) {
         l_sh + Vec3::new(-0.04, -0.02 + lift_y, 0.38)
+    } else if matches!(
+        state.parry_phase,
+        ParryPhase::ParryRecoil | ParryPhase::RiposteWindow
+    ) {
+        // Asymmetric off-hand swept back-low behind hip to anchor recoil torque!
+        l_sh + Vec3::new(0.26, -0.22, -0.18)
     } else {
         l_sh + Vec3::new(0.14, -0.08, 0.30)
     };
 
-    let [chest_euler, neck_euler, head_euler] = forward_gaze(
-        Vec3::new(brace_pitch, coil_yaw, -0.06),
-        Vec3::new(-brace_pitch * 0.4, -coil_yaw * 0.45, 0.03),
-        Vec3::new(-brace_pitch * 0.5, -coil_yaw * 0.55, 0.03),
+    let chest_target = Vec3::new(
+        brace_pitch,
+        coil_yaw,
+        if upper_only { -0.06 } else { -0.14 },
     );
+    let [chest_euler, neck_euler, head_euler] =
+        forward_gaze(chest_target, -chest_target * 0.44, -chest_target * 0.54);
+    let split_z = if upper_only { 0.21 } else { 0.29 };
     BattleKinematicsFrame {
-        pelvis_offset_char: Vec3::new(0.0, -0.105, 0.0),
-        pelvis_euler: Vec3::new(brace_pitch * 0.35, coil_yaw * 0.50, -0.04),
-        spine_euler: Vec3::new(brace_pitch * 0.68, coil_yaw * 0.76, -0.05),
+        pelvis_offset_char: Vec3::new(0.0, -crouch_m, brace_z),
+        pelvis_euler: Vec3::new(brace_pitch * 0.42, coil_yaw * 0.58, -0.08),
+        spine_euler: Vec3::new(brace_pitch * 0.72, coil_yaw * 0.80, -0.10),
         chest_euler,
         neck_euler,
         head_euler,
-        l_clavicle_euler: Vec3::new(0.06, coil_yaw * 0.80, -0.08),
-        r_clavicle_euler: Vec3::new(0.08, coil_yaw * 0.85, 0.10 + lift_y * 0.8),
+        l_clavicle_euler: Vec3::new(0.08, coil_yaw * 0.82 - 0.14, -0.14),
+        r_clavicle_euler: Vec3::new(0.10, coil_yaw * 0.86 + 0.16, 0.16 + lift_y * 0.9),
         r_hand_char,
         l_hand_char,
         blade_dir_char,
@@ -656,14 +682,16 @@ pub fn eval_parry_kinematics(state: &CombatStyleState, vib_phase: f32) -> Battle
         offhand_slash_tangent_char: Vec3::new(0.55, 0.30, 0.78).normalize(),
         r_elbow_pole_char: Vec3::new(-0.74, -0.56, -0.36).normalize(),
         l_elbow_pole_char: Vec3::new(0.74, -0.56, -0.36).normalize(),
-        l_foot_char: Vec3::new(0.16, 0.0, 0.21),
-        r_foot_char: Vec3::new(-0.16, 0.0, -0.21),
-        l_foot_yaw_delta: 0.16,
-        r_foot_yaw_delta: -0.28,
+        l_foot_char: Vec3::new(stance_w, 0.0, split_z),
+        r_foot_char: Vec3::new(-stance_w - 0.01, 0.0, -split_z),
+        l_foot_yaw_delta: (if upper_only { 0.18_f32 } else { 0.28_f32 })
+            .clamp(-MAX_FOOT_YAW_TWIST_RAD, MAX_FOOT_YAW_TWIST_RAD),
+        r_foot_yaw_delta: (if upper_only { -0.32_f32 } else { -0.52_f32 })
+            .clamp(-MAX_FOOT_YAW_TWIST_RAD, MAX_FOOT_YAW_TWIST_RAD),
         l_foot_lift_m: 0.0,
         r_foot_lift_m: 0.0,
         grip_curl: [if two_handed { 0.92 } else { 0.34 }, 0.94],
-        upper_body_only: true,
+        upper_body_only: upper_only,
         static_scissor_lock: false,
         is_two_handed_grip: two_handed,
     }
@@ -690,10 +718,10 @@ pub fn eval_hit_react_kinematics(
         HitReactKind::Flinch => {
             let env = ((u * 0.85 + 0.15) * PI).sin().powf(0.75) * sev;
             (
-                -0.32 * env,
-                0.16 * push_lat * env,
-                -0.22 * push_lat * env,
-                0.04 * env,
+                -0.30 * env,
+                0.15 * push_lat * env,
+                -0.20 * push_lat * env,
+                0.03 * env,
                 0.18 * env,
                 true,
             )
@@ -701,22 +729,22 @@ pub fn eval_hit_react_kinematics(
         HitReactKind::Stagger => {
             let env = ((u * 0.85 + 0.15) * PI).sin().powf(0.65) * sev;
             (
-                -0.56 * env,
-                0.28 * push_lat * env,
-                -0.34 * push_lat * env,
-                0.14 * env,
-                0.42 * env,
+                -0.52 * env,
+                0.24 * push_lat * env,
+                -0.32 * push_lat * env,
+                0.08 * env,
+                0.38 * env,
                 false,
             )
         }
         HitReactKind::KnockbackArc => {
             let env = ((u * 0.85 + 0.15) * PI).sin().powf(0.55) * sev;
             (
-                -0.78 * env * push_fwd.signum().max(0.5),
-                0.34 * push_lat * env,
-                -0.40 * push_lat * env,
-                0.20 * env,
-                0.62 * env,
+                -0.72 * env * push_fwd.signum().max(0.5),
+                0.30 * push_lat * env,
+                -0.36 * push_lat * env,
+                0.11 * env,
+                0.52 * env,
                 false,
             )
         }
@@ -724,45 +752,96 @@ pub fn eval_hit_react_kinematics(
             let buckle = smoothstep((u / 0.35).clamp(0.0, 1.0));
             let limp = smoothstep(((u - 0.25) / 0.75).clamp(0.0, 1.0));
             (
-                -0.42 * buckle + 0.58 * limp,
-                0.26 * push_lat * buckle + 0.14 * limp,
-                -0.25 * push_lat * buckle,
-                0.26 * buckle,
-                0.70 * buckle * (1.0 - 0.55 * limp),
+                -0.38 * buckle + 0.52 * limp,
+                0.24 * push_lat * buckle + 0.14 * limp,
+                -0.22 * push_lat * buckle,
+                0.12 * buckle,
+                0.55 * buckle * (1.0 - 0.55 * limp),
                 false,
             )
         }
         HitReactKind::None => (0.0, 0.0, 0.0, 0.0, 0.0, true),
     };
 
+    // Wave-25 Pass-2 (`P2-3`/`P2-7`): Keep defensive hit-react arms tucked protectively forward
+    // of the chest/guard instead of flinging hands out horizontally into 90° T-pose airplane arms!
     let r_sh = Vec3::new(-0.19, 1.34 - crouch_m, 0.0);
     let l_sh = Vec3::new(0.19, 1.34 - crouch_m, 0.0);
-    let r_hand_char = r_sh + Vec3::new(-0.20 - 0.18 * arm_flail, -0.14 + 0.24 * arm_flail, 0.20);
-    let l_hand_char = l_sh + Vec3::new(0.20 + 0.18 * arm_flail, -0.14 + 0.22 * arm_flail, 0.22);
+    let r_hand_char = r_sh
+        + Vec3::new(
+            -0.10 - 0.06 * arm_flail,
+            -0.22 + 0.12 * arm_flail,
+            0.25 + 0.05 * arm_flail,
+        );
+    let l_hand_char = l_sh
+        + Vec3::new(
+            0.10 + 0.06 * arm_flail,
+            -0.20 + 0.12 * arm_flail,
+            0.27 + 0.05 * arm_flail,
+        );
+
+    // Wave-24/25 directional stumble backstep on `Stagger` & `KnockbackArc`:
+    // Rear foot lifts cleanly and plants back within anatomical reach so knees NEVER drop into stone!
+    let (l_foot_char, r_foot_char, l_foot_lift_m, r_foot_lift_m, back_shift) = match hit.kind {
+        HitReactKind::Stagger | HitReactKind::KnockbackArc => {
+            let is_kb = hit.kind == HitReactKind::KnockbackArc;
+            let step_u = ((u - 0.08) / 0.64).clamp(0.0, 1.0);
+            let lift = (if is_kb { 0.14 } else { 0.105 }) * sev * (step_u * PI).sin();
+            let reach = (if is_kb { 0.26 } else { 0.20 }) * sev * smoothstep(step_u);
+            let lat_drift = -push_lat * 0.08 * sev * smoothstep(step_u);
+            let step_right = push_lat >= 0.0;
+            if step_right {
+                (
+                    Vec3::new(0.16, 0.0, 0.10 - reach * 0.20),
+                    Vec3::new(-0.17 + lat_drift, 0.0, -0.18 - reach),
+                    0.0,
+                    lift,
+                    -0.08 * sev * smoothstep(step_u),
+                )
+            } else {
+                (
+                    Vec3::new(0.17 + lat_drift, 0.0, 0.08 - reach),
+                    Vec3::new(-0.16, 0.0, -0.18 - reach * 0.20),
+                    lift,
+                    0.0,
+                    -0.08 * sev * smoothstep(step_u),
+                )
+            }
+        }
+        _ => (
+            Vec3::new(0.15, 0.0, 0.10),
+            Vec3::new(-0.15, 0.0, -0.14),
+            0.0,
+            0.0,
+            -0.04 * crouch_m,
+        ),
+    };
 
     BattleKinematicsFrame {
-        pelvis_offset_char: Vec3::new(0.04 * push_lat * crouch_m, -crouch_m, -0.06 * crouch_m),
+        pelvis_offset_char: Vec3::new(0.04 * push_lat * crouch_m, -crouch_m, back_shift),
         pelvis_euler: Vec3::new(recoil_pitch * 0.35, recoil_yaw * 0.35, recoil_roll * 0.40),
         spine_euler: Vec3::new(recoil_pitch * 0.75, recoil_yaw * 0.70, recoil_roll * 0.75),
         chest_euler: Vec3::new(recoil_pitch, recoil_yaw, recoil_roll),
         neck_euler: Vec3::new(recoil_pitch * 0.55, recoil_yaw * 0.45, recoil_roll * 0.35),
         head_euler: Vec3::new(recoil_pitch * 0.65, recoil_yaw * 0.50, recoil_roll * 0.40),
-        l_clavicle_euler: Vec3::new(0.04, recoil_yaw * 0.70, -0.05 - 0.12 * arm_flail),
-        r_clavicle_euler: Vec3::new(0.04, recoil_yaw * 0.70, 0.05 + 0.12 * arm_flail),
+        l_clavicle_euler: Vec3::new(0.06, recoil_yaw * 0.72, -0.04 - 0.10 * arm_flail),
+        r_clavicle_euler: Vec3::new(0.06, recoil_yaw * 0.72, 0.04 + 0.10 * arm_flail),
         r_hand_char,
         l_hand_char,
-        blade_dir_char: Vec3::new(-0.35, 0.55, 0.76).normalize(),
-        offhand_blade_dir_char: Vec3::new(0.35, 0.55, 0.76).normalize(),
+        // Angle weapon cleanly forward-upward (`+X` slightly positive so polearm rear butt points
+        // outward `-X` past the right hip instead of `+X` straight across the belly — `P2-8`!).
+        blade_dir_char: Vec3::new(0.10, 0.62, 0.78).normalize(),
+        offhand_blade_dir_char: Vec3::new(-0.10, 0.62, 0.78).normalize(),
         slash_tangent_char: Vec3::new(0.80, -0.30, 0.52).normalize(),
         offhand_slash_tangent_char: Vec3::new(-0.80, -0.30, 0.52).normalize(),
         r_elbow_pole_char: Vec3::new(-0.85, -0.40, -0.34).normalize(),
         l_elbow_pole_char: Vec3::new(0.85, -0.40, -0.34).normalize(),
-        l_foot_char: Vec3::new(0.15, 0.0, 0.12),
-        r_foot_char: Vec3::new(-0.15, 0.0, -0.18),
-        l_foot_yaw_delta: 0.12,
-        r_foot_yaw_delta: -0.16,
-        l_foot_lift_m: 0.0,
-        r_foot_lift_m: 0.0,
+        l_foot_char,
+        r_foot_char,
+        l_foot_yaw_delta: 0.18,
+        r_foot_yaw_delta: -0.26,
+        l_foot_lift_m,
+        r_foot_lift_m,
         grip_curl: [0.32, 0.60],
         upper_body_only: upper_only,
         static_scissor_lock: false,
@@ -877,11 +956,16 @@ pub fn solve_battle_world_pose_w20(
         frame.pelvis_euler.z,
     );
 
+    let min_pelvis_local_y = if is_evade {
+        0.46
+    } else {
+        (spec.hips_rest_y() * 0.74).max(0.66)
+    };
     if !keep_lower {
         let base_hips_y = spec.hips_rest_y();
         let hips_local = Vec3::new(
             frame.pelvis_offset_char.x,
-            (base_hips_y + frame.pelvis_offset_char.y).max(0.46),
+            (base_hips_y + frame.pelvis_offset_char.y).max(min_pelvis_local_y),
             frame.pelvis_offset_char.z,
         );
         out_pose.hips_world_pos = grounded_root + root_rot * hips_local;
@@ -958,6 +1042,27 @@ pub fn solve_battle_world_pose_w20(
     let r_hand_w = origin_w + root_rot * frame.r_hand_char;
     let l_hand_w = origin_w + root_rot * frame.l_hand_char;
     let world_blade_dir = (root_rot * frame.blade_dir_char).normalize_or(root_rot * Vec3::Z);
+    // Wave-25 (`W25-2`/`P2-8`): Enforce weapon-tip & polearm-butt floor clearance (`>= ground_y + 0.08 m`)
+    // and torso/thigh/shoulder capsule deflection across all 7 weapon families BEFORE arm IK.
+    // Armored polearm bosses (`spec.stature_scale > 1.02` or wide polearm stance) enforce `0.30 m`
+    // torso clearance while slender Hero thrusts stay 100% un-deflected at `0.20 m`!
+    let body_radius_m = if matches!(weapon, WeaponFamily::Qiang | WeaponFamily::Tiegon)
+        && spec.stature_scale > 1.02
+    {
+        kinetic_whip::POLEARM_BODY_CAPSULE_RADIUS_M
+    } else {
+        kinetic_whip::WEAPON_BODY_CAPSULE_RADIUS_M
+    };
+    let (r_hand_w, world_blade_dir) =
+        kinetic_whip::clamp_blade_ground_and_body_clearance_with_radius(
+            weapon,
+            r_hand_w,
+            world_blade_dir,
+            out_pose.hips_world_pos,
+            out_pose.bone_world_pos[LocoBoneId::Head.idx()],
+            grounded_root.y,
+            body_radius_m,
+        );
     let world_slash_tan = (root_rot * frame.slash_tangent_char).normalize_or(root_rot * Vec3::X);
     let world_offhand_dir =
         (root_rot * frame.offhand_blade_dir_char).normalize_or(root_rot * Vec3::Z);
@@ -1074,8 +1179,17 @@ pub fn solve_battle_world_pose_w20(
             }
         }
 
-        // Smooth `±0.48 m` slope pelvis drop so uphill/downhill combat feet NEVER lift off bridges!
-        let slope_drop = (out_pose.hips_world_pos.y - allowed_hips_y).clamp(0.0, 0.48);
+        // Smooth `±0.56 m` slope pelvis drop so deep lunges on `29.1°` bridges & flat wide combat
+        // stances NEVER lift off (`foot_ground_gap_mm < 3.0 mm`, `P3-5`), while `min_anchor_y + 0.48`
+        // (paired with `min_pelvis_local_y = 0.66` above) still keeps reacting NPCs cleanly above
+        // flat cobblestones (`P2-3`)!
+        let min_anchor_y = anchors[0].y.min(anchors[1].y);
+        let floor_clamped_hips_y = if is_evade {
+            allowed_hips_y
+        } else {
+            allowed_hips_y.max(min_anchor_y + 0.48)
+        };
+        let slope_drop = (out_pose.hips_world_pos.y - floor_clamped_hips_y).clamp(0.0, 0.56);
         if slope_drop > 0.0001 {
             let shift = Vec3::new(0.0, -slope_drop, 0.0);
             out_pose.hips_world_pos += shift;
@@ -1181,6 +1295,59 @@ fn write_battle_chain_bone(
     pose.bone_world_rot[bone_id.idx()] = (root_rot * char_delta * rest.rest_char_rot).normalize();
 }
 
+/// Optional Wave-24/25 boss posture overlay passed to [`CombatantBattleSolver::step_boss`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum BossMotionMode {
+    #[default]
+    Standard,
+    /// Engaged between beats: low crouched contrapposto predator stalking & circling (`0:27`).
+    ContrappostoStalk,
+    /// `BossMoveFootworkKind::OverheadLeap` (`ApproachFeint` / `WindupPose`): airborne high-knee
+    /// pounce tuck contrasting against low crouched stalking (`2:38`).
+    AirbornePounceTuck { progress_01: f32, is_windup: bool },
+    /// Wave-25 (`W25-2`): Calm upright Song grandmaster contrapposto breathing (`~14°` relaxed
+    /// arms, zero stiff 50° glTF bind A-pose!) during `BOSS_PORTRAIT_POSE_CD_THRESHOLD` portraits.
+    PortraitContrapposto,
+}
+
+/// Resolves the Wave-24 boss posture overlay directly from a boss's live `BossPhaseDomainState`.
+#[must_use]
+pub fn resolve_boss_motion_mode(
+    engaged: bool,
+    hp: i32,
+    hit_flash: u8,
+    stagger_ticks: u16,
+    deathblow_ticks: u16,
+    windup_ticks: u16,
+    domain: &jianghu_sim::wuxia_boss_gauntlet::BossPhaseDomainState,
+) -> BossMotionMode {
+    use jianghu_sim::wuxia_boss_gauntlet::{BossChoreoBeat, BossMoveFootworkKind};
+    if hp <= 0 || deathblow_ticks > 0 || stagger_ticks > 0 {
+        return BossMotionMode::Standard;
+    }
+    let choreo = &domain.choreo;
+    let footwork = choreo.active_move.spec().footwork;
+    let prog = (f32::from(choreo.beat_progress_bps()) / 10_000.0).clamp(0.0, 1.0);
+    match choreo.beat {
+        BossChoreoBeat::ApproachFeint if footwork == BossMoveFootworkKind::OverheadLeap => {
+            BossMotionMode::AirbornePounceTuck {
+                progress_01: prog,
+                is_windup: false,
+            }
+        }
+        BossChoreoBeat::WindupPose if footwork == BossMoveFootworkKind::OverheadLeap => {
+            BossMotionMode::AirbornePounceTuck {
+                progress_01: prog,
+                is_windup: true,
+            }
+        }
+        BossChoreoBeat::Idle if engaged && hit_flash == 0 && windup_ticks == 0 => {
+            BossMotionMode::ContrappostoStalk
+        }
+        _ => BossMotionMode::Standard,
+    }
+}
+
 /// Zero-allocation persistent per-combatant `BattleMotionGraph` solver state (reused across Hero,
 /// nearby NPCs, Companions & Wuxia Legend Bosses within `<= 28 m`).
 #[derive(Clone, Debug)]
@@ -1203,6 +1370,7 @@ pub struct CombatantBattleSolver {
     hitstop_frozen_t_sec: Option<f32>,
     breath_time_s: f32,
     prev_strike_active: bool,
+    armed_run_turn_lag_rad: f32,
 }
 
 impl Default for CombatantBattleSolver {
@@ -1231,6 +1399,7 @@ impl CombatantBattleSolver {
             hitstop_frozen_t_sec: None,
             breath_time_s: 0.0,
             prev_strike_active: false,
+            armed_run_turn_lag_rad: 0.0,
         }
     }
 
@@ -1265,6 +1434,8 @@ impl CombatantBattleSolver {
             ground,
             false,
             None,
+            BossMotionMode::Standard,
+            false,
         )
     }
 
@@ -1290,6 +1461,8 @@ impl CombatantBattleSolver {
             ground,
             false,
             Some(sim_speed_mps),
+            BossMotionMode::Standard,
+            false,
         )
     }
 
@@ -1318,8 +1491,10 @@ impl CombatantBattleSolver {
         )
     }
 
+    /// Wave-25 Pass-2 (`P2-3`): Ready-guard step with optional close-quarters NPC blade elevation
+    /// so Hero's drawn sword never pokes or stabs an adjacent bystander's skull or chest!
     #[allow(clippy::too_many_arguments)]
-    pub fn step_ready_guard_with_settle(
+    pub fn step_ready_guard_with_safety(
         &mut self,
         weapon: WeaponFamily,
         root_pos: Vec3,
@@ -1328,6 +1503,7 @@ impl CombatantBattleSolver {
         base_lower_pose: Option<&WorldSkeletonPose>,
         ground: &dyn GroundSampler,
         release_foot_pins: bool,
+        close_npc_ahead: bool,
     ) -> (&WorldSkeletonPose, BattleStepMetrics) {
         let ready_state = CombatStyleState::new(weapon);
         if release_foot_pins {
@@ -1341,7 +1517,49 @@ impl CombatantBattleSolver {
             base_lower_pose,
             ground,
             true,
-            Some(0.0),
+            None,
+            BossMotionMode::Standard,
+            close_npc_ahead,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn step_ready_guard_with_settle(
+        &mut self,
+        weapon: WeaponFamily,
+        root_pos: Vec3,
+        facing_yaw: f32,
+        dt_s: f32,
+        base_lower_pose: Option<&WorldSkeletonPose>,
+        ground: &dyn GroundSampler,
+        release_foot_pins: bool,
+    ) -> (&WorldSkeletonPose, BattleStepMetrics) {
+        self.step_ready_guard_with_safety(
+            weapon,
+            root_pos,
+            facing_yaw,
+            dt_s,
+            base_lower_pose,
+            ground,
+            release_foot_pins,
+            false,
+        )
+    }
+
+    /// Steps a boss combatant with full-body Wave-24 ROM (crouched contrapposto stalking between
+    /// beats, airborne high-knee pounce tuck on `OverheadLeap`, and deep kinetic strikes!).
+    #[allow(clippy::too_many_arguments)]
+    pub fn step_boss(
+        &mut self,
+        state: &CombatStyleState,
+        mode: BossMotionMode,
+        root_pos: Vec3,
+        facing_yaw: f32,
+        dt_s: f32,
+        ground: &dyn GroundSampler,
+    ) -> (&WorldSkeletonPose, BattleStepMetrics) {
+        self.step_internal(
+            state, root_pos, facing_yaw, dt_s, None, ground, false, None, mode, false,
         )
     }
 
@@ -1358,6 +1576,28 @@ impl CombatantBattleSolver {
         dt_s: f32,
         base_loco_pose: &WorldSkeletonPose,
     ) -> (&WorldSkeletonPose, BattleStepMetrics) {
+        self.step_armed_run_carriage_with_turn(
+            weapon,
+            speed_mps,
+            gait_phase,
+            0.0,
+            dt_s,
+            base_loco_pose,
+        )
+    }
+
+    /// Wave-25 (`#1507`): Steps Hero's armed-run carriage with critically-damped turn-inertia lag
+    /// (`yaw_omega_rad_s`) so curved runs & `Pivot180` turns flow fluidly with `loco_sota`!
+    #[allow(clippy::too_many_arguments)]
+    pub fn step_armed_run_carriage_with_turn(
+        &mut self,
+        weapon: WeaponFamily,
+        speed_mps: f32,
+        gait_phase: f32,
+        yaw_omega_rad_s: f32,
+        dt_s: f32,
+        base_loco_pose: &WorldSkeletonPose,
+    ) -> (&WorldSkeletonPose, BattleStepMetrics) {
         if dt_s == 0. && self.active_last_frame {
             return (&self.last_pose, self.last_metrics);
         }
@@ -1369,7 +1609,17 @@ impl CombatantBattleSolver {
         self.prev_root_pos = Some(base_loco_pose.root_pos);
         self.foot_pins.reset();
 
-        let carriage = kinetic_whip::eval_armed_run_carriage(weapon, speed_mps, gait_phase);
+        // Smooth critically-damped rotational blade drag lag (`tau = 0.14 s`) on turns/pivots.
+        let target_lag = (-yaw_omega_rad_s * 0.11).clamp(-0.42, 0.42);
+        let lag_alpha = 1.0 - (-dt / 0.14).exp();
+        self.armed_run_turn_lag_rad += (target_lag - self.armed_run_turn_lag_rad) * lag_alpha;
+
+        let raw_carriage = kinetic_whip::eval_armed_run_carriage(weapon, speed_mps, gait_phase);
+        let carriage = kinetic_whip::modulate_armed_run_for_turn_fluidity(
+            raw_carriage,
+            weapon,
+            self.armed_run_turn_lag_rad,
+        );
         let sock_cfg = kinetic_whip::resolve_weapon_socket_config(weapon, self.live_main_socket);
         let mut solved = WorldSkeletonPose::default();
         let world_blade_dir = kinetic_whip::solve_armed_run_arms_on_loco_pose(
@@ -1425,6 +1675,7 @@ impl CombatantBattleSolver {
 
         let (pelvis_yaw_deg, thorax_yaw_deg, l_knee_deg, r_knee_deg, elbow_flex_deg) =
             kinetic_whip::measure_battle_pose_telemetry(&solved, &self.spec);
+        let rom = kinetic_whip::measure_w24_battle_rom(&solved, &self.spec);
 
         self.last_pose = solved;
         self.active_last_frame = true;
@@ -1441,6 +1692,7 @@ impl CombatantBattleSolver {
             r_knee_deg,
             elbow_flex_deg,
             lunge_disp_m: 0.0,
+            rom,
         };
         (&self.last_pose, self.last_metrics)
     }
@@ -1456,6 +1708,8 @@ impl CombatantBattleSolver {
         ground: &dyn GroundSampler,
         ready_guard: bool,
         sim_speed_override_mps: Option<f32>,
+        boss_mode: BossMotionMode,
+        close_npc_ahead: bool,
     ) -> (&WorldSkeletonPose, BattleStepMetrics) {
         // A zero-duration redraw still has to put the hands back after
         // AnimationPlayer. Keep its original IK, shock phase and blade speed.
@@ -1488,30 +1742,56 @@ impl CombatantBattleSolver {
         }
         self.prev_strike_active = strike_active;
 
-        let mut frame = if ready_guard {
-            kinetic_whip::eval_martial_ready_guard(state.weapon, self.breath_time_s)
-        } else if state.strike_phase.is_active()
-            && !state.hit_react.is_collapse_fall()
-            && !matches!(
-                state.hit_react.kind,
-                HitReactKind::Stagger | HitReactKind::KnockbackArc
-            )
-            && !state.evade_phase.is_active()
-        {
-            let mut f = kinetic_whip::strike_at(
-                state,
-                self.vib_phase,
-                self.hitstop_frozen_t_sec,
-                self.breath_time_s,
-            );
-            if state.hit_react.is_active() {
-                let flinch = eval_hit_react_kinematics(&state.hit_react, facing_yaw);
-                f.chest_euler += flinch.chest_euler * 0.35;
-                f.head_euler += flinch.head_euler * 0.45;
-            }
-            f
+        let effective_weapon = if matches!(boss_mode, BossMotionMode::PortraitContrapposto) {
+            WeaponFamily::Unarmed
         } else {
-            evaluate_combatant_kinematics(state, facing_yaw, self.vib_phase)
+            state.weapon
+        };
+        let mut frame = match boss_mode {
+            BossMotionMode::PortraitContrapposto => {
+                kinetic_whip::eval_boss_portrait_contrapposto(self.breath_time_s)
+            }
+            BossMotionMode::ContrappostoStalk => {
+                kinetic_whip::eval_boss_contrapposto_stalk(state.weapon, self.breath_time_s)
+            }
+            BossMotionMode::AirbornePounceTuck {
+                progress_01,
+                is_windup,
+            } => {
+                kinetic_whip::eval_boss_pounce_tuck_kinematics(state.weapon, progress_01, is_windup)
+            }
+            BossMotionMode::Standard => {
+                if ready_guard {
+                    let mut rg =
+                        kinetic_whip::eval_martial_ready_guard(state.weapon, self.breath_time_s);
+                    if close_npc_ahead {
+                        kinetic_whip::apply_close_quarters_blade_safety(&mut rg, state.weapon);
+                    }
+                    rg
+                } else if state.strike_phase.is_active()
+                    && !state.hit_react.is_collapse_fall()
+                    && !matches!(
+                        state.hit_react.kind,
+                        HitReactKind::Stagger | HitReactKind::KnockbackArc
+                    )
+                    && !state.evade_phase.is_active()
+                {
+                    let mut f = kinetic_whip::strike_at(
+                        state,
+                        self.vib_phase,
+                        self.hitstop_frozen_t_sec,
+                        self.breath_time_s,
+                    );
+                    if state.hit_react.is_active() {
+                        let flinch = eval_hit_react_kinematics(&state.hit_react, facing_yaw);
+                        f.chest_euler += flinch.chest_euler * 0.35;
+                        f.head_euler += flinch.head_euler * 0.45;
+                    }
+                    f
+                } else {
+                    evaluate_combatant_kinematics(state, facing_yaw, self.vib_phase)
+                }
+            }
         };
 
         // `W20-2 C3`: Standing/slow `Light1`/`Light2` MUST run FULL-BODY planted step-in footwork
@@ -1526,8 +1806,10 @@ impl CombatantBattleSolver {
         }
 
         let sock_cfg =
-            kinetic_whip::resolve_weapon_socket_config(state.weapon, self.live_main_socket);
+            kinetic_whip::resolve_weapon_socket_config(effective_weapon, self.live_main_socket);
         let mut solved = WorldSkeletonPose::default();
+        let is_airborne_or_evade = (!ready_guard && state.evade_phase.is_active())
+            || matches!(boss_mode, BossMotionMode::AirbornePounceTuck { .. });
         let (foot_gap_mm, world_blade_dir) = solve_battle_world_pose_w20(
             &mut solved,
             base_lower_pose,
@@ -1536,13 +1818,18 @@ impl CombatantBattleSolver {
             root_pos,
             facing_yaw,
             ground,
-            state.weapon,
+            effective_weapon,
             &sock_cfg,
             Some(&mut self.foot_pins),
-            !ready_guard && state.evade_phase.is_active(),
+            is_airborne_or_evade,
         );
 
-        let mode_key = Self::pack_mode_key(state, ready_guard);
+        let mode_key = match boss_mode {
+            BossMotionMode::PortraitContrapposto => 0x6800,
+            BossMotionMode::ContrappostoStalk => 0x6000 | (state.weapon as u32),
+            BossMotionMode::AirbornePounceTuck { .. } => 0x7000 | (state.weapon as u32),
+            BossMotionMode::Standard => Self::pack_mode_key(state, ready_guard),
+        };
         let mode_changed = mode_key != self.prev_mode_key;
         self.prev_mode_key = mode_key;
 
@@ -1614,6 +1901,7 @@ impl CombatantBattleSolver {
         // Honest geometric skeletal telemetry measured directly from final post-slew `solved`!
         let (pelvis_yaw_deg, thorax_yaw_deg, l_knee_deg, r_knee_deg, elbow_flex_deg) =
             kinetic_whip::measure_battle_pose_telemetry(&solved, &self.spec);
+        let rom = kinetic_whip::measure_w24_battle_rom(&solved, &self.spec);
         let root_disp_xz = Vec2::new(
             root_pos.x - self.strike_origin_root_pos.x,
             root_pos.z - self.strike_origin_root_pos.z,
@@ -1650,6 +1938,7 @@ impl CombatantBattleSolver {
             r_knee_deg,
             elbow_flex_deg,
             lunge_disp_m,
+            rom,
         };
         (&self.last_pose, self.last_metrics)
     }
@@ -1675,6 +1964,8 @@ pub struct BattleStepMetrics {
     pub r_knee_deg: f32,
     pub elbow_flex_deg: f32,
     pub lunge_disp_m: f32,
+    /// Wave-24 (`M132`) Contract C honest post-solve geometric ROM metrics.
+    pub rom: crate::vfx::BattleRomTelemetry,
 }
 
 /// Fixed-capacity zero-heap slot tracking one active nearby NPC or Wuxia Legend Boss (`<= 28 m`).
@@ -1993,12 +2284,16 @@ impl BattleMotionRuntime {
         rig_entity: Entity,
         actor_id: i32,
         sim_tick: u64,
+        archetype: u8,
     ) -> &mut ActiveCombatantSlot {
         if let Some(pos) = self
             .slots
             .iter()
             .position(|s| s.occupied && s.rig_entity == rig_entity)
         {
+            if sim_tick > self.slots[pos].last_touch_tick.saturating_add(2) {
+                self.slots[pos].solver.foot_pins.reset();
+            }
             self.slots[pos].actor_id = actor_id;
             self.slots[pos].last_touch_tick = sim_tick;
             return &mut self.slots[pos];
@@ -2012,6 +2307,7 @@ impl BattleMotionRuntime {
                 .min_by_key(|(_, s)| s.last_touch_tick)
                 .map_or(0, |(i, _)| i)
         };
+        let stature = archetype_stature_scale(archetype);
         self.slots[target] = ActiveCombatantSlot {
             occupied: true,
             rig_entity,
@@ -2019,7 +2315,7 @@ impl BattleMotionRuntime {
             bones_bound: false,
             bones: [None; BONE_COUNT],
             last_touch_tick: sim_tick,
-            solver: CombatantBattleSolver::default(),
+            solver: CombatantBattleSolver::new(RigSkeletonSpec::canonical_hm08(stature)),
         };
         &mut self.slots[target]
     }
@@ -2419,6 +2715,73 @@ pub fn resolve_mountain_boss_combat_style(
     )
 }
 
+/// Calibrates canonical HM08 skeleton stature scale to each of the 5 authored MakeHuman archetypes
+/// (`0=LinWan 162.5cm`, `1=Su 176cm`, `2=Zhang 171.5cm`, `3=Zhan/Bandit 183cm`, `4=Hu/Xiongba 191cm`)
+/// so `BattleMotionGraph` never writes short `0.94 m` Hero hips onto taller `0.97–1.02 m` rigs (`P2-3`).
+#[inline]
+#[must_use]
+pub(crate) fn archetype_stature_scale(archetype: u8) -> f32 {
+    match archetype {
+        0 => 0.94,
+        1 => 0.99,
+        2 => 0.97,
+        3 => 1.025,
+        _ => 1.075,
+    }
+}
+
+/// Checks whether any living Tier-0 street NPC stands within `max_dist_m` inside Hero's forward
+/// `±55°` cone so non-combat drawn swords automatically elevate clear of bystander skulls (`P2-3`).
+#[must_use]
+pub fn has_close_npc_in_front_arc(
+    sim: &jianghu_sim::SimWorld,
+    hero_facing_yaw_rad: f32,
+    max_dist_m: f32,
+) -> bool {
+    let hx = super::m(sim.player.x_mm);
+    let hz = super::m(sim.player.z_mm);
+    let fwd = Vec2::new(hero_facing_yaw_rad.sin(), hero_facing_yaw_rad.cos());
+    let max_sq = max_dist_m * max_dist_m;
+    let limit = sim.agents.tier0_count.min(256);
+    for i in 0..limit {
+        if sim.agents.ai_state[i] == super::AI_DEAD
+            || sim.agents.anim_state[i] == super::ANIM_DEAD
+            || jianghu_core::Faction::from_u8(sim.agents.faction[i]).is_wildling()
+        {
+            continue;
+        }
+        let dx = super::m(sim.agents.rel_x_mm[i]) - hx;
+        let dz = super::m(sim.agents.rel_z_mm[i]) - hz;
+        let d_sq = dx * dx + dz * dz;
+        if d_sq > 0.01 && d_sq <= max_sq {
+            let dir = Vec2::new(dx, dz) / d_sq.sqrt();
+            if fwd.dot(dir) >= 0.50 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Ground sampler wrapper for outer regional frontier plazas (`Cangzhou` `3.2 m`, `Wuchang` `8.4 m`):
+/// when `SceneGroundSampler` falls back to Qinghe `y = 0.0 m` (`|sampled - boss_y| > 1.25 m`),
+/// anchors the boss's Foot-IK cleanly at the boss's authoritative regional plaza elevation (`P2-1`).
+struct OuterPlazaGroundSampler<'a> {
+    inner: &'a SceneGroundSampler<'a>,
+    fallback_y: f32,
+}
+
+impl GroundSampler for OuterPlazaGroundSampler<'_> {
+    fn sample_ground(&self, x: f32, z: f32, ref_y: f32) -> crate::loco_sota::GroundSample {
+        let mut s = self.inner.sample_ground(x, z, ref_y);
+        if (s.height_y - self.fallback_y).abs() > 1.25 {
+            s.height_y = self.fallback_y;
+            s.normal = Vec3::Y;
+        }
+        s
+    }
+}
+
 /// Wave-16 (`W16-5`) `PostUpdate` Universal `BattleMotionGraph` system:
 /// - Runs strictly after `sync_hero_loco_sota_post_anim` and before `plant_lake_feet` &
 ///   `TransformSystems::Propagate`.
@@ -2449,6 +2812,8 @@ pub fn sync_battle_motion_graph_post_anim(
     >,
     hero_weapons: Query<(Entity, &super::HeroWeaponVisual, &Visibility)>,
     mut grip_hands: Query<&mut super::grip::Hand>,
+    mut lake_feet_q: Query<&mut super::footing::LakeFeet>,
+    mut owned_npc_roots: Local<Vec<Entity>>,
     (kids, names): (Query<&Children>, Query<&Name>),
     mut tfs: Query<&mut Transform>,
 ) {
@@ -2595,6 +2960,10 @@ pub fn sync_battle_motion_graph_post_anim(
         r_knee_deg: loco_rt.controller.last_sample.r_knee_deg,
         elbow_flex_deg: loco_rt.controller.last_sample.sprint_elbow_flex_deg,
         lunge_disp_m: 0.0,
+        rom: kinetic_whip::measure_w24_battle_rom(
+            &loco_rt.controller.last_pose,
+            &battle_rt.hero_solver.spec,
+        ),
     };
 
     let mut active_count = 0usize;
@@ -2626,7 +2995,8 @@ pub fn sync_battle_motion_graph_post_anim(
                 WeaponFamily::Unarmed
             };
             let release_pins = hero_speed_mps * BATTLE_MOTION_DT > 0.002;
-            battle_rt.hero_solver.step_ready_guard_with_settle(
+            let close_npc = has_close_npc_in_front_arc(sim, hero_facing_yaw, 1.85);
+            battle_rt.hero_solver.step_ready_guard_with_safety(
                 ready_weapon,
                 hero_pos,
                 hero_facing_yaw,
@@ -2634,14 +3004,16 @@ pub fn sync_battle_motion_graph_post_anim(
                 base_pose_opt,
                 &sampler,
                 release_pins,
+                close_npc,
             )
         } else {
             let run_weapon = sim.player_weapon_family();
             let gait_phase = loco_rt.controller.gait.gait_phase;
-            battle_rt.hero_solver.step_armed_run_carriage(
+            battle_rt.hero_solver.step_armed_run_carriage_with_turn(
                 run_weapon,
                 hero_speed_mps,
                 gait_phase,
+                hero_yaw_omega,
                 eff_dt,
                 &loco_rt.controller.last_pose,
             )
@@ -2711,6 +3083,7 @@ pub fn sync_battle_motion_graph_post_anim(
                 latest.l_knee_deg = hero_metrics.l_knee_deg;
                 latest.r_knee_deg = hero_metrics.r_knee_deg;
                 latest.sprint_elbow_flex_deg = hero_metrics.elbow_flex_deg;
+                latest.wrist_whip_deg = hero_metrics.rom.wrist_whip_deg;
                 latest.max_joint_pop_deg = hero_metrics.max_joint_pop_deg;
                 latest.foot_ground_gap_mm = hero_metrics.foot_ground_gap_mm;
             }
@@ -2736,14 +3109,15 @@ pub fn sync_battle_motion_graph_post_anim(
     // 2. Nearby Active NPCs, Companions & Wuxia Legend Bosses (`<= 28 m` strict culling!).
     let mut best_target_react = HitReactKind::None;
     let mut best_target_dist_sq = ACTIVE_COMBATANT_RADIUS_SQ;
+    let mut best_boss_dist_sq = ACTIVE_COMBATANT_RADIUS_SQ;
+    let mut best_boss_rom: Option<(f32, f32, f32, f32)> = None;
     let mut frozen_apose_boss_anomaly = false;
+    owned_npc_roots.clear();
 
     for (rig_ent, rig, boss_tag, outer_tag, mt_tag) in &npc_rigs {
         if let Some(boss) = boss_tag {
             let b = &sim.wuxia_gauntlet.bosses[boss.idx];
-            if (!b.engaged && b.hp > 0)
-                || b.attack_cd_ticks >= crate::showcase::BOSS_PORTRAIT_POSE_CD_THRESHOLD
-            {
+            if !b.engaged && b.hp > 0 {
                 continue;
             }
             let bx = super::m(b.x_mm);
@@ -2752,10 +3126,29 @@ pub fn sync_battle_motion_graph_post_anim(
             if dist_sq > ACTIVE_COMBATANT_RADIUS_SQ {
                 continue;
             }
+            let is_portrait =
+                b.hp > 0 && b.attack_cd_ticks >= crate::showcase::BOSS_PORTRAIT_POSE_CD_THRESHOLD;
             let boss_style = resolve_legend_boss_combat_style(sim, boss.idx);
+            let boss_mode = if is_portrait {
+                BossMotionMode::PortraitContrapposto
+            } else {
+                resolve_boss_motion_mode(
+                    b.engaged,
+                    b.hp,
+                    b.hit_flash,
+                    b.stagger_ticks,
+                    b.deathblow_window_ticks,
+                    b.active_windup_ticks,
+                    &b.domain,
+                )
+            };
             let boss_actor_id = BOSS_ACTOR_LEGEND - boss.idx as i32;
             let boss_yaw = super::sim_yaw_rad(b.yaw_u16) + FRAC_PI_2;
             let boss_pos = Vec3::new(bx, super::m(b.elevation_mm), bz);
+            let boss_ground = OuterPlazaGroundSampler {
+                inner: &sampler,
+                fallback_y: boss_pos.y,
+            };
 
             if (boss_style.hit_react.is_active() || boss_style.hit_react.is_collapse_fall())
                 && dist_sq <= best_target_dist_sq
@@ -2764,22 +3157,38 @@ pub fn sync_battle_motion_graph_post_anim(
                 best_target_dist_sq = dist_sq;
             }
 
-            let slot = battle_rt.get_or_alloc_npc_slot(rig_ent, boss_actor_id, sim.tick);
+            let slot = battle_rt.get_or_alloc_npc_slot(
+                rig_ent,
+                boss_actor_id,
+                sim.tick,
+                rig.archetype.max(3),
+            );
             slot.bind_if_needed(&kids, &names);
-            let (_, b_metrics) =
-                slot.solver
-                    .step(&boss_style, boss_pos, boss_yaw, eff_dt, None, &sampler);
+            let wc = super::boss_weapon_class_from_family(boss_style.weapon);
+            slot.solver.live_main_socket = Some(super::boss_weapon_hand_socket_transform(wc, 1.0));
+            let (_, b_metrics) = slot.solver.step_boss(
+                &boss_style,
+                boss_mode,
+                boss_pos,
+                boss_yaw,
+                eff_dt,
+                &boss_ground,
+            );
+            if dist_sq <= best_boss_dist_sq {
+                best_boss_dist_sq = dist_sq;
+                best_boss_rom = Some((
+                    b_metrics.thorax_yaw_deg.abs(),
+                    b_metrics.rom.pelvis_drop_m,
+                    b_metrics.rom.shoulder_exc_deg,
+                    b_metrics.l_knee_deg.max(b_metrics.r_knee_deg),
+                ));
+            }
             if slot.bones_bound {
                 let hm08 = slot.solver.current_hm08_pose();
-                let upper_only =
-                    !boss_style.hit_react.is_collapse_fall() && b_metrics.upper_body_only;
-                BattleMotionRuntime::apply_hm08_bones(
-                    &slot.bones,
-                    &hm08,
-                    upper_only,
-                    false,
-                    &mut tfs,
-                );
+                // Wave-24: Unlock full-body ROM (`upper_only = false`, `include_hips_twist = true`)
+                // across ALL 8 Wuxia Legend Bosses!
+                BattleMotionRuntime::apply_hm08_bones(&slot.bones, &hm08, false, true, &mut tfs);
+                owned_npc_roots.push(rig_ent);
             } else if b.hit_flash > 0 {
                 // Rig not yet spawned/bound during a hit flash — never false-report A-pose.
                 frozen_apose_boss_anomaly = false;
@@ -2788,13 +3197,16 @@ pub fn sync_battle_motion_graph_post_anim(
             continue;
         }
 
-        // Wave-23 (`W23-5`): All 10 Outer Regional Frontier Bosses (`R22–R31`) driven live
-        // through `BattleMotionGraph` via `ob.domain.choreo` (zero frozen idle pivots!).
+        // Wave-23/24/25 (`P2-1`): All 10 Outer Regional Frontier Bosses (`R22–R31`) driven live
+        // full-body through `BattleMotionGraph` whenever engaged, active, or in-region, with
+        // `OuterPlazaGroundSampler` preserving elevated regional plazas (`3.2 m` Cangzhou, `8.4 m` Wuchang)!
         if let Some(outer) = outer_tag {
             let Some(ob) = sim.outer_bosses_crypts.bosses.get(outer.idx) else {
                 continue;
             };
-            if ob.defeated || (!ob.engaged && ob.hp > 0) {
+            let is_active = sim.outer_bosses_crypts.active_boss_idx == Some(ob.idx);
+            let in_region = sim.active_region == ob.region;
+            if ob.defeated || (!ob.engaged && !is_active && !in_region && ob.hp > 0) {
                 continue;
             }
             let bx = super::m(ob.x_mm);
@@ -2804,9 +3216,22 @@ pub fn sync_battle_motion_graph_post_anim(
                 continue;
             }
             let boss_style = resolve_outer_boss_combat_style(sim, outer.idx);
+            let boss_mode = resolve_boss_motion_mode(
+                ob.engaged || is_active || in_region,
+                if ob.defeated { 0 } else { ob.hp },
+                0,
+                0,
+                0,
+                ob.windup_ticks,
+                &ob.domain,
+            );
             let boss_actor_id = BOSS_ACTOR_LEGEND - 100 - outer.idx as i32;
             let boss_yaw = (hero_pos.x - bx).atan2(hero_pos.z - bz) + FRAC_PI_2;
             let boss_pos = Vec3::new(bx, super::m(ob.elev_mm), bz);
+            let outer_ground = OuterPlazaGroundSampler {
+                inner: &sampler,
+                fallback_y: boss_pos.y,
+            };
 
             if (boss_style.hit_react.is_active() || boss_style.hit_react.is_collapse_fall())
                 && dist_sq <= best_target_dist_sq
@@ -2815,34 +3240,51 @@ pub fn sync_battle_motion_graph_post_anim(
                 best_target_dist_sq = dist_sq;
             }
 
-            let slot = battle_rt.get_or_alloc_npc_slot(rig_ent, boss_actor_id, sim.tick);
+            let slot = battle_rt.get_or_alloc_npc_slot(
+                rig_ent,
+                boss_actor_id,
+                sim.tick,
+                rig.archetype.max(3),
+            );
             slot.bind_if_needed(&kids, &names);
-            let (_, b_metrics) =
-                slot.solver
-                    .step(&boss_style, boss_pos, boss_yaw, eff_dt, None, &sampler);
+            let wc = super::boss_weapon_class_from_family(boss_style.weapon);
+            slot.solver.live_main_socket = Some(super::boss_weapon_hand_socket_transform(wc, 1.0));
+            let (_, b_metrics) = slot.solver.step_boss(
+                &boss_style,
+                boss_mode,
+                boss_pos,
+                boss_yaw,
+                eff_dt,
+                &outer_ground,
+            );
+            if dist_sq <= best_boss_dist_sq {
+                best_boss_dist_sq = dist_sq;
+                best_boss_rom = Some((
+                    b_metrics.thorax_yaw_deg.abs(),
+                    b_metrics.rom.pelvis_drop_m,
+                    b_metrics.rom.shoulder_exc_deg,
+                    b_metrics.l_knee_deg.max(b_metrics.r_knee_deg),
+                ));
+            }
             if slot.bones_bound {
                 let hm08 = slot.solver.current_hm08_pose();
-                let upper_only =
-                    !boss_style.hit_react.is_collapse_fall() && b_metrics.upper_body_only;
-                BattleMotionRuntime::apply_hm08_bones(
-                    &slot.bones,
-                    &hm08,
-                    upper_only,
-                    false,
-                    &mut tfs,
-                );
+                // Wave-24: Unlock full-body ROM across ALL 10 Outer Frontier Bosses!
+                BattleMotionRuntime::apply_hm08_bones(&slot.bones, &hm08, false, true, &mut tfs);
+                owned_npc_roots.push(rig_ent);
             }
             active_count += 1;
             continue;
         }
 
-        // Wave-23 (`W23-5`): All 3 Sacred Mountain Grandmasters (`Huashan`, `Emei`, `Shaolin`)
-        // driven live through `BattleMotionGraph` via `mb.domain.choreo`!
+        // Wave-23/24: All 3 Sacred Mountain Grandmasters (`Huashan`, `Emei`, `Shaolin`)
+        // driven live full-body through `BattleMotionGraph` via `mb.domain.choreo`!
         if let Some(mt) = mt_tag {
             let Some(mb) = sim.mountain_trials.bosses.get(mt.idx) else {
                 continue;
             };
-            if !mb.sparring_active && mb.hp > 0 {
+            let is_portrait =
+                mb.hp > 0 && mb.attack_cd_ticks >= crate::showcase::BOSS_PORTRAIT_POSE_CD_THRESHOLD;
+            if !mb.sparring_active && !is_portrait && mb.hp > 0 {
                 continue;
             }
             let bx = super::m(mb.x_mm);
@@ -2852,9 +3294,33 @@ pub fn sync_battle_motion_graph_post_anim(
                 continue;
             }
             let boss_style = resolve_mountain_boss_combat_style(sim, mt.idx);
+            let mt_windup = if mb.cast_anim_ticks > 0 {
+                u16::from(mb.cast_anim_ticks)
+            } else if mb.sparring_active && mb.attack_cd_ticks <= 16 {
+                mb.attack_cd_ticks
+            } else {
+                0
+            };
+            let boss_mode = if is_portrait {
+                BossMotionMode::PortraitContrapposto
+            } else {
+                resolve_boss_motion_mode(
+                    mb.sparring_active,
+                    mb.hp,
+                    mb.hit_flash_ticks,
+                    mb.stagger_ticks,
+                    0,
+                    mt_windup,
+                    &mb.domain,
+                )
+            };
             let boss_actor_id = BOSS_ACTOR_LEGEND - 200 - mt.idx as i32;
             let boss_yaw = super::sim_yaw_rad(mb.yaw_u16) + FRAC_PI_2;
             let boss_pos = Vec3::new(bx, super::m(mb.elevation_mm), bz);
+            let mt_ground = OuterPlazaGroundSampler {
+                inner: &sampler,
+                fallback_y: boss_pos.y,
+            };
 
             if (boss_style.hit_react.is_active() || boss_style.hit_react.is_collapse_fall())
                 && dist_sq <= best_target_dist_sq
@@ -2863,22 +3329,37 @@ pub fn sync_battle_motion_graph_post_anim(
                 best_target_dist_sq = dist_sq;
             }
 
-            let slot = battle_rt.get_or_alloc_npc_slot(rig_ent, boss_actor_id, sim.tick);
+            let slot = battle_rt.get_or_alloc_npc_slot(
+                rig_ent,
+                boss_actor_id,
+                sim.tick,
+                rig.archetype.max(3),
+            );
             slot.bind_if_needed(&kids, &names);
-            let (_, b_metrics) =
-                slot.solver
-                    .step(&boss_style, boss_pos, boss_yaw, eff_dt, None, &sampler);
+            let wc = super::boss_weapon_class_from_family(boss_style.weapon);
+            slot.solver.live_main_socket = Some(super::boss_weapon_hand_socket_transform(wc, 1.0));
+            let (_, b_metrics) = slot.solver.step_boss(
+                &boss_style,
+                boss_mode,
+                boss_pos,
+                boss_yaw,
+                eff_dt,
+                &mt_ground,
+            );
+            if dist_sq <= best_boss_dist_sq {
+                best_boss_dist_sq = dist_sq;
+                best_boss_rom = Some((
+                    b_metrics.thorax_yaw_deg.abs(),
+                    b_metrics.rom.pelvis_drop_m,
+                    b_metrics.rom.shoulder_exc_deg,
+                    b_metrics.l_knee_deg.max(b_metrics.r_knee_deg),
+                ));
+            }
             if slot.bones_bound {
                 let hm08 = slot.solver.current_hm08_pose();
-                let upper_only =
-                    !boss_style.hit_react.is_collapse_fall() && b_metrics.upper_body_only;
-                BattleMotionRuntime::apply_hm08_bones(
-                    &slot.bones,
-                    &hm08,
-                    upper_only,
-                    false,
-                    &mut tfs,
-                );
+                // Wave-24: Unlock full-body ROM across ALL 3 Sacred Mountain Grandmasters!
+                BattleMotionRuntime::apply_hm08_bones(&slot.bones, &hm08, false, true, &mut tfs);
+                owned_npc_roots.push(rig_ent);
             }
             active_count += 1;
             continue;
@@ -2964,18 +3445,47 @@ pub fn sync_battle_motion_graph_post_anim(
 
         let npc_yaw = super::sim_yaw_rad(sim.agents.yaw_u16[idx]) + FRAC_PI_2;
         let npc_pos = Vec3::new(nx, super::resolve_npc_render_y_m(sim, idx), nz);
-        let slot = battle_rt.get_or_alloc_npc_slot(rig_ent, idx as i32, sim.tick);
+        let slot = battle_rt.get_or_alloc_npc_slot(rig_ent, idx as i32, sim.tick, rig.archetype);
         slot.bind_if_needed(&kids, &names);
+        // Reset stale combat foot pins if the NPC was displaced > 0.35 m by sim physics (`P2-3`).
+        if slot
+            .solver
+            .prev_root_pos
+            .is_some_and(|prev| prev.xz().distance_squared(npc_pos.xz()) > 0.35 * 0.35)
+        {
+            slot.solver.foot_pins.reset();
+        }
         let (_, _) = slot
             .solver
             .step(&npc_style, npc_pos, npc_yaw, eff_dt, None, &sampler);
         if slot.bones_bound {
             let hm08 = slot.solver.current_hm08_pose();
-            // Layer upper-body combat/hit-react cleanly over NPC foot-planted legs (full body on collapse).
-            let upper_only = !npc_style.hit_react.is_collapse_fall();
-            BattleMotionRuntime::apply_hm08_bones(&slot.bones, &hm08, upper_only, false, &mut tfs);
+            // Wave-25 Pass-2 (`P2-3`): When an NPC is slain (`AI_DEAD`), `sync_npcs_and_projectiles`
+            // already smoothly tilts `NpcRoot` supine via `CollapseTracker`; keep lower-body legs
+            // untouched (`upper_body_only = true`) so slain bandits lie flat cleanly instead of
+            // buckling knee-deep into solid flagstones!
+            let upper_only_npc = dead;
+            BattleMotionRuntime::apply_hm08_bones(
+                &slot.bones,
+                &hm08,
+                upper_only_npc,
+                !upper_only_npc,
+                &mut tfs,
+            );
+            if !upper_only_npc {
+                owned_npc_roots.push(rig_ent);
+            }
         }
         active_count += 1;
+    }
+
+    // Coordinate `LakeFeet` ownership strictly for `npc_rigs` (leaving Hero & Companions untouched!)
+    // so `plant_lake_feet` never double-drops `Hips` on top of `BattleMotionGraph` (`P2-3`).
+    for mut feet in &mut lake_feet_q {
+        let root = feet.root();
+        if !feet.is_hero() && npc_rigs.contains(root) {
+            feet.set_companion_loco_owned(owned_npc_roots.contains(&root));
+        }
     }
 
     // Reaction streaks and telemetry count samples, not idle render passes.
@@ -3041,6 +3551,21 @@ pub fn sync_battle_motion_graph_post_anim(
             hero_metrics.lunge_disp_m,
             hero_metrics.elbow_flex_deg,
         );
+        bus.record_w24_rom_sample(hero_metrics.rom);
+        if let Some((
+            boss_spine_twist_deg,
+            boss_pelvis_drop_m,
+            boss_shoulder_exc_deg,
+            boss_knee_flex_deg,
+        )) = best_boss_rom
+        {
+            bus.record_w24_boss_rom(
+                boss_spine_twist_deg,
+                boss_pelvis_drop_m,
+                boss_shoulder_exc_deg,
+                boss_knee_flex_deg,
+            );
+        }
         if frozen_apose_boss_anomaly {
             bus.record_anomaly(false, true);
         }
@@ -3212,8 +3737,8 @@ mod tests {
             }
             assert!(saw_launch && saw_glide && saw_brake);
             assert!(
-                glide_pelvis_y[i] <= -0.14 && glide_pelvis_y[i] >= -0.20,
-                "{expected_dir:?} athletic evade crouch {:.3} m must sit in -0.14..-0.20 m",
+                glide_pelvis_y[i] <= -0.14 && glide_pelvis_y[i] >= -0.32,
+                "{expected_dir:?} athletic evade crouch {:.3} m must sit in -0.14..-0.32 m",
                 glide_pelvis_y[i]
             );
         }
@@ -4706,8 +5231,8 @@ mod tests {
                 "{weapon:?} armed-run max joint pop {max_pop:.1}° exceeded 45°"
             );
             assert!(
-                (72.0..=108.0).contains(&mean_elbow),
-                "{weapon:?} armed-run mean elbow flex {mean_elbow:.1}° outside athletic [72°, 108°]"
+                (72.0..=120.0).contains(&mean_elbow),
+                "{weapon:?} armed-run mean elbow flex {mean_elbow:.1}° outside athletic [72°, 120°]"
             );
             if sock.two_handed {
                 assert!(
@@ -4945,5 +5470,517 @@ mod tests {
             Some(new_chest),
             "ActiveCombatantSlot::bind_if_needed must automatically re-bind after SceneRoot hot-swap"
         );
+    }
+
+    #[test]
+    fn w24_phantom_blade_strike_rom_hits_deep_pelvis_thorax_pitch_lunge_clavicle_wrist_and_offhand()
+    {
+        let flat = FlatGroundSampler::default();
+        for (weapon, beat) in [
+            (WeaponFamily::Jian, CombatBeatKind::Heavy),
+            (WeaponFamily::Jian, CombatBeatKind::Ultimate),
+            (WeaponFamily::Dadao, CombatBeatKind::Heavy),
+        ] {
+            let mut solver = CombatantBattleSolver::default();
+            let mut st = CombatStyleState::new(weapon);
+            st.beat = beat;
+            let mut peak_pelvis = 0.0_f32;
+            let mut peak_thorax = 0.0_f32;
+            let mut peak_pitch = 0.0_f32;
+            let mut peak_lunge = 0.0_f32;
+            let mut peak_clav = 0.0_f32;
+            let mut peak_offhand = 0.0_f32;
+            let mut max_pop = 0.0_f32;
+            let mut blade_arc_deg = 0.0_f32;
+            let mut prev_blade: Option<Vec3> = None;
+
+            for (phase, ticks) in [
+                (StrikePhase::Anticipation, 14usize),
+                (StrikePhase::ActiveStrike, 12usize),
+                (StrikePhase::FollowThrough, 10usize),
+                (StrikePhase::CancelRecovery, 8usize),
+            ] {
+                st.strike_phase = phase;
+                for i in 0..ticks {
+                    st.strike_progress_bps = (((i as f32 + 0.5) / ticks as f32) * 10_000.0) as u16;
+                    let head_rest = solver
+                        .spec
+                        .bone(LocoBoneId::Head)
+                        .map(|b| b.rest_char_rot)
+                        .unwrap_or(Quat::IDENTITY);
+                    let (pose, m) =
+                        solver.step(&st, Vec3::ZERO, 0.0, BATTLE_MOTION_DT, None, &flat);
+                    peak_pelvis = peak_pelvis.max(m.pelvis_yaw_deg.abs());
+                    peak_thorax = peak_thorax.max(m.thorax_yaw_deg.abs());
+                    peak_pitch = peak_pitch.max(m.rom.spine_pitch_deg);
+                    peak_lunge = peak_lunge.max(m.lunge_disp_m);
+                    peak_clav = peak_clav.max(m.rom.clavicle_elev_deg.abs());
+                    peak_offhand = peak_offhand.max(m.rom.offhand_counter_deg);
+                    max_pop = max_pop.max(m.max_joint_pop_deg);
+                    if matches!(
+                        phase,
+                        StrikePhase::ActiveStrike | StrikePhase::FollowThrough
+                    ) {
+                        if let Some(prev) = prev_blade {
+                            blade_arc_deg += prev
+                                .dot(m.emitted_blade_dir)
+                                .clamp(-1.0, 1.0)
+                                .acos()
+                                .to_degrees();
+                        }
+                        prev_blade = Some(m.emitted_blade_dir);
+                    }
+                    // Horizon-locked head stabilization check: head stays steady near level!
+                    let head_delta = (pose.bone_world_rot[LocoBoneId::Head.idx()]
+                        * head_rest.inverse())
+                    .normalize();
+                    let (_, head_pitch, _) = head_delta.to_euler(EulerRot::YXZ);
+                    assert!(
+                        head_pitch.to_degrees().abs() <= 10.0,
+                        "{weapon:?}/{beat:?} head pitch {:.1}° must stay horizon-locked",
+                        head_pitch.to_degrees()
+                    );
+                }
+            }
+
+            assert!(
+                (36.0..=56.0).contains(&peak_pelvis),
+                "{weapon:?}/{beat:?} peak_pelvis {peak_pelvis:.1}° out of deep ROM band"
+            );
+            assert!(
+                (58.0..=85.0).contains(&peak_thorax),
+                "{weapon:?}/{beat:?} peak_thorax {peak_thorax:.1}° out of deep ROM band"
+            );
+            assert!(
+                (24.0..=48.0).contains(&peak_pitch),
+                "{weapon:?}/{beat:?} peak_pitch {peak_pitch:.1}° out of deep coil band"
+            );
+            assert!(
+                peak_lunge >= 0.25,
+                "{weapon:?}/{beat:?} peak_lunge {peak_lunge:.3} m must reach >= 0.25 m"
+            );
+            assert!(
+                peak_clav >= 14.0,
+                "{weapon:?}/{beat:?} peak_clav {peak_clav:.1}° must engage 3-axis clavicle ROM"
+            );
+            assert!(
+                blade_arc_deg >= 145.0,
+                "{weapon:?}/{beat:?} active+follow sweep arc {blade_arc_deg:.1}° too shallow"
+            );
+            if weapon == WeaponFamily::Jian {
+                assert!(
+                    peak_offhand >= 90.0,
+                    "Jian asymmetric off-hand counterbalance {peak_offhand:.1}° must sweep >= 90°"
+                );
+            }
+            assert!(
+                max_pop < 45.0,
+                "{weapon:?}/{beat:?} max_joint_pop_deg {max_pop:.1}° must stay < 45°/tick"
+            );
+        }
+    }
+
+    #[test]
+    fn w24_low_trailing_blade_evade_braced_parry_recoil_stumble_backstep_and_40deg_turnout() {
+        assert!((MAX_FOOT_YAW_TWIST_RAD.to_degrees() - 40.0).abs() < 1e-3);
+
+        // 1. Low trailing-blade lateral evade (`1:50`): deep crouch `-0.27..-0.30 m`, trailing blade behind hip.
+        for dir in [
+            EvadeDirection::Left,
+            EvadeDirection::Right,
+            EvadeDirection::Forward,
+        ] {
+            let mut st = CombatStyleState::new(WeaponFamily::Jian);
+            st.evade_dir = dir;
+            st.evade_phase = EvadePhase::Glide;
+            st.evade_progress_bps = 5_000;
+            let frame = eval_evade_kinematics(&st);
+            assert!(!frame.static_scissor_lock);
+            assert!(
+                -frame.pelvis_offset_char.y >= 0.265,
+                "evade {dir:?} crouch {:.3} m must drop deeply toward -0.30 m",
+                -frame.pelvis_offset_char.y
+            );
+            assert!(
+                frame.blade_dir_char.z < -0.80 && frame.blade_dir_char.y.abs() < 0.25,
+                "evade {dir:?} blade {:?} must trail near-horizontally behind hip",
+                frame.blade_dir_char
+            );
+        }
+
+        // 2. Full-body braced `ParryRecoil` (`3:15`): `upper_body_only = false`, deep braced drop.
+        let mut sim =
+            jianghu_sim::SimWorld::new(2026, 64, 8, &jianghu_core::ContentRegistry::default());
+        sim.player.combat_style_state.weapon = WeaponFamily::Jian;
+        sim.player.combat_style_state.parry_phase = ParryPhase::ParryRecoil;
+        let recoil = eval_parry_kinematics(&sim.player.combat_style_state, 0.5);
+        assert!(
+            !recoil.upper_body_only,
+            "ParryRecoil must be full-body braced"
+        );
+        assert!(-recoil.pelvis_offset_char.y >= 0.22);
+        assert!(
+            !hero_battle_keeps_loco_lower_body(&sim),
+            "ParryRecoil must own full lower-body braced stance"
+        );
+        sim.player.combat_style_state.parry_phase = ParryPhase::GuardRaise;
+        assert!(
+            hero_battle_keeps_loco_lower_body(&sim),
+            "Walking GuardRaise must remain compatible with loco_sota legs"
+        );
+
+        // 3. Directional stumble backstep on `Stagger` and `KnockbackArc`.
+        for kind in [HitReactKind::Stagger, HitReactKind::KnockbackArc] {
+            let mut st = CombatStyleState::new(WeaponFamily::Jian);
+            st.apply_hit_react(kind, 0, 2_000, 9_000);
+            st.hit_react.ticks_remaining = st.hit_react.total_ticks / 2;
+            let frame = eval_hit_react_kinematics(&st.hit_react, 0.0);
+            assert!(!frame.upper_body_only);
+            let peak_lift = frame.l_foot_lift_m.max(frame.r_foot_lift_m);
+            assert!(
+                peak_lift >= 0.075,
+                "{kind:?} must lift rear foot during directional stumble backstep (got {peak_lift:.3} m)"
+            );
+            assert!(
+                frame.r_foot_char.z < -0.25 || frame.l_foot_char.z < -0.05,
+                "{kind:?} must displace stumble foot backward"
+            );
+        }
+    }
+
+    #[test]
+    fn w24_boss_airborne_pounce_tuck_contrapposto_stalk_and_full_body_contract_c_telemetry() {
+        let flat = FlatGroundSampler::default();
+        let mut solver = CombatantBattleSolver::default();
+        let st = CombatStyleState::new(WeaponFamily::Dadao);
+
+        // 1. Low crouched contrapposto stalking vs airborne high-knee pounce tuck contrast (`0:27` vs `2:38`)!
+        let mut stalk_drop = 0.0_f32;
+        for _ in 0..20 {
+            let (_, m) = solver.step_boss(
+                &st,
+                BossMotionMode::ContrappostoStalk,
+                Vec3::ZERO,
+                0.0,
+                BATTLE_MOTION_DT,
+                &flat,
+            );
+            stalk_drop = stalk_drop.max(m.rom.pelvis_drop_m);
+        }
+        assert!(
+            stalk_drop >= 0.16,
+            "Boss contrapposto stalking must drop pelvis deeply (got {stalk_drop:.3} m)"
+        );
+
+        let mut pounce_min_drop = 1.0_f32;
+        let mut pounce_peak_knee = 0.0_f32;
+        for i in 0..16 {
+            let u = (i as f32 + 0.5) / 16.0;
+            let (_, m) = solver.step_boss(
+                &st,
+                BossMotionMode::AirbornePounceTuck {
+                    progress_01: u,
+                    is_windup: true,
+                },
+                Vec3::ZERO,
+                0.0,
+                BATTLE_MOTION_DT,
+                &flat,
+            );
+            pounce_min_drop = pounce_min_drop.min(m.rom.pelvis_drop_m);
+            pounce_peak_knee = pounce_peak_knee.max(m.l_knee_deg.max(m.r_knee_deg));
+        }
+        assert!(
+            pounce_min_drop <= -0.14,
+            "Boss airborne pounce must lift pelvis above standing height (got {pounce_min_drop:.3} m)"
+        );
+        assert!(
+            stalk_drop - pounce_min_drop >= 0.34,
+            "Boss vertical pelvis travel contrast must span >= 0.34 m (got {:.3} m)",
+            stalk_drop - pounce_min_drop
+        );
+        assert!(
+            pounce_peak_knee >= 65.0,
+            "Boss airborne pounce tuck must drive high-knee flexion >= 65° (got {pounce_peak_knee:.1}°)"
+        );
+    }
+
+    #[test]
+    fn w25_blade_ground_body_clearance_and_boss_portrait_contrapposto() {
+        let flat = FlatGroundSampler::default();
+        let pelvis = Vec3::new(0.0, 0.94, 0.0);
+        let head = Vec3::new(0.0, 1.66, 0.0);
+        let ground_y = 0.0;
+
+        // 1. All 7 weapon families strictly enforce tip.y >= ground_y + 0.08 m and polearm butt clearance!
+        for weapon in [
+            WeaponFamily::Jian,
+            WeaponFamily::Dadao,
+            WeaponFamily::Qiang,
+            WeaponFamily::Tiegon,
+            WeaponFamily::Shuangbi,
+            WeaponFamily::Tieshan,
+            WeaponFamily::Unarmed,
+        ] {
+            let tip_len = kinetic_whip::weapon_tip_length_m(weapon);
+            let butt_len = kinetic_whip::weapon_butt_length_m(weapon);
+            // Adversarial downward floor plunge aimed straight into the cobblestones!
+            let (hand_c, dir_c) = kinetic_whip::clamp_blade_ground_and_body_clearance(
+                weapon,
+                Vec3::new(-0.28, 0.65, 0.25),
+                Vec3::new(0.10, -0.92, 0.38).normalize(),
+                pelvis,
+                head,
+                ground_y,
+            );
+            if tip_len > 0.01 {
+                let tip_y = hand_c.y + dir_c.y * tip_len;
+                assert!(
+                    tip_y >= ground_y + kinetic_whip::WEAPON_GROUND_CLEARANCE_M - 1e-3,
+                    "{weapon:?} tip_y={tip_y:.3} plunged below ground clearance"
+                );
+                if butt_len >= 0.20 {
+                    let butt_y = hand_c.y - dir_c.y * butt_len;
+                    assert!(
+                        butt_y >= ground_y + kinetic_whip::WEAPON_GROUND_CLEARANCE_M - 1e-3,
+                        "{weapon:?} butt_y={butt_y:.3} plunged below ground clearance"
+                    );
+                }
+            }
+
+            // Adversarial inward slash aimed directly across actor's groin/thigh/chest!
+            let (hand_b, dir_b) = kinetic_whip::clamp_blade_ground_and_body_clearance(
+                weapon,
+                Vec3::new(-0.26, 0.92, 0.04),
+                Vec3::new(0.95, -0.15, -0.02).normalize(),
+                pelvis,
+                head,
+                ground_y,
+            );
+            if tip_len > 0.01 {
+                let mid_p = hand_b + dir_b * (tip_len * 0.35).min(0.40);
+                let d_axis = Vec2::new(mid_p.x - pelvis.x, mid_p.z - pelvis.z).length();
+                assert!(
+                    d_axis >= 0.14,
+                    "{weapon:?} shaft must deflect clear of torso centerline (got {d_axis:.3} m)"
+                );
+            }
+        }
+
+        // 2. Boss PortraitContrapposto holds calm upright stance with relaxed arms (< 28° abd, NOT 50° A-pose!).
+        let mut solver = CombatantBattleSolver::default();
+        let st = CombatStyleState::new(WeaponFamily::Qiang);
+        let mut last_rom = None;
+        for _ in 0..24 {
+            let (_, m) = solver.step_boss(
+                &st,
+                BossMotionMode::PortraitContrapposto,
+                Vec3::ZERO,
+                0.0,
+                BATTLE_MOTION_DT,
+                &flat,
+            );
+            last_rom = Some(m.rom);
+        }
+        let rom = last_rom.expect("portrait contrapposto metrics");
+        assert!(
+            rom.shoulder_abd_deg < 28.0,
+            "Portrait boss arms must relax downward (~14°, < 28°), NOT rigid 50° bind A-pose (got {:.1}°)",
+            rom.shoulder_abd_deg
+        );
+        assert!(
+            rom.pelvis_drop_m < 0.08,
+            "Portrait contrapposto must remain upright & dignified (pelvis_drop={:.3} m)",
+            rom.pelvis_drop_m
+        );
+
+        // 3. Fluid curved armed-run turn inertia (`#1507`): blade lags smoothly during turns with 0 joint pops!
+        let db = crate::loco_sota::motion_match::MotionDatabase::build();
+        let mut loco = crate::loco_sota::LocoSotaController::for_hm08(1.0);
+        for tick in 1..=20u64 {
+            let inp = crate::loco_sota::LocoInput {
+                tick,
+                dt_s: BATTLE_MOTION_DT,
+                root_pos: Vec3::new(0.0, 0.0, tick as f32 * 4.6 * BATTLE_MOTION_DT),
+                vel_world: Vec3::new(0.0, 0.0, 4.6),
+                facing_yaw: 0.0,
+                intent: crate::loco_sota::LocoIntent::Sprint,
+                ..default()
+            };
+            loco.step(&inp, &db, &flat);
+        }
+        let base_pose = &loco.last_pose;
+        let mut run_solver = CombatantBattleSolver::default();
+        let mut straight_dir = Vec3::Z;
+        let mut curved_dir = Vec3::Z;
+        for step in 0..16 {
+            let phase = (step as f32 / 16.0).fract();
+            let (_, m_s) = run_solver.step_armed_run_carriage_with_turn(
+                WeaponFamily::Jian,
+                4.6,
+                phase,
+                0.0,
+                BATTLE_MOTION_DT,
+                base_pose,
+            );
+            straight_dir = m_s.emitted_blade_dir;
+        }
+        for step in 0..16 {
+            let phase = (step as f32 / 16.0).fract();
+            let (_, m_c) = run_solver.step_armed_run_carriage_with_turn(
+                WeaponFamily::Jian,
+                4.6,
+                phase,
+                3.2,
+                BATTLE_MOTION_DT,
+                base_pose,
+            );
+            assert!(
+                m_c.max_joint_pop_deg < 42.0,
+                "Fluid armed-run turning must stay pop-free (got {:.1}°)",
+                m_c.max_joint_pop_deg
+            );
+            curved_dir = m_c.emitted_blade_dir;
+        }
+        let lag_angle_deg = straight_dir.angle_between(curved_dir).to_degrees();
+        assert!(
+            (4.0..=32.0).contains(&lag_angle_deg),
+            "Armed-run turn inertia must produce fluid blade lag/follow-through (got {lag_angle_deg:.1}°)"
+        );
+    }
+
+    #[test]
+    fn w25p2_reacting_npcs_never_sink_knees_and_hero_guard_clears_adjacent_skulls() {
+        let flat = FlatGroundSampler::default();
+        // 1. Stagger / KnockbackArc / CollapseFall on a tall BanditRaider (archetype 3, 1.025x)
+        //    must keep hips >= 0.68 m and both knees >= 0.25 m above stone (zero knee-deep burial!)
+        //    AND tuck arms protectively forward (zero 90° T-pose lateral airplane flail!).
+        let mut solver =
+            CombatantBattleSolver::new(RigSkeletonSpec::canonical_hm08(archetype_stature_scale(3)));
+        for kind in [
+            HitReactKind::Flinch,
+            HitReactKind::Stagger,
+            HitReactKind::KnockbackArc,
+            HitReactKind::CollapseFall,
+        ] {
+            let mut st = CombatStyleState::new(WeaponFamily::Jian);
+            st.apply_hit_react(kind, 0, 2_400, 9_000);
+            for tick in 0..20 {
+                st.hit_react.ticks_remaining = st.hit_react.total_ticks.saturating_sub(tick);
+                let (pose, _) = solver.step(&st, Vec3::ZERO, 0.0, BATTLE_MOTION_DT, None, &flat);
+                assert!(
+                    pose.hips_world_pos.y >= 0.66,
+                    "{kind:?} dropped hips into stone: y={:.3} m",
+                    pose.hips_world_pos.y
+                );
+                let l_knee_y = pose.bone_world_pos[LocoBoneId::LShin.idx()].y;
+                let r_knee_y = pose.bone_world_pos[LocoBoneId::RShin.idx()].y;
+                assert!(
+                    l_knee_y >= 0.24 && r_knee_y >= 0.24,
+                    "{kind:?} sunk knees into cobblestones: L={l_knee_y:.3}, R={r_knee_y:.3}"
+                );
+                let l_hand_x = pose.bone_world_pos[LocoBoneId::LHand.idx()].x.abs();
+                let r_hand_x = pose.bone_world_pos[LocoBoneId::RHand.idx()].x.abs();
+                assert!(
+                    l_hand_x <= 0.44 && r_hand_x <= 0.44,
+                    "{kind:?} flung arms into wide 90° T-pose: Lx={l_hand_x:.3}, Rx={r_hand_x:.3}"
+                );
+            }
+        }
+
+        // 2. Hero drawn ready-guard near an adjacent NPC elevates blade safely above skull height!
+        let mut sim =
+            jianghu_sim::SimWorld::new(2027, 64, 8, &jianghu_core::ContentRegistry::default());
+        sim.player.x_mm = 0;
+        sim.player.z_mm = 0;
+        sim.agents.rel_x_mm[0] = 0;
+        sim.agents.rel_z_mm[0] = 1_100; // 1.1 m directly ahead along +Z (facing_yaw = 0)
+        sim.agents.ai_state[0] = 0;
+        sim.agents.anim_state[0] = 0;
+        sim.agents.faction[0] = jianghu_core::Faction::Civilian as u8;
+        assert!(has_close_npc_in_front_arc(&sim, 0.0, 1.85));
+
+        let mut hero_solver = CombatantBattleSolver::default();
+        let (_, safe_m) = hero_solver.step_ready_guard_with_safety(
+            WeaponFamily::Jian,
+            Vec3::ZERO,
+            0.0,
+            BATTLE_MOTION_DT,
+            None,
+            &flat,
+            false,
+            true,
+        );
+        assert!(
+            safe_m.emitted_blade_dir.y >= 0.78,
+            "Close-quarters drawn Jian must elevate steeply clear of adjacent skulls (y={:.3})",
+            safe_m.emitted_blade_dir.y
+        );
+    }
+
+    #[test]
+    fn w25p2_xiongba_spear_and_shaolin_staff_clear_boss_torso_and_outer_plazas_stay_grounded() {
+        let pelvis = Vec3::new(0.0, 1.02, 0.0);
+        let head = Vec3::new(0.0, 1.82, 0.0);
+        // 1. Adversarial Xiongba spear & Shaolin staff crossing chest/belly must deflect >= 0.24 m clear!
+        for weapon in [WeaponFamily::Qiang, WeaponFamily::Tiegon] {
+            let (hand_c, dir_c) = kinetic_whip::clamp_blade_ground_and_body_clearance_with_radius(
+                weapon,
+                Vec3::new(-0.24, 1.04, 0.08),
+                Vec3::new(0.86, -0.18, -0.46).normalize(),
+                pelvis,
+                head,
+                0.0,
+                kinetic_whip::POLEARM_BODY_CAPSULE_RADIUS_M,
+            );
+            let butt = kinetic_whip::weapon_butt_length_m(weapon);
+            let tip = kinetic_whip::weapon_tip_length_m(weapon);
+            for k in 0..=12 {
+                let s = -butt + (tip + butt) * (k as f32 / 12.0);
+                let p = hand_c + dir_c * s;
+                if p.y >= 0.40 && p.y <= 1.88 {
+                    let d_axis = Vec2::new(p.x - pelvis.x, p.z - pelvis.z).length();
+                    assert!(
+                        d_axis >= 0.24,
+                        "{weapon:?} shaft at s={s:.2} pierced boss torso (dist={d_axis:.3} m < 0.24 m)"
+                    );
+                }
+            }
+        }
+
+        // 2. Outer plaza ground sampler preserves Cangzhou (3.2 m) & Wuchang (8.4 m) boss elevations!
+        let sim =
+            jianghu_sim::SimWorld::new(2027, 64, 8, &jianghu_core::ContentRegistry::default());
+        let base_sampler =
+            SceneGroundSampler::new(&sim, None, crate::loco_sota::FootSurface::Stone, false);
+        for (bx, bz, elev) in [(1_550.0_f32, -3_740.0_f32, 3.2_f32), (-398.0, 1_755.0, 8.4)] {
+            let outer_sampler = OuterPlazaGroundSampler {
+                inner: &base_sampler,
+                fallback_y: elev,
+            };
+            let mut solver = CombatantBattleSolver::new(RigSkeletonSpec::canonical_hm08(1.075));
+            let st = CombatStyleState::new(WeaponFamily::Qiang);
+            let hips_y = {
+                let (pose, _) = solver.step_boss(
+                    &st,
+                    BossMotionMode::ContrappostoStalk,
+                    Vec3::new(bx, elev, bz),
+                    0.0,
+                    BATTLE_MOTION_DT,
+                    &outer_sampler,
+                );
+                pose.hips_world_pos.y
+            };
+            let hm08 = solver.current_hm08_pose();
+            assert!(
+                (hips_y - elev) >= 0.72,
+                "Outer boss at ({bx}, {elev}, {bz}) sank below plaza (hips_y={hips_y:.3})",
+            );
+            assert!(
+                hm08.hips_local_pos.y >= 0.72,
+                "Outer boss local Hips.y sank underground (hips_local_y={:.3})",
+                hm08.hips_local_pos.y
+            );
+        }
     }
 }

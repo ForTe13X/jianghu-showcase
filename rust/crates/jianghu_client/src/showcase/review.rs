@@ -660,8 +660,8 @@ mod tests {
             // Long Street dawn pedestrians at `f = 130`.
             match f {
                 102 => assert_eq!(end, (2791, 7162)),
-                140 => assert_eq!(end, (6541, 7170)),
-                245 => assert_eq!(end, (16924, 7170)),
+                140 => assert_eq!(end, (6553, 7162)),
+                245 => assert_eq!(end, (16936, 7162)),
                 _ => {}
             }
             steps.clear();

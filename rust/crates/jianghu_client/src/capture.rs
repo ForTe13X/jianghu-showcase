@@ -172,6 +172,10 @@ fn on_readback_complete(
     mut cap: ResMut<OffscreenCapture>,
     mut pipe_opt: Option<ResMut<CapturePipelineState>>,
     mut track_opt: Option<ResMut<LifetimeTrackRecorder>>,
+    npc_rom_buf: Option<Res<crate::loco_sota::NpcRomTelemetryBuffer>>,
+    mut npc_rom_target: Option<ResMut<crate::NpcRomTelemetryFlushTarget>>,
+    mut clip_target: Option<ResMut<crate::ClipAuditTelemetryFlushTarget>>,
+    sim_res: Option<Res<crate::SimRes>>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -184,6 +188,40 @@ fn on_readback_complete(
         &mut cap,
         pipe_opt.as_deref_mut(),
         |frames, require_track| {
+            // Wave-25 Pass-3 (`P3-5`): Flush `clip_audit_telemetry.jsonl` unconditionally BEFORE
+            // `AppExit` for ALL showcases (including `--qinggong-climb-showcase` & `--sota-vfx-showcase`)!
+            let mut flushed_clip = false;
+            if let Some(ref mut ct) = clip_target
+                && !ct.flushed
+                && let Some(sim) = sim_res.as_deref()
+                && crate::flush_clip_audit_telemetry_to_path(&ct.path, &sim.0)
+            {
+                ct.flushed = true;
+                flushed_clip = true;
+            }
+            // Flush Wave-24 Contract C `npc_rom_telemetry.jsonl` & fallback `clip_audit_telemetry.jsonl`
+            // deterministically alongside `track_log.jsonl` / `loco_telemetry.jsonl` right before exit!
+            if let Some(ref mut tgt) = npc_rom_target
+                && !tgt.flushed
+                && let Some(buf) = npc_rom_buf.as_deref()
+            {
+                if let Some(parent) = tgt.path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                match buf.write_jsonl(&tgt.path) {
+                    Ok(n) => {
+                        tgt.flushed = true;
+                        println!(
+                            "[npc_rom_telemetry] flushed {n} rows to {}",
+                            tgt.path.display()
+                        );
+                    }
+                    Err(err) => eprintln!("[npc_rom_telemetry] flush warning: {err}"),
+                }
+                if !flushed_clip && let Some(sim) = sim_res.as_deref() {
+                    crate::flush_clip_audit_telemetry_beside(&tgt.path, &sim.0);
+                }
+            }
             if let Some(tr) = track_opt.as_deref_mut() {
                 tr.finish_capture(frames)
             } else if require_track {

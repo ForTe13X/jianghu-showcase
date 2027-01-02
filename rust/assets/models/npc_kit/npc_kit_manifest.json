@@ -1,0 +1,516 @@
+{
+  "schema_version": "jianghu.npc_kit.v1",
+  "contract": "Wave-24 Contract A (W24-1B -> W24-4 & W24-5)",
+  "generator": "tools/art/bake_npc_kit_houdini22.py",
+  "houdini_version": "22.0.508",
+  "houdini_sop_nodes": [
+    "attribwrangle",
+    "divide",
+    "measure::2.0",
+    "merge",
+    "normal",
+    "rop_gltf::2.0",
+    "stash",
+    "vellumconstraints",
+    "vellumsolver"
+  ],
+  "houdini_cop_nodes": [
+    "attribwrangle",
+    "sopimport",
+    "rasterizecurves",
+    "fractalnoise",
+    "worleynoise",
+    "curlnoise",
+    "distort",
+    "streakblur",
+    "blur",
+    "rop_image"
+  ],
+  "sidefx_labs_used": false,
+  "total_pieces": 10,
+  "total_disk_bytes": 1033072,
+  "total_disk_mib": 0.9852,
+  "budget_mib": 1.2,
+  "pieces": [
+    {
+      "file": "song_dongpo_jin.glb",
+      "asset_id": "song_dongpo_jin",
+      "title": "Song Dongpo Jin (Folded Scholar Cap)",
+      "category": "headgear",
+      "mount_bone": "Head",
+      "recommended_local_offset": [
+        0.0,
+        0.148,
+        0.008
+      ],
+      "recommended_pitch_rad": 0.045,
+      "origin_note": "Head-space crown seat at Y=0 (band hugs brow Y=-0.042..0, tiered square pleats Y=0..+0.098)",
+      "vellum_draped": true,
+      "disk_bytes": 86932,
+      "sha256": "a287a60336957f22dff560adf28bb6b74ef616fc4677923c17322e80a23a4eae",
+      "vertices": 525,
+      "triangles": 908,
+      "mesh_primitive": "Mesh0/Primitive0",
+      "material_name": "SongDongpoSilkGauzePBR",
+      "metallic_factor": 0.0,
+      "effective_metallic": 0.0,
+      "double_sided": true,
+      "bbox_min": [
+        -0.108,
+        -0.144,
+        -0.1379
+      ],
+      "bbox_max": [
+        0.108,
+        0.106,
+        0.111
+      ],
+      "normal_relief_std": 0.5332,
+      "normal_grad_energy": 0.1219,
+      "orm_rough_std": 0.1889,
+      "tex_resolution": [
+        128,
+        128
+      ],
+      "has_base_normal_orm_ao": true,
+      "pbr_stats": {
+        "normal_grad_energy": 0.1219,
+        "orm_rough_std": 0.1889,
+        "orm_rough_mean": 0.5687,
+        "orm_metal_mean": 0.0
+      }
+    },
+    {
+      "file": "song_futou_winged.glb",
+      "asset_id": "song_futou_winged",
+      "title": "Song Zhanjiao Futou (Winged Official Cap)",
+      "category": "headgear",
+      "mount_bone": "Head",
+      "recommended_local_offset": [
+        0.0,
+        0.146,
+        0.01
+      ],
+      "recommended_pitch_rad": 0.045,
+      "origin_note": "Head-space crown seat at Y=0 (lacquer dome + rear tiered bun-box + wings spanning X=+-0.265m)",
+      "vellum_draped": false,
+      "disk_bytes": 96192,
+      "sha256": "7dc2610b14d3101dcabcaa775cc1e75ec4215338b931148510cf7ee917eae6d1",
+      "vertices": 642,
+      "triangles": 1152,
+      "mesh_primitive": "Mesh0/Primitive0",
+      "material_name": "SongFutouLacquerSilkPBR",
+      "metallic_factor": 0.0,
+      "effective_metallic": 0.0,
+      "double_sided": false,
+      "bbox_min": [
+        -0.271,
+        -0.042,
+        -0.108
+      ],
+      "bbox_max": [
+        0.271,
+        0.112,
+        0.108
+      ],
+      "normal_relief_std": 0.5463,
+      "normal_grad_energy": 0.1429,
+      "orm_rough_std": 0.0758,
+      "tex_resolution": [
+        128,
+        128
+      ],
+      "has_base_normal_orm_ao": true,
+      "pbr_stats": {
+        "normal_grad_energy": 0.1429,
+        "orm_rough_std": 0.0758,
+        "orm_rough_mean": 0.507,
+        "orm_metal_mean": 0.0
+      }
+    },
+    {
+      "file": "song_zanhua_bun_pin.glb",
+      "asset_id": "song_zanhua_bun_pin",
+      "title": "Song Zanhua Bun & Celadon Jade Hairpin",
+      "category": "headgear",
+      "mount_bone": "Head",
+      "recommended_local_offset": [
+        0.0,
+        0.144,
+        -0.002
+      ],
+      "recommended_pitch_rad": 0.025,
+      "origin_note": "Head-space crown seat at Y=0 (sculpted high bun + 3 peony blossoms + diagonal celadon jade pin)",
+      "vellum_draped": false,
+      "disk_bytes": 93436,
+      "sha256": "b71c7c635d88e10250972b7ae0b41f575ff4c1c5836752d4f7dc455824acea4d",
+      "vertices": 717,
+      "triangles": 1104,
+      "mesh_primitive": "Mesh0/Primitive0",
+      "material_name": "SongZanhuaSilkJadeHairPBR",
+      "metallic_factor": 0.0,
+      "effective_metallic": 0.0,
+      "double_sided": true,
+      "bbox_min": [
+        -0.0976,
+        -0.0172,
+        -0.0822
+      ],
+      "bbox_max": [
+        0.1057,
+        0.0864,
+        0.0807
+      ],
+      "normal_relief_std": 0.5596,
+      "normal_grad_energy": 0.1314,
+      "orm_rough_std": 0.1584,
+      "tex_resolution": [
+        128,
+        128
+      ],
+      "has_base_normal_orm_ao": true,
+      "pbr_stats": {
+        "normal_grad_energy": 0.1314,
+        "orm_rough_std": 0.1584,
+        "orm_rough_mean": 0.5131,
+        "orm_metal_mean": 0.0
+      }
+    },
+    {
+      "file": "song_daoist_guan.glb",
+      "asset_id": "song_daoist_guan",
+      "title": "Song Lotus Daoist Coronet (Lianhua Guan)",
+      "category": "headgear",
+      "mount_bone": "Head",
+      "recommended_local_offset": [
+        0.0,
+        0.15,
+        -0.004
+      ],
+      "recommended_pitch_rad": 0.03,
+      "origin_note": "Head-space topknot seat at Y=0 (8 chased gilt-bronze lotus petals + horizontal celadon jade pin)",
+      "vellum_draped": false,
+      "disk_bytes": 103588,
+      "sha256": "a0d1f8ea966233a064867d911cdf61dc8a75934b296a919d56583c9f94513d40",
+      "vertices": 578,
+      "triangles": 976,
+      "mesh_primitive": "Mesh0/Primitive0",
+      "material_name": "SongDaoistBronzeCrownPBR",
+      "metallic_factor": 1.0,
+      "effective_metallic": 0.4097,
+      "double_sided": false,
+      "bbox_min": [
+        -0.105,
+        -0.012,
+        -0.0653
+      ],
+      "bbox_max": [
+        0.105,
+        0.1068,
+        0.0653
+      ],
+      "normal_relief_std": 0.5726,
+      "normal_grad_energy": 0.1813,
+      "orm_rough_std": 0.1384,
+      "tex_resolution": [
+        128,
+        128
+      ],
+      "has_base_normal_orm_ao": true,
+      "pbr_stats": {
+        "normal_grad_energy": 0.1813,
+        "orm_rough_std": 0.1384,
+        "orm_rough_mean": 0.4356,
+        "orm_metal_mean": 0.4097
+      }
+    },
+    {
+      "file": "song_bandit_headwrap.glb",
+      "asset_id": "song_bandit_headwrap",
+      "title": "Song Bandit Headwrap (Knotted Outlaw Cloth)",
+      "category": "headgear",
+      "mount_bone": "Head",
+      "recommended_local_offset": [
+        0.0,
+        0.146,
+        0.008
+      ],
+      "recommended_pitch_rad": 0.04,
+      "origin_note": "Head-space crown seat at Y=0 (open-top pleated brow cloth wrap Y=-0.048..0 + rear knot & Vellum tails)",
+      "vellum_draped": true,
+      "disk_bytes": 81396,
+      "sha256": "13cbb7121379d7d5eca21ef26523cabacf0a0dd2503bc8ef4f8114f799a2943d",
+      "vertices": 466,
+      "triangles": 764,
+      "mesh_primitive": "Mesh0/Primitive0",
+      "material_name": "SongBanditHempClothPBR",
+      "metallic_factor": 0.0,
+      "effective_metallic": 0.0,
+      "double_sided": true,
+      "bbox_min": [
+        -0.1125,
+        -0.193,
+        -0.1688
+      ],
+      "bbox_max": [
+        0.0975,
+        0.006,
+        0.1121
+      ],
+      "normal_relief_std": 0.555,
+      "normal_grad_energy": 0.1115,
+      "orm_rough_std": 0.0314,
+      "tex_resolution": [
+        128,
+        128
+      ],
+      "has_base_normal_orm_ao": true,
+      "pbr_stats": {
+        "normal_grad_energy": 0.1115,
+        "orm_rough_std": 0.0314,
+        "orm_rough_mean": 0.8526,
+        "orm_metal_mean": 0.0
+      }
+    },
+    {
+      "file": "song_monk_mala_collar.glb",
+      "asset_id": "song_monk_mala_collar",
+      "title": "Song Monastic 108-Bead Prayer Mala Collar",
+      "category": "collar",
+      "mount_bone": "Spine03",
+      "recommended_local_offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "recommended_pitch_rad": 0.0,
+      "origin_note": "Spine03-local space (loops over back of neck Y=+0.135m and drapes over chest Z=+0.168m to Y=-0.24m)",
+      "vellum_draped": false,
+      "disk_bytes": 145108,
+      "sha256": "fc8fea03402f1c18bb978b8fba1e9b95f63a47c2ae214392d8bd558470543881",
+      "vertices": 1525,
+      "triangles": 2580,
+      "mesh_primitive": "Mesh0/Primitive0",
+      "material_name": "SongMonkSandalwoodBeadPBR",
+      "metallic_factor": 0.0,
+      "effective_metallic": 0.0,
+      "double_sided": false,
+      "bbox_min": [
+        -0.127,
+        -0.251,
+        -0.1235
+      ],
+      "bbox_max": [
+        0.127,
+        0.1608,
+        0.1875
+      ],
+      "normal_relief_std": 0.5772,
+      "normal_grad_energy": 0.1471,
+      "orm_rough_std": 0.1966,
+      "tex_resolution": [
+        128,
+        128
+      ],
+      "has_base_normal_orm_ao": true,
+      "pbr_stats": {
+        "normal_grad_energy": 0.1471,
+        "orm_rough_std": 0.1966,
+        "orm_rough_mean": 0.5356,
+        "orm_metal_mean": 0.0
+      }
+    },
+    {
+      "file": "song_winter_cloak.glb",
+      "asset_id": "song_winter_cloak",
+      "title": "Song Winter Travel Cloak (Fur-Trimmed Doupeng)",
+      "category": "torso_shoulder",
+      "mount_bone": "Spine03",
+      "recommended_local_offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "recommended_pitch_rad": 0.0,
+      "origin_note": "Spine03-local space (Vellum-draped wool cape Y=+0.14..-0.44m, fur collar bolster, cord chest clasp)",
+      "vellum_draped": true,
+      "disk_bytes": 113920,
+      "sha256": "caec4a6e95f4859d7c421adda8fba7369c89e7539e6655ee1a0562f5d63b047f",
+      "vertices": 798,
+      "triangles": 1448,
+      "mesh_primitive": "Mesh0/Primitive0",
+      "material_name": "SongWinterWoolFurClothPBR",
+      "metallic_factor": 0.0,
+      "effective_metallic": 0.0,
+      "double_sided": true,
+      "bbox_min": [
+        -0.421,
+        -0.446,
+        -0.3103
+      ],
+      "bbox_max": [
+        0.3899,
+        0.1718,
+        0.169
+      ],
+      "normal_relief_std": 0.57,
+      "normal_grad_energy": 0.1745,
+      "orm_rough_std": 0.1197,
+      "tex_resolution": [
+        128,
+        128
+      ],
+      "has_base_normal_orm_ao": true,
+      "pbr_stats": {
+        "normal_grad_energy": 0.1745,
+        "orm_rough_std": 0.1197,
+        "orm_rough_mean": 0.7804,
+        "orm_metal_mean": 0.0
+      }
+    },
+    {
+      "file": "song_artisan_apron.glb",
+      "asset_id": "song_artisan_apron",
+      "title": "Song Artisan Waist Apron & Leather Tool Pouch",
+      "category": "torso_shoulder",
+      "mount_bone": "Pelvis",
+      "recommended_local_offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "recommended_pitch_rad": 0.0,
+      "origin_note": "Pelvis-local space (wrapped tie-belt Y=+0.10..+0.155m, Vellum canvas apron Y=+0.11..-0.43m, hip pouch)",
+      "vellum_draped": true,
+      "disk_bytes": 100756,
+      "sha256": "95f5f383695f9344cb8fd6c14c29f222730d825f3bedcc22bc88b3aca4d9a8b2",
+      "vertices": 592,
+      "triangles": 984,
+      "mesh_primitive": "Mesh0/Primitive0",
+      "material_name": "SongArtisanCanvasLeatherPBR",
+      "metallic_factor": 0.0,
+      "effective_metallic": 0.0,
+      "double_sided": true,
+      "bbox_min": [
+        -0.238,
+        -0.435,
+        -0.168
+      ],
+      "bbox_max": [
+        0.2527,
+        0.158,
+        0.2304
+      ],
+      "normal_relief_std": 0.5305,
+      "normal_grad_energy": 0.1623,
+      "orm_rough_std": 0.1169,
+      "tex_resolution": [
+        128,
+        128
+      ],
+      "has_base_normal_orm_ao": true,
+      "pbr_stats": {
+        "normal_grad_energy": 0.1623,
+        "orm_rough_std": 0.1169,
+        "orm_rough_mean": 0.7167,
+        "orm_metal_mean": 0.0
+      }
+    },
+    {
+      "file": "song_maiden_beizi_shawl.glb",
+      "asset_id": "song_maiden_beizi_shawl",
+      "title": "Song Maiden Beizi Cloud-Collar & Pibo Shawl",
+      "category": "torso_shoulder",
+      "mount_bone": "Spine03",
+      "recommended_local_offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "recommended_pitch_rad": 0.0,
+      "origin_note": "Spine03-local space (Vellum scalloped cloud-collar capelet + flowing twin silk pibo stole ribbons)",
+      "vellum_draped": true,
+      "disk_bytes": 91752,
+      "sha256": "3bb263b366dcf73a87c7acebd6a88d731b02e57512292aca9ade09c9d7255382",
+      "vertices": 487,
+      "triangles": 802,
+      "mesh_primitive": "Mesh0/Primitive0",
+      "material_name": "SongMaidenSilkShawlPBR",
+      "metallic_factor": 0.0,
+      "effective_metallic": 0.0,
+      "double_sided": true,
+      "bbox_min": [
+        -0.3877,
+        -0.4623,
+        -0.2065
+      ],
+      "bbox_max": [
+        0.3877,
+        0.144,
+        0.2153
+      ],
+      "normal_relief_std": 0.5245,
+      "normal_grad_energy": 0.1315,
+      "orm_rough_std": 0.1344,
+      "tex_resolution": [
+        128,
+        128
+      ],
+      "has_base_normal_orm_ao": true,
+      "pbr_stats": {
+        "normal_grad_energy": 0.1315,
+        "orm_rough_std": 0.1344,
+        "orm_rough_mean": 0.478,
+        "orm_metal_mean": 0.0
+      }
+    },
+    {
+      "file": "song_bandit_pauldron.glb",
+      "asset_id": "song_bandit_pauldron",
+      "title": "Song Bandit Forged-Iron Lamellar Pauldron & Baldric",
+      "category": "torso_shoulder",
+      "mount_bone": "Spine03",
+      "recommended_local_offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "recommended_pitch_rad": 0.0,
+      "origin_note": "Spine03-local space (3-lame iron left-shoulder pauldron + brass rivets + Vellum boiled-leather baldric)",
+      "vellum_draped": true,
+      "disk_bytes": 119992,
+      "sha256": "29213ed346cfcb27961ce48757d88077d5d883431b7c73641257a42cd4421340",
+      "vertices": 891,
+      "triangles": 1460,
+      "mesh_primitive": "Mesh0/Primitive0",
+      "material_name": "SongBanditIronArmorPBR",
+      "metallic_factor": 1.0,
+      "effective_metallic": 0.4247,
+      "double_sided": false,
+      "bbox_min": [
+        -0.2104,
+        -0.256,
+        -0.187
+      ],
+      "bbox_max": [
+        0.3388,
+        0.1706,
+        0.187
+      ],
+      "normal_relief_std": 0.5608,
+      "normal_grad_energy": 0.2449,
+      "orm_rough_std": 0.1666,
+      "tex_resolution": [
+        128,
+        128
+      ],
+      "has_base_normal_orm_ao": true,
+      "pbr_stats": {
+        "normal_grad_energy": 0.2449,
+        "orm_rough_std": 0.1666,
+        "orm_rough_mean": 0.5587,
+        "orm_metal_mean": 0.4247
+      }
+    }
+  ]
+}

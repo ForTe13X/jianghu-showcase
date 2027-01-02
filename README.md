@@ -17,7 +17,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/charts/kpi-strip-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/charts/kpi-strip-light.svg">
-    <img src="docs/charts/kpi-strip-light.svg" alt="Jianghu overview: 31 playable regions across 23 Song provinces with hidden dungeons and free-form climbing, 0.645 ms p50 simulation tick for 100K active residents and 72-hour NPC ecology, 64-sword Bagua Mandala boss pantheon with Houdini 22 3D VFX and 64k GPU PBD, and 1,695 Rust tests across 8 crates" width="100%" />
+    <img src="docs/charts/kpi-strip-light.svg" alt="Jianghu overview: 31 playable regions across 23 Song provinces with hidden dungeons and free-form climbing, 0.645 ms p50 simulation tick for 100K active residents and 72-hour NPC ecology, 64-sword Bagua Mandala boss pantheon with Houdini 22 3D VFX and 64k GPU PBD, and 1,754 Rust tests across 8 crates" width="100%" />
   </picture>
 </p>
 
@@ -96,10 +96,10 @@ Real-time Vulkan captures from the native Rust &amp; Bevy client — 12-style bo
   </picture>
 </p>
 
-- **12-Style Boss Pantheon, Qinggong Climbing &amp; Houdini 22 VFX:** Bespoke martial bosses (`12` combat styles including Jiansheng's 64-sword Bagua Mandala and 9-Break sword forms), free-form vertical Qinggong climbing across roofs, cliffs, towers, and pagodas, biomechanical running with 4-way post-evade guard, Houdini 22 sculpted Song cast &amp; courser horses, wet OGC cloth, `65,536`-grain compute PBD (`0.26 ms` GPU), 3D Houdini boss/dungeon VFX, 4-element Sparse Pyro 6-way flipbooks, Copernicus parry-spark &amp; shockwave maps, and `11` Bullet RBD VAT 3.0 shatterables + `192`-body AVBD furniture (`<= 22.9 MiB` live VFX VRAM).
+- **12-Style Boss Pantheon, Fluid 9-Weapon Combat &amp; Qinggong Climbing:** Bespoke martial bosses (`12` combat styles including Jiansheng's 64-sword Bagua Mandala, 9-Break sword forms, and armored Nantianmen Warlord duels), full-body ROM with 9-weapon locomotion and blue-celadon dodge echoes, free-form vertical Qinggong climbing across curved roofs, cliffs, Leifeng Pagoda, and Wudang summit terraces, systemic zero-clipping arena and interior physics, Houdini 22 modular NPC &amp; boss kit, `65,536`-grain compute PBD (`0.26 ms` GPU), 3D Houdini fluid boss/dungeon VFX, 4-element Sparse Pyro 6-way flipbooks, and `11` Bullet RBD VAT 3.0 shatterables + `192`-body AVBD furniture (`<= 22.9 MiB` live VFX VRAM).
 - **Segmented Song Architecture, Hidden Dungeons &amp; Tactile PBR:** `31` playable regions across `23` historical provinces backed by real elevation data (`5,530 m`) and 1080 CE demographics (`15.89M` households), featuring segmented two-floor Northern Song residences (`8` Qinghe residences, `43` beds), hidden secret dungeons, multi-tier settlement clusters, unified anti-rubber tactile PBR (`0/240` dielectric lock, `52.5×` KTX2 texture cache), 6-species Northern Song trees, Snell/Fresnel water, and Deferred SSR wet stone.
 - **72-Hour Living Society &amp; 3D Acoustics:** `100,000` active residents (`20M` empire ledger) with closed-loop 72-hour craft, dining, and sleep ecology simulate alongside combat AI in **`0.645 ms` p50** (`77.2 µs` physics audit), backed by `16`-shard `BLAKE3` Merkle saves (`102.4k` citizens in `3.14 ms` / `0.49 ms` verify), `6`-room 3D OBVHS raytraced audio with Hadamard FDN reverb, `66` interactive SKUs, and analytic SAT obstacle navigation.
-- **Pure Rust &amp; Offline-First:** Deterministic integer simulation (`u64` math &amp; ordered maps), live **Ink-Wash ↔ Photoreal** switching, `3`-slot ping-pong Vulkan capture, SIMD &amp; AOT-compiled rule kernels, WCAG 2.2 accessibility controls, and **`1,695`** automated Rust tests across `8` crates with zero cloud dependencies.
+- **Pure Rust &amp; Offline-First:** Deterministic integer simulation (`u64` math &amp; ordered maps), live **Ink-Wash ↔ Photoreal** switching, `3`-slot ping-pong Vulkan capture, SIMD &amp; AOT-compiled rule kernels, WCAG 2.2 accessibility controls, and **`1,754`** automated Rust tests across `8` crates with zero cloud dependencies.
 
 ---
 
@@ -122,7 +122,7 @@ Real-time Vulkan captures from the native Rust &amp; Bevy client — 12-style bo
 | **World &amp; Traversal** | **31 seamless 3D regions · hidden dungeons · free-form Qinggong climbing** | Curated hubs | Node maps | Handcrafted zones |
 | **Living Simulation** | **100K active · 72h NPC ecology in `0.645 ms` p50** · Merkle saves | Scripted crowds | Static NPCs | Scripted patrols |
 | **Bosses &amp; GPU VFX** | **12-style bosses · 64-sword Bagua · `64k` PBD · Houdini 22 · Ink ↔ Photoreal** | Fixed pipeline | 2D sprites | Stamina melee |
-| **Stack** | **Native Rust + Bevy (`1,695` tests, `8` crates)** · deterministic · offline | Proprietary engine | Mixed | Proprietary engine |
+| **Stack** | **Native Rust + Bevy (`1,754` tests, `8` crates)** · deterministic · offline | Proprietary engine | Mixed | Proprietary engine |
 
 ---
 
@@ -134,7 +134,7 @@ Requires [Rust `1.97.1`](https://rustup.rs/) (`rust/rust-toolchain.toml`), VS C+
 # Launch the interactive Bevy client
 ./tools/bevy_dev.ps1 -Action Play -Release
 
-# Run formatting, Clippy, and all 1,695 Rust tests
+# Run formatting, Clippy, and all 1,754 Rust tests
 ./tools/bevy_dev.ps1 -Action Verify -Release
 ```
 
@@ -149,9 +149,9 @@ Requires [Rust `1.97.1`](https://rustup.rs/) (`rust/rust-toolchain.toml`), VS C+
 
 <br />
 
-![Jianghu 6-panel proof sheet showing Qinghe Long Street two-floor cutaway, Jiansheng 64-sword Bagua Mandala boss formation, free-form Qinggong climb on Leifeng Pagoda, Houdini 22 emerald-brocade Song character craft, Rainbow Bridge parry-spark duel against a folding fan, and the 23-province Song Empire Atlas](docs/media/showcase-sheet.jpg)
+![Jianghu 6-panel proof sheet showing Qinghe Long Street two-floor cutaway, Jiansheng 64-sword Bagua Mandala boss formation, Nantianmen Gate armored Warlord shockwave duel, free-form Qinggong climb on Leifeng Pagoda, Houdini 22 emerald-brocade Song character craft, and the 23-province Song Empire Atlas](docs/media/showcase-sheet.jpg)
 
-- **Latest ([`showcase-2027-01-02`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2027-01-02)):** Synced to `1,695`-test / `8`-crate build with 12-style Boss Pantheon (64-sword Bagua Mandala &amp; 9-Break sword VFX), free-form vertical Qinggong climbing across rooftops &amp; Leifeng Pagoda, hidden secret dungeons, biomechanical running, Houdini 22 character &amp; 3D boss VFX overhaul, full `1080p60` reels, stills, refreshed 6-panel proof sheet &amp; checksums
+- **Latest ([`showcase-2027-01-02`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2027-01-02)):** Synced to `1,754`-test / `8`-crate build with systemic anti-clipping polish, fluid Wuxia VFX, 9-weapon full-body locomotion, blue-celadon dodge echoes, Houdini 22 modular NPC/boss pipeline, 12-style Boss Pantheon (64-sword Bagua Mandala &amp; Nantianmen Warlord), free-form Qinggong climbing, full `1080p60` reels, stills, refreshed 6-panel proof sheet &amp; checksums
 - **Previous Releases:**
   [`2027-01-01`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2027-01-01) ·
   [`2026-12-28`](https://github.com/ForTe13X/jianghu-showcase/releases/tag/showcase-2026-12-28) ·

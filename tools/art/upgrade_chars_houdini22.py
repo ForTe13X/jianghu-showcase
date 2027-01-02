@@ -1204,6 +1204,8 @@ def run_houdini_groom_hair_cards(
     cornea_z_mm: float,
     hair_style: str,
     beard: bool,
+    body_pos_mm: np.ndarray | None = None,
+    body_tris: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Build genuine Houdini 22 layered Groom hair cards (`sweep::2.0` arched ribbons + scalp ridge sculpt).
 
@@ -1266,7 +1268,7 @@ int style = {style_code};
 int has_beard = {1 if beard else 0};
 
 // Helper: emit a smooth tapered lock curve with width (`pscale`) and `up` normal pointing radially outward
-function void add_lock(vector p0; vector p1; vector p2; vector p3; float w_root; float w_tip; int segs) {{
+function void add_lock(vector p0; vector p1; vector p2; vector p3; float w_root; float w_tip; int segs; int is_side) {{
     int prim = addprim(0, "polyline");
     vector ctr = set(0.0, {cy_m + 0.02:.6f}, {cz_m - 0.085:.6f});
     for (int i = 0; i <= segs; i++) {{
@@ -1281,27 +1283,28 @@ function void add_lock(vector p0; vector p1; vector p2; vector p3; float w_root;
         setpointattrib(0, "N", pt, out_n);
         setpointattrib(0, "up", pt, out_n);
         setpointattrib(0, "lock_v", pt, t);
+        setpointattrib(0, "is_sidelock", pt, is_side);
         addvertex(0, prim, pt);
     }}
 }}
 
-// A. Layered Temple Side-Locks (`鬓角`) hugging temples & sweeping gracefully past ears/neck (4 locks per side = 8 total)
-float lock_len = (style == 4) ? 0.165 : ((style == 1 || style == 5) ? 0.145 : 0.105);
-float wind_x = (style == 5) ? 0.018 : ((style == 4) ? 0.008 : 0.002);
+// A. Layered Temple Side-Locks (`鬓角`) hugging temples & ears flush (W25-4: zero floating ear gap on Dugu!)
+float lock_len = (style == 4) ? 0.165 : ((style == 1) ? 0.145 : ((style == 5) ? 0.105 : 0.105));
+float wind_x = (style == 5) ? 0.002 : ((style == 4) ? 0.008 : 0.002);
 for (int side = -1; side <= 1; side += 2) {{
     float s = float(side);
     for (int k = 0; k < 4; k++) {{
         float fk = float(k) / 3.0;
-        float z0 = lerp(fz - 0.022, fz - 0.072, fk);
-        float x0 = s * (rx * lerp(0.80, 0.93, fk));
+        float z0 = lerp(fz - 0.026, fz - 0.072, fk);
+        float x0 = s * (rx * ((style == 5) ? lerp(0.84, 0.94, fk) : lerp(0.80, 0.93, fk)));
         float y0 = cy + lerp(0.050, 0.036, fk);
-        float len_k = lock_len * (0.78 + 0.30 * sin(fk * 2.2 + 0.4));
-        float flare = (style == 4 || style == 5) ? 0.010 : 0.005;
+        float len_k = lock_len * (0.80 + 0.24 * sin(fk * 2.2 + 0.4));
+        float flare = (style == 4) ? 0.010 : ((style == 5) ? 0.002 : 0.005);
         vector p0 = set(x0, y0, z0);
-        vector p1 = set(x0 + s * (0.006 + 0.003 * fk), y0 - len_k * 0.34, z0 - 0.004 * fk);
-        vector p2 = set(x0 + s * (0.006 + flare * fk) + wind_x * 0.4, y0 - len_k * 0.72, z0 - 0.014 - 0.016 * fk);
-        vector p3 = set(x0 + s * (0.002 + flare * 0.5) + wind_x, y0 - len_k, z0 - 0.022 - 0.022 * fk);
-        add_lock(p0, p1, p2, p3, 0.015 - 0.002 * fk, 0.0038, 7);
+        vector p1 = set(x0 + s * (0.004 + 0.002 * fk), y0 - len_k * 0.34, z0 - 0.005 * fk);
+        vector p2 = set(x0 + s * (0.003 + flare * fk) + wind_x * 0.4, y0 - len_k * 0.72, z0 - 0.016 - 0.014 * fk);
+        vector p3 = set(x0 + s * 0.001 + wind_x, y0 - len_k, z0 - 0.024 - 0.020 * fk);
+        add_lock(p0, p1, p2, p3, 0.014 - 0.002 * fk, 0.0040, (style == 5) ? 9 : 7, 1);
     }}
 }}
 
@@ -1311,13 +1314,13 @@ for (int f = 0; f < 6; f++) {{
     float x0 = u * rx * 0.68;
     float y0 = cy + 0.072 - 0.010 * abs(u);
     float z0 = fz - 0.004 - 0.018 * u * u;
-    float drop = (style == 1 || style == 5) ? (0.044 + 0.012 * abs(u)) : (0.026 + 0.008 * abs(u));
+    float drop = (style == 1) ? (0.044 + 0.012 * abs(u)) : ((style == 5) ? (0.032 + 0.008 * abs(u)) : (0.026 + 0.008 * abs(u)));
     float sweep_x = (u >= 0.0 ? 1.0 : -1.0) * (0.018 + 0.010 * abs(u));
     vector p0 = set(x0, y0 + 0.012, z0 - 0.008);
-    vector p1 = set(x0 + sweep_x * 0.35, y0 - drop * 0.28, z0 + 0.005);
-    vector p2 = set(x0 + sweep_x * 0.78, y0 - drop * 0.72, z0 + 0.003);
-    vector p3 = set(x0 + sweep_x * 1.15, y0 - drop, z0 - 0.005);
-    add_lock(p0, p1, p2, p3, 0.011, 0.0022, 6);
+    vector p1 = set(x0 + sweep_x * 0.35, y0 - drop * 0.28, z0 + 0.006);
+    vector p2 = set(x0 + sweep_x * 0.78, y0 - drop * 0.72, z0 + 0.005);
+    vector p3 = set(x0 + sweep_x * 1.15, y0 - drop, z0 - 0.002);
+    add_lock(p0, p1, p2, p3, 0.011, 0.0024, 6, 0);
 }}
 
 // C. Layered Nape & Flowing Back-Shoulder Locks (8 locks; extra long silver-white mantle cascade on Jiansheng!)
@@ -1333,7 +1336,7 @@ for (int b = 0; b < 8; b++) {{
     vector p1 = set(x0 * 1.05, y0 - len_b * 0.30, z0 - 0.014);
     vector p2 = set(x0 * 1.12 + wind_x * 0.6, y0 - len_b * 0.68, z0 - 0.024);
     vector p3 = set(x0 * 1.16 + wind_x, y0 - len_b, z0 - 0.018);
-    add_lock(p0, p1, p2, p3, 0.018, 0.0032, 7);
+    add_lock(p0, p1, p2, p3, 0.018, 0.0032, 7, 0);
 }}
 
 // D. Topknot Crown Strands (4 braided sweep locks hugging crown -> topknot base)
@@ -1343,7 +1346,7 @@ for (int c = 0; c < 4; c++) {{
     vector p1 = set(cos(ca + 0.3) * rx * 0.32, top_y + 0.006, (cz - 0.085) + sin(ca + 0.3) * rx * 0.32);
     vector p2 = set(cos(ca + 0.7) * rx * 0.16, top_y + 0.028, (cz - 0.085) + sin(ca + 0.7) * rx * 0.16);
     vector p3 = set(cos(ca + 1.1) * rx * 0.08, top_y + 0.044, (cz - 0.085) + sin(ca + 1.1) * rx * 0.08);
-    add_lock(p0, p1, p2, p3, 0.014, 0.004, 6);
+    add_lock(p0, p1, p2, p3, 0.014, 0.004, 6, 0);
 }}
 
 // E. Jiansheng Elder Taoist Grandmaster Silver-White Flowing Sage Beard Extension (`三绺长须`)!
@@ -1356,7 +1359,7 @@ if (has_beard) {{
         vector b1 = set(fg * 1.10, cy - 0.102 - drop_g * 0.36, cz + 0.004 - abs(fg) * 0.30);
         vector b2 = set(fg * 1.12, cy - 0.102 - drop_g * 0.72, cz + 0.006 - abs(fg) * 0.25);
         vector b3 = set(fg * 0.90, cy - 0.102 - drop_g, cz + 0.001 - abs(fg) * 0.20);
-        add_lock(b0, b1, b2, b3, 0.012, 0.0032, 7);
+        add_lock(b0, b1, b2, b3, 0.012, 0.0032, 7, 0);
     }}
 }}
 """
@@ -1377,9 +1380,55 @@ for (int i = 0; i < 4; i++) {
 """
     )
 
+    # W25-4: Gently seat ONLY temple side-locks (`is_sidelock == 1`) onto smooth radial shell (`+5.8..7.2 mm`)
+    # around `BodyMesh` via native Houdini `xyzdist()` + curve smoothing BEFORE `sweep::2.0`!
+    # Forehead bangs (`is_sidelock == 0`) remain 100% smooth untwisted Bezier ribbons (zero brow/cheek specks!).
+    guides_out = wr_guides
+    if body_pos_mm is not None and body_tris is not None and hair_style == "dugu_windswept":
+        st_head = gnode.createNode("stash", "head_snap_ref")
+        g_head = hou.Geometry()
+        _build_hou_mesh(g_head, body_pos_mm * 0.001, body_tris)
+        st_head.parm("stash").set(g_head)
+
+        wr_snap = gnode.createNode("attribwrangle", "wr_snap_temple_locks")
+        wr_snap.setInput(0, wr_guides, 0)
+        wr_snap.setInput(1, st_head, 0)
+        wr_snap.parm("class").set(2)
+        wr_snap.parm("snippet").set(
+            f"""
+if (i@is_sidelock == 1) {{
+    vector p = @P;
+    int prim = -1;
+    vector uvw = set(0, 0, 0);
+    float d = xyzdist(1, p, prim, uvw);
+    if (prim >= 0) {{
+        vector hit = primuv(1, "P", prim, uvw);
+        vector ctr = set(0.0, {cy_m + 0.02:.6f}, {cz_m - 0.085:.6f});
+        vector out_n = normalize(p - ctr);
+        float radial_p = length(p - ctr);
+        float radial_h = length(hit - ctr);
+        float target_r = radial_h + lerp(0.0062, 0.0074, clamp(@lock_v, 0.0, 1.0));
+        // Clamp radially along smooth head normal (preserves lush flat ribbon orientation, zero edge-on twist!)
+        if (radial_p < target_r || d > 0.0082) {{
+            @P = ctr + out_n * target_r;
+        }}
+        @N = out_n;
+        @up = out_n;
+    }}
+}}
+"""
+        )
+        # Smooth side-lock guide polylines (2 passes) so swept ribbons flow smoothly without ear-mesh kinks!
+        ab_g = gnode.createNode("attribblur", "smooth_sidelock_guides")
+        ab_g.setInput(0, wr_snap, 0)
+        ab_g.parm("attributes").set("P")
+        ab_g.parm("iterations").set(2)
+        _set_parm(ab_g, "pinborder", 1)
+        guides_out = ab_g
+
     # Native Houdini `sweep::2.0` generating UV-mapped arched 3D Groom hair cards!
     sw = gnode.createNode("sweep::2.0", "sweep_hair_cards")
-    sw.setInput(0, wr_guides, 0)
+    sw.setInput(0, guides_out, 0)
     sw.setInput(1, wr_xsec, 0)
     _set_parm(sw, "surfaceshape", "input")
     _set_parm(sw, "surfacetype", "tris")
@@ -1608,6 +1657,15 @@ def _upgrade_character_in_place(
             if "COLOR_0" in ch.prim("SongHairCap")["attributes"]
             else np.ones((len(cap_pos), 3), dtype=np.float64)
         )
+        # W25-4: If `hero_xingzhe` base already carries M131's 1,032 appended Groom tris (`15,886` total),
+        # strip the previous cards cleanly before rebuilding flush `dugu_windswept` locks (no double cards!).
+        if role_key == "boss_dugu" and len(cap_tris) == 15886:
+            cap_tris = cap_tris[:-1032]
+            base_n = int(cap_tris.max()) + 1
+            cap_pos = cap_pos[:base_n]
+            cap_w = cap_w[:base_n]
+            cap_uv = cap_uv[:base_n]
+            cap_col = cap_col[:base_n]
         c_pos, c_tris, c_nrm, c_uv, c_col, cap_sculpt = run_houdini_groom_hair_cards(
             hou,
             cap_pos,
@@ -1616,6 +1674,8 @@ def _upgrade_character_in_place(
             cornea_z_mm=cornea_z,
             hair_style=art["hair_style"],
             beard=bool(art["beard"]),
+            body_pos_mm=sculpted_body,
+            body_tris=body_tris,
         )
         cap_nrm_new = _compute_vertex_normals(cap_sculpt, cap_tris)
         head_j = ch.bones.index("Head")
@@ -1669,16 +1729,21 @@ def _upgrade_character_in_place(
     )
 
     # Archetype-specific Copernicus cloth/leather packs (subtle tone-on-tone Song silk damask on outer, richer gilt trim!)
+    # W25-4: Soften dark-garment weave normal bump (~0.40x) on `boss_dugu` so dark storm-indigo silk reads fine-woven!
+    dark_fine = role_key == "boss_dugu"
+    cloth_w_mul = 0.40 if dark_fine else 1.0
+    cloth_n_scale = 0.44 if dark_fine else 1.00
+    cloth_occ = 0.56 if dark_fine else 0.85
     outer_size = 64 if role_key == "heroine_linwan" else 128
     outer_pack = _build_fabric_triplet(
         fields,
         art["outer_rgb"],
         brocade_rgb=art["outer_brocade_rgb"],
         brocade_metal=art["outer_brocade_metal"],
-        brocade_blend=0.26,
+        brocade_blend=0.22 if dark_fine else 0.26,
         rough_lo=0.64,
         rough_hi=0.80,
-        weave_strength=2.4,
+        weave_strength=2.4 * cloth_w_mul,
         size=outer_size,
     )
     trim_pack = _build_fabric_triplet(
@@ -1686,10 +1751,10 @@ def _upgrade_character_in_place(
         art["trim_rgb"],
         brocade_rgb=art["trim_brocade_rgb"],
         brocade_metal=art["trim_metal"],
-        brocade_blend=0.52,
+        brocade_blend=0.42 if dark_fine else 0.52,
         rough_lo=0.56,
         rough_hi=0.72,
-        weave_strength=2.6,
+        weave_strength=2.6 * cloth_w_mul,
         size=64,
     )
     cap_rgb = (28, 32, 42) if role_key in ("boss_jiansheng", "scholar_su") else art["outer_rgb"]
@@ -1702,12 +1767,12 @@ def _upgrade_character_in_place(
         brocade_blend=0.22,
         rough_lo=0.68,
         rough_hi=0.84,
-        weave_strength=2.2,
+        weave_strength=2.2 * cloth_w_mul,
         size=64,
     )
-    inner_pack = _build_fabric_triplet(fields, art["inner_rgb"], rough_lo=0.72, rough_hi=0.84, weave_strength=2.0, size=64)
-    trouser_pack = _build_fabric_triplet(fields, art["trouser_rgb"], rough_lo=0.76, rough_hi=0.88, weave_strength=2.2, size=64)
-    hemp_pack = _build_fabric_triplet(fields, art["hemp_rgb"], rough_lo=0.82, rough_hi=0.92, weave_strength=2.8, size=64)
+    inner_pack = _build_fabric_triplet(fields, art["inner_rgb"], rough_lo=0.72, rough_hi=0.84, weave_strength=2.0 * cloth_w_mul, size=64)
+    trouser_pack = _build_fabric_triplet(fields, art["trouser_rgb"], rough_lo=0.76, rough_hi=0.88, weave_strength=2.2 * cloth_w_mul, size=64)
+    hemp_pack = _build_fabric_triplet(fields, art["hemp_rgb"], rough_lo=0.82, rough_hi=0.92, weave_strength=2.8 * cloth_w_mul, size=64)
     mantle_pack = _build_fabric_triplet(
         fields,
         art["mantle_rgb"],
@@ -1716,7 +1781,7 @@ def _upgrade_character_in_place(
         brocade_blend=0.24,
         rough_lo=0.66,
         rough_hi=0.82,
-        weave_strength=2.2,
+        weave_strength=2.2 * cloth_w_mul,
         size=64,
     )
     leather_pack = _build_leather_triplet(fields, art["leather_rgb"], size=64)
@@ -1730,6 +1795,11 @@ def _upgrade_character_in_place(
             ex_nm = _read_existing_image_rgb(ch, mi, "normalTexture")
             ex_mr = _read_existing_image_rgb(ch, mi, "metallicRoughnessTexture")
             if ex_bc is not None and ex_nm is not None and ex_mr is not None:
+                bh, bw = ex_bc.shape[:2]
+                if ex_nm.shape[:2] != (bh, bw):
+                    ex_nm = np.asarray(Image.fromarray(ex_nm).resize((bw, bh), Image.Resampling.BILINEAR), dtype=np.uint8)
+                if ex_mr.shape[:2] != (bh, bw):
+                    ex_mr = np.asarray(Image.fromarray(ex_mr).resize((bw, bh), Image.Resampling.BILINEAR), dtype=np.uint8)
                 bc, nm, orm = _build_upgraded_skin_triplet(ex_bc, ex_nm, ex_mr, fields, art)
                 _attach_pbr_triplet(ch, mi, f"{role_key}_skin", bc, nm, orm, normal_scale=0.95, occlusion_strength=0.85, cache=tex_dedup)
         elif "eye" in low:
@@ -1741,19 +1811,19 @@ def _upgrade_character_in_place(
             _attach_pbr_triplet(ch, mi, f"{role_key}_hair", *hair_pack, normal_scale=1.10, occlusion_strength=0.90, cache=tex_dedup)
             mat["doubleSided"] = True
         elif "cap" in low or "hat" in low or "jin" in low:
-            _attach_pbr_triplet(ch, mi, f"{role_key}_cap", *cap_pack, normal_scale=1.00, occlusion_strength=0.85, cache=tex_dedup)
+            _attach_pbr_triplet(ch, mi, f"{role_key}_cap", *cap_pack, normal_scale=cloth_n_scale, occlusion_strength=cloth_occ, cache=tex_dedup)
         elif "outer" in low:
-            _attach_pbr_triplet(ch, mi, f"{role_key}_outer", *outer_pack, normal_scale=1.05, occlusion_strength=0.85, cache=tex_dedup)
+            _attach_pbr_triplet(ch, mi, f"{role_key}_outer", *outer_pack, normal_scale=cloth_n_scale, occlusion_strength=cloth_occ, cache=tex_dedup)
         elif "trim" in low:
-            _attach_pbr_triplet(ch, mi, f"{role_key}_trim", *trim_pack, normal_scale=1.10, occlusion_strength=0.85, cache=tex_dedup)
+            _attach_pbr_triplet(ch, mi, f"{role_key}_trim", *trim_pack, normal_scale=cloth_n_scale, occlusion_strength=cloth_occ, cache=tex_dedup)
         elif "inner" in low:
-            _attach_pbr_triplet(ch, mi, f"{role_key}_inner", *inner_pack, normal_scale=0.95, occlusion_strength=0.80, cache=tex_dedup)
+            _attach_pbr_triplet(ch, mi, f"{role_key}_inner", *inner_pack, normal_scale=cloth_n_scale, occlusion_strength=cloth_occ, cache=tex_dedup)
         elif "trouser" in low or "skirt" in low:
-            _attach_pbr_triplet(ch, mi, f"{role_key}_trouser", *trouser_pack, normal_scale=0.95, occlusion_strength=0.85, cache=tex_dedup)
+            _attach_pbr_triplet(ch, mi, f"{role_key}_trouser", *trouser_pack, normal_scale=cloth_n_scale, occlusion_strength=cloth_occ, cache=tex_dedup)
         elif "hemp" in low or "apron" in low:
-            _attach_pbr_triplet(ch, mi, f"{role_key}_hemp", *hemp_pack, normal_scale=1.05, occlusion_strength=0.85, cache=tex_dedup)
+            _attach_pbr_triplet(ch, mi, f"{role_key}_hemp", *hemp_pack, normal_scale=cloth_n_scale, occlusion_strength=cloth_occ, cache=tex_dedup)
         elif "mantle" in low:
-            _attach_pbr_triplet(ch, mi, f"{role_key}_mantle", *mantle_pack, normal_scale=1.00, occlusion_strength=0.85, cache=tex_dedup)
+            _attach_pbr_triplet(ch, mi, f"{role_key}_mantle", *mantle_pack, normal_scale=cloth_n_scale, occlusion_strength=cloth_occ, cache=tex_dedup)
         elif "sole" in low:
             _attach_pbr_triplet(ch, mi, f"{role_key}_sole", *sole_pack, normal_scale=1.00, occlusion_strength=0.85, cache=tex_dedup)
         elif "boot" in low:
@@ -2248,6 +2318,8 @@ def _update_manifest(out_dir: Path, upgrade_stats: dict[str, dict[str, Any]], ho
     by_stem = {r["stem"]: r for r in rows}
 
     for role in ROLES:
+        if role not in upgrade_stats:
+            continue
         stem = f"song_{role}_27j"
         fit_path = out_dir / f"{stem}_fit.glb"
         st = upgrade_stats[role]
@@ -2301,6 +2373,8 @@ def _update_manifest(out_dir: Path, upgrade_stats: dict[str, dict[str, Any]], ho
         },
     }
     for boss_role, meta in boss_meta.items():
+        if boss_role not in upgrade_stats:
+            continue
         stem = meta["stem"]
         fit_path = out_dir / f"{stem}_fit.glb"
         st = upgrade_stats[boss_role]
@@ -2324,7 +2398,7 @@ def _update_manifest(out_dir: Path, upgrade_stats: dict[str, dict[str, Any]], ho
     MANIFEST_PATH.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def _run_inside_hython(out_dir: Path, preview_out: Path | None) -> int:
+def _run_inside_hython(out_dir: Path, preview_out: Path | None, only_bosses: tuple[str, ...] | None = None) -> int:
     hou = houdini_batch_session()
     t0 = time.perf_counter()
     hver = hou.applicationVersionString()
@@ -2350,8 +2424,9 @@ def _run_inside_hython(out_dir: Path, preview_out: Path | None) -> int:
         shared_cache: dict[str, tuple[bytes, bytes, bytes]] = {}
         stats: dict[str, dict[str, Any]] = {}
 
-        # First build the 2 NEW standalone boss GLBs cleanly from unmodified fitted cast bases BEFORE overwriting!
-        for boss_role in BOSS_ROLES:
+        boss_targets = only_bosses if only_bosses else BOSS_ROLES
+        # First build standalone boss GLBs cleanly from unmodified fitted cast bases BEFORE overwriting!
+        for boss_role in boss_targets:
             tb = time.perf_counter()
             base_role = ARCHETYPE_ART[boss_role]["base_role"]
             print(f"  [cooking boss] {boss_role} (base={base_role})", flush=True)
@@ -2368,8 +2443,8 @@ def _run_inside_hython(out_dir: Path, preview_out: Path | None) -> int:
                 flush=True,
             )
 
-        # Now upgrade ALL 6 fitted Song cast GLBs in-place (preserving exact PairedModel & <= 6,000,000 B!)
-        for role in ROLES:
+        # Now upgrade ALL 6 fitted Song cast GLBs in-place (skip when `--only-bosses` targets specific bosses!)
+        for role in (() if only_bosses else ROLES):
             tr = time.perf_counter()
             print(f"  [cooking cast] {role}", flush=True)
             ch = Character.read_fitted(role)
@@ -2414,6 +2489,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--preview-out", type=Path, default=None, help="Output PNG for before/after visual sheet")
     parser.add_argument("--ocl-device", choices=("CPU", "GPU"), default="CPU")
     parser.add_argument("--max-threads", type=int, default=8)
+    parser.add_argument("--only-bosses", nargs="*", default=None, help="Re-bake only selected boss roles (e.g. boss_dugu)")
     args = parser.parse_args(argv)
 
     if args.audit and not args.write:
@@ -2430,10 +2506,12 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return 0
 
+    only_bosses = tuple(args.only_bosses) if args.only_bosses else None
     if "hou" in sys.modules or Path(sys.executable).stem.lower() == "hython":
         return _run_inside_hython(
             args.out_dir.resolve(),
             args.preview_out.resolve() if args.preview_out else None,
+            only_bosses=only_bosses,
         )
 
     hython = find_houdini_executable("hython")
@@ -2452,6 +2530,8 @@ def main(argv: list[str] | None = None) -> int:
         "--max-threads",
         str(args.max_threads),
     ]
+    if only_bosses:
+        cmd.extend(["--only-bosses", *only_bosses])
     if args.preview_out is not None:
         cmd.extend(["--preview-out", str(args.preview_out.resolve())])
     return subprocess.run(cmd, env=env, check=False).returncode

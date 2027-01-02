@@ -886,23 +886,26 @@ pub fn eval_72j_martial_pose_overlay_with_intent(
     let l_u = (arms.l_elbow - arms.l_shoulder).normalize_or(Vec3::NEG_Y);
     let l_f = (arms.l_wrist - arms.l_elbow).normalize_or(Vec3::Z);
 
-    // 72J rest pose is 45° A-pose (`Quat::IDENTITY`), so rotations are relative to 45° A-pose!
-    let a45 = f32::from(apose.shoulder_abduction_mrad) * 0.001;
-    let r_drop = (-r_u.y).atan2((-r_u.x).hypot(r_u.z).max(1e-4));
-    let l_drop = (-l_u.y).atan2(l_u.x.hypot(l_u.z).max(1e-4));
-    let r_delta_z = (r_drop - a45 - tm.arm_abduct_bias * 0.5).clamp(-1.42, 0.72);
-    let l_delta_z = -(l_drop - a45).clamp(-1.35, 0.72);
+    // 72J rest pose is 45° A-pose (`Quat::IDENTITY`), so `EulerRot::YXZ(yaw, pitch, adduct_z)`
+    // MUST adduct inward from the 45° rest angle FIRST (`UpperArmL`: negative Z, `UpperArmR`:
+    // positive Z — matching `chargen_v2::eval_full_72j_biomech_pose`!), then pitch forward (`-X`)
+    // toward the opponent/weapon! Computing elevation against `hypot(x, z)` previously mistook
+    // forward reach for sideways abduction, flaring 72J bandits into 90° airplane T-poses (`P3-1`)!
+    let a45 = (f32::from(apose.shoulder_abduction_mrad) * 0.001).clamp(0.45, 0.82);
+    let r_out_rad = (-r_u.x)
+        .atan2((-r_u.y).hypot(r_u.z).max(1e-4))
+        .clamp(-0.22, 0.40);
+    let l_out_rad = l_u
+        .x
+        .atan2((-l_u.y).hypot(l_u.z).max(1e-4))
+        .clamp(-0.22, 0.40);
+    let r_adduct_z = (a45 - r_out_rad - tm.arm_abduct_bias * 0.20).clamp(0.24, 0.88);
+    let l_adduct_z = -(a45 - l_out_rad - tm.arm_abduct_bias * 0.16).clamp(0.24, 0.88);
 
-    let r_fwd = r_u
-        .z
-        .atan2((-r_u.y).hypot(r_u.x).max(1e-4))
-        .clamp(-0.65, 1.55);
-    let l_fwd = l_u
-        .z
-        .atan2((-l_u.y).hypot(l_u.x).max(1e-4))
-        .clamp(-0.65, 1.45);
-    let r_elbow_bend = r_u.dot(r_f).clamp(-1.0, 1.0).acos().clamp(0.12, 1.85);
-    let l_elbow_bend = l_u.dot(l_f).clamp(-1.0, 1.0).acos().clamp(0.12, 1.85);
+    let r_fwd = r_u.z.atan2((-r_u.y).max(0.22)).clamp(-0.30, 1.32);
+    let l_fwd = l_u.z.atan2((-l_u.y).max(0.22)).clamp(-0.30, 1.24);
+    let r_elbow_bend = r_u.dot(r_f).clamp(-1.0, 1.0).acos().clamp(0.28, 1.75);
+    let l_elbow_bend = l_u.dot(l_f).clamp(-1.0, 1.0).acos().clamp(0.28, 1.75);
 
     let sweep = (phase_01 * PI).sin();
     let sweep_yaw = match pose_kind {
@@ -913,6 +916,10 @@ pub fn eval_72j_martial_pose_overlay_with_intent(
     let torso_yaw = sweep_yaw + tm.torso_yaw_bias;
     let torso_pitch = sem.torso_pitch + tm.torso_pitch_bias;
     let torso_roll = sem.torso_roll + tm.torso_roll_bias;
+    // Right-handed Y-up: rotating a forward-pitched `+Z` right arm by `+Y` pulls it INWARD
+    // across the chest (`+X`), while rotating a forward left arm by `-Y` pulls it INWARD (`-X`)!
+    let l_inward_yaw = (-0.22 + torso_yaw * 0.14).clamp(-0.52, 0.18);
+    let r_inward_yaw = (0.22 + torso_yaw * 0.14).clamp(-0.18, 0.52);
 
     Martial72JOverlay {
         pelvis_offset: Vec3::new(
@@ -944,12 +951,12 @@ pub fn eval_72j_martial_pose_overlay_with_intent(
             torso_yaw * 0.42,
             torso_roll * 0.25,
         ),
-        clavicle_l_z: arms.l_clavicle_lift_rad,
-        clavicle_r_z: -arms.r_clavicle_lift_rad,
-        arm_l_rot: Quat::from_euler(EulerRot::XYZ, -l_fwd, torso_yaw * 0.22, l_delta_z),
-        arm_r_rot: Quat::from_euler(EulerRot::XYZ, -r_fwd, torso_yaw * 0.28, r_delta_z),
-        fore_l_rot: Quat::from_rotation_x(-l_elbow_bend * 0.75),
-        fore_r_rot: Quat::from_rotation_x(-r_elbow_bend * 0.78),
+        clavicle_l_z: (arms.l_clavicle_lift_rad * 0.36).clamp(-0.06, 0.16),
+        clavicle_r_z: -(arms.r_clavicle_lift_rad * 0.36).clamp(-0.06, 0.16),
+        arm_l_rot: Quat::from_euler(EulerRot::YXZ, l_inward_yaw, -l_fwd, l_adduct_z),
+        arm_r_rot: Quat::from_euler(EulerRot::YXZ, r_inward_yaw, -r_fwd, r_adduct_z),
+        fore_l_rot: Quat::from_rotation_x(-l_elbow_bend * 0.72),
+        fore_r_rot: Quat::from_rotation_x(-r_elbow_bend * 0.76),
         hand_l_rot: Quat::from_euler(EulerRot::XYZ, -0.18, 0.14, -0.10),
         hand_r_rot: Quat::from_euler(EulerRot::XYZ, -0.22, -0.12, 0.14),
         topknot_hair_x: -0.12 * sweep - torso_pitch * 0.35,
@@ -1278,6 +1285,42 @@ mod tests {
                         "telegraph {intent:?} weapon {weapon:?} pose {pose_kind:?} clipped torso ({clips} tris)"
                     );
                     assert!(arms.r_wrist.is_finite() && arms.l_wrist.is_finite());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn w25p3_72j_martial_overlay_keeps_arms_adducted_forward_never_tpose() {
+        let apose = APoseCalibration45::canonical();
+        let a45 = f32::from(apose.shoulder_abduction_mrad) * 0.001;
+        // 72J UpperArm rest vectors point 45° outward-downward in XY plane (`±sin 45°, -cos 45°, 0`).
+        let rest_l = Vec3::new(a45.sin(), -a45.cos(), 0.0).normalize();
+        let rest_r = Vec3::new(-a45.sin(), -a45.cos(), 0.0).normalize();
+        for &weapon in &WeaponClass::ALL {
+            for &pose_kind in &CombatPoseKind::ALL {
+                for &phase in &[0.15_f32, 0.50, 0.85] {
+                    let ov = eval_72j_martial_pose_overlay(
+                        &apose,
+                        weapon,
+                        pose_kind,
+                        CompoundTechniqueKind::None,
+                        phase,
+                        pose_kind == CombatPoseKind::BindYield,
+                    );
+                    let dir_l = (ov.arm_l_rot * rest_l).normalize();
+                    let dir_r = (ov.arm_r_rot * rest_r).normalize();
+                    // Neither arm may flare laterally into a 90° airplane T-pose (`|x| >= 0.82`)!
+                    assert!(
+                        dir_l.x < 0.78 && dir_r.x > -0.78,
+                        "P3-1: 72J martial overlay flared into airplane T-pose for {weapon:?}/{pose_kind:?}@{phase}: L={dir_l:?} R={dir_r:?}"
+                    );
+                    assert!(
+                        ov.clavicle_l_z.abs() <= 0.17 && ov.clavicle_r_z.abs() <= 0.17,
+                        "P3-1: 72J clavicle lift must stay bounded <= 0.17 rad, got L={} R={}",
+                        ov.clavicle_l_z,
+                        ov.clavicle_r_z
+                    );
                 }
             }
         }

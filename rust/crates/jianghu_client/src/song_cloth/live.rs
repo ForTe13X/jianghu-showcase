@@ -146,6 +146,7 @@ pub(crate) fn sync_character_garment_cloth(
     materials: Option<ResMut<Assets<StandardMaterial>>>,
     mut telemetry: ResMut<CharacterClothTelemetry>,
     mut coat: CoatPose,
+    hero_distal_q: Query<(&crate::actors::HeroBoneJoint, &GlobalTransform)>,
     mut cloth_q: Query<(
         &mut CharacterGarmentCloth,
         &Mesh3d,
@@ -180,16 +181,17 @@ pub(crate) fn sync_character_garment_cloth(
                 CombatVfxEventKind::ClothWakeGust | CombatVfxEventKind::WaterSlashRibbon
             )
         })
-        .map_or(Vec3::new(0.85, 0.05, 0.35), |e| {
+        .map_or(Vec3::new(0.18, -0.22, 0.08), |e| {
             Vec3::new(
                 e.dir_q16[0] as f32 / 65_536.0,
                 e.dir_q16[1] as f32 / 65_536.0,
                 e.dir_q16[2] as f32 / 65_536.0,
-            ) * (1.8 + f32::from(e.intensity_bps) * 0.00012)
+            ) * (1.55 + f32::from(e.intensity_bps) * 0.00010)
         });
-    // Bound lift and lateral wake forces before wind reaches the cloth.
-    let gust_xz = Vec2::new(raw_gust.x, raw_gust.z).clamp_length_max(2.4);
-    let wake_gust = Vec3::new(gust_xz.x, raw_gust.y.clamp(-0.30, 0.35), gust_xz.y);
+    // Bound lift and lateral wake forces before wind reaches the cloth so idle/walking capes
+    // drape naturally down the back rather than floating like a stiff horizontal board!
+    let gust_xz = Vec2::new(raw_gust.x, raw_gust.z).clamp_length_max(1.85);
+    let wake_gust = Vec3::new(gust_xz.x, raw_gust.y.clamp(-0.35, 0.22), gust_xz.y);
 
     let p = &sim.player;
     let hero_pos = Vec3::new(
@@ -251,6 +253,44 @@ pub(crate) fn sync_character_garment_cloth(
         }
     }
 
+    let hero_live_distal: Option<[SdfObstacle; 4]> = {
+        let mut fl = None;
+        let mut fr = None;
+        let mut sl = None;
+        let mut sr = None;
+        let mut foot_l = None;
+        let mut foot_r = None;
+        let mut thumb_l = None;
+        let mut thumb_r = None;
+        for (jb, gtf) in &hero_distal_q {
+            let p = gtf.translation();
+            if !p.is_finite() || p.distance_squared(hero_pos) > 9.0 {
+                continue;
+            }
+            match jb.bone {
+                "forearm_l" => fl = Some(p),
+                "forearm_r" => fr = Some(p),
+                "thumb_l" => thumb_l = Some(p),
+                "thumb_r" => thumb_r = Some(p),
+                "shin_l" => sl = Some(p),
+                "shin_r" => sr = Some(p),
+                "foot_l" => foot_l = Some(p),
+                "foot_r" => foot_r = Some(p),
+                _ => {}
+            }
+        }
+        if let (Some(a0), Some(a1), Some(b0), Some(b1), Some(c0), Some(c1), Some(d0), Some(d1)) =
+            (fl, thumb_l, fr, thumb_r, sl, foot_l, sr, foot_r)
+        {
+            Some(contact::live_distal_limb_obstacles(
+                [[a0, a1], [b0, b1]],
+                [[c0, c1], [d0, d1]],
+            ))
+        } else {
+            None
+        }
+    };
+
     // Reserve the player slot regardless of Bevy archetype iteration order.
     for hero in [true, false] {
         for (mut cloth, mesh_h, mat_h, mut vis) in &mut cloth_q {
@@ -264,6 +304,9 @@ pub(crate) fn sync_character_garment_cloth(
                 vis.set_if_neq(Visibility::Hidden);
                 cloth.last_min_margin_mm = f32::NAN;
                 continue;
+            }
+            if hero && let Some(ref distal) = hero_live_distal {
+                cloth.resolve_live_distal_limbs(distal);
             }
             vis.set_if_neq(Visibility::Visible);
             if let Some(mut mesh) = meshes.get_mut(mesh_h.id()) {

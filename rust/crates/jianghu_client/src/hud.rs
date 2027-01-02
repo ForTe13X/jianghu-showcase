@@ -196,6 +196,93 @@ mod tests {
     }
 
     #[test]
+    fn w25_top_bar_hud_boss_cards_never_overlap_top_left_heading_or_each_other() {
+        for (w, h) in [
+            (640.0_f32, 360.0_f32),
+            (960.0, 540.0),
+            (1024.0, 768.0),
+            (1280.0, 720.0),
+            (1280.0, 800.0),
+            (1440.0, 960.0),
+            (1600.0, 900.0),
+            (1920.0, 1080.0),
+            (1920.0, 1200.0),
+            (2560.0, 1080.0),
+            (3840.0, 2160.0),
+        ] {
+            let scale = presentation::design_scale(w, h);
+            let virtual_w = w / scale;
+            let top_right_left = virtual_w - TOP_RIGHT_MINIMAP_RESERVED_PX;
+
+            // Caption column at 1280 virtual width (1920x1080 / 1280x720) clears top-left heading cleanly.
+            if virtual_w >= 1279.0 {
+                let cap_left = virtual_w * (SHOWCASE_COLUMN_LEFT / 100.0);
+                let cap_right = cap_left + virtual_w * (SHOWCASE_COLUMN_WIDTH / 100.0);
+                assert!(
+                    cap_left > TOP_LEFT_HUD_MAX_RIGHT_PX,
+                    "caption left ({cap_left:.1}) must clear top-left ({TOP_LEFT_HUD_MAX_RIGHT_PX}) at {w}x{h}"
+                );
+                assert!(
+                    cap_right < top_right_left,
+                    "caption right ({cap_right:.1}) must clear minimap ({top_right_left:.1}) at {w}x{h}"
+                );
+            }
+
+            for show_caption in [false, true] {
+                let lay = compute_top_boss_hud_layout(virtual_w, show_caption);
+                let boss_right = lay.left_px + lay.width_px;
+                let boss_bottom = lay.boss_top_px + 78.0;
+
+                // Boss card must NEVER overlap the top-left heading box (`x <= 455, y <= 88`).
+                let overlaps_top_left = lay.left_px < TOP_LEFT_HUD_MAX_RIGHT_PX
+                    && lay.boss_top_px < TOP_LEFT_HUD_BOTTOM_PX;
+                assert!(
+                    !overlaps_top_left,
+                    "HudBossWrap overlaps top-left heading at {w}x{h} (caption={show_caption}): {lay:?}"
+                );
+
+                // Boss card must clear top-center compass (`y = 8..42`) cleanly.
+                assert!(
+                    lay.boss_top_px >= GUOMAN_COMPASS_TOP_PX + GUOMAN_COMPASS_HEIGHT_PX + 2.0,
+                    "HudBossWrap top ({:.1}) overlaps compass at {w}x{h}",
+                    lay.boss_top_px
+                );
+
+                // Boss card must NEVER overlap top-right minimap on desktop/16:9+ resolutions.
+                if virtual_w >= 1000.0 {
+                    assert!(
+                        boss_right <= top_right_left,
+                        "HudBossWrap right ({boss_right:.1}) overlaps minimap ({top_right_left:.1}) at {w}x{h}"
+                    );
+                }
+
+                // Pantheon strip sits cleanly BELOW HudBossWrap with >= 10 px vertical clearance.
+                assert!(
+                    lay.pantheon_top_px >= boss_bottom + 10.0,
+                    "HudBossPantheonWrap ({:.1}) overlaps HudBossWrap bottom ({boss_bottom:.1}) at {w}x{h}",
+                    lay.pantheon_top_px
+                );
+            }
+        }
+
+        // Verify zero-B0001 ECS execution of `sync_w25_top_bar_hud_clearance` alongside boss nodes.
+        let mut app = App::new();
+        app.insert_resource(Presentation::default());
+        app.insert_resource(UiScale(1.5));
+        app.world_mut().spawn((HudBossWrap, Node::default()));
+        app.world_mut()
+            .spawn((HudBossPantheonWrap, Node::default()));
+        app.add_systems(Update, sync_w25_top_bar_hud_clearance);
+        app.update();
+        let boss_node = app
+            .world_mut()
+            .query_filtered::<&Node, With<HudBossWrap>>()
+            .single(app.world())
+            .expect("HudBossWrap node");
+        assert!(matches!(boss_node.left, Val::Px(x) if x > TOP_LEFT_HUD_MAX_RIGHT_PX));
+    }
+
+    #[test]
     fn w22_boss_pantheon_and_secret_hud_format_all_stages_and_zero_b0001() {
         use jianghu_core::{ContentRegistry, UiLocale};
         use jianghu_sim::{
@@ -474,9 +561,140 @@ fn update_options_btn_label(
 }
 
 // In the directed 16:9 view the bilingual location/weather block is
-// wider than the map block. Reserve a shared column for both titles.
-pub(crate) const SHOWCASE_COLUMN_LEFT: f32 = 35.0;
-pub(crate) const SHOWCASE_COLUMN_WIDTH: f32 = 39.0;
+// wider than the map block. Reserve a shared column for both titles
+// strictly clear of top-left (`<= 455 px` at `1280` virtual width => `35.55%`)
+// and top-right minimap (`>= 1116 px` => `87.19%`).
+pub(crate) const SHOWCASE_COLUMN_LEFT: f32 = 36.2;
+pub(crate) const SHOWCASE_COLUMN_WIDTH: f32 = 37.6;
+
+/// Deterministic top-bar bounding-box layout separating top-center boss cards
+/// (`HudBossWrap` + `HudBossPantheonWrap`) cleanly from top-left location/clock
+/// (`x = 30..455 px`, `y = 21..88 px`), top-center compass (`y = 8..42 px`),
+/// top-center caption (`y = 18..46 px`), and top-right minimap (`x >= virtual_w - 164 px`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TopBossHudLayout {
+    pub left_px: f32,
+    pub width_px: f32,
+    pub boss_top_px: f32,
+    pub pantheon_top_px: f32,
+}
+
+/// Top-left HUD heading (`hud/journey.rs`) right bound in virtual UI pixels (`30 + 43 + 12 + 370`).
+pub(crate) const TOP_LEFT_HUD_MAX_RIGHT_PX: f32 = 455.0;
+/// Top-left HUD heading (`hud/journey.rs`) bottom bound in virtual UI pixels (`21 + 67`).
+pub(crate) const TOP_LEFT_HUD_BOTTOM_PX: f32 = 88.0;
+/// Top-right minimap (`hud/map.rs`) reserved horizontal margin from right viewport edge (`20 + 144`).
+pub(crate) const TOP_RIGHT_MINIMAP_RESERVED_PX: f32 = 164.0;
+/// Height budget reserved for `HudBossWrap` (~78 px rendered height) + 10 px vertical gap
+/// before `HudBossPantheonWrap` (`54 + 88 = 142 px >= 136 px`, zero vertical card fusion!).
+pub(crate) const HUD_BOSS_WRAP_VERTICAL_SPAN_PX: f32 = 88.0;
+
+/// Computes collision-free virtual-pixel placement for `HudBossWrap` and `HudBossPantheonWrap`
+/// across all aspect ratios (`640x360`..`3840x2160`, including `1920x1080` @ `1280` virtual width).
+#[must_use]
+pub fn compute_top_boss_hud_layout(virtual_w: f32, show_caption: bool) -> TopBossHudLayout {
+    let vw = if virtual_w.is_finite() && virtual_w > 320.0 {
+        virtual_w
+    } else {
+        1280.0
+    };
+    let safe_left = TOP_LEFT_HUD_MAX_RIGHT_PX + 13.0; // 468.0 px (>= 13 px gap from top-left heading)
+    let safe_right = (vw - TOP_RIGHT_MINIMAP_RESERVED_PX - 16.0).max(safe_left);
+    let band_w = safe_right - safe_left;
+
+    if band_w >= 320.0 {
+        // Fits cleanly between top-left heading and top-right minimap on the top band!
+        let width_px = band_w.min(420.0);
+        let centered_left = (vw - width_px) * 0.5;
+        let left_px = centered_left.clamp(safe_left, (safe_right - width_px).max(safe_left));
+        let boss_top_px = if show_caption { 54.0 } else { 46.0 };
+        TopBossHudLayout {
+            left_px,
+            width_px,
+            boss_top_px,
+            pantheon_top_px: boss_top_px + HUD_BOSS_WRAP_VERTICAL_SPAN_PX,
+        }
+    } else {
+        // Compact/narrow viewport: drop below the top-left heading band (`y = 96 px > 88 px`)
+        // so zero overlap occurs even on 640x360 or narrow 4:3 windows!
+        let max_w = (vw - TOP_RIGHT_MINIMAP_RESERVED_PX - 36.0).max(260.0);
+        let width_px = max_w.min(400.0);
+        let left_px = ((vw - width_px) * 0.5).clamp(20.0, (vw - width_px - 20.0).max(20.0));
+        let boss_top_px = TOP_LEFT_HUD_BOTTOM_PX + 8.0;
+        TopBossHudLayout {
+            left_px,
+            width_px,
+            boss_top_px,
+            pantheon_top_px: boss_top_px + HUD_BOSS_WRAP_VERTICAL_SPAN_PX,
+        }
+    }
+}
+
+/// Wave-25 (`W25-2`): Enforces zero top-bar HUD overlap between top-left clock/heading,
+/// top-center caption/compass, `HudBossWrap`, `HudBossPantheonWrap`, and top-right minimap
+/// dynamically across all window aspect ratios and UI scales.
+#[allow(clippy::type_complexity)]
+fn sync_w25_top_bar_hud_clearance(
+    primary_window: Option<Single<&Window, With<bevy::window::PrimaryWindow>>>,
+    ui_scale: Option<Res<UiScale>>,
+    caption_wrap_q: Query<
+        &Visibility,
+        (
+            With<target::HudCaptionWrap>,
+            Without<HudBossWrap>,
+            Without<HudBossPantheonWrap>,
+        ),
+    >,
+    mut boss_wrap_q: Query<&mut Node, (With<HudBossWrap>, Without<HudBossPantheonWrap>)>,
+    mut pantheon_wrap_q: Query<&mut Node, (With<HudBossPantheonWrap>, Without<HudBossWrap>)>,
+) {
+    let scale = ui_scale
+        .as_deref()
+        .map(|s| s.0)
+        .filter(|s| s.is_finite() && *s > 0.1)
+        .unwrap_or(1.0);
+    let virtual_w = primary_window
+        .as_deref()
+        .map(|w| w.width() / scale)
+        .unwrap_or(1280.0);
+    let caption_on = caption_wrap_q.iter().any(|v| *v != Visibility::Hidden);
+    let layout = compute_top_boss_hud_layout(virtual_w, caption_on);
+
+    if let Ok(mut node) = boss_wrap_q.single_mut() {
+        let want_left = Val::Px(layout.left_px);
+        let want_width = Val::Px(layout.width_px);
+        let want_top = Val::Px(layout.boss_top_px);
+        if node.left != want_left {
+            node.left = want_left;
+        }
+        if node.margin != UiRect::ZERO {
+            node.margin = UiRect::ZERO;
+        }
+        if node.width != want_width {
+            node.width = want_width;
+        }
+        if node.top != want_top {
+            node.top = want_top;
+        }
+    }
+    if let Ok(mut node) = pantheon_wrap_q.single_mut() {
+        let want_left = Val::Px(layout.left_px);
+        let want_width = Val::Px(layout.width_px);
+        let want_top = Val::Px(layout.pantheon_top_px);
+        if node.left != want_left {
+            node.left = want_left;
+        }
+        if node.margin != UiRect::ZERO {
+            node.margin = UiRect::ZERO;
+        }
+        if node.width != want_width {
+            node.width = want_width;
+        }
+        if node.top != want_top {
+            node.top = want_top;
+        }
+    }
+}
 
 const CREAM: Color = Color::srgb(1., 0.958, 0.858);
 const AMBER: Color = Color::srgb(1., 0.831, 0.51);
@@ -658,6 +876,7 @@ pub(crate) fn systems() -> ScheduleConfigs<ScheduleSystem> {
         target::update_hud_caption_and_combo,
         target::update_boss_bar_hud,
         update_w22_boss_pantheon_and_secret_hud,
+        sync_w25_top_bar_hud_clearance,
         bearing::update,
         update_options_btn_label,
     )
@@ -955,17 +1174,17 @@ fn spawn_w22_boss_pantheon_and_secret_hud(
     let font = palette.title.clone();
     let ui_font = palette.ui.clone();
     let shadow = ink_shadow();
-    let domain_top = if show_caption { 120.0 } else { 86.0 };
+    let init_layout = compute_top_boss_hud_layout(1280.0, show_caption);
 
     // 1. Song-ink Boss Pantheon Domain Strip (3-Phase Pips, `剑意` bar, 9-Break badge, `64剑万剑归宗` tag)
     root.spawn((
         HudBossPantheonWrap,
         Node {
             position_type: PositionType::Absolute,
-            top: Val::Px(domain_top),
-            left: Val::Percent(50.0),
-            margin: UiRect::left(Val::Px(-224.0)),
-            width: Val::Px(448.0),
+            top: Val::Px(init_layout.pantheon_top_px),
+            left: Val::Px(init_layout.left_px),
+            margin: UiRect::ZERO,
+            width: Val::Px(init_layout.width_px),
             padding: UiRect::axes(Val::Px(12.0), Val::Px(5.0)),
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(4.0),

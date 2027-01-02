@@ -16,6 +16,14 @@ pub(super) enum Model {
     Jiansheng,
     /// Wave-23 (`M131`) Contract B: bespoke weathered dark-ink lone swordsman boss GLB.
     Dugu,
+    /// Wave-24 (`M132`) Contract B: bespoke Xiongba boss GLB (bit-exact `Hu` skeleton/bind/morphs).
+    Xiongba,
+    /// Wave-24 (`M132`) Contract B: bespoke Shaolin Abbot boss GLB (bit-exact `Su` skeleton/bind/morphs).
+    ShaolinAbbot,
+    /// Wave-24 (`M132`) Contract B: bespoke Crimson Lady boss GLB (bit-exact `Lin` skeleton/bind/morphs).
+    CrimsonLady,
+    /// Wave-24 (`M132`) Contract B: bespoke Bandit Raider NPC GLB (bit-exact `Zhan` skeleton/bind/morphs).
+    BanditRaider,
 }
 
 impl Model {
@@ -30,6 +38,10 @@ impl Model {
             "warlord_hu" => Self::Hu,
             "boss_jiansheng" => Self::Jiansheng,
             "boss_dugu" => Self::Dugu,
+            "boss_xiongba" => Self::Xiongba,
+            "boss_shaolin_abbot" => Self::ShaolinAbbot,
+            "boss_crimson_lady" => Self::CrimsonLady,
+            "npc_bandit_raider" => Self::BanditRaider,
             _ => return None,
         };
         Some((model, part))
@@ -46,24 +58,25 @@ impl Model {
         match self {
             Self::Zhang => 1.715,
             Self::Xingzhe | Self::Dugu => 1.790,
-            Self::Su | Self::Jiansheng => 1.760,
-            Self::Zhan => 1.830,
-            Self::Lin => 1.625,
-            Self::Hu => 1.910,
+            Self::Su | Self::Jiansheng | Self::ShaolinAbbot => 1.760,
+            Self::Zhan | Self::BanditRaider => 1.830,
+            Self::Lin | Self::CrimsonLady => 1.625,
+            Self::Hu | Self::Xiongba => 1.910,
         }
     }
 
-    /// Local metres before actor scaling. Linwan has a deeper pelvic
+    /// Local metres before actor scaling. Linwan and CrimsonLady share a deeper pelvic
     /// tilt than the other rigs. All frames match the canonical 27J GLB bind layout
-    /// (`Jiansheng` shares `Su`'s exact skeleton/morphs; `Dugu` shares `Xingzhe`'s exact skeleton).
+    /// (`Jiansheng`/`ShaolinAbbot` == `Su`, `Dugu` == `Xingzhe`, `Xiongba` == `Hu`,
+    /// `CrimsonLady` == `Lin`, `BanditRaider` == `Zhan`).
     pub(super) fn pelvis(self) -> Transform {
         let (y, z, pitch) = match self {
             Self::Zhang => (0.9150, -0.1087, -0.34706),
             Self::Xingzhe | Self::Dugu => (0.9440, -0.1175, -0.34563),
-            Self::Su | Self::Jiansheng => (0.9341, -0.1130, -0.3464),
-            Self::Zhan => (0.9681, -0.1185, -0.3460),
-            Self::Lin => (0.840_114, -0.080_002, -0.567_371),
-            Self::Hu => (1.018_042, -0.124_654, -0.347_252),
+            Self::Su | Self::Jiansheng | Self::ShaolinAbbot => (0.9341, -0.1130, -0.3464),
+            Self::Zhan | Self::BanditRaider => (0.9681, -0.1185, -0.3460),
+            Self::Lin | Self::CrimsonLady => (0.840_114, -0.080_002, -0.567_371),
+            Self::Hu | Self::Xiongba => (1.018_042, -0.124_654, -0.347_252),
         };
         Transform::from_xyz(0., y, z).with_rotation(Quat::from_rotation_x(pitch))
     }
@@ -74,21 +87,23 @@ impl Model {
         let [x, y, z, w] = match self {
             Self::Zhang => [-0.123_204, 0.176_767, 0.177_658, 0.960_214],
             Self::Xingzhe | Self::Dugu => [-0.121_958, 0.172_545, 0.173_243, 0.961_947],
-            Self::Su | Self::Jiansheng => [-0.122_615, 0.174_765, 0.175_561, 0.961_042],
-            Self::Zhan => [-0.122_226, 0.173_447, 0.174_184, 0.961_580],
-            Self::Lin => [-0.129_879, 0.145_700, 0.171_739, 0.965_613],
-            Self::Hu => [-0.122_861, 0.176_044, 0.176_867, 0.960_537],
+            Self::Su | Self::Jiansheng | Self::ShaolinAbbot => {
+                [-0.122_615, 0.174_765, 0.175_561, 0.961_042]
+            }
+            Self::Zhan | Self::BanditRaider => [-0.122_226, 0.173_447, 0.174_184, 0.961_580],
+            Self::Lin | Self::CrimsonLady => [-0.129_879, 0.145_700, 0.171_739, 0.965_613],
+            Self::Hu | Self::Xiongba => [-0.122_861, 0.176_044, 0.176_867, 0.960_537],
         };
         let rest = Quat::from_xyzw(x, y * side, z * side, w).normalize();
         Quat::from_rotation_z(side * flex) * rest
     }
 
-    /// The five common meshes have ten expression tracks. Su, Zhang, and Jiansheng
-    /// carry a beard, and Hu's beard and cheek whiskers arrive separately.
+    /// The five common meshes have ten expression tracks. Su, Zhang, Jiansheng, and
+    /// ShaolinAbbot carry 6 expression surfaces, and Hu/Xiongba carry 7.
     pub(super) fn surfaces(self) -> usize {
         match self {
-            Self::Zhang | Self::Su | Self::Jiansheng => 6,
-            Self::Hu => 7,
+            Self::Zhang | Self::Su | Self::Jiansheng | Self::ShaolinAbbot => 6,
+            Self::Hu | Self::Xiongba => 7,
             _ => 5,
         }
     }
@@ -101,8 +116,8 @@ impl Model {
             (Zhang | Xingzhe | Dugu, _) => return None,
             (_, "BodyMesh") => 12..20,
             (_, "LashesAndBrowsMesh")
-            | (Su | Hu | Jiansheng, "SongFacialHair")
-            | (Hu, "FacialStubbleMesh") => 10..18,
+            | (Su | Hu | Jiansheng | ShaolinAbbot | Xiongba, "SongFacialHair")
+            | (Hu | Xiongba, "FacialStubbleMesh") => 10..18,
             _ => return None,
         })
     }
@@ -152,5 +167,43 @@ mod tests {
         );
         assert_eq!(Model::Dugu.surfaces(), Model::Xingzhe.surfaces());
         assert!(Model::Dugu.profile("BodyMesh").is_none());
+    }
+
+    #[test]
+    fn w24_contract_b_boss_and_bandit_models_match_parent_skeletons_bit_for_bit() {
+        let pairs = [
+            ("boss_xiongba", Model::Xiongba, Model::Hu),
+            ("boss_shaolin_abbot", Model::ShaolinAbbot, Model::Su),
+            ("boss_crimson_lady", Model::CrimsonLady, Model::Lin),
+            ("npc_bandit_raider", Model::BanditRaider, Model::Zhan),
+        ];
+        for (actor, model, parent) in pairs {
+            assert_eq!(
+                Model::body(&format!("song_{actor}_27j_BodyMesh")),
+                Some(model)
+            );
+            assert_eq!(
+                Model::part(&format!("song_{actor}_27j_OuterGarment")),
+                Some((model, "OuterGarment"))
+            );
+            assert_eq!(model.height().to_bits(), parent.height().to_bits());
+            assert_eq!(model.pelvis(), parent.pelvis());
+            assert_eq!(model.turn(true, 0.35), parent.turn(true, 0.35));
+            assert_eq!(model.turn(false, 0.35), parent.turn(false, 0.35));
+            assert_eq!(model.surfaces(), parent.surfaces());
+            for part in [
+                "BodyMesh",
+                "LashesAndBrowsMesh",
+                "SongFacialHair",
+                "FacialStubbleMesh",
+                "OuterGarment",
+            ] {
+                assert_eq!(
+                    model.profile(part),
+                    parent.profile(part),
+                    "profile mismatch for {actor} part {part}"
+                );
+            }
+        }
     }
 }

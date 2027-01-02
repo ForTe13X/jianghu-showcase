@@ -4,7 +4,9 @@ use crate::character_kernel::{
     CharacterBody, CharacterMoveIntent, CharacterStepOutcome, step_character_body,
 };
 use jianghu_world::{
-    SettlementScene, continent_pcg::HERO_HUB_HALF_M, settlement::push_circle_out_of_aabb,
+    SettlementScene,
+    continent_pcg::HERO_HUB_HALF_M,
+    settlement::{push_circle_out_of_aabb, push_circle_out_of_disc},
 };
 
 const ACCEL_MIN_MM: i32 = -288_000;
@@ -104,6 +106,11 @@ pub(super) struct SceneCollisionAccel {
     aegis_walls: CsrGridU16,
     floor0_walls: CsrGridU16,
     floor0_props: CsrGridU16,
+    floor0_columns: CsrGridU16,
+    floor0_static_obs: CsrGridU16,
+    floor0_stalls: CsrGridU16,
+    floor0_trees: CsrGridU16,
+    floor0_lamps: CsrGridU16,
     watchtowers: CsrGridU16,
     farmhouses: CsrGridU16,
     creeks: CsrGridU16,
@@ -125,6 +132,11 @@ impl SceneCollisionAccel {
         });
         let fits_u16 = scene.walls.len() < u16::MAX as usize
             && scene.props.len() < u16::MAX as usize
+            && scene.columns.len() < u16::MAX as usize
+            && scene.static_obstacles.len() < u16::MAX as usize
+            && scene.stalls.len() < u16::MAX as usize
+            && scene.trees.len() < u16::MAX as usize
+            && scene.promenade_lamps.len() < u16::MAX as usize
             && aegis_wall_boxes.len() < u16::MAX as usize
             && scene.watchtowers.len() < u16::MAX as usize
             && scene.rural_farmhouses.len() < u16::MAX as usize
@@ -172,6 +184,48 @@ impl SceneCollisionAccel {
                 p.z_mm - half_z,
                 p.z_mm + half_z,
             ))
+        });
+        let floor0_columns = CsrGridU16::build(scene.columns.len(), |i| {
+            let c = &scene.columns[i];
+            if c.floor_level != 0 {
+                return None;
+            }
+            let r = c.radius_mm.max(140) + ACCEL_PAD_MM;
+            Some((c.x_mm - r, c.x_mm + r, c.z_mm - r, c.z_mm + r))
+        });
+        let floor0_static_obs = CsrGridU16::build(scene.static_obstacles.len(), |i| {
+            let o = &scene.static_obstacles[i];
+            Some((
+                o.min_x - ACCEL_PAD_MM,
+                o.max_x + ACCEL_PAD_MM,
+                o.min_z - ACCEL_PAD_MM,
+                o.max_z + ACCEL_PAD_MM,
+            ))
+        });
+        let floor0_stalls = CsrGridU16::build(scene.stalls.len(), |i| {
+            let st = &scene.stalls[i];
+            if jianghu_world::qinghe::on_market(st.x_mm, st.z_mm) && st.x_mm <= 26_000 {
+                return None;
+            }
+            let hw = st.half_w_mm + ACCEL_PAD_MM + 200;
+            let hd = st.half_d_mm + ACCEL_PAD_MM + 200;
+            Some((st.x_mm - hw, st.x_mm + hw, st.z_mm - hd, st.z_mm + hd))
+        });
+        let floor0_trees = CsrGridU16::build(scene.trees.len(), |i| {
+            let t = &scene.trees[i];
+            if jianghu_world::qinghe::on_market(t.x_mm, t.z_mm) {
+                return None;
+            }
+            let tr = (t.scale_bps * 24 / 1_000).clamp(180, 380) + ACCEL_PAD_MM;
+            Some((t.x_mm - tr, t.x_mm + tr, t.z_mm - tr, t.z_mm + tr))
+        });
+        let floor0_lamps = CsrGridU16::build(scene.promenade_lamps.len(), |i| {
+            let l = &scene.promenade_lamps[i];
+            if jianghu_world::qinghe::on_market(l.x_mm, l.z_mm) {
+                return None;
+            }
+            let lr = 260 + ACCEL_PAD_MM;
+            Some((l.x_mm - lr, l.x_mm + lr, l.z_mm - lr, l.z_mm + lr))
         });
         let watchtowers = CsrGridU16::build(scene.watchtowers.len(), |i| {
             let wt = &scene.watchtowers[i];
@@ -227,6 +281,11 @@ impl SceneCollisionAccel {
             aegis_walls,
             floor0_walls,
             floor0_props,
+            floor0_columns,
+            floor0_static_obs,
+            floor0_stalls,
+            floor0_trees,
+            floor0_lamps,
             watchtowers,
             farmhouses,
             creeks,
@@ -447,6 +506,55 @@ impl SceneCollisionAccel {
                 return None;
             }
         }
+        // W25-1: Mirror single-source floor-0 columns, static world obstacles, non-market stalls,
+        // trees & promenade lamps strictly matching `SettlementScene::resolve_circle_collision_at_floor`.
+        for &ci in self.floor0_columns.slice_at(cell) {
+            let col = &scene.columns[usize::from(ci)];
+            let cr = col.radius_mm.max(140);
+            push_circle_out_of_disc(&mut x, &mut z, r, col.x_mm, col.z_mm, cr);
+            if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
+                return None;
+            }
+        }
+        let elev_approx = scene.ground_height_mm(x, z);
+        for &oi in self.floor0_static_obs.slice_at(cell) {
+            let obs = &scene.static_obstacles[usize::from(oi)];
+            if obs.base_y_mm > 400 && (elev_approx - obs.base_y_mm).abs() > 1_500 {
+                continue;
+            }
+            push_circle_out_of_aabb(
+                &mut x, &mut z, r, obs.min_x, obs.max_x, obs.min_z, obs.max_z,
+            );
+            if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
+                return None;
+            }
+        }
+        for &si in self.floor0_stalls.slice_at(cell) {
+            let st = &scene.stalls[usize::from(si)];
+            let px = st.half_w_mm * 92 / 100;
+            let pz = st.half_d_mm * 88 / 100;
+            for &(ox, oz) in &[(-px, -pz), (px, -pz), (-px, pz), (px, pz)] {
+                push_circle_out_of_disc(&mut x, &mut z, r, st.x_mm + ox, st.z_mm + oz, 120);
+            }
+            if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
+                return None;
+            }
+        }
+        for &ti in self.floor0_trees.slice_at(cell) {
+            let t = &scene.trees[usize::from(ti)];
+            let tr = (t.scale_bps * 24 / 1_000).clamp(180, 380);
+            push_circle_out_of_disc(&mut x, &mut z, r, t.x_mm, t.z_mm, tr);
+            if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
+                return None;
+            }
+        }
+        for &li in self.floor0_lamps.slice_at(cell) {
+            let l = &scene.promenade_lamps[usize::from(li)];
+            push_circle_out_of_disc(&mut x, &mut z, r, l.x_mm, l.z_mm, 140);
+            if (x - start_x).abs() > 900 || (z - start_z).abs() > 900 {
+                return None;
+            }
+        }
 
         // Preserve the final recovery pass for contacts with street furniture.
         if !scene.market_clear((x, z), (x, z), r, 0) {
@@ -504,17 +612,9 @@ impl SceneCollisionAccel {
         body.z_mm = z;
         let water_blocked = intent.enforce_water_guard && hit.in_canal && (x, z) != intended_xz;
 
-        // Sample the destination cell after the last push.
-        let mut best_y = if let Some(gy) = scene.geo_field.sample_height_mm(x, z) {
-            gy
-        } else if (-7_000..=-1_800).contains(&x) && (11_250..=20_150).contains(&z) {
-            let dy = i64::from(z - 15_700).abs().min(4_450);
-            let span = 4_450i64;
-            let num = (span * span - dy * dy) * 1_560;
-            115 + (num / (span * span)) as i32
-        } else {
-            scene.creek_bridge_height_mm(x, z).unwrap_or_default()
-        };
+        // Sample the destination cell after the last push using unified `ground_height_mm`
+        // (covers Hongqiao camber, timber canal bridges `190 mm`, mooring piers `120 mm`, creek bridges & 1F slabs!).
+        let mut best_y = scene.ground_height_mm(x, z);
         let mut terrain_label: Option<&'static str> = None;
         for &ri in self.ramps.slice_at(cell_post) {
             let rm = &scene.terrain_ramps[usize::from(ri)];

@@ -2,7 +2,10 @@
 //! The scene stays borrowed for the entire build. A later build after
 //! damage, a door change or a slot load always gets its own geometry.
 
-use super::{BuildingId, SettlementScene, push_circle_out_of_aabb, push_circle_out_of_prop};
+use super::{
+    BuildingId, SettlementScene, push_circle_out_of_aabb, push_circle_out_of_disc,
+    push_circle_out_of_prop,
+};
 use std::collections::BTreeMap;
 
 const CELL_MM: i32 = 4_096;
@@ -56,13 +59,16 @@ impl<'a> WalkSurface<'a> {
         };
         self.scene
             .project_on_floor(x, z, self.radius, floor, building, |x, z| {
+                let n_walls = self.scene.walls.len();
+                let n_walls_props = n_walls + self.scene.props.len();
                 let mut next = 0;
                 'search: loop {
                     let key = cell(floor, *x, *z);
                     let Some(ids) = cells.get(&key) else { break };
                     let start = ids.partition_point(|&i| i < next);
                     for &i in &ids[start..] {
-                        if let Some(w) = self.scene.walls.get(i) {
+                        if i < n_walls {
+                            let w = &self.scene.walls[i];
                             push_circle_out_of_aabb(
                                 x,
                                 z,
@@ -72,8 +78,8 @@ impl<'a> WalkSurface<'a> {
                                 w.min_z,
                                 w.max_z,
                             );
-                        } else {
-                            let p = &self.scene.props[i - self.scene.walls.len()];
+                        } else if i < n_walls_props {
+                            let p = &self.scene.props[i - n_walls];
                             push_circle_out_of_prop(
                                 x,
                                 z,
@@ -82,6 +88,10 @@ impl<'a> WalkSurface<'a> {
                                 p.z_mm,
                                 p.kind.radius_mm(),
                             );
+                        } else {
+                            let col = &self.scene.columns[i - n_walls_props];
+                            let cr = col.radius_mm.max(140);
+                            push_circle_out_of_disc(x, z, self.radius, col.x_mm, col.z_mm, cr);
                         }
                         // A contact can move the actor into a later obstacle
                         // outside the original cell. Resume in authoring order.
@@ -129,6 +139,18 @@ fn build_cells(scene: &SettlementScene, radius: i32) -> Option<Cells> {
                 p.z_mm.checked_add(r)?,
             )?;
         }
+    }
+    let col_base = scene.walls.len() + scene.props.len();
+    for (idx, col) in scene.columns.iter().enumerate() {
+        let r = col.radius_mm.max(140);
+        insert(
+            col_base + idx,
+            col.floor_level,
+            col.x_mm.checked_sub(r)?,
+            col.x_mm.checked_add(r)?,
+            col.z_mm.checked_sub(r)?,
+            col.z_mm.checked_add(r)?,
+        )?;
     }
     Some(cells)
 }

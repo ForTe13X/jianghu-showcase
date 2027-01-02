@@ -18,12 +18,12 @@
       "rig_id": "citizen_72j",
       "glb_rel_path": "models/chargen_v2/song_citizen_72j_base.glb",
       "sidecar_rel_path": "rigs/flow/citizen_72j_surface_flow.json",
-      "sidecar_bytes": 77254,
-      "sidecar_kib": 75.44,
+      "sidecar_bytes": 77219,
+      "sidecar_kib": 75.41,
       "node_count": 512,
       "joint_count": 72,
       "stalled_walkers": 0,
-      "sidecar_sha256": "b430bb70c0718fd47eb849da4c619845b9fa5c17199f68dab0ffa68101592f6f",
+      "sidecar_sha256": "581d5ac3fad61e9000824150e859c134a9c97162579cc109e1b758a3ee17c70f",
       "gltfpack_forbidden": true
     }
   ]

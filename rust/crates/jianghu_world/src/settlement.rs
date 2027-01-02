@@ -866,6 +866,42 @@ pub struct PromenadeLampDef {
     pub emit_point_light: bool,
 }
 
+/// W25-1: Single-source solid static obstacle AABB for world-rendered hero props, Hongqiao
+/// bridge deck lamp posts, and unconditional Qinghe tavern architectural fixtures (hearth & vault).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StaticWorldObstacle {
+    pub min_x: i32,
+    pub max_x: i32,
+    pub min_z: i32,
+    pub max_z: i32,
+    pub base_y_mm: i32,
+    pub top_y_mm: i32,
+    pub label: &'static str,
+}
+
+impl StaticWorldObstacle {
+    #[inline]
+    pub const fn box_at(
+        cx: i32,
+        cz: i32,
+        hw: i32,
+        hd: i32,
+        base_y_mm: i32,
+        top_y_mm: i32,
+        label: &'static str,
+    ) -> Self {
+        Self {
+            min_x: cx - hw,
+            max_x: cx + hw,
+            min_z: cz - hd,
+            max_z: cz + hd,
+            base_y_mm,
+            top_y_mm,
+            label,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct PathSegmentDef {
     pub cx_mm: i32,
@@ -1636,6 +1672,8 @@ pub struct SettlementScene {
     pub boats: Vec<BoatDef>,
     pub curbs: Vec<CurbStripDef>,
     pub promenade_lamps: Vec<PromenadeLampDef>,
+    /// W25-1: Single-source static hero props, Hongqiao deck lamp posts, and unconditional tavern hearth/vault.
+    pub static_obstacles: Vec<StaticWorldObstacle>,
     pub curved_paths: Vec<PathSegmentDef>,
     pub cove_banks: Vec<CoveBankDef>,
     pub districts: Vec<DistrictDef>,
@@ -1747,15 +1785,16 @@ impl SettlementScene {
                 },
             ],
             // Moored pier/bank sampans tucked clear of the central z = 14.3..17.3 m cruising channel
+            // W25-1: Offset moored sampans `>= 3.9 m` from pier edges so timber dock planks never clip boat bows!
             boats: vec![
                 BoatDef {
-                    x_mm: 12_600,
+                    x_mm: 13_700,
                     z_mm: 13_050,
                     yaw_u16: 650,
                     phase: 0.0,
                 },
                 BoatDef {
-                    x_mm: -21_200,
+                    x_mm: -22_200,
                     z_mm: 13_050,
                     yaw_u16: 32_100,
                     phase: 1.7,
@@ -1773,7 +1812,7 @@ impl SettlementScene {
                     phase: 4.4,
                 },
                 BoatDef {
-                    x_mm: 9_800,
+                    x_mm: 8_800,
                     z_mm: 18_350,
                     yaw_u16: 33_100,
                     phase: 2.3,
@@ -1781,6 +1820,7 @@ impl SettlementScene {
             ],
             curbs: Vec::new(),
             promenade_lamps: Vec::new(),
+            static_obstacles: Vec::new(),
             curved_paths: Vec::new(),
             cove_banks: Vec::new(),
             districts: Self::default_districts(),
@@ -2110,6 +2150,54 @@ impl SettlementScene {
                     (br.max_x, 19_450),
                 ] {
                     s.prop(None, PropKind::StoneLantern, lx, lz, 190, 0);
+                }
+            } else {
+                // W25-1: Central arched *Hongqiao* red wooden balustrade parapet colliders & 4 deck lamp posts
+                // (leaves a wide `4.76 m` clear central carriageway `-6_780..=-2_020` while preventing Hero,
+                // Zhan, Su, or 72J citizens from clipping through the lattice railings or straddling the canal!).
+                let hongqiao_parapet_h = 1_150;
+                s.wall(
+                    None,
+                    br.min_x - 240,
+                    br.min_x + 220,
+                    11_550,
+                    19_850,
+                    hongqiao_parapet_h,
+                    false,
+                    false,
+                    false,
+                    true,
+                    false,
+                );
+                s.wall(
+                    None,
+                    br.max_x - 220,
+                    br.max_x + 240,
+                    11_550,
+                    19_850,
+                    hongqiao_parapet_h,
+                    false,
+                    false,
+                    false,
+                    true,
+                    false,
+                );
+                let cx = (br.min_x + br.max_x) / 2;
+                for &(lx, lz) in &[
+                    (cx - 2_560, 15_700 - 4_200),
+                    (cx + 2_560, 15_700 - 4_200),
+                    (cx - 2_560, 15_700 + 4_200),
+                    (cx + 2_560, 15_700 + 4_200),
+                ] {
+                    s.static_obstacles.push(StaticWorldObstacle::box_at(
+                        lx,
+                        lz,
+                        360,
+                        360,
+                        0,
+                        3_400,
+                        "虹桥桥头宫灯柱",
+                    ));
                 }
             }
         }
@@ -4104,11 +4192,165 @@ impl SettlementScene {
         s.apply_m115_living_civic_infrastructure();
         s.furnish_archviz_interiors();
         s.populate_w12_qinghe_courtyard_lawns();
+        s.populate_w25_static_world_obstacles();
         s.compile_macro_city_interiors();
         s.macro_civic_annexes = crate::macro_interiors::build_all_macro_civic_annexes();
         s.civic_venues = crate::site_nav::build_civic_venue_registry(&s);
         s.market = crate::qinghe::StreetGeometry::compile(&s);
         s
+    }
+
+    /// W25-1: Registers single-source solid footprints for unconditional Qinghe Tavern 1F fixtures
+    /// (Dual-Wok Brick Hearth & Viceroy Vault) and world-rendered hero street/plaza props (Zhouqiao
+    /// stalls, tasting table, wok hearth, handcarts, palace lanterns, stone guardian lions, Boshan
+    /// braziers, garment racks, rouge ateliers, guzheng stages, parasol stands & M48 craft benches).
+    fn populate_w25_static_world_obstacles(&mut self) {
+        let obs = [
+            // Unconditional Qinghe Tavern 1F masonry hearth & treasure vault (NOT gated on combat_v2!)
+            // Sized to exact 0.88x/0.86x solid masonry/cabinet cores so actors & fallen corpses cannot
+            // clip into the hearth/vault while keeping all tavern aisles & doorway jambs >= 1.2 m clear!
+            StaticWorldObstacle {
+                min_x: -6_260,
+                max_x: -5_000,
+                min_z: -7_300,
+                max_z: -6_500,
+                base_y_mm: 0,
+                top_y_mm: 2_350,
+                label: "清河酒楼御膳双灶铁釜",
+            },
+            StaticWorldObstacle {
+                min_x: 620,
+                max_x: 1_460,
+                min_z: -7_920,
+                max_z: -7_460,
+                base_y_mm: 0,
+                top_y_mm: 2_450,
+                label: "清河酒楼总督秘库珍器柜",
+            },
+            StaticWorldObstacle::box_at(2_400, -5_800, 160, 140, 0, 2_100, "听竹雅间锦衣架"),
+            // Qinghe Zhouqiao South Plaza (`z = 20.6..27.5 m`, outside `on_market`!)
+            // Keep central South Avenue (`x = -4_400`) and South Canal Quay (`z = 21_200`) clear!
+            StaticWorldObstacle::box_at(-6_500, 20_600, 200, 200, 0, 3_200, "州桥南彩楼西柱"),
+            StaticWorldObstacle::box_at(-1_900, 20_600, 200, 200, 0, 3_200, "州桥南彩楼东柱"),
+            StaticWorldObstacle::box_at(-6_700, 25_000, 950, 580, 0, 2_950, "州桥西夜市摊"),
+            StaticWorldObstacle::box_at(-1_700, 25_000, 950, 580, 0, 2_950, "州桥东夜市摊"),
+            StaticWorldObstacle::box_at(-9_200, 24_400, 900, 520, 0, 2_350, "州桥双灶铁釜"),
+            StaticWorldObstacle::box_at(-1_900, 22_500, 650, 400, 0, 1_450, "州桥菜果手推车"),
+            StaticWorldObstacle::box_at(-200, 22_800, 320, 320, 0, 3_400, "州桥东宫灯柱"),
+            StaticWorldObstacle::box_at(-8_200, 22_800, 320, 320, 0, 3_400, "州桥西宫灯柱"),
+            StaticWorldObstacle::box_at(-200, 26_200, 900, 600, 0, 2_550, "州桥幽兰香粉阁"),
+            StaticWorldObstacle::box_at(500, 26_500, 240, 240, 0, 3_100, "州桥油伞柱"),
+            StaticWorldObstacle::box_at(-7_200, 26_600, 920, 660, 0, 2_250, "州桥雅乐古筝台"),
+            StaticWorldObstacle::box_at(1_600, 24_400, 760, 540, 0, 2_250, "州桥焙茶炉"),
+            StaticWorldObstacle::box_at(-8_200, 12_200, 240, 240, 0, 3_800, "清河彩幡杆"),
+            // Bianjing Imperial Boulevard (`x: 105..117 m, z: 95..115 m`)
+            StaticWorldObstacle::box_at(105_800, 104_200, 540, 640, 0, 2_000, "汴京西石狮"),
+            StaticWorldObstacle::box_at(116_200, 104_200, 540, 640, 0, 2_000, "汴京东石狮"),
+            StaticWorldObstacle::box_at(116_400, 108_800, 900, 540, 0, 2_350, "汴京御街双灶"),
+            StaticWorldObstacle::box_at(106_200, 96_400, 780, 460, 0, 2_450, "汴京秘库柜"),
+            StaticWorldObstacle::box_at(107_000, 107_600, 820, 520, 0, 1_450, "汴京菜果手推车"),
+            StaticWorldObstacle::box_at(115_400, 102_600, 520, 520, 0, 1_850, "汴京博山铜鼎香炉"),
+            StaticWorldObstacle::box_at(106_400, 112_500, 320, 320, 0, 3_400, "汴京宫灯柱"),
+            StaticWorldObstacle::box_at(115_600, 112_500, 320, 320, 0, 3_400, "汴京宫灯柱"),
+            StaticWorldObstacle::box_at(106_400, 99_500, 320, 320, 0, 3_400, "汴京宫灯柱"),
+            StaticWorldObstacle::box_at(115_600, 99_500, 320, 320, 0, 3_400, "汴京宫灯柱"),
+            StaticWorldObstacle::box_at(105_600, 101_600, 520, 360, 0, 2_100, "汴京锦衣架"),
+            StaticWorldObstacle::box_at(115_600, 108_600, 880, 580, 0, 2_550, "汴京香粉阁"),
+            StaticWorldObstacle::box_at(115_200, 105_800, 900, 640, 0, 2_250, "汴京古筝台"),
+            StaticWorldObstacle::box_at(107_200, 111_000, 440, 440, 0, 2_150, "汴京油纸伞架"),
+            StaticWorldObstacle::box_at(105_400, 111_800, 1_150, 720, 0, 2_950, "汴京西市摊"),
+            StaticWorldObstacle::box_at(116_400, 100_600, 1_150, 720, 0, 2_950, "汴京东市摊"),
+            StaticWorldObstacle::box_at(106_600, 114_200, 820, 480, 0, 2_100, "汴京龙窑架"),
+            StaticWorldObstacle::box_at(115_200, 114_200, 780, 480, 0, 1_850, "汴京玉雕车床"),
+            StaticWorldObstacle::box_at(106_400, 98_400, 780, 480, 0, 2_150, "汴京百草药柜"),
+            // Suzhou Peach Terrace (`x: -8..+8 m, z: 153..163 m`)
+            StaticWorldObstacle::box_at(-4_800, 154_000, 540, 640, 0, 2_000, "姑苏西石狮"),
+            StaticWorldObstacle::box_at(4_800, 154_000, 540, 640, 0, 2_000, "姑苏东石狮"),
+            StaticWorldObstacle::box_at(-2_800, 154_200, 520, 360, 0, 2_100, "姑苏锦衣架"),
+            StaticWorldObstacle::box_at(5_400, 158_200, 900, 640, 0, 2_250, "姑苏古筝台"),
+            StaticWorldObstacle::box_at(-5_800, 156_800, 460, 460, 0, 2_150, "姑苏油纸伞架"),
+            StaticWorldObstacle::box_at(-7_400, 159_000, 840, 680, 0, 2_350, "姑苏织锦机"),
+            StaticWorldObstacle::box_at(7_400, 159_800, 920, 540, 0, 2_250, "姑苏染缸坊"),
+            // Windcliff Citadel (`x: -131..-116 m, z: -80..-78 m`) & Wudang Cloud Terrace (`y = 7.4 m`)
+            StaticWorldObstacle::box_at(-116_800, -79_200, 540, 640, 0, 2_000, "听风东石狮"),
+            StaticWorldObstacle::box_at(-130_800, -79_200, 540, 640, 0, 2_000, "听风西石狮"),
+            StaticWorldObstacle::box_at(-121_200, -78_800, 520, 520, 0, 1_850, "听风东铜鼎香炉"),
+            StaticWorldObstacle::box_at(-126_400, -78_800, 520, 520, 0, 1_850, "听风西铜鼎香炉"),
+            StaticWorldObstacle::box_at(-111_500, 84_500, 540, 540, 7_400, 9_400, "武当东铜鼎香炉"),
+            StaticWorldObstacle::box_at(-118_500, 84_500, 540, 540, 7_400, 9_400, "武当西铜鼎香炉"),
+            // W25-2: Tavern wine pennant mast, Qixia culinary & Diancha stalls, and
+            // Chengdu/Dunhuang outer-city boss-arena braziers, stone lions & lanterns (`P2-5` & `P2-6`)!
+            // NOTE: Central South Avenue (`x = -4_400, z = 24_000`) stays unobstructed per line 4232!
+            StaticWorldObstacle::box_at(-7_100, 1_980, 140, 140, 0, 5_800, "清河酒楼酒旗竹杆"),
+            StaticWorldObstacle::box_at(18_200, 25_800, 640, 480, 0, 1_550, "栖霞铜釜铁灶台"),
+            StaticWorldObstacle::box_at(20_600, 25_800, 520, 520, 0, 1_650, "栖霞青瓷汤鼎台"),
+            StaticWorldObstacle::box_at(28_500, 43_200, 1_360, 640, 0, 2_800, "栖霞斗茶汤点茶亭"),
+            StaticWorldObstacle::box_at(28_000, 44_300, 840, 460, 0, 1_150, "栖霞斗茶击拂评案"),
+            // Chengdu Brocade Courtyard (`wave1_render.rs:951-971`, right beside NieBuTwinTempest!)
+            StaticWorldObstacle::box_at(
+                -3_200_000,
+                1_651_200,
+                640,
+                640,
+                3_200,
+                5_100,
+                "成都锦官博山铜鼎香炉",
+            ),
+            StaticWorldObstacle::box_at(
+                -3_205_000,
+                1_649_800,
+                560,
+                660,
+                3_200,
+                5_200,
+                "成都锦官西石狮",
+            ),
+            StaticWorldObstacle::box_at(
+                -3_195_000,
+                1_649_800,
+                560,
+                660,
+                3_200,
+                5_200,
+                "成都锦官东石狮",
+            ),
+            StaticWorldObstacle::box_at(
+                -3_208_250,
+                1_650_800,
+                440,
+                440,
+                3_200,
+                6_800,
+                "成都锦官西宫灯柱",
+            ),
+            StaticWorldObstacle::box_at(
+                -3_191_750,
+                1_650_800,
+                440,
+                440,
+                3_200,
+                6_800,
+                "成都锦官东宫灯柱",
+            ),
+            // Dunhuang Mogao forecourt brazier & lanterns (`wave1_render.rs:1349-1362`)
+            StaticWorldObstacle::box_at(
+                -4_800_000,
+                -2_110_200,
+                620,
+                620,
+                6_400,
+                8_300,
+                "敦煌莫高博山铜鼎香炉",
+            ),
+            // W25-P3 (`P3-2`): M87 floor-0 Palace Charcoal Brazier (`interior_gi_m87.rs:676`) —
+            // relocated to Qinghe Tavern west veranda `(-7.45, 2.85)` beside wine-flag mast
+            // `(-7.10, 1.98)` & registered strictly solid so the `-4.40 m` doorway avenue &
+            // street sidewalks stay 100% unobstructed and ZERO actors ever clip the brazier!
+            StaticWorldObstacle::box_at(-7_450, 2_850, 460, 460, 0, 1_100, "清河酒楼宣和铜炭火盆"),
+            StaticWorldObstacle::box_at(18_100, 31_850, 460, 460, 0, 1_100, "栖霞书院铜炭火盆"),
+            StaticWorldObstacle::box_at(20_850, 32_850, 360, 360, 0, 1_250, "栖霞书院博山香炉"),
+        ];
+        self.static_obstacles.extend_from_slice(&obs);
     }
 
     /// T1: Compiles all 18 outer macro-city M102 cutaway interiors (`R14–R31`) into walkable
@@ -4269,14 +4511,38 @@ impl SettlementScene {
                     floor_y_mm: p.y_mm,
                 });
             }
+            // W25-1: Include exterior granite courtyard bamboo planters as solid collision boxes
+            // so Hero & NPCs never walk straight through bamboo stalks or granite planter curbs!
+            for bed in &spec.courtyard_planters {
+                let (min_x, max_x, min_z, max_z) = bed.footprint_box_mm();
+                props.push(MacroInteriorPropBox {
+                    min_x,
+                    max_x,
+                    min_z,
+                    max_z,
+                    floor_y_mm: bed.y_mm,
+                });
+            }
+
+            let mut pad_min_x = spec.footprint_min_x_mm - WALL_THICKNESS_MM - 400;
+            let mut pad_max_x = spec.footprint_max_x_mm + WALL_THICKNESS_MM + 400;
+            let mut pad_min_z = spec.footprint_min_z_mm - WALL_THICKNESS_MM - 400;
+            let mut pad_max_z = spec.footprint_max_z_mm + WALL_THICKNESS_MM + 400;
+            for bed in &spec.courtyard_planters {
+                let (bx0, bx1, bz0, bz1) = bed.footprint_box_mm();
+                pad_min_x = pad_min_x.min(bx0 - 400);
+                pad_max_x = pad_max_x.max(bx1 + 400);
+                pad_min_z = pad_min_z.min(bz0 - 400);
+                pad_max_z = pad_max_z.max(bz1 + 400);
+            }
 
             entries.push(MacroInteriorCollisionEntry {
                 interior_idx: idx,
                 region: spec.region,
-                pad_min_x: spec.footprint_min_x_mm - WALL_THICKNESS_MM - 400,
-                pad_max_x: spec.footprint_max_x_mm + WALL_THICKNESS_MM + 400,
-                pad_min_z: spec.footprint_min_z_mm - WALL_THICKNESS_MM - 400,
-                pad_max_z: spec.footprint_max_z_mm + WALL_THICKNESS_MM + 400,
+                pad_min_x,
+                pad_max_x,
+                pad_min_z,
+                pad_max_z,
                 walls,
                 props,
             });
@@ -4538,12 +4804,13 @@ impl SettlementScene {
         WorldRegionId::QingheTown
     }
 
-    /// Base ground elevation (`mm`) beneath `building_id` (`0` for lowland buildings, `10_800` for Wudang Summit Hall).
+    /// Base 1F floor elevation (`mm`) inside `building_id` (`50` for lowland buildings matching the
+    /// rendered 1F floor slab `y_mm`, `10_850` for Wudang Summit Hall — eliminating the `-50 mm` sink).
     pub fn building_base_y_mm(&self, bid: BuildingId) -> i32 {
         self.floors
             .iter()
             .filter(|f| f.building_id == Some(bid) && f.floor_level == 0)
-            .map(|f| (f.y_mm - 50).max(0))
+            .map(|f| f.y_mm.max(0))
             .min()
             .unwrap_or(0)
     }
@@ -4756,7 +5023,7 @@ impl SettlementScene {
         let elev = if floor == 0 {
             self.building_base_y_mm(bid)
         } else {
-            self.building_base_y_mm(bid) + i32::from(floor) * 3_450 + 50
+            self.building_base_y_mm(bid) + i32::from(floor) * 3_450
         };
         (floor, elev, false)
     }
@@ -5235,6 +5502,14 @@ impl SettlementScene {
                         bumped_door = Some(idx);
                     }
                 }
+                // W25-1: Solid structural columns (red tavern & pavilion pillars!) matched by storey.
+                for col in &self.columns {
+                    if col.floor_level != floor_level {
+                        continue;
+                    }
+                    let cr = col.radius_mm.max(140);
+                    push_circle_out_of_disc(x_mm, z_mm, radius_mm, col.x_mm, col.z_mm, cr);
+                }
                 bumped_door
             },
         )
@@ -5344,10 +5619,119 @@ impl SettlementScene {
         if floor_level == 0 {
             self.resolve_continent_overland_collision(x_mm, z_mm, radius_mm);
             let elev = self.ground_height_mm(*x_mm, *z_mm);
+            self.resolve_scene_extra_obstacles_floor0(x_mm, z_mm, radius_mm, elev);
             self.resolve_macro_interior_collision(x_mm, z_mm, radius_mm, elev);
             self.recover_market_position(x_mm, z_mm, radius_mm, 0);
         }
         contact
+    }
+
+    /// W25-1: Single-source solid collision against non-market `stalls` (4 corner timber posts),
+    /// non-market `trees` (trunks), non-market `promenade_lamps`, and `static_obstacles`
+    /// (Hongqiao deck lamp posts, unconditional Qinghe tavern hearth & vault, Zhouqiao/Bianjing/
+    /// Suzhou/Windcliff/Wudang hero props). Returns `true` if any penetration was resolved.
+    pub fn resolve_scene_extra_obstacles_floor0(
+        &self,
+        x_mm: &mut i32,
+        z_mm: &mut i32,
+        radius_mm: i32,
+        cur_elev_mm: i32,
+    ) -> bool {
+        let orig = (*x_mm, *z_mm);
+        for obs in &self.static_obstacles {
+            if obs.base_y_mm > 400 && (cur_elev_mm - obs.base_y_mm).abs() > 1_500 {
+                continue;
+            }
+            if *x_mm + radius_mm < obs.min_x
+                || *x_mm - radius_mm > obs.max_x
+                || *z_mm + radius_mm < obs.min_z
+                || *z_mm - radius_mm > obs.max_z
+            {
+                continue;
+            }
+            push_circle_out_of_aabb(
+                x_mm, z_mm, radius_mm, obs.min_x, obs.max_x, obs.min_z, obs.max_z,
+            );
+        }
+        for st in &self.stalls {
+            if Self::has_market_posts(st.x_mm, st.z_mm) {
+                continue;
+            }
+            let max_dx = st.half_w_mm + radius_mm + 200;
+            let max_dz = st.half_d_mm + radius_mm + 200;
+            if (*x_mm - st.x_mm).abs() > max_dx || (*z_mm - st.z_mm).abs() > max_dz {
+                continue;
+            }
+            let px = st.half_w_mm * 92 / 100;
+            let pz = st.half_d_mm * 88 / 100;
+            for &(ox, oz) in &[(-px, -pz), (px, -pz), (-px, pz), (px, pz)] {
+                push_circle_out_of_disc(x_mm, z_mm, radius_mm, st.x_mm + ox, st.z_mm + oz, 120);
+            }
+        }
+        for t in &self.trees {
+            if crate::qinghe::on_market(t.x_mm, t.z_mm) {
+                continue;
+            }
+            let tr = (t.scale_bps * 24 / 1_000).clamp(180, 380);
+            if (*x_mm - t.x_mm).abs() > tr + radius_mm || (*z_mm - t.z_mm).abs() > tr + radius_mm {
+                continue;
+            }
+            push_circle_out_of_disc(x_mm, z_mm, radius_mm, t.x_mm, t.z_mm, tr);
+        }
+        for l in &self.promenade_lamps {
+            if crate::qinghe::on_market(l.x_mm, l.z_mm) {
+                continue;
+            }
+            if (*x_mm - l.x_mm).abs() > 160 + radius_mm || (*z_mm - l.z_mm).abs() > 160 + radius_mm
+            {
+                continue;
+            }
+            push_circle_out_of_disc(x_mm, z_mm, radius_mm, l.x_mm, l.z_mm, 140);
+        }
+        (*x_mm, *z_mm) != orig
+    }
+
+    /// W25-1: Emits every floor-0 solid obstacle box (`columns`, non-market `stalls` posts,
+    /// non-market `trees`, non-market `promenade_lamps`, `static_obstacles`) so AEGIS crowd
+    /// avoidance, boss arenas, and fast spatial grids share a single source of truth.
+    pub fn for_each_extra_solid_box_floor0(&self, mut f: impl FnMut(i32, i32, i32, i32)) {
+        for col in &self.columns {
+            if col.floor_level != 0 {
+                continue;
+            }
+            let r = col.radius_mm.max(140);
+            f(col.x_mm - r, col.x_mm + r, col.z_mm - r, col.z_mm + r);
+        }
+        for obs in &self.static_obstacles {
+            if obs.base_y_mm <= 400 {
+                f(obs.min_x, obs.max_x, obs.min_z, obs.max_z);
+            }
+        }
+        for st in &self.stalls {
+            if Self::has_market_posts(st.x_mm, st.z_mm) {
+                continue;
+            }
+            let px = st.half_w_mm * 92 / 100;
+            let pz = st.half_d_mm * 88 / 100;
+            for &(ox, oz) in &[(-px, -pz), (px, -pz), (-px, pz), (px, pz)] {
+                let cx = st.x_mm + ox;
+                let cz = st.z_mm + oz;
+                f(cx - 120, cx + 120, cz - 120, cz + 120);
+            }
+        }
+        for t in &self.trees {
+            if crate::qinghe::on_market(t.x_mm, t.z_mm) {
+                continue;
+            }
+            let tr = (t.scale_bps * 24 / 1_000).clamp(180, 380);
+            f(t.x_mm - tr, t.x_mm + tr, t.z_mm - tr, t.z_mm + tr);
+        }
+        for l in &self.promenade_lamps {
+            if crate::qinghe::on_market(l.x_mm, l.z_mm) {
+                continue;
+            }
+            f(l.x_mm - 140, l.x_mm + 140, l.z_mm - 140, l.z_mm + 140);
+        }
     }
 
     /// Blocks movement through retractable iron portcullis gates based on per-gate unlock mask
@@ -5808,6 +6192,41 @@ pub fn push_circle_out_of_aabb(
     }
 }
 
+/// Pure-integer circle-vs-disc separation pushing `(cx, cz)` strictly clear of `(ox, oz)` by `r + orad`.
+/// Returns `true` if a penetration existed and was resolved.
+#[inline]
+pub fn push_circle_out_of_disc(
+    cx: &mut i32,
+    cz: &mut i32,
+    r: i32,
+    ox: i32,
+    oz: i32,
+    orad: i32,
+) -> bool {
+    let min_dist = r + orad;
+    let dx = *cx - ox;
+    let dz = *cz - oz;
+    if dx.abs() >= min_dist || dz.abs() >= min_dist {
+        return false;
+    }
+    let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
+    let min2 = i64::from(min_dist) * i64::from(min_dist);
+    if d2 >= min2 {
+        return false;
+    }
+    if d2 > 0 {
+        let d = jianghu_core::isqrt_u64(d2 as u64).max(1) as i32;
+        let push = min_dist - d;
+        *cx += (i64::from(dx) * i64::from(push) / i64::from(d)) as i32
+            + if dx != 0 { dx.signum() } else { 0 };
+        *cz += (i64::from(dz) * i64::from(push) / i64::from(d)) as i32
+            + if dz != 0 { dz.signum() } else { 0 };
+    } else {
+        *cz += min_dist;
+    }
+    true
+}
+
 impl SettlementScene {
     fn default_districts() -> Vec<DistrictDef> {
         vec![
@@ -6082,6 +6501,32 @@ impl SettlementScene {
             let num = (span * span - dy * dy) * 1_560;
             return 115 + (num / (span * span)) as i32;
         }
+        // W25-1: Timber canal bridges (`190 mm` deck + smooth `400 mm` approach ramps)
+        if (11_200..=20_200).contains(&z_mm) {
+            for br in &self.bridges {
+                if br.is_timber && (br.min_x..=br.max_x).contains(&x_mm) {
+                    if (11_600..=19_800).contains(&z_mm) {
+                        return 190;
+                    }
+                    let ramp = if z_mm < 11_600 {
+                        (z_mm - 11_200).clamp(0, 400)
+                    } else {
+                        (20_200 - z_mm).clamp(0, 400)
+                    };
+                    return (190 * ramp) / 400;
+                }
+            }
+        }
+        // W25-1: Timber canal mooring piers (`120 mm` deck)
+        if (11_500..=20_000).contains(&z_mm) {
+            for pier in &self.piers {
+                if (pier.min_x..=pier.max_x).contains(&x_mm)
+                    && (pier.min_z..=pier.max_z).contains(&z_mm)
+                {
+                    return 120;
+                }
+            }
+        }
         if let Some(cy) = self.creek_bridge_height_mm(x_mm, z_mm) {
             return cy;
         }
@@ -6100,6 +6545,25 @@ impl SettlementScene {
                 h = h.max(by);
             }
             return h;
+        }
+        // W25-1: Lowland 1F indoor floor slabs (`y_mm`, e.g. `50 mm` for Qinghe/Suzhou/Bianjing halls)
+        if self.building_containing(x_mm, z_mm).is_some() {
+            let mut best_slab = 0i32;
+            for f in &self.floors {
+                if f.floor_level == 0
+                    && f.y_mm > best_slab
+                    && f.y_mm <= 250
+                    && x_mm >= f.min_x
+                    && x_mm <= f.max_x
+                    && z_mm >= f.min_z
+                    && z_mm <= f.max_z
+                {
+                    best_slab = f.y_mm;
+                }
+            }
+            if best_slab > 0 {
+                return best_slab;
+            }
         }
         0
     }
@@ -9209,13 +9673,13 @@ impl SettlementScene {
         self.prop(None, PropKind::MerchantCart, 67_800, 25_600, 26, 4_200);
         self.boats.push(BoatDef {
             x_mm: 49_800,
-            z_mm: 17_050,
+            z_mm: 15_400,
             yaw_u16: 1_200,
             phase: 1.4,
         });
         self.boats.push(BoatDef {
             x_mm: 63_400,
-            z_mm: 17_100,
+            z_mm: 15_450,
             yaw_u16: 31_400,
             phase: 3.1,
         });
@@ -14147,22 +14611,14 @@ impl SettlementScene {
             .map(|b| b.id)
         {
             let ky0 = self.building_base_y_mm(keep_id);
-            self.prop_on(
-                keep_id,
-                0,
-                PropKind::WeaponRack,
-                -126_400,
-                -122_400,
-                ky0 + 50,
-                0,
-            );
+            self.prop_on(keep_id, 0, PropKind::WeaponRack, -126_400, -122_400, ky0, 0);
             self.prop_on(
                 keep_id,
                 0,
                 PropKind::StoneLantern,
                 -121_600,
                 -122_400,
-                ky0 + 50,
+                ky0,
                 0,
             );
         }
@@ -14362,10 +14818,10 @@ impl SettlementScene {
             (17_200, 103_400, TreeKind::Maple, 11_600),
             (-12_200, 108_600, TreeKind::Pine, 11_000),
             (12_400, 109_200, TreeKind::Pine, 11_200),
-            // Village apricot & peach trees framing 杏花桑麻村
-            (-18_800, 53_200, TreeKind::PeachBlossom, 11_400),
-            (-9_400, 54_800, TreeKind::PeachBlossom, 10_800),
-            (-28_600, 63_000, TreeKind::Willow, 11_200),
+            // Village apricot & peach trees framing 杏花桑麻村 (W25-1: kept >= 4.0 m clear of farmhouse roofs!)
+            (-19_800, 48_400, TreeKind::PeachBlossom, 11_400),
+            (-7_200, 55_400, TreeKind::PeachBlossom, 10_800),
+            (-33_200, 63_000, TreeKind::Willow, 11_200),
             // Hidden wilderness pines/cypresses concealing Suzhou Water Crypt (-34.5, 184.5)
             (-39_200, 182_000, TreeKind::CliffCypress, 11_800),
             (-29_800, 186_200, TreeKind::Pine, 11_400),
@@ -18289,7 +18745,7 @@ impl SettlementScene {
                     .floors
                     .iter()
                     .any(|f| f.building_id == Some(bid) && f.floor_level == floor_lvl);
-            let base_y_fallback = self.building_base_y_mm(bid) + i32::from(floor_lvl) * 3_450 + 50;
+            let base_y_fallback = self.building_base_y_mm(bid) + i32::from(floor_lvl) * 3_450;
 
             // --- Pass A: Ensure warm overhead Song silk lanterns (and real PointLight for previously unlit rooms) ---
             if light_count < target_lights {
@@ -19895,5 +20351,139 @@ mod tests {
             archviz.total_defects
         );
         assert_eq!(archviz.overall_score, 100.0);
+    }
+
+    #[test]
+    fn w25_hongqiao_parapets_columns_static_obstacles_surface_heights_and_boat_tree_clearance() {
+        let mut rng = RngService::new(25_101);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+
+        // 1. Hongqiao central arched bridge red balustrades block side-clip while keeping carriageway clear!
+        let hongqiao = scene
+            .bridges
+            .iter()
+            .find(|b| !b.is_timber)
+            .expect("central Hongqiao bridge");
+        let mid_x = (hongqiao.min_x + hongqiao.max_x) / 2;
+        let (mut cx, mut cz) = (mid_x, 15_600);
+        let _ = scene.resolve_circle_collision_at_floor(&mut cx, &mut cz, 360, false, 0, None);
+        assert_eq!(
+            (cx, cz),
+            (mid_x, 15_600),
+            "Hongqiao central carriageway must remain 100% clear"
+        );
+        let (mut wx, mut wz) = (hongqiao.min_x + 420, 15_600);
+        let _ = scene.resolve_circle_collision_at_floor(&mut wx, &mut wz, 360, false, 0, None);
+        assert!(
+            wx >= hongqiao.min_x + 560 && wz == 15_600,
+            "Hongqiao west red balustrade must keep actors off parapet edge, got ({wx},{wz})"
+        );
+        let (mut ex, mut ez) = (hongqiao.max_x - 420, 15_600);
+        let _ = scene.resolve_circle_collision_at_floor(&mut ex, &mut ez, 360, false, 0, None);
+        assert!(
+            ex <= hongqiao.max_x - 560 && ez == 15_600,
+            "Hongqiao east red balustrade must keep actors off parapet edge, got ({ex},{ez})"
+        );
+
+        // 2. Unconditional Qinghe Tavern 1F brick hearth & Viceroy vault in `static_obstacles`
+        let (mut hx, mut hz) = (-5_600, -6_900);
+        let _ = scene.resolve_circle_collision_at_floor(&mut hx, &mut hz, 360, false, 0, Some(0));
+        assert!(
+            (hx, hz) != (-5_600, -6_900),
+            "Qinghe Tavern 1F dual-wok brick hearth must push actors out unconditionally"
+        );
+        let (mut vx, mut vz) = (1_040, -7_690);
+        let _ = scene.resolve_circle_collision_at_floor(&mut vx, &mut vz, 360, false, 0, Some(0));
+        assert!(
+            (vx, vz) != (1_040, -7_690),
+            "Qinghe Tavern 1F Viceroy vault must push actors out unconditionally"
+        );
+
+        // 3. `columns`, non-market `stalls`, non-market `trees`, and non-market `promenade_lamps` resolve cleanly
+        let col = scene
+            .columns
+            .iter()
+            .find(|c| c.floor_level == 0)
+            .expect("floor-0 column");
+        let (mut px, mut pz) = (col.x_mm + 40, col.z_mm + 40);
+        let _ = scene.resolve_circle_collision_at_floor(&mut px, &mut pz, 360, false, 0, None);
+        let cd2 = i64::from(px - col.x_mm).pow(2) + i64::from(pz - col.z_mm).pow(2);
+        let min_cr = i64::from(360 + col.radius_mm.max(140) - 4);
+        assert!(
+            cd2 >= min_cr * min_cr,
+            "floor-0 structural column must separate actor cleanly (d2={cd2})"
+        );
+
+        let tree = scene
+            .trees
+            .iter()
+            .find(|t| !crate::qinghe::on_market(t.x_mm, t.z_mm) && t.x_mm.abs() < 60_000)
+            .expect("non-market tree");
+        let (mut tx, mut tz) = (tree.x_mm + 20, tree.z_mm + 20);
+        assert!(
+            scene.resolve_scene_extra_obstacles_floor0(&mut tx, &mut tz, 360, 0),
+            "non-market tree trunk must push overlapping actor outward"
+        );
+
+        // 4. Walkable surface heights: timber canal bridges (190 mm), piers (120 mm), 1F tavern slab (50 mm), 0 sink!
+        assert_eq!(
+            scene.building_base_y_mm(0),
+            0,
+            "building_base_y_mm must have zero -50 mm floor sink"
+        );
+        let timber_br = scene
+            .bridges
+            .iter()
+            .find(|b| b.is_timber)
+            .expect("timber canal bridge");
+        assert_eq!(
+            scene.ground_height_mm((timber_br.min_x + timber_br.max_x) / 2, 15_600),
+            190,
+            "timber canal bridge deck must sample at 190 mm"
+        );
+        let pier = &scene.piers[0];
+        assert_eq!(
+            scene.ground_height_mm((pier.min_x + pier.max_x) / 2, (pier.min_z + pier.max_z) / 2),
+            120,
+            "mooring pier deck must sample at 120 mm"
+        );
+        assert_eq!(
+            scene.ground_height_mm(-4_400, -4_800),
+            50,
+            "Qinghe Tavern 1F plank slab must sample at 50 mm"
+        );
+
+        // 5. Moored Qinghe sampans stay clear of timber piers & Xinghua trees stay clear of farmhouses!
+        for boat in &scene.boats {
+            for p in &scene.piers {
+                let cx = boat.x_mm.clamp(p.min_x, p.max_x);
+                let cz = boat.z_mm.clamp(p.min_z, p.max_z);
+                let d = jianghu_core::isqrt_u64(
+                    (i64::from(boat.x_mm - cx).pow(2) + i64::from(boat.z_mm - cz).pow(2)) as u64,
+                ) as i32;
+                assert!(
+                    d >= 1_800,
+                    "sampan at ({},{}) clipped pier [{},{} x {},{}] (dist={d} mm < 1800)",
+                    boat.x_mm,
+                    boat.z_mm,
+                    p.min_x,
+                    p.max_x,
+                    p.min_z,
+                    p.max_z
+                );
+            }
+        }
+        for fh in &scene.rural_farmhouses {
+            let hw = fh.width_mm / 2 + 500;
+            let hd = fh.depth_mm / 2 + 500;
+            for t in &scene.trees {
+                let inside = (t.x_mm - fh.x_mm).abs() < hw && (t.z_mm - fh.z_mm).abs() < hd;
+                assert!(
+                    !inside,
+                    "tree at ({},{}) penetrated rural farmhouse {} at ({},{})",
+                    t.x_mm, t.z_mm, fh.name_zh, fh.x_mm, fh.z_mm
+                );
+            }
+        }
     }
 }

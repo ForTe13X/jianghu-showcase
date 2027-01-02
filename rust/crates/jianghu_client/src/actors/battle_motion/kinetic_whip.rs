@@ -443,20 +443,21 @@ pub fn eval_kinetic_whip_channels(
     );
 
     // Forward lunge weight transfer + athletic crouch compression driven by hips & stomp!
+    // Wave-24 (`M132`) Phantom Blade Zero deep commitment: `0.26–0.38 m` step-in lunge excursion!
     let lunge_scale = match state.beat {
-        CombatBeatKind::Lunge => 0.24,
-        CombatBeatKind::Riposte => 0.19,
-        CombatBeatKind::Heavy | CombatBeatKind::Ultimate => 0.18,
-        CombatBeatKind::Light3 => 0.16,
-        CombatBeatKind::Light1 | CombatBeatKind::Light2 => 0.13,
+        CombatBeatKind::Lunge => 0.36,
+        CombatBeatKind::Heavy | CombatBeatKind::Ultimate => 0.32,
+        CombatBeatKind::Riposte => 0.30,
+        CombatBeatKind::Light3 => 0.28,
+        CombatBeatKind::Light1 | CombatBeatKind::Light2 => 0.24,
     };
     let lunge_drive = ((hip_u + 1.0) * 0.5).clamp(0.0, 1.15);
-    let lunge_z = -0.055 * (1.0 - lunge_drive).max(0.0) + lunge_scale * s3(lunge_drive);
+    let lunge_z = -0.068 * (1.0 - lunge_drive).max(0.0) + lunge_scale * s3(lunge_drive);
 
     // Stomp compression peaks as the lead foot slams down entering `ActiveStrike`.
     let stomp_u = ((t - t_ant * 0.75) / (t_act * 0.90).max(1e-4)).clamp(0.0, 1.0);
-    let stomp_drop = 0.048 * (stomp_u * PI).sin();
-    let crouch_add = 0.032
+    let stomp_drop = 0.064 * (stomp_u * PI).sin();
+    let crouch_add = 0.044
         * s3((t / t_ant.max(1e-4)).clamp(0.0, 1.0))
         * (1.0 - 0.45 * s3(((t - t_hold_end) / t_rec.max(1e-4)).clamp(0.0, 1.0)))
         + stomp_drop;
@@ -499,6 +500,210 @@ pub fn eval_kinetic_whip_channels(
         active_whip_intensity,
         recover: s3((t - t_hold_end) / t_rec),
     }
+}
+
+/// Minimum vertical clearance (`m`) separating every weapon tip (and polearm butt) from ground/floor
+/// surfaces (`W25-2`: zero flagstones, stoves, bridge planks, or stairs skewered by weapons!).
+pub const WEAPON_GROUND_CLEARANCE_M: f32 = 0.08;
+/// Protective cylindrical radius (`m`) around the actor's thigh-to-crown spine preventing blades
+/// from cutting through the actor's own legs, groin, breastplate, or shoulders.
+pub const WEAPON_BODY_CAPSULE_RADIUS_M: f32 = 0.20;
+/// Widened protective cylindrical radius (`m`) for armored polearm bosses (`Xiongba` `1.24x`,
+/// `Shaolin Abbot` `1.14x`) so long spear/staff shafts never slice their own chest or belly (`P2-8`).
+pub const POLEARM_BODY_CAPSULE_RADIUS_M: f32 = 0.30;
+
+/// Real-world authored blade/tip reach (`m`) measured along the weapon's `+Y` axis from `R_Hand` grip
+/// across all 7 Northern Song weapon families (`W25-2`).
+#[inline]
+#[must_use]
+pub const fn weapon_tip_length_m(weapon: WeaponFamily) -> f32 {
+    match weapon {
+        WeaponFamily::Qiang => 2.15,
+        WeaponFamily::Tiegon => 1.85,
+        WeaponFamily::Dadao => 1.25,
+        WeaponFamily::Jian => 1.10,
+        WeaponFamily::Shuangbi => 0.55,
+        WeaponFamily::Tieshan => 0.45,
+        WeaponFamily::Unarmed => 0.0,
+    }
+}
+
+/// Rear shaft/pommel extension (`m`) behind `R_Hand` grip along `-Y` (critical for `Qiang` & `Tiegon`).
+#[inline]
+#[must_use]
+pub const fn weapon_butt_length_m(weapon: WeaponFamily) -> f32 {
+    match weapon {
+        WeaponFamily::Qiang => 0.55,
+        WeaponFamily::Tiegon => 0.55,
+        WeaponFamily::Dadao => 0.24,
+        WeaponFamily::Jian => 0.14,
+        WeaponFamily::Shuangbi | WeaponFamily::Tieshan => 0.10,
+        WeaponFamily::Unarmed => 0.0,
+    }
+}
+
+/// Deterministic zero-allocation blade-vs-ground (`tip.y >= ground_y + 0.08 m`, polearm butt
+/// `>= ground_y + 0.08 m`) and blade-vs-body torso/thigh/shoulder capsule deflection (`W25-2`).
+/// Leaves valid poses that already clear the floor and body capsule 100% unchanged!
+#[allow(clippy::too_many_arguments)]
+#[must_use]
+pub fn clamp_blade_ground_and_body_clearance(
+    weapon: WeaponFamily,
+    hand_w: Vec3,
+    blade_dir_w: Vec3,
+    pelvis_w: Vec3,
+    head_w: Vec3,
+    ground_y: f32,
+) -> (Vec3, Vec3) {
+    clamp_blade_ground_and_body_clearance_with_radius(
+        weapon,
+        hand_w,
+        blade_dir_w,
+        pelvis_w,
+        head_w,
+        ground_y,
+        WEAPON_BODY_CAPSULE_RADIUS_M,
+    )
+}
+
+/// Same as [`clamp_blade_ground_and_body_clearance`], with an explicit torso-capsule radius
+/// (allowing armored polearm bosses like `Xiongba` & `Shaolin Abbot` to enforce `0.30 m` clearance
+/// while keeping slender Hero `Qiang` thrusts 100% un-deflected at `0.20 m`!).
+#[allow(clippy::too_many_arguments)]
+#[must_use]
+pub fn clamp_blade_ground_and_body_clearance_with_radius(
+    weapon: WeaponFamily,
+    mut hand_w: Vec3,
+    blade_dir_w: Vec3,
+    pelvis_w: Vec3,
+    head_w: Vec3,
+    ground_y: f32,
+    body_radius_m: f32,
+) -> (Vec3, Vec3) {
+    let tip_len = weapon_tip_length_m(weapon);
+    if tip_len <= 0.01 {
+        return (hand_w, blade_dir_w.normalize_or(Vec3::Z));
+    }
+    let butt_len = weapon_butt_length_m(weapon);
+    let mut dir = blade_dir_w.normalize_or(Vec3::Z);
+
+    // 1. Keep grip safely above ground floor (`>= ground_y + 0.22 m`).
+    let min_hand_y = ground_y + 0.22;
+    if hand_w.y < min_hand_y {
+        hand_w.y = min_hand_y;
+    }
+
+    // 2. Torso / thigh / shoulder capsule deflection (`A = mid-thigh`, `B = crown`).
+    let is_polearm = matches!(weapon, WeaponFamily::Qiang | WeaponFamily::Tiegon);
+    let body_radius = body_radius_m.max(WEAPON_BODY_CAPSULE_RADIUS_M);
+    let armored_polearm = is_polearm && body_radius > WEAPON_BODY_CAPSULE_RADIUS_M + 1e-3;
+    let cap_a = Vec3::new(
+        pelvis_w.x,
+        (pelvis_w.y - 0.38).max(ground_y + 0.12),
+        pelvis_w.z,
+    );
+    let cap_b = Vec3::new(head_w.x, head_w.y + 0.12, head_w.z);
+    let ab = cap_b - cap_a;
+    let ab_len_sq = ab.length_squared().max(1e-4);
+
+    // Check blade shaft stations from near-guard out to tip (and full rear butt for polearms).
+    let sample_start = if is_polearm { -butt_len } else { 0.18 };
+    let steps = if armored_polearm { 14usize } else { 8usize };
+    let passes = if armored_polearm { 3usize } else { 1usize };
+    for _ in 0..passes {
+        let mut worst_pen = 0.0_f32;
+        let mut worst_s = 0.0_f32;
+        let mut escape_dir = Vec3::ZERO;
+        for k in 0..=steps {
+            let frac = k as f32 / steps as f32;
+            let s = sample_start + (tip_len - sample_start) * frac;
+            if !armored_polearm && s.abs() < 0.14 {
+                continue;
+            }
+            let p = hand_w + dir * s;
+            let t = ((p - cap_a).dot(ab) / ab_len_sq).clamp(0.0, 1.0);
+            let closest = cap_a + ab * t;
+            let delta = p - closest;
+            let horiz = Vec3::new(delta.x, 0.0, delta.z);
+            let dist = horiz.length();
+            if dist < body_radius {
+                let pen = body_radius - dist;
+                if pen > worst_pen {
+                    worst_pen = pen;
+                    worst_s = s;
+                    let hand_out = Vec3::new(hand_w.x - closest.x, 0.0, hand_w.z - closest.z);
+                    escape_dir = if armored_polearm {
+                        if hand_out.length_squared() > 1e-3 {
+                            hand_out.normalize()
+                        } else if dist > 1e-3 {
+                            horiz / dist
+                        } else {
+                            Vec3::NEG_X
+                        }
+                    } else if dist > 1e-3 {
+                        horiz / dist
+                    } else if hand_out.length_squared() > 1e-4 {
+                        hand_out.normalize()
+                    } else {
+                        Vec3::X
+                    };
+                }
+            }
+        }
+        if worst_pen <= 1e-4 {
+            break;
+        }
+        let max_nudge = if armored_polearm { 0.18 } else { 0.10 };
+        let nudge = (worst_pen + 0.035).min(max_nudge);
+        hand_w += escape_dir * (nudge * if armored_polearm { 0.65 } else { 0.45 });
+        let pivot_sign = if armored_polearm && worst_s < -0.05 {
+            -1.0_f32
+        } else {
+            1.0_f32
+        };
+        let steer_gain = if armored_polearm {
+            worst_pen * 3.2 + 0.24
+        } else {
+            worst_pen * 2.2 + 0.18
+        };
+        dir = (dir + escape_dir * (pivot_sign * steer_gain)).normalize_or(dir);
+    }
+
+    // 3. Strict weapon-tip ground clearance (`tip.y >= ground_y + 0.08 m`).
+    let min_tip_y = ground_y + WEAPON_GROUND_CLEARANCE_M;
+    let tip_y = hand_w.y + dir.y * tip_len;
+    if tip_y < min_tip_y {
+        let req_y = ((min_tip_y - hand_w.y) / tip_len).clamp(-0.98, 0.96);
+        let horiz = Vec2::new(dir.x, dir.z);
+        let h_len = horiz.length();
+        let target_h = (1.0 - req_y * req_y).max(0.0).sqrt();
+        if h_len > 1e-4 {
+            let h_unit = horiz / h_len;
+            dir = Vec3::new(h_unit.x * target_h, req_y, h_unit.y * target_h).normalize_or(Vec3::Y);
+        } else {
+            dir = Vec3::Y;
+        }
+    }
+
+    // 4. Strict rear polearm/handle butt clearance (`butt.y >= ground_y + 0.08 m`).
+    if butt_len >= 0.20 {
+        let butt_y = hand_w.y - dir.y * butt_len;
+        if butt_y < min_tip_y {
+            let max_y = ((hand_w.y - min_tip_y) / butt_len).clamp(-0.96, 0.96);
+            if dir.y > max_y {
+                let horiz = Vec2::new(dir.x, dir.z);
+                let h_len = horiz.length();
+                let target_h = (1.0 - max_y * max_y).max(0.0).sqrt();
+                if h_len > 1e-4 {
+                    let h_unit = horiz / h_len;
+                    dir = Vec3::new(h_unit.x * target_h, max_y, h_unit.y * target_h)
+                        .normalize_or(Vec3::Z);
+                }
+            }
+        }
+    }
+
+    (hand_w, dir)
 }
 
 /// Evaluates a grounded, bladed, weapon-specific **Martial Ready-Guard Stance** for combat idle
@@ -633,11 +838,12 @@ pub fn eval_martial_ready_guard(weapon: WeaponFamily, breath_time_s: f32) -> Bat
             )
         }
         WeaponFamily::Jian => {
-            // Classic Song Wuxia Middle Jian Guard: low-right poised sword angled forward at
-            // opponent's heart/throat + poised left *Jianjue* sword-fingers near front rib!
-            let rh = r_sh + Vec3::new(-0.14, -0.22 + 0.014 * breath, 0.34);
-            let lh = l_sh + Vec3::new(0.08 + 0.02 * sway, -0.14 - 0.010 * breath, 0.32);
-            let bd = Vec3::new(0.24 + 0.02 * sway, 0.34 + 0.03 * breath, 0.908).normalize();
+            // Classic Song Wuxia Middle Jian Guard (`W25-P2`, `P2-3`): poised right sword angled
+            // slightly steeper & closer to Hero's right flank so the blade tip clears adjacent
+            // citizen skulls & chests instead of poking forward horizontally at head height!
+            let rh = r_sh + Vec3::new(-0.12, -0.16 + 0.014 * breath, 0.27);
+            let lh = l_sh + Vec3::new(0.08 + 0.02 * sway, -0.14 - 0.010 * breath, 0.30);
+            let bd = Vec3::new(0.10 + 0.02 * sway, 0.62 + 0.03 * breath, 0.778).normalize();
             (
                 -0.34,
                 -0.56,
@@ -657,8 +863,16 @@ pub fn eval_martial_ready_guard(weapon: WeaponFamily, breath_time_s: f32) -> Bat
 
     let [chest_euler, neck_euler, head_euler] = super::forward_gaze(
         Vec3::new(fwd_pitch + 0.022 * breath, chest_yaw, -0.05),
-        Vec3::new(-fwd_pitch * 0.38, -chest_yaw * 0.45, 0.02),
-        Vec3::new(-fwd_pitch * 0.52, -chest_yaw * 0.52, 0.03),
+        Vec3::new(
+            -(fwd_pitch + 0.022 * breath) * 0.44,
+            -chest_yaw * 0.44,
+            0.022,
+        ),
+        Vec3::new(
+            -(fwd_pitch + 0.022 * breath) * 0.54,
+            -chest_yaw * 0.54,
+            0.027,
+        ),
     );
     BattleKinematicsFrame {
         pelvis_offset_char: Vec3::new(0.012 * sway, -crouch_m, 0.02),
@@ -681,11 +895,11 @@ pub fn eval_martial_ready_guard(weapon: WeaponFamily, breath_time_s: f32) -> Bat
         offhand_slash_tangent_char: Vec3::new(-0.85, -0.35, 0.38).normalize(),
         r_elbow_pole_char: r_pole,
         l_elbow_pole_char: l_pole,
-        // Grounded wide split martial stance (`~0.44 m` front-back, loaded knees `~24°`).
-        l_foot_char: Vec3::new(0.16, 0.0, 0.22),
-        r_foot_char: Vec3::new(-0.17, 0.0, -0.22),
-        l_foot_yaw_delta: (0.18_f32).clamp(-MAX_FOOT_YAW_TWIST_RAD, MAX_FOOT_YAW_TWIST_RAD),
-        r_foot_yaw_delta: (-0.34_f32).clamp(-MAX_FOOT_YAW_TWIST_RAD, MAX_FOOT_YAW_TWIST_RAD),
+        // Grounded wide split martial stance (`~0.48 m` front-back, loaded knees `~28°`, `±40°` turnout).
+        l_foot_char: Vec3::new(0.17, 0.0, 0.24),
+        r_foot_char: Vec3::new(-0.18, 0.0, -0.24),
+        l_foot_yaw_delta: (0.22_f32).clamp(-MAX_FOOT_YAW_TWIST_RAD, MAX_FOOT_YAW_TWIST_RAD),
+        r_foot_yaw_delta: (-0.48_f32).clamp(-MAX_FOOT_YAW_TWIST_RAD, MAX_FOOT_YAW_TWIST_RAD),
         l_foot_lift_m: 0.0,
         r_foot_lift_m: 0.0,
         grip_curl,
@@ -727,32 +941,34 @@ pub(super) fn strike_at(
     let sweep_deg = f32::from(spec.arc_sweep_deg_x10) * 0.1;
     let dir_sign = if sweep_deg < 0.0 { -1.0_f32 } else { 1.0_f32 };
 
-    // Controlled martial sweep envelope keeping peak real blade-tip velocity crisp (`650..1,650°/s`)
-    // without triggering `38°/tick` slew clipping or airplane T-pose hyper-abduction!
-    let sweep_rad = sweep_deg.abs().to_radians().clamp(0.65, 2.55);
+    // Wave-24 (`M132`) *Phantom Blade Zero* sweeping martial arc (`> 180°`–`240°`, up to `4.19 rad`)
+    // distributed sequentially across Pelvis (`±54°`) -> Thorax (`±82°`) -> Clavicles (`±24°`) ->
+    // Shoulder/Arm -> Distal Wrist Snap (`±30°`) so peak blade velocity hits crisp martial snap
+    // while every individual joint stays well below `38°/tick`!
+    let sweep_rad = (sweep_deg.abs().to_radians() * 1.28).clamp(1.10, 4.19);
 
     let ch = eval_kinetic_whip_channels(state, t_cur_override);
 
     // Beat archetype cut planes: overhead heavy cleave, diagonal forehand/backhand, linear thrust.
     let (cut_elev_start, cut_elev_end, thrust_bias, crouch_base, windup_arch) = match state.beat {
-        CombatBeatKind::Light1 => (0.38, -0.24, 0.16, 0.105, 0.04),
-        CombatBeatKind::Light2 => (-0.22, 0.34, 0.18, 0.110, 0.02),
-        CombatBeatKind::Light3 => (0.54, -0.36, 0.22, 0.132, 0.10),
-        CombatBeatKind::Heavy => (0.86, -0.46, 0.14, 0.150, 0.17),
-        CombatBeatKind::Lunge => (0.06, 0.02, 0.85, 0.145, 0.04),
-        CombatBeatKind::Riposte => (0.12, -0.06, 0.72, 0.125, 0.05),
-        CombatBeatKind::Ultimate => (0.72, -0.40, 0.24, 0.158, 0.14),
+        CombatBeatKind::Light1 => (0.42, -0.28, 0.16, 0.125, 0.06),
+        CombatBeatKind::Light2 => (-0.26, 0.38, 0.18, 0.130, 0.04),
+        CombatBeatKind::Light3 => (0.58, -0.40, 0.22, 0.162, 0.13),
+        CombatBeatKind::Heavy => (0.92, -0.50, 0.16, 0.192, 0.21),
+        CombatBeatKind::Lunge => (0.08, 0.02, 0.88, 0.185, 0.06),
+        CombatBeatKind::Riposte => (0.14, -0.08, 0.74, 0.155, 0.08),
+        CombatBeatKind::Ultimate => (0.80, -0.46, 0.26, 0.205, 0.19),
     };
 
     let (weapon_coil_scale, weapon_reach_m, weapon_elev_bias, two_handed, dual_wield) =
         match state.weapon {
-            WeaponFamily::Jian => (1.06, 0.48, 0.06, false, false),
-            WeaponFamily::Dadao => (1.28, 0.44, 0.22, true, false),
-            WeaponFamily::Qiang => (1.00, 0.48, -0.02, true, false),
-            WeaponFamily::Tieshan => (1.10, 0.45, 0.12, false, false),
-            WeaponFamily::Tiegon => (1.22, 0.46, 0.06, true, false),
-            WeaponFamily::Shuangbi => (1.14, 0.44, -0.04, false, true),
-            WeaponFamily::Unarmed => (1.08, 0.50, 0.04, false, false),
+            WeaponFamily::Jian => (1.08, 0.50, 0.06, false, false),
+            WeaponFamily::Dadao => (1.30, 0.45, 0.22, true, false),
+            WeaponFamily::Qiang => (1.04, 0.48, -0.02, true, false),
+            WeaponFamily::Tieshan => (1.12, 0.46, 0.12, false, false),
+            WeaponFamily::Tiegon => (1.24, 0.46, 0.06, true, false),
+            WeaponFamily::Shuangbi => (1.16, 0.46, -0.04, false, true),
+            WeaponFamily::Unarmed => (1.10, 0.51, 0.04, false, false),
         };
 
     // Hitstop impact-freeze micro-shudder along perpendicular cut plane (`>= 12 mm` hand recoil!).
@@ -771,52 +987,56 @@ pub(super) fn strike_at(
         (Vec3::ZERO, 0.0)
     };
 
-    // Deep martial hip/spine/thorax commitment (`C5`):
-    // - Pelvis: up to `±44°` (`±0.77 rad`)
-    // - Thorax: up to `±72°` (`±1.26 rad`)
-    // - Pitch: open-chest `-10°` (`-0.17 rad`) arch on overhead windup -> `+26°` (`+0.46 rad`) cleave!
-    let pelvis_yaw = (0.56 * weapon_coil_scale * ch.hip_u * dir_sign).clamp(-0.77, 0.77);
-    let spine_yaw = (0.76 * weapon_coil_scale * (0.45 * ch.hip_u + 0.55 * ch.chest_u) * dir_sign
+    // Deep Wave-24 *Phantom Blade Zero* hip/spine/thorax commitment:
+    // - Pelvis: up to `±54°` (`±0.942 rad`)
+    // - Thorax: up to `±82°` (`±1.431 rad`)
+    // - Pitch: open-chest `-18°` (`-0.314 rad`) arch on overhead windup -> `+45°` (`+0.785 rad`) coil!
+    let pelvis_yaw = (0.68 * weapon_coil_scale * ch.hip_u * dir_sign).clamp(-0.942, 0.942);
+    let spine_yaw = (0.90 * weapon_coil_scale * (0.45 * ch.hip_u + 0.55 * ch.chest_u) * dir_sign
         + vib_rot * 0.5)
-        .clamp(-1.02, 1.02);
-    let chest_yaw = (0.98 * weapon_coil_scale * ch.chest_u * dir_sign + vib_rot).clamp(-1.26, 1.26);
+        .clamp(-1.20, 1.20);
+    let chest_yaw =
+        (1.12 * weapon_coil_scale * ch.chest_u * dir_sign + vib_rot).clamp(-1.431, 1.431);
 
     let coil_neg = (-ch.chest_u).max(0.0);
     let strike_pos = ch.chest_u.max(0.0);
-    let forward_pitch = (0.12 - windup_arch * coil_neg + (0.24 + 0.12 * thrust_bias) * strike_pos)
-        .clamp(-0.18, 0.48);
-    let torso_roll = (0.13 * ch.chest_u * dir_sign).clamp(-0.26, 0.26);
+    let forward_pitch = (0.14 - (windup_arch * 1.45) * coil_neg
+        + (0.42 + 0.20 * thrust_bias) * strike_pos)
+        .clamp(-0.314, 0.785);
+    let torso_roll = (0.18 * ch.chest_u * dir_sign).clamp(-0.32, 0.32);
 
-    // Dynamic per-beat clavicles (`C5`):
-    // Overhead windup elevates & retracts shoulder (`+15°` lift), cleave/thrust drives forward
-    // protraction (`+13°` forward) and shoulder drop — zero frozen `0.04 rad` coat-hanger!
+    // Dynamic 3-axis per-beat clavicles (`±24°` = `±0.42 rad` protraction/elevation):
+    // Overhead windup elevates & retracts shoulder (`+23°` lift), cleave/thrust drives deep forward
+    // protraction (`+22°` forward) and shoulder drop — zero frozen coat-hanger!
     let elev_t = ((ch.arm_u + 1.0) * 0.5).clamp(0.0, 1.0);
     let arm_elev = cut_elev_start * (1.0 - elev_t) + cut_elev_end * elev_t + weapon_elev_bias;
-    let overhead_lift = (arm_elev.max(0.0) * 0.34).clamp(0.0, 0.28);
-    let protract = (0.22 * strike_pos - 0.16 * coil_neg).clamp(-0.20, 0.24);
+    let overhead_lift = (arm_elev.max(0.0) * 0.44).clamp(0.0, 0.40);
+    let protract = (0.36 * strike_pos - 0.28 * coil_neg).clamp(-0.36, 0.40);
     let r_clavicle_euler = Vec3::new(
-        (0.05 + 0.10 * strike_pos - 0.08 * overhead_lift).clamp(-0.14, 0.22),
-        (chest_yaw * 0.85 + protract * dir_sign).clamp(-1.35, 1.35),
-        (0.04 + overhead_lift - 0.10 * strike_pos).clamp(-0.12, 0.28),
+        (0.06 + 0.16 * strike_pos - 0.14 * overhead_lift).clamp(-0.24, 0.32),
+        (chest_yaw * 0.85 + protract * dir_sign).clamp(-1.55, 1.55),
+        (0.05 + overhead_lift - 0.14 * strike_pos).clamp(-0.22, 0.42),
     );
     let l_clavicle_euler = if two_handed {
         Vec3::new(
-            (0.05 + 0.08 * strike_pos - 0.06 * overhead_lift).clamp(-0.14, 0.20),
-            (chest_yaw * 0.85 - protract * 0.45 * dir_sign).clamp(-1.35, 1.35),
-            (-0.04 - overhead_lift * 0.85 + 0.08 * strike_pos).clamp(-0.26, 0.12),
+            (0.06 + 0.14 * strike_pos - 0.12 * overhead_lift).clamp(-0.22, 0.30),
+            (chest_yaw * 0.85 - protract * 0.45 * dir_sign).clamp(-1.55, 1.55),
+            (-0.05 - overhead_lift * 0.88 + 0.12 * strike_pos).clamp(-0.40, 0.22),
         )
     } else {
-        // Jianjue counter-retraction on left scapula!
+        // Expressive Jianjue counter-retraction & elevation on left scapula!
         Vec3::new(
-            0.04 - 0.05 * strike_pos,
-            (chest_yaw * 0.72 - 0.16 * strike_pos * dir_sign).clamp(-1.25, 1.25),
-            (-0.04 - 0.08 * (1.0 - elev_t)).clamp(-0.20, 0.08),
+            (0.05 - 0.10 * strike_pos).clamp(-0.20, 0.20),
+            (chest_yaw * 0.70 - 0.28 * strike_pos * dir_sign).clamp(-1.45, 1.45),
+            (-0.05 - 0.18 * (1.0 - elev_t) - 0.12 * strike_pos).clamp(-0.38, 0.16),
         )
     };
 
-    let total_crouch = (crouch_base + ch.crouch_add).clamp(0.08, 0.24);
+    let total_crouch = (crouch_base + ch.crouch_add).clamp(0.10, 0.28);
     let r_shoulder_char = Vec3::new(-0.19, 1.36 - total_crouch, 0.02 + ch.lunge_z * 0.55);
     let l_shoulder_char = Vec3::new(0.19, 1.36 - total_crouch, 0.02 + ch.lunge_z * 0.55);
+    // Distal wrist lag/snap (`±30°` = `±0.52 rad`) from proximal-to-distal differential!
+    let wrist_snap_rad = ((ch.wrist_u - ch.arm_u) * 0.52).clamp(-0.52, 0.52);
 
     let is_spear_thrust = matches!(state.weapon, WeaponFamily::Qiang)
         && matches!(
@@ -876,13 +1096,17 @@ pub(super) fn strike_at(
     } else if two_handed {
         // True two-handed `Dadao` (heavy overhead/diagonal cleave) & `Qiang`/`Tiegon` sweeps:
         // Anchor the grip midpoint comfortably inside the shared reachable workspace of BOTH arms
-        // so `L_Hand` NEVER detaches from the handle/shaft!
-        let sweep_half = (sweep_rad * 0.48).clamp(0.62, 1.18);
-        let arm_yaw = (ch.arm_u * sweep_half * dir_sign + vib_rot * 1.1).clamp(-1.28, 1.28);
-        let blade_yaw =
-            (ch.wrist_u * sweep_half * 1.22 * dir_sign + 0.14 * dir_sign + vib_rot * 1.4)
-                .clamp(-1.68, 1.68);
-        let blade_pitch = (arm_elev * 1.18 + 0.12 * (1.0 - elev_t)).clamp(-0.98, 1.18);
+        // so `L_Hand` NEVER detaches from the handle/shaft while delivering `~210°` cleaves!
+        let sweep_half = (sweep_rad * 0.48).clamp(0.76, 1.42);
+        let arm_yaw =
+            (ch.arm_u * sweep_half.min(1.30) * dir_sign + vib_rot * 1.1).clamp(-1.36, 1.36);
+        let blade_yaw = (ch.wrist_u * sweep_half * 1.24 * dir_sign
+            + wrist_snap_rad * 0.70 * dir_sign
+            + 0.14 * dir_sign
+            + vib_rot * 1.4)
+            .clamp(-1.92, 1.92);
+        let blade_pitch =
+            (arm_elev * 1.22 + 0.12 * (1.0 - elev_t) - 0.16 * wrist_snap_rad).clamp(-1.05, 1.22);
         let blade = Vec3::new(
             blade_yaw.sin() * blade_pitch.cos(),
             blade_pitch.sin(),
@@ -924,11 +1148,12 @@ pub(super) fn strike_at(
         (hand, blade, tangent)
     } else {
         // One-handed / Dual-wield sweeping cut (`Jian`, `Tieshan`, `Shuangbi`, `Unarmed`):
-        // Keep arm arc strictly forward of the shoulder plane (`[-1.32, +1.28]`) with natural
-        // martial elbow bend — ZERO horizontal airplane T-pose (`#1201` Tile 8)!
-        let sweep_half = (sweep_rad * 0.50).clamp(0.68, 1.24);
-        let arm_yaw = (ch.arm_u * sweep_half * dir_sign + vib_rot * 1.1).clamp(-1.32, 1.28);
-        let reach = weapon_reach_m * (0.82 + 0.16 * (elev_t * PI).sin() + 0.08 * thrust_bias);
+        // Full `> 180°`–`240°` sweeping martial arc with dynamic wrist whip snap (`±30°`) and
+        // natural martial elbow bend — ZERO horizontal airplane T-pose (`#1201` Tile 8)!
+        let sweep_half = (sweep_rad * 0.50).clamp(0.84, 1.78);
+        let arm_yaw =
+            (ch.arm_u * sweep_half.min(1.40) * dir_sign + vib_rot * 1.1).clamp(-1.50, 1.46);
+        let reach = weapon_reach_m * (0.84 + 0.16 * (elev_t * PI).sin() + 0.08 * thrust_bias);
         let hand_dir = Vec3::new(
             arm_yaw.sin() * arm_elev.cos(),
             arm_elev.sin(),
@@ -938,15 +1163,17 @@ pub(super) fn strike_at(
         // Shift arc slightly inward across center-line on cross-cuts for real fencing extension!
         let hand = r_shoulder_char
             + hand_dir * reach
-            + Vec3::new(0.04 * ch.arm_u.max(0.0) * dir_sign, 0.0, ch.lunge_z * 0.45)
+            + Vec3::new(0.05 * ch.arm_u.max(0.0) * dir_sign, 0.0, ch.lunge_z * 0.45)
             + vib_pos;
 
-        // Distal wrist whip leads arm yaw cleanly (`1.28×`) via `ch.wrist_u`, hitting authentic
-        // `750..1,600°/s` peak tip angular velocity with smooth zero-clipping deceleration!
-        let blade_yaw =
-            (ch.wrist_u * sweep_half * 1.28 * dir_sign + 0.16 * dir_sign + vib_rot * 1.4)
-                .clamp(-1.82, 1.82);
-        let blade_pitch = (arm_elev * 1.18 + 0.14 * (1.0 - elev_t)).clamp(-1.05, 1.18);
+        // Distal wrist whip leads arm yaw cleanly with `±30°` dynamic snap (`[-2.12, +2.12] = 243°` arc)!
+        let blade_yaw = (ch.wrist_u * sweep_half * 1.14 * dir_sign
+            + wrist_snap_rad * dir_sign
+            + 0.18 * dir_sign
+            + vib_rot * 1.4)
+            .clamp(-2.12, 2.12);
+        let blade_pitch =
+            (arm_elev * 1.22 + 0.14 * (1.0 - elev_t) - 0.18 * wrist_snap_rad).clamp(-1.12, 1.24);
         let blade = Vec3::new(
             blade_yaw.sin() * blade_pitch.cos(),
             blade_pitch.sin(),
@@ -1055,26 +1282,25 @@ pub(super) fn strike_at(
             );
         (l_hand, Vec3::Z, Vec3::NEG_X, [0.88, 0.90])
     } else {
-        // Classic Wuxia *Jianjue* (`剑诀`):
-        // Coils inward near chest/sword-elbow during Anticipation (`elev_t = 0`), then sweeps
-        // diagonally outward & slightly back-down (`+0.34 X, -0.14 Y, -0.06 Z` -> ~`0.40 m`
-        // counter-torque sweep, bent poised elbow, NEVER horizontal airplane T-pose!)
-        let sweep_01 = ((ch.chest_u + 1.0) * 0.5).clamp(0.0, 1.12);
+        // Classic Wuxia *Jianjue* (`剑诀`) asymmetric off-hand counterbalance (`bPfYlfVr-SQ` `0:55`, `2:55`):
+        // Coils inward across front ribs during Anticipation (`counter = 0`), then sweeps decisively
+        // BACK & LOW behind the left hip opposite the forward slash plane for crisp silhouette contrast!
+        let sweep_01 = ((ch.chest_u + 1.0) * 0.5).clamp(0.0, 1.15);
         let counter = if dir_sign > 0.0 {
             sweep_01
         } else {
-            1.0 - sweep_01 * 0.72
+            (1.0 - sweep_01 * 0.76).clamp(0.0, 1.15)
         };
         let l_hand = l_shoulder_char
             + Vec3::new(
-                0.04 + 0.24 * counter,
-                -0.14 - 0.08 * counter + 0.10 * (1.0 - elev_t),
-                0.34 - 0.38 * counter,
+                0.04 + 0.30 * counter,
+                -0.12 - 0.18 * counter + 0.10 * (1.0 - elev_t),
+                0.34 - 0.58 * counter,
             );
         let jianjue_dir = Vec3::new(
-            0.35 + 0.32 * counter,
-            0.42 + 0.18 * (1.0 - counter),
-            0.76 - 0.52 * counter,
+            0.38 + 0.36 * counter,
+            0.36 + 0.18 * (1.0 - counter) - 0.24 * counter,
+            0.76 - 0.92 * counter,
         )
         .normalize();
         (l_hand, jianjue_dir, Vec3::Y, [0.22, 0.94])
@@ -1095,38 +1321,37 @@ pub(super) fn strike_at(
         Vec3::new(0.68, -0.64, -0.34).normalize()
     };
 
-    // Grounded stepping martial foot targets:
-    // Lead foot (left on forehand `dir_sign > 0`, right on backhand `dir_sign < 0` or always left
-    // on linear thrusts) steps forward `+0.22 -> +0.38 m` with explicit `+8..13 cm` lift -> stomp!
+    // Grounded stepping martial foot targets (`±40°` pivot turnout, `0.26–0.38 m` step-in lunge
+    // while preserving `< 3 mm` foot ground gap on `29.1°` Rainbow Bridge slopes!):
     let lead_is_left = dir_sign >= 0.0 || is_spear_thrust || is_sword_thrust;
-    let lead_z = 0.20 + (0.16 + 0.08 * thrust_bias) * ch.lead_foot_advance_01;
-    let rear_z = -0.20 - 0.06 * ch.lead_foot_advance_01;
+    let lead_z = 0.21 + (0.18 + 0.08 * thrust_bias) * ch.lead_foot_advance_01;
+    let rear_z = -0.20 - 0.04 * ch.lead_foot_advance_01;
     let (l_foot_char, r_foot_char, l_foot_lift_m, r_foot_lift_m) = if lead_is_left {
         (
-            Vec3::new(0.16, 0.0, lead_z),
-            Vec3::new(-0.17, 0.0, rear_z),
+            Vec3::new(0.17, 0.0, lead_z),
+            Vec3::new(-0.18, 0.0, rear_z),
             ch.lead_foot_lift_m,
             0.0,
         )
     } else {
         (
-            Vec3::new(0.16, 0.0, rear_z * 0.85),
-            Vec3::new(-0.17, 0.0, lead_z * 0.92),
+            Vec3::new(0.17, 0.0, rear_z * 0.85),
+            Vec3::new(-0.18, 0.0, lead_z * 0.94),
             0.0,
             ch.lead_foot_lift_m,
         )
     };
 
-    let [chest_euler, neck_euler, head_euler] = super::forward_gaze(
-        Vec3::new(forward_pitch * 0.95, chest_yaw, torso_roll),
-        Vec3::new(-forward_pitch * 0.36, -chest_yaw * 0.44, -torso_roll * 0.42),
-        Vec3::new(-forward_pitch * 0.54, -chest_yaw * 0.54, -torso_roll * 0.50),
-    );
+    // Horizon-locked head/neck stabilization (`bPfYlfVr-SQ` `0:27`, `0:55`, `3:32`):
+    // Counter-rotates 98% of extreme crouch pitch (`+45°`), twist (`±82°`) & lateral roll!
+    let chest_target = Vec3::new(forward_pitch * 0.95, chest_yaw, torso_roll);
+    let [chest_euler, neck_euler, head_euler] =
+        super::forward_gaze(chest_target, -chest_target * 0.44, -chest_target * 0.54);
     let cut = BattleKinematicsFrame {
-        pelvis_offset_char: Vec3::new(0.036 * ch.hip_u * dir_sign, -total_crouch, ch.lunge_z)
+        pelvis_offset_char: Vec3::new(0.044 * ch.hip_u * dir_sign, -total_crouch, ch.lunge_z)
             + vib_pos * 0.40,
-        pelvis_euler: Vec3::new(forward_pitch * 0.36, pelvis_yaw, torso_roll * 0.42),
-        spine_euler: Vec3::new(forward_pitch * 0.72, spine_yaw, torso_roll * 0.72),
+        pelvis_euler: Vec3::new(forward_pitch * 0.38, pelvis_yaw, torso_roll * 0.46),
+        spine_euler: Vec3::new(forward_pitch * 0.74, spine_yaw, torso_roll * 0.74),
         chest_euler,
         neck_euler,
         head_euler,
@@ -1142,9 +1367,9 @@ pub(super) fn strike_at(
         l_elbow_pole_char,
         l_foot_char,
         r_foot_char,
-        l_foot_yaw_delta: (0.18 + 0.10 * ch.hip_u.max(0.0))
+        l_foot_yaw_delta: (0.24 + 0.22 * ch.hip_u.max(0.0))
             .clamp(-MAX_FOOT_YAW_TWIST_RAD, MAX_FOOT_YAW_TWIST_RAD),
-        r_foot_yaw_delta: (-0.30 + 0.14 * ch.hip_u.max(0.0))
+        r_foot_yaw_delta: (-0.48 + 0.22 * ch.hip_u.max(0.0))
             .clamp(-MAX_FOOT_YAW_TWIST_RAD, MAX_FOOT_YAW_TWIST_RAD),
         l_foot_lift_m,
         r_foot_lift_m,
@@ -1269,14 +1494,27 @@ fn solve_socket_aligned_arm_ik_2bone(
     // Pick the edge once from the uncorrected reach. Reconsidering the
     // sign after moving the wrist can alternate between the two edges,
     // leaving the forearm pointing at the previous pass's palm.
-    let reach = |target| {
-        let (elbow, wrist) = solve_living_leg_ik(
-            shoulder_pos,
-            target,
-            spec.upper_arm_len,
-            spec.forearm_len,
-            elbow_pole,
-        );
+    let reach = |target: Vec3| {
+        let a = spec.upper_arm_len;
+        let b = spec.forearm_len;
+        // Enforce physiological human elbow ROM [24°, 148°] inside combat 2-bone arm IK:
+        // - max_d (24°) prevents T-pose straight-arm lock (< 22° on Shuangbi lunge) while staying
+        //   strictly above two-handed max_l (0.965 * (a + b) ~= 30.4°) so shaft clasp is untouched.
+        // - min_d (148°) prevents elbow hyperflexion (> 152° on Qiang anticipation).
+        let min_d = (a * a + b * b + 2.0 * a * b * 148.0_f32.to_radians().cos())
+            .max(0.01)
+            .sqrt();
+        let max_d = (a * a + b * b + 2.0 * a * b * 24.0_f32.to_radians().cos()).sqrt();
+        let to_t = target - shoulder_pos;
+        let dist = to_t.length();
+        let clamped_target = if dist < 1e-4 {
+            shoulder_pos + Vec3::NEG_Y * min_d
+        } else if dist < min_d || dist > max_d {
+            shoulder_pos + (to_t / dist) * dist.clamp(min_d, max_d)
+        } else {
+            target
+        };
+        let (elbow, wrist) = solve_living_leg_ik(shoulder_pos, clamped_target, a, b, elbow_pole);
         let upper = (elbow - shoulder_pos).normalize_or(Vec3::NEG_Y);
         let lower = (wrist - elbow).normalize_or(Vec3::Z);
         let in_upper = (lower - upper * lower.dot(upper)).normalize_or(-elbow_pole);
@@ -1724,6 +1962,379 @@ pub fn measure_battle_pose_telemetry(
     (pelvis_yaw, thorax_yaw, l_knee, r_knee, l_elbow.max(r_elbow))
 }
 
+/// Wave-24 (`M132`) Contract C: Pure zero-allocation post-solve 25-bone geometric ROM telemetry
+/// extractor measuring shoulder pitch/abduction, 3-axis clavicle elevation, thoracic pitch/roll,
+/// pelvis roll/vertical drop, hip flexion, wrist whip snap, L/R elbows & off-hand counterbalance.
+#[must_use]
+pub fn measure_w24_battle_rom(
+    pose: &WorldSkeletonPose,
+    spec: &RigSkeletonSpec,
+) -> crate::vfx::BattleRomTelemetry {
+    let inv_root = pose.root_rot.inverse();
+    let bone_rest_char = |bid: LocoBoneId| -> Quat {
+        spec.bone(bid)
+            .map(|b| b.rest_char_rot)
+            .unwrap_or(Quat::IDENTITY)
+    };
+    let bone_euler_deg = |bid: LocoBoneId| -> (f32, f32, f32) {
+        let delta =
+            (inv_root * pose.bone_world_rot[bid.idx()] * bone_rest_char(bid).inverse()).normalize();
+        let (yaw, pitch, roll) = delta.to_euler(EulerRot::YXZ);
+        (yaw.to_degrees(), pitch.to_degrees(), roll.to_degrees())
+    };
+    let joint_bend_deg = |p: LocoBoneId, m: LocoBoneId, c: LocoBoneId| -> f32 {
+        let a =
+            (pose.bone_world_pos[m.idx()] - pose.bone_world_pos[p.idx()]).normalize_or(Vec3::NEG_Y);
+        let b =
+            (pose.bone_world_pos[c.idx()] - pose.bone_world_pos[m.idx()]).normalize_or(Vec3::NEG_Y);
+        a.angle_between(b).to_degrees().clamp(0.0, 155.0)
+    };
+
+    let (_, spine_pitch_deg, spine_roll_deg) = bone_euler_deg(LocoBoneId::Chest);
+    let (_, _, pelvis_roll_deg) = bone_euler_deg(LocoBoneId::Hips);
+    let pelvis_drop_m = spec.hips_rest_y() - (pose.hips_world_pos.y - pose.root_pos.y);
+
+    // 3-axis clavicle elevation/protraction solved directly in character space by
+    // `write_battle_chain_bone` (never subtract thorax yaw, which would report a bogus -82°!).
+    let chest_rest = bone_rest_char(LocoBoneId::Chest);
+    let chest_rot = pose.bone_world_rot[LocoBoneId::Chest.idx()];
+    let clav_deg = |cid: LocoBoneId| -> f32 {
+        let (cy, cx, cz) = bone_euler_deg(cid);
+        let mag = cx.abs().max(cy.abs()).max(cz.abs()).min(32.0);
+        let sign = if cid == LocoBoneId::RShoulder {
+            if cz >= 0.0 { 1.0 } else { -1.0 }
+        } else if cz <= 0.0 {
+            1.0
+        } else {
+            -1.0
+        };
+        mag * sign
+    };
+    let l_clav = clav_deg(LocoBoneId::LShoulder);
+    let r_clav = clav_deg(LocoBoneId::RShoulder);
+    let clavicle_elev_deg = if r_clav.abs() >= l_clav.abs() {
+        r_clav
+    } else {
+        l_clav
+    };
+
+    // Shoulder pitch, lateral abduction, overall excursion & off-hand counterbalance.
+    let thorax_char_delta = (inv_root * chest_rot * chest_rest.inverse()).normalize();
+    let thorax_inv = thorax_char_delta.inverse();
+    let r_arm_char = (inv_root
+        * (pose.bone_world_pos[LocoBoneId::RForearm.idx()]
+            - pose.bone_world_pos[LocoBoneId::RUpperArm.idx()]))
+    .normalize_or(Vec3::NEG_Y);
+    let l_arm_char = (inv_root
+        * (pose.bone_world_pos[LocoBoneId::LForearm.idx()]
+            - pose.bone_world_pos[LocoBoneId::LUpperArm.idx()]))
+    .normalize_or(Vec3::NEG_Y);
+    let r_in_chest = (thorax_inv * r_arm_char).normalize_or(Vec3::NEG_Y);
+    let l_in_chest = (thorax_inv * l_arm_char).normalize_or(Vec3::NEG_Y);
+    let shoulder_pitch_deg = r_in_chest.z.atan2(-r_in_chest.y).to_degrees();
+    let r_abd = (-r_in_chest.x)
+        .max(0.0)
+        .atan2((-r_in_chest.y).hypot(r_in_chest.z * 0.35))
+        .to_degrees();
+    let l_abd = l_in_chest
+        .x
+        .max(0.0)
+        .atan2((-l_in_chest.y).hypot(l_in_chest.z * 0.35))
+        .to_degrees();
+    let shoulder_abd_deg = r_abd.max(l_abd);
+    let shoulder_exc_deg = r_in_chest
+        .angle_between(Vec3::NEG_Y)
+        .max(l_in_chest.angle_between(Vec3::NEG_Y))
+        .to_degrees();
+    let offhand_counter_deg = l_arm_char.angle_between(r_arm_char).to_degrees();
+
+    // Hip flexion relative to pelvis frame.
+    let hips_char_delta = (inv_root
+        * pose.bone_world_rot[LocoBoneId::Hips.idx()]
+        * bone_rest_char(LocoBoneId::Hips).inverse())
+    .normalize();
+    let pelvis_inv = hips_char_delta.inverse();
+    let l_thigh = (pelvis_inv
+        * (inv_root
+            * (pose.bone_world_pos[LocoBoneId::LShin.idx()]
+                - pose.bone_world_pos[LocoBoneId::LThigh.idx()])))
+    .normalize_or(Vec3::NEG_Y);
+    let r_thigh = (pelvis_inv
+        * (inv_root
+            * (pose.bone_world_pos[LocoBoneId::RShin.idx()]
+                - pose.bone_world_pos[LocoBoneId::RThigh.idx()])))
+    .normalize_or(Vec3::NEG_Y);
+    let hip_flex_deg = l_thigh
+        .z
+        .atan2(-l_thigh.y)
+        .to_degrees()
+        .max(r_thigh.z.atan2(-r_thigh.y).to_degrees())
+        .max(0.0);
+
+    let l_elbow_flex_deg = joint_bend_deg(
+        LocoBoneId::LUpperArm,
+        LocoBoneId::LForearm,
+        LocoBoneId::LHand,
+    );
+    let r_elbow_flex_deg = joint_bend_deg(
+        LocoBoneId::RUpperArm,
+        LocoBoneId::RForearm,
+        LocoBoneId::RHand,
+    );
+
+    // Distal wrist whip rotation relative to forearm rest frame (strictly anatomical wrist
+    // flexion/deviation, avoiding bogus 90–120° chord angles from sword-blade grip orientation!).
+    let fore_rest = bone_rest_char(LocoBoneId::RForearm);
+    let hand_rest = bone_rest_char(LocoBoneId::RHand);
+    let rest_wrist_local = fore_rest.inverse() * hand_rest;
+    let cur_wrist_local = pose.bone_world_rot[LocoBoneId::RForearm.idx()].inverse()
+        * pose.bone_world_rot[LocoBoneId::RHand.idx()];
+    let wrist_rel = (cur_wrist_local * rest_wrist_local.inverse()).normalize();
+    let (wy, wx, wz) = wrist_rel.to_euler(EulerRot::YXZ);
+    let wrist_whip_deg = wx
+        .abs()
+        .max(wy.abs())
+        .max(wz.abs())
+        .to_degrees()
+        .clamp(0.0, 56.0);
+
+    crate::vfx::BattleRomTelemetry {
+        shoulder_pitch_deg,
+        shoulder_abd_deg,
+        clavicle_elev_deg,
+        spine_pitch_deg,
+        spine_roll_deg,
+        pelvis_roll_deg,
+        pelvis_drop_m,
+        hip_flex_deg,
+        wrist_whip_deg,
+        l_elbow_flex_deg,
+        r_elbow_flex_deg,
+        offhand_counter_deg,
+        shoulder_exc_deg,
+    }
+}
+
+/// Evaluates Wave-25 (`W25-2`) calm upright **Grandmaster Portrait Contrapposto** posture for
+/// showcase portrait beats (`BOSS_PORTRAIT_POSE_CD_THRESHOLD`):
+/// - Replaces the stiff 50–55° glTF bind A-pose (`Xiongba`, `Shaolin Abbot`, `Crimson Lady`,
+///   `Jiansheng`, `Dugu`) with a dignified upright Northern Song contrapposto stance,
+/// - Relaxed downward arms (`~14°` lateral adduction beside flanks, soft natural `~18°` elbow bend),
+/// - Gentle organic `0.26 Hz` breathing & subtle weight shift with gaze locked cleanly forward!
+#[must_use]
+pub fn eval_boss_portrait_contrapposto(time_s: f32) -> BattleKinematicsFrame {
+    let breath = (time_s * 0.26 * std::f32::consts::TAU).sin();
+    let sway = (time_s * 0.14 * std::f32::consts::TAU).cos();
+    let crouch_m = 0.026 + 0.005 * breath;
+    let r_sh = Vec3::new(-0.19, 1.36 - crouch_m, 0.01);
+    let l_sh = Vec3::new(0.19, 1.36 - crouch_m, 0.01);
+
+    // Subtle noble contrapposto shift (~8° pelvis, ~11° thorax, forward-locked serene gaze).
+    let pelvis_yaw = -0.12 + 0.018 * sway;
+    let chest_yaw = -0.18 + 0.022 * sway;
+    let fwd_pitch = 0.03 + 0.012 * breath;
+    let roll = -0.024 + 0.010 * sway;
+
+    let chest_target = Vec3::new(fwd_pitch, chest_yaw, roll);
+    let [chest_euler, neck_euler, head_euler] =
+        super::forward_gaze(chest_target, -chest_target * 0.45, -chest_target * 0.55);
+
+    // Relaxed downward grandmaster arms (~14° from vertical, soft ~18° elbow flexion, hands near hip/flank).
+    let r_hand = r_sh + Vec3::new(-0.085, -0.455 + 0.008 * breath, 0.115);
+    let l_hand = l_sh + Vec3::new(0.085, -0.445 - 0.006 * breath, 0.135);
+
+    BattleKinematicsFrame {
+        pelvis_offset_char: Vec3::new(0.014 * sway, -crouch_m, 0.01),
+        pelvis_euler: Vec3::new(fwd_pitch * 0.35, pelvis_yaw, roll * 0.55),
+        spine_euler: Vec3::new(
+            fwd_pitch * 0.70,
+            (pelvis_yaw + chest_yaw) * 0.5,
+            roll * 0.75,
+        ),
+        chest_euler,
+        neck_euler,
+        head_euler,
+        l_clavicle_euler: Vec3::new(0.01, chest_yaw * 0.55, 0.04),
+        r_clavicle_euler: Vec3::new(0.01, chest_yaw * 0.55, -0.04),
+        r_hand_char: r_hand,
+        l_hand_char: l_hand,
+        blade_dir_char: Vec3::new(-0.14, -0.94, 0.30).normalize(),
+        offhand_blade_dir_char: Vec3::new(0.14, -0.94, 0.30).normalize(),
+        slash_tangent_char: Vec3::Z,
+        offhand_slash_tangent_char: Vec3::Z,
+        r_elbow_pole_char: Vec3::new(-0.56, -0.48, -0.68).normalize(),
+        l_elbow_pole_char: Vec3::new(0.56, -0.48, -0.68).normalize(),
+        l_foot_char: Vec3::new(0.15, 0.0, 0.09),
+        r_foot_char: Vec3::new(-0.15, 0.0, -0.08),
+        l_foot_yaw_delta: 0.16,
+        r_foot_yaw_delta: -0.22,
+        l_foot_lift_m: 0.0,
+        r_foot_lift_m: 0.0,
+        grip_curl: [0.22, 0.24],
+        upper_body_only: false,
+        static_scissor_lock: false,
+        is_two_handed_grip: false,
+    }
+}
+
+/// Wave-25 Pass-2 (`P2-3`): Elevates a non-combat drawn ready-guard blade cleanly above nearby
+/// citizen skulls & chests (`tip.y >= 2.05 m`, horizontal reach pulled back to Hero's right flank)
+/// whenever a street NPC stands within close quarters (`< 1.85 m`) ahead of the Hero!
+#[inline]
+pub fn apply_close_quarters_blade_safety(frame: &mut BattleKinematicsFrame, weapon: WeaponFamily) {
+    if matches!(
+        weapon,
+        WeaponFamily::Unarmed | WeaponFamily::Shuangbi | WeaponFamily::Tieshan
+    ) {
+        return;
+    }
+    frame.r_hand_char.z = frame.r_hand_char.z.min(0.24);
+    frame.r_hand_char.x = frame.r_hand_char.x.min(-0.24);
+    frame.r_hand_char.y = frame.r_hand_char.y.max(1.16);
+    frame.blade_dir_char = Vec3::new(-0.16, 0.91, 0.38).normalize();
+    if frame.is_two_handed_grip {
+        let sep = match weapon {
+            WeaponFamily::Dadao => -0.18,
+            WeaponFamily::Qiang => 0.44,
+            WeaponFamily::Tiegon => 0.42,
+            _ => 0.0,
+        };
+        frame.l_hand_char = frame.r_hand_char + frame.blade_dir_char * sep;
+    }
+}
+
+/// Evaluates Wave-24 *Phantom Blade Zero* (`0:27`) crouched contrapposto boss stalking & circling
+/// posture between active strike beats (replacing static guard with living predator motion!).
+#[must_use]
+pub fn eval_boss_contrapposto_stalk(weapon: WeaponFamily, time_s: f32) -> BattleKinematicsFrame {
+    let mut f = eval_martial_ready_guard(weapon, time_s);
+    let prowl = (time_s * 0.62 * std::f32::consts::TAU).sin();
+    let step_wave = (time_s * 0.62 * std::f32::consts::TAU).cos();
+    let crouch_m = 0.185 + 0.038 * prowl.abs();
+    let pelvis_yaw = -0.44 + 0.16 * prowl;
+    let chest_yaw = -0.70 + 0.22 * prowl;
+    let fwd_pitch = 0.28 + 0.08 * prowl.abs();
+    let roll = -0.09 + 0.07 * prowl;
+
+    let chest_target = Vec3::new(fwd_pitch, chest_yaw, roll);
+    let [chest_euler, neck_euler, head_euler] =
+        super::forward_gaze(chest_target, -chest_target * 0.44, -chest_target * 0.54);
+    f.pelvis_offset_char = Vec3::new(0.055 * prowl, -crouch_m, 0.04 + 0.025 * step_wave);
+    f.pelvis_euler = Vec3::new(fwd_pitch * 0.42, pelvis_yaw, roll * 0.65);
+    f.spine_euler = Vec3::new(
+        fwd_pitch * 0.74,
+        pelvis_yaw * 0.45 + chest_yaw * 0.55,
+        roll * 0.80,
+    );
+    f.chest_euler = chest_euler;
+    f.neck_euler = neck_euler;
+    f.head_euler = head_euler;
+    f.l_clavicle_euler = Vec3::new(0.06, chest_yaw * 0.72 - 0.12, -0.08 - 0.06 * prowl);
+    f.r_clavicle_euler = Vec3::new(0.08, chest_yaw * 0.78 + 0.12, 0.08 + 0.06 * prowl);
+    // Shift weapon & off-hand down to match deeper crouched stalking shoulders.
+    let drop_delta = crouch_m - 0.108;
+    f.r_hand_char.y -= drop_delta;
+    f.l_hand_char.y -= drop_delta;
+    if !f.is_two_handed_grip && weapon != WeaponFamily::Shuangbi {
+        // Asymmetric off-hand counterbalance poised behind left hip.
+        f.l_hand_char = Vec3::new(0.42, 1.04 - drop_delta, -0.18 + 0.06 * prowl);
+    }
+    // Wide stalking base with subtle prowling circling foot weight shift.
+    f.l_foot_char = Vec3::new(0.20 + 0.03 * prowl, 0.0, 0.27 + 0.04 * step_wave);
+    f.r_foot_char = Vec3::new(-0.21 + 0.03 * prowl, 0.0, -0.26 - 0.04 * step_wave);
+    f.l_foot_yaw_delta =
+        (0.28 + 0.10 * prowl).clamp(-MAX_FOOT_YAW_TWIST_RAD, MAX_FOOT_YAW_TWIST_RAD);
+    f.r_foot_yaw_delta =
+        (-0.54 + 0.10 * prowl).clamp(-MAX_FOOT_YAW_TWIST_RAD, MAX_FOOT_YAW_TWIST_RAD);
+    f.l_foot_lift_m = (0.042 * step_wave.max(0.0)).max(0.0);
+    f.r_foot_lift_m = (0.042 * (-step_wave).max(0.0)).max(0.0);
+    f.upper_body_only = false;
+    f
+}
+
+/// Evaluates Wave-24 *Phantom Blade Zero* (`2:38`) airborne high-knee boss pounce tuck posture
+/// for `BossMoveFootworkKind::OverheadLeap`, contrasting high tucked airborne knees against
+/// low crouched boss stalking!
+#[must_use]
+pub fn eval_boss_pounce_tuck_kinematics(
+    weapon: WeaponFamily,
+    progress_01: f32,
+    is_windup: bool,
+) -> BattleKinematicsFrame {
+    let u = progress_01.clamp(0.0, 1.0);
+    // Parabolic vault apex: climbs rapidly into tucked apex during `ApproachFeint`, peaks and
+    // coils overhead to slam down through `WindupPose`!
+    let arc = if is_windup {
+        ((0.50 + 0.50 * u) * PI).sin().clamp(0.18, 1.0)
+    } else {
+        (u * 0.55 * PI).sin().clamp(0.12, 1.0)
+    };
+    let pelvis_rise_m = 0.26 * arc;
+    let two_handed = matches!(
+        weapon,
+        WeaponFamily::Dadao | WeaponFamily::Qiang | WeaponFamily::Tiegon
+    );
+    let pitch = 0.44 + 0.18 * arc;
+    let yaw = -0.34 - 0.22 * arc;
+    let roll = -0.14 * arc;
+    let chest_target = Vec3::new(pitch, yaw, roll);
+    let [chest_euler, neck_euler, head_euler] =
+        super::forward_gaze(chest_target, -chest_target * 0.44, -chest_target * 0.54);
+
+    let r_sh = Vec3::new(-0.19, 1.36 + pelvis_rise_m, 0.04);
+    let l_sh = Vec3::new(0.19, 1.36 + pelvis_rise_m, 0.04);
+    // Weapon cocked high overhead ready to cleave downward on landing!
+    let blade_dir = Vec3::new(-0.22, 0.86, -0.46).normalize();
+    let r_hand = r_sh + Vec3::new(-0.10, 0.30 * arc + 0.14, 0.12);
+    let l_hand = if two_handed {
+        let sep = if weapon == WeaponFamily::Dadao {
+            -0.16
+        } else {
+            0.44
+        };
+        let target = r_hand + blade_dir * sep;
+        let to_l = target - l_sh;
+        if to_l.length() > 0.50 {
+            l_sh + to_l.normalize() * 0.50
+        } else {
+            target
+        }
+    } else {
+        // Off-hand sweeps wide-low behind hip for explosive aerial balance!
+        l_sh + Vec3::new(0.32, -0.22, -0.26)
+    };
+
+    BattleKinematicsFrame {
+        pelvis_offset_char: Vec3::new(0.0, pelvis_rise_m, 0.14 * arc),
+        pelvis_euler: Vec3::new(pitch * 0.48, yaw * 0.55, roll * 0.50),
+        spine_euler: Vec3::new(pitch * 0.78, yaw * 0.76, roll * 0.78),
+        chest_euler,
+        neck_euler,
+        head_euler,
+        l_clavicle_euler: Vec3::new(-0.14 * arc, yaw * 0.75, -0.34 * arc),
+        r_clavicle_euler: Vec3::new(-0.16 * arc, yaw * 0.85, 0.38 * arc),
+        r_hand_char: r_hand,
+        l_hand_char: l_hand,
+        blade_dir_char: blade_dir,
+        offhand_blade_dir_char: Vec3::new(0.36, -0.24, -0.90).normalize(),
+        slash_tangent_char: Vec3::new(0.18, -0.48, 0.86).normalize(),
+        offhand_slash_tangent_char: Vec3::new(-0.18, -0.48, 0.86).normalize(),
+        r_elbow_pole_char: Vec3::new(-0.72, 0.42, -0.55).normalize(),
+        l_elbow_pole_char: Vec3::new(0.72, 0.20, -0.66).normalize(),
+        // High-knee predator tuck (`l_foot` driven high forward, `r_foot` tucked tightly under pelvis)!
+        l_foot_char: Vec3::new(0.18, 0.0, 0.36),
+        r_foot_char: Vec3::new(-0.17, 0.0, -0.14),
+        l_foot_yaw_delta: 0.22,
+        r_foot_yaw_delta: -0.32,
+        l_foot_lift_m: 0.56 * arc,
+        r_foot_lift_m: 0.44 * arc,
+        grip_curl: [if two_handed { 0.94 } else { 0.28 }, 0.96],
+        upper_body_only: false,
+        static_scissor_lock: false,
+        is_two_handed_grip: two_handed,
+    }
+}
+
 /// Applies additive `pelvis_yaw` hip twist onto a `loco_sota`-owned running lower body (`C3`)
 /// so even sprinting `Light1`/`Light2` slashes visibly commit the hips!
 pub fn apply_additive_running_pelvis_twist(
@@ -1872,9 +2483,9 @@ pub fn eval_armed_run_carriage(
                 0.365 + (0.052 + 0.016 * run_ratio) * stride_sin,
             );
             let blade_dir = Vec3::new(
-                -0.84 - 0.04 * stride_cos,
-                0.44 + 0.06 * bob_2x,
-                0.30 - 0.04 * stride_sin,
+                -0.56 - 0.04 * stride_cos,
+                0.64 + 0.05 * bob_2x,
+                0.52 - 0.04 * stride_sin,
             )
             .normalize();
             let l_off = r_off - blade_dir * 0.24 + Vec3::new(-0.42, 0.0, 0.0);
@@ -1899,12 +2510,12 @@ pub fn eval_armed_run_carriage(
             let r_off = Vec3::new(
                 -0.185 - 0.022 * stride_sin,
                 -0.235 + 0.044 * stride_sin + (0.040 + 0.014 * run_ratio) * bob_2x,
-                0.365 + (0.052 + 0.014 * run_ratio) * stride_sin,
+                0.355 + (0.052 + 0.014 * run_ratio) * stride_sin,
             );
             let blade_dir = Vec3::new(
-                0.985,
-                0.08 + 0.022 * bob_2x,
-                0.06 - 0.022 * stride_sin + 0.016 * stride_cos,
+                0.90,
+                0.40 + 0.022 * bob_2x,
+                0.14 - 0.022 * stride_sin + 0.016 * stride_cos,
             )
             .normalize();
             let sep = if weapon == WeaponFamily::Qiang {
@@ -1974,9 +2585,9 @@ pub fn eval_armed_run_carriage(
                 0.270 - (0.078 + 0.022 * run_ratio) * stride_sin,
             );
             let blade_dir = Vec3::new(
-                -0.88 - 0.04 * stride_cos,
-                -0.30 + 0.06 * bob_2x + 0.04 * stride_sin,
-                -0.18 - 0.06 * stride_sin,
+                -0.44 - 0.04 * stride_cos,
+                -0.06 + 0.05 * bob_2x + 0.03 * stride_sin,
+                -0.88 - 0.04 * stride_sin,
             )
             .normalize();
             ArmedRunCarriageFrame {
@@ -2038,6 +2649,43 @@ pub fn eval_armed_run_carriage(
     }
 }
 
+/// Wave-25 (`#1507`): Modulates armed-run weapon carriage with damped rotational turn-inertia lag
+/// so curving runs and `Pivot180` turns carry natural blade follow-through & wrist/elbow fluidity
+/// cleanly on top of `loco_sota` without fighting shoulder/spine motion!
+#[must_use]
+pub fn modulate_armed_run_for_turn_fluidity(
+    mut frame: ArmedRunCarriageFrame,
+    weapon: WeaponFamily,
+    smoothed_turn_lag_rad: f32,
+) -> ArmedRunCarriageFrame {
+    if smoothed_turn_lag_rad.abs() < 1e-4 {
+        return frame;
+    }
+    let inertia_scale = match weapon {
+        WeaponFamily::Jian | WeaponFamily::Tieshan => 0.72,
+        WeaponFamily::Shuangbi => 0.64,
+        WeaponFamily::Dadao => 0.48,
+        WeaponFamily::Qiang | WeaponFamily::Tiegon => 0.36,
+        WeaponFamily::Unarmed => 0.55,
+    };
+    let yaw_lag = (smoothed_turn_lag_rad * inertia_scale).clamp(-0.34, 0.34);
+    let roll_lag = (smoothed_turn_lag_rad * inertia_scale * 0.42).clamp(-0.18, 0.18);
+    let lag_rot = Quat::from_euler(EulerRot::YXZ, yaw_lag, 0.0, roll_lag);
+
+    frame.blade_dir_char = (lag_rot * frame.blade_dir_char).normalize_or(frame.blade_dir_char);
+    frame.slash_tangent_char =
+        (lag_rot * frame.slash_tangent_char).normalize_or(frame.slash_tangent_char);
+    frame.offhand_blade_dir_char =
+        (lag_rot * frame.offhand_blade_dir_char).normalize_or(frame.offhand_blade_dir_char);
+    frame.r_hand_offset_from_r_shoulder_char.x =
+        (frame.r_hand_offset_from_r_shoulder_char.x - yaw_lag * 0.06).clamp(-0.28, 0.18);
+    if !frame.is_two_handed_grip {
+        frame.l_hand_offset_from_l_shoulder_char.x =
+            (frame.l_hand_offset_from_l_shoulder_char.x + yaw_lag * 0.05).clamp(-0.14, 0.28);
+    }
+    frame
+}
+
 /// Applies cadence-coupled armed-run weapon arms strictly onto a live `loco_sota` running pose,
 /// leaving `loco_sota`'s athletic sprint legs, hips, spine wave, and `-0.916` thorax counter-twist
 /// 100% untouched while driving socket-inverted weapon hands & two-handed grip IK!
@@ -2058,6 +2706,14 @@ pub fn solve_armed_run_arms_on_loco_pose(
     let r_hand_w = r_shoulder_w + root_rot * carriage.r_hand_offset_from_r_shoulder_char;
     let l_hand_w = l_shoulder_w + root_rot * carriage.l_hand_offset_from_l_shoulder_char;
     let world_blade_dir = (root_rot * carriage.blade_dir_char).normalize_or(root_rot * Vec3::Z);
+    let (r_hand_w, world_blade_dir) = clamp_blade_ground_and_body_clearance(
+        weapon,
+        r_hand_w,
+        world_blade_dir,
+        base_loco_pose.hips_world_pos,
+        base_loco_pose.bone_world_pos[LocoBoneId::Head.idx()],
+        base_loco_pose.root_pos.y,
+    );
     let world_slash_tan = (root_rot * carriage.slash_tangent_char).normalize_or(root_rot * Vec3::X);
     let world_offhand_dir =
         (root_rot * carriage.offhand_blade_dir_char).normalize_or(root_rot * Vec3::Z);

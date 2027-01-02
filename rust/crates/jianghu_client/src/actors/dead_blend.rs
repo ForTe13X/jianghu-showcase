@@ -1480,16 +1480,41 @@ impl<'a> SceneGroundSampler<'a> {
         }
     }
 
-    fn terrain_height_and_normal(&self, x: f32, z: f32) -> (f32, Vec3) {
+    fn terrain_height_and_normal(&self, x: f32, z: f32, ref_y: f32) -> (f32, Vec3) {
         let x_mm = (x * 1_000.0).round() as i32;
         let z_mm = (z * 1_000.0).round() as i32;
-        let h_c = self.sim.scene.ground_height_mm(x_mm, z_mm) as f32 * 0.001;
+        let ref_y_mm = (ref_y * 1_000.0).round() as i32;
+        // Wave-25 (`W25-3`): Sample multi-storey interior floors, staircases, mountain ramps,
+        // and terraces around `ref_y` instead of flat `ground_height_mm` (`y = 0` snap fix!).
+        let h_c =
+            super::footing::resolve_walkable_surface_y_m(&self.sim.scene, x_mm, z_mm, ref_y_mm);
         let step_m = 0.24_f32;
         let step_mm = 240_i32;
-        let hx_p = self.sim.scene.ground_height_mm(x_mm + step_mm, z_mm) as f32 * 0.001;
-        let hx_m = self.sim.scene.ground_height_mm(x_mm - step_mm, z_mm) as f32 * 0.001;
-        let hz_p = self.sim.scene.ground_height_mm(x_mm, z_mm + step_mm) as f32 * 0.001;
-        let hz_m = self.sim.scene.ground_height_mm(x_mm, z_mm - step_mm) as f32 * 0.001;
+        let h_ref_mm = (h_c * 1_000.0).round() as i32;
+        let hx_p = super::footing::resolve_walkable_surface_y_m(
+            &self.sim.scene,
+            x_mm + step_mm,
+            z_mm,
+            h_ref_mm,
+        );
+        let hx_m = super::footing::resolve_walkable_surface_y_m(
+            &self.sim.scene,
+            x_mm - step_mm,
+            z_mm,
+            h_ref_mm,
+        );
+        let hz_p = super::footing::resolve_walkable_surface_y_m(
+            &self.sim.scene,
+            x_mm,
+            z_mm + step_mm,
+            h_ref_mm,
+        );
+        let hz_m = super::footing::resolve_walkable_surface_y_m(
+            &self.sim.scene,
+            x_mm,
+            z_mm - step_mm,
+            h_ref_mm,
+        );
         let dx_rise = hx_p - hx_m;
         let dz_rise = hz_p - hz_m;
         // Guard vertical cliff walls (`> 0.42 m` over `0.48 m`) while preserving `±32°` / `29.1°`
@@ -1559,20 +1584,30 @@ impl GroundSampler for SceneGroundSampler<'_> {
             };
         }
 
-        let (base_y, base_n) = self.terrain_height_and_normal(x, z);
+        let (base_y, base_n) = self.terrain_height_and_normal(x, z, ref_y);
+        let on_stair_footprint = self.on_stairs
+            || super::footing::is_on_stair_footprint(
+                &self.sim.scene,
+                x_mm,
+                z_mm,
+                (ref_y * 1_000.0).round() as i32,
+            );
         if let Some(scene_bvh) = self.bvh
             && scene_bvh.tri_count() > 0
         {
-            let probe_ref = if (ref_y - base_y).abs() < 0.85 {
+            // Probe around `ref_y` whenever near the resolved multi-floor/stair/platform `base_y`
+            // so 2F/3F interiors (`3.5 m`), stairs (`>0.85 m`), and mountain terraces (`26 m`)
+            // never collapse back down to `y = 0`!
+            let probe_ref = if (ref_y - base_y).abs() < 0.90 {
                 ref_y
             } else {
                 base_y
             };
             if let Some((hy, bn)) =
                 super::footing::raycast_bvh_walkable_ground(scene_bvh, x, z, probe_ref)
-                && hy >= base_y - 0.08
+                && hy >= base_y - 0.12
             {
-                let normal = if self.on_stairs && bn.y > 0.90 {
+                let normal = if on_stair_footprint && bn.y > 0.90 {
                     Vec3::Y
                 } else {
                     clamp_surface_normal(bn)
@@ -1581,7 +1616,7 @@ impl GroundSampler for SceneGroundSampler<'_> {
                     height_y: hy,
                     normal,
                     surface: self.surface_at(x, z, hy),
-                    on_stairs: self.on_stairs,
+                    on_stairs: on_stair_footprint,
                 };
             }
         }
@@ -1590,7 +1625,7 @@ impl GroundSampler for SceneGroundSampler<'_> {
             height_y: base_y,
             normal: base_n,
             surface: self.surface_at(x, z, base_y),
-            on_stairs: self.on_stairs,
+            on_stairs: on_stair_footprint,
         }
     }
 }
@@ -2107,6 +2142,9 @@ fn advance_hero_gait(
         martial_carry_weight,
     };
 
+    loco_rt
+        .controller
+        .set_sim_weapon_family(sim.player_weapon_family());
     let (pose, sample) = loco_rt.controller.step(&input, &motion_db.0, &sampler);
     let inv_root = pose.root_rot.inverse();
     let l_knee_z = (inv_root

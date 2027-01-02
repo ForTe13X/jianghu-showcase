@@ -63,6 +63,20 @@ impl ClimbSurfaceKind {
             Self::TerrainRockFace => 48,
         }
     }
+
+    /// W25-2: Outward Song roof eave / cornice / cliff-lip overhang clearance (`mm`) matched to
+    /// exact rendered roof widths (`world_render.rs:2206-2254` & `:2611-2693`: `+1.275..+1.425 m`)
+    /// so climbers arc cleanly OUT around overhanging soffits and plaques with zero roof burial!
+    #[inline]
+    pub const fn eave_overhang_mm(self) -> i32 {
+        match self {
+            Self::BuildingWall | Self::RoofEave => 1_360,
+            Self::TowerTier => 1_380,
+            Self::PagodaEave => 1_150,
+            Self::MountainCliff => 280,
+            Self::TerrainRockFace => 340,
+        }
+    }
 }
 
 /// Deterministic vertical climb wall contact returned by `query_climb_wall`.
@@ -80,10 +94,29 @@ pub struct ClimbWallHit {
     /// Safe walkable stand point atop the ledge/balcony/roof/cliff rim for `LedgeMantle`.
     pub ledge_stand_x_mm: i32,
     pub ledge_stand_z_mm: i32,
+    /// W25-1/W25-2: Protruding Song roof eave / cornice / cliff-lip overhang (`mm`) to arc cleanly around.
+    pub eave_overhang_mm: i32,
+    /// W25-2: Elevation (`mm`) of the overhanging eave soffit underside where climbers must already
+    /// have flared outward past `eave_overhang_mm` so head/shoulders never clip the soffit!
+    pub eave_soffit_y_mm: i32,
     pub kind: ClimbSurfaceKind,
     /// Per-tick grip stamina drain in basis points while actively climbing this surface.
     pub grip_cost_bps: u16,
     pub label_zh: &'static str,
+}
+
+/// W25-1: Result of continuous pure-integer 3D swept collision against solid roofs, watchtower
+/// stepped frustums, pagoda eaves, and mountain cliffs during Qinggong flight/gliding/falling.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SweptQinggongCollision {
+    pub x_mm: i32,
+    pub y_mm: i32,
+    pub z_mm: i32,
+    pub landed_on_roof: bool,
+    pub deflected_horizontally: bool,
+    pub capped_under_soffit: bool,
+    pub roof_clipped: bool,
+    pub roof_label_zh: Option<&'static str>,
 }
 
 /// Extended walkable elevated horizontal support (core building roof, farmhouse roof, outer macro roof,
@@ -127,19 +160,22 @@ impl PagodaLandmarkDef {
 /// - Quanzhou Kaiyuan East & West Granite Pagodas (5F, `17.0 m` each)
 /// - Songshan Shaolin Pagoda Forest High Pagodas (4F, `14.0 m` each)
 pub const CANONICAL_PAGODA_LANDMARKS: [PagodaLandmarkDef; 6] = [
-    // 1. Lin'an Leifeng Pagoda (`雷峰夕照 · 雷峰古塔`, 5F, 18.0 m)
+    // 1. Lin'an Leifeng Pagoda (`雷峰夕照 · 雷峰古塔`, 5F, exact `m69_leifeng_pagoda.glb * 1.18` at `FORECOURT.top`)
+    // Measured per-meter VEC3 envelope at `1.18×` scale (`linan/fittings.rs:159`):
+    // plinth `±6.67 m`, `雷峰夕照` plaque `+Z = 5.35 m`, eaves `6.26 / 5.77 / 5.27 / 4.78 / 4.29 m`
+    // topping out at `7.05 / 10.15 / 13.35 / 17.10 / 20.25 m` above `FORECOURT.top` (`1_530 mm`)!
     PagodaLandmarkDef {
         name_zh: "雷峰古塔",
         center_x_mm: linan::X,
         center_z_mm: linan::PAGODA_Z,
-        base_y_mm: linan::SHORE_Y,
+        base_y_mm: linan::FORECOURT.top,
         tier_count: 5,
         tiers: [
-            (3_600, 6_200),
-            (7_200, 5_400),
-            (10_800, 4_600),
-            (14_400, 3_800),
-            (18_000, 3_000),
+            (7_050, 6_670),
+            (10_150, 5_850),
+            (13_350, 5_350),
+            (17_100, 4_850),
+            (20_250, 4_350),
         ],
     },
     // 2. Wuchang Yellow Crane Tower (`武昌黄鹤楼`, 5F, 22.0 m)
@@ -220,19 +256,98 @@ pub const CANONICAL_PAGODA_LANDMARKS: [PagodaLandmarkDef; 6] = [
 ];
 
 /// Exact 4-tier stepped frustum heights & half-spans for a `WatchtowerDef`, matching
-/// `world_render.rs:2589-2635`:
-/// - Tier 0 (Stone Podium): `0 .. 3_100 mm`, half-span `1.00 * hs` (`2.0 * hs` width)
-/// - Tier 1 (Gallery 1): `3_100 .. 5_800 mm`, half-span `0.825 * hs` (`1.65 * hs` width)
-/// - Tier 2 (Gallery 2): `5_800 .. 8_400 mm`, half-span `0.650 * hs` (`1.30 * hs` width)
-/// - Tier 3 (Bell Chamber): `8_400 .. 10_700 mm`, half-span `0.480 * hs` (`0.96 * hs` width)
+/// `world_render.rs:2611-2693` (including curved Song tier roof ridge heights!):
+/// - Tier 0 (Stone Podium): `0 .. 3_100 mm`, wall half-span `1.00 * hs` (`2.0 * hs` width, flat deck)
+/// - Tier 1 (Gallery 1 + Curved Roof): `3_100 .. 6_950 mm` (roof `5.8..6.95 m`), wall half-span `0.825 * hs`
+/// - Tier 2 (Gallery 2 + Curved Roof): `6_950 .. 9_550 mm` (roof `8.4..9.55 m`), wall half-span `0.650 * hs`
+/// - Tier 3 (Bell Chamber + Summit Roof): `9_550 .. 12_950 mm` (roof `10.7..12.95 m`), wall half-span `0.480 * hs`
 #[inline]
 pub const fn watchtower_tier_frustums_mm(half_span_mm: i32) -> [(i32, i32, i32); 4] {
     [
         (0, 3_100, half_span_mm),
-        (3_100, 5_800, (half_span_mm * 825) / 1_000),
-        (5_800, 8_400, (half_span_mm * 650) / 1_000),
-        (8_400, 10_700, (half_span_mm * 480) / 1_000),
+        (3_100, 6_950, (half_span_mm * 825) / 1_000),
+        (6_950, 9_550, (half_span_mm * 650) / 1_000),
+        (9_550, 12_950, (half_span_mm * 480) / 1_000),
     ]
+}
+
+/// W25-2: Exact rendered Watchtower 4-tier geometry matching `world_render.rs:2611-2693`:
+/// `(tier_base_y, roof_base_y, roof_top_y, wall_hs, eave_hs)` relative to `base_ground_mm`.
+/// Each upper tier renders `spawn_curved_song_roof(..., span + 2.55, ..., roof_h)` (`+1_275 mm` overhang!).
+#[inline]
+pub const fn watchtower_tier_roof_envelopes_mm(
+    half_span_mm: i32,
+) -> [(i32, i32, i32, i32, i32); 4] {
+    let w1 = (half_span_mm * 825) / 1_000;
+    let w2 = (half_span_mm * 650) / 1_000;
+    let w3 = (half_span_mm * 480) / 1_000;
+    [
+        (0, 3_100, 3_100, half_span_mm, half_span_mm),
+        (3_100, 5_800, 6_950, w1, w1 + 1_275),
+        (5_800, 8_400, 9_550, w2, w2 + 1_275),
+        (8_400, 10_700, 12_950, w3, w3 + 1_275),
+    ]
+}
+
+/// W25-2: Evaluates the exact conservative top surface elevation (`mm`) of Watchtower tier `tier_idx`
+/// at local offset `(dx_mm, dz_mm)` matching `foliage_arch.rs::spawn_curved_song_roof` (`+140 mm`
+/// rafter + tile thickness above `roof_base_y` rising to the ridge crest).
+#[inline]
+pub fn watchtower_roof_surface_y_mm(
+    base_ground_mm: i32,
+    tier_idx: usize,
+    dx_mm: i32,
+    dz_mm: i32,
+    half_span_mm: i32,
+) -> i32 {
+    let envs = watchtower_tier_roof_envelopes_mm(half_span_mm);
+    let (_, roof_base_y, roof_top_y, _, eave_hs) = envs[tier_idx.min(3)];
+    if tier_idx == 0 {
+        return base_ground_mm + roof_top_y;
+    }
+    let roof_h = roof_top_y - roof_base_y;
+    let r = dx_mm.abs().max(dz_mm.abs()).clamp(0, eave_hs);
+    let frac_bps = ((eave_hs - r) * 10_000) / eave_hs.max(1);
+    base_ground_mm + roof_base_y + 140 + (roof_h * frac_bps) / 10_000
+}
+
+/// W25-2: Returns exact `(base_y_mm, eaves_y_mm, ridge_pitch_mm, eave_overhang_mm)` for a core
+/// `BuildingDef`, matching `world_render.rs:2201-2307` (`w + 2.85` multi-storey / `w + 2.55` 1F).
+#[inline]
+pub fn building_roof_metrics_mm(
+    scene: &SettlementScene,
+    b: &crate::BuildingDef,
+) -> (i32, i32, i32, i32) {
+    let base_y = scene.building_base_y_mm(b.id);
+    let floors = scene.building_floors_count(b.id);
+    if floors >= 3 {
+        (base_y, base_y + b.wall_height_mm * 2 + 3_240, 2_350, 1_425)
+    } else if floors == 2 {
+        (base_y, base_y + b.wall_height_mm + 3_340, 2_350, 1_425)
+    } else if b.has_upper_gallery {
+        (base_y, base_y + b.wall_height_mm + 3_080, 2_150, 1_275)
+    } else {
+        (base_y, base_y + b.wall_height_mm + 360, 2_250, 1_275)
+    }
+}
+
+/// W25-2: Evaluates the exact pitched roof top surface (`mm`) of core `BuildingDef` at `(x_mm, z_mm)`.
+#[inline]
+pub fn building_roof_surface_y_mm(
+    scene: &SettlementScene,
+    b: &crate::BuildingDef,
+    x_mm: i32,
+    z_mm: i32,
+) -> i32 {
+    let (_, eaves_y, ridge_pitch_mm, eave_mm) = building_roof_metrics_mm(scene, b);
+    let cx = (b.min_x + b.max_x) / 2;
+    let cz = (b.min_z + b.max_z) / 2;
+    let hw = ((b.max_x - b.min_x) / 2 + eave_mm).max(1);
+    let hd = ((b.max_z - b.min_z) / 2 + eave_mm).max(1);
+    let nx = ((x_mm - cx).abs() * 10_000 / hw).clamp(0, 10_000);
+    let nz = ((z_mm - cz).abs() * 10_000 / hd).clamp(0, 10_000);
+    let pitch = ((10_000 - nx.max(nz)) * ridge_pitch_mm) / 10_000;
+    eaves_y + 120 + pitch
 }
 
 /// Pure-integer helper testing whether an actor near `(x_mm, z_mm, y_mm)` facing `(fwd_x_bps, fwd_z_bps)`
@@ -321,9 +436,16 @@ fn probe_aabb_wall(
         return None;
     }
 
-    // Climber clings `420 mm` outward from wall face; ledge mantle lands `700 mm` inward onto roof/tier/rim.
-    let wall_x_mm = face_x + (nx_bps * 420) / 10_000;
-    let wall_z_mm = face_z + (nz_bps * 420) / 10_000;
+    // W25-1/W25-2: Offset climber outward clear of overhanging eaves, balustrades, and tower/pagoda plaques!
+    let eave_overhang_mm = kind.eave_overhang_mm();
+    let cling_clearance_mm = match kind {
+        ClimbSurfaceKind::PagodaEave => 420,
+        ClimbSurfaceKind::TowerTier => 420,
+        ClimbSurfaceKind::MountainCliff => 420 + 160,
+        _ => 420 + 120,
+    };
+    let wall_x_mm = face_x + (nx_bps * cling_clearance_mm) / 10_000;
+    let wall_z_mm = face_z + (nz_bps * cling_clearance_mm) / 10_000;
     let inset_x = ((max_x - min_x) / 2).clamp(250, 720);
     let inset_z = ((max_z - min_z) / 2).clamp(250, 720);
     let ledge_stand_x_mm = (face_x - (nx_bps * inset_x) / 10_000).clamp(min_x + 220, max_x - 220);
@@ -340,6 +462,8 @@ fn probe_aabb_wall(
             top_y_mm,
             ledge_stand_x_mm,
             ledge_stand_z_mm,
+            eave_overhang_mm,
+            eave_soffit_y_mm: top_y_mm,
             kind,
             grip_cost_bps: kind.default_grip_cost_bps(),
             label_zh,
@@ -354,24 +478,6 @@ fn consider_hit(best: &mut Option<(i32, ClimbWallHit)>, cand: Option<(i32, Climb
     {
         *best = Some((d, hit));
     }
-}
-
-/// Evaluates the roof eaves height (`mm`) of a core `BuildingDef`, matching `rooftop_surface_at`.
-#[inline]
-fn building_eaves_y_mm(scene: &SettlementScene, b: &crate::BuildingDef) -> (i32, i32) {
-    let base_y = scene.building_base_y_mm(b.id);
-    let floors = scene.building_floors_count(b.id);
-    let eaves_y = base_y
-        + if floors >= 3 {
-            b.wall_height_mm * 2 + 3_240
-        } else if floors == 2 {
-            b.wall_height_mm + 3_340
-        } else if b.has_upper_gallery {
-            b.wall_height_mm + 3_080
-        } else {
-            b.wall_height_mm + 360
-        };
-    (base_y, eaves_y)
 }
 
 /// Queries the nearest climbable vertical surface in front of `(x_mm, z_mm, y_mm)` facing `yaw_u16`
@@ -394,27 +500,40 @@ pub fn query_climb_wall(
     let mut best: Option<(i32, ClimbWallHit)> = None;
 
     // 1a. Core settlement buildings (Qinghe, Suzhou, Bianjing, Wudang, etc.)
+    // W25-2: Align eave soffit height, overhang (+1.275..+1.425 m), and mantle rooftop elevation
+    // strictly with rendered `spawn_curved_song_roof` so Hero NEVER hits eave soffits or sinks in roof tiles!
     for b in &scene.buildings {
-        let (base_y, eaves_y) = building_eaves_y_mm(scene, b);
-        consider_hit(
-            &mut best,
-            probe_aabb_wall(
-                x_mm,
-                z_mm,
-                y_mm,
-                fwd_x,
-                fwd_z,
-                probe_mm,
-                b.min_x,
-                b.max_x,
-                b.min_z,
-                b.max_z,
-                base_y,
-                eaves_y,
-                ClimbSurfaceKind::BuildingWall,
-                b.name_zh,
-            ),
-        );
+        let (base_y, eaves_y, _, eave_ovh) = building_roof_metrics_mm(scene, b);
+        if let Some((d, mut hit)) = probe_aabb_wall(
+            x_mm,
+            z_mm,
+            y_mm,
+            fwd_x,
+            fwd_z,
+            probe_mm,
+            b.min_x,
+            b.max_x,
+            b.min_z,
+            b.max_z,
+            base_y,
+            eaves_y + 420,
+            ClimbSurfaceKind::BuildingWall,
+            b.name_zh,
+        ) {
+            let soffit_y = if scene.building_floors_count(b.id) >= 2 {
+                // Lower-tier cornice skirt sits `3.12 m` below top eaves (`world_render.rs:2223`)!
+                (eaves_y - 3_120).max(base_y + b.wall_height_mm - 200)
+            } else if b.has_upper_gallery {
+                base_y + b.wall_height_mm - 120
+            } else {
+                eaves_y - 240
+            };
+            hit.eave_overhang_mm = eave_ovh + 120;
+            hit.eave_soffit_y_mm = soffit_y;
+            hit.top_y_mm =
+                building_roof_surface_y_mm(scene, b, hit.ledge_stand_x_mm, hit.ledge_stand_z_mm);
+            consider_hit(&mut best, Some((d, hit)));
+        }
     }
 
     // 1b. Rural Song village farmhouses
@@ -518,67 +637,116 @@ pub fn query_climb_wall(
         );
     }
 
-    // 3a. Watchtowers — exact 4 stepped frustums (`3.1 / 5.8 / 8.4 / 10.7 m`)
+    // 3a. Watchtowers — W25-2 exact 4 stepped tiers + overhanging curved roofs (`world_render.rs:2611-2693`)
+    // Climbers latch onto wall face below each tier's eave soffit, swing OUTWARD past `+1_275 mm`
+    // curved eaves BEFORE head reaches the soffit, and mantle ON TOP of the pitched roof/ridge!
     for wt in &scene.watchtowers {
-        if (x_mm - wt.x_mm).abs() > wt.half_span_mm + probe_mm + 800
-            || (z_mm - wt.z_mm).abs() > wt.half_span_mm + probe_mm + 800
+        if (x_mm - wt.x_mm).abs() > wt.half_span_mm + probe_mm + 1_800
+            || (z_mm - wt.z_mm).abs() > wt.half_span_mm + probe_mm + 1_800
         {
             continue;
         }
         let base_ground = scene.ground_height_mm(wt.x_mm, wt.z_mm).max(0);
-        for (tier_lo, tier_hi, hs) in watchtower_tier_frustums_mm(wt.half_span_mm) {
-            consider_hit(
-                &mut best,
-                probe_aabb_wall(
-                    x_mm,
-                    z_mm,
-                    y_mm,
-                    fwd_x,
-                    fwd_z,
-                    probe_mm,
-                    wt.x_mm - hs,
-                    wt.x_mm + hs,
-                    wt.z_mm - hs,
-                    wt.z_mm + hs,
-                    base_ground + tier_lo,
-                    base_ground + tier_hi,
-                    ClimbSurfaceKind::TowerTier,
-                    "望楼烽台",
-                ),
-            );
+        let envs = watchtower_tier_roof_envelopes_mm(wt.half_span_mm);
+        for (ti, &(tier_lo, roof_base_y, roof_top_y, wall_hs, eave_hs)) in envs.iter().enumerate() {
+            let climb_lo = if ti == 0 {
+                base_ground + tier_lo
+            } else {
+                base_ground + envs[ti - 1].1 - 600
+            };
+            // Exact walkable stand radius & pitched roof top elevation for this tier (`3.1 / 6.27 / 8.92 / 13.09 m`).
+            // Passing `stand_y` directly as `top_y_mm` ensures that once the climber stands atop Tier `ti`,
+            // `y_mm > stand_y - 250` cleanly skips Tier `ti` and seamlessly latches Tier `ti + 1`!
+            let stand_r = match ti {
+                0 => (wall_hs - 260).max(envs[1].3 + 240),
+                1 => envs[2].3 + 740,
+                2 => envs[3].3 + 740,
+                _ => 260,
+            };
+            let stand_y = if ti == 3 {
+                base_ground + roof_top_y + 140
+            } else {
+                watchtower_roof_surface_y_mm(base_ground, ti, stand_r, 0, wt.half_span_mm)
+            };
+            if let Some((d, mut hit)) = probe_aabb_wall(
+                x_mm,
+                z_mm,
+                y_mm,
+                fwd_x,
+                fwd_z,
+                probe_mm.max(2_200),
+                wt.x_mm - wall_hs,
+                wt.x_mm + wall_hs,
+                wt.z_mm - wall_hs,
+                wt.z_mm + wall_hs,
+                climb_lo,
+                stand_y,
+                ClimbSurfaceKind::TowerTier,
+                "望楼烽台",
+            ) {
+                hit.eave_soffit_y_mm = base_ground + roof_base_y - 180;
+                hit.eave_overhang_mm = (eave_hs - wall_hs) + 180;
+                hit.ledge_stand_x_mm = wt.x_mm + (hit.normal_x_bps * stand_r) / 10_000;
+                hit.ledge_stand_z_mm = wt.z_mm + (hit.normal_z_bps * stand_r) / 10_000;
+                hit.top_y_mm = stand_y;
+                consider_hit(&mut best, Some((d, hit)));
+            }
         }
     }
 
-    // 3b. Canonical Pagodas & Grand Towers (Leifeng 5F 18m, Yellow Crane 22m, Quanzhou Twin 17m, Shaolin 14m)
-    for pag in &CANONICAL_PAGODA_LANDMARKS {
+    // 3b. Canonical Pagodas & Grand Towers (Leifeng 5F `1.18x` GLB, Yellow Crane 22m, Quanzhou Twin 17m, Shaolin 14m)
+    for (pag_idx, pag) in CANONICAL_PAGODA_LANDMARKS.iter().enumerate() {
         let max_hs = pag.tiers[0].1;
-        if (x_mm - pag.center_x_mm).abs() > max_hs + probe_mm + 1_200
-            || (z_mm - pag.center_z_mm).abs() > max_hs + probe_mm + 1_200
+        if (x_mm - pag.center_x_mm).abs() > max_hs + probe_mm + 1_600
+            || (z_mm - pag.center_z_mm).abs() > max_hs + probe_mm + 1_600
         {
             continue;
         }
+        let tc = usize::from(pag.tier_count.min(5));
         let mut prev_h = 0i32;
-        for ti in 0..usize::from(pag.tier_count.min(5)) {
+        for ti in 0..tc {
             let (tier_top_rel, hs) = pag.tiers[ti];
-            consider_hit(
-                &mut best,
-                probe_aabb_wall(
-                    x_mm,
-                    z_mm,
-                    y_mm,
-                    fwd_x,
-                    fwd_z,
-                    probe_mm,
-                    pag.center_x_mm - hs,
-                    pag.center_x_mm + hs,
-                    pag.center_z_mm - hs,
-                    pag.center_z_mm + hs,
-                    pag.base_y_mm + prev_h,
-                    pag.base_y_mm + tier_top_rel,
-                    ClimbSurfaceKind::PagodaEave,
-                    pag.name_zh,
-                ),
-            );
+            if let Some((d, mut hit)) = probe_aabb_wall(
+                x_mm,
+                z_mm,
+                y_mm,
+                fwd_x,
+                fwd_z,
+                probe_mm.max(1_150),
+                pag.center_x_mm - hs,
+                pag.center_x_mm + hs,
+                pag.center_z_mm - hs,
+                pag.center_z_mm + hs,
+                pag.base_y_mm + prev_h,
+                pag.base_y_mm + tier_top_rel,
+                ClimbSurfaceKind::PagodaEave,
+                pag.name_zh,
+            ) {
+                // W25-2: For Leifeng Pagoda (`pag_idx == 0`), `tiers[ti].1` IS the measured outer eave
+                // radius (`6.67 / 5.85 / 5.35 / 4.85 / 4.35 m`), so clinging at `hs + 440 mm` clears
+                // the plinth, `雷峰夕照` plaque (`5.35 m`), and all 5 upturned eaves!
+                // Place `ledge_stand` on the outer roof deck strictly OUTSIDE the next upper tier's eave!
+                let cling_extra = if pag_idx == 0 { 440 } else { 420 + 520 };
+                let face_x = pag.center_x_mm + (hit.normal_x_bps * hs) / 10_000;
+                let face_z = pag.center_z_mm + (hit.normal_z_bps * hs) / 10_000;
+                hit.wall_x_mm = face_x + (hit.normal_x_bps * cling_extra) / 10_000;
+                hit.wall_z_mm = face_z + (hit.normal_z_bps * cling_extra) / 10_000;
+                hit.eave_overhang_mm = if pag_idx == 0 {
+                    460
+                } else {
+                    ClimbSurfaceKind::PagodaEave.eave_overhang_mm()
+                };
+                hit.eave_soffit_y_mm = pag.base_y_mm + tier_top_rel - 1_850;
+                let stand_r = if ti + 1 < tc {
+                    let next_hs = pag.tiers[ti + 1].1;
+                    (next_hs + 160).min(hs - 280).max(next_hs + 80)
+                } else {
+                    (hs - 1_750).max(2_200).min(hs - 450)
+                };
+                hit.ledge_stand_x_mm = pag.center_x_mm + (hit.normal_x_bps * stand_r) / 10_000;
+                hit.ledge_stand_z_mm = pag.center_z_mm + (hit.normal_z_bps * stand_r) / 10_000;
+                consider_hit(&mut best, Some((d, hit)));
+            }
             prev_h = tier_top_rel;
         }
     }
@@ -700,15 +868,27 @@ fn probe_steep_terrain_rock_face(
         (-fwd_x_bps, -fwd_z_bps)
     };
 
+    // W25-1: Offset climber `480 mm` strictly outward along downhill normal so knees/shins/sword
+    // stay clear of the granite rock slope, and place ledge stand `720 mm` past the crest rim!
+    let wall_x_mm = x_mm + (nx_bps * 480) / 10_000;
+    let wall_z_mm = z_mm + (nz_bps * 480) / 10_000;
+    let ledge_stand_x_mm = rim_x - (nx_bps * 720) / 10_000;
+    let ledge_stand_z_mm = rim_z - (nz_bps * 720) / 10_000;
+    let stand_y = scene
+        .ground_height_mm(ledge_stand_x_mm, ledge_stand_z_mm)
+        .max(top_y);
+
     Some(ClimbWallHit {
-        wall_x_mm: x_mm,
-        wall_z_mm: z_mm,
+        wall_x_mm,
+        wall_z_mm,
         normal_x_bps: nx_bps,
         normal_z_bps: nz_bps,
         base_y_mm: h_here.min(y_mm),
-        top_y_mm: top_y.max(h_here + 2_200),
-        ledge_stand_x_mm: rim_x,
-        ledge_stand_z_mm: rim_z,
+        top_y_mm: stand_y.max(h_here + 2_200),
+        ledge_stand_x_mm,
+        ledge_stand_z_mm,
+        eave_overhang_mm: ClimbSurfaceKind::TerrainRockFace.eave_overhang_mm(),
+        eave_soffit_y_mm: stand_y.max(h_here + 2_200),
         kind: ClimbSurfaceKind::TerrainRockFace,
         grip_cost_bps: ClimbSurfaceKind::TerrainRockFace.default_grip_cost_bps(),
         label_zh: "险峰峭壁",
@@ -738,9 +918,19 @@ pub fn extended_rooftop_surface_at(
         }
     };
 
-    // 1a. Core settlement buildings
-    if let Some((_, ry, lbl)) = scene.rooftop_surface_at(x_mm, z_mm, cur_elev_mm) {
-        consider(ry, ClimbSurfaceKind::RoofEave, lbl);
+    // 1a. Core settlement buildings — match `sample_solid_roof_envelope_at` (`building_roof_surface_y_mm`)
+    //     inside the standard `±450 mm` walkable rooftop footprint so swept landings and rooftop
+    //     standing agree bit-exact (while leaving `b.max_x + 900` drop-off ledges intact!).
+    for b in &scene.buildings {
+        if x_mm < b.min_x - 450
+            || x_mm > b.max_x + 450
+            || z_mm < b.min_z - 450
+            || z_mm > b.max_z + 450
+        {
+            continue;
+        }
+        let ry = building_roof_surface_y_mm(scene, b, x_mm, z_mm);
+        consider(ry, ClimbSurfaceKind::RoofEave, b.name_zh);
     }
 
     // 1b. Rural Song village farmhouses
@@ -797,37 +987,39 @@ pub fn extended_rooftop_surface_at(
         }
     }
 
-    // 3a. Watchtowers — 4 stepped tier balconies & top platform (`3.1 / 5.8 / 8.4 / 10.7 m`)
+    // 3a. Watchtowers — W25-2 exact 4 stepped tier decks & pitched roof tops (`3.1 / 6.95 / 9.55 / 13.09 m`)
     for wt in &scene.watchtowers {
-        if (x_mm - wt.x_mm).abs() > wt.half_span_mm + 450
-            || (z_mm - wt.z_mm).abs() > wt.half_span_mm + 450
+        if (x_mm - wt.x_mm).abs() > wt.half_span_mm + 1_500
+            || (z_mm - wt.z_mm).abs() > wt.half_span_mm + 1_500
         {
             continue;
         }
         let base_ground = scene.ground_height_mm(wt.x_mm, wt.z_mm).max(0);
-        for (_, tier_hi, hs) in watchtower_tier_frustums_mm(wt.half_span_mm) {
-            if (x_mm - wt.x_mm).abs() <= hs + 350 && (z_mm - wt.z_mm).abs() <= hs + 350 {
-                consider(
-                    base_ground + tier_hi,
-                    ClimbSurfaceKind::TowerTier,
-                    "望楼烽台",
-                );
+        let dx = x_mm - wt.x_mm;
+        let dz = z_mm - wt.z_mm;
+        for (ti, &(_, _, _, _, eave_hs)) in watchtower_tier_roof_envelopes_mm(wt.half_span_mm)
+            .iter()
+            .enumerate()
+        {
+            if dx.abs() <= eave_hs + 120 && dz.abs() <= eave_hs + 120 {
+                let surf_y = watchtower_roof_surface_y_mm(base_ground, ti, dx, dz, wt.half_span_mm);
+                consider(surf_y, ClimbSurfaceKind::TowerTier, "望楼烽台");
             }
         }
     }
 
-    // 3b. Canonical Pagodas & Grand Towers (Leifeng 5F 18m, Yellow Crane 22m, Quanzhou Twin 17m, Shaolin 14m)
+    // 3b. Canonical Pagodas & Grand Towers (Leifeng 5F `1.18x`, Yellow Crane 22m, Quanzhou Twin 17m, Shaolin 14m)
     for pag in &CANONICAL_PAGODA_LANDMARKS {
         let max_hs = pag.tiers[0].1;
-        if (x_mm - pag.center_x_mm).abs() > max_hs + 450
-            || (z_mm - pag.center_z_mm).abs() > max_hs + 450
+        if (x_mm - pag.center_x_mm).abs() > max_hs + 500
+            || (z_mm - pag.center_z_mm).abs() > max_hs + 500
         {
             continue;
         }
         for ti in 0..usize::from(pag.tier_count.min(5)) {
             let (tier_top_rel, hs) = pag.tiers[ti];
-            if (x_mm - pag.center_x_mm).abs() <= hs + 350
-                && (z_mm - pag.center_z_mm).abs() <= hs + 350
+            if (x_mm - pag.center_x_mm).abs() <= hs + 260
+                && (z_mm - pag.center_z_mm).abs() <= hs + 260
             {
                 consider(
                     pag.base_y_mm + tier_top_rel,
@@ -839,6 +1031,431 @@ pub fn extended_rooftop_surface_at(
     }
 
     best
+}
+
+/// W25-1: Evaluates the exact top solid roof surface elevation (including overhanging eave skirt and
+/// pitched hip ridge) at `(x_mm, z_mm)` for ANY building, farmhouse, macro hall/annex/compound,
+/// watchtower tier, pagoda tier, or mountain cliff, returning `(solid_bottom_y, surface_top_y, label)`.
+fn sample_solid_roof_envelope_at(
+    scene: &SettlementScene,
+    x_mm: i32,
+    z_mm: i32,
+    ref_y_mm: i32,
+) -> Option<(i32, i32, &'static str)> {
+    let mut best: Option<(i32, i32, &'static str)> = None;
+    let mut consider = |bot_y: i32, top_y: i32, lbl: &'static str| {
+        if best.is_none_or(|(_, bt, _)| {
+            // Prefer the highest surface reachable from `ref_y_mm`, or enclosing `ref_y_mm`
+            let cur_above = top_y <= ref_y_mm + 900;
+            let best_above = bt <= ref_y_mm + 900;
+            (cur_above && !best_above) || (cur_above == best_above && top_y > bt)
+        }) {
+            best = Some((bot_y, top_y, lbl));
+        }
+    };
+
+    // 1. Core buildings — W25-2 exact rendered Song curved eave overhang (`+1_275..+1_425 mm`) & pitch!
+    for b in &scene.buildings {
+        let (base_y, eaves_y, ridge_pitch_mm, eave) = building_roof_metrics_mm(scene, b);
+        if x_mm < b.min_x - eave
+            || x_mm > b.max_x + eave
+            || z_mm < b.min_z - eave
+            || z_mm > b.max_z + eave
+        {
+            continue;
+        }
+        let cx = (b.min_x + b.max_x) / 2;
+        let cz = (b.min_z + b.max_z) / 2;
+        let hw = ((b.max_x - b.min_x) / 2 + eave).max(1);
+        let hd = ((b.max_z - b.min_z) / 2 + eave).max(1);
+        let nx = ((x_mm - cx).abs() * 10_000 / hw).clamp(0, 10_000);
+        let nz = ((z_mm - cz).abs() * 10_000 / hd).clamp(0, 10_000);
+        let pitch = ((10_000 - nx.max(nz)) * ridge_pitch_mm) / 10_000;
+        let roof_y = eaves_y + 120 + pitch;
+        let inside_walls = x_mm >= b.min_x && x_mm <= b.max_x && z_mm >= b.min_z && z_mm <= b.max_z;
+        let solid_bot = if inside_walls && b.is_background_shell {
+            base_y
+        } else {
+            eaves_y - 320
+        };
+        consider(solid_bot, roof_y, b.name_zh);
+    }
+
+    // 2. Rural farmhouses
+    for fh in &scene.rural_farmhouses {
+        let hw = fh.width_mm / 2 + 520;
+        let hd = fh.depth_mm / 2 + 520;
+        if (x_mm - fh.x_mm).abs() <= hw && (z_mm - fh.z_mm).abs() <= hd {
+            let base_y = scene.ground_height_mm(fh.x_mm, fh.z_mm);
+            let nx = ((x_mm - fh.x_mm).abs() * 10_000 / hw.max(1)).clamp(0, 10_000);
+            let nz = ((z_mm - fh.z_mm).abs() * 10_000 / hd.max(1)).clamp(0, 10_000);
+            let pitch = ((10_000 - nx.max(nz)) * 1_100) / 10_000;
+            consider(base_y, base_y + RURAL_FARMHOUSE_WALL_MM + pitch, fh.name_zh);
+        }
+    }
+
+    // 3. Outer 18 Macro-City halls, cluster compounds, and civic annexes
+    for mi in &scene.macro_interiors {
+        if (x_mm - mi.anchor_x_mm).abs() > 140_000 || (z_mm - mi.anchor_z_mm).abs() > 140_000 {
+            continue;
+        }
+        if x_mm >= mi.footprint_min_x_mm - 620
+            && x_mm <= mi.footprint_max_x_mm + 620
+            && z_mm >= mi.footprint_min_z_mm - 620
+            && z_mm <= mi.footprint_max_z_mm + 620
+        {
+            let top = mi.base_elev_mm + i32::from(mi.max_storeys.max(1)) * MACRO_BUILDING_STOREY_MM;
+            consider(mi.base_elev_mm, top, "外域官堂屋脊");
+        }
+        for comp in &mi.cluster_compounds {
+            if x_mm >= comp.footprint_min_x_mm - 560
+                && x_mm <= comp.footprint_max_x_mm + 560
+                && z_mm >= comp.footprint_min_z_mm - 560
+                && z_mm <= comp.footprint_max_z_mm + 560
+            {
+                let top =
+                    comp.base_elev_mm + i32::from(comp.storeys.max(1)) * MACRO_BUILDING_STOREY_MM;
+                consider(comp.base_elev_mm, top, "外域坊市屋顶");
+            }
+        }
+    }
+    for an in &scene.macro_civic_annexes {
+        if (x_mm - an.center_x_mm).abs() <= an.half_w_mm + 520
+            && (z_mm - an.center_z_mm).abs() <= an.half_d_mm + 520
+        {
+            consider(an.base_elev_mm, an.base_elev_mm + 3_600, "外域驿亭屋檐");
+        }
+    }
+
+    // 4. Watchtowers — W25-2 exact 4 stepped solid frustums + flared `+1_275 mm` curved tier roofs!
+    for wt in &scene.watchtowers {
+        if (x_mm - wt.x_mm).abs() > wt.half_span_mm + 1_550
+            || (z_mm - wt.z_mm).abs() > wt.half_span_mm + 1_550
+        {
+            continue;
+        }
+        let base_ground = scene.ground_height_mm(wt.x_mm, wt.z_mm).max(0);
+        let dx = x_mm - wt.x_mm;
+        let dz = z_mm - wt.z_mm;
+        for (ti, &(tier_lo, roof_base_y, _, _, eave_hs)) in
+            watchtower_tier_roof_envelopes_mm(wt.half_span_mm)
+                .iter()
+                .enumerate()
+        {
+            let hit_hs = eave_hs + 60;
+            if dx.abs() <= hit_hs && dz.abs() <= hit_hs {
+                let top = watchtower_roof_surface_y_mm(base_ground, ti, dx, dz, wt.half_span_mm);
+                let bot = if ti == 0 {
+                    base_ground + tier_lo
+                } else {
+                    base_ground + roof_base_y - 160
+                };
+                consider(bot, top, "望楼烽台");
+            }
+        }
+    }
+
+    // 5. Canonical Pagodas — all stepped frustums + exact flared overhanging eaves!
+    for (pag_idx, pag) in CANONICAL_PAGODA_LANDMARKS.iter().enumerate() {
+        let extra = if pag_idx == 0 { 120 } else { 860 };
+        let max_hs = pag.tiers[0].1 + extra;
+        if (x_mm - pag.center_x_mm).abs() > max_hs || (z_mm - pag.center_z_mm).abs() > max_hs {
+            continue;
+        }
+        let mut prev_h = 0i32;
+        for ti in 0..usize::from(pag.tier_count.min(5)) {
+            let (tier_top_rel, hs) = pag.tiers[ti];
+            let eave_hs = hs + extra;
+            if (x_mm - pag.center_x_mm).abs() <= eave_hs
+                && (z_mm - pag.center_z_mm).abs() <= eave_hs
+            {
+                consider(
+                    pag.base_y_mm + prev_h,
+                    pag.base_y_mm + tier_top_rel,
+                    pag.name_zh,
+                );
+            }
+            prev_h = tier_top_rel;
+        }
+    }
+
+    // 6. Mountain cliffs
+    for p in &scene.terrain_platforms {
+        if !p.is_mountain_cliff {
+            continue;
+        }
+        if x_mm >= p.min_x && x_mm <= p.max_x && z_mm >= p.min_z && z_mm <= p.max_z {
+            consider((p.top_y_mm - 18_000).max(0), p.top_y_mm, p.name_zh);
+        }
+    }
+
+    best
+}
+
+/// W25-1: Pushes `(x_mm, z_mm)` strictly outside any solid watchtower tier frustum, pagoda tier
+/// frustum, building roof volume, or mountain cliff occupying vertical band `[y_mm, y_mm + body_h]`.
+/// Returns `true` if any horizontal penetration was deflected.
+fn push_out_of_solid_tier_volumes(
+    scene: &SettlementScene,
+    x_mm: &mut i32,
+    z_mm: &mut i32,
+    y_mm: i32,
+    radius_mm: i32,
+    body_h_mm: i32,
+) -> bool {
+    let orig = (*x_mm, *z_mm);
+    let head_y = y_mm + body_h_mm;
+
+    // 1. Watchtower 4 stepped frustums — W25-2 exact wall cores + flared `+1_275 mm` curved tier roofs!
+    for wt in &scene.watchtowers {
+        if (*x_mm - wt.x_mm).abs() > wt.half_span_mm + radius_mm + 1_650
+            || (*z_mm - wt.z_mm).abs() > wt.half_span_mm + radius_mm + 1_650
+        {
+            continue;
+        }
+        let base_ground = scene.ground_height_mm(wt.x_mm, wt.z_mm).max(0);
+        for (ti, &(tier_lo, roof_base_y, roof_top_y, wall_hs, eave_hs)) in
+            watchtower_tier_roof_envelopes_mm(wt.half_span_mm)
+                .iter()
+                .enumerate()
+        {
+            let wall_lo = base_ground + tier_lo;
+            let roof_lo = base_ground + roof_base_y - 180;
+            let roof_hi = base_ground + roof_top_y + 140;
+            // Solid wall core below the tier roof
+            if y_mm < roof_lo && head_y > wall_lo + 120 {
+                let eff_wall = wall_hs + if ti == 0 { 160 } else { 80 };
+                crate::settlement::push_circle_out_of_aabb(
+                    x_mm,
+                    z_mm,
+                    radius_mm,
+                    wt.x_mm - eff_wall,
+                    wt.x_mm + eff_wall,
+                    wt.z_mm - eff_wall,
+                    wt.z_mm + eff_wall,
+                );
+            }
+            // Flared curved roof volume `[roof_base_y - 180 .. local_roof_y - 80]`
+            if ti > 0 && y_mm < roof_hi - 80 && head_y > roof_lo {
+                let local_roof_y = watchtower_roof_surface_y_mm(
+                    base_ground,
+                    ti,
+                    *x_mm - wt.x_mm,
+                    *z_mm - wt.z_mm,
+                    wt.half_span_mm,
+                );
+                if y_mm < local_roof_y - 120 {
+                    let eff_eave = eave_hs + 60;
+                    crate::settlement::push_circle_out_of_aabb(
+                        x_mm,
+                        z_mm,
+                        radius_mm,
+                        wt.x_mm - eff_eave,
+                        wt.x_mm + eff_eave,
+                        wt.z_mm - eff_eave,
+                        wt.z_mm + eff_eave,
+                    );
+                }
+            }
+        }
+    }
+
+    // 2. Canonical Pagodas — all stepped frustums + exact flared eave skirts!
+    for (pag_idx, pag) in CANONICAL_PAGODA_LANDMARKS.iter().enumerate() {
+        let extra = if pag_idx == 0 { 100 } else { 820 };
+        let max_hs = pag.tiers[0].1 + radius_mm + extra + 240;
+        if (*x_mm - pag.center_x_mm).abs() > max_hs || (*z_mm - pag.center_z_mm).abs() > max_hs {
+            continue;
+        }
+        let mut prev_h = 0i32;
+        for ti in 0..usize::from(pag.tier_count.min(5)) {
+            let (tier_top_rel, hs) = pag.tiers[ti];
+            let lo = pag.base_y_mm + prev_h;
+            let hi = pag.base_y_mm + tier_top_rel;
+            if y_mm < hi - 140 && head_y > lo + 120 {
+                let eff_hs = hs + extra;
+                crate::settlement::push_circle_out_of_aabb(
+                    x_mm,
+                    z_mm,
+                    radius_mm,
+                    pag.center_x_mm - eff_hs,
+                    pag.center_x_mm + eff_hs,
+                    pag.center_z_mm - eff_hs,
+                    pag.center_z_mm + eff_hs,
+                );
+            }
+            prev_h = tier_top_rel;
+        }
+    }
+
+    // 3. Core building roof attic/eave volumes — W25-2 exact `+1_275..+1_425 mm` overhangs!
+    //    Background shells deflect full exterior wall + roof eave volumes; cutaway compounds
+    //    keep open playable multi-storey interiors (`inside_footprint`) unobstructed while
+    //    `sample_solid_roof_envelope_at` catches descents strictly ON TOP of their pitched roofs!
+    for b in &scene.buildings {
+        let (_, eaves_y, ridge_pitch_mm, eave) = building_roof_metrics_mm(scene, b);
+        if *x_mm < b.min_x - eave - radius_mm
+            || *x_mm > b.max_x + eave + radius_mm
+            || *z_mm < b.min_z - eave - radius_mm
+            || *z_mm > b.max_z + eave + radius_mm
+        {
+            continue;
+        }
+        let inside_footprint =
+            *x_mm >= b.min_x && *x_mm <= b.max_x && *z_mm >= b.min_z && *z_mm <= b.max_z;
+        if !b.is_background_shell && inside_footprint {
+            continue;
+        }
+        let roof_peak = eaves_y + 120 + ridge_pitch_mm;
+        let local_roof_y = building_roof_surface_y_mm(scene, b, *x_mm, *z_mm);
+        let vertical_hit = if b.is_background_shell {
+            y_mm < roof_peak - 140 && head_y > eaves_y - 260
+        } else {
+            y_mm >= eaves_y - 220 && y_mm < roof_peak - 220
+        };
+        if vertical_hit && y_mm < local_roof_y - 200 {
+            let eff_eave = if b.is_background_shell { eave } else { 600 };
+            crate::settlement::push_circle_out_of_aabb(
+                x_mm,
+                z_mm,
+                radius_mm,
+                b.min_x - eff_eave,
+                b.max_x + eff_eave,
+                b.min_z - eff_eave,
+                b.max_z + eff_eave,
+            );
+        }
+    }
+
+    // 4. Rural farmhouses (solid exterior shells + pitched roof)
+    for fh in &scene.rural_farmhouses {
+        let hw = fh.width_mm / 2 + 460;
+        let hd = fh.depth_mm / 2 + 460;
+        if (*x_mm - fh.x_mm).abs() > hw + radius_mm || (*z_mm - fh.z_mm).abs() > hd + radius_mm {
+            continue;
+        }
+        let base_y = scene.ground_height_mm(fh.x_mm, fh.z_mm);
+        let top_y = base_y + RURAL_FARMHOUSE_WALL_MM + 950;
+        if y_mm < top_y - 200 && head_y > base_y + 120 {
+            crate::settlement::push_circle_out_of_aabb(
+                x_mm,
+                z_mm,
+                radius_mm,
+                fh.x_mm - hw,
+                fh.x_mm + hw,
+                fh.z_mm - hd,
+                fh.z_mm + hd,
+            );
+        }
+    }
+
+    (*x_mm, *z_mm) != orig
+}
+
+/// W25-1: Continuous pure-integer 3D swept collision across `CloudLeap`, `AirDash`, `RooftopGlide`,
+/// `FeatherRollLand`, and `FreeClimb` against ALL solid roofs, Watchtower stepped tier frustums,
+/// Pagoda eaves, and Mountain cliffs.
+/// - Catches vertical descent onto ANY roof/tier so actors NEVER drop waist-deep through compound roofs!
+/// - Deflects horizontal / upward penetrations cleanly outside overhanging roof eaves & tower/pagoda
+///   tiers so actors NEVER get buried 80–100% inside Watchtower or Leifeng Pagoda roofs!
+pub fn resolve_qinggong_swept_collision(
+    scene: &SettlementScene,
+    prev_pos_mm: [i32; 3],
+    next_pos_mm: [i32; 3],
+    radius_mm: i32,
+    body_height_mm: i32,
+) -> SweptQinggongCollision {
+    let dx = next_pos_mm[0] - prev_pos_mm[0];
+    let dy = next_pos_mm[1] - prev_pos_mm[1];
+    let dz = next_pos_mm[2] - prev_pos_mm[2];
+    let max_delta = dx.abs().max(dy.abs()).max(dz.abs());
+    let steps = ((max_delta + 279) / 280).clamp(1, 24);
+
+    let mut cur_x = prev_pos_mm[0];
+    let mut cur_y = prev_pos_mm[1];
+    let mut cur_z = prev_pos_mm[2];
+    let mut landed_on_roof = false;
+    let mut deflected_horizontally = false;
+    let mut capped_under_soffit = false;
+    let mut roof_clipped = false;
+    let mut roof_label_zh: Option<&'static str> = None;
+
+    for s in 1..=steps {
+        let prev_step_y = cur_y;
+        let cand_x = prev_pos_mm[0] + ((i64::from(dx) * i64::from(s)) / i64::from(steps)) as i32;
+        let cand_y = prev_pos_mm[1] + ((i64::from(dy) * i64::from(s)) / i64::from(steps)) as i32;
+        let cand_z = prev_pos_mm[2] + ((i64::from(dz) * i64::from(s)) / i64::from(steps)) as i32;
+        cur_x = cand_x;
+        cur_y = cand_y;
+        cur_z = cand_z;
+
+        // A. Swept downward landing onto any solid roof / tower balcony / pagoda eave / cliff rim
+        // W25-2: Catch vertical & diagonal descents (`cur_y < prev_step_y`) onto any pitched roof,
+        // and allow smooth walking step-up (`cur_y == prev_step_y` within `220 mm` of `top_y`)
+        // without hijacking pure horizontal mid-air flight into the vertical side of a tier eave!
+        let descending = cur_y < prev_step_y;
+        if cur_y <= prev_step_y
+            && let Some((bot_y, top_y, lbl)) =
+                sample_solid_roof_envelope_at(scene, cur_x, cur_z, prev_step_y)
+            && if descending {
+                (prev_step_y >= top_y - 360 && cur_y <= top_y)
+                    || (prev_step_y >= bot_y && prev_step_y >= top_y - 1_250 && cur_y <= top_y)
+            } else {
+                // Smooth uphill rooftop walking/rolling (`top_y` rises gently along pitched tiles)
+                // without hijacking horizontal mid-air flight into a vertical tower/pagoda side!
+                cur_y >= top_y - 220 && cur_y <= top_y
+            }
+        {
+            if cur_y < top_y - 40 {
+                roof_clipped = true;
+            }
+            cur_y = top_y;
+            landed_on_roof = true;
+            roof_label_zh = Some(lbl);
+            break;
+        }
+
+        // B. Horizontal solid frustum & roof-shell deflection (Watchtower, Pagoda, Buildings, Farmhouses)
+        // Run BEFORE upward soffit capping so rising Qinggong multi-jumps (`CloudLadder`) glide
+        // cleanly outward around overhanging roof eaves instead of bonking beneath the eave lip!
+        if push_out_of_solid_tier_volumes(
+            scene,
+            &mut cur_x,
+            &mut cur_z,
+            cur_y,
+            radius_mm,
+            body_height_mm,
+        ) {
+            deflected_horizontally = true;
+            roof_clipped = true;
+        }
+
+        // C. Upward solid-soffit head-clearance guard strictly for solid closed Watchtower/Pagoda
+        //    overhangs when horizontal deflection could not clear the tier underside.
+        if cur_y > prev_step_y
+            && let Some((bot_y, top_y, lbl)) =
+                sample_solid_roof_envelope_at(scene, cur_x, cur_z, prev_step_y)
+            && (lbl == "望楼烽台" || CANONICAL_PAGODA_LANDMARKS.iter().any(|p| p.name_zh == lbl))
+            && prev_step_y + body_height_mm <= bot_y + 220
+            && cur_y + body_height_mm > bot_y
+            && cur_y < top_y - 240
+        {
+            cur_y = (bot_y - body_height_mm).max(prev_step_y);
+            capped_under_soffit = true;
+            roof_clipped = true;
+        }
+    }
+
+    SweptQinggongCollision {
+        x_mm: cur_x,
+        y_mm: cur_y,
+        z_mm: cur_z,
+        landed_on_roof,
+        deflected_horizontally,
+        capped_under_soffit,
+        roof_clipped,
+        roof_label_zh,
+    }
 }
 
 /// Returns the authoritative open-water surface elevation (`mm`) at `(x_mm, z_mm)` for `水上漂`
@@ -947,7 +1564,7 @@ mod tests {
         .expect("core building eave ledge must support standing");
         assert!(roof.y_mm >= wall.top_y_mm);
 
-        // 2. Watchtower 4 stepped tiers (`3.1 / 5.8 / 8.4 / 10.7 m`)
+        // 2. Watchtower 4 stepped tiers (`3.1 / 6.95 / 9.55 / 13.09 m` matching rendered curved roofs)
         let wt = scene
             .watchtowers
             .first()
@@ -963,12 +1580,16 @@ mod tests {
         .expect("watchtower podium must be climbable");
         assert_eq!(wt_hit.kind, ClimbSurfaceKind::TowerTier);
         assert_eq!(wt_hit.top_y_mm, 3_100);
-        let top_tier = extended_rooftop_surface_at(&scene, wt.x_mm, wt.z_mm, 10_700)
-            .expect("watchtower 10.7 m top tier must be walkable");
-        assert_eq!(top_tier.y_mm, 10_700);
+        let top_tier = extended_rooftop_surface_at(&scene, wt.x_mm, wt.z_mm, 13_100)
+            .expect("watchtower 13.09 m summit ridge must be walkable");
+        assert!(
+            top_tier.y_mm >= 12_950,
+            "watchtower summit must stand ON TOP of 12.95 m curved roof, got {}",
+            top_tier.y_mm
+        );
         assert_eq!(top_tier.kind, ClimbSurfaceKind::TowerTier);
 
-        // 3. Lin'an Leifeng Pagoda (`18.0 m` above shore)
+        // 3. Lin'an Leifeng Pagoda (`20.25 m` 5F above `FORECOURT.top`, exact `1.18x` GLB)
         let leifeng = CANONICAL_PAGODA_LANDMARKS[0];
         let pag_hit = query_climb_wall(
             &scene,
@@ -987,7 +1608,7 @@ mod tests {
             leifeng.top_y_mm(),
         )
         .expect("Leifeng Pagoda 5F summit must be walkable");
-        assert_eq!(pag_top.y_mm, leifeng.base_y_mm + 18_000);
+        assert_eq!(pag_top.y_mm, leifeng.top_y_mm());
 
         // 4. Mountain cliff (`TerrainPlatformDef` with `is_mountain_cliff`)
         let cliff = scene
@@ -1026,5 +1647,97 @@ mod tests {
                 "Rainbow Bridge ramp at ({bx}, {bz}) must stay walkable, not latch WallRun"
             );
         }
+    }
+
+    #[test]
+    fn w25_qinggong_eave_overhang_swept_tower_pagoda_roof_and_cliff_clearance() {
+        let mut rng = RngService::new(25_202);
+        let scene = SettlementScene::build_qinghe(&mut rng);
+
+        // 1. Positive outward Song eave / cliff-lip overhang clearance across all climb surface kinds
+        for kind in [
+            ClimbSurfaceKind::BuildingWall,
+            ClimbSurfaceKind::RoofEave,
+            ClimbSurfaceKind::TowerTier,
+            ClimbSurfaceKind::PagodaEave,
+            ClimbSurfaceKind::MountainCliff,
+            ClimbSurfaceKind::TerrainRockFace,
+        ] {
+            assert!(
+                kind.eave_overhang_mm() >= 280,
+                "{kind:?} must expose positive outward eave/lip overhang"
+            );
+        }
+
+        // 2. Watchtower stepped tier: descent lands cleanly ON top (0 pass-through!) & horizontal flight deflects!
+        let wt = &scene.watchtowers[0];
+        let base_y = scene.ground_height_mm(wt.x_mm, wt.z_mm).max(0);
+        let tier1_top = watchtower_roof_surface_y_mm(base_y, 1, 0, 2_600, wt.half_span_mm);
+        let landed = resolve_qinggong_swept_collision(
+            &scene,
+            [wt.x_mm, tier1_top + 600, wt.z_mm + 2_600],
+            [wt.x_mm, tier1_top - 900, wt.z_mm + 2_600],
+            360,
+            1_760,
+        );
+        assert!(
+            landed.landed_on_roof && landed.y_mm >= tier1_top,
+            "fast descent onto Watchtower Tier 1 curved roof must land on top without pass-through: {landed:?}"
+        );
+
+        let hs1 = (wt.half_span_mm * 825) / 1_000;
+        let hit_wt = resolve_qinggong_swept_collision(
+            &scene,
+            [wt.x_mm, base_y + 5_400, wt.z_mm + hs1 + 2_100],
+            [wt.x_mm, base_y + 5_400, wt.z_mm + hs1 - 300],
+            360,
+            1_760,
+        );
+        assert!(
+            hit_wt.deflected_horizontally
+                && hit_wt.roof_clipped
+                && hit_wt.z_mm >= wt.z_mm + hs1 + 1_275,
+            "horizontal Qinggong flight into Watchtower tier eave must deflect cleanly outside +1.275m roof: {hit_wt:?}"
+        );
+
+        // 3. Canonical Leifeng Pagoda Tier 2 eave deflects horizontal burial & climb wall keeps outward offset!
+        let leifeng = CANONICAL_PAGODA_LANDMARKS[0];
+        let (t2_top, t2_hs) = leifeng.tiers[1];
+        let hit_pag = resolve_qinggong_swept_collision(
+            &scene,
+            [
+                leifeng.center_x_mm,
+                leifeng.base_y_mm + t2_top - 1_200,
+                leifeng.center_z_mm + t2_hs + 1_400,
+            ],
+            [
+                leifeng.center_x_mm,
+                leifeng.base_y_mm + t2_top - 1_200,
+                leifeng.center_z_mm + t2_hs - 200,
+            ],
+            360,
+            1_760,
+        );
+        assert!(
+            hit_pag.deflected_horizontally
+                && hit_pag.roof_clipped
+                && hit_pag.z_mm >= leifeng.center_z_mm + t2_hs + 100,
+            "horizontal Qinggong flight into Leifeng Pagoda eave must deflect strictly outside: {hit_pag:?}"
+        );
+
+        let pag_wall = query_climb_wall(
+            &scene,
+            leifeng.center_x_mm,
+            leifeng.center_z_mm + leifeng.tiers[0].1 + 500,
+            leifeng.base_y_mm + 400,
+            49_152,
+            950,
+        )
+        .expect("Leifeng Pagoda tier 1 climb hit");
+        assert!(
+            pag_wall.wall_z_mm >= leifeng.center_z_mm + leifeng.tiers[0].1 + 400,
+            "Pagoda climber must cling strictly outside 6.67m plinth & 6.26m 1F eave, got z={}",
+            pag_wall.wall_z_mm
+        );
     }
 }

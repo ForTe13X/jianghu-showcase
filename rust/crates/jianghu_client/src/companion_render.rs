@@ -23,6 +23,282 @@ pub struct CompanionActorVis {
     gait: usize,
     pace: f32,
     facing: bool,
+    /// Wave-24 (`W24-2`): Live kinematic velocity & heading for Tier-A `LocoSotaController`.
+    vel_world: Vec3,
+    yaw_rad: f32,
+    yaw_omega: f32,
+}
+
+/// Zero-alloc per-companion Tier-A `LocoSotaController` slot (fixed `[Option; COMPANION_COUNT]`).
+struct CompanionLocoSlot {
+    root_entity: Entity,
+    bindings: crate::loco_sota::npc_rom::Hm08LocoRigBindings,
+    controller: crate::loco_sota::LocoSotaController,
+    prev_pos: Option<Vec3>,
+    prev_yaw: f32,
+    last_sim_tick: u64,
+}
+
+/// Wave-24 (`W24-2`): Fixed-slot Tier-A `LocoSotaController` runtime driving all recruited
+/// companions (`LinWan`, `SuShusheng`, `ZhanButou`) with zero per-frame heap allocations!
+#[derive(Resource, Default)]
+pub struct CompanionLocoRuntime {
+    slots: [Option<CompanionLocoSlot>; COMPANION_COUNT],
+    pub active_companions: u8,
+}
+
+struct CompanionGroundSampler<'a> {
+    sim: &'a jianghu_sim::SimWorld,
+    member: &'a jianghu_sim::CompanionMember,
+    bvh: Option<&'a jianghu_world::zeroclip_v15::TriangleBvh>,
+}
+
+impl crate::loco_sota::GroundSampler for CompanionGroundSampler<'_> {
+    fn sample_ground(&self, x: f32, z: f32, ref_y: f32) -> crate::loco_sota::GroundSample {
+        if let Some(floor_mm) = crate::actors::active_subterranean_floor_mm(self.sim) {
+            return crate::loco_sota::GroundSample {
+                height_y: m(floor_mm),
+                normal: Vec3::Y,
+                surface: crate::loco_sota::FootSurface::Stone,
+                on_stairs: false,
+            };
+        }
+        if self.member.floor_level > 0 || self.member.is_indoors {
+            return crate::loco_sota::GroundSample {
+                height_y: m(self.member.y_mm),
+                normal: Vec3::Y,
+                surface: crate::loco_sota::FootSurface::Timber,
+                on_stairs: false,
+            };
+        }
+        if let Some(bvh) = self.bvh
+            && let Some((hy, nrm)) =
+                crate::actors::footing::raycast_bvh_walkable_ground(bvh, x, z, ref_y)
+        {
+            return crate::loco_sota::GroundSample {
+                height_y: hy,
+                normal: crate::loco_sota::clamp_surface_normal(nrm),
+                surface: crate::loco_sota::FootSurface::Stone,
+                on_stairs: false,
+            };
+        }
+        let x_mm = (x * 1_000.0) as i32;
+        let z_mm = (z * 1_000.0) as i32;
+        let hy = resolve_companion_ground_y_m(self.sim, x_mm, z_mm);
+        let dx = resolve_companion_ground_y_m(self.sim, x_mm + 200, z_mm)
+            - resolve_companion_ground_y_m(self.sim, x_mm - 200, z_mm);
+        let dz = resolve_companion_ground_y_m(self.sim, x_mm, z_mm + 200)
+            - resolve_companion_ground_y_m(self.sim, x_mm, z_mm - 200);
+        let nrm = crate::loco_sota::clamp_surface_normal(Vec3::new(-dx / 0.4, 1.0, -dz / 0.4));
+        crate::loco_sota::GroundSample {
+            height_y: hy,
+            normal: nrm,
+            surface: crate::loco_sota::FootSurface::Stone,
+            on_stairs: false,
+        }
+    }
+}
+
+#[inline]
+fn resolve_companion_loco_intent(
+    speed_mps: f32,
+    omega: f32,
+    prev_intent: crate::loco_sota::LocoIntent,
+) -> crate::loco_sota::LocoIntent {
+    use crate::loco_sota::LocoIntent;
+    if speed_mps >= 4.2 {
+        LocoIntent::Sprint
+    } else if speed_mps >= 2.35 {
+        LocoIntent::Jog
+    } else if speed_mps >= 0.14 {
+        if prev_intent == LocoIntent::Idle {
+            LocoIntent::Start
+        } else {
+            LocoIntent::Walk
+        }
+    } else if omega.abs() > 0.45 {
+        if omega > 0.0 {
+            LocoIntent::TurnInPlaceLeft
+        } else {
+            LocoIntent::TurnInPlaceRight
+        }
+    } else {
+        LocoIntent::Idle
+    }
+}
+
+/// Wave-24 (`W24-2`): `PostUpdate` Tier-A `LocoSotaController` system driving all recruited
+/// companions (`LinWan`, `SuShusheng`, `ZhanButou`) with 25-bone 3-rocker footing, contrapposto
+/// idle, 3-axis clavicles, turn banking, and Contract C `NpcRomTelemetryBuffer` emission!
+/// Runs `.after(AnimationSystems).before(plant_lake_feet).before(pose_gaze)`.
+#[allow(clippy::too_many_arguments)]
+pub fn sync_companion_loco_sota_post_anim(
+    sim_res: Res<SimRes>,
+    dt_step: Res<crate::FrameSimDelta>,
+    motion_db: Option<Res<crate::loco_sota::SharedMotionDatabase>>,
+    bvh_cache: Option<Res<crate::zeroclip_runtime::ZeroClipSceneCache>>,
+    mut runtime: ResMut<CompanionLocoRuntime>,
+    mut npc_rom_tel: Option<ResMut<crate::loco_sota::NpcRomTelemetryBuffer>>,
+    actors: Query<(Entity, &CompanionActorVis)>,
+    mut lake_feet_q: Query<&mut crate::actors::footing::LakeFeet>,
+    kids: Query<&Children>,
+    names: Query<&Name>,
+    mut tfs: Query<&mut Transform>,
+) {
+    let Some(db) = motion_db.as_deref() else {
+        runtime.active_companions = 0;
+        return;
+    };
+    let sim = &sim_res.0;
+    let dt = if dt_step.seconds > 0.0 {
+        dt_step.seconds.clamp(1.0 / 240.0, 1.0 / 15.0)
+    } else {
+        crate::loco_sota::LOCO_SOTA_DT
+    };
+    let held = dt_step.seconds <= 0.0;
+    let scene_bvh = bvh_cache
+        .as_deref()
+        .filter(|c| c.scene.bvh.tri_count() > 0)
+        .map(|c| &c.scene.bvh);
+    let hero_pos = Vec3::new(
+        m(sim.player.x_mm),
+        m(sim.player.elevation_mm),
+        m(sim.player.z_mm),
+    );
+
+    let mut active = 0u8;
+    for (root_ent, vis_c) in &actors {
+        let idx = vis_c.idx;
+        if idx >= COMPANION_COUNT {
+            continue;
+        }
+        let Some(member) = sim.companion_squad.members.get(idx) else {
+            continue;
+        };
+        if !member.recruited {
+            if let Some(pe) = vis_c.player
+                && let Ok(mut feet) = lake_feet_q.get_mut(pe)
+            {
+                feet.set_companion_loco_owned(false);
+            }
+            continue;
+        }
+        let root_pos = Vec3::new(
+            m(member.x_mm),
+            resolve_companion_member_y_m(sim, member),
+            m(member.z_mm),
+        );
+        // Tier-A distance culling (`<= 24 m` from hero) keeps distant companions off CPU.
+        if (root_pos.x - hero_pos.x).powi(2) + (root_pos.z - hero_pos.z).powi(2) > 24.0 * 24.0 {
+            if let Some(pe) = vis_c.player
+                && let Ok(mut feet) = lake_feet_q.get_mut(pe)
+            {
+                feet.set_companion_loco_owned(false);
+            }
+            continue;
+        }
+
+        let slot = runtime.slots[idx].get_or_insert_with(|| CompanionLocoSlot {
+            root_entity: root_ent,
+            bindings: crate::loco_sota::npc_rom::Hm08LocoRigBindings::default(),
+            controller: crate::loco_sota::LocoSotaController::for_companion(1.0),
+            prev_pos: None,
+            prev_yaw: vis_c.yaw_rad,
+            last_sim_tick: u64::MAX,
+        });
+        if slot.root_entity != root_ent {
+            slot.root_entity = root_ent;
+            slot.bindings = crate::loco_sota::npc_rom::Hm08LocoRigBindings::default();
+            slot.controller = crate::loco_sota::LocoSotaController::for_companion(1.0);
+            slot.prev_pos = None;
+        }
+        if !slot.bindings.bind_if_needed(root_ent, &kids, &names) {
+            continue;
+        }
+
+        if !held && slot.last_sim_tick != sim.tick {
+            let yaw = vis_c.yaw_rad;
+            let vel_world = if vis_c.vel_world.length_squared() > 1e-4 {
+                vis_c.vel_world
+            } else if let Some(prev) = slot.prev_pos {
+                let delta = root_pos - prev;
+                if delta.length_squared() <= 9.0 {
+                    Vec3::new(delta.x / dt, 0.0, delta.z / dt)
+                } else {
+                    Vec3::ZERO
+                }
+            } else {
+                Vec3::ZERO
+            };
+            let speed_mps = vel_world.x.hypot(vel_world.z);
+            let omega = if vis_c.yaw_omega.abs() > 1e-4 {
+                vis_c.yaw_omega
+            } else {
+                crate::loco_sota::gait_3rocker::wrap_angle(yaw - slot.prev_yaw) / dt
+            };
+            let intent =
+                resolve_companion_loco_intent(speed_mps, omega, slot.controller.last_intent);
+            let sampler = CompanionGroundSampler {
+                sim,
+                member,
+                bvh: scene_bvh,
+            };
+            let input = crate::loco_sota::LocoInput {
+                tick: sim.tick,
+                dt_s: dt,
+                root_pos,
+                vel_world,
+                accel_world: Vec3::ZERO,
+                facing_yaw: yaw,
+                desired_facing_yaw: crate::loco_sota::gait_3rocker::wrap_angle(
+                    yaw + omega * crate::loco_sota::VOR_EYE_LEAD_S,
+                ),
+                facing_omega: omega,
+                path_omega: omega,
+                intent,
+                on_stairs: false,
+                martial_carry_weight: if member.active_combo_ticks > 0 {
+                    1.0
+                } else {
+                    0.0
+                },
+                carry_load: 0.0,
+                look_target_world: Some(hero_pos + Vec3::Y * 1.55),
+            };
+            let _ = slot.controller.step(&input, &db.0, &sampler);
+            slot.prev_pos = Some(root_pos);
+            slot.prev_yaw = yaw;
+            slot.last_sim_tick = sim.tick;
+        }
+
+        // Preserve umbrella / FrostJian / Guqin / Chain arm poses while `LocoSotaController` drives
+        // grounded 3-rocker legs, contrapposto pelvis/spine, 3-axis clavicles & free arms!
+        let in_combo = member.active_combo_ticks > 0;
+        let arm_mask = crate::loco_sota::npc_rom::Hm08ArmMask {
+            skip_left_arm: in_combo && member.id != CompanionId::LinWan,
+            skip_right_arm: in_combo || companion_umbrella_visible(sim, idx),
+        };
+        let hm08 = slot.controller.current_hm08_pose();
+        let written = slot.bindings.apply_pose_masked(&hm08, arm_mask, &mut tfs);
+        if written >= 15 {
+            if let Some(pe) = vis_c.player
+                && let Ok(mut feet) = lake_feet_q.get_mut(pe)
+            {
+                feet.set_companion_loco_owned(true);
+            }
+            if let Some(ref mut buf) = npc_rom_tel {
+                buf.push_sample(crate::loco_sota::npc_rom::sample_from_loco_controller(
+                    sim.tick,
+                    -(10 + idx as i32),
+                    crate::loco_sota::NpcRomRole::Companion,
+                    &slot.controller,
+                    in_combo,
+                ));
+            }
+            active = active.saturating_add(1);
+        }
+    }
+    runtime.active_companions = active;
 }
 
 #[derive(Component)]
@@ -227,6 +503,9 @@ pub fn spawn_m89_companions_and_relics(
                     gait: 0,
                     pace: 0.,
                     facing: false,
+                    vel_world: Vec3::ZERO,
+                    yaw_rad: 0.,
+                    yaw_omega: 0.,
                 },
                 WorldAssetRoot(asset.clone()),
                 Transform::default(),
@@ -319,9 +598,25 @@ pub fn sync_m89_companions_and_auras(
             m(member.vx_mm).hypot(m(member.vz_mm)),
         );
         vis_c.pace = speed;
+        let prev_pos_xz = tf.translation.xz();
         tf.translation = Vec3::new(wx, ground_y, wz);
-        let facing =
-            Quat::from_rotation_y(std::f32::consts::FRAC_PI_2 + sim_yaw_rad(member.yaw_u16));
+        let new_yaw = std::f32::consts::FRAC_PI_2 + sim_yaw_rad(member.yaw_u16);
+        if vis_c.facing && dt.seconds > 1e-4 {
+            let d_xz = Vec2::new(wx, wz) - prev_pos_xz;
+            vis_c.vel_world = if d_xz.length_squared() <= 9.0 {
+                Vec3::new(d_xz.x / dt.seconds, 0.0, d_xz.y / dt.seconds)
+            } else {
+                Vec3::new(m(member.vx_mm), 0.0, m(member.vz_mm))
+            };
+            vis_c.yaw_omega = (crate::loco_sota::gait_3rocker::wrap_angle(new_yaw - vis_c.yaw_rad)
+                / dt.seconds)
+                .clamp(-6.0, 6.0);
+        } else {
+            vis_c.vel_world = Vec3::new(m(member.vx_mm), 0.0, m(member.vz_mm));
+            vis_c.yaw_omega = 0.0;
+        }
+        vis_c.yaw_rad = new_yaw;
+        let facing = Quat::from_rotation_y(new_yaw);
         tf.rotation = if vis_c.facing {
             tf.rotation
                 .slerp(facing, 1.0 - (-14.0 * dt.seconds.max(0.0)).exp())
@@ -581,6 +876,9 @@ mod tests {
                         gait: 0,
                         pace: 0.,
                         facing: false,
+                        vel_world: Vec3::ZERO,
+                        yaw_rad: 0.,
+                        yaw_omega: 0.,
                     },
                     Presence::default(),
                     Transform::IDENTITY,
@@ -899,6 +1197,95 @@ mod tests {
         assert!(
             !companion_umbrella_visible(&sim, 0),
             "Sunny-day companion must never open umbrella"
+        );
+    }
+
+    #[test]
+    fn w24_companion_tier_a_loco_sota_drives_25_bones_and_emits_telemetry() {
+        use crate::FrameSimDelta;
+        use crate::loco_sota::{
+            LocoBoneId, NpcRomRole, NpcRomTelemetryBuffer, SharedMotionDatabase,
+        };
+
+        let mut app = App::new();
+        let mut sim =
+            jianghu_sim::SimWorld::new(42, 64, 8, &jianghu_core::ContentRegistry::default());
+        sim.companion_squad.members[0].recruited = true;
+        sim.companion_squad.members[0].x_mm = sim.player.x_mm + 2_000;
+        sim.companion_squad.members[0].z_mm = sim.player.z_mm + 1_500;
+        sim.companion_squad.members[0].y_mm = sim.player.elevation_mm;
+
+        app.insert_resource(SimRes(sim))
+            .insert_resource(FrameSimDelta {
+                seconds: 1.0 / 60.0,
+                ..default()
+            })
+            .insert_resource(SharedMotionDatabase::default())
+            .insert_resource(CompanionLocoRuntime::default())
+            .insert_resource(NpcRomTelemetryBuffer::default())
+            .add_systems(PostUpdate, sync_companion_loco_sota_post_anim);
+
+        let root = app
+            .world_mut()
+            .spawn((
+                CompanionActorVis {
+                    idx: 0,
+                    archetype: 0,
+                    player: None,
+                    umbrella: None,
+                    chain: None,
+                    gait: 1,
+                    pace: 2.8,
+                    facing: true,
+                    vel_world: Vec3::new(0.0, 0.0, 2.8),
+                    yaw_rad: 0.0,
+                    yaw_omega: 0.4,
+                },
+                Transform::IDENTITY,
+            ))
+            .id();
+        let mut bone_ents = std::collections::HashMap::new();
+        for bid in LocoBoneId::ALL {
+            let e = app
+                .world_mut()
+                .spawn((
+                    Name::new(bid.hm08_name()),
+                    Transform::IDENTITY,
+                    ChildOf(root),
+                ))
+                .id();
+            bone_ents.insert(bid, e);
+        }
+
+        for tick in 1..=20u64 {
+            {
+                let mut sr = app.world_mut().resource_mut::<SimRes>();
+                sr.0.tick = tick;
+                sr.0.companion_squad.members[0].z_mm += 47;
+            }
+            app.update();
+        }
+
+        let rt = app.world().resource::<CompanionLocoRuntime>();
+        assert_eq!(
+            rt.active_companions, 1,
+            "Recruited companion must run Tier-A LocoSota"
+        );
+        let l_sh_rot = app
+            .world()
+            .get::<Transform>(bone_ents[&LocoBoneId::LShoulder])
+            .unwrap()
+            .rotation;
+        assert!(
+            l_sh_rot.angle_between(Quat::IDENTITY) > 0.05,
+            "Tier-A Companion must drive live 3-axis L_Shoulder clavicle"
+        );
+        let tel = app.world().resource::<NpcRomTelemetryBuffer>();
+        assert!(
+            tel.iter_ordered().any(|s| s.role == NpcRomRole::Companion
+                && s.is_moving
+                && s.max_joint_delta_deg <= 45.0),
+            "Tier-A Companion must emit Contract C NpcRomRole::Companion telemetry"
         );
     }
 }

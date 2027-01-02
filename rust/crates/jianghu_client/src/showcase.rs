@@ -193,6 +193,9 @@ pub enum ShowcaseKind {
     /// Full-Body Turnaround Showcase (Hero Xingzhe, Heroine Linwan, Jiansheng, Dugu Jiujian,
     /// Song Cast & 72J Citizens under natural daylight + warm rim light).
     CharacterCraft,
+    /// Wave-24 (`M132`, `W24-4`): 12-second (`720f @ 60fps`) Unified Full-Body PBZ ROM,
+    /// 10-Piece Houdini 22 Modular NPC Kit & 4 Bespoke Boss/Bandit Showcase (`--npc-rom-showcase`).
+    NpcRom,
 }
 
 /// Public alias preserving `ShowcaseMode::BossPantheon` naming for `main.rs` CLI wiring (`W22-5`).
@@ -213,6 +216,15 @@ pub fn configure_boss_pantheon_showcase() -> ShowcaseDirector {
 #[must_use]
 pub fn configure_character_craft_showcase() -> ShowcaseDirector {
     ShowcaseDirector::new(ShowcaseKind::CharacterCraft)
+}
+
+/// Constructs a ready-to-run [`ShowcaseDirector`] configured for `ShowcaseKind::NpcRom`
+/// (`--npc-rom-showcase`: 720f / 12.0s @ 60fps unified NPC full-body ROM, Houdini 22 modular kit,
+/// 4 bespoke Boss/Bandit portraits & live PBZ combat duels).
+#[allow(dead_code)]
+#[must_use]
+pub fn configure_npc_rom_showcase() -> ShowcaseDirector {
+    ShowcaseDirector::new(ShowcaseKind::NpcRom)
 }
 
 impl ShowcaseKind {
@@ -416,6 +428,7 @@ impl ShowcaseDirector {
             ShowcaseKind::BattleStyleStress => 1_800, // 30.0 s @ 60 fps unbroken 6-beat close-up battle style & Houdini VFX stress showcase (`M124` `W16-7`)
             ShowcaseKind::BossPantheon => 1_200, // 20.0 s @ 60 fps / 40.0 s @ 30 fps Wave-22 12-Style Boss Pantheon Showcase (`Dugu Jiujian` + `Jiansheng` 64-Sword Mandala + Multi-Weapon Bosses)
             ShowcaseKind::CharacterCraft => 720, // 12.0 s @ 60 fps Wave-23 Character Craft 1:1 Portrait & Full-Body Turnaround Showcase (`W23-6`)
+            ShowcaseKind::NpcRom => 720, // 12.0 s @ 60 fps Wave-24 Unified NPC ROM, Houdini 22 Modular Kit & Bespoke Boss Showcase (`W24-4`)
         };
         let initial_caption = match kind {
             ShowcaseKind::WeekLifeChronicle => "第一日 · 清河早市 · 虹桥晨烟",
@@ -597,6 +610,9 @@ impl ShowcaseDirector {
             }
             ShowcaseKind::CharacterCraft => {
                 "第一幕 · 行者肖像特写 · Hero Xingzhe 1:1 Portrait & Groom Hair"
+            }
+            ShowcaseKind::NpcRom => {
+                "第一幕 · 七十二关节宋民与十件宋制模组实景 · 72J Song Citizens & Houdini 22 Modular Kit"
             }
         };
         Self {
@@ -815,6 +831,7 @@ impl ShowcaseDirector {
             ShowcaseKind::BattleStyleStress => self.eval_battle_style_stress(frame, world),
             ShowcaseKind::BossPantheon => self.eval_boss_pantheon_showcase(frame, world),
             ShowcaseKind::CharacterCraft => self.eval_character_craft_showcase(frame, world),
+            ShowcaseKind::NpcRom => self.eval_npc_rom_showcase(frame, world),
         };
         self.current_caption = step.caption;
         self.target_zoom = step.target_zoom;
@@ -15780,8 +15797,8 @@ impl ShowcaseDirector {
                         let weight = ((1_450.0 - d) / 1_450.0) * 1.85;
                         let tx_side = -uz;
                         let tz_side = ux;
-                        push_x += (rx / d + tx_side * 1.05) * weight;
-                        push_z += (rz / d + tz_side * 1.05) * weight;
+                        push_x += (rx / d + tx_side * 1.45) * weight;
+                        push_z += (rz / d + tz_side * 1.45) * weight;
                     }
                 }
             };
@@ -15821,7 +15838,7 @@ impl ShowcaseDirector {
                 // shift onto the wide-open eastern exit lane (`x = -3_600`) clear of indoor
                 // patrons (`-4.8 m`) and trailing companions!
                 let target = if f < 118 {
-                    (-4_100, -3_200)
+                    (-3_700, -3_200)
                 } else {
                     (-3_600, -2_600)
                 };
@@ -15877,7 +15894,7 @@ impl ShowcaseDirector {
             // Segment 2 (`f 300..690`): Mount Warhorse `[R]` -> 1x Real-Time Open Road Gallop (`杏花村`/`十里茶棚`/`翠溪石桥`) -> `姑苏桃花坞`
             time_of_day = 0.20 + ((f - 300) as f32 / 390.0) * 0.10;
             zoom = 1.06;
-            if f < 333 {
+            if f < 339 {
                 caption = "二 · 策马南行 · 跨虹桥登乌骓战马";
                 if w.player.mounted_horse_idx.is_none() {
                     // Route south around the Qinghe South Bank `TeaKettleStove` (`-8.6, 22.8 m`)
@@ -15986,19 +16003,22 @@ impl ShowcaseDirector {
                 let near_key = (384..=406).contains(&sf);
                 if w.player.x_mm < lake::X - 180 {
                     let ux = 1.0_f64;
-                    let mut uz = 0.0_f64;
+                    // Favor the unobstructed north promenade lane (`Z + 10_000`) clear of the
+                    // `Z + 11_730..13_320` crowd & south-edge `Z + 14_800` crates/parasols.
+                    let mut uz =
+                        (f64::from(lake::Z + 10_000 - w.player.z_mm) / 1_600.0).clamp(-0.75, 0.75);
                     // Gently sidestep any disembarking companion or Su Causeway pedestrian blocking `+X`.
                     let mut dodge_lake = |ox: i32, oz: i32| {
                         let rx = f64::from(w.player.x_mm - ox);
                         let rz = f64::from(w.player.z_mm - oz);
                         let d = rx.hypot(rz);
-                        if d > 1.0 && d < 1_350.0 && rx < 250.0 {
-                            let side = if w.player.z_mm <= lake::RETURN_Z + 1_100 {
-                                1.0
-                            } else {
+                        if d > 1.0 && d < 1_550.0 && rx < 350.0 {
+                            let side = if w.player.z_mm > lake::Z + 9_500 {
                                 -1.0
+                            } else {
+                                1.0
                             };
-                            uz += side * ((1_350.0 - d) / 1_350.0) * 1.65;
+                            uz += side * ((1_550.0 - d) / 1_550.0) * 2.4;
                         }
                     };
                     for m in &w.companion_squad.members {
@@ -16025,7 +16045,31 @@ impl ShowcaseDirector {
                         sim_speed_mult = 2;
                     }
                 } else if w.player.z_mm > lake::Z - 16_200 {
-                    intent.move_z = -820;
+                    let mut ux = 0.0_f64;
+                    let uz = -1.0_f64;
+                    // Sidestep any oncoming Su Causeway pedestrian or companion under W25-1 solid separation.
+                    let mut dodge_north = |ox: i32, oz: i32| {
+                        let rx = f64::from(w.player.x_mm - ox);
+                        let rz = f64::from(w.player.z_mm - oz);
+                        let d = rx.hypot(rz);
+                        if d > 1.0 && d < 1_450.0 && rz > -250.0 {
+                            let side = if w.player.x_mm <= lake::X { 1.0 } else { -1.0 };
+                            ux += side * ((1_450.0 - d) / 1_450.0) * 1.45;
+                        }
+                    };
+                    for m in &w.companion_squad.members {
+                        if m.recruited {
+                            dodge_north(m.x_mm, m.z_mm);
+                        }
+                    }
+                    for r in &w.life_sim.regional_citizens {
+                        if r.region == WorldRegionId::LinanWestLake {
+                            dodge_north(r.x_mm, r.z_mm);
+                        }
+                    }
+                    let n = ux.hypot(uz).max(1e-6);
+                    intent.move_x = ((ux / n) * 820.0).clamp(-820.0, 820.0) as i16;
+                    intent.move_z = ((uz / n) * 820.0).clamp(-820.0, 820.0) as i16;
                     if !near_key && w.player.z_mm > lake::ARCH.south {
                         sim_speed_mult = 2;
                     }
@@ -17374,7 +17418,7 @@ impl ShowcaseDirector {
             } else if wp_dist < 1_400 {
                 4
             } else if stage_idx >= 8 && wp_dist > 1_800 {
-                12
+                15
             } else if stage_idx > 3 && wp_dist > 2_000 {
                 11
             } else if stage_idx > 3 {
@@ -17385,7 +17429,7 @@ impl ShowcaseDirector {
                 5
             };
             self.exact_substeps_override = Some(substeps);
-            self.max_frame_disp_mm_override = Some(1_250);
+            self.max_frame_disp_mm_override = Some(if stage_idx >= 8 { 1_450 } else { 1_250 });
         }
 
         // Briefly toggle `[F12]` open during Stage 7 (`南岸净房井台`) mid-dwell:
@@ -19007,9 +19051,10 @@ impl ShowcaseDirector {
             let (cx, cz, cy) = WuxiaLegendBossId::Jiansheng.arena_center_mm();
             let u = (frame - 220) as f32 / 199.0;
             let punch = clash_bell(frame, 288, 330);
+            // Wave-25 (`W25-3`): Stage SE courtyard two-shot clear of SW Yangzhou grove trees (`V2 3.5-13.5s`)
             (
                 "第二幕 · 剑庐剑圣 一境 · 情意七剑连弹与悬剑阵 · Jiansheng Phase 1",
-                arena_two_shot(cx, cy, cz, u, -4.9, 6.8, 2.75, punch),
+                arena_two_shot(cx, cy, cz, u, 4.6, 6.0, 2.75, punch),
                 0.76_f32,
             )
         } else if frame < 600 {
@@ -19026,7 +19071,7 @@ impl ShowcaseDirector {
             let punch = clash_bell(frame, 486, 534);
             (
                 "第三幕 · 剑庐剑圣 二境 · 破剑试锋与识破凌波残影 · Jiansheng Phase 2 Focus",
-                arena_two_shot(cx, cy, cz, u, 5.1, 6.9, 2.95, punch),
+                arena_two_shot(cx, cy, cz, u, 5.4, 4.8, 2.95, punch),
                 0.78_f32,
             )
         } else if frame < 840 {
@@ -19040,7 +19085,7 @@ impl ShowcaseDirector {
             let punch = clash_bell(frame, 706, 764) * 0.75;
             (
                 "第四幕 · 剑庐剑圣 三境 · 剑二十三六十四剑八卦剑轮与凝时剑域 · 64-Sword Mandala",
-                arena_two_shot(cx, cy, cz, u, -5.8, 8.2, 3.35, punch),
+                arena_two_shot(cx, cy, cz, u, 5.2, 6.8, 3.25, punch),
                 0.80_f32,
             )
         } else if frame < 1_020 {
@@ -19311,15 +19356,16 @@ impl ShowcaseDirector {
                 0.24_f32,
             )
         } else {
-            // Beat 5 (`576..720`): Song Cast (Su, Zhan, Hero) & 72J Song Citizens Gallery
-            // Centered cleanly along sunlit Qinghe Long Street (`z = 7.4 m`), clear of wine posts & banners.
+            // Beat 5 (`576..720`): Song Cast (Su, Zhan, Hero) & diverse 72J Song Citizens Gallery
+            // Centered cleanly along sunlit Qinghe Long Street (`z = 7.4 m`), lens at `z = 9.80 m`
+            // well clear of street lanterns (`z >= 10.47 m`) & wine banners (`z <= 5.92 m`).
             let u = (frame - 576) as f32 / 143.0;
             let gy = ground_y(0, 7_400);
             let cam_x = -2.6 + 6.0 * u;
             (
                 "第五幕 · 宋代群像与七十二关节百姓画廊 · Song Cast & 72J Citizens PBR Gallery",
                 ArchVizPose {
-                    eye_pos: [cam_x, gy + 1.44, 7.4 + 2.65],
+                    eye_pos: [cam_x, gy + 1.40, 7.4 + 2.40],
                     look_target: [cam_x + 0.15, gy + 1.22, 7.4],
                     fov_deg: 42.0,
                 },
@@ -19361,6 +19407,362 @@ impl ShowcaseDirector {
             sim_speed_mult: 1,
             archviz_mode: false,
             lock_on_target: false,
+            cg_plate: None,
+            controller_badge: None,
+            archviz_pose: Some(pose),
+        }
+    }
+
+    /// Wave-24 (`M132`, `W24-4`): 12-second (`720f @ 60fps`) Unified Full-Body PBZ ROM,
+    /// 10-Piece Houdini 22 Modular NPC Kit & 4 Bespoke Boss/Bandit Showcase (`--npc-rom-showcase`),
+    /// verifiable directly by `tools/qa/rom_audit.py` + `tools/qa/character_craft_audit.py`.
+    /// - Beat 1 (`0..144`): 6 live 72J Song citizens on sunlit Qinghe plaza (walking + gesturing) wearing the 10-piece Houdini 22 kit.
+    /// - Beat 2 (`144..288`): Hero sprint & sharp turn-reversal with recruited Companions (Tier-A `LocoSota`) + 27J street NPCs & `BanditRaider`s.
+    /// - Beat 3 (`288..432`): 4 NEW bespoke Houdini 22 Boss/Bandit sunlit 1:1 portraits -> 3/4 full-body (`Xiongba`, `ShaolinAbbot`, `CrimsonLady`, `BanditRaider`).
+    /// - Beat 4 (`432..576`): Live PBZ duel vs `DuguJiujian` (low trailing-blade lateral dodge w/ blue-celadon echo, lower-leg `ParryRecoil`, deep-coil Jian sweeps).
+    /// - Beat 5 (`576..720`): Live PBZ duel vs bespoke `Xiongba` (full-body boss `ContrappostoStalk`, multi-beat sweeps, `AirbornePounceTuck`, `ClashBind -> GuardRecoil`, dodge echo & finisher).
+    #[allow(clippy::too_many_lines)]
+    fn eval_npc_rom_showcase(&mut self, frame: u32, w: &SimWorld) -> ShowcaseStep {
+        use jianghu_sim::{PerilousKind, WuxiaLegendBossId};
+
+        self.shot_anchor = ShotAnchor::World;
+        self.exact_substeps_override = Some(1);
+        self.cinema_override = Some(CinemaScopeState {
+            active: false,
+            hud_clean: true,
+            dof_focal_override: None,
+            title_card: None,
+        });
+
+        let mut intent = PlayerIntent {
+            set_weather: (frame == 0).then_some(0),
+            ..Default::default()
+        };
+
+        let smoothstep01 = |t: f32| {
+            let x = t.clamp(0.0, 1.0);
+            x * x * (3.0 - 2.0 * x)
+        };
+        let clash_bell = |f: u32, start: u32, end: u32| -> f32 {
+            if f < start || f > end || end <= start {
+                return 0.0;
+            }
+            let s = ((f - start) as f32 / (end - start) as f32 * std::f32::consts::PI).sin();
+            s * s
+        };
+        let ground_y = |x_mm: i32, z_mm: i32| -> f32 {
+            w.scene.terrain_height_at(x_mm, z_mm, 5_000).0 as f32 * 0.001
+        };
+        let arena_two_shot = |cx_mm: i32,
+                              cy_mm: i32,
+                              cz_mm: i32,
+                              u: f32,
+                              side_x: f32,
+                              back_z: f32,
+                              height: f32,
+                              clash_punch: f32|
+         -> ArchVizPose {
+            let cx = cx_mm as f32 * 0.001;
+            let cy = cy_mm as f32 * 0.001;
+            let cz = cz_mm as f32 * 0.001;
+            let s = u.clamp(0.0, 1.0);
+            let punch = clash_punch.clamp(0.0, 1.0);
+            let orbit = (s - 0.5) * 0.34;
+            let zoom_mul = 1.0 - 0.12 * punch;
+            let ox = (side_x * orbit.cos() - back_z * orbit.sin()) * zoom_mul;
+            let oz = (side_x * orbit.sin() + back_z * orbit.cos()) * zoom_mul;
+            ArchVizPose {
+                eye_pos: [cx + ox, cy + height - 0.20 * s - 0.22 * punch, cz + oz],
+                look_target: [cx, cy + 1.40 + 0.05 * punch, cz - 0.25],
+                fov_deg: 44.0 - 5.2 * punch,
+            }
+        };
+
+        let mut lock_on_target = false;
+        let mut ensure_full_rage = false;
+
+        let (caption, pose, time_of_day) = if frame < 144 {
+            // Beat 1 (`0..144`): 6 diverse live 72J Song citizens on open sunlit Qinghe Long Street
+            // (`z = 6.65..8.05 m`), camera strictly inside the open street lane (`z = 9.80 m`, clear
+            // of `z >= 10.47 m` canal stalls & `z <= 5.92 m` wine posts — zero foreground clutter!).
+            let u = frame as f32 / 143.0;
+            let gy = ground_y(2_400, 7_400);
+            let cam_x = 0.4 + 3.8 * u;
+            (
+                "第一幕 · 七十二关节宋民与十件宋制模组实景 · 72J Song Citizens & Houdini 22 Modular Kit",
+                ArchVizPose {
+                    eye_pos: [cam_x, gy + 1.48, 9.80],
+                    look_target: [cam_x * 0.85 + 0.35, gy + 1.15, 7.25],
+                    fov_deg: 40.0,
+                },
+                0.24_f32,
+            )
+        } else if frame < 288 {
+            // Beat 2 (`144..288`): Hero sprint & sharp turn-reversal with recruited Companions
+            // (`LinWan`, `SuShusheng`, `ZhanButou` on Tier-A `LocoSota`) + 27J street NPCs & `BanditRaider`s
+            // staged on Qinghe's wide prop-free mid-Long Street boulevard (`x = 11.8..18.0 m, z = 7.2..8.6 m`)!
+            let local = frame - 144;
+            if local < 64 {
+                intent.move_x = 1000;
+                intent.pace_gear = Some(jianghu_sim::LocomotionPaceGear::Sprint);
+            } else if local < 118 {
+                intent.move_x = -1000;
+                intent.pace_gear = Some(jianghu_sim::LocomotionPaceGear::Sprint);
+            } else {
+                intent.move_x = 0;
+            }
+            let u = local as f32 / 143.0;
+            let gy = ground_y(14_600, 8_000);
+            let lead_dx = -1.8 + 4.2 * (u * std::f32::consts::PI).sin();
+            (
+                "第二幕 · 侠侣同行与街坊二十七关节实景动律 · Hero Sprint Turn-Bank, Companions & 27J Street ROM",
+                ArchVizPose {
+                    eye_pos: [14.6 + lead_dx * 0.45, gy + 1.92, 10.65],
+                    look_target: [14.6 + lead_dx * 0.65, gy + 1.16, 7.80],
+                    fov_deg: 42.0,
+                },
+                0.25_f32,
+            )
+        } else if frame < 432 {
+            // Beat 3 (`288..432`): 4 NEW bespoke Houdini 22 Boss/Bandit sunlit 1:1 portraits -> 3/4 body
+            // (`36f` each: `288..324` Xiongba, `324..360` ShaolinAbbot, `360..396` CrimsonLady, `396..432` BanditRaider).
+            let sub = (frame - 288) / 36;
+            let local = (frame - 288) % 36;
+            let u = local as f32 / 35.0;
+            let pull = smoothstep01((u - 0.36) / 0.34);
+            match sub {
+                0 => {
+                    // 3a: Bespoke `Xiongba` (`1.24x` * `1.910 m` = `2.368 m` crown -> eye `cy + 2.08 m`)
+                    if local == 0 {
+                        intent.start_legend_duel = Some(WuxiaLegendBossId::XiongZhenShanhe as u8);
+                    }
+                    let (cx_mm, cz_mm, cy_mm) =
+                        WuxiaLegendBossId::XiongZhenShanhe.arena_center_mm();
+                    let (cx, cy, cz) = (
+                        cx_mm as f32 * 0.001,
+                        cy_mm as f32 * 0.001,
+                        cz_mm as f32 * 0.001,
+                    );
+                    let r = 1.28 + 2.02 * pull;
+                    let theta = -0.22 + 0.88 * u;
+                    (
+                        "第三幕 · 天下会主雄霸精雕特写 · Bespoke Xiongba Dragon-Cloud Portrait",
+                        ArchVizPose {
+                            eye_pos: [
+                                cx + r * theta.sin(),
+                                cy + 2.08 - 0.64 * pull,
+                                cz + r * theta.cos(),
+                            ],
+                            look_target: [cx, cy + 2.04 - 0.80 * pull, cz],
+                            fov_deg: 34.0 + 6.0 * pull,
+                        },
+                        0.24_f32,
+                    )
+                }
+                1 => {
+                    // 3b: Bespoke `ShaolinAbbot` (`1.06x` * `1.760 m` = `1.866 m` crown -> eye `cy + 1.66 m`, zero horned helmet!)
+                    let (cx, cy, cz) = (-208.0_f32, 26.0_f32, -197.6_f32);
+                    let r = 1.04 + 1.64 * pull;
+                    let theta = 0.22 - 0.88 * u;
+                    (
+                        "第三幕 · 少林玄慈方丈精雕特写 · Bespoke Shaolin Abbot Saffron Kasaya Portrait",
+                        ArchVizPose {
+                            eye_pos: [
+                                cx + r * theta.sin(),
+                                cy + 1.66 - 0.48 * pull,
+                                cz + r * theta.cos(),
+                            ],
+                            look_target: [cx, cy + 1.62 - 0.60 * pull, cz],
+                            fov_deg: 34.0 + 6.0 * pull,
+                        },
+                        0.25_f32,
+                    )
+                }
+                2 => {
+                    // 3c: Bespoke `CrimsonLady` (`1.12x` * `1.625 m` = `1.820 m` crown -> eye `cy + 1.62 m`)
+                    if local == 0 {
+                        intent.start_legend_duel = Some(WuxiaLegendBossId::MurongQinglian as u8);
+                    }
+                    let (cx_mm, cz_mm, cy_mm) = WuxiaLegendBossId::MurongQinglian.arena_center_mm();
+                    let (cx, cy, cz) = (
+                        cx_mm as f32 * 0.001,
+                        cy_mm as f32 * 0.001,
+                        cz_mm as f32 * 0.001,
+                    );
+                    let r = 1.02 + 1.60 * pull;
+                    let theta = -0.22 + 0.88 * u;
+                    (
+                        "第三幕 · 绣花红魅慕容青莲精雕特写 · Bespoke Crimson Lady Phoenix Silk Portrait",
+                        ArchVizPose {
+                            eye_pos: [
+                                cx + r * theta.sin(),
+                                cy + 1.62 - 0.46 * pull,
+                                cz + r * theta.cos(),
+                            ],
+                            look_target: [cx, cy + 1.58 - 0.58 * pull, cz],
+                            fov_deg: 34.0 + 6.0 * pull,
+                        },
+                        0.24_f32,
+                    )
+                }
+                _ => {
+                    // 3d: Bespoke `BanditRaider` (`1.18x` * `1.830 m` = `2.159 m` crown -> eye `cy + 1.92 m`)
+                    if local == 0 {
+                        intent.start_legend_duel = Some(WuxiaLegendBossId::NieBuTwinTempest as u8);
+                    }
+                    let (cx_mm, cz_mm, cy_mm) =
+                        WuxiaLegendBossId::NieBuTwinTempest.arena_center_mm();
+                    let (cx, cy, cz) = (
+                        cx_mm as f32 * 0.001,
+                        cy_mm as f32 * 0.001,
+                        cz_mm as f32 * 0.001,
+                    );
+                    let r = 1.18 + 1.90 * pull;
+                    let theta = 0.22 - 0.88 * u;
+                    (
+                        "第三幕 · 黑风悍匪首领精雕特写 · Bespoke Bandit Raider Brigandine Portrait",
+                        ArchVizPose {
+                            eye_pos: [
+                                cx + r * theta.sin(),
+                                cy + 1.92 - 0.56 * pull,
+                                cz + r * theta.cos(),
+                            ],
+                            look_target: [cx, cy + 1.88 - 0.72 * pull, cz],
+                            fov_deg: 34.0 + 6.0 * pull,
+                        },
+                        0.25_f32,
+                    )
+                }
+            }
+        } else if frame < 576 {
+            // Beat 4 (`432..576`): Live PBZ duel vs `DuguJiujian` — Hero low trailing-blade lateral
+            // evade w/ blue-celadon spectral afterimage (`456..474`), braced `ParryRecoil` (`490..522`),
+            // and deep-coil wide `> 180°` Jian sweeps (`524..568`).
+            lock_on_target = true;
+            ensure_full_rage = true;
+            let local = frame - 432;
+            if local == 0 {
+                intent.start_legend_duel = Some(WuxiaLegendBossId::DuguJiujian as u8);
+            }
+            intent.select_page_and_slot = Some((0, 0));
+            if (24..42).contains(&local) {
+                intent.move_x = 1000;
+                intent.dash_pressed = matches!(local, 28 | 35);
+            } else if (58..90).contains(&local) {
+                intent.guard_held = true;
+            } else if (92..136).contains(&local) {
+                intent.trigger_held = (94..102).contains(&local) || (116..124).contains(&local);
+                if matches!(local, 102 | 124) {
+                    intent.freeform_compound_strike = Some(if local == 102 { 1 } else { 2 });
+                }
+            }
+            if let Some(b) = w.wuxia_gauntlet.active_boss()
+                && b.active_windup_ticks > 0
+                && b.active_windup_ticks <= 7
+            {
+                match b.active_perilous {
+                    PerilousKind::Thrust | PerilousKind::Grab => {
+                        intent.move_x = 1000;
+                        intent.dash_pressed = true;
+                    }
+                    _ => {
+                        intent.guard_held = true;
+                    }
+                }
+            }
+            let (cx, cz, cy) = WuxiaLegendBossId::DuguJiujian.arena_center_mm();
+            let u = local as f32 / 143.0;
+            let punch = clash_bell(local, 24, 48).max(clash_bell(local, 94, 128));
+            (
+                "第四幕 · 剑魔独孤实战动律 · Hero PBZ Lateral Dodge Echo, Parry Recoil & Deep-Coil Sweep",
+                arena_two_shot(cx, cy, cz, u, 4.7, 6.4, 2.55, punch),
+                0.25_f32,
+            )
+        } else {
+            // Beat 5 (`576..720`): Live PBZ duel vs bespoke `Xiongba` — full-body boss
+            // `ContrappostoStalk`, multi-beat sweeps, `AirbornePounceTuck`, `ClashBind -> GuardRecoil`,
+            // lateral dodge echo & kinetic finisher!
+            lock_on_target = true;
+            ensure_full_rage = true;
+            let local = frame - 576;
+            if local == 0 {
+                intent.start_legend_duel = Some(WuxiaLegendBossId::XiongZhenShanhe as u8);
+            }
+            intent.select_page_and_slot = Some((0, 0));
+            if (34..56).contains(&local) {
+                intent.guard_held = true;
+            } else if (68..88).contains(&local) {
+                intent.trigger_held = (70..78).contains(&local);
+                if local == 78 {
+                    intent.freeform_compound_strike = Some(1);
+                }
+            } else if (96..112).contains(&local) {
+                intent.move_x = -1000;
+                intent.dash_pressed = matches!(local, 100 | 106);
+            } else if (112..136).contains(&local) {
+                intent.trigger_held = (114..122).contains(&local);
+                if local == 122 {
+                    intent.freeform_compound_strike = Some(2);
+                }
+            }
+            if let Some(b) = w.wuxia_gauntlet.active_boss()
+                && b.active_windup_ticks > 0
+                && b.active_windup_ticks <= 7
+            {
+                match b.active_perilous {
+                    PerilousKind::Thrust | PerilousKind::Grab => {
+                        intent.move_x = -1000;
+                        intent.dash_pressed = true;
+                    }
+                    _ => {
+                        intent.guard_held = true;
+                    }
+                }
+            }
+            let (cx, cz, cy) = WuxiaLegendBossId::XiongZhenShanhe.arena_center_mm();
+            let u = local as f32 / 143.0;
+            let punch = clash_bell(local, 36, 62).max(clash_bell(local, 102, 134));
+            (
+                "第五幕 · 雄霸全身动律死斗 · Bespoke Xiongba Contrapposto, Pounce Tuck, Clash & Finisher",
+                arena_two_shot(cx, cy, cz, u, -4.9, 6.7, 2.70, punch),
+                0.26_f32,
+            )
+        };
+
+        let keyframe_name = match frame {
+            36 => Some("npc_rom_00_citizens_kit_walk.png".to_string()),
+            108 => Some("npc_rom_01_citizens_gestures.png".to_string()),
+            180 => Some("npc_rom_02_hero_companions_run.png".to_string()),
+            248 => Some("npc_rom_03_27j_street_bandits.png".to_string()),
+            312 => Some("npc_rom_04_xiongba_portrait.png".to_string()),
+            348 => Some("npc_rom_05_shaolin_abbot_portrait.png".to_string()),
+            384 => Some("npc_rom_06_crimson_lady_portrait.png".to_string()),
+            418 => Some("npc_rom_07_bandit_raider_portrait.png".to_string()),
+            468 => Some("npc_rom_08_hero_dodge_echo.png".to_string()),
+            536 => Some("npc_rom_09_hero_parry_sweep.png".to_string()),
+            620 => Some("npc_rom_10_xiongba_duel_clash.png".to_string()),
+            690 => Some("npc_rom_11_xiongba_finisher.png".to_string()),
+            _ => None,
+        };
+
+        ShowcaseStep {
+            intent,
+            caption,
+            target_zoom: 1.0,
+            target_orbit_rad: 0.0,
+            time_of_day,
+            day_number: 1,
+            camera_focus_override: None,
+            teleport_mm: None,
+            teleport_floor: None,
+            drawer_open: false,
+            drawer_tab: None,
+            ensure_full_rage,
+            world_map_view: None,
+            keyframe_name,
+            sim_speed_mult: 1,
+            archviz_mode: false,
+            lock_on_target,
             cg_plate: None,
             controller_badge: None,
             archviz_pose: Some(pose),
@@ -19503,15 +19905,12 @@ pub fn stage_boss_pantheon_frame(frame: u32, sim: &mut SimWorld, _step: &mut Sho
         b.hp = b.max_hp / 3;
         b.domain.on_phase_shift(3);
     } else if frame == 1_020 {
-        // Stream Songshan Shaolin & ground Hero facing the Shaolin Vajra Abbot (updates HUD & MacroRegionStreamer!)
+        // Wave-25 (`W25-3`): Stream Songshan Shaolin & ground Hero squarely inside the Tier-2
+        // platform (`z = -195_200`, inside `-199_400..-194_800`) at exact terrain height (zero 0.60 m float!)
         sim.travel_to_region(WorldRegionId::SongshanShaolin);
         sim.player.x_mm = -208_000;
-        sim.player.z_mm = -193_400;
-        sim.player.elevation_mm = sim
-            .scene
-            .terrain_height_at(-208_000, -193_400, 45_000)
-            .0
-            .max(26_000);
+        sim.player.z_mm = -195_200;
+        sim.player.elevation_mm = sim.scene.terrain_height_at(-208_000, -195_200, 45_000).0;
         sim.player.vel_x_mm = 0;
         sim.player.vel_y_mm = 0;
         sim.player.vel_z_mm = 0;
@@ -19588,24 +19987,103 @@ pub const BOSS_PORTRAIT_POSE_CD_THRESHOLD: u16 = 60_000;
 /// faces the portrait camera and catches 3/4 morning Rembrandt sunlight across their face.
 pub const CHARACTER_CRAFT_FACE_SOUTH_YAW: u16 = 16_384;
 
-/// Deterministic indices of the 3 non-bandit alive `tier0` 72J Song citizens lined up in
-/// `CharacterCraft` Beat 5 (`576..720`), stable across every tick of Beat 5.
-fn character_craft_gallery_citizen_indices(sim: &SimWorld) -> [Option<usize>; 3] {
-    let mut out = [None; 3];
-    let mut n = 0usize;
-    for i in 0..sim.agents.tier0_count {
-        if n >= 3 {
-            break;
+/// Wave-25 (`W25-3`): Selects `N` deterministic, visually diverse alive non-bandit `tier0` Song
+/// citizens prioritizing live 72J slots (`48..tier0_count`) and maximizing distinct
+/// `(SongSocialClass, NpcKitLoadout)` combinations so showcase galleries never display uniform clones.
+fn select_diverse_72j_citizens<const N: usize>(sim: &SimWorld) -> [Option<usize>; N] {
+    let mut out = [None; N];
+    let t0 = sim.agents.tier0_count;
+    let mut candidates: Vec<usize> = Vec::with_capacity(t0);
+    let passes: [(usize, usize); 2] = if t0 > 48 {
+        [(48, t0), (0, 48)]
+    } else {
+        [(0, t0), (0, 0)]
+    };
+    for (start, end) in passes {
+        for i in start..end {
+            if sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8
+                || sim.agents.ai_state[i] == jianghu_sim::AI_DEAD
+            {
+                continue;
+            }
+            candidates.push(i);
         }
-        if sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8
-            || sim.agents.ai_state[i] == jianghu_sim::AI_DEAD
-        {
+    }
+    let seed = sim.scene.seed;
+    let mut seen_classes = std::collections::BTreeSet::<u8>::new();
+    let mut seen_kits = std::collections::BTreeSet::<(Option<u8>, Option<u8>, bool)>::new();
+    let mut picked = std::collections::BTreeSet::<usize>::new();
+    let mut n = 0usize;
+
+    let kit_sig = |i: usize| -> (u8, (Option<u8>, Option<u8>, bool)) {
+        let fac = jianghu_core::Faction::from_u8(sim.agents.faction[i]);
+        let is_boss = sim.agents.cold.get(&(i as u32)).is_some_and(|c| c.is_boss);
+        let dna = crate::chargen_v2::preview_tier0_citizen_dna(seed, i, fac, is_boss);
+        let wardrobe = dna.wardrobe_descriptor();
+        let loadout = crate::actors::npc_kit::resolve_72j_npc_kit_loadout(
+            &dna,
+            wardrobe.headgear_id,
+            false,
+            false,
+        );
+        (
+            dna.social_class,
+            (
+                loadout.headgear.map(|p| p.index() as u8),
+                loadout.body_piece.map(|p| p.index() as u8),
+                loadout.use_douli_brim,
+            ),
+        )
+    };
+
+    // Pass 1: maximize BOTH distinct social class and distinct modular kit silhouette
+    for &i in &candidates {
+        if n >= N {
+            return out;
+        }
+        let (sc, ks) = kit_sig(i);
+        if !seen_classes.contains(&sc) && !seen_kits.contains(&ks) {
+            seen_classes.insert(sc);
+            seen_kits.insert(ks);
+            picked.insert(i);
+            out[n] = Some(i);
+            n += 1;
+        }
+    }
+    // Pass 2: maximize remaining distinct social classes or kit silhouettes
+    for &i in &candidates {
+        if n >= N {
+            return out;
+        }
+        if picked.contains(&i) {
             continue;
         }
-        out[n] = Some(i);
-        n += 1;
+        let (sc, ks) = kit_sig(i);
+        if !seen_classes.contains(&sc) || !seen_kits.contains(&ks) {
+            seen_classes.insert(sc);
+            seen_kits.insert(ks);
+            picked.insert(i);
+            out[n] = Some(i);
+            n += 1;
+        }
+    }
+    // Pass 3: deterministic fallback to fill remaining slots on small unit-test worlds
+    for &i in &candidates {
+        if n >= N {
+            break;
+        }
+        if picked.insert(i) {
+            out[n] = Some(i);
+            n += 1;
+        }
     }
     out
+}
+
+/// Deterministic indices of 3 visually diverse non-bandit alive `tier0` 72J Song citizens lined up
+/// in `CharacterCraft` Beat 5 (`576..720`), prioritizing `48..tier0_count` 72J slots!
+fn character_craft_gallery_citizen_indices(sim: &SimWorld) -> [Option<usize>; 3] {
+    select_diverse_72j_citizens::<3>(sim)
 }
 
 /// Pre-step region travel & uncluttered arena staging for `ShowcaseKind::CharacterCraft`
@@ -19757,8 +20235,8 @@ pub fn pin_character_craft_poses(frame: u32, sim: &mut SimWorld) {
                 }
             }
         }
-        // Pin the exact 3 deterministic 72J Song citizens on every tick so `life_sim` never
-        // walks or rotates them away before keyframe `648`!
+        // Pin the exact 3 diverse 72J Song citizens on every tick so
+        // `life_sim` never walks or rotates them away before keyframe `648`!
         let gallery_citizens = character_craft_gallery_citizen_indices(sim);
         let mut pinned_any = false;
         for (slot, maybe_idx) in gallery_citizens.into_iter().enumerate() {
@@ -19780,6 +20258,374 @@ pub fn pin_character_craft_poses(frame: u32, sim: &mut SimWorld) {
         if pinned_any {
             sim.agents.rebuild_tier0_spatial();
         }
+    }
+}
+
+/// Deterministic indices of 6 visually diverse non-bandit alive `tier0` Song citizens for
+/// `ShowcaseKind::NpcRom` Beat 1 (`0..144`), prioritizing live 72J slots (`48..tier0_count`) and
+/// spanning distinct `SongSocialClass` & `NpcKitLoadout` silhouettes!
+fn npc_rom_plaza_citizen_indices(sim: &SimWorld) -> [Option<usize>; 6] {
+    select_diverse_72j_citizens::<6>(sim)
+}
+
+/// Deterministic indices of up to 4 HM08 27J street NPCs + 2 `BlackwindBandit` (`BanditRaider`)
+/// raiders for `ShowcaseKind::NpcRom` Beat 2 (`144..288`).
+fn npc_rom_beat2_street_and_bandits(sim: &SimWorld) -> ([Option<usize>; 4], [Option<usize>; 2]) {
+    let mut street = [None; 4];
+    let mut bandits = [None; 2];
+    let mut ns = 0usize;
+    let mut nb = 0usize;
+    let t0 = sim.agents.tier0_count;
+    for i in 0..t0 {
+        if sim.agents.ai_state[i] == jianghu_sim::AI_DEAD {
+            continue;
+        }
+        if sim.agents.faction[i] == jianghu_core::Faction::BlackwindBandit as u8 {
+            if nb < 2 {
+                bandits[nb] = Some(i);
+                nb += 1;
+            }
+        } else if i < 48 && ns < 4 {
+            street[ns] = Some(i);
+            ns += 1;
+        }
+        if ns >= 4 && nb >= 2 {
+            break;
+        }
+    }
+    (street, bandits)
+}
+
+/// Pre-step region travel & uncluttered arena staging for `ShowcaseKind::NpcRom`
+/// (`--npc-rom-showcase`, `W24-4`). Paired with [`pin_npc_rom_poses`] immediately AFTER `sim.step(...)`.
+#[allow(dead_code)]
+pub fn stage_npc_rom_frame(frame: u32, sim: &mut SimWorld, _step: &mut ShowcaseStep) {
+    use jianghu_sim::{CompanionId, WuxiaLegendBossId};
+    use jianghu_world::WorldRegionId;
+
+    sim.squads_lairs.active_lair = None;
+
+    if frame == 0 {
+        sim.travel_to_region(WorldRegionId::QingheTown);
+        clear_ring_bystanders(sim, 2_400, 7_600, 22_000);
+    } else if frame == 144 {
+        sim.travel_to_region(WorldRegionId::QingheTown);
+        clear_ring_bystanders(sim, 14_600, 8_000, 22_000);
+        // Position Hero & all 3 Companions (`LinWan`, `SuShusheng`, `ZhanButou`) on prop-free mid-Long Street!
+        let hy = sim.scene.terrain_height_at(12_400, 8_000, 5_000).0;
+        sim.player.x_mm = 12_400;
+        sim.player.z_mm = 8_000;
+        sim.player.elevation_mm = hy;
+        sim.player.vel_x_mm = 0;
+        sim.player.vel_y_mm = 0;
+        sim.player.vel_z_mm = 0;
+        sim.player.yaw_u16 = 0;
+        sim.player.is_indoors = false;
+        sim.player.floor_level = 0;
+        for (slot, m) in sim.companion_squad.members.iter_mut().enumerate() {
+            if matches!(
+                m.id,
+                CompanionId::LinWan | CompanionId::SuShusheng | CompanionId::ZhanButou
+            ) {
+                m.recruited = true;
+                m.x_mm = 11_200 - (slot as i32) * 900;
+                m.z_mm = 7_400 + (slot as i32) * 550;
+                m.y_mm = sim.scene.terrain_height_at(m.x_mm, m.z_mm, 5_000).0;
+                m.vx_mm = 0;
+                m.vz_mm = 0;
+                m.yaw_u16 = 0;
+                m.is_indoors = false;
+                m.floor_level = 0;
+            }
+        }
+    } else if frame == 288 {
+        let (cx, cz, _) = WuxiaLegendBossId::XiongZhenShanhe.arena_center_mm();
+        clear_ring_bystanders(sim, cx, cz, 24_000);
+    } else if frame == 324 {
+        // Stream Songshan Shaolin for bespoke `ShaolinAbbot` 1:1 portrait (`Beat 3b`)
+        sim.travel_to_region(WorldRegionId::SongshanShaolin);
+        clear_ring_bystanders(sim, -208_000, -197_600, 24_000);
+    } else if frame == 360 {
+        let (cx, cz, _) = WuxiaLegendBossId::MurongQinglian.arena_center_mm();
+        clear_ring_bystanders(sim, cx, cz, 24_000);
+    } else if frame == 396 {
+        let (cx, cz, _) = WuxiaLegendBossId::NieBuTwinTempest.arena_center_mm();
+        clear_ring_bystanders(sim, cx, cz, 24_000);
+    } else if frame == 432 {
+        let (cx, cz, _) = WuxiaLegendBossId::DuguJiujian.arena_center_mm();
+        clear_ring_bystanders(sim, cx, cz, 24_000);
+        for m in &mut sim.companion_squad.members {
+            m.recruited = false;
+        }
+    } else if frame == 576 {
+        let (cx, cz, _) = WuxiaLegendBossId::XiongZhenShanhe.arena_center_mm();
+        clear_ring_bystanders(sim, cx, cz, 24_000);
+        for m in &mut sim.companion_squad.members {
+            m.recruited = false;
+        }
+    } else if frame == 612 {
+        // Trigger `Xiongba` live multi-beat `ActiveStrikeBeat` surge right before `npc_rom_10` (`620`)
+        let b = &mut sim.wuxia_gauntlet.bosses[WuxiaLegendBossId::XiongZhenShanhe.index()];
+        b.active_windup_ticks = 6;
+        b.domain.choreo.beat =
+            jianghu_sim::wuxia_boss_gauntlet::BossChoreoBeat::ActiveStrikeBeat { idx: 1, total: 3 };
+        b.domain.choreo.transitions_total = b.domain.choreo.transitions_total.saturating_add(1);
+    } else if frame == 648 {
+        // Trigger `ClashBind -> GuardRecoil` live choreo exchange in Beat 5
+        let b = &mut sim.wuxia_gauntlet.bosses[WuxiaLegendBossId::XiongZhenShanhe.index()];
+        b.domain.choreo.beat =
+            jianghu_sim::wuxia_boss_gauntlet::BossChoreoBeat::ClashBind { ticks_left: 10 };
+        b.domain.choreo.transitions_total = b.domain.choreo.transitions_total.saturating_add(1);
+    }
+
+    if frame < 144 || (288..432).contains(&frame) {
+        pin_npc_rom_poses(frame, sim);
+    }
+}
+
+/// Post-step deterministic staging & calm portrait guard for `ShowcaseKind::NpcRom` invoked
+/// immediately AFTER `sim.step(...)`.
+#[allow(dead_code)]
+pub fn pin_npc_rom_poses(frame: u32, sim: &mut SimWorld) {
+    use jianghu_sim::{PerilousKind, WuxiaLegendBossId};
+
+    sim.squads_lairs.active_lair = None;
+
+    let place_hero = |sim: &mut SimWorld, x_mm: i32, z_mm: i32, ref_elev_mm: i32, yaw_u16: u16| {
+        let y_mm = sim.scene.terrain_height_at(x_mm, z_mm, ref_elev_mm).0;
+        sim.player.x_mm = x_mm;
+        sim.player.z_mm = z_mm;
+        sim.player.elevation_mm = y_mm;
+        sim.player.vel_x_mm = 0;
+        sim.player.vel_y_mm = 0;
+        sim.player.vel_z_mm = 0;
+        sim.player.yaw_u16 = yaw_u16;
+        sim.player.is_indoors = false;
+        sim.player.floor_level = 0;
+    };
+
+    if frame < 144 {
+        // Beat 1 (`0..144`): 6 diverse live 72J Song citizens on sunlit Qinghe plaza:
+        // - slots 0..3 walk cleanly in non-overlapping south promenade lanes (`z = 7.95 / 8.35 m`,
+        //   ramping smoothly from rest over frames `0..12` so `0.00–0.25s` has ZERO startup tilt!),
+        // - slots 3..6 stand on north row (`z = 6.45 m`, `2.00 m` apart, `>= 1.50 m` north of walkers)
+        //   with rich daytime gestures and ZERO `WatchmanLanternGong` groin clipping!
+        sim.boss_telegraphs.clear();
+        for m in &mut sim.companion_squad.members {
+            m.recruited = false;
+        }
+        place_hero(sim, -18_000, 8_000, 5_000, CHARACTER_CRAFT_FACE_SOUTH_YAW);
+        let citizens = npc_rom_plaza_citizen_indices(sim);
+        let t_eff = (frame.saturating_sub(6) as f32) / 60.0;
+        let ramp_w = (frame.saturating_sub(4) as f32 / 14.0).clamp(0.0, 1.0);
+        const IDLE_GOALS: [jianghu_sim::LiveActivityGoal; 3] = [
+            jianghu_sim::LiveActivityGoal::GreetingNeighbor,
+            jianghu_sim::LiveActivityGoal::TeaContestSocial,
+            jianghu_sim::LiveActivityGoal::WorkingCraft,
+        ];
+        let mut moved = false;
+        for (slot, maybe_idx) in citizens.into_iter().enumerate() {
+            let Some(i) = maybe_idx else {
+                continue;
+            };
+            let desired_goal = if slot < 3 {
+                jianghu_sim::LiveActivityGoal::Commuting
+            } else {
+                IDLE_GOALS[(slot - 3) % IDLE_GOALS.len()]
+            };
+            // Wave-25 Pass-2 (`P2-7`): Clear any nighttime `WatchmanLanternGong` or bulky carried
+            // props on daytime Beat-1 72J showcase citizens (fixes `01.62s` glowing lantern groin clip!).
+            sim.agents
+                .set_agent_activity(i, desired_goal, jianghu_sim::CarriedPropKind::None);
+            if let Some(res) = sim.life_sim.residents.iter_mut().find(|r| r.agent_idx == i) {
+                res.goal = desired_goal;
+                res.carried_prop = jianghu_sim::CarriedPropKind::None;
+            }
+            if slot < 3 {
+                let phase = t_eff * 0.85 + (slot as f32) * 1.05;
+                let dir_sign = if phase.cos() >= 0.0 {
+                    1.0_f32
+                } else {
+                    -1.0_f32
+                };
+                let base_x_m = 0.25 + (slot as f32) * 2.15;
+                let x_m = base_x_m + phase.sin() * 0.50;
+                let z_m = if slot == 1 { 8.35_f32 } else { 7.95_f32 };
+                let tx = (x_m * 1000.0).round() as i32;
+                let tz = (z_m * 1000.0).round() as i32;
+                let vx_mm = (phase.cos() * 0.50 * 0.85 * ramp_w * 1000.0).round() as i32;
+                sim.agents.rel_x_mm[i] = tx;
+                sim.agents.rel_z_mm[i] = tz;
+                sim.agents.elevation_mm[i] = sim.scene.terrain_height_at(tx, tz, 5_000).0;
+                sim.agents.vel_x_mm[i] = vx_mm;
+                sim.agents.vel_z_mm[i] = 0;
+                sim.agents.yaw_u16[i] = if dir_sign >= 0.0 { 0 } else { 32_768 };
+                sim.agents.active_building[i] = None;
+                sim.agents.is_indoors[i] = false;
+                sim.agents.ai_state[i] = if ramp_w > 0.05 {
+                    jianghu_sim::AI_PATROL
+                } else {
+                    jianghu_sim::AI_IDLE
+                };
+                sim.agents.anim_state[i] = if ramp_w > 0.05 {
+                    jianghu_sim::ANIM_WALK
+                } else {
+                    jianghu_sim::ANIM_IDLE
+                };
+            } else {
+                let gslot = (slot - 3) as i32;
+                let tx = 400 + gslot * 2_000;
+                let tz = 6_450;
+                sim.agents.rel_x_mm[i] = tx;
+                sim.agents.rel_z_mm[i] = tz;
+                sim.agents.elevation_mm[i] = sim.scene.terrain_height_at(tx, tz, 5_000).0;
+                sim.agents.vel_x_mm[i] = 0;
+                sim.agents.vel_z_mm[i] = 0;
+                sim.agents.yaw_u16[i] = CHARACTER_CRAFT_FACE_SOUTH_YAW;
+                sim.agents.active_building[i] = None;
+                sim.agents.is_indoors[i] = false;
+                sim.agents.ai_state[i] = jianghu_sim::AI_IDLE;
+                sim.agents.anim_state[i] = jianghu_sim::ANIM_IDLE;
+            }
+            moved = true;
+        }
+        if moved {
+            sim.agents.rebuild_tier0_spatial();
+        }
+    } else if frame < 288 {
+        // Beat 2 (`144..288`): Keep 4 HM08 27J street NPCs & 2 bespoke `BanditRaider`s walking
+        // smoothly along the far lane (`z = 9.4..10.2 m`) while Hero + Companions run live in foreground!
+        sim.boss_telegraphs.clear();
+        let (street, bandits) = npc_rom_beat2_street_and_bandits(sim);
+        let t_s = (frame - 144) as f32 / 60.0;
+        let mut moved = false;
+        for (slot, maybe_idx) in street.into_iter().enumerate() {
+            if let Some(i) = maybe_idx {
+                let phase = t_s * 1.05 + (slot as f32) * 1.3;
+                let tx =
+                    ((12.4 + (slot as f32) * 1.5 + phase.sin() * 1.35) * 1000.0).round() as i32;
+                let tz = 7_000 + (slot as i32 % 2) * 400;
+                let vx = (phase.cos() * 1.35 * 1.05 * 1000.0).round() as i32;
+                sim.agents.rel_x_mm[i] = tx;
+                sim.agents.rel_z_mm[i] = tz;
+                sim.agents.elevation_mm[i] = sim.scene.terrain_height_at(tx, tz, 5_000).0;
+                sim.agents.vel_x_mm[i] = vx;
+                sim.agents.vel_z_mm[i] = 0;
+                sim.agents.yaw_u16[i] = if vx >= 0 { 0 } else { 32_768 };
+                sim.agents.active_building[i] = None;
+                sim.agents.is_indoors[i] = false;
+                sim.agents.ai_state[i] = jianghu_sim::AI_PATROL;
+                sim.agents.anim_state[i] = jianghu_sim::ANIM_WALK;
+                moved = true;
+            }
+        }
+        for (slot, maybe_idx) in bandits.into_iter().enumerate() {
+            if let Some(i) = maybe_idx {
+                let phase = t_s * 1.25 + (slot as f32) * 2.1;
+                let tx =
+                    ((13.2 + (slot as f32) * 2.8 + phase.sin() * 1.35) * 1000.0).round() as i32;
+                let tz = 8_700 + (slot as i32) * 350;
+                let vx = (phase.cos() * 1.35 * 1.25 * 1000.0).round() as i32;
+                sim.agents.rel_x_mm[i] = tx;
+                sim.agents.rel_z_mm[i] = tz;
+                sim.agents.elevation_mm[i] = sim.scene.terrain_height_at(tx, tz, 5_000).0;
+                sim.agents.vel_x_mm[i] = vx;
+                sim.agents.vel_z_mm[i] = 0;
+                sim.agents.yaw_u16[i] = if vx >= 0 { 0 } else { 32_768 };
+                sim.agents.active_building[i] = None;
+                sim.agents.is_indoors[i] = false;
+                sim.agents.ai_state[i] = jianghu_sim::AI_PATROL;
+                sim.agents.anim_state[i] = jianghu_sim::ANIM_WALK;
+                moved = true;
+            }
+        }
+        if moved {
+            sim.agents.rebuild_tier0_spatial();
+        }
+    } else if frame < 432 {
+        // Beat 3 (`288..432`): 4 NEW bespoke Houdini 22 Boss/Bandit sunlit 1:1 portraits!
+        sim.boss_telegraphs.clear();
+        for m in &mut sim.companion_squad.members {
+            m.recruited = false;
+        }
+        let legend_south_yaw = if sim.combat_physics_v2_enabled {
+            jianghu_core::fixed::swap_yaw_axes(CHARACTER_CRAFT_FACE_SOUTH_YAW)
+        } else {
+            CHARACTER_CRAFT_FACE_SOUTH_YAW
+        };
+        let sub = (frame - 288) / 36;
+        if sub == 1 {
+            // 3b: `ShaolinVajraAbbot` (`MountainBossKind::ShaolinVajraAbbot`, idx `2`) at Songshan Shaolin
+            // Wave-25 (`W25-3`): Pass `ref_elev_mm = 45_000` & place Hero on the Tier-2 terrace
+            // (`-215_500, -196_500`, out of portrait FOV) — kills all 36 frames of `TERRAIN_SINK(-26.00 m)`!
+            for b in &mut sim.wuxia_gauntlet.bosses {
+                b.engaged = false;
+            }
+            sim.wuxia_gauntlet.active_idx = None;
+            clear_ring_bystanders(sim, -208_000, -197_600, 20_000);
+            place_hero(
+                sim,
+                -215_500,
+                -196_500,
+                45_000,
+                CHARACTER_CRAFT_FACE_SOUTH_YAW,
+            );
+            if let Some(mb) = sim.mountain_trials.bosses.get_mut(2) {
+                mb.x_mm = -208_000;
+                mb.z_mm = -197_600;
+                mb.elevation_mm = 26_000;
+                mb.yaw_u16 = CHARACTER_CRAFT_FACE_SOUTH_YAW;
+                mb.sparring_active = false;
+                mb.cast_anim_ticks = 0;
+                mb.stagger_ticks = 0;
+                mb.hit_flash_ticks = 0;
+                mb.attack_cd_ticks = u16::MAX;
+            }
+        } else {
+            let boss_id = match sub {
+                0 => WuxiaLegendBossId::XiongZhenShanhe,
+                2 => WuxiaLegendBossId::MurongQinglian,
+                _ => WuxiaLegendBossId::NieBuTwinTempest,
+            };
+            let (cx, cz, cy) = boss_id.arena_center_mm();
+            clear_ring_bystanders(sim, cx, cz, 20_000);
+            place_hero(
+                sim,
+                cx - 10_000,
+                cz - 8_000,
+                cy + 12_000,
+                CHARACTER_CRAFT_FACE_SOUTH_YAW,
+            );
+            for (idx, b) in sim.wuxia_gauntlet.bosses.iter_mut().enumerate() {
+                if idx == boss_id.index() {
+                    b.engaged = true;
+                    b.x_mm = cx;
+                    b.z_mm = cz;
+                    b.elevation_mm = cy;
+                    b.yaw_u16 = legend_south_yaw;
+                    b.active_windup_ticks = 0;
+                    b.attack_cd_ticks = u16::MAX;
+                    b.active_perilous = PerilousKind::None;
+                    b.stagger_ticks = 0;
+                    b.sanfen_orb_ticks = 0;
+                    b.domain.mandala_stage =
+                        jianghu_sim::wuxia_boss_gauntlet::MandalaStage::Inactive;
+                    b.domain.time_freeze_ticks = 0;
+                } else {
+                    b.engaged = false;
+                }
+            }
+            sim.wuxia_gauntlet.active_idx = Some(boss_id.index());
+        }
+    } else {
+        // Beats 4 & 5 (`432..720`): Live PBZ boss duels — keep arenas free of idle bystanders & lair clutter.
+        let boss_id = if frame < 576 {
+            WuxiaLegendBossId::DuguJiujian
+        } else {
+            WuxiaLegendBossId::XiongZhenShanhe
+        };
+        let (cx, cz, _) = boss_id.arena_center_mm();
+        clear_ring_bystanders(sim, cx, cz, 18_000);
     }
 }
 
@@ -22517,5 +23363,207 @@ mod tests {
             bp_fov_min < 41.0 && bp_fov_max >= 44.5,
             "BossPantheon must execute dynamic clash/counter FOV punch (min={bp_fov_min:.1}°, max={bp_fov_max:.1}°)"
         );
+    }
+
+    #[test]
+    fn w24_npc_rom_showcase_720f_beats_portraits_and_zero_midbeat_snaps() {
+        use jianghu_sim::WuxiaLegendBossId;
+
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = SimWorld::new(42, 64, 8, &content);
+        sim.set_combat_physics_v2_enabled(true);
+        let mut director = configure_npc_rom_showcase();
+        assert_eq!(director.kind, ShowcaseKind::NpcRom);
+        assert_eq!(director.total_frames, 720);
+
+        let cut_frames: std::collections::BTreeSet<u32> =
+            [0, 144, 288, 324, 360, 396, 432, 576].into_iter().collect();
+        let expected_legend_south =
+            jianghu_core::fixed::swap_yaw_axes(CHARACTER_CRAFT_FACE_SOUTH_YAW);
+        let mut prev_eye: Option<bevy::prelude::Vec3> = None;
+        let mut keyframes = Vec::new();
+        let mut saw_xiongba_portrait = false;
+        let mut saw_shaolin_portrait = false;
+        let mut saw_crimson_portrait = false;
+        let mut saw_bandit_portrait = false;
+        let mut saw_dodge_beat = false;
+
+        for frame in 0..director.total_frames {
+            let mut step = director.evaluate(frame, &sim);
+            stage_npc_rom_frame(frame, &mut sim, &mut step);
+            let pose = step.archviz_pose.expect("NpcRom emits ArchVizPose");
+            let eye = bevy::prelude::Vec3::from_array(pose.eye_pos);
+            if !cut_frames.contains(&frame)
+                && let Some(pe) = prev_eye
+            {
+                let jump = eye.distance(pe);
+                assert!(
+                    jump < 0.35,
+                    "NpcRom mid-beat camera snap at frame {frame}: delta={jump:.3}m"
+                );
+            }
+            prev_eye = Some(eye);
+            if let Some(ref kf) = step.keyframe_name {
+                keyframes.push(kf.clone());
+            }
+            if (456..474).contains(&frame) && step.intent.dash_pressed {
+                saw_dodge_beat = true;
+            }
+            sim.step(step.intent);
+            pin_npc_rom_poses(frame, &mut sim);
+            assert!(
+                sim.squads_lairs.active_lair.is_none(),
+                "NpcRom must suppress twin lair banner/guard clutter on frame {frame}"
+            );
+            if frame == 312 {
+                let idx = WuxiaLegendBossId::XiongZhenShanhe.index();
+                let b = &sim.wuxia_gauntlet.bosses[idx];
+                saw_xiongba_portrait = b.engaged
+                    && b.yaw_u16 == expected_legend_south
+                    && b.attack_cd_ticks >= BOSS_PORTRAIT_POSE_CD_THRESHOLD;
+            } else if frame == 348 {
+                let mb = &sim.mountain_trials.bosses[2];
+                saw_shaolin_portrait = mb.yaw_u16 == CHARACTER_CRAFT_FACE_SOUTH_YAW
+                    && mb.attack_cd_ticks >= BOSS_PORTRAIT_POSE_CD_THRESHOLD;
+            } else if frame == 384 {
+                let idx = WuxiaLegendBossId::MurongQinglian.index();
+                let b = &sim.wuxia_gauntlet.bosses[idx];
+                saw_crimson_portrait = b.engaged
+                    && b.yaw_u16 == expected_legend_south
+                    && b.attack_cd_ticks >= BOSS_PORTRAIT_POSE_CD_THRESHOLD;
+            } else if frame == 418 {
+                let idx = WuxiaLegendBossId::NieBuTwinTempest.index();
+                let b = &sim.wuxia_gauntlet.bosses[idx];
+                saw_bandit_portrait = b.engaged
+                    && b.yaw_u16 == expected_legend_south
+                    && b.attack_cd_ticks >= BOSS_PORTRAIT_POSE_CD_THRESHOLD;
+            }
+        }
+        assert_eq!(keyframes.len(), 12, "NpcRom must emit exactly 12 keyframes");
+        assert!(
+            saw_xiongba_portrait
+                && saw_shaolin_portrait
+                && saw_crimson_portrait
+                && saw_bandit_portrait,
+            "NpcRom Beat 3 must frame all 4 new bespoke portraits calmly facing +Z"
+        );
+        assert!(
+            saw_dodge_beat,
+            "NpcRom Beat 4 must fire Hero lateral dodge echo inputs"
+        );
+    }
+
+    #[test]
+    fn w25_showcase_shaolin_grounding_diverse_citizens_and_jiansheng_clear_sightline() {
+        let content = jianghu_core::ContentRegistry::default();
+        let mut sim = SimWorld::new(42, 96, 8, &content);
+
+        // 1. `NpcRom` Beat 3b (`frame = 324..360`): Hero grounded on Shaolin Tier-2 (~26.0 m, ZERO -26 m sink!)
+        let mut npc_dir = configure_npc_rom_showcase();
+        for frame in [324u32, 348u32] {
+            let mut step = npc_dir.evaluate(frame, &sim);
+            stage_npc_rom_frame(frame, &mut sim, &mut step);
+            pin_npc_rom_poses(frame, &mut sim);
+            assert!(
+                sim.player.elevation_mm >= 25_000,
+                "NpcRom Beat 3b frame {frame} must ground Hero on Shaolin 26 m terrace (no -26 m sink!), got {} mm",
+                sim.player.elevation_mm
+            );
+        }
+
+        // 2. `BossPantheon` Beat 6 (`frame = 1_020`): Hero lands flush on Shaolin Tier-2 with ZERO 0.60 m float!
+        let mut boss_dir = configure_boss_pantheon_showcase();
+        let mut step_1020 = boss_dir.evaluate(1_020, &sim);
+        stage_boss_pantheon_frame(1_020, &mut sim, &mut step_1020);
+        let exact_ground = sim
+            .scene
+            .terrain_height_at(sim.player.x_mm, sim.player.z_mm, 45_000)
+            .0;
+        assert_eq!(
+            sim.player.elevation_mm, exact_ground,
+            "BossPantheon Beat 6 must land Hero flush on Shaolin terrace without 0.60 m float"
+        );
+        assert!(
+            exact_ground >= 25_000,
+            "BossPantheon Beat 6 Hero must sit inside Shaolin Tier-2 deck, got {exact_ground} mm"
+        );
+
+        // 3. `BossPantheon` Beat 2-4 (`Jiansheng`): camera stages on unobstructed SE quadrant (`eye.x > cx`)
+        let (jcx, _, _) = jianghu_sim::WuxiaLegendBossId::Jiansheng.arena_center_mm();
+        let jcx_m = jcx as f32 * 0.001;
+        for f in [260u32, 480, 700] {
+            let step = boss_dir.evaluate(f, &sim);
+            let pose = step.archviz_pose.expect("BossPantheon emits ArchVizPose");
+            assert!(
+                pose.eye_pos[0] > jcx_m + 1.0,
+                "Jiansheng frame {f} camera must sit in clear SE courtyard (eye.x={:.2} vs cx={jcx_m:.2})",
+                pose.eye_pos[0]
+            );
+        }
+
+        // 4. `CharacterCraft` Beat 5 & `NpcRom` Beat 1 select diverse 72J Song citizens (`>= 3` classes)
+        sim.travel_to_region(jianghu_world::WorldRegionId::QingheTown);
+        let gal3 = character_craft_gallery_citizen_indices(&sim);
+        let mut gal_classes = std::collections::BTreeSet::new();
+        for idx in gal3.into_iter().flatten() {
+            let fac = jianghu_core::Faction::from_u8(sim.agents.faction[idx]);
+            let dna = crate::chargen_v2::preview_tier0_citizen_dna(sim.scene.seed, idx, fac, false);
+            gal_classes.insert(dna.social_class);
+        }
+        assert_eq!(
+            gal_classes.len(),
+            3,
+            "CharacterCraft Beat 5 must pick 3 distinct Song social classes"
+        );
+        let rom6 = npc_rom_plaza_citizen_indices(&sim);
+        let mut rom_classes = std::collections::BTreeSet::new();
+        for idx in rom6.into_iter().flatten() {
+            let fac = jianghu_core::Faction::from_u8(sim.agents.faction[idx]);
+            let dna = crate::chargen_v2::preview_tier0_citizen_dna(sim.scene.seed, idx, fac, false);
+            rom_classes.insert(dna.social_class);
+        }
+        assert!(
+            rom_classes.len() >= 5,
+            "NpcRom Beat 1 must span >= 5 distinct Song social classes, got {}",
+            rom_classes.len()
+        );
+    }
+
+    #[test]
+    fn w25p2_npc_rom_beat1_zero_overlap_and_zero_daytime_lantern_clip() {
+        let mut sim = SimWorld::new(42, 128, 16, &jianghu_core::ContentRegistry::default());
+        let mut dir = configure_npc_rom_showcase();
+        // Force a citizen to carry `WatchmanLanternGong` before Beat 1 to prove suppression works!
+        let cits = npc_rom_plaza_citizen_indices(&sim);
+        let active: Vec<usize> = cits.into_iter().flatten().collect();
+        assert_eq!(active.len(), 6, "NpcRom Beat 1 must select 6 72J citizens");
+        for &idx in &active {
+            sim.agents.set_agent_activity(
+                idx,
+                jianghu_sim::LiveActivityGoal::StreetPatrol,
+                jianghu_sim::CarriedPropKind::WatchmanLanternGong,
+            );
+        }
+        for frame in [0u32, 1, 6, 15, 45, 90, 120, 143] {
+            let mut step = dir.evaluate(frame, &sim);
+            stage_npc_rom_frame(frame, &mut sim, &mut step);
+            pin_npc_rom_poses(frame, &mut sim);
+            for (a_slot, &ia) in active.iter().enumerate() {
+                assert_ne!(
+                    sim.agents.agent_carried_prop(ia),
+                    jianghu_sim::CarriedPropKind::WatchmanLanternGong,
+                    "P2-7: Beat-1 frame {frame} citizen {ia} must never carry daytime WatchmanLanternGong"
+                );
+                for &ib in &active[a_slot + 1..] {
+                    let dx = (sim.agents.rel_x_mm[ia] - sim.agents.rel_x_mm[ib]) as f32 * 0.001;
+                    let dz = (sim.agents.rel_z_mm[ia] - sim.agents.rel_z_mm[ib]) as f32 * 0.001;
+                    let dist = dx.hypot(dz);
+                    assert!(
+                        dist >= 1.15,
+                        "P2-7: Beat-1 frame {frame} citizens {ia} & {ib} overlapped (dist={dist:.3} m < 1.15 m)"
+                    );
+                }
+            }
+        }
     }
 }

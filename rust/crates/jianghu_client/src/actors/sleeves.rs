@@ -266,8 +266,8 @@ fn layer_open(points: [Vec3; 5], side: f32, model: Model, hold: f32) -> Option<[
     let [a, e, w, knuckle, tip] = points;
     let gap = |radius: f32, p: Vec3| farther(radius - side * p.x, 0.);
     let (upper, carried, [wrist, palm, end], limit) = match model {
-        Model::Hu => {
-            // The split plates reach 351 mm from centre at rest.
+        Model::Hu | Model::Xiongba => {
+            // The split plates reach 351 mm from centre at rest (shared by Warlord Hu & Xiongba!).
             let reach = |p: Vec3, margin: f32| {
                 let radius = 0.322 + 0.047 * smooth(1.24, 0.97, p.y);
                 let width = (radius + margin) * smooth(0.575, 0.122, (p.z + 0.069).abs());
@@ -279,21 +279,28 @@ fn layer_open(points: [Vec3; 5], side: f32, model: Model, hold: f32) -> Option<[
             let room = [reach(w, 0.026), reach(knuckle, 0.015), reach(tip, 0.022)];
             (upper, upper, room, 0.145)
         }
-        Model::Lin => {
-            // The short upper arm follows the narrow bodice. At a table
-            // the wrist still needs to clear the flared front of the skirt.
+        Model::Lin | Model::CrimsonLady => {
+            // The short upper arm follows the narrow bodice (shared by Lin Wan & Crimson Lady!).
+            // At a table or walking, the wrist still needs to clear the flared bell skirt.
             let reach = |p: Vec3, margin: f32| {
-                let radius = 0.205 + 0.076 * smooth(1.02, 0.76, p.y);
+                let radius = 0.205 + 0.088 * smooth(1.04, 0.74, p.y);
                 let width = (radius + margin) * smooth(0.463, 0.074, (p.z + 0.055).abs());
                 gap(width, p) * smooth(1.23, 1.01, p.y)
             };
             let shoulder =
                 gap(0.221, e) * smooth(1.33, 1.06, e.y) * smooth(0.313, 0.134, (e.z + 0.06).abs());
             let upper = nearer(shoulder, 0.084);
-            let room = [reach(w, 0.047), reach(knuckle, 0.033), reach(tip, 0.022)];
-            (upper, upper * smooth(0.31, 0.12, w.z), room, 0.154)
+            let room = [reach(w, 0.052), reach(knuckle, 0.038), reach(tip, 0.026)];
+            (upper, upper * smooth(0.31, 0.12, w.z), room, 0.162)
         }
-        _ => return open(points, side, model == Model::Zhang, hold),
+        Model::Zhang => return open(points, side, true, hold),
+        Model::Xingzhe
+        | Model::Dugu
+        | Model::Su
+        | Model::Jiansheng
+        | Model::ShaolinAbbot
+        | Model::Zhan
+        | Model::BanditRaider => return open(points, side, false, hold),
     };
     // Subtract the clearance already carried by the elbow, then
     // account for the different lever arms to the hand and fingertips.
@@ -307,6 +314,49 @@ fn layer_open(points: [Vec3; 5], side: f32, model: Model, hold: f32) -> Option<[
     let swing = tilt(e - a, upper * amount);
     let bend = tilt(w - e, lower * amount);
     (swing != Quat::IDENTITY || bend != Quat::IDENTITY).then_some([swing, bend])
+}
+
+/// Wave-25 (`W25-3`): Tight inner-coat penetration guard active even when `loco_sota` or
+/// `BattleMotionGraph` owns Hero/combatants — zero wide invisible-lat shove on clean poses,
+/// only nudging elbows/wrists outward when they actually pierce INSIDE the torso/coat wall!
+fn inner_coat_guard(points: [Vec3; 5], side: f32, model: Model, hold: f32) -> Option<[Quat; 2]> {
+    if hold >= 1.0 {
+        return None;
+    }
+    let [a, e, w, knuckle, _] = points;
+    let torso_r = match model {
+        Model::Hu | Model::Xiongba => 0.245,
+        Model::Lin | Model::CrimsonLady => 0.185,
+        _ => 0.205,
+    };
+    let in_waist_band = |p: Vec3| -> f32 {
+        smooth(1.34, 1.18, p.y) * smooth(0.70, 0.88, p.y) * smooth(0.18, 0.06, (p.z + 0.05).abs())
+    };
+    let e_pen = (torso_r - side * e.x).max(0.0) * in_waist_band(e);
+    let w_pen = ((torso_r - 0.015) - side * w.x).max(0.0) * in_waist_band(w);
+    let k_pen = ((torso_r - 0.020) - side * knuckle.x).max(0.0) * in_waist_band(knuckle);
+    let upper = e_pen.min(0.065);
+    let lower = w_pen
+        .max(k_pen * 0.80)
+        .saturating_sub_f32(upper * 0.5)
+        .min(0.075);
+    if upper < 0.004 && lower < 0.004 {
+        return None;
+    }
+    let amount = side * (1.0 - hold);
+    let swing = tilt(e - a, upper * amount);
+    let bend = tilt(w - e, lower * amount);
+    (swing != Quat::IDENTITY || bend != Quat::IDENTITY).then_some([swing, bend])
+}
+
+trait SaturatingSubF32 {
+    fn saturating_sub_f32(self, rhs: f32) -> f32;
+}
+impl SaturatingSubF32 for f32 {
+    #[inline]
+    fn saturating_sub_f32(self, rhs: f32) -> f32 {
+        (self - rhs).max(0.0)
+    }
 }
 
 // A hard max changes hand velocity abruptly as the closest point on
@@ -554,7 +604,8 @@ pub(crate) fn fit(
         // system has already resolved the current motion owner.
         let performer = rig.npc.and_then(|id| faces.get(id).ok());
         let occupied = rival.is_some() || performer.is_some_and(|face| face.yield_hands);
-        if !(occupied || rig.hero && hero_sota_owned) {
+        let tight_guard_only = occupied || (rig.hero && hero_sota_owned);
+        {
             let chest = rig
                 .pelvis
                 .mul_transform(*joints[0])
@@ -576,12 +627,17 @@ pub(crate) fn fit(
                     fingers.transform_point(Vec3::Y * 0.073),
                 ];
                 let side = if arm == 0 { 1. } else { -1. };
-                let opening = layer_open(points, side, rig.model, protected[arm]);
-                let [swing, bend] = if rig.gu && protected[arm] == 0. {
+                let opening = if tight_guard_only {
+                    inner_coat_guard(points, side, rig.model, protected[arm])
+                } else {
+                    layer_open(points, side, rig.model, protected[arm])
+                };
+                let [swing, bend] = if !tight_guard_only && rig.gu && protected[arm] == 0. {
                     walking(points, opening.unwrap_or([Quat::IDENTITY; 2]), side)
                 } else if let Some(rotations) = opening {
                     rotations
                 } else {
+                    rig.last[arm] = None;
                     continue;
                 };
                 let raw: grip::Rotations = std::array::from_fn(|k| joints[start + k].rotation);
@@ -602,8 +658,6 @@ pub(crate) fn fit(
                     rig.last[arm] = Some((raw, solved));
                 }
             }
-        } else {
-            rig.last = [None; 2];
         }
         let wielding = rival.as_ref().or_else(|| {
             let (hand, kids) = issued?;

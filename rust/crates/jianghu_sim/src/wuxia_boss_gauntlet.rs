@@ -1014,6 +1014,14 @@ impl WuxiaBossGauntletState {
                 }
                 BossMoveFootworkKind::AnchoredDomain => {}
             }
+            separate_boss_from_hero_clamped(
+                &mut b.x_mm,
+                &mut b.z_mm,
+                player_x,
+                player_z,
+                980,
+                (min_x, max_x, min_z, max_z),
+            );
         }
         let _ = choreo_transition;
 
@@ -1189,6 +1197,15 @@ impl WuxiaBossGauntletState {
         } else {
             b.anim_phase = b.anim_phase.wrapping_add(520);
         }
+        // W25-1: Solid Hero <-> Legend Boss capsule separation (`>= 980 mm`) inside arena bounds!
+        separate_boss_from_hero_clamped(
+            &mut b.x_mm,
+            &mut b.z_mm,
+            player_x,
+            player_z,
+            980,
+            b.kind.arena_bounds_mm(),
+        );
 
         // 6. Launch next signature attack or Perilous (`危`) pattern!
         b.attack_cd_ticks = b.attack_cd_ticks.saturating_sub(1);
@@ -1935,6 +1952,64 @@ pub fn evaluate_m80_boss_gauntlet_critic() -> M80CombatCriticReport {
         cultural_wuxia_score,
         combined_hash: h.finish(),
     }
+}
+
+/// W25-1: Pure-integer capsule separation pushing an arena boss cleanly `>= min_dist_mm` away
+/// from the Hero while clamping strictly inside `(min_x, max_x, min_z, max_z)` (`0` `.sqrt()`).
+#[inline]
+pub(crate) fn separate_boss_from_hero_clamped(
+    bx: &mut i32,
+    bz: &mut i32,
+    px: i32,
+    pz: i32,
+    min_dist_mm: i32,
+    bounds: (i32, i32, i32, i32),
+) -> bool {
+    let dx = *bx - px;
+    let dz = *bz - pz;
+    let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
+    let min2 = i64::from(min_dist_mm) * i64::from(min_dist_mm);
+    if d2 >= min2 {
+        return false;
+    }
+    let (min_x, max_x, min_z, max_z) = bounds;
+    let target = i64::from(min_dist_mm + 20);
+    let (nx, nz) = if d2 == 0 {
+        (*bx + min_dist_mm + 20, *bz)
+    } else {
+        let d = jianghu_core::isqrt_u64(d2 as u64).max(1) as i64;
+        let push = target - d;
+        (
+            *bx + (i64::from(dx) * push / d) as i32,
+            *bz + (i64::from(dz) * push / d) as i32,
+        )
+    };
+    let cx = nx.clamp(min_x, max_x);
+    let cz = nz.clamp(min_z, max_z);
+    let cd2 = i64::from(cx - px) * i64::from(cx - px) + i64::from(cz - pz) * i64::from(cz - pz);
+    if cd2 >= min2 {
+        *bx = cx;
+        *bz = cz;
+    } else {
+        let mut best = (cd2, cx, cz);
+        for &(ox, oz) in &[
+            (min_dist_mm + 40, 0),
+            (-(min_dist_mm + 40), 0),
+            (0, min_dist_mm + 40),
+            (0, -(min_dist_mm + 40)),
+        ] {
+            let tx = (px + ox).clamp(min_x, max_x);
+            let tz = (pz + oz).clamp(min_z, max_z);
+            let td2 =
+                i64::from(tx - px) * i64::from(tx - px) + i64::from(tz - pz) * i64::from(tz - pz);
+            if td2 > best.0 {
+                best = (td2, tx, tz);
+            }
+        }
+        *bx = best.1;
+        *bz = best.2;
+    }
+    true
 }
 
 #[cfg(test)]

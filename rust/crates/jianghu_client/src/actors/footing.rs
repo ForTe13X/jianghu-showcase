@@ -144,6 +144,86 @@ pub fn raycast_bvh_walkable_ground(
     Some((hit_y, normal))
 }
 
+/// Wave-25 (`W25-3`): Resolves whether `(x_mm, z_mm, ref_y_mm)` sits on an active interior
+/// staircase footprint via `sample_stair_and_elevation`.
+#[inline]
+#[must_use]
+pub(crate) fn is_on_stair_footprint(
+    scene: &jianghu_world::SettlementScene,
+    x_mm: i32,
+    z_mm: i32,
+    ref_y_mm: i32,
+) -> bool {
+    if let Some(bldg) = scene.building_containing(x_mm, z_mm) {
+        let base_y_mm = scene.building_base_y_mm(bldg.id);
+        let max_floor = scene.building_floors_count(bldg.id).saturating_sub(1);
+        let est_floor = (((ref_y_mm - base_y_mm + 900).max(0) / 3_450) as u8).min(max_floor);
+        let (_, _, on_stair) =
+            scene.sample_stair_and_elevation(Some(bldg.id), x_mm, z_mm, est_floor);
+        if on_stair {
+            return true;
+        }
+        if est_floor > 0 {
+            let (_, _, on_lower) =
+                scene.sample_stair_and_elevation(Some(bldg.id), x_mm, z_mm, est_floor - 1);
+            if on_lower {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Wave-25 (`W25-3`): Single-source multi-floor walkable surface elevation (`m`) supporting:
+/// 1. Multi-storey interior floors (`2F`/`3F`) & timber staircases (`sample_stair_and_elevation`)
+/// 2. Mountain ramps, summit terraces (`26 m` Shaolin, `14–34 m` Huashan/Wudang), bridges & ground
+///    (`terrain_height_at` queried near `ref_y_mm` instead of flat `ground_height_mm == 0`!)
+#[inline]
+#[must_use]
+pub(crate) fn resolve_walkable_surface_y_m(
+    scene: &jianghu_world::SettlementScene,
+    x_mm: i32,
+    z_mm: i32,
+    ref_y_mm: i32,
+) -> f32 {
+    if let Some(bldg) = scene.building_containing(x_mm, z_mm) {
+        let base_y_mm = scene.building_base_y_mm(bldg.id);
+        let max_floor = scene.building_floors_count(bldg.id).saturating_sub(1);
+        let est_floor = (((ref_y_mm - base_y_mm + 900).max(0) / 3_450) as u8).min(max_floor);
+        let (_, elev_mm, on_stair) =
+            scene.sample_stair_and_elevation(Some(bldg.id), x_mm, z_mm, est_floor);
+        if on_stair || (est_floor > 0 && (elev_mm - ref_y_mm).abs() <= 1_850) {
+            return super::m(elev_mm);
+        }
+        if est_floor > 0 {
+            let (_, lower_elev_mm, on_lower) =
+                scene.sample_stair_and_elevation(Some(bldg.id), x_mm, z_mm, est_floor - 1);
+            if on_lower && (lower_elev_mm - ref_y_mm).abs() <= 1_850 {
+                return super::m(lower_elev_mm);
+            }
+        }
+    }
+    if ref_y_mm > 650 {
+        // Multi-storey interior slab check (2F/3F) so indoor rooms never fall through to `y = 0`!
+        let mut best_floor: Option<i32> = None;
+        for f in &scene.floors {
+            if x_mm >= f.min_x && x_mm <= f.max_x && z_mm >= f.min_z && z_mm <= f.max_z {
+                let d = (f.y_mm - ref_y_mm).abs();
+                if d <= 1_100 && best_floor.is_none_or(|b| d < (b - ref_y_mm).abs()) {
+                    best_floor = Some(f.y_mm);
+                }
+            }
+        }
+        if let Some(fy) = best_floor {
+            return super::m(fy);
+        }
+        let (ty, _) = scene.terrain_height_at(x_mm, z_mm, ref_y_mm + 950);
+        return super::m(ty);
+    }
+    let (ty, _) = scene.terrain_height_at(x_mm, z_mm, ref_y_mm.max(0) + 950);
+    super::m(ty)
+}
+
 impl BvhGroundPatch {
     pub(crate) fn from_bvh_and_scene(
         bvh: &TriangleBvh,
@@ -152,6 +232,7 @@ impl BvhGroundPatch {
         center_z_m: f32,
         ref_y_m: f32,
     ) -> Self {
+        let ref_y_mm = (ref_y_m * 1_000.0).round() as i32;
         let mut heights_m = [[ref_y_m; BVH_GRID_N]; BVH_GRID_N];
         for (ix, row) in heights_m.iter_mut().enumerate() {
             let x = center_x_m + (ix as isize - BVH_HALF_CELLS) as f32 * BVH_STEP_M;
@@ -159,14 +240,14 @@ impl BvhGroundPatch {
             for (iz, cell) in row.iter_mut().enumerate() {
                 let z = center_z_m + (iz as isize - BVH_HALF_CELLS) as f32 * BVH_STEP_M;
                 let z_mm = (z * 1_000.0).round() as i32;
-                let base_y = super::m(scene.ground_height_mm(x_mm, z_mm));
-                let probe_ref = if (ref_y_m - base_y).abs() < 0.80 {
+                let base_y = resolve_walkable_surface_y_m(scene, x_mm, z_mm, ref_y_mm);
+                let probe_ref = if (ref_y_m - base_y).abs() < 0.90 {
                     ref_y_m
                 } else {
                     base_y
                 };
                 *cell = raycast_bvh_walkable_ground(bvh, x, z, probe_ref)
-                    .map_or(base_y, |(hy, _)| hy.max(base_y));
+                    .map_or(base_y, |(hy, _)| hy.max(base_y - 0.04));
             }
         }
         Self {
@@ -300,14 +381,50 @@ impl Joints {
     }
 }
 
+/// Wave-24 (`W24-2`): Extra HM08 upper-body joints bound lazily on `LakeFeet` for the Tier-B
+/// `< 4 µs/NPC` 27J expressive ROM layer (leaves `struct Joints` layout 100% intact for submodules!).
+#[derive(Clone, Copy, Debug, Default)]
+struct Expressive27JJoints {
+    spine: Option<Entity>,
+    neck: Option<Entity>,
+    l_shoulder: Option<Entity>,
+    r_shoulder: Option<Entity>,
+    l_hand: Option<Entity>,
+    r_hand: Option<Entity>,
+}
+
+impl Expressive27JJoints {
+    fn bind(root: Entity, kids: &Query<&Children>, names: &Query<&Name>) -> Self {
+        let mut out = Self::default();
+        for e in kids.iter_descendants(root) {
+            if let Ok(name) = names.get(e) {
+                match name.as_str() {
+                    "Spine" => out.spine = Some(e),
+                    "Neck" => out.neck = Some(e),
+                    "L_Shoulder" => out.l_shoulder = Some(e),
+                    "R_Shoulder" => out.r_shoulder = Some(e),
+                    "L_Hand" => out.l_hand = Some(e),
+                    "R_Hand" => out.r_hand = Some(e),
+                    _ => {}
+                }
+            }
+        }
+        out
+    }
+}
+
 #[derive(Component)]
 pub(crate) struct LakeFeet {
     root: Entity,
     // Model index four in the resident library is Hu. It cannot select
     // the passenger's support or be mistaken for the player in a trace.
     hero: bool,
+    /// Wave-24 (`W24-2`): True when Tier-A `CompanionLocoRuntime` (`LocoSotaController`) owns
+    /// this companion's 25-bone skeleton so `plant_lake_feet` yields leg/pose authority cleanly!
+    companion_loco_owned: bool,
     soles: Option<[sole::Sole; 2]>,
     joints: Option<Joints>,
+    rom_joints: Option<Expressive27JJoints>,
     pub(crate) before: Option<f32>,
     placed: Option<PlacedStep>,
     plants: [Plant; 2],
@@ -318,6 +435,15 @@ pub(crate) struct LakeFeet {
     cached_bvh: Option<(WorldRegionId, BvhGroundPatch)>,
     bank_roll: f32,
     gaze_lead_yaw: f32,
+    /// Wave-24 (`W24-2`): Zero-alloc Tier-B 27J expressive ROM state (`< 4 µs/NPC`).
+    rom_27j: crate::loco_sota::npc_rom::Street27JRomState,
+    /// Boss rigs (`WuxiaLegendBossRig` / `MountainTrialBossRig` / `OuterRegionBossRig`) are driven
+    /// by `BattleMotionGraph` or serene portrait poise — never overlay street-27J ROM deltas!
+    skip_27j_rom: bool,
+    /// Last `(written_rot, applied_delta)` per upper-body ROM bone so rigs whose armature name
+    /// differs from the base `Hm08AnimLibrary` clip never accumulate `btf.rotation *= delta`
+    /// across consecutive ticks (`N1` portrait hairpin-fold fix!).
+    rom_prev_written: [Option<(Quat, Quat)>; 8],
 }
 
 impl LakeFeet {
@@ -327,12 +453,20 @@ impl LakeFeet {
             ..Self::actor(root)
         }
     }
+    pub fn boss(root: Entity) -> Self {
+        Self {
+            skip_27j_rom: true,
+            ..Self::actor(root)
+        }
+    }
     pub fn actor(root: Entity) -> Self {
         Self {
             root,
             hero: false,
+            companion_loco_owned: false,
             soles: None,
             joints: None,
+            rom_joints: None,
             plants: [Plant::default(); 2],
             travel: Travel::default(),
             transfer: Transfer::default(),
@@ -343,7 +477,13 @@ impl LakeFeet {
             placed: None,
             bank_roll: 0.0,
             gaze_lead_yaw: 0.0,
+            rom_27j: crate::loco_sota::npc_rom::Street27JRomState::with_seed(root.to_bits()),
+            skip_27j_rom: false,
+            rom_prev_written: [None; 8],
         }
+    }
+    pub(crate) fn set_companion_loco_owned(&mut self, owned: bool) {
+        self.companion_loco_owned = owned;
     }
     pub(crate) fn with_turn_pose(mut self, bank_roll: f32, gaze_lead_yaw: f32) -> Self {
         self.bank_roll = bank_roll;
@@ -356,6 +496,7 @@ impl LakeFeet {
     }
     /// Applies persisted HM08 NPC turn-banking & gaze anticipation onto `Chest`/`Head` in
     /// `PostUpdate` (strictly after `AnimationSystems` and before `TransformSystems::Propagate`).
+    #[cfg(test)]
     fn apply_npc_turn_pose(&self, joints: Joints, tfs: &mut Query<&mut Transform>) {
         if self.hero || (self.bank_roll.abs() <= 0.004 && self.gaze_lead_yaw.abs() <= 0.004) {
             return;
@@ -381,6 +522,89 @@ impl LakeFeet {
                 -self.bank_roll * 0.45,
             );
             btf.rotation = (btf.rotation * add).normalize();
+        }
+    }
+
+    /// Wave-24 (`W24-2`): Zero-alloc (`< 4 µs/NPC`) Tier-B post-NLA expressive ROM layer for 27J
+    /// street NPCs adding live pelvis/spine weight-shift & counter-twist, 3-axis clavicles (`±16°`),
+    /// turn bank (`±14°`), VOR neck/head gaze lead (`±38°`), and wrist follow-through (`±20°`)!
+    fn apply_npc_expressive_rom(
+        &mut self,
+        joints: Joints,
+        dt_s: f32,
+        frame_tick: u64,
+        tfs: &mut Query<&mut Transform>,
+        npc_rom_tel: Option<&mut crate::loco_sota::NpcRomTelemetryBuffer>,
+    ) {
+        if self.hero || self.companion_loco_owned || self.skip_27j_rom {
+            return;
+        }
+        let pose = crate::loco_sota::npc_rom::eval_street_27j_expressive_rom(
+            &mut self.rom_27j,
+            dt_s,
+            self.travel.speed,
+            self.bank_roll,
+            self.gaze_lead_yaw,
+            false,
+        );
+        let extra = self.rom_joints.unwrap_or_default();
+        // Keep `Hips` and the 8 leg bones 100% owned by `LakeFeet`'s boot-contact IK so grounded
+        // soles never shift or accumulate rotation across held draws; fold `pelvis_add` cleanly
+        // into `Spine` and undo any prior un-overwritten delta so bespoke rigs with renamed
+        // armatures (e.g. `song_npc_bandit_raider_27j_Armature`) never compound rotations!
+        let bone_deltas: [(Option<Entity>, Quat); 8] = [
+            (extra.spine, (pose.pelvis_add * pose.spine_add).normalize()),
+            (joints.chest, pose.chest_add),
+            (extra.neck, pose.neck_add),
+            (joints.head, pose.head_add),
+            (extra.l_shoulder, pose.l_clavicle_add),
+            (extra.r_shoulder, pose.r_clavicle_add),
+            (extra.l_hand, pose.l_hand_add),
+            (extra.r_hand, pose.r_hand_add),
+        ];
+        for (slot, (bone_opt, delta)) in bone_deltas.into_iter().enumerate() {
+            if let Some(bone) = bone_opt
+                && let Ok(mut btf) = tfs.get_mut(bone)
+            {
+                let unchanged = self.rom_prev_written[slot].is_some_and(|(prev_written, _)| {
+                    let same_sign = (btf.rotation.x - prev_written.x).abs() < 1e-5
+                        && (btf.rotation.y - prev_written.y).abs() < 1e-5
+                        && (btf.rotation.z - prev_written.z).abs() < 1e-5
+                        && (btf.rotation.w - prev_written.w).abs() < 1e-5;
+                    let opp_sign = (btf.rotation.x + prev_written.x).abs() < 1e-5
+                        && (btf.rotation.y + prev_written.y).abs() < 1e-5
+                        && (btf.rotation.z + prev_written.z).abs() < 1e-5
+                        && (btf.rotation.w + prev_written.w).abs() < 1e-5;
+                    same_sign || opp_sign
+                });
+                let base_rot =
+                    if unchanged && let Some((_, prev_delta)) = self.rom_prev_written[slot] {
+                        (btf.rotation * prev_delta.inverse()).normalize()
+                    } else {
+                        btf.rotation
+                    };
+                let next_rot = (base_rot * delta).normalize();
+                btf.rotation = next_rot;
+                self.rom_prev_written[slot] = Some((next_rot, delta));
+            }
+        }
+        if let Some(buf) = npc_rom_tel {
+            buf.push_sample(crate::loco_sota::NpcRomTelemetrySample {
+                frame: frame_tick,
+                actor_id: (self.root.index_u32() & 0x7FFF_FFFF) as i32,
+                role: crate::loco_sota::NpcRomRole::Street27j,
+                speed_mps: self.travel.speed,
+                pelvis_drop_m: pose.pelvis_drop_m,
+                spine_pitch_deg: pose.spine_pitch_deg,
+                spine_yaw_deg: pose.spine_yaw_deg,
+                clavicle_elev_deg: pose.clavicle_elev_deg,
+                shoulder_exc_deg: pose.shoulder_exc_deg,
+                elbow_flex_deg: pose.elbow_flex_deg,
+                knee_flex_deg: pose.knee_flex_deg,
+                max_joint_delta_deg: pose.max_joint_delta_deg,
+                is_moving: self.travel.speed > 0.12,
+                is_gesturing: false,
+            });
         }
     }
     pub(crate) fn clearance(&self, p: Vec3) -> Option<f32> {
@@ -443,11 +667,25 @@ pub(crate) struct LocalGroundPatch {
 }
 
 impl LocalGroundPatch {
+    #[cfg(test)]
     pub(crate) fn from_scene(
         scene: &jianghu_world::SettlementScene,
         center_x_m: f32,
         center_z_m: f32,
     ) -> Self {
+        Self::from_scene_near(scene, center_x_m, center_z_m, 0.0)
+    }
+
+    /// Wave-25 (`W25-3`): Samples walkable surface elevations around `ref_y_m` so 27J NPCs on
+    /// indoor 2F/3F floors, staircases, timber bridges, and mountain terraces never get IK-pulled
+    /// down to `y = 0`!
+    pub(crate) fn from_scene_near(
+        scene: &jianghu_world::SettlementScene,
+        center_x_m: f32,
+        center_z_m: f32,
+        ref_y_m: f32,
+    ) -> Self {
+        let ref_y_mm = (ref_y_m * 1_000.0).round() as i32;
         let mut heights_m = [[0.0f32; PATCH_GRID_N]; PATCH_GRID_N];
         for (ix, row) in heights_m.iter_mut().enumerate() {
             let ox = (ix as isize - PATCH_HALF_CELLS) as f32 * PATCH_STEP_M;
@@ -455,7 +693,7 @@ impl LocalGroundPatch {
             for (iz, cell) in row.iter_mut().enumerate() {
                 let oz = (iz as isize - PATCH_HALF_CELLS) as f32 * PATCH_STEP_M;
                 let z_mm = ((center_z_m + oz) * 1000.0).round() as i32;
-                *cell = super::m(scene.ground_height_mm(x_mm, z_mm));
+                *cell = resolve_walkable_surface_y_m(scene, x_mm, z_mm, ref_y_mm);
             }
         }
         Self {
@@ -612,7 +850,9 @@ impl Floor {
             *cached_bvh = Some((sim.active_region, fresh));
             return Self::BvhMesh(fresh);
         }
-        Self::Terrain(LocalGroundPatch::from_scene(&sim.scene, origin.x, origin.z))
+        Self::Terrain(LocalGroundPatch::from_scene_near(
+            &sim.scene, origin.x, origin.z, origin.y,
+        ))
     }
 
     #[cfg(test)]
@@ -1623,6 +1863,7 @@ pub(crate) fn plant_lake_feet(
     bvh_cache: Option<Res<crate::zeroclip_runtime::ZeroClipSceneCache>>,
     loco_sota_rt: Option<Res<super::dead_blend::HeroLocoSotaRuntime>>,
     mut sota_telemetry: Option<ResMut<super::SotaAnimClothTelemetry>>,
+    mut npc_rom_tel: Option<ResMut<crate::loco_sota::NpcRomTelemetryBuffer>>,
     mut rigs: Query<(
         &mut LakeFeet,
         &super::Hm08Gait,
@@ -1673,7 +1914,7 @@ pub(crate) fn plant_lake_feet(
     let at = (sim.0.world_loads(), sim.0.tick);
     let held = dt.seconds == 0. && time.delta().is_zero();
     for (mut rig, nodes, player, transitions) in &mut rigs {
-        if rig.is_hero() && hero_loco_sota_active {
+        if (rig.is_hero() && hero_loco_sota_active) || rig.companion_loco_owned {
             // Keep `joints`, `soles` & `floor` bound so `contact::place` renders grounded boot
             // shadows directly beneath `loco_sota`'s solved soles without overwriting leg IK!
             if rig.joints.is_none() {
@@ -1694,7 +1935,7 @@ pub(crate) fn plant_lake_feet(
                 rig.floor = Floor::for_actor_with_bvh_cached(
                     &sim.0,
                     body_pos,
-                    true,
+                    rig.is_hero(),
                     scene_bvh,
                     &mut cached_bvh,
                 );
@@ -1702,19 +1943,29 @@ pub(crate) fn plant_lake_feet(
             }
             continue;
         }
+        let step_dt = if held {
+            0.0
+        } else if dt.seconds > 0.0 {
+            dt.seconds
+        } else {
+            1.0 / 60.0
+        };
         if held
             && rig.placed.is_some_and(|step| step.at == at)
             && let Some(joints) = rig.joints
             && !(rig.is_hero() && super::hero_footing_disabled(&sim.0))
         {
             rig.write_step(joints, &mut transforms.p1(), at, None);
-            rig.apply_npc_turn_pose(joints, &mut transforms.p1());
+            rig.apply_npc_expressive_rom(joints, 0.0, sim.0.tick, &mut transforms.p1(), None);
             continue;
         }
         rig.placed = None;
         rig.before = None;
         if rig.joints.is_none() {
             rig.joints = Joints::bind(rig.root, &kids, &names);
+        }
+        if rig.rom_joints.is_none() && !rig.is_hero() {
+            rig.rom_joints = Some(Expressive27JJoints::bind(rig.root, &kids, &names));
         }
         if rig.soles.is_none() {
             rig.soles = rig.joints.and_then(|j| {
@@ -1778,11 +2029,23 @@ pub(crate) fn plant_lake_feet(
             rig.plants = [Plant::default(); 2];
             rig.transfer = Transfer::default();
             rig.landing = stop::Landing::default();
-            rig.apply_npc_turn_pose(joints, &mut transforms.p1());
+            rig.apply_npc_expressive_rom(
+                joints,
+                step_dt,
+                sim.0.tick,
+                &mut transforms.p1(),
+                npc_rom_tel.as_deref_mut(),
+            );
             continue;
         };
         rig.write_step(joints, &mut transforms.p1(), at, Some(&pose));
-        rig.apply_npc_turn_pose(joints, &mut transforms.p1());
+        rig.apply_npc_expressive_rom(
+            joints,
+            step_dt,
+            sim.0.tick,
+            &mut transforms.p1(),
+            npc_rom_tel.as_deref_mut(),
+        );
         if rig.placed.is_none() {
             continue;
         }
@@ -3089,6 +3352,154 @@ mod tests {
         assert!(
             (hy - 0.18).abs() < 1e-4 && (hr - (0.08 * 0.45)).abs() < 1e-4,
             "NPC Head must receive post-anim gaze lead & counter-roll, got yaw={hy:.4} roll={hr:.4}"
+        );
+    }
+
+    #[test]
+    fn w24_footing_27j_expressive_rom_layer_drives_clavicles_spine_bank_gaze_and_wrists() {
+        let mut world = World::new();
+        let root = world.spawn(Transform::IDENTITY).id();
+        let mut spawn_bone = |label: &'static str| {
+            world
+                .spawn((Name::new(label), Transform::IDENTITY, ChildOf(root)))
+                .id()
+        };
+        let hips = spawn_bone("Hips");
+        for l in [
+            "L_Thigh", "L_Shin", "L_Foot", "L_Toe", "R_Thigh", "R_Shin", "R_Foot", "R_Toe",
+        ] {
+            let _ = spawn_bone(l);
+        }
+        let spine = spawn_bone("Spine");
+        let chest = spawn_bone("Chest");
+        let neck = spawn_bone("Neck");
+        let head = spawn_bone("Head");
+        let l_sh = spawn_bone("L_Shoulder");
+        let r_sh = spawn_bone("R_Shoulder");
+        let l_hd = spawn_bone("L_Hand");
+        let r_hd = spawn_bone("R_Hand");
+
+        world.insert_resource(crate::loco_sota::NpcRomTelemetryBuffer::default());
+        let mut sched = Schedule::default();
+        sched.add_systems(
+            move |kids: Query<&Children>,
+                  names: Query<&Name>,
+                  mut tfs: Query<&mut Transform>,
+                  mut tel: ResMut<crate::loco_sota::NpcRomTelemetryBuffer>| {
+                let joints = Joints::bind(root, &kids, &names).expect("27J full joints bind");
+                let mut npc_feet = LakeFeet::actor(root).with_turn_pose(-0.09, 0.21);
+                npc_feet.rom_joints = Some(Expressive27JJoints::bind(root, &kids, &names));
+                npc_feet.travel.speed = 2.6;
+                for tick in 0..30u64 {
+                    for &e in &[hips, spine, chest, neck, head, l_sh, r_sh, l_hd, r_hd] {
+                        if let Ok(mut tf) = tfs.get_mut(e) {
+                            *tf = Transform::IDENTITY;
+                        }
+                    }
+                    npc_feet.apply_npc_expressive_rom(
+                        joints,
+                        1.0 / 60.0,
+                        tick,
+                        &mut tfs,
+                        Some(&mut tel),
+                    );
+                }
+            },
+        );
+        sched.run(&mut world);
+
+        assert!(
+            world
+                .get::<Transform>(l_sh)
+                .unwrap()
+                .rotation
+                .angle_between(Quat::IDENTITY)
+                > 0.01,
+            "27J L_Shoulder must receive live 3-axis clavicle ROM"
+        );
+        assert!(
+            world
+                .get::<Transform>(spine)
+                .unwrap()
+                .rotation
+                .angle_between(Quat::IDENTITY)
+                > 0.02,
+            "27J Spine must receive live counter-twist/bank ROM"
+        );
+        assert!(
+            world
+                .get::<Transform>(l_hd)
+                .unwrap()
+                .rotation
+                .angle_between(Quat::IDENTITY)
+                > 0.01,
+            "27J L_Hand must receive wrist follow-through ROM"
+        );
+        let chest_rot = world.get::<Transform>(chest).unwrap().rotation;
+        let (_, _, cr) = chest_rot.to_euler(EulerRot::YXZ);
+        assert!(
+            cr.abs().to_degrees() >= 8.0,
+            "27J Chest must receive widened turn bank >= 8°, got {:.2}°",
+            cr.abs().to_degrees()
+        );
+        let tel = world.resource::<crate::loco_sota::NpcRomTelemetryBuffer>();
+        assert!(
+            !tel.is_empty(),
+            "27J expressive ROM must emit Contract C telemetry samples"
+        );
+    }
+
+    #[test]
+    fn w25_multifloor_and_mountain_walkable_surface_preserves_2f_stairs_and_26m_shaolin() {
+        let content = jianghu_core::ContentRegistry::default();
+        let sim = jianghu_sim::SimWorld::new(42, 64, 8, &content);
+        let scene = &sim.scene;
+
+        // 1. Songshan Shaolin Tier-2 summit (`26.0 m`) must resolve `~26.0 m` (never collapse to `0.0 m`)
+        let shaolin_y = resolve_walkable_surface_y_m(scene, -208_000, -197_600, 26_000);
+        assert!(
+            (shaolin_y - 26.0).abs() < 0.35,
+            "Shaolin Tier-2 walkable surface must stay ~26.0 m, got {shaolin_y:.3} m"
+        );
+        let empty_bvh = TriangleBvh::build(&jianghu_world::TriangleMesh::empty());
+        let patch = BvhGroundPatch::from_bvh_and_scene(&empty_bvh, scene, -208.0, -197.6, 26.0);
+        let sampled_y = patch.height_at(-208.0, -197.6);
+        assert!(
+            (sampled_y - 26.0).abs() < 0.35,
+            "BvhGroundPatch must preserve 26.0 m Shaolin terrace, got {sampled_y:.3} m"
+        );
+
+        // 2. Interior staircase midpoint must resolve exact mid-flight elevation (above 1F, below 2F)
+        let st = scene
+            .stairs
+            .first()
+            .expect("Qinghe settlement must contain interior staircases");
+        let mid_x = (st.min_x + st.max_x) / 2;
+        let mid_z = (st.min_z + st.max_z) / 2;
+        let mid_ref = (st.base_y_mm + st.top_y_mm) / 2;
+        let stair_y = resolve_walkable_surface_y_m(scene, mid_x, mid_z, mid_ref);
+        assert!(
+            stair_y > crate::m(st.base_y_mm) + 0.5 && stair_y < crate::m(st.top_y_mm) - 0.5,
+            "Staircase midpoint must resolve mid-flight height, got {stair_y:.3} m (range {:.2}..{:.2})",
+            crate::m(st.base_y_mm),
+            crate::m(st.top_y_mm)
+        );
+        assert!(is_on_stair_footprint(scene, mid_x, mid_z, mid_ref));
+
+        // 3. Multi-storey 2F interior room must stay at ~3.5 m (never drop to y = 0!)
+        let upper = scene
+            .upper_rooms
+            .first()
+            .expect("Qinghe settlement must contain 2F upper rooms");
+        let ux = (upper.min_x + upper.max_x) / 2;
+        let uz = (upper.min_z + upper.max_z) / 2;
+        let u_ref =
+            scene.building_base_y_mm(upper.building_id) + i32::from(upper.floor_level) * 3_450 + 50;
+        let upper_y = resolve_walkable_surface_y_m(scene, ux, uz, u_ref);
+        assert!(
+            (upper_y - crate::m(u_ref)).abs() < 0.35,
+            "2F interior floor must stay at {:.2} m, got {upper_y:.3} m",
+            crate::m(u_ref)
         );
     }
 }

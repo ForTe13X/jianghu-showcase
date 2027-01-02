@@ -353,3 +353,113 @@ pub(crate) fn quat_log_diff(target: Quat, current: Quat) -> Vec3 {
         Vec3::ZERO
     }
 }
+
+/// Reusable zero-alloc analytical C1 critically-damped spring inertializer for any fixed joint
+/// array `N` (e.g. 21-joint `QinggongPosePlugin` handoffs) guaranteeing $C^1$ continuity and
+/// strict `<= MAX_JOINT_STEP_RAD` (`42°/tick`) per-joint slew safety (`0` pops `> 45°/tick`)!
+#[derive(Clone, Debug)]
+pub struct FixedJointInertializer<const N: usize> {
+    pub initialized: bool,
+    pub tau_s: f32,
+    pub rot_off: [Vec3; N],
+    pub ang_vel_off: [Vec3; N],
+    pub prev_out_rot: [Quat; N],
+    pub prev_out_ang_vel: [Vec3; N],
+    pub prev_src_rot: [Quat; N],
+    pub last_tick_max_step_deg: f32,
+    pub pop_spikes_gt45deg: u32,
+}
+
+impl<const N: usize> FixedJointInertializer<N> {
+    #[must_use]
+    pub fn new(tau_s: f32) -> Self {
+        Self {
+            initialized: false,
+            tau_s: tau_s.clamp(0.05, 0.35),
+            rot_off: [Vec3::ZERO; N],
+            ang_vel_off: [Vec3::ZERO; N],
+            prev_out_rot: [Quat::IDENTITY; N],
+            prev_out_ang_vel: [Vec3::ZERO; N],
+            prev_src_rot: [Quat::IDENTITY; N],
+            last_tick_max_step_deg: 0.0,
+            pop_spikes_gt45deg: 0,
+        }
+    }
+
+    pub fn reset(&mut self, rots: &[Quat; N]) {
+        self.initialized = true;
+        self.rot_off = [Vec3::ZERO; N];
+        self.ang_vel_off = [Vec3::ZERO; N];
+        self.prev_out_rot = *rots;
+        self.prev_out_ang_vel = [Vec3::ZERO; N];
+        self.prev_src_rot = *rots;
+        self.last_tick_max_step_deg = 0.0;
+    }
+
+    /// Captures exact $C^0$ + $C^1$ discontinuity when switching Qinggong / Climb modes or handing
+    /// off with grounded locomotion (`loco_sota`).
+    pub fn trigger_transition(&mut self, new_target: &[Quat; N], dt: f32) {
+        if !self.initialized || dt <= 1e-6 {
+            return;
+        }
+        let inv_dt = 1.0 / dt;
+        for (i, &nt) in new_target.iter().enumerate() {
+            let diff = quat_log_diff(nt, self.prev_out_rot[i]).clamp_length_max(1.55);
+            let new_av = (quat_log_diff(self.prev_src_rot[i], nt) * inv_dt).clamp_length_max(12.0);
+            self.rot_off[i] = diff;
+            self.ang_vel_off[i] = (self.prev_out_ang_vel[i] - new_av).clamp_length_max(12.0);
+        }
+    }
+
+    /// Steps the analytical C1 critically-damped spring on `target` in place and enforces the
+    /// `<= 42°/tick` per-joint slew ceiling (`0` pops `> 45°/tick`). Returns peak step (`deg`).
+    pub fn apply(&mut self, target: &mut [Quat; N], dt: f32) -> f32 {
+        if !self.initialized {
+            self.reset(target);
+            return 0.0;
+        }
+        if dt <= 1e-6 {
+            return 0.0;
+        }
+        let y = 4.0 / self.tau_s.max(0.05);
+        let inv_dt = 1.0 / dt;
+        let t = y * dt;
+        let e = (-t).exp();
+        self.prev_src_rot = *target;
+
+        let mut tick_max_deg = 0.0_f32;
+        for (i, tgt) in target.iter_mut().enumerate() {
+            let j1 = self.ang_vel_off[i] + self.rot_off[i] * y;
+            self.rot_off[i] = (self.rot_off[i] + j1 * dt) * e;
+            self.ang_vel_off[i] = (self.ang_vel_off[i] - j1 * t) * e;
+            if self.rot_off[i].length_squared() > 1e-10 {
+                let q_off = Quat::from_scaled_axis(self.rot_off[i]);
+                *tgt = (q_off * *tgt).normalize();
+            }
+            let prev = self.prev_out_rot[i].normalize();
+            let mut q = tgt.normalize();
+            if q.dot(prev) < 0.0 {
+                q = -q;
+            }
+            let mut step_ang = prev.angle_between(q);
+            if step_ang > MAX_JOINT_STEP_RAD {
+                let frac = (MAX_JOINT_STEP_RAD / step_ang).clamp(0.0, 1.0);
+                q = prev.slerp(q, frac).normalize();
+                if q.dot(prev) < 0.0 {
+                    q = -q;
+                }
+                step_ang = prev.angle_between(q);
+            }
+            let deg = step_ang.to_degrees();
+            tick_max_deg = tick_max_deg.max(deg);
+            if deg > 45.0 {
+                self.pop_spikes_gt45deg = self.pop_spikes_gt45deg.saturating_add(1);
+            }
+            self.prev_out_ang_vel[i] = (quat_log_diff(prev, q) * inv_dt).clamp_length_max(12.0);
+            self.prev_out_rot[i] = q;
+            *tgt = q;
+        }
+        self.last_tick_max_step_deg = tick_max_deg;
+        tick_max_deg
+    }
+}

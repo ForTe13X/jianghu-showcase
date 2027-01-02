@@ -621,6 +621,93 @@ impl EnemySquadsLairsState {
             }
         }
 
+        // W25-1: Pure-integer solid capsule separation for active lair guards:
+        // Hero <-> Guard (`>= 760 mm`), Guard <-> Guard (`>= 760 mm`), and Guard <-> intact `LairCoverProp`!
+        let n_guards = self.guards.len();
+        for gi in 0..n_guards {
+            if self.guards[gi].lair_idx != active_u8
+                || !self.guards[gi].awake
+                || !self.guards[gi].alive()
+            {
+                continue;
+            }
+            // Hero <-> Guard (`>= 760 mm`)
+            let dx = self.guards[gi].x_mm - player_x;
+            let dz = self.guards[gi].z_mm - player_z;
+            let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
+            if d2 < 760 * 760 {
+                if d2 == 0 {
+                    self.guards[gi].x_mm = (self.guards[gi].x_mm + 780).clamp(min_x, max_x);
+                } else {
+                    let dist = jianghu_core::isqrt_u64(d2 as u64).max(1) as i64;
+                    let push = 780 - dist;
+                    self.guards[gi].x_mm = (self.guards[gi].x_mm
+                        + (i64::from(dx) * push / dist) as i32)
+                        .clamp(min_x, max_x);
+                    self.guards[gi].z_mm = (self.guards[gi].z_mm
+                        + (i64::from(dz) * push / dist) as i32)
+                        .clamp(min_z, max_z);
+                }
+            }
+            // Guard <-> intact arena cover pillars/braziers
+            for cov in &self.cover {
+                if cov.lair_idx != active_u8 || cov.broken {
+                    continue;
+                }
+                let cov_r = match cov.kind {
+                    LairCoverKind::DragonStonePillar => 620,
+                    LairCoverKind::IronWarBrazier => 560,
+                };
+                let g = &mut self.guards[gi];
+                jianghu_world::push_circle_out_of_disc(
+                    &mut g.x_mm,
+                    &mut g.z_mm,
+                    380,
+                    cov.x_mm,
+                    cov.z_mm,
+                    cov_r,
+                );
+                g.x_mm = g.x_mm.clamp(min_x, max_x);
+                g.z_mm = g.z_mm.clamp(min_z, max_z);
+            }
+        }
+        // Guard <-> Guard (`>= 760 mm`)
+        for gi in 0..n_guards {
+            if self.guards[gi].lair_idx != active_u8
+                || !self.guards[gi].awake
+                || !self.guards[gi].alive()
+            {
+                continue;
+            }
+            for gj in (gi + 1)..n_guards {
+                if self.guards[gj].lair_idx != active_u8
+                    || !self.guards[gj].awake
+                    || !self.guards[gj].alive()
+                {
+                    continue;
+                }
+                let dx = self.guards[gj].x_mm - self.guards[gi].x_mm;
+                let dz = self.guards[gj].z_mm - self.guards[gi].z_mm;
+                let d2 = i64::from(dx) * i64::from(dx) + i64::from(dz) * i64::from(dz);
+                if d2 < 760 * 760 {
+                    let (px, pz) = if d2 == 0 {
+                        (390, 0)
+                    } else {
+                        let dist = jianghu_core::isqrt_u64(d2 as u64).max(1) as i64;
+                        let half = (770 - dist) / 2 + 2;
+                        (
+                            (i64::from(dx) * half / dist) as i32,
+                            (i64::from(dz) * half / dist) as i32,
+                        )
+                    };
+                    self.guards[gi].x_mm = (self.guards[gi].x_mm - px).clamp(min_x, max_x);
+                    self.guards[gi].z_mm = (self.guards[gi].z_mm - pz).clamp(min_z, max_z);
+                    self.guards[gj].x_mm = (self.guards[gj].x_mm + px).clamp(min_x, max_x);
+                    self.guards[gj].z_mm = (self.guards[gj].z_mm + pz).clamp(min_z, max_z);
+                }
+            }
+        }
+
         out
     }
 

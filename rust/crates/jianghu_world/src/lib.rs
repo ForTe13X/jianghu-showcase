@@ -52,9 +52,11 @@ pub use city_arch_critic::{
 };
 pub use climb_surfaces::{
     CANONICAL_PAGODA_LANDMARKS, ClimbSurfaceKind, ClimbWallHit, ElevatedSurfaceHit,
-    MACRO_BUILDING_STOREY_MM, PagodaLandmarkDef, RURAL_FARMHOUSE_WALL_MM,
-    TERRAIN_CLIMB_MIN_SLOPE_BPS, extended_rooftop_surface_at, query_climb_wall,
-    watchtower_tier_frustums_mm, water_surface_y_at,
+    MACRO_BUILDING_STOREY_MM, PagodaLandmarkDef, RURAL_FARMHOUSE_WALL_MM, SweptQinggongCollision,
+    TERRAIN_CLIMB_MIN_SLOPE_BPS, building_roof_metrics_mm, building_roof_surface_y_mm,
+    extended_rooftop_surface_at, query_climb_wall, resolve_qinggong_swept_collision,
+    watchtower_roof_surface_y_mm, watchtower_tier_frustums_mm, watchtower_tier_roof_envelopes_mm,
+    water_surface_y_at,
 };
 pub use continent_pcg::{
     CONTINENT_CHUNK_GRID, CONTINENT_CHUNK_M, CONTINENT_CHUNK_SUBDIV, CONTINENT_PLAYABLE_HALF_MM,
@@ -144,10 +146,10 @@ pub use settlement::{
     HorseMountDef, LandmarkGateDef, LanternLightDef, MazeGateDef, MazeLeverDef, MilestoneSteleDef,
     PathSegmentDef, PierDef, PondDef, PressurePlateDef, PromenadeLampDef, PropDef, PropKind,
     PropMaterial, RaidSiteDef, RaidSiteKind, ResourceNodeDef, RockDef, RoomDef, RuralFarmhouseDef,
-    SettlementScene, SignalBeaconDef, StairDef, StallDef, SubstanceKind, SubstanceProps,
-    TeaShedDef, TerrainMoundDef, TerrainMoundStyle, TerrainPlatformDef, TerrainRampDef, TreeDef,
-    TreeKind, UpperRoomDef, WallDef, WallTurretDef, WatchtowerDef, WaterfallDef, WaypostDef,
-    WoodlandCreekDef, WorldRegionId,
+    SettlementScene, SignalBeaconDef, StairDef, StallDef, StaticWorldObstacle, SubstanceKind,
+    SubstanceProps, TeaShedDef, TerrainMoundDef, TerrainMoundStyle, TerrainPlatformDef,
+    TerrainRampDef, TreeDef, TreeKind, UpperRoomDef, WallDef, WallTurretDef, WatchtowerDef,
+    WaterfallDef, WaypostDef, WoodlandCreekDef, WorldRegionId, push_circle_out_of_disc,
 };
 pub use site_nav::{
     CivicVenueAnchor, CivicVenueKind, NavEdge, SettlementNavGraph, SettlementPathPlan,

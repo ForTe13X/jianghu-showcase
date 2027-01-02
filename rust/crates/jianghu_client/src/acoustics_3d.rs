@@ -1827,8 +1827,8 @@ mod tests {
         );
         let ripples = world.resource::<crate::vfx::SoleRipplePool>();
         assert!(
-            ripples.active_count() >= 3,
-            "Water HeelStrike (2 rings) + rain-slicked Stone PivotScuff (1 ring) must activate >= 3 pooled sole ripples (got {})",
+            ripples.active_count() >= 2,
+            "Water HeelStrike must activate >= 2 pooled sole ripples while W25-2 suppresses rain-slicked Stone ripples (got {})",
             ripples.active_count()
         );
         let particles = world.resource::<crate::particles::ParticlePool>();
